@@ -1,0 +1,4 @@
+Always use the variables css from
+magic-worlds/src/ui/styles/variables
+
+avoid create new variables
