@@ -59,11 +59,11 @@ describe('workspace-scoped transport', () => {
     })
 
     it('sends the captured workspace on every private request while the singleton stays unscoped', async () => {
-        fetchMock.mockImplementation(async () => jsonResponse({ id: 3 }))
+        fetchMock.mockImplementation(async () => jsonResponse({ id: 'c3' }))
         const scoped = apiService.withWorkspace(WS_A)
 
-        await scoped.getAdventureSession(3)
-        await apiService.getAdventureSession(3)
+        await scoped.getCharacter('c3')
+        await apiService.getCharacter('c3')
 
         expect(headersAt(0)['X-Workspace-Id']).toBe(WS_A)
         expect(headersAt(0)).not.toHaveProperty('X-Initial-Collection-Ids')
@@ -90,9 +90,9 @@ describe('workspace-scoped transport', () => {
                 success: true, access_token: 'new-token', accessible_projects: [],
                 user: { user_hash: 'u1', username: 'nyra', user_type: 'consumer', created_at: null, updated_at: null },
             }))
-            .mockResolvedValueOnce(jsonResponse({ id: 3 }))
+            .mockResolvedValueOnce(jsonResponse({ id: 'c3' }))
 
-        await apiService.withWorkspace(WS_B).getAdventureSession(3)
+        await apiService.withWorkspace(WS_B).getCharacter('c3')
 
         expect(urlAt(1)).toMatch(/\/auth\/refresh$/)
         expect(headersAt(1)).not.toHaveProperty('X-Workspace-Id')
@@ -123,8 +123,8 @@ describe('workspace-scoped transport', () => {
     })
 
     it('sends initial collections as one comma-joined header', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ id: 3 }))
-        await apiService.withWorkspace(WS_A, { initialCollectionIds: [COLLECTION, WS_B] }).getAdventureSession(3)
+        fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'c3' }))
+        await apiService.withWorkspace(WS_A, { initialCollectionIds: [COLLECTION, WS_B] }).getCharacter('c3')
         expect(headersAt(0)['X-Initial-Collection-Ids']).toBe(`${COLLECTION},${WS_B}`)
     })
 
@@ -191,11 +191,11 @@ describe('workspace-scoped transport', () => {
         expect(isWorkspaceApiError(archived, 'WORKSPACE_ARCHIVED')).toBe(true)
         expect((archived as WorkspaceApiError).status).toBe(409)
 
-        const missing = await apiService.getAdventureSession(3).catch((error: unknown) => error)
+        const missing = await apiService.getCharacter('c3').catch((error: unknown) => error)
         expect(isWorkspaceApiError(missing, 'WORKSPACE_REQUIRED')).toBe(true)
         expect(required).toHaveBeenCalledOnce()
 
-        const other = await apiService.withWorkspace(WS_A).getAdventureSession(3).catch((error: unknown) => error)
+        const other = await apiService.withWorkspace(WS_A).getCharacter('c3').catch((error: unknown) => error)
         expect(other).toBeInstanceOf(ApiError)
         expect(other).not.toBeInstanceOf(WorkspaceApiError)
         window.removeEventListener(WORKSPACE_REQUIRED_EVENT, required)
@@ -203,12 +203,12 @@ describe('workspace-scoped transport', () => {
 
     it('refuses private writes locally once the tab is stale, but keeps reads', async () => {
         setWorkspaceWritesBlocked(true)
-        fetchMock.mockResolvedValue(jsonResponse({ id: 3 }))
+        fetchMock.mockResolvedValue(jsonResponse({ id: 'c3' }))
         const scoped = apiService.withWorkspace(WS_A)
 
         await expect(scoped.deleteCharacter('c1')).rejects.toMatchObject({ code: 'workspace_client_stale' })
         await expect(apiService.createWorkspace({ name: 'New' })).rejects.toMatchObject({ code: 'workspace_client_stale' })
-        await expect(scoped.getAdventureSession(3)).resolves.toEqual({ id: 3 })
+        await expect(scoped.getCharacter('c3')).resolves.toEqual({ id: 'c3' })
         expect(fetchMock).toHaveBeenCalledOnce()
     })
 })

@@ -67,11 +67,11 @@ describe('auth refresh recovery API wrapper', () => {
                 user: { user_hash: 'u1', username: 'nyra', user_type: 'consumer', created_at: null, updated_at: null },
                 accessible_projects: [],
             }))
-            .mockResolvedValueOnce(jsonResponse({ id: 3, name: 'Recovered session' }))
+            .mockResolvedValueOnce(jsonResponse({ id: 'c3', name: 'Recovered character' }))
 
-        const result = await apiService.getAdventureSession(3)
+        const result = await apiService.getCharacter('c3')
 
-        expect(result).toEqual({ id: 3, name: 'Recovered session' })
+        expect(result).toEqual({ id: 'c3', name: 'Recovered character' })
         expect(fetchMock).toHaveBeenCalledTimes(3)
         const firstInit = fetchMock.mock.calls[0][1] as RequestInit
         const refreshInit = fetchMock.mock.calls[1][1] as RequestInit
@@ -115,14 +115,14 @@ describe('auth refresh recovery API wrapper', () => {
             throw new Error(`Unexpected request ${url} with auth ${auth ?? '<none>'}`)
         })
 
-        await expect(apiService.getAdventureSession(3))
+        await expect(apiService.getCharacter('c3'))
             .rejects.toMatchObject({ status: 401, message: 'still unauthorized' })
 
         expect(timeline).toEqual(['protected:first-401', 'refresh', 'protected:retry-401'])
         expect(fetchMock).toHaveBeenCalledTimes(3)
         expect(fetchCallsFor('/auth/refresh')).toHaveLength(1)
         const protectedCalls = fetchMock.mock.calls
-            .filter(([url]) => String(url).includes('/adventure-sessions/3')) as Array<[string, RequestInit]>
+            .filter(([url]) => String(url).includes('/characters/c3')) as Array<[string, RequestInit]>
         expect(protectedCalls).toHaveLength(2)
         expect(headersOf(protectedCalls[0][1]).Authorization).toBe('Bearer old-token')
         expect(headersOf(protectedCalls[1][1]).Authorization).toBe('Bearer new-token')
@@ -185,7 +185,7 @@ describe('auth refresh recovery API wrapper', () => {
             .mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, { status: 401 }))
             .mockResolvedValueOnce(jsonResponse({ detail: 'Authentication required.' }, { status: 401 }))
 
-        await expect(apiService.getAdventureSession(4))
+        await expect(apiService.getCharacter('c4'))
             .rejects.toMatchObject({ status: 401, message: 'Your session has expired. Please log in again.' })
 
         expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -248,10 +248,10 @@ describe('auth refresh recovery API wrapper', () => {
                 localStorage.setItem('magic_worlds:token', 'rotated-token')
                 return Promise.resolve(jsonResponse({ detail: 'expired' }, { status: 401 }))
             }
-            return Promise.resolve(jsonResponse({ id: 3, name: 'Recovered session' }))
+            return Promise.resolve(jsonResponse({ id: 'c3', name: 'Recovered character' }))
         })
 
-        await expect(apiService.getAdventureSession(3)).resolves.toMatchObject({ id: 3 })
+        await expect(apiService.getCharacter('c3')).resolves.toMatchObject({ id: 'c3' })
 
         expect(fetchCallsFor('/auth/refresh')).toHaveLength(0)
         expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -363,15 +363,15 @@ describe('auth refresh recovery API wrapper', () => {
         await vi.runAllTimersAsync()
     })
 
-    it('uses credentialed requests for register, platform login, and logout lifecycle calls', async () => {
+    it('uses credentialed requests for register, login, and logout lifecycle calls', async () => {
         fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ success: true, message: 'ok' })))
 
         await apiService.register({ username: 'nyra', password: 'pw' })
-        await apiService.platformLogin({ username: 'nyra', password: 'pw' })
+        await apiService.login({ username: 'nyra', password: 'pw' })
         await apiService.logout()
 
         expect(fetchCallsFor('/auth/register')[0][1].credentials).toBe('include')
-        expect(fetchCallsFor('/auth/platform/login')[0][1].credentials).toBe('include')
+        expect(fetchCallsFor('/auth/login')[0][1].credentials).toBe('include')
         expect(fetchCallsFor('/auth/logout')[0][1].credentials).toBe('include')
         expect(fetchCallsFor('/auth/refresh')).toHaveLength(0)
     })

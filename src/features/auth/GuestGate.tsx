@@ -1,6 +1,7 @@
 /**
  * Guest gate — what a signed-out visitor sees in place of a page that only lists
- * their own content (library, chats, media, notifications). One full-page
+ * their own content (library, chats, media, notifications) or that needs an
+ * account to read (community and shared cards). One full-page
  * invitation instead of skeletons or "nothing yet": candlelit art that previews
  * the page, a plain explanation, the perks of an account, and one primary
  * action (create a free account) with sign-in as the quieter alternative.
@@ -20,6 +21,7 @@ const GATE_ART: Record<GuestGateKind, string> = {
     play: docsArt.play,
     media: docsArt.media,
     notifications: docsArt['best-practices'],
+    community: docsArt.cards,
 }
 
 const PERKS = ['free', 'saved', 'anywhere'] as const

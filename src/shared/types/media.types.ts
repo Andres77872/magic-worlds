@@ -196,11 +196,3 @@ export interface ImageJobListResponse {
     offset: number
     next_offset?: number | null
 }
-
-/** Non-terminal statuses worth polling for both job kinds. */
-export const THEME_SONG_NON_TERMINAL_STATUSES: ThemeSongJobStatus[] = [
-    'pending',
-    'in_progress',
-    'synthesizing',
-    'mirroring',
-]

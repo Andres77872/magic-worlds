@@ -14,7 +14,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Clicking a record link (or a card's View) previews it over the thread; a
  * card's Open, and every other link in a reply, opens in a new browser tab.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth, useData, useFloatingWindows, useLanguage, useNavigation } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
@@ -42,6 +42,11 @@ import { HoverCardsProvider, focusMatchKey, parseHoverCardHref, previewTargetFor
 import { AssistantFocusPicker } from './AssistantFocusPicker'
 import { AssistantReplyLink } from './AssistantReplyLink'
 import { AppAssistantView } from './AppAssistantView'
+import { AppAssistantToolsPanel } from './AppAssistantToolsPanel'
+import { useAppAssistantTools } from '../hooks/useAppAssistantTools'
+import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
+import type { AppAssistantTools, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
+import { invalidateRemotePreview } from '../hoverCards/hoverCardCache'
 
 function conversationIdFromHash(hash: string): number | null {
     const [, query = ''] = hash.split('?')
@@ -56,9 +61,9 @@ function conversationHash(id: number | null): string {
 export function AppAssistantPage() {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
-    const { isAuthenticated, openLoginModal } = useAuth()
+    const { isAuthenticated, openLoginModal, accountKey } = useAuth()
     const {
-        lorebooks, characters, worlds, items, templateAdventures,
+        lorebooks, characters, worlds, items, templateAdventures, loadData,
         editLorebook, setEditingLorebook, editCharacter, setEditingCharacter, editWorld, setEditingWorld,
         editItem, setEditingItem, editTemplate, setEditingTemplate,
     } = useData()
@@ -66,7 +71,7 @@ export function AppAssistantPage() {
     const { setPage, previousPage, currentHash, replaceHash } = useNavigation()
     const cardPreview = useCardPreviewModal()
     const { openWindow } = useFloatingWindows()
-    const { selectedWorkspaceId } = useWorkspace()
+    const { selectedWorkspaceId, api: workspaceApi, capture, isCurrent } = useWorkspace()
     // Archived workspace: conversations stay readable; new turns would be refused (409).
     const readOnly = useWorkspaceReadOnly()
     const { navigateToOrigin } = useOriginNavigation()
@@ -78,6 +83,35 @@ export function AppAssistantPage() {
     const [initialConversationId] = useState(() => conversationIdFromHash(currentHash))
 
     const knowledge = useAssistantKnowledge(originPage)
+    const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
+    const [toolProgress, setToolProgress] = useState('')
+    const tools = useMemo<AppAssistantTools>(() => {
+        const base = toolSettings.policy
+        const sources = [...knowledge.enabled].filter(source => !toolSettings.capabilities || toolSettings.capabilities.sources.includes(source))
+        const target = base.target
+        const canEdit = target && (target.kind === 'lorebook'
+            ? sources.includes('lorebooks') && base.toolsets.lorebooks_read && base.toolsets.lorebooks_edit && toolSettings.capabilities?.lorebooks_edit
+            : sources.includes('library') && base.toolsets.cards_read && base.toolsets.cards_edit && toolSettings.capabilities?.cards_edit)
+        return { ...base, sources, enabled: Boolean(base.enabled && toolSettings.capabilities?.enabled),
+            ...(target && !canEdit ? { mode: 'ask' as const, target: null } : {}),
+            focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
+    }, [toolSettings.policy, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
+    useEffect(() => {
+        if (!toolSettings.busy && toolSettings.policy.target && !tools.target)
+            toolSettings.change({ ...toolSettings.policy, mode: 'ask', target: null })
+    }, [toolSettings, tools.target])
+    const searchTargets = useCallback(async (kind: AssistantContentKind, query: string, signal: AbortSignal) => {
+        if (!workspaceApi) return []
+        return workspaceApi.searchAssistantContent(kind, query, tools, signal)
+    }, [workspaceApi, tools])
+    const readNovelScenes = useCallback(async (storyId: string, signal: AbortSignal) => {
+        if (!workspaceApi) return []
+        const index = await workspaceApi.getStoryStudioIndex(storyId, { signal })
+        const parts = new Map(index.parts.map(part => [part.id, part]))
+        return index.chapters.filter(chapter => !chapter.trashedAt && !chapter.mergedInto && (!chapter.partId || !parts.get(chapter.partId)?.trashedAt && !parts.get(chapter.partId)?.mergedInto)).flatMap(chapter => chapter.scenes
+            .filter(scene => !scene.trashedAt && !scene.mergedInto && !scene.inheritance?.readOnly && scene.inheritance?.values.includeInAI !== false)
+            .map(scene => ({ id: scene.id, title: chapter.title + ' / ' + scene.title })))
+    }, [workspaceApi])
 
     const syncHash = useCallback((id: number | null) => {
         replaceHash(conversationHash(id))
@@ -90,12 +124,43 @@ export function AppAssistantPage() {
             context: knowledge.knowledge.markdown,
             locale: language,
             page: originPage ? pageHash(originPage) : null,
+            tools,
         },
         isAuthenticated,
         onAuthRequired: openLoginModal,
         initialConversationId,
         onActiveConversationChange: syncHash,
+        onToolProgress: setToolProgress,
+        onAppRun: run => {
+            const target = toolSettings.policy.target
+            const action = run.actions[0]
+            if (target?.id === null && action && action.ref.kind === target.kind)
+                toolSettings.change({ ...toolSettings.policy, target: { ...target, id: action.ref.id } })
+        },
     })
+
+    const refreshedRuns = useRef(new Set<string>())
+    useEffect(() => {
+        if (assistant.activeConversation?.organization?.workspace_id && assistant.activeConversation.organization.workspace_id !== selectedWorkspaceId) return
+        let changed = false
+        for (const turn of assistant.turns) {
+            const run = turn.message.metadata?.app_run
+            if (!isAppAssistantRun(run) || !run.actions.length) continue
+            const key = selectedWorkspaceId + ':' + run.request_id
+            if (refreshedRuns.current.has(key)) continue
+            refreshedRuns.current.add(key)
+            changed = true
+            for (const action of run.actions) {
+                const kind = action.ref.kind === 'adventure_template' ? 'adventure' : action.ref.kind
+                if (selectedWorkspaceId && kind !== 'novel' && kind !== 'resource')
+                    invalidateRemotePreview({ kind, id: action.ref.id }, selectedWorkspaceId)
+            }
+        }
+        if (changed) {
+            const owner = capture()
+            void loadData({ silent: true }).catch(() => { if (isCurrent(owner)) setLinkNotice(t('appAssistantTools.searchFailed')) })
+        }
+    }, [assistant.turns, assistant.activeConversation, selectedWorkspaceId, loadData, capture, isCurrent, t])
 
     const targetNames = useMemo(() => {
         const { library } = knowledge
@@ -267,13 +332,20 @@ export function AppAssistantPage() {
                         onAddFocus: () => setPickerOpen(true),
                         onRemoveFocus: knowledge.removeFocus,
                         tokens: knowledge.knowledge.tokens,
+                        retrieval: tools.enabled,
                         truncated: knowledge.knowledge.truncated,
                         loading: knowledge.resourcesLoading,
                     }}
                     modelControl={modelControl}
+                    sendDisabled={toolSettings.busy || tools.enabled && tools.mode === 'edit' && !tools.target}
+                    activity={tools.enabled ? t('appAssistantTools.' + (toolProgress === 'mw_prepare_edit' ? 'target' : 'steps')) : null}
+                    toolControl={<AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
+                        policy={tools} capabilities={toolSettings.capabilities} loading={toolSettings.busy} failed={toolSettings.failed}
+                        disabled={assistant.status === 'streaming' || readOnly} onChange={toolSettings.change}
+                        onSearch={searchTargets} onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />}
                     readOnly={readOnly}
                     onSend={(text) => {
-                        if (!readOnly) void assistant.send(text)
+                        if (!readOnly && !toolSettings.busy && !(tools.enabled && tools.mode === 'edit' && !tools.target)) void assistant.send(text)
                     }}
                     onStop={assistant.stop}
                     onRetry={readOnly ? undefined : assistant.retry}

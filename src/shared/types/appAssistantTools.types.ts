@@ -1,0 +1,47 @@
+export type AssistantSource = 'guide' | 'library' | 'lorebooks' | 'resources' | 'novels'
+export type AssistantContentKind = 'character' | 'persona' | 'world' | 'item' | 'adventure_template' | 'lorebook' | 'novel' | 'resource'
+export interface AssistantContentRef { kind: AssistantContentKind; id: string }
+export interface AssistantEditTarget { kind: Exclude<AssistantContentKind, 'novel' | 'resource'>; id: string | null }
+export interface AssistantToolsets {
+    guide_read: boolean; cards_read: boolean; cards_edit: boolean; lorebooks_read: boolean
+    lorebooks_edit: boolean; resources_read: boolean; novels_read: boolean
+}
+export interface AppAssistantTools {
+    version: 1; enabled: boolean; sources: AssistantSource[]; toolsets: AssistantToolsets
+    mode: 'ask' | 'edit'; target: AssistantEditTarget | null; focus: AssistantContentRef[]
+    novel_scope: { story_id: string; anchor_scene_id: string; reveal_policy: 'through_anchor' | 'author_analysis' } | null
+    include_archived: boolean
+}
+export interface AppToolCapabilities {
+    version: 1; enabled: boolean; sources: AssistantSource[]
+    cards_edit: boolean; lorebooks_edit: boolean; novels_edit: false
+}
+export interface AppToolPreferences { version: number; enabled: boolean; toolsets: AssistantToolsets }
+export interface AppEvidence {
+    id: string; ref: AssistantContentRef | { kind: 'guide'; id: string }; title: string
+    text: string; revision: string; href: string; basis: string
+    section?: string; start?: number; end?: number
+}
+export interface AppContentMap {
+    ref: AssistantContentRef; view: string; snapshot: string
+    nodes: Array<{ id: string; kind: string; label: string; href?: string; basis?: string; snapshot_hash?: string }>
+    edges: Array<{ source: string; target: string; relation: string; basis: string }>
+    coverage: { complete: boolean; returned: number; considered: number }
+    next_cursor: string | null; note?: string
+}
+export interface AppActionReceipt {
+    action_id: string; type: 'replace_card' | 'patch_card' | 'replace_lorebook' | 'patch_lorebook'
+    ref: AssistantContentRef; title: string; revision: string; content_hash: string
+    fields: string[]; status: 'committed'; href: string
+}
+export interface AppAssistantRun {
+    schema_version: 1; request_id: string; answer: string; sources: AssistantSource[]
+    evidence: AppEvidence[]; maps: AppContentMap[]; actions: AppActionReceipt[]
+    steps: Array<{ tool: string; response: string }>; coverage: { complete: boolean }
+}
+export interface AppContentHit { ref: AssistantContentRef; title: string; description: string | null; revision: string; href: string; match: string }
+export type AppReadTool = 'mw_search_guide' | 'mw_search_content' | 'mw_read_card' | 'mw_get_content' | 'mw_map_content'
+export const DEFAULT_ASSISTANT_TOOLS: AppAssistantTools = {
+    version: 1, enabled: false, sources: [], mode: 'ask', target: null, focus: [], novel_scope: null, include_archived: false,
+    toolsets: { guide_read: true, cards_read: true, cards_edit: false, lorebooks_read: true, lorebooks_edit: false, resources_read: false, novels_read: true },
+}

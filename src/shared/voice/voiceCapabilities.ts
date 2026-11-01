@@ -15,8 +15,9 @@
  *   fail-open status (the server fails open on a guard read and still refuses
  *   what it must). `narration_tier` is clamped to `tiers_allowed` again when
  *   both are sent;
- * - `provider_route` and `consent_version_required` are pinned to the only
- *   values left after the voice purge (I-68): `elevenlabs` and `voice-v2`;
+ * - the flat `provider_route` keeps its historical `elevenlabs` wire value;
+ *   contract 3 adds provider-specific surfaces/models and can require `voice-v3`.
+ *   Older bodies retain the `voice-v2` consent default;
  * - per tier, `steps` (D18: 0.05) and `user_editable` maps are read; `style`
  *   and `use_speaker_boost` stay non-editable whatever the map says.
  */

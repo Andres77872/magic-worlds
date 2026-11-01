@@ -3,9 +3,15 @@ import type { AssistantAdapter } from '@/features/creation/common/components/ass
 import { lorebookToApiPayload } from './lorebookTransforms'
 
 /** The live draft in its stored (camelCase) shape, without resource metadata, plus its id once saved. */
-function currentLorebookPayload(lorebook: Lorebook): Record<string, unknown> {
+function currentLorebookPayload(lorebook: Lorebook, saved: Lorebook | null): Record<string, unknown> {
     const stored = lorebookToApiPayload(lorebook)
     delete stored.metadata
+    const retained = new Set(saved?.entries.map(entry => entry.id) ?? [])
+    if (Array.isArray(stored.entries)) stored.entries = stored.entries.map(entry => {
+        const value = { ...entry }
+        if (!retained.has(value.id)) delete value.id
+        return value
+    })
     const id = typeof lorebook.id === 'string' && lorebook.id.trim() ? lorebook.id : undefined
     return id ? { id, ...stored } : stored
 }
@@ -23,7 +29,7 @@ export const lorebookAssistantAdapter: AssistantAdapter<'lorebook'> = {
     turnBody: (binding, message, bound) => ({
         kind: 'lorebook',
         message,
-        current: currentLorebookPayload(binding.current),
+        current: currentLorebookPayload(binding.current, bound?.target ?? null),
         ...(bound ? { expected_revision: bound.cas.revision, expected_content_hash: bound.cas.content_hash } : {}),
     }),
 }

@@ -11,7 +11,7 @@ import { storyOutlineSummary } from '@/shared/storyStudioState'
 import { searchResult } from '@/test/fixtures/storySearch'
 
 const session=vi.hoisted(()=>({userHash:'search-author',accountKey:'search-author:1',authEpoch:1,workspaceId:'desk',workspaceEpoch:1}))
-const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStory:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),resolveStoryManuscriptSearch:vi.fn()}))
+const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),resolveStoryManuscriptSearch:vi.fn()}))
 vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))
@@ -56,7 +56,7 @@ it('resolves a compatible saved target without fetching full prose or polluting 
     expect(view.result.current.activeStory?.chapters[0].scenes[0]).not.toHaveProperty('generationHistory')
     expect(view.result.current.stories[0].chapters).toEqual([])
     expect(view.result.current.sceneConfirmation?.scene.document).toEqual(saved.chapters[0].scenes[0].document)
-    expect(api.getStoryStudioIndex).not.toHaveBeenCalled();expect(api.getStory).not.toHaveBeenCalled()
+    expect(api.getStoryStudioIndex).not.toHaveBeenCalled();
 })
 it('refreshes an obsolete index and revalidates the same source before adopting its target',async()=>{
     const view=setup();await waitFor(()=>expect(view.result.current.stories).toHaveLength(1))
@@ -66,7 +66,7 @@ it('refreshes an obsolete index and revalidates the same source before adopting 
     await act(async()=>{await view.result.current.resolveStorySearchResult('story-1',request)})
     expect(api.getStoryStudioIndex).toHaveBeenCalledOnce();expect(api.resolveStoryManuscriptSearch).toHaveBeenCalledTimes(2)
     expect(view.result.current.stories[0].metadataRevision).toBe(2)
-    expect(api.getStory).not.toHaveBeenCalled()
+
 })
 it('rejects a late workspace response before caching or refreshing its manuscript',async()=>{
     let finish!:(value:ReturnType<typeof searchResult>)=>void
@@ -76,5 +76,5 @@ it('rejects a late workspace response before caching or refreshing its manuscrip
     act(()=>{pending=view.result.current.resolveStorySearchResult('story-1',request)})
     session.workspaceEpoch++;session.workspaceId='other';view.rerender()
     await act(async()=>{finish(searchResult());await expect(pending).rejects.toMatchObject({code:'STORY_SCOPE_CHANGED'})})
-    expect(api.getStory).not.toHaveBeenCalled();expect(view.result.current.activeStory).toBeNull()
+    expect(view.result.current.activeStory).toBeNull()
 })

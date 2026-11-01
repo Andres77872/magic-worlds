@@ -9,9 +9,8 @@ export function titleFromQuestion(text: string): string {
 }
 
 /**
- * The app-wide guide at `#/assistant`. It edits nothing, so it has no target:
- * each turn sends the question with the client-built knowledge, the reply
- * language, and the page the reader came from.
+ * App chats remain unbound. A turn can carry one explicit card/lorebook editing
+ * target, with backend-owned reads and receipts; novels remain read-only.
  */
 export const appAssistantAdapter: AssistantAdapter<'app'> = {
     kind: 'app',
@@ -24,5 +23,6 @@ export const appAssistantAdapter: AssistantAdapter<'app'> = {
         context: binding.context,
         locale: binding.locale,
         page: binding.page,
+        ...(binding.tools ? { tools: structuredClone(binding.tools) } : {}),
     }),
 }

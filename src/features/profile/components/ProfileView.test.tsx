@@ -4,6 +4,7 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Membership, UserProfile } from '@/shared'
+import { i18n } from '@/app/i18n'
 import { ProfileView } from './ProfileView'
 
 const apiMocks = vi.hoisted(() => ({
@@ -215,6 +216,16 @@ describe('ProfileView membership section', () => {
 
         rerender(<ProfileView profile={profile} onLogout={noop} onDeleteAllData={deleteAll} billingEnabled />)
         expect(screen.getByRole('button', { name: 'Plans & credits' })).toBeInTheDocument()
+    })
+
+    it('translates the "Plans & credits" entry', async () => {
+        await i18n.changeLanguage('es')
+        try {
+            render(<ProfileView profile={profile} onLogout={noop} onDeleteAllData={deleteAll} billingEnabled />)
+            expect(screen.getByRole('button', { name: 'Planes y créditos' })).toBeInTheDocument()
+        } finally {
+            await i18n.changeLanguage('en')
+        }
     })
 
     it('renders daily usage when the monthly rollout field is absent', () => {

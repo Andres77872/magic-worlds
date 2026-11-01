@@ -1,3 +1,4 @@
+import { appAssistantTools } from './appAssistantTools'
 import { novelAssistant } from './novelAssistant'
 import { novelVariants } from './novelVariants'
 import { novelAssistantContext } from './novelAssistantContext'
@@ -73,12 +74,14 @@ import { voiceCallNoteEs, voiceRefreshEs, voiceSessionTierEs } from './voiceNarr
 import { voiceSafetyEs } from './voiceSafety'
 import { minorReportsEs } from './minorReports'
 export const es = {
+    appAssistantTools: appAssistantTools.es,
     featureFlags: {
         labels: { communityCards: 'Compartir tarjetas', lorebooks: 'Lorebooks', lorebookResources: 'Recursos de lorebook',
             voices: 'Voces', calls: 'Llamadas de voz', novels: 'Story Studio', groupChats: 'Chats de grupo', adventures: 'Aventuras', appAssistant: 'Asistente de la app' },
         loading: 'Comprobando acceso…', denied: 'Esta función no está disponible en tu plan actual.',
         unavailable: 'El acceso a la función no está disponible temporalmente. Inténtalo de nuevo.', reload: 'Actualiza la app para continuar con esta función.',
         retry: 'Reintentar', reloadAction: 'Recargar app',
+        signedOut: 'Inicia sesión para usar esta función.', signIn: 'Iniciar sesión',
     },
     attestation: attestationEs,
     workspaceContent: workspaceContentEs,
@@ -979,7 +982,7 @@ export const es = {
                 aiContent: 'Todos los personajes y respuestas son ficción generada por IA. Pueden ser inexactos, inesperados u ofensivos, y no reflejan personas, opiniones ni asesoramiento profesional reales.',
                 noPersonalData: 'No compartas información personal, sensible ni de identidad real en tus chats o contenido.',
                 credits: 'Los créditos solo son valores informativos de referencia por ahora.',
-                voice: 'Las llamadas de voz requieren consentimiento explícito, permiso de micrófono, procesamiento STT/TTS del proveedor y guardan por defecto solo texto/metadatos de transcripción.',
+                voice: 'Las llamadas de voz requieren consentimiento explícito y acceso al micrófono. Los proveedores transcriben tu voz y generan las respuestas de IA. La transcripción, los detalles de la llamada y el audio del personaje se guardan con el chat; el audio bruto del micrófono no se almacena.',
                 legalPrompt: 'Antes de continuar, consulta:',
             },
             cookieConsent: {
@@ -1085,7 +1088,7 @@ export const es = {
                     sourcesTitle: 'Fuentes',
                     toggle: 'Incluir {{source}}',
                     loading: 'Cargando…',
-                    privacy: 'Solo se lee tu propia biblioteca. El contexto no se guarda con la conversación; solo tus preguntas y las respuestas.',
+                    privacy: appAssistantTools.es.retention,
                     routesHeading: 'Crear algo nuevo',
                     libraryHeading: 'Tarjetas de la biblioteca',
                     characters_one: 'Personajes ({{count}})',
@@ -1914,7 +1917,7 @@ export const es = {
                         },
                         record: {
                             title: 'Conserva el registro del chat',
-                            body: 'Las transcripciones finales y detalles de la llamada pueden quedarse con el chat para que sigas leyendo o continúes por texto. El audio bruto del micrófono y las grabaciones completas no se guardan por defecto.',
+                            body: 'Las transcripciones finales, los detalles de la llamada y el audio del personaje se guardan con el chat para leerlos y reproducirlos. El audio bruto del micrófono no se almacena. Los proveedores pueden conservar datos de las solicitudes según sus propias políticas.',
                         },
                         recover: {
                             title: 'Recupérate cuando voz necesita atención',
@@ -2407,6 +2410,11 @@ export const es = {
                     body: 'Inicia sesión para saber cuándo terminan los retratos, temas musicales y otras generaciones, además de novedades de créditos y de tu cuenta.',
                     imageAlt: 'Un portador de farol siguiendo un sendero de marcas luminosas',
                 },
+                community: {
+                    title: 'Cartas compartidas por la comunidad',
+                    body: 'Inicia sesión para abrir cartas compartidas y explorar lo que otros creadores han publicado, y luego importa las que te gusten a tu biblioteca.',
+                    imageAlt: 'Una carta de personaje a la luz de las velas con su retrato, unida a sus partes por hilos de luz',
+                },
             },
             legal: {
                 actions: {
@@ -2552,7 +2560,7 @@ export const es = {
                             },
                             voice: {
                                 title: 'Narración por voz, llamadas y transcripciones',
-                                body1: 'Cuando eliges una voz de Fish Audio, la narración y las vistas previas envían el texto a Fish Audio (Drama 3). Fish Audio procesa ese texto según sus propias políticas de retención; nuestra limpieza del historial de ElevenLabs no gestiona las solicitudes de Fish. Las demás narraciones y las respuestas de las llamadas usan ElevenLabs. En las llamadas, Groq transcribe tu voz. ElevenLabs procesa el texto que recibe, puede guardarlo en Estados Unidos y puede hacer que su equipo de seguridad lo revise para hacer cumplir su política de uso. Lo eliminamos del historial de ElevenLabs de forma periódica y hemos desactivado la opción de que ElevenLabs lo use para entrenar sus modelos. Antes de pronunciar texto, un control de seguridad automático lo revisa mediante los proveedores de IA que ya procesan tus historias para generarlas.',
+                                body1: 'Cuando eliges una voz de Fish Audio, la narración, las vistas previas y las respuestas de llamadas compatibles envían el texto y las instrucciones de voz a Fish Audio mediante el modelo de voz seleccionado. Fish Audio procesa esas solicitudes según sus propias políticas de retención; nuestra limpieza del historial de ElevenLabs no gestiona las solicitudes de Fish. Las demás voces usan ElevenLabs. En las llamadas, Groq transcribe tu voz. ElevenLabs procesa el texto que recibe, puede guardarlo en Estados Unidos y puede hacer que su equipo de seguridad lo revise para hacer cumplir su política de uso. Lo eliminamos del historial de ElevenLabs de forma periódica y hemos desactivado la opción de que ElevenLabs lo use para entrenar sus modelos. Antes de pronunciar texto, un control de seguridad automático lo revisa mediante los proveedores de IA que ya procesan tus historias para generarlas.',
                                 body2: 'Magic Worlds no guarda el audio bruto del micrófono. La transcripción final, los metadatos de la llamada y las respuestas habladas de la IA se guardan con el chat para que la conversación pueda continuar. Nuestros proveedores pueden conservar los datos de las solicitudes según sus propias políticas de retención.',
                                 body3: 'Terminar la llamada detiene la captura del micrófono y la reproducción de voz. También puedes revocar el permiso de micrófono desde la configuración de tu navegador.',
                             },
@@ -3244,6 +3252,7 @@ export const es = {
                 },
                 title: 'Membresía',
                 available: '{{value}} disponibles',
+                viewPlans: 'Planes y créditos',
                 creditsPerDay: 'créditos / día',
                 includedDailyCredits: 'Créditos diarios incluidos',
                 indicativeDailyIncludedCredits: 'Créditos diarios incluidos de referencia',
@@ -5404,8 +5413,8 @@ export const es = {
                     disclosures: {
                         aiInteraction: 'Esta es una interacción de voz con un personaje de IA, no una persona real.',
                         micAccess: 'Necesita acceso al micrófono para escuchar lo que dices.',
-                        transcripts: 'Las transcripciones finales y los metadatos de la llamada se guardan con este chat para que sigas leyendo.',
-                        noRecordings: 'El audio bruto del micrófono y las grabaciones completas de la llamada no se guardan.',
+                        transcripts: 'Las transcripciones finales, los detalles de la llamada y el audio del personaje se guardan con este chat para que los leas o reproduzcas.',
+                        noRecordings: 'El audio bruto del micrófono no se almacena. Los proveedores pueden conservar datos de las solicitudes según sus propias políticas.',
                         endAnytime: 'Puedes finalizar la llamada en cualquier momento.',
                     },
                 },
@@ -6180,7 +6189,7 @@ export const es = {
                     unmute: 'Activar micrófono',
                     interrupt: 'Interrumpir',
                     endCall: 'Finalizar llamada',
-                    privacyNote: 'Solo se guardan el texto de la transcripción y los metadatos. El audio de tu micrófono nunca se almacena.',
+                    privacyNote: 'La transcripción, los detalles de la llamada y el audio del personaje se guardan con el chat. El audio bruto del micrófono no se almacena.',
                     tapToListen: 'Toca para escuchar a {{name}}',
                     timeLeft: 'Quedan {{time}}',
                     dismiss: 'Descartar',
@@ -6267,7 +6276,7 @@ export const es = {
                 scene: voiceSceneEs,
                 providers: {
                     processing: 'El texto de narración y vistas previas se envía a Fish Audio según su propia política de retención.',
-                    callsUnavailable: 'Las voces de Fish Audio permiten narración y vistas previas. Elige una voz compatible con llamadas para llamar.',
+                    callsUnavailable: 'Esta voz de Fish Audio no está disponible para llamadas en este momento. Elige una voz compatible con llamadas para continuar.',
                     emotionHint: 'Los estados de ánimo usan indicaciones de interpretación para el modelo de Fish elegido.', thoughtHint: 'Los pensamientos usan una voz suave y privada.',
                     filter: 'Proveedor de voz', all: 'Todos los proveedores',
                     fishInfo: 'Fish Audio · Disponible para los modelos de voz compatibles',

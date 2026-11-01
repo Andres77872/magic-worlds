@@ -30,7 +30,7 @@ describe('privacy voice copy variants', () => {
         expect(Object.keys(PRIVACY_VOICE_VARIANTS)).toEqual(['elevenlabsOnly'])
     })
 
-    it('ships the ElevenLabs copy final and marker-free, naming each provider in both languages', () => {
+    it('ships the retained variant final and marker-free, naming each provider in both languages', () => {
         const doc = PRIVACY_VOICE_VARIANTS.elevenlabsOnly
         expect(doc.status).toBe('final')
         expect(containsLegalPending(doc)).toBe(false)
@@ -38,12 +38,27 @@ describe('privacy voice copy variants', () => {
         for (const language of ['en', 'es'] as const) {
             const text = doc[language].body.join(' ')
             expect(text).toContain('ElevenLabs')
+            expect(text).toContain('Fish Audio')
             expect(text).toContain('Groq')
             expect(doc[language].body).toHaveLength(PRIVACY_VOICE_LOCALE_KEYS.body.length)
         }
         // Narration is a voice surface too (13 §5.8), not calls only.
         expect(doc.en.title).toMatch(/narration/i)
         expect(doc.es.title).toMatch(/narración/i)
+        expect(doc.en.body[0]).toMatch(/Fish Audio.*supported call replies/)
+        expect(doc.es.body[0]).toMatch(/Fish Audio.*llamadas compatibles/)
+    })
+
+    it.each([
+        ['en', en, /character(?:’s)? audio.*saved/i],
+        ['es', es, /audio del personaje.*guard/i],
+    ] as const)('describes saved character audio at every voice entry point (%s)', (_language, locale, audioSaved) => {
+        for (const text of [
+            locale.warning.voice,
+            locale.call.screen.privacyNote,
+            locale.docs.guides.voice.record.body,
+            locale.interaction.voiceConsent.disclosures.transcripts,
+        ]) expect(text).toMatch(audioSaved)
     })
 
     it('answers null for a document that is not shippable (the page then shows the locale text)', () => {

@@ -102,7 +102,7 @@ export function useAssistantKnowledge(originPage: PageType | null): UseAssistant
     const { t } = useTranslation()
     const { isAuthenticated, accountKey } = useAuth()
     const { characters, worlds, items, templateAdventures, lorebooks, stories } = useData()
-    const sources = useMemo(() => availableSources(), [])
+    const sources = useMemo(() => availableSources(), [featureFlagGeneration])
 
     const [disabled, setDisabled] = useState<KnowledgeSourceKey[]>(() => {
         const stored = readJson<unknown>(SOURCES_STORAGE_KEY, [])
@@ -140,7 +140,7 @@ export function useAssistantKnowledge(originPage: PageType | null): UseAssistant
     // workspace's resources while the source is usable (Workspace R1: knowledge
     // and context never mix workspaces).
     const { status: workspaceStatus, selectedWorkspaceId, api: workspaceApi, capture, isCurrent } = useWorkspace()
-    const wantsResources = isAuthenticated && sources.includes('resources') && workspaceStatus === 'ready' && selectedWorkspaceId !== null
+    const wantsResources = isAuthenticated && enabled.has('resources') && workspaceStatus === 'ready' && selectedWorkspaceId !== null
     // `owner` records whose list arrived (account + workspace); until it matches, the list is loading.
     const owner = `${accountKey}:${selectedWorkspaceId}`
     const [resources, setResources] = useState<{ owner: string | null; items: LorebookResource[] }>({ owner: null, items: [] })
@@ -199,7 +199,7 @@ export function useAssistantKnowledge(originPage: PageType | null): UseAssistant
         })),
         ...library.resources.map((resource): FocusCandidate => ({ kind: 'resource', id: resource.id, name: resource.title, detail: resource.fileName })),
         ...library.stories.map((story): FocusCandidate => ({
-            kind: 'novel', id: story.id, name: story.title, detail: t('appAssistant.knowledge.chapterCount', { count: story.chapters?.length ?? 0 }),
+            kind: 'novel', id: story.id, name: story.title, detail: t('appAssistant.knowledge.chapterCount', { count: story.chapterCount ?? story.chapters?.length ?? 0 }),
         })),
     ], [library, t])
 

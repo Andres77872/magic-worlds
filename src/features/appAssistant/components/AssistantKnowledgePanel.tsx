@@ -25,6 +25,8 @@ export interface AssistantKnowledgePanelProps {
     onRemoveFocus: (ref: FocusRef) => void
     tokens: number
     truncated: boolean
+    /** The server retrieves sources per step instead of sending the client digest. */
+    retrieval?: boolean
     /** True while library lists (resources) are still loading. */
     loading?: boolean
     disabled?: boolean
@@ -41,6 +43,7 @@ export function AssistantKnowledgePanel({
     onRemoveFocus,
     tokens,
     truncated,
+    retrieval = false,
     loading = false,
     disabled = false,
 }: AssistantKnowledgePanelProps) {
@@ -53,12 +56,12 @@ export function AssistantKnowledgePanel({
             <div className="rounded-lg border border-arcane-500/25 bg-arcane-500/[.07] p-3" data-testid="assistant-context-meter">
                 <div className="flex items-center justify-between gap-2">
                     <span className="font-ui text-label font-semibold text-parchment-100">{t('appAssistant.knowledge.meterTitle')}</span>
-                    <span className="font-mono text-caption text-arcane-300">{t('appAssistant.knowledge.tokens', { count: tokens, formatted: tokens.toLocaleString(i18n.language) })}</span>
+                    {!retrieval && <span className="font-mono text-caption text-arcane-300">{t('appAssistant.knowledge.tokens', { count: tokens, formatted: tokens.toLocaleString(i18n.language) })}</span>}
                 </div>
                 <p className="mt-1 font-ui text-caption leading-relaxed text-parchment-300">
-                    {t('appAssistant.knowledge.meterHint')}
+                    {t(retrieval ? 'appAssistantTools.retrievalHint' : 'appAssistant.knowledge.meterHint')}
                 </p>
-                {truncated && (
+                {!retrieval && truncated && (
                     <Badge tone="arcane" className="mt-2">{t('appAssistant.knowledge.partial')}</Badge>
                 )}
             </div>
@@ -99,7 +102,7 @@ export function AssistantKnowledgePanel({
                     <Eyebrow tone="arcane" id={`${headingId}-focus`}>{t('appAssistant.focus.title')}</Eyebrow>
                     <span className="font-mono text-caption text-parchment-400">{focus.length}/{focusLimit}</span>
                 </div>
-                <p className="px-1 font-ui text-caption leading-relaxed text-parchment-300">{t('appAssistant.focus.hint')}</p>
+                <p className="px-1 font-ui text-caption leading-relaxed text-parchment-300">{t(retrieval ? 'appAssistantTools.focusHint' : 'appAssistant.focus.hint')}</p>
                 {focus.length > 0 && (
                     <ul className="flex flex-col gap-1.5">
                         {focus.map((chip) => (

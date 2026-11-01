@@ -7,12 +7,14 @@
  * resumes the same request with its frozen body, and reconciliation after a
  * dropped stream.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { apiService, ApiError, type ApiService } from '@/infrastructure/api'
 import { isLlmRequestSpent } from '@/infrastructure/api/llmIntent'
 import { isOrganizationWarnings } from '@/infrastructure/api/workspaceContract'
+import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
+import type { AppAssistantRun } from '@/shared/types/appAssistantTools.types'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { frameBatch } from '@/utils/frameBatch'
@@ -55,6 +57,9 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     binding: AssistantBindings[K]
     /** Applies a target the assistant saved (or the reader chose to apply). */
     onTarget?: (target: T, meta: AssistantTargetMeta) => void
+    onToolProgress?: (tool: string) => void
+    /** A live turn (including recovery) committed; opening history does not invoke it. */
+    onAppRun?: (run: AppAssistantRun) => void
     /**
      * Workspace R1: the workspace this surface's conversations belong to — a
      * creator's captured origin, an edited card's or lorebook's own workspace.
@@ -129,6 +134,7 @@ const STALE_TARGET = 'ASSISTANT_TARGET_SNAPSHOT_STALE'
 
 /** Copy for the assistant's own failure codes; null for codes without one. */
 function assistantCodeMessage(code: unknown, t: TFunction): string | null {
+    if (code === 'PROFILE_TOOLS_REQUIRED') return t('appAssistantTools.toolsRequired')
     if (code === STALE_TARGET) return t('creation.common.assistant.notices.stale')
     if (code === 'ASSISTANT_CONVERSATION_BUSY') return t('creation.common.assistant.notices.busy')
     return null
@@ -189,6 +195,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     adapter,
     binding,
     onTarget,
+    onToolProgress,
+    onAppRun,
     isAuthenticated,
     onAuthRequired,
     initialConversationId = null,
@@ -223,6 +231,19 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     // Prop mirrors so long-lived callbacks always read the latest values.
     const bindingRef = useRef(binding)
     const onTargetRef = useRef(onTarget)
+    const onToolProgressRef = useRef(onToolProgress)
+    const onAppRunRef = useRef(onAppRun)
+    const reportedAppRuns = useRef(new Set<string>())
+    useLayoutEffect(() => { onAppRunRef.current = onAppRun }, [onAppRun])
+    useLayoutEffect(() => { onToolProgressRef.current = onToolProgress }, [onToolProgress])
+    const reportAppRun = useCallback((message: AssistantChatMessage, requestId: string | undefined, workspace: string) => {
+        const run = message.metadata?.app_run
+        if (!isAppAssistantRun(run, requestId, message.content)) return
+        const key = workspace + ':' + run.request_id
+        if (reportedAppRuns.current.has(key)) return
+        reportedAppRuns.current.add(key)
+        onAppRunRef.current?.(run)
+    }, [])
     const onActiveChangeRef = useRef(onActiveConversationChange)
     const tRef = useRef<TFunction>(t)
     const workspaceRef = useRef(workspaceId)
@@ -472,6 +493,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setMessages(detail.messages ?? [])
             setInterruptedIds(new Set())
             setNotice(null)
+            if (options.applyTarget && lastAssistant) reportAppRun(lastAssistant, requestId ?? undefined, workspace)
             // A dropped stream's own result is applied; a manual reload waits for Apply.
             const target = detail.conversation.kind === kind ? targetOf(detail) as T | null : null
             if (target) {
@@ -488,7 +510,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             reportError(err, { canReload: true })
             return false
         }
-    }, [kind, setActiveConversation, upsertConversation, reportError])
+    }, [kind, setActiveConversation, upsertConversation, reportError, reportAppRun])
 
     const send = useCallback(async (rawText: string, options: { llm?: LlmRequest; requestId?: string } = {}) => {
         const retrying = retryingRef.current
@@ -624,6 +646,10 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         updates.push(delta)
                         return
                     }
+                    if (event.type === 'tool_progress') {
+                        onToolProgressRef.current?.(event.tool)
+                        return
+                    }
                     if (event.type === 'final') {
                         receivedFinal = true
                         setNotice(null)
@@ -641,6 +667,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         if (target && workspaceRef.current === workspace) {
                             onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
                         }
+                        if (workspaceRef.current === workspace) reportAppRun(event.assistant_message, requestId, workspace)
                         return
                     }
                     if (event.type === 'error') {
@@ -748,13 +775,23 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             }
         }
     }, [isAuthenticated, onAuthRequired, unavailable, kind, adapter, timeoutMs, createConversation, reloadConversation,
-        setActiveConversation, upsertConversation, resetConversationState, reportError])
+        setActiveConversation, upsertConversation, resetConversationState, reportError, reportAppRun])
 
     const stop = useCallback(() => {
         if (!streamControllerRef.current) return
-        abortReasonRef.current = 'stopped'
-        streamControllerRef.current.abort(new DOMException('Stopped by user', 'AbortError'))
-    }, [])
+        const controller = streamControllerRef.current
+        const conversation = activeConversationRef.current
+        const requestId = activeRequestRef.current
+        const workspace = workspaceRef.current
+        const abort = () => {
+            if (streamControllerRef.current !== controller) return
+            abortReasonRef.current = 'stopped'
+            controller.abort(new DOMException('Stopped by user', 'AbortError'))
+        }
+        if (kind === 'app' && conversation && requestId && workspace && (bindingRef.current as AssistantBindings['app']).tools?.enabled) {
+            void workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(abort).catch(reportError)
+        } else abort()
+    }, [kind, reportError])
 
     const resumeRetainedTurn = useCallback(async (request: { conversationId: number; requestId: string; body: AssistantTurnRequest; llm: LlmRequest }) => {
         const current = activeConversationRef.current

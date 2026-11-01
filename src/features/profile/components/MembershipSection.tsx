@@ -58,7 +58,7 @@ export function MembershipSection({ profile, onRedeemed, autoClaimEmailCreditGra
                                 <Badge tone="neutral">{t('membership.available', { value: formatNumber(membership.total_available_credits, intlLocale) })}</Badge>
                                 {billingEnabled && (
                                     <Button variant="secondary" size="sm" onClick={() => setPage('billing')}>
-                                        <Icon icon={Sparkles} size={14} /> {t('membership.viewPlans', { defaultValue: 'Plans & credits' })}
+                                        <Icon icon={Sparkles} size={14} /> {t('membership.viewPlans')}
                                     </Button>
                                 )}
                             </div>

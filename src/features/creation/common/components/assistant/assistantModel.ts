@@ -54,6 +54,7 @@ export interface AssistantBindings {
         locale: 'en' | 'es'
         /** Hash route the reader opened the assistant from. */
         page: string | null
+        tools?: import('@/shared/types/appAssistantTools.types').AppAssistantTools
     }
 }
 

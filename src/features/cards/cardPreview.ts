@@ -29,7 +29,7 @@ export interface CardPreview {
     sourceStatusLabel?: string
     /**
      * Character cards only, never personas (D38): the stored voice and its
-     * read-only projection. The body shows a voice line only for an ElevenLabs projection.
+     * read-only projection. The body shows a voice line for either supported provider’s projection.
      */
     voice?: { stored: StoredCharacterVoice | null; effective: EffectiveVoice | null }
 }

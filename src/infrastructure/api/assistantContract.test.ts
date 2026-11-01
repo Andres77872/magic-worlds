@@ -5,6 +5,7 @@ import { assistantConversationFixture, assistantTurnFixture } from '@/test/assis
 import { verifyAssistantTurn } from './assistantContract'
 import { apiService } from './index'
 import { authSession } from './authSession'
+import { enabledTools, savedRun, toolCapabilities } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 vi.mock('./baseUrl', () => ({ API_BASE_URL: 'https://api.test.invalid' }))
 
@@ -38,6 +39,35 @@ beforeEach(() => {
     setTestFeatureFlags({ appAssistant: true })
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+describe('app tool transport', () => {
+    it('sends the scoped read policy and checks the returned search records', async () => {
+        fetchMock.mockResolvedValueOnce(json({ items: [{ ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }] }))
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const rows = await apiService.withWorkspace(workspace).searchAssistantContent('world', 'Saltmarsh', enabledTools)
+        expect(rows[0].title).toBe('Saltmarsh')
+        const [url, init] = fetchMock.mock.calls[0]
+        expect(url).toBe('https://api.test.invalid/assistant/tools/read')
+        expect(init.headers['X-Workspace-Id']).toBe(workspace)
+        expect(JSON.parse(init.body)).toEqual({ tool: 'mw_search_content', arguments: { kind: 'world', query: 'Saltmarsh' }, policy: enabledTools })
+    })
+    it('uses server capability contracts and compare-and-set preference versions', async () => {
+        fetchMock.mockResolvedValueOnce(json(toolCapabilities))
+        expect(await apiService.getAppAssistantTools()).toEqual(toolCapabilities)
+        const preferences = { version: 2, enabled: true, toolsets: enabledTools.toolsets }
+        fetchMock.mockResolvedValueOnce(json({ ...preferences, version: 3 }))
+        await apiService.saveAppToolPreferences(preferences)
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ expected_version: 2, enabled: true, toolsets: preferences.toolsets })
+    })
+    it('accepts checked run details consistently in the frozen terminal history', () => {
+        const result = assistantTurnFixture('app', requestId)
+        const run = { ...savedRun, request_id: requestId, answer: result.assistant_message.content }
+        result.assistant_message.metadata = { ...result.assistant_message.metadata, app_run: run }
+        result.messages = result.messages.map(m => m.message_id === result.assistant_message.message_id ? result.assistant_message : m)
+        expect(verifyAssistantTurn(result, 'app', 2, requestId)).toBe(true)
+        expect(verifyAssistantTurn({ ...result, assistant_message: { ...result.assistant_message, metadata: { ...result.assistant_message.metadata, app_run: { ...run, request_id: 'forged' } } } }, 'app', 2, requestId)).toBe(false)
+    })
+})
 
 describe('assistant turn organization (Workspace R1)', () => {
     const collectionId = '00000000-0000-4000-8000-0000000000c1'

@@ -42,19 +42,20 @@ describe('stored API request contracts', () => {
         localStorage.clear()
     })
 
-    it('keeps lorebook entry identity exclusively in the update URL', async () => {
+    it('keeps lorebook identity in the update URL while retaining saved entry identities', async () => {
         fetchMock.mockResolvedValueOnce(json({}))
 
-        await apiService.updateLorebookEntry('book-1', 'entry-1', {
-            id: 'entry-1',
-            lorebookId: 'book-1',
-            title: 'Mirror oath',
-            content: 'Names bind.',
+        await apiService.updateLorebook('book-1', {
+            id: 'book-1',
+            name: 'Mirror lore',
+            entries: [{ id: 'entry-1', lorebookId: 'book-1', title: 'Mirror oath', content: 'Names bind.' }],
         })
 
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-        expect(url).toMatch(/\/lorebooks\/book-1\/entries\/entry-1$/)
-        expect(JSON.parse(String(init.body))).toMatchObject({ title: 'Mirror oath', content: 'Names bind.' })
+        expect(url).toMatch(/\/lorebooks\/book-1$/)
+        const body = JSON.parse(String(init.body))
+        expect(body).toMatchObject({ name: 'Mirror lore', entries: [{ id: 'entry-1', title: 'Mirror oath', content: 'Names bind.' }] })
+        expect(body.entries[0]).not.toHaveProperty('lorebookId')
         expect(JSON.parse(String(init.body))).not.toHaveProperty('id')
         expect(JSON.parse(String(init.body))).not.toHaveProperty('lorebookId')
     })

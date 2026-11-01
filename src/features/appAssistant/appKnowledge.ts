@@ -450,11 +450,11 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             const story = library.stories.find((entry) => entry.id === ref.id)
             if (!story) return null
             const chapters = [...(story.chapters ?? [])].sort((a, b) => a.order - b.order)
-            const perChapter = Math.max(300, Math.floor(max / Math.max(1, chapters.length)))
             return [
                 `### [${label(story.title, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.novel')}`,
                 story.description ? clip(story.description, 600) : '',
-                ...chapters.map((chapter) => `- **${clip(chapter.title, 80)}** (${chapter.status}): ${clip(chapter.body, perChapter)}`),
+                t('appAssistantTools.metadataOnly'),
+                ...chapters.map((chapter) => `- **${clip(chapter.title, 80)}** (${chapter.status})`),
             ].filter(Boolean).join('\n')
         }
     }
@@ -495,8 +495,12 @@ export interface ComposeKnowledgeOptions {
  * the total budget forces a cut.
  */
 export function composeKnowledge({ t, library, enabled, focus = [], isPageVisible, originPage = null }: ComposeKnowledgeOptions): AppKnowledge {
+    const focusSources: Record<FocusKind, KnowledgeSourceKey> = {
+        character: 'library', persona: 'library', world: 'library', item: 'library', adventure: 'library',
+        lorebook: 'lorebooks', resource: 'resources', novel: 'novels',
+    }
     const sections: KnowledgeSection[] = [
-        buildFocusSection(library, focus, t),
+        buildFocusSection(library, focus.filter(ref => enabled.has(focusSources[ref.kind])), t),
         buildGuideSection(t, isPageVisible),
         buildLibrarySection(library, t),
         buildLorebookSection(library.lorebooks, t),

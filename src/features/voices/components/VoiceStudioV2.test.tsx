@@ -46,7 +46,6 @@ const api = {
 
 vi.mock('@/app/hooks', () => ({ useAuth: () => mockUseAuth() }))
 vi.mock('@/app/hooks/usePlaylist', () => ({ usePlaylist: () => ({}) }))
-vi.mock('./NarrationTierSetting', () => ({ NarrationTierSetting: () => <div data-testid="narration-tier-setting" /> }))
 vi.mock('@/features/workspaces/originNavigation', () => ({
     useOriginNavigation: () => ({ navigateToOrigin: vi.fn(), registerOriginNavigator: () => () => undefined }),
 }))

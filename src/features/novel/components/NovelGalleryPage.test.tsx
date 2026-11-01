@@ -41,7 +41,7 @@ vi.mock('@/infrastructure/api', async (importOriginal) => {
         previewStoryErase:vi.fn(),permanentlyEraseStory:vi.fn(),getStoryEraseResult:vi.fn(),
         previewStoryCopy: vi.fn(),
         copyStory: vi.fn(),
-        getStory: vi.fn(),
+
         getCharacters: vi.fn().mockResolvedValue([]),
         getWorlds: vi.fn().mockResolvedValue([]),
         getItems: vi.fn().mockResolvedValue([]),
@@ -277,7 +277,6 @@ describe('NovelGalleryPage', () => {
             kind: 'novel_copy', requestId: write.requestId, sourceId, storyId: 'independent-copy',
             sourceVersion: write.expectedSourceVersion, title: write.title, options: write.options,
         }))
-        vi.mocked(apiService.getStory).mockResolvedValue(novel({ id: 'independent-copy', title: 'Another ending' }))
         render(inWorkspace(<NovelGalleryPage />))
         await screen.findByText('Glass War')
         fireEvent.click(screen.getAllByTestId('card-options-button')[0])

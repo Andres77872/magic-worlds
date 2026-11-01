@@ -2,12 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ReactNode } from 'react'
 import type { ChatImageGeneration } from '../../../shared'
+import { useAuthenticatedMediaUrl } from '@/infrastructure/api/useAuthenticatedMediaUrl'
 import type { ChatTurnImagesView } from '../hooks/useChatImages'
 import { ChatImageActionsContext, type ChatImageActions } from './chatImageActions'
 import { ChatTurnImages } from './ChatTurnImages'
 
 vi.mock('@/infrastructure/api/useAuthenticatedMediaUrl', () => ({
-    useAuthenticatedMediaUrl: (url?: string | null) => ({ src: url ?? undefined, loading: false, error: null }),
+    useAuthenticatedMediaUrl: vi.fn(),
 }))
 
 const asset = (id: string) => ({ asset_id: id, url: `/generated-images/${id}.png`, content_type: 'image/png' as const, width: 1536, height: 1024 })
@@ -28,6 +29,7 @@ function renderImages(node: ReactNode, value: ChatImageActions | null = actions)
 }
 
 beforeEach(() => {
+    vi.mocked(useAuthenticatedMediaUrl).mockImplementation((url) => ({ src: url ?? undefined, loading: false, error: null, retry: vi.fn() }))
     actions = {
         canGenerate: true,
         regenerate: vi.fn<ChatImageActions['regenerate']>(),
@@ -37,6 +39,54 @@ beforeEach(() => {
 })
 
 describe('ChatTurnImages', () => {
+    it('keeps loading feedback until the completed image downloads and paints', () => {
+        const images = view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')] }])
+        vi.mocked(useAuthenticatedMediaUrl).mockReturnValue({ src: undefined, loading: true, error: null, retry: vi.fn() })
+        const { rerender } = renderImages(<ChatTurnImages messageId={101} images={images} />)
+        expect(screen.getByRole('status')).toHaveTextContent('Loading image…')
+        expect(screen.queryByRole('img')).not.toBeInTheDocument()
+
+        vi.mocked(useAuthenticatedMediaUrl).mockReturnValue({ src: asset('a1').url, loading: false, error: null, retry: vi.fn() })
+        rerender(<ChatImageActionsContext.Provider value={actions}><ChatTurnImages messageId={101} images={images} /></ChatImageActionsContext.Provider>)
+        expect(screen.getByRole('status')).toHaveTextContent('Loading image…')
+        fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByRole('img')).toHaveClass('opacity-100')
+    })
+
+    it('opens the painted image full size and closes the viewer', () => {
+        renderImages(<ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')] }])} />)
+        const trigger = screen.getByRole('button', { name: 'View scene full size' })
+        expect(trigger).toBeDisabled()
+        fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
+        expect(trigger).toBeEnabled()
+        fireEvent.click(trigger)
+        expect(screen.getByRole('dialog', { name: 'Generated scene' }).querySelector('img')).toHaveAttribute('src', asset('a1').url)
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('restarts loading feedback when the selected image URL changes', () => {
+        const completed = (id: string) => view([{ job_id: 'img-1', status: 'completed' as const, assets: [asset(id)] }])
+        const { rerender } = renderImages(<ChatTurnImages messageId={101} images={completed('a1')} />)
+        fireEvent.load(screen.getByRole('img'))
+        rerender(<ChatImageActionsContext.Provider value={actions}><ChatTurnImages messageId={101} images={completed('a2')} /></ChatImageActionsContext.Provider>)
+        expect(screen.getByRole('status')).toHaveTextContent('Loading image…')
+    })
+
+    it('replaces loading feedback with an error when image decoding fails', () => {
+        renderImages(<ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')] }])} />)
+        fireEvent.error(screen.getByRole('img'))
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByRole('alert')).toHaveTextContent('Refresh the page to try again.')
+    })
+
+    it('reports an authenticated download error separately from generation failure', () => {
+        vi.mocked(useAuthenticatedMediaUrl).mockReturnValue({ src: undefined, loading: false, error: new Error('Download failed'), retry: vi.fn() })
+        renderImages(<ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')] }])} />)
+        expect(screen.getByRole('alert')).toHaveTextContent('The image could not be loaded.')
+    })
+
     it('renders nothing while the reply streams or before its message id is known', () => {
         const images = view([], { scheduled: true })
         const { container, rerender } = renderImages(<ChatTurnImages messageId={101} images={images} streaming />)

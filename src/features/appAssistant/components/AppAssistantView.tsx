@@ -28,6 +28,8 @@ import type { AppAssistantSuggestion } from '../assistantSuggestions'
 import { ASSISTANT_TAG_ICONS, assistantTag, conversationLabel } from '../assistantTags'
 import { AssistantConversationRail } from './AssistantConversationRail'
 import { AssistantKnowledgePanel, type AssistantKnowledgePanelProps } from './AssistantKnowledgePanel'
+import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
+import { AppAssistantRunDetails } from './AppAssistantRunDetails'
 
 export interface AppAssistantViewProps {
     signedIn: boolean
@@ -54,6 +56,9 @@ export interface AppAssistantViewProps {
     knowledge: AssistantKnowledgePanelProps
     /** The model picker for the `app_assistant` feature (omitted in stories). */
     modelControl?: ReactNode
+    toolControl?: ReactNode
+    sendDisabled?: boolean
+    activity?: string | null
     onSend: (text: string) => void
     onStop: () => void
     /** Omitted while read-only: a retry would send the turn again. */
@@ -223,6 +228,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
     const context = (
         <div className="flex flex-col gap-5">
             {props.modelControl}
+            {props.toolControl}
             <AssistantKnowledgePanel {...props.knowledge} disabled={props.knowledge.disabled || streaming} />
         </div>
     )
@@ -295,6 +301,10 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                                 suggestions={[]}
                                 onSuggestion={props.onSend}
                                 conversationKey={activeId}
+                                renderDetails={turn => {
+                                    const run = turn.message.metadata?.app_run
+                                    return isAppAssistantRun(run, undefined, turn.message.content) ? <AppAssistantRunDetails run={run} /> : null
+                                }}
                             />
                         </div>
                     )}
@@ -321,12 +331,13 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                         <>
                             <AssistantComposer
                                 streaming={streaming}
-                                disabled={props.status === 'switching' || offline || Boolean(props.readOnly)}
+                                disabled={props.status === 'switching' || offline || Boolean(props.readOnly) || props.sendDisabled}
                                 placeholder={offline ? t('appAssistant.notices.unavailable') : t('appAssistant.composerPlaceholder')}
                                 onSend={props.onSend}
                                 onStop={props.onStop}
                                 className="rounded-xl border shadow-md"
                             />
+                            {props.activity && streaming && <p role="status" className="mt-2 font-ui text-caption text-arcane-300">{props.activity}</p>}
                             <p className="mt-2 text-center font-ui text-micro text-parchment-500">{t('appAssistant.disclaimer')}</p>
                         </>
                     )}

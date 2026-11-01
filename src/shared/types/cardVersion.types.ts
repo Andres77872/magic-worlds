@@ -1,9 +1,10 @@
 /**
- * Explicit card versioning + usage metadata (character / world / item only).
+ * Card draft/publish versioning + usage metadata (character / world / item only).
  *
- * Versions are created by an explicit "Save version" action; normal edits update the
- * card in place. A session/story that clones a card pins the card id + version it cloned,
- * so the app can show an informative "newer version available" notice on load.
+ * The editor saves changes to a private draft; publishing updates the live card
+ * and creates an immutable version. Historical restores enter the draft for review.
+ * A session/story pins the card id + version it cloned, so the app can show a
+ * "newer version available" notice without changing the saved copy.
  */
 
 /** Card types that carry version history + usage. Adventures are never versioned. */

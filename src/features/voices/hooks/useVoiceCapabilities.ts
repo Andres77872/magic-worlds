@@ -2,8 +2,8 @@
  * The account-level voice read (09 §2): `GET /voices/capabilities` (I-32),
  * through the shared 60 s cache.
  *
- * Every signed-in caller is on the ElevenLabs engine, so nothing branches on a
- * route: the hook only says what the account may do. A failed read (404
+ * The hook reads account permissions and provider-specific capabilities; consumers
+ * select the surface/model for the stored voice. A failed read (404
  * included) gives `capabilities = null` with its `error`; the V2 surfaces then
  * show their read-only recipe and a retry. An api without
  * `getVoiceCapabilities` (test mocks) or a disabled read settles at once, with

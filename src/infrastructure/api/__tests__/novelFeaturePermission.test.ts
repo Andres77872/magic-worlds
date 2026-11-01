@@ -17,7 +17,7 @@ describe('novel plan permission at frontend dispatch', () => {
     it('blocks reads, annotations, snapshots and planning when absent or null before any fetch', async () => {
         setTestFeatureFlags({ novels: null }, { replace: true })
         await expect(api.getStories()).rejects.toThrow('Novels are disabled.')
-        await expect(api.getStory('story')).rejects.toThrow('Novels are disabled.')
+        await expect(api.getStoryStudioIndex('story')).rejects.toThrow('Novels are disabled.')
         await expect(api.getStoryAnnotations('story')).rejects.toThrow('Novels are disabled.')
         await expect(api.getStorySnapshots('story')).rejects.toThrow('Novels are disabled.')
         await expect(api.getStoryAssistantPreferences()).rejects.toThrow('Novels are disabled.')

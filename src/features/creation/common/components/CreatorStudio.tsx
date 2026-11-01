@@ -1,6 +1,6 @@
 /**
  * CreatorStudio — the shared two-pane shell for every creator (character /
- * world / adventure). Supersedes CreatorLayout as the page wrapper.
+ * world / item / adventure). It owns the shared page wrapper.
  *
  * Layout: a header (eyebrow + title + Back + primary Save) over a responsive
  * grid — left = the editor column (a sticky section nav + the caller's <form>),

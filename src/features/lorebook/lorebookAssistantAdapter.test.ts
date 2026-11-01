@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Lorebook } from '@/shared/types/lorebook.types'
 import { lorebookAssistantAdapter } from './lorebookAssistantAdapter'
-import { DEFAULT_LOREBOOK_SETTINGS } from './lorebookTransforms'
+import { DEFAULT_LOREBOOK_SETTINGS, normalizeLorebookEntry } from './lorebookTransforms'
 
 function lorebook(overrides: Partial<Lorebook> = {}): Lorebook {
     return {
@@ -46,5 +46,13 @@ describe('lorebookAssistantAdapter', () => {
             expected_revision: TARGET_CAS.revision,
             expected_content_hash: TARGET_CAS.content_hash,
         })
+    })
+    it('retains saved entry IDs through title changes and leaves new entry IDs to the server', () => {
+        const saved = lorebook({ id: 'lb-1', entries: [normalizeLorebookEntry({ id: 'entry-1', title: 'Old gate', content: 'The gate holds.' })] })
+        const current = { ...saved, entries: [{ ...saved.entries[0], title: 'New gate' }, normalizeLorebookEntry({ id: 'local-only', title: 'The guild' })] }
+        const body = lorebookAssistantAdapter.turnBody({ targetId: saved.id, title: 'Lore', current }, 'Edit these entries', { target: saved, cas: TARGET_CAS })
+        const entries = body.current!.entries as Record<string, unknown>[]
+        expect(entries[0]).toMatchObject({ id: 'entry-1', title: 'New gate' })
+        expect(entries[1]).not.toHaveProperty('id')
     })
 })

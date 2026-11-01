@@ -305,27 +305,26 @@ describe('PlanEditorDialog daily quantity (D24)', () => {
         expect(body.limits.chat_interaction.daily_quantity_limit).toBeNull()
     })
 
-    it('hides the column and never sends the key to a server without it', () => {
-        const legacy = (plan: MembershipPlan): MembershipPlan => ({
-            ...plan,
-            limits: Object.fromEntries(Object.entries(plan.limits).map(([operation, limit]) => [operation, {
-                daily_request_limit: limit.daily_request_limit,
-                max_in_flight: limit.max_in_flight,
-                credit_cost: limit.credit_cost,
-            }])),
-        })
-        const onUpdate = vi.fn<(planCode: string, body: MembershipPlanUpdateRequest) => void>()
-        render(<PlanEditorDialog open mode="edit" plan={legacy(customPlan)} plans={[legacy(freePlan), legacy(customPlan)]}
-            operations={[...MEMBERSHIP_OPERATIONS]} saving={false} onCreate={vi.fn()} onUpdate={onUpdate} onClose={vi.fn()} />)
-        const dialog = screen.getByRole('dialog')
+    it('requires both voice caps on the first plan, when no stored plan carries the key', () => {
+        const { dialog, onCreate } = renderQuantityEditor('create', [])
 
-        expect(within(dialog).queryByRole('columnheader', { name: 'Daily quantity' })).toBeNull()
-        fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'TTS · Daily limit' }), { target: { value: '12' } })
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+        expect(within(dialog).getByRole('columnheader', { name: 'Daily quantity' })).toBeInTheDocument()
+        fireEvent.change(within(dialog).getByRole('textbox', { name: /Plan code/ }), { target: { value: 'first' } })
+        fireEvent.change(within(dialog).getByRole('textbox', { name: /Display name/ }), { target: { value: 'First' } })
+        for (const input of within(dialog).getAllByRole('spinbutton', { name: / · (Daily limit|In flight|Credit cost)$|Included daily credits/ })) {
+            fireEvent.change(input, { target: { value: '5' } })
+        }
+        expect(within(dialog).getByRole('button', { name: 'Create plan' })).toBeDisabled()
 
-        const [, body] = onUpdate.mock.calls[0]
-        expect(body.limits?.tts_generation).toEqual({ daily_request_limit: 12, max_in_flight: 2, credit_cost: 2 })
-        expect(Object.values(body.limits ?? {}).some((limit) => 'daily_quantity_limit' in limit)).toBe(false)
+        fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'TTS · Daily quantity (chars)' }), { target: { value: '2500' } })
+        fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Call mode · Daily quantity (sec)' }), { target: { value: '180' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create plan' }))
+
+        expect(onCreate).toHaveBeenCalledTimes(1)
+        const body = onCreate.mock.calls[0][0]
+        expect(body.limits.tts_generation.daily_quantity_limit).toBe(2500)
+        expect(body.limits.voice_call.daily_quantity_limit).toBe(180)
+        expect(body.limits.chat_interaction.daily_quantity_limit).toBeNull()
     })
 })
 
