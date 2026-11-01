@@ -52,7 +52,7 @@ it('accepts metadata summaries only as library results and rejects them as edita
     expect(verifyStory(summary,undefined,true)).toBe(true)
     expect(verifyStory(summary)).toBe(false)
     fetchMock.mockResolvedValueOnce(response(summary))
-    await expect(apiService.getStory(summary.id)).rejects.toMatchObject({status:502})
+    await expect(apiService.getStoryStudioIndex(summary.id)).rejects.toMatchObject({status:502})
 })
 
 it('rejects orphaned structure, duplicate identities, missing metadata and inconsistent projections',()=>{

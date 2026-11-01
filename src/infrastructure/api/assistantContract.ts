@@ -1,4 +1,5 @@
 import { verifyNovelAssistantRecord } from './novelAssistantContract'
+import { isAppAssistantRun } from './appAssistantToolsContract'
 import type { AssistantKind, AssistantTurnResponse } from '@/shared/types/assistant.types'
 import { hasValidOptionalOrganization, isOrganizationWarnings } from './workspaceContract'
 
@@ -52,6 +53,8 @@ export function verifyAssistantTurn<K extends AssistantKind>(value: unknown, kin
     const tool = document ? terminal[2] as Record<string, unknown> : null
     const userMetadata = first.metadata as Record<string, unknown>
     const assistantMetadata = assistant.metadata as Record<string, unknown>
+    if (assistantMetadata.app_run !== undefined && (kind !== 'app'
+        || !isAppAssistantRun(assistantMetadata.app_run, requestId, assistant.content as string))) return false
     const attempt = assistantMetadata.execution_attempt
     const retry = attempt !== undefined
     if (!positiveId(firstSequence) || assistantMetadata.request_id !== requestId

@@ -11,7 +11,7 @@ import { ApiError } from '@/infrastructure/api'
 import * as retention from '@/features/novel/persistence/deviceNovelStorage'
 
 const session=vi.hoisted(()=>({userHash:'life-author',accountKey:'life-author:1',authEpoch:1,workspaceId:'work-one',workspaceEpoch:1}))
-const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStory:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),storyLifecycle:vi.fn()}))
+const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),storyLifecycle:vi.fn()}))
 vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))
@@ -82,7 +82,7 @@ it('recovers an acknowledged-but-disconnected Trash operation after reload witho
     await waitFor(()=>expect(second.result.current.pendingStoryLifecycle).toHaveLength(1))
     await act(async()=>{await second.result.current.retryStoryLifecycle(story.id,original.requestId)})
     expect(api.storyLifecycle.mock.calls[1][1]).toEqual(original)
-    expect(api.getStory).not.toHaveBeenCalled()
+
     expect(second.result.current.pendingStoryLifecycle).toEqual([])
     expect(journals()).toEqual([])
 })

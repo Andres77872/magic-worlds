@@ -1,4 +1,5 @@
-import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { authSession } from '@/infrastructure/api/authSession'
+import { setAllTestFeatureFlags, setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -37,6 +38,8 @@ vi.mock('../../features/notifications/components/NotificationsPage', () => ({ No
 vi.mock('../../features/characterChat/components/ChatroomPage', () => ({ ChatroomPage: () => <h1>Chatroom page</h1> }))
 vi.mock('../../features/gallery/media/components/MediaGalleryPage', () => ({ MediaGalleryPage: () => <h1>Media page</h1> }))
 vi.mock('../../features/landing/components/LandingPage', () => ({ LandingPage: () => <h1>Landing page</h1> }))
+vi.mock('../../features/gallery/components/CommunityGalleryPage', () => ({ CommunityGalleryPage: () => <h1>Community page</h1> }))
+vi.mock('../../features/gallery/components/SharedCardPage', () => ({ SharedCardPage: () => <h1>Shared card page</h1> }))
 vi.mock('../../features/novel/components/NovelDeviceLibrary', () => ({ NovelDeviceLibrary: () => null }))
 vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => null }))
 vi.mock('../../ui/components/MobileTopBar', () => ({ MobileTopBar: () => null }))
@@ -110,5 +113,58 @@ describe('AppRouter guest gate', () => {
 
         expect(await screen.findByRole('heading', { name: 'Library page' })).toBeInTheDocument()
         expect(screen.queryByTestId('guest-gate')).not.toBeInTheDocument()
+    })
+})
+
+describe('AppRouter guest gate without feature grants', () => {
+    // As in production: grants come from the signed-in plan, so a guest holds none.
+    beforeEach(() => {
+        Element.prototype.scrollTo = vi.fn()
+        authSession.continueSignedOut()
+        mocks.isAuthenticated = false
+        mocks.setPage.mockClear()
+        mocks.openLoginModal.mockClear()
+    })
+
+    afterEach(() => {
+        Element.prototype.scrollTo = originalScrollTo
+    })
+
+    it.each(['community', 'shared-card'])('invites a guest to sign in on %s instead of an endless feature check', async (page) => {
+        mocks.page = page
+        render(<AppRouter />)
+
+        expect(await screen.findByRole('heading', { name: 'Cards shared by the community' })).toBeInTheDocument()
+        expect(screen.queryByText('Checking feature access…')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+        expect(mocks.openLoginModal).toHaveBeenLastCalledWith('login')
+    })
+
+    it('shows a gated library page its own invitation', async () => {
+        mocks.page = 'gallery-lorebooks'
+        render(<AppRouter />)
+
+        expect(await screen.findByRole('heading', { name: 'Your library lives here' })).toBeInTheDocument()
+    })
+
+    it('asks a guest to sign in on a gated page without an invitation of its own', async () => {
+        mocks.page = 'voice-studio'
+        render(<AppRouter />)
+
+        expect(await screen.findByText('Sign in to use this feature.')).toBeInTheDocument()
+        expect(screen.queryByText('Checking feature access…')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+        expect(mocks.openLoginModal).toHaveBeenLastCalledWith('login')
+    })
+
+    it('keeps the plan check for a signed-in account without the grant', async () => {
+        setTestFeatureFlags({ communityCards: false }, { replace: true })
+        mocks.isAuthenticated = true
+        mocks.page = 'community'
+        render(<AppRouter />)
+
+        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(screen.queryByTestId('guest-gate')).not.toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Community page' })).not.toBeInTheDocument()
     })
 })

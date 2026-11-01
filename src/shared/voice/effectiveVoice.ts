@@ -29,8 +29,8 @@ export function isSubstitutionReason(value: unknown): value is VoiceSubstitution
 
 /**
  * The projection as a typed value, or null when it is absent or not a
- * projection (a `provider_route` other than `elevenlabs`; a missing route reads
- * as `elevenlabs`, the only one). Malformed fields degrade instead
+ * projection (a route outside `elevenlabs` and `fish_audio`; a missing route
+ * retains the historical `elevenlabs` default). Malformed fields degrade instead
  * of failing: a non-string `display_name` reads as '' (callers then fall back
  * to the stored name), unknown badges are dropped, unknown substitution
  * reasons read as null.
@@ -50,7 +50,7 @@ export function readEffectiveVoice(raw: unknown): EffectiveVoice | null {
     }
 }
 
-/** The per-document R1 gate: true when a projection is present (every projection is ElevenLabs). */
+/** Retained internal name: true for an effective projection from either supported provider. */
 export function isElevenLabsProjection(effective: EffectiveVoice | null | undefined): effective is EffectiveVoice {
     return typeof effective === 'object' && effective !== null
 }

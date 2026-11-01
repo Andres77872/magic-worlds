@@ -20,7 +20,7 @@ These settings are scoped to the app assistant. They must not change the shared 
 | `resources_read` | Find and read stored resources | Resource branches of `mw_search_content` and `mw_get_content` | Resources source and product dependencies |
 | `novels_read` | Find novels and read excerpts | Novel branches of `mw_search_content` and `mw_get_content` | Novels source and product capability |
 
-The catalog still has the same 11 tool names. Toolsets are registry groupings and parameter/result restrictions, not new functions, duplicated tools, or separate mutation handlers.
+The original catalog has 11 tool names. The [2026-10-28 integration review](15_cross_content_integration_review.md) proposes `mw_map_content` as the twelfth operation; its card/lorebook/novel branches belong to the respective read toolsets. There is no novel-edit toolset in that scope. Toolsets are registry groupings and parameter/result restrictions, not duplicated tools or separate mutation handlers.
 
 The P2 selected-target release applies read preferences to the host's snapshot preparation even before model-facing discovery/read tools ship in P3. A toolset switch cannot expose an unimplemented tool. Existing no-change tools appear only in an eligible document stage; ordinary Ask responses remain possible without them.
 

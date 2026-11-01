@@ -17,7 +17,7 @@ Since 2026-10-18 (SPA `692e56bb`, BFF `70c9c27`) temporary product access comes 
 - The seeded Free plan grants all nine flags; new custom plans default to none. Each flag has a removal task and a 2026-11-17 review date in the [implementation status](feature_flag_on_membership/13_implementation_status.md).
 - Workspaces graduated on 2026-10-18 and has no flag: the Library, switcher, collections and copy are available to every signed-in user.
 
-Disabled page features are hidden from navigation and render Not Found through [AppRouter](../src/app/router/AppRouter.tsx); there is no universal WIP placeholder. Implemented features remain implemented when a plan does not grant them, while their availability and release acceptance remain WIP.
+Disabled page features are hidden from navigation. Direct routes render [FeatureAccessGate](../src/features/errorPages/components/FeatureAccessGate.tsx) through [AppRouter](../src/app/router/AppRouter.tsx), with sign-in, loading, denied, unavailable or reload-required guidance as appropriate. Unknown routes still render Not Found. Implemented features retain their foundation when a plan does not grant them; release acceptance remains separate. Route documentation reconciled 2026-10-31.
 
 | Feature | Plan flag key | Seeded Free / new plans | Implemented foundation | Remaining boundary |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Evidence: [flag tests](../src/shared/featureFlags.test.ts), [flag provider](../s
 | Area | Availability contract | Current disposition |
 |---|---|---|
 | Stripe purchases | Signed-in user and a `GET /billing/plans` catalog the server returns with `enabled: true` ([useBillingCatalog](../src/features/billing/hooks/useBillingCatalog.ts)) | No frontend switch since SPA `692e56bb`. A disabled server answers `503` and the purchase UI stays hidden; purchase acceptance open; [setup](billing/SETUP.md) |
-| Patreon | Backend reconciliation (`PATREON_PROVIDER_SYNC_ENABLED`) | Client methods and the BFF `/patreon/link/*` proxy (to api.auth link proof) exist with no frontend switch; no connect UI calls them |
+| Patreon | Backend reconciliation (`PATREON_PROVIDER_SYNC_ENABLED`) | The BFF `/patreon/link/*` proxy to api.auth exists; the frontend has no account-linking workflow. Membership reconciliation remains independent of a future connection UI |
 | Card/story text streaming | Caller-selected transport | No frontend switch. Card and story generation stream when the caller passes `onEvent` and use the synchronous endpoint otherwise; chat and assistant streams are separate |
 | LLM profiles | BFF `LLM_PROFILES_ENABLED`, configured catalog/targets and selected profiles | Functional foundation present. Since 2026-10-18/19 a BYOK key travels in a separate `request_credentials` field that api.magic_llm drops before admission and snapshots (BFF `7f7eac7`, api.magic_llm `be1ab64`), and the in-app copy now promises only tab-memory storage (SPA `692e56bb`). End-to-end custody acceptance (F04) is still open; [actual transport](llm_profiles/16_current_status_and_roadmap.md). The Models and profiles page (`#/models`) and the Image profiles page (`#/image-models`) have no flag and appear to every signed-in user; per-feature model controls follow their owning feature's flag |
 | Assistants | BFF `ASSISTANTS_ENABLED` lists the served kinds: `card`, `lorebook`, `app`, `novel` | The card assistant has no plan flag. The lorebook, app and novel assistants also need their owners' plan flags (`lorebooks`, `appAssistant`, `novels`) |

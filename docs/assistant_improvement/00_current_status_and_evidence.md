@@ -1,8 +1,12 @@
 # Current status and evidence
 
+**Implementation update, 2026-10-31:** [16](16_implementation_and_validation.md) supersedes the dated implementation status below. The tool workflow, server preferences, shared document commands, stable lorebook entry IDs, persona invariant, evidence/maps/receipts UI and novel read-only boundary are implemented in the working trees. The earlier review and its test counts remain historical evidence.
+
 **Status authority for this initiative. Reviewed:** 2026-10-15; baseline kinds rechecked 2026-10-26. **Overall:** researched and proposed; implementation has not started (no AIMP work in source as of 2026-10-26).
 
 **Baseline update, 2026-10-26:** a fourth assistant kind, `novel`, landed on 2026-10-18 (BFF `70c9c27`/`7f7eac7`, SPA `692e56bb`). It is bound to one story, answers through a reply tool with `applies_tools=False`, and does not change the `app` kind. Its work also changed point 1 below: the turn store now sets `targeted = handler.applies_tools` instead of `bool(handler.tools)`. The rest of this baseline keeps its 2026-10-15 scope.
+
+**Integration recheck, 2026-10-28:** [15](15_cross_content_integration_review.md) reviews frontend HEAD `4bf2fa05` and BFF HEAD `1902311` for the requested read/search/map integration across cards, lorebooks, and novels, with creation/editing limited to cards and lorebooks. The app handler still exposes no tools. Existing Story Studio search, lexical BM25, saved-source reads, hierarchy, and evidence validation are reusable with app policy/protocol adapters. Focused verification passed 439 frontend tests (4 skipped) and 1,184 backend tests; fixture probes confirmed entry-ID regeneration, author/AI search-policy differences, and the assistant default-persona creation invariant gap. This was documentation-only work; proposed integration and mapping tools remain unimplemented.
 
 ## Evidence boundary
 

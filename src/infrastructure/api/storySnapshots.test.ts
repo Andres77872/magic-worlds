@@ -15,11 +15,10 @@ afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('reads owned snapshot previews, small pages, manifests and the exact frozen scene',async()=>{
     const comparison=snapshotComparison(),{current:_,...detail}=comparison
     void _
-    for(const value of [snapshotPreview(),snapshotPage(),detail,comparison,snapshotView()])fetchMock.mockResolvedValueOnce(response(value))
+    for(const value of [snapshotPreview(),snapshotPage(),comparison,snapshotView()])fetchMock.mockResolvedValueOnce(response(value))
     const api=apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
     expect(await api.getStorySnapshotPreview('story-1')).toEqual(snapshotPreview())
     expect(await api.getStorySnapshots('story-1',4)).toEqual(snapshotPage())
-    expect(await api.getStorySnapshot('story-1',3)).toEqual(detail)
     expect(await api.compareStorySnapshot('story-1',3)).toEqual(comparison)
     const expected=detail.manifest.chapters[0].scenes[0]
     expect(await api.getStorySnapshotScene('story-1',3,expected,detail.manifestHash)).toEqual(snapshotView())

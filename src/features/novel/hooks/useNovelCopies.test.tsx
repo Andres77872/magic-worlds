@@ -3,8 +3,7 @@ import { beforeEach,expect,it,vi } from 'vitest'
 import { ApiError } from '@/infrastructure/api'
 import { novelMutationKey,writeNovelMutation } from '@/shared/novelMutationJournal'
 import { copyAck,copyPreview,copyWrite } from '@/test/fixtures/storyCopy'
-import { novel } from '@/test/fixtures/story'
-const mocks=vi.hoisted(()=>({api:{previewStoryCopy:vi.fn(),copyStory:vi.fn(),getStoryCopyResult:vi.fn(),getStory:vi.fn()},open:vi.fn(),navigate:vi.fn(),user:'copy-author',workspace:'work-one',epoch:1}))
+const mocks=vi.hoisted(()=>({api:{previewStoryCopy:vi.fn(),copyStory:vi.fn(),getStoryCopyResult:vi.fn()},open:vi.fn(),navigate:vi.fn(),user:'copy-author',workspace:'work-one',epoch:1}))
 vi.mock('@/app/hooks',()=>({useAuth:()=>({userHash:mocks.user,isAuthenticated:true,openLoginModal:vi.fn()}),useData:()=>({openStory:mocks.open}),useNavigation:()=>({setPage:mocks.navigate})}))
 vi.mock('@/app/hooks/useWorkspace',()=>({useWorkspace:()=>({api:mocks.api,selectedWorkspaceId:mocks.workspace,workspaceEpoch:mocks.epoch,
     capture:()=>({accountKey:mocks.user,workspaceId:mocks.workspace,workspaceEpoch:mocks.epoch}),
@@ -14,7 +13,7 @@ import { useNovelCopies } from './useNovelCopies'
 beforeEach(()=>{
     vi.resetAllMocks();localStorage.clear();mocks.user='copy-author';mocks.workspace='work-one';mocks.epoch=1
     mocks.api.copyStory.mockImplementation(async(_id,write)=>copyAck(write));mocks.api.getStoryCopyResult.mockResolvedValue(null)
-    mocks.api.previewStoryCopy.mockResolvedValue(copyPreview());mocks.api.getStory.mockResolvedValue(novel({id:'story-copy'}));mocks.open.mockResolvedValue(undefined)
+    mocks.api.previewStoryCopy.mockResolvedValue(copyPreview());mocks.open.mockResolvedValue(undefined)
 })
 
 it('recovers a committed copy after reload using a read, without creating it again',async()=>{

@@ -111,7 +111,8 @@ export function AppRouter() {
     // explicit unavailable/stale states; public and account pages never wait.
     const needsWorkspace = pageEnabled && pageNeedsWorkspace(currentPage, isAuthenticated)
     // Signed-out visitors get a sign-in invitation instead of pages that only list their own content.
-    const guestGate = pageEnabled ? guestGateFor(currentPage, isAuthenticated) : null
+    // It wins over the feature check: grants come from the signed-in plan, so a guest never holds one.
+    const guestGate = guestGateFor(currentPage, isAuthenticated)
     // Verification consumes a single-use token and then signs out. Keep its result
     // mounted through that auth transition instead of reopening a tokenless page.
     // A committed workspace switch remounts private pages: no state crosses workspaces.
@@ -199,10 +200,10 @@ export function AppRouter() {
                     // away; scoped to <main> so the sidebar/nav/modals survive it.
                     <ErrorBoundary scope="page" inline key={pageKey}>
                         <Suspense fallback={<div className="flex min-h-full flex-1 items-center justify-center"><LoadingSpinner /></div>}>
-                            {!pageEnabled ? (
-                                <FeatureAccessGate />
-                            ) : guestGate ? (
+                            {guestGate ? (
                                 <GuestGateRoute page={currentPage} kind={guestGate} />
+                            ) : !pageEnabled ? (
+                                <FeatureAccessGate onSignIn={() => openLoginModal('login')} />
                             ) : (
                                 <>
                                     {currentPage === 'landing' && <LandingPage />}

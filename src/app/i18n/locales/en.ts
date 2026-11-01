@@ -1,3 +1,4 @@
+import { appAssistantTools } from './appAssistantTools'
 import { novelAssistant } from './novelAssistant'
 import { novelVariants } from './novelVariants'
 import { novelAssistantContext } from './novelAssistantContext'
@@ -63,12 +64,14 @@ import { voiceCallNoteEn, voiceRefreshEn, voiceSessionTierEn } from './voiceNarr
 import { voiceSafetyEn } from './voiceSafety'
 import { minorReportsEn } from './minorReports'
 export const en = {
+    appAssistantTools: appAssistantTools.en,
     featureFlags: {
         labels: { communityCards: 'Community card sharing', lorebooks: 'Lorebooks', lorebookResources: 'Lorebook resources',
             voices: 'Voices', calls: 'Voice calls', novels: 'Story Studio', groupChats: 'Group chats', adventures: 'Adventures', appAssistant: 'App assistant' },
         loading: 'Checking feature access…', denied: 'This feature is not available on your current plan.',
         unavailable: 'Feature access is temporarily unavailable. Please try again.', reload: 'Update the app to continue with this feature.',
         retry: 'Try again', reloadAction: 'Reload app',
+        signedOut: 'Sign in to use this feature.', signIn: 'Sign in',
     },
     attestation: attestationEn,
     workspaceContent: workspaceContentEn,
@@ -969,7 +972,7 @@ export const en = {
                 aiContent: 'All characters and responses are AI-generated fiction. They can be inaccurate, unexpected, or offensive, and do not reflect real people, views, or professional advice.',
                 noPersonalData: 'Do not share personal, sensitive, or real-identity information in your chats or content.',
                 credits: 'Credits are only informational reference values for now.',
-                voice: 'Voice calls require explicit consent, microphone permission, provider STT/TTS processing, and store transcript text/metadata only by default.',
+                voice: 'Voice calls require explicit consent and microphone access. Providers transcribe your speech and generate AI replies. Transcripts, call details and the character’s audio are saved with the chat; raw microphone audio is not stored.',
                 legalPrompt: 'Before continuing, review our',
             },
             cookieConsent: {
@@ -1075,7 +1078,7 @@ export const en = {
                     sourcesTitle: 'Sources',
                     toggle: 'Include {{source}}',
                     loading: 'Loading…',
-                    privacy: 'Only your own library is read. The context is not saved with the conversation, only your questions and the replies are.',
+                    privacy: appAssistantTools.en.retention,
                     routesHeading: 'Create something new',
                     libraryHeading: 'Library cards',
                     characters_one: 'Characters ({{count}})',
@@ -1904,7 +1907,7 @@ export const en = {
                         },
                         record: {
                             title: 'Keep the chat record',
-                            body: 'Final transcripts and call details may stay with the chat so you can keep reading or continue in text. Raw microphone audio and full call recordings are not stored by default.',
+                            body: 'Final transcripts, call details and character audio are saved with the chat for reading and replay. Raw microphone audio is not stored. Providers may retain request data under their own policies.',
                         },
                         recover: {
                             title: 'Recover when voice needs attention',
@@ -2397,6 +2400,11 @@ export const en = {
                     body: 'Sign in to hear when portraits, theme songs and other generations finish, along with credit and account updates.',
                     imageAlt: 'A lantern-bearer following a trail of glowing checkmarks',
                 },
+                community: {
+                    title: 'Cards shared by the community',
+                    body: 'Sign in to open shared cards and browse what other creators have published, then import the ones you like into your library.',
+                    imageAlt: 'A candlelit character card with a portrait, its parts linked by threads of glowing light',
+                },
             },
             legal: {
                 actions: {
@@ -2542,7 +2550,7 @@ export const en = {
                             },
                             voice: {
                                 title: 'Voice narration, calls and transcripts',
-                                body1: 'When you select a Fish Audio voice, narration and previews send the text to Fish Audio (Drama 3). Fish Audio processes that text under its own retention policies; our ElevenLabs history cleanup does not manage Fish requests. Other narration and call replies use ElevenLabs. In calls, Groq transcribes your speech. ElevenLabs processes the text sent to it, may store it in the United States, and may have its safety team review it to enforce its usage policy. We delete it from ElevenLabs’ history on a regular schedule, and we have opted out of ElevenLabs using it to train its models. Before text is spoken, an automated safety check reviews it using the AI providers that already process your stories for generation.',
+                                body1: 'When you select a Fish Audio voice, narration, previews and supported call replies send the text and voice instructions to Fish Audio using the selected speech model. Fish Audio processes those requests under its own retention policies; our ElevenLabs history cleanup does not manage Fish requests. Other voices use ElevenLabs. In calls, Groq transcribes your speech. ElevenLabs processes the text sent to it, may store it in the United States, and may have its safety team review it to enforce its usage policy. We delete it from ElevenLabs’ history on a regular schedule, and we have opted out of ElevenLabs using it to train its models. Before text is spoken, an automated safety check reviews it using the AI providers that already process your stories for generation.',
                                 body2: 'Magic Worlds does not store raw microphone audio. The final transcript, call metadata and the AI’s spoken replies are saved with the chat so the conversation can continue. Our providers may keep request data under their own retention policies.',
                                 body3: 'Ending the call stops microphone capture and voice playback. Browser microphone permission can also be revoked through your browser settings.',
                             },
@@ -3234,6 +3242,7 @@ export const en = {
                 },
                 title: 'Membership',
                 available: '{{value}} available',
+                viewPlans: 'Plans & credits',
                 creditsPerDay: 'credits / day',
                 includedDailyCredits: 'Included daily credits',
                 indicativeDailyIncludedCredits: 'Indicative daily included credits',
@@ -5394,8 +5403,8 @@ export const en = {
                     disclosures: {
                         aiInteraction: 'This is an AI character voice interaction, not a real person.',
                         micAccess: 'It needs microphone access to hear what you say.',
-                        transcripts: 'Final transcripts and call metadata are saved with this chat so you can keep reading.',
-                        noRecordings: 'Raw microphone audio and full call recordings are not stored.',
+                        transcripts: 'Final transcripts, call details and the character’s audio are saved with this chat so you can read or replay them.',
+                        noRecordings: 'Raw microphone audio is not stored. Providers may retain request data under their own policies.',
                         endAnytime: 'You can end the call at any time.',
                     },
                 },
@@ -6170,7 +6179,7 @@ export const en = {
                     unmute: 'Unmute microphone',
                     interrupt: 'Interrupt',
                     endCall: 'End call',
-                    privacyNote: 'Only transcript text and metadata are saved. Your microphone audio is never stored.',
+                    privacyNote: 'The transcript, call details and the character’s audio are saved with the chat. Raw microphone audio is not stored.',
                     tapToListen: 'Tap to hear {{name}}',
                     timeLeft: '{{time}} left',
                     dismiss: 'Dismiss',
@@ -6257,7 +6266,7 @@ export const en = {
                 scene: voiceSceneEn,
                 providers: {
                     processing: 'Narration and preview text is sent to Fish Audio under its own retention policy.',
-                    callsUnavailable: 'Fish Audio voices support narration and previews. Choose a call-eligible voice to make a call.',
+                    callsUnavailable: 'This Fish Audio voice is currently unavailable for calls. Choose a call-eligible voice to continue.',
                     emotionHint: 'Moods use curated performance cues for the selected Fish model.', thoughtHint: 'Thoughts use a soft, private delivery.',
                     filter: 'Voice provider', all: 'All providers',
                     fishInfo: 'Fish Audio · Available for supported speech models',

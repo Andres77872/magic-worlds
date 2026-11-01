@@ -1,5 +1,7 @@
 # Assistants: frontend and BFF contract
 
+**App tools update, 2026-10-31:** `app` now has an optional versioned workflow for card/lorebook/novel reads, search and maps, and card/lorebook creation/editing. Novels remain read-only. [Implementation, controls, migration and validation](../assistant_improvement/16_implementation_and_validation.md) describes this path. The client-digest behavior below applies when Tools is off; tool-enabled turns resolve sources on the BFF and return checked run details in message metadata.
+
 **Lifecycle: active contract. Reviewed 2026-10-15; kinds and gates rechecked 2026-10-26.** The card assistant has no plan flag; the lorebook, app and novel assistants follow the `lorebooks`, `appAssistant` and `novels` membership plan grants. All kinds still require the BFF registry and usable profiles: BFF `ASSISTANTS_ENABLED` lists the served kinds (for example `card,lorebook,app,novel`); unset enables none. Source implementation is not deployed/provider acceptance. See [feature status](../FEATURE_STATUS.md) and [ASST-01 roadmap](../ROADMAP.md).
 
 This is the implemented four-kind contract. The `novel` kind (BFF `70c9c27`, SPA `692e56bb`, 2026-10-18) is bound to one owned story and proposes reviewed writing; manuscript changes go through the story acceptance contract in the BFF [assistant guide](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/assistant.md), and its remaining scope is D3 in the [novel roadmap](../novel_refactor/14_status_and_roadmap.md). The `app` kind does not edit a manuscript. Repository Markdown is separate from the localized in-app guide used as assistant knowledge.
@@ -10,7 +12,7 @@ Magic Worlds has four assistants. They share one client core and one set of BFF 
 |---|---|---|---|
 | `card` | Floating panel in the four card creators | The saved card, through tool calls | `card_assistant` |
 | `lorebook` | Floating panel in the lorebook studio | The saved lorebook, through tool calls | `lorebook_assistant` |
-| `app` | The `#/assistant` page ("Assistant", a primary sidebar item after **Explore**, **Library** and **Community**; Community shows only when the `communityCards` grant is on) | Nothing. It answers in Markdown. | `app_assistant` |
+| `app` | The `#/assistant` page ("Assistant", a primary sidebar item after **Explore**, **Library** and **Community**; Community shows only when the `communityCards` grant is on) | With Tools enabled: selected cards/lorebooks through shared commands. Novels are read-only. Otherwise, Markdown answers. | `app_assistant` |
 | `novel` | The assistant drawer in Story Studio | Nothing directly. It proposes writing over saved novel sources, which the author reviews and accepts through the story acceptance contract | `novel_assistant` |
 
 The app assistant answers questions about the whole app, such as features, where things live, and how to use them. It also answers questions about the signed-in user's own content: library cards (characters, personas, worlds, items, adventures), lorebooks, resources, and novels.
@@ -69,7 +71,7 @@ A kind the server has switched off answers `503 ASSISTANT_DISABLED` on every end
 
 For a requested card/lorebook turn, the BFF may commit the resulting target before `final`, and the frontend applies it immediately. **Apply to form** for a reopened/reloaded target is not a universal pre-save approval gate. The user guide now describes that actual behavior.
 
-### Where the app assistant's knowledge comes from
+### Where the legacy text assistant's knowledge comes from
 
 The client builds the context because two of its sources only exist there:
 
@@ -87,7 +89,7 @@ The shared guide now includes localized **WIP** availability notes for disabled 
 | `lorebooks` | Each lorebook with its entry count, plus the first 12 entry titles with their keys. |
 | `resources` | Title, file, size, summary, and triggers. Fetched with `GET /lorebook-resources?limit=100`. |
 | `novels` | Title, description, and chapter titles with status. |
-| focus | Up to 6 records the user pins. These are sent in full detail: descriptions, lore entry text, resource text (6,000 chars each). Focus always goes first. |
+| focus | Up to 6 records the user pins, from enabled sources: descriptions, lore entry text and resource text. Novel Focus is metadata only. Tool-enabled turns retrieve actual saved novel prose on the BFF. |
 
 Budgets are measured in characters: 14,000 per digest section, 24,000 for focus, and **60,000 in total**. When a budget forces a cut, the panel shows "Partial".
 

@@ -14,7 +14,7 @@ import { writeNovelMutation } from '@/shared/novelMutationJournal'
 import { writingTemplate } from '@/features/novel/utils/writingTemplates'
 
 const session=vi.hoisted(()=>({userHash:'create-author',accountKey:'create-author:1',authEpoch:1,workspaceId:'work-one',workspaceEpoch:1,archived:false}))
-const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStory:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),createStory:vi.fn(),getStoryCreationResult:vi.fn()}))
+const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),createStory:vi.fn(),getStoryCreationResult:vi.fn()}))
 vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch,workspaces:[{id:session.workspaceId,archived_at:session.archived?'2026-10-16T00:00:00Z':null}]})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))
@@ -44,7 +44,7 @@ it('journals creation before POST and retires it only after the created manuscri
     expect(view.result.current.activeStory?.id).toBe(story.id)
     expect(api.getStoryStudioIndex).toHaveBeenCalledWith(story.id)
     expect(api.getStoryStudioScene).toHaveBeenCalledOnce()
-    expect(api.getStory).not.toHaveBeenCalled()
+
     expect(view.result.current.activeStory?.chapters[0].scenes[0]).not.toHaveProperty('document')
     expect(view.result.current.novelCreations.items).toEqual([])
 })
@@ -233,5 +233,5 @@ it('keeps the creation receipt and previous writer until the selected scene read
     await act(async()=>{await view.result.current.novelCreations.open(receipt)})
     expect(view.result.current.novelCreations.items).toEqual([])
     expect(api.createStory).toHaveBeenCalledOnce()
-    expect(api.getStory).not.toHaveBeenCalled()
+
 })

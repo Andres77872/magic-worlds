@@ -19,11 +19,11 @@
 | Provisionar | Targets/modelos evaluados, conexiones autorizadas, perfiles publicados y asignaciones; los JSON offline no equivalen a provisión |
 | Aceptar operación | Matriz feature/pagador, cuotas/cargos, fallos/retry/cancelación y seguridad; ninguna suite histórica certifica el entorno |
 
-La decisión de procedencia se mantiene: el historial de cards y los facts de uso del ejecutor se convierten una sola vez con procedencia `unattributed` ([corte BFF](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/card_history_cutover.py), [catálogo API LLM](../../../../PycharmProjects/api.magic_llm/docs/llm_execution_catalog.md)); no fabricar perfil, proyecto o pagador del histórico; resultados sin plan ejecutable no se convierten en nuevas inferencias. Los cortes de datos tienen precondiciones y acknowledgements explícitos. Este documento no autoriza borrados ni el replay de un corte ya aplicado.
+La decisión de procedencia se mantiene: el historial de cards y los facts de uso del ejecutor se convierten una sola vez con procedencia `unattributed` (`src/database/mysql/card_history_cutover.py` (historical; removed from the current tree), [catálogo API LLM](../../../../PycharmProjects/api.magic_llm/docs/llm_execution_catalog.md)); no fabricar perfil, proyecto o pagador del histórico; resultados sin plan ejecutable no se convierten en nuevas inferencias. Los cortes de datos tienen precondiciones y acknowledgements explícitos. Este documento no autoriza borrados ni el replay de un corte ya aplicado.
 
 ## Bloqueos vigentes
 
-La custodia end-to-end permanece abierta: el BFF materializa BYOK dentro del grafo outbound. No presentar el gate, el catálogo o una factory alternativa como cierre de seguridad. Ver [F01–F11](../security/README.md), [API actual](07_api_changes.md) y [LLM-R3](16_current_status_and_roadmap.md).
+La custodia end-to-end permanece abierta: desde 2026-10-18/19 BYOK viaja por `request_credentials`, separado del grafo; los clientes del grafo usan `credential_binding: "request.byok"`. La implementación no sustituye la aceptación end-to-end. No presentar el gate, el catálogo o una factory alternativa como cierre de seguridad. Ver [F01–F11](../security/README.md), [API actual](07_api_changes.md) y [LLM-R3](16_current_status_and_roadmap.md).
 
 El handshake/restore upstream y la cadena de catálogo del diseño protegido no conectado son alcance de diseño, no comportamiento actual de este transporte. La respuesta upstream perdida es terminal; la recuperación de resultados y nuevos intentos BFF debe verificarse por consumidor.
 

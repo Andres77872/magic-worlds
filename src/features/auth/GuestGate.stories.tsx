@@ -9,10 +9,10 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'What a signed-out visitor sees instead of a page that only lists their own content: candlelit art previewing the page, a plain explanation, account perks, one ember "create account" action and a quieter sign-in.' } },
+    docs: { description: { component: 'What a signed-out visitor sees instead of a page that only lists their own content (or, for community and shared cards, needs an account to read): candlelit art previewing the page, a plain explanation, account perks, one ember "create account" action and a quieter sign-in.' } },
   },
   argTypes: {
-    kind: { control: 'inline-radio', options: ['library', 'play', 'media', 'notifications'] },
+    kind: { control: 'inline-radio', options: ['library', 'play', 'media', 'notifications', 'community'] },
     eyebrow: { control: 'text', description: "The gated page's own nav label." },
     onSignUp: { action: 'sign up' },
     onSignIn: { action: 'sign in' },
@@ -35,6 +35,7 @@ export const Library: Story = {}
 export const Conversations: Story = { args: { kind: 'play', eyebrow: 'Chatroom' } }
 export const Media: Story = { args: { kind: 'media', eyebrow: 'Media' } }
 export const Notifications: Story = { args: { kind: 'notifications', eyebrow: 'Notifications' } }
+export const Community: Story = { args: { kind: 'community', eyebrow: 'Community' } }
 export const WithPublicView: Story = {
   args: {
     eyebrow: 'Characters',

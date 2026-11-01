@@ -138,7 +138,7 @@ describe('DocsPage', () => {
             'Mute microphone',
             'Interrupt',
             'End call',
-            'Raw microphone audio and full call recordings are not stored by default',
+            'Raw microphone audio is not stored.',
         ]) {
             expect(pageText).toContain(text)
         }

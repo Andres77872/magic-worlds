@@ -1,6 +1,6 @@
 /**
- * The voice picker (09 §3): `VoicePickerElevenLabs` (presets and catalog, V2
- * picks only) for every caller. The capabilities (the preview tier) are read
+ * The shared voice picker (09 §3). Its retained implementation name,
+ * `VoicePickerElevenLabs`, supports both stored voice schemas/providers. Capabilities are read
  * only once the picker opens; the shared 60 s cache is usually warm by then. A
  * failed read leaves them null and previews start from Standard.
  */

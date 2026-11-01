@@ -2,6 +2,8 @@
 
 **Status:** proposed catalog, 2026-10-15. The six document tools and roleplay card-read tool already exist. Four search/non-card-read/preparation tools are new proposals. No tool is enabled by this document.
 
+**Extension reviewed 2026-10-28:** [15 — Cross-content integration review](15_cross_content_integration_review.md) proposes a twelfth operation, `mw_map_content`, for bounded structure/reference/usage inspection, and specifies reuse of the implemented Story Studio literal search, BM25, saved reads, and evidence policy. Novel creation and edits remain excluded from the main Assistant.
+
 ## Reuse these document tools
 
 | Existing name | Model arguments | Meaning | Exposure |
@@ -68,7 +70,7 @@ References are opaque identifiers tied to actor/workspace/run/source policy. The
 
 A registry projection must support the exact granted subset. The existing card loader checks fixed patch/no-patch tool sets; adapting graph construction to smaller policy subsets is required work, not a supported current behavior.
 
-Apply the [master/per-toolset controls](14_toolset_controls.md) before this stage projection. Shared search/get/preparation tools keep one implementation but accept only enabled family branches; omit them when no branch remains. The catalog stays at 11 names, rather than adding separate enabled/disabled variants.
+Apply the [master/per-toolset controls](14_toolset_controls.md) before this stage projection. Shared search/get/preparation tools keep one implementation but accept only enabled family branches; omit them when no branch remains. The original catalog has 11 names; [15](15_cross_content_integration_review.md) adds a proposed mapping operation as the twelfth. Toolset switches do not create separate enabled/disabled variants.
 
 Never expose every card-type schema simultaneously under the same tool name. One editing context selects one schema specialization. The same name must have one unambiguous schema within a model call.
 

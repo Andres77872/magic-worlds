@@ -9,10 +9,10 @@ This file owns the implementation status and backlog; use [SETUP.md](SETUP.md) f
 | Area | Source status | Release boundary |
 | --- | --- | --- |
 | Membership and usage | Plans, operation limits, reservations, PAYG ledger, root plans/members/usage console and `/user/me` projection exist. Since BFF 6d6138d (2026-10-14) every plan must also carry a `daily_quantity_limit` for `tts_generation` (narration characters) and `voice_call` (call seconds), rejected with 422 when missing and enforced at runtime; `/user/me` reports the matching narration-character and call-second usage fields | Validate administrative audit/reset behavior and matching deployment; checkout opt-in does not establish this acceptance |
-| Purchases | Frontend plan/credit purchase UI plus BFF catalog, checkout, portal and reconciliation wrappers exist | Requires frontend opt-in and validated BFF/api.auth configuration/catalog; sandbox acceptance remains open |
+| Purchases | Frontend plan/credit purchase UI plus BFF catalog, checkout, portal and reconciliation wrappers exist | Requires an enabled server catalog and validated BFF/api.auth configuration; sandbox acceptance remains open |
 | Provider authority | api.auth remote project catalog supplies paid products, prices, lookup keys and credit quantities | Historical local fixtures and proposed pricing tables cannot override the remote catalog |
 | Promo/email grants | Redemption/claim routes and credit-token administration exist independently | Preserve grants and quota behavior with checkout off |
-| Patreon | Backend entitlement reconciliation is independently gated (`PATREON_PROVIDER_SYNC_ENABLED`); BFF `/patreon/link/*` proxies api.auth's link-proof routes; frontend flag and gated client methods exist | No connect/link UI is implemented; PAT-01 product decision |
+| Patreon | Backend entitlement reconciliation is independently gated (`PATREON_PROVIDER_SYNC_ENABLED`); BFF `/patreon/link/*` proxies api.auth's link-proof routes; the frontend has no account-linking workflow | No connect/link UI is implemented; PAT-01 product decision |
 
 Since 2026-10-18 (SPA `692e56bb`) there is no frontend billing or Patreon switch: `VITE_BILLING_ENABLED`, `VITE_PATREON_ENABLED` and `billingFeatureFlag.ts` were removed. The purchase surface follows the server catalog alone (`GET /billing/plans` returning `enabled: true`). Backend provider flags were reviewed as configuration evidence only; built/deployed settings were not inspected. [SETUP.md](SETUP.md) records the gates.
 

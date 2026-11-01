@@ -12,9 +12,9 @@
  * Voice operations also take a daily quantity cap (D24): narration characters
  * for `tts_generation`, call seconds for `voice_call`. Per 03 §5.16 I-2 it is
  * required (a whole number of 0 or more) for those two and null for every
- * other operation, so a plan can never be saved uncapped. The key is sent only
- * when the server's plans already carry it: older servers reject unknown
- * limit keys, so the column stays hidden for them.
+ * other operation, so a plan can never be saved uncapped. The column is always
+ * shown and the key always sent: the server rejects a plan without the two caps
+ * (422 `daily_quantity_limit_required`), even when no stored plan carries them.
  *
  * The parent remounts this component (via `key`) whenever a different plan is
  * opened, so the initial state is derived once and never re-seeded.
@@ -64,11 +64,6 @@ const EMPTY_DRAFT: LimitDraft = { daily_request_limit: '', max_in_flight: '1', c
 /** Operations whose daily quantity cap is enforced, and its unit (D24). */
 const QUANTITY_UNITS: Record<string, QuantityUnit> = { tts_generation: 'characters', voice_call: 'seconds' }
 
-/** True when the server's plans carry `daily_quantity_limit` (a server that accepts it). */
-function serverHasQuantityLimits(plans: MembershipPlan[]): boolean {
-    return plans.some((candidate) => Object.values(candidate.limits ?? {}).some((limit) => 'daily_quantity_limit' in limit))
-}
-
 function draftFromLimits(operations: string[], limits: Record<string, MembershipPlanLimit> | undefined): LimitsDraft {
     return Object.fromEntries(
         operations.map((operation) => {
@@ -98,7 +93,7 @@ function parseQuantity(operation: string, raw: string): number | null | undefine
     return Number.isInteger(value) && value >= 0 ? value : undefined
 }
 
-function parseLimit(operation: string, draft: LimitDraft | undefined, withQuantity: boolean): MembershipPlanLimit | null {
+function parseLimit(operation: string, draft: LimitDraft | undefined): MembershipPlanLimit | null {
     if (!draft) return null
     const parsed = {} as MembershipPlanLimit
     for (const field of LIMIT_FIELDS) {
@@ -107,28 +102,26 @@ function parseLimit(operation: string, draft: LimitDraft | undefined, withQuanti
         if (raw.trim() === '' || !Number.isInteger(value) || value < LIMIT_MINIMUMS[field]) return null
         parsed[field] = value
     }
-    if (withQuantity) {
-        const quantity = parseQuantity(operation, draft.daily_quantity_limit ?? '')
-        if (quantity === undefined) return null
-        parsed.daily_quantity_limit = quantity
-    }
+    const quantity = parseQuantity(operation, draft.daily_quantity_limit ?? '')
+    if (quantity === undefined) return null
+    parsed.daily_quantity_limit = quantity
     return parsed
 }
 
-function parseLimits(operations: string[], drafts: LimitsDraft, withQuantity: boolean): Record<string, MembershipPlanLimit> | null {
+function parseLimits(operations: string[], drafts: LimitsDraft): Record<string, MembershipPlanLimit> | null {
     const result: Record<string, MembershipPlanLimit> = {}
     for (const operation of operations) {
-        const parsed = parseLimit(operation, drafts[operation], withQuantity)
+        const parsed = parseLimit(operation, drafts[operation])
         if (!parsed) return null
         result[operation] = parsed
     }
     return result
 }
 
-function limitsEqual(a: Record<string, MembershipPlanLimit>, b: Record<string, MembershipPlanLimit>, operations: string[], withQuantity: boolean) {
+function limitsEqual(a: Record<string, MembershipPlanLimit>, b: Record<string, MembershipPlanLimit>, operations: string[]) {
     return operations.every((operation) =>
         LIMIT_FIELDS.every((field) => a[operation]?.[field] === b[operation]?.[field])
-        && (!withQuantity || (a[operation]?.daily_quantity_limit ?? null) === (b[operation]?.daily_quantity_limit ?? null)),
+        && (a[operation]?.daily_quantity_limit ?? null) === (b[operation]?.daily_quantity_limit ?? null),
     )
 }
 
@@ -180,14 +173,13 @@ export function PlanEditorDialog({
         if (!editing) for (const operation of operations) draft[operation] = { ...EMPTY_DRAFT }
         return draft
     })
-    const [withQuantity] = useState(() => serverHasQuantityLimits(editing ? [plan, ...plans] : plans))
 
     const codeValid = editing || PLAN_CODE_PATTERN.test(code)
     const nameValid = name.trim().length > 0 && name.trim().length <= 64
     const creditsValue = Number(credits)
     const creditsValid = credits.trim() !== '' && Number.isInteger(creditsValue) && creditsValue >= 0
     const visibleOperations = operations
-    const parsedLimits = parseLimits(operations, limits, withQuantity)
+    const parsedLimits = parseLimits(operations, limits)
     const limitsValid = parsedLimits != null
     const canSubmit = codeValid && nameValid && creditsValid && limitsValid && !saving
 
@@ -241,7 +233,7 @@ export function PlanEditorDialog({
         if (!billingSynced && name.trim() !== plan.display_name) body.display_name = name.trim()
         if (!billingSynced && creditsValue !== plan.daily_credit_limit) body.daily_credit_limit = creditsValue
         if (!isDefault && active !== plan.is_active) body.is_active = active
-        if (!limitsEqual(parsedLimits, plan.limits, operations, withQuantity)) body.limits = parsedLimits
+        if (!limitsEqual(parsedLimits, plan.limits, operations)) body.limits = parsedLimits
         if (flags.some(flag => grants[flag.key] !== (plan.feature_flags?.[flag.key] === true))) {
             body.feature_flags = grants
             body.catalog_revision = catalogRevision
@@ -357,22 +349,20 @@ export function PlanEditorDialog({
                         <p className="font-ui text-[12px] text-parchment-300">{t('admin.membership.editor.limitsDescription')}</p>
                     </div>
                     <div className="overflow-x-auto">
-                        <table className={cx('w-full border-separate border-spacing-y-1 font-ui text-sm', withQuantity ? 'min-w-[640px]' : 'min-w-[520px]')}>
+                        <table className="w-full min-w-[640px] border-separate border-spacing-y-1 font-ui text-sm">
                             <thead>
                                 <tr className="text-left font-ui text-[11px] uppercase tracking-[0.08em] text-parchment-400">
                                     <th scope="col" className="pb-1 pr-2 font-semibold">{t('admin.membership.editor.columns.operation')}</th>
                                     <th scope="col" className="pb-1 pr-2 font-semibold">{t('admin.membership.editor.columns.dailyLimit')}</th>
                                     <th scope="col" className="pb-1 pr-2 font-semibold">{t('admin.membership.editor.columns.maxInFlight')}</th>
-                                    <th scope="col" className={cx('pb-1 font-semibold', withQuantity && 'pr-2')}>{t('admin.membership.editor.columns.creditCost')}</th>
-                                    {withQuantity && (
-                                        <th scope="col" className="pb-1 font-semibold">{t('admin.membership.editor.columns.dailyQuantity')}</th>
-                                    )}
+                                    <th scope="col" className="pb-1 pr-2 font-semibold">{t('admin.membership.editor.columns.creditCost')}</th>
+                                    <th scope="col" className="pb-1 font-semibold">{t('admin.membership.editor.columns.dailyQuantity')}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {visibleOperations.map((operation) => {
                                     const draft: LimitDraft = limits[operation] ?? EMPTY_DRAFT
-                                    const rowValid = parseLimit(operation, draft, withQuantity) != null
+                                    const rowValid = parseLimit(operation, draft) != null
                                     const quantityUnit = QUANTITY_UNITS[operation]
                                     const label = operationName(operation, t)
                                     return (
@@ -382,7 +372,7 @@ export function PlanEditorDialog({
                                                 <span className="block font-mono text-[10px] font-normal text-parchment-500">{operation}</span>
                                             </th>
                                             {LIMIT_FIELDS.map((field) => (
-                                                <td key={field} className={cx('pr-2', field === 'credit_cost' && !withQuantity && 'pr-0')}>
+                                                <td key={field} className="pr-2">
                                                     {field === 'credit_cost' && isProfilePriced(operation) ? (
                                                         <span className="block min-w-[84px] px-2.5 py-1.5 font-ui text-[12px] text-parchment-400">
                                                             {t('admin.membership.imagePricing.perProfile')}
@@ -403,34 +393,32 @@ export function PlanEditorDialog({
                                                     )}
                                                 </td>
                                             ))}
-                                            {withQuantity && (
-                                                <td>
-                                                    {quantityUnit ? (
-                                                        <div className="flex min-w-[112px] items-center gap-1.5">
-                                                            <input
-                                                                type="number"
-                                                                inputMode="numeric"
-                                                                min={0}
-                                                                step={1}
-                                                                value={draft.daily_quantity_limit}
-                                                                onChange={(event) => updateLimit(operation, 'daily_quantity_limit', event.target.value)}
-                                                                disabled={saving}
-                                                                aria-label={`${label} · ${t('admin.membership.editor.columns.dailyQuantity')} (${t(`admin.membership.editor.quantityUnits.${quantityUnit}`)})`}
-                                                                aria-required="true"
-                                                                aria-invalid={parseQuantity(operation, draft.daily_quantity_limit) === undefined || undefined}
-                                                                className={cx(controlClass, 'w-full min-w-[84px] px-2.5 py-1.5 text-sm')}
-                                                            />
-                                                            <span className="shrink-0 font-ui text-[11px] text-parchment-400">
-                                                                {t(`admin.membership.editor.quantityUnits.${quantityUnit}`)}
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <span className="block min-w-[84px] px-2.5 py-1.5 font-ui text-[12px] text-parchment-400">
-                                                            {t('admin.membership.editor.quantityNotApplicable')}
+                                            <td>
+                                                {quantityUnit ? (
+                                                    <div className="flex min-w-[112px] items-center gap-1.5">
+                                                        <input
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            min={0}
+                                                            step={1}
+                                                            value={draft.daily_quantity_limit}
+                                                            onChange={(event) => updateLimit(operation, 'daily_quantity_limit', event.target.value)}
+                                                            disabled={saving}
+                                                            aria-label={`${label} · ${t('admin.membership.editor.columns.dailyQuantity')} (${t(`admin.membership.editor.quantityUnits.${quantityUnit}`)})`}
+                                                            aria-required="true"
+                                                            aria-invalid={parseQuantity(operation, draft.daily_quantity_limit) === undefined || undefined}
+                                                            className={cx(controlClass, 'w-full min-w-[84px] px-2.5 py-1.5 text-sm')}
+                                                        />
+                                                        <span className="shrink-0 font-ui text-[11px] text-parchment-400">
+                                                            {t(`admin.membership.editor.quantityUnits.${quantityUnit}`)}
                                                         </span>
-                                                    )}
-                                                </td>
-                                            )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="block min-w-[84px] px-2.5 py-1.5 font-ui text-[12px] text-parchment-400">
+                                                        {t('admin.membership.editor.quantityNotApplicable')}
+                                                    </span>
+                                                )}
+                                            </td>
                                         </tr>
                                     )
                                 })}
@@ -440,9 +428,7 @@ export function PlanEditorDialog({
                     {operations.some(isProfilePriced) && (
                         <p className="font-ui text-[12px] text-parchment-300">{t('admin.membership.imagePricing.note')}</p>
                     )}
-                    {withQuantity && (
-                        <p className="font-ui text-[12px] text-parchment-300">{t('admin.membership.editor.quantityHelper')}</p>
-                    )}
+                    <p className="font-ui text-[12px] text-parchment-300">{t('admin.membership.editor.quantityHelper')}</p>
                     {!limitsValid && (
                         <Callout tone="danger" role="alert" className="py-2">
                             {t('admin.membership.editor.limitsError')}

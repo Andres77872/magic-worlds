@@ -6,7 +6,7 @@
 
 The main assistant can read a frontend digest but cannot act. Card/lorebook assistants already have document schemas, field safety, pure action planning, revision checks, scoped mutations, and recovery.
 
-Their current implementation assumes that a conversation has one kind and one bound target. This assumption exists in the handlers, store, database message validation, snapshots, and frontend verifier. Adding tools to `AppAssistantHandler` would change `bool(handler.tools)` and drive the store down a target path that the app conversation cannot satisfy.
+Document-editing handlers assume that a conversation has one kind and one bound target. This assumption exists in the handlers, store, database message validation, snapshots, and frontend verifier. Since the novel assistant landed, `handler.applies_tools` separates a tool reply from an applied document edit; merely adding tools no longer classifies a handler as targeted. Main-page document actions still require explicit target context and new app protocol/persistence support. The [2026-10-28 integration review](15_cross_content_integration_review.md) records the current boundaries and reusable novel reads.
 
 The requirement is one maintained implementation of existing document operations, available from multiple surfaces under source and permission constraints.
 

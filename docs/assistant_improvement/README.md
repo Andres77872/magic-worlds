@@ -1,6 +1,10 @@
 # Main assistant improvement
 
-**Reviewed:** 2026-10-15. **Delivery:** research and design documents only. **Implementation:** proposed; no application, backend, schema, configuration, or runtime changes are included.
+**Implemented in the working tree, 2026-10-31:** the main Assistant has versioned card/lorebook/novel reads, search and maps, and shared card/lorebook creation/editing. Novels remain read-only. See [16 — Implementation and validation](16_implementation_and_validation.md) for the implemented contracts, migration prerequisite, controls, tests and bounds. No commit or deployment was made.
+
+**Original review, 2026-10-15:** that delivery contained research/design only. The dated proposals below are preserved; the implementation status is now recorded in 16.
+
+**Integration review, 2026-10-28:** [15 — Cross-content integration review](15_cross_content_integration_review.md) rechecks the current source for card/lorebook creation and editing plus card/lorebook/novel reading, search, and mapping. It identifies reusable Story Studio reads, existing defects, protocol gaps, proposed contracts, and verified baseline tests. Novel mutations remain outside the main-assistant scope.
 
 Give the main Assistant page access to the existing card and lorebook tools through one shared implementation. Select available tools from the enabled knowledge sources, product capabilities, user scope, selected target, and model capabilities. Add focused retrieval so the assistant can find the information needed for an answer or an edit.
 
@@ -35,6 +39,7 @@ These are proposed application decisions, not claims that current code implement
 | [12 — Evaluation and acceptance](12_evaluation_and_acceptance.md) | Deterministic tests, model evaluations, adversarial cases, and release evidence |
 | [13 — Decisions and open questions](13_decisions_and_open_questions.md) | Recommended decisions, unresolved product choices, and required owners |
 | [14 — Toolset controls](14_toolset_controls.md) | General-assistant master/per-toolset switches, independent scope, persistence, defaults, and dispatch rules |
+| [15 — Cross-content integration review](15_cross_content_integration_review.md) | Current source findings; reusable novel reads/search/maps; card/lorebook actions; integration contracts, priorities, and verification |
 
 ## Scope and authority
 

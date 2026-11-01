@@ -15,6 +15,8 @@ const EYEBROW_KEYS: Partial<Record<PageType, string>> = {
     'active-adventures': 'sidebar.nav.activeAdventures',
     calls: 'sidebar.nav.calls',
     notifications: 'sidebar.nav.notifications',
+    community: 'sidebar.nav.community',
+    'shared-card': 'sidebar.nav.community',
 }
 
 export function GuestGateRoute({ page, kind }: { page: PageType; kind: GuestGateKind }) {

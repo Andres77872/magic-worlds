@@ -82,7 +82,7 @@ function CardMetadata({ card, showUsage = false }: { card: CardPreview; showUsag
 }
 
 /**
- * A character's voice (ElevenLabs projections only). A leaving voice reads
+ * A character's voice from either supported provider. A leaving voice reads
  * "Leaving on {date}" from its catalog `disable_at` (05 §9.3); the catalog is
  * read only for a projection badged `leaving`.
  */

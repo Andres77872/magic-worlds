@@ -2,8 +2,6 @@
  * Common components for all creator views
  */
 
-export { CreatorLayout } from './CreatorLayout';
-export type { CreatorLayoutProps } from './CreatorLayout';
 
 export { CreatorStudio } from './CreatorStudio';
 export type { CreatorStudioProps } from './CreatorStudio';

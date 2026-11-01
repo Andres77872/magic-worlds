@@ -18,6 +18,7 @@ import type { Lorebook } from './lorebook.types'
 import type { StoryStudioIndex } from './storyStudio.types'
 import type { StoryAssistantContextRequest } from './storyAssistant.types'
 import type { OrganizationWarning, RootOrganization } from './workspace.types'
+import type { AppAssistantTools } from './appAssistantTools.types'
 
 export type AssistantKind = 'card' | 'lorebook' | 'app' | 'novel'
 /** Kinds that edit a saved document and answer with a tool message. */
@@ -170,6 +171,7 @@ interface AssistantTurnBodies {
         locale: 'en' | 'es'
         /** Hash route the user opened the assistant from, when known. */
         page?: string | null
+        tools?: AppAssistantTools
     }
 }
 
@@ -181,6 +183,7 @@ export type AssistantTurnRequest<K extends AssistantKind = AssistantKind> = Assi
 
 export type AssistantStreamEvent<K extends AssistantKind = AssistantKind> =
     | { type: 'progress'; request_id?: string; stage: 'generating' | 'validating' | 'saving' }
+    | { type: 'tool_progress'; request_id?: string; tool: string; step: number; response: string }
     | { type: 'user_message'; request_id?: string; conversation?: AssistantConversation; user_message?: AssistantChatMessage }
     | { type: 'assistant_delta'; request_id?: string; delta: string }
     | ({ type: 'final'; request_id?: string } & AssistantTurnResponse<K>)

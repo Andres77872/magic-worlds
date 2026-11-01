@@ -1,8 +1,0 @@
-export { ProfilePage } from './ProfilePage'
-export { ProfileView, type ProfileTab } from './ProfileView'
-export { ProfileIdentityCard } from './ProfileIdentityCard'
-export { ProfileStats } from './ProfileStats'
-export { ProfileSharingSection } from './ProfileSharingSection'
-export { DangerZone } from './DangerZone'
-export { MembershipSection } from './MembershipSection'
-export { UsageSection } from './UsageSection'

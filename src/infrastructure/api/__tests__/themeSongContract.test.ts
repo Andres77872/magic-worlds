@@ -16,8 +16,6 @@ type Job = typeof job
 const command = { target_type: 'character' as const, target_id: 'card-1', description: 'A nautical theme.' }
 const endpoints = [
     { name: 'submit', call: () => apiService.generateThemeSong(command), list: false, target: false },
-    { name: 'job', call: () => apiService.getThemeSongJob('song-1'), list: false, target: false },
-    { name: 'result', call: () => apiService.getThemeSongResult('song-1'), list: false, target: false },
     { name: 'card list', call: () => apiService.listThemeSongs('character', 'card-1'), list: true, target: true },
     { name: 'user list', call: () => apiService.listUserThemeSongs(), list: true, target: false },
 ]
@@ -79,16 +77,6 @@ describe.each(endpoints)('$name accepts only current theme song responses', (end
         expect(JSON.stringify(error)).not.toContain(canary)
         expect(fetchMock).toHaveBeenCalledTimes(1)
     })
-})
-
-it.each(['job', 'result'])('rejects a different job identity from the %s endpoint', async (name) => {
-    const value = structuredClone(job)
-    value.job_id = 'other-job'
-    value.status_url = '/theme-songs/jobs/other-job'
-    value.result_url = '/theme-songs/jobs/other-job/result'
-    respond(value)
-    await expect(endpoints.find((endpoint) => endpoint.name === name)!.call()).rejects.toMatchObject({ status: 502 })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 it('rejects a submitted job belonging to a different target', async () => {

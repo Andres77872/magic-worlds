@@ -2,12 +2,12 @@
 
 > **Lifecycle: active R1 contract. Documentation reconciliation: 2026-10-15.** The foundation is implemented; rollout and specific integrity acceptance remain open. [02](02_current_status_and_findings.md) owns source/status and schema compatibility; [04](04_gaps_and_priorities.md) owns remaining work. Normative requirements below remain acceptance/regression contracts, not claims that every guarantee has runtime evidence. Dated implementation/validation records are in git history.
 
-**Status:** Schema and executable migration/resume tooling implemented; dated local migration evidence exists. Release environment acceptance is WIP.\
+**Status:** R1 schema is implemented; the original migration/resume tooling was removed in BFF `fceaead`. Current schema and upgrade procedures are in the BFF [database guide](../../../../PycharmProjects/magic-worlds-api/docs/database.md). Dated local migration evidence does not establish release acceptance.\
 **Refreshed:** 2026-10-12.\
 **Starting schema:** Exact `2026_10_image_profiles`, including unified assistants and current image-profile/job fields.\
 **Frozen R1 target marker:** `2026_10_workspace_r1`; implemented and retained as the stable capability marker. Current bootstrap expects the revision named by `CONTENT_SCHEMA_REVISION` in the BFF bootstrap (`2026_10_db_refactor` at the 2026-10-26 docs cleanup; a running database is not asserted here).
 
-Use frozen [R1 target DDL](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/migrations/2026_10_workspace_r1.sql) for the R1 cutover and the canonical [schema](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/db.sql), [bootstrap](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/bootstrap.py), and [image cutover](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/image_profile_cutover.py). Preserve the current InnoDB, utf8mb4/column-collation, timestamp, strict row-validation, and transaction-cleanup conventions.
+The frozen R1 DDL and image/workspace cutover scripts are historical artifacts removed from the current backend tree; retrieve dated evidence from Git history when needed. For a current deployment, follow the BFF [database guide](../../../../PycharmProjects/magic-worlds-api/docs/database.md), canonical [schema](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/db.sql) and [bootstrap](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/bootstrap.py). Preserve existing rows, IDs, owner/workspace relationships and transaction invariants; do not replay a historical cutover against a newer baseline.
 
 ## Implemented R1 structures
 

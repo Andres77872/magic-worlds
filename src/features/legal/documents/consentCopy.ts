@@ -1,24 +1,17 @@
 /**
- * Call-consent copy (ER-F1; 13 §5.8-§5.9). The BFF requires and records one
- * version for every caller, `voice-v2` (`capabilities.consent_version_required`,
- * I-68); a stored older consent is refused as `consent_stale`, so the consent
- * modal always shows the `voice-v2` copy.
- *
- * `voice-v2` is the 13 §5.8 copy, status `final`: the owner closed R1-LEG-01
- * without counsel (I-71, 2026-10-14). The consent modal shows the terms draft
- * notice only next to a version still in `draft`.
- *
- * {@link IN_APP_COPY_DRAFTS} are the 13 §5.8 in-app rewrites, wired behind the
- * release switches of 15 §10 (R2-FE-01): see {@link isInAppCopyReleased}.
+ * Provider-specific call consent. The default is voice-v2 for ElevenLabs;
+ * capabilities select voice-v3 for Fish calls. The backend records and checks
+ * those versions independently. Draft/final publication checks stay in force.
+ * In-app alternative wording follows the separate release switches below.
  */
 import type { i18n as I18n } from 'i18next'
 import { isShippable, legalLanguage, type LegalDraft, type LegalLanguage } from './legalPending'
 import { PRIVACY_VOICE_VARIANT, PRIVACY_VOICE_VARIANTS, type PrivacyVoiceCopy } from './privacyVoiceCopy'
 
-/** The consent copy versions the app can show: only the one the BFF requires. */
+/** Consent versions selected by the backend capabilities response. */
 export type ConsentVersion = 'voice-v2' | 'voice-v3'
 
-/** The consent version the BFF requires and records for every caller (I-68). */
+/** Default consent for callers without a provider-specific capabilities response. */
 export const CURRENT_CONSENT_VERSION: ConsentVersion = 'voice-v2'
 
 export interface ConsentCopy {
@@ -62,13 +55,9 @@ export interface InAppCopyDraft {
 export type InAppCopyDraftId = 'warningVoice' | 'callPrivacyNote' | 'docsVoiceRecord' | 'consentNoRecordings'
 
 /**
- * Drafted rewrites of in-app voice lines that 13 §5.8 marks inaccurate or
- * provider-specific. They are NOT in the locale files, so translators and the
- * parity check never treat them as live copy. Each one replaces the locale key
- * named by its `id` once it is released ({@link isInAppCopyReleased}): marked
- * `final` AND its release switch on (the published ElevenLabs Privacy variant,
- * or the final `voice-v2` copy for the consent line). Both switches are on
- * since I-71; the drafts are still `draft`, so today's locale copy shows.
+ * Alternative in-app voice wording, retained behind its publication checks.
+ * The shipped locale copy describes the same processing and retained audio;
+ * a draft replaces its named locale key only when it and its switch are final.
  */
 export const IN_APP_COPY_DRAFTS: Readonly<Record<InAppCopyDraftId, LegalDraft<InAppCopyDraft>>> = Object.freeze({
     warningVoice: {

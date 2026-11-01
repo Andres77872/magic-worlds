@@ -20,8 +20,8 @@ describe('VoiceConsentModal', () => {
         expect(within(dialog).getByText(/AI character voice interaction/i)).toBeInTheDocument()
         expect(within(dialog).getByText(/microphone access/i)).toBeInTheDocument()
         expect(within(dialog).getByText(CONSENT_COPY['voice-v2'].en.processing)).toBeInTheDocument()
-        expect(within(dialog).getByText(/Final transcripts and call metadata/i)).toBeInTheDocument()
-        expect(within(dialog).getByText(/Raw microphone audio and full call recordings are not stored/i)).toBeInTheDocument()
+        expect(within(dialog).getByText(/Final transcripts, call details and the character’s audio/i)).toBeInTheDocument()
+        expect(within(dialog).getByText(/Raw microphone audio is not stored/i)).toBeInTheDocument()
     })
 
     it('accepts or declines consent from the modal controls', () => {
@@ -61,7 +61,7 @@ describe('VoiceConsentModal', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    describe('consent version (I-68: voice-v2 for everyone)', () => {
+    describe('default consent version (voice-v2)', () => {
         afterEach(async () => {
             await i18n.changeLanguage('en')
         })

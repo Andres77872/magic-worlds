@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles, Wand2 } from 'lucide-react'
 import { Chip, Eyebrow, IconTile } from '@/ui/primitives'
@@ -16,6 +16,7 @@ interface AssistantMessageListProps {
     conversationKey: number | null
     emptyTitle?: string
     emptyDescription?: string
+    renderDetails?: (turn: AssistantTurn) => ReactNode
 }
 
 function scrollToBottom(node: HTMLDivElement, behavior: ScrollBehavior = 'auto') {
@@ -68,7 +69,7 @@ function EmptyState({
     )
 }
 
-export function AssistantMessageList({ turns, status, suggestions, onSuggestion, conversationKey, emptyTitle, emptyDescription }: AssistantMessageListProps) {
+export function AssistantMessageList({ turns, status, suggestions, onSuggestion, conversationKey, emptyTitle, emptyDescription, renderDetails }: AssistantMessageListProps) {
     const { t } = useTranslation()
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const atBottomRef = useRef(true)
@@ -108,7 +109,10 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
             {showSkeleton && <LoadingSkeleton />}
             {showEmpty && <EmptyState suggestions={suggestions} onSuggestion={onSuggestion} emptyTitle={emptyTitle} emptyDescription={emptyDescription} />}
             {!showSkeleton && turns.map((turn) => (
-                <AssistantMessage key={turn.message.message_id} turn={turn} />
+                <Fragment key={turn.message.message_id}>
+                    <AssistantMessage turn={turn} />
+                    {renderDetails?.(turn)}
+                </Fragment>
             ))}
             {thinking && (
                 <div className="flex items-center gap-2">

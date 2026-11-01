@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Maximize2 } from 'lucide-react'
 import { useAuthenticatedMediaUrl } from '../../../infrastructure/api/useAuthenticatedMediaUrl'
-import type { ImageLifecycleStatus } from '../../../shared'
 import { cx, Icon, IconButton, ImageLightbox } from '@/ui/primitives'
 import { ImageGenerationStatus, type ImageGenerationStage } from '@/ui/components'
 
@@ -151,34 +150,4 @@ export function SceneImage({ url, aspectRatio, actions, className }: { url: stri
             />
         </SceneImageFrame>
     )
-}
-
-interface GeneratedImageProps {
-    status: ImageLifecycleStatus | undefined
-    url?: string
-    width?: number | null
-    height?: number | null
-    errorDetail?: string
-}
-
-const FAILED_STATUSES: ImageLifecycleStatus[] = ['failed', 'canceled', 'invalid', 'quota_exceeded']
-
-/** One scene image at one lifecycle status, with a placeholder held across the whole lifecycle. */
-export function GeneratedImage({ status, url, width, height, errorDetail }: GeneratedImageProps) {
-    const { t } = useTranslation()
-    const completed = status === 'completed'
-    // 'unavailable' means image generation is turned off server-side — not a
-    // per-turn failure the player can act on, so it renders nothing.
-    const failed = status ? FAILED_STATUSES.includes(status) : false
-
-    if (failed) return <SceneImageNotice className="mt-3">{errorDetail || t('interaction.image.failed')}</SceneImageNotice>
-
-    if (completed && url) {
-        const aspectRatio = width && height ? width / height : DEFAULT_SCENE_ASPECT
-        return <SceneImage key={url} url={url} aspectRatio={aspectRatio} className="mt-4" />
-    }
-
-    if (completed) return <SceneImageNotice className="mt-3">{errorDetail || t('interaction.image.loadFailed')}</SceneImageNotice>
-    if (status !== 'pending' && status !== 'in_progress' && status !== 'mirroring') return null
-    return <SceneImagePlaceholder stage={status} className="mt-4" />
 }

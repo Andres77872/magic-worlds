@@ -45,7 +45,7 @@ import type { StoryCopyWrite,StoryCopyPreview,StoryCopyAcknowledgement,StoryCopy
 import type { StoryCardRef, StoryCodexLibraryDraft, StoryCodexLibraryDraftFields, StoryCodexLibraryEntry, StoryCodexLibraryEntryFields, StoryCodexLibraryReview, StoryCodexLibraryNotices, StoryCodexWrite, StoryCodexAcknowledgement, StoryScene, StorySceneWrite, StoryUnitMetadata, StoryStructureWrite, StoryStructureAcknowledgement, StoryStructureRevision, StoryStructureHistoryPage, StoryStructureHistoryQuery } from '@/shared/types/story.types'
 import { verifyStoryStructureHistory,verifyStoryStructureRevision } from './storyHistoryContract'
 import type { StorySnapshotPreview,StorySnapshotPage,StorySnapshotDetail,StorySnapshotComparison,StorySnapshotSceneView,StorySnapshotScene,StorySnapshotRestorePreview,StorySnapshotRestoreOptions } from '@/shared/types/story.types'
-import { verifySnapshotPreview,verifySnapshotPage,verifySnapshotDetail,verifySnapshotComparison,verifySnapshotScene,verifySnapshotRestorePreview } from './storySnapshotContract'
+import { verifySnapshotPreview, verifySnapshotPage, verifySnapshotComparison, verifySnapshotScene, verifySnapshotRestorePreview } from './storySnapshotContract'
 import { verifySceneRevisionPage,verifySceneRevision,verifySceneRestoreAck } from './storyRevisionContract'
 import { verifyGenerationChangeset,verifyGenerationChangesetUndo } from './storyGenerationChangesetContract'
 import { verifyAnnotation,verifyAnnotationPage,verifyAnnotationAck,verifyAnnotationCopyPreview } from './storyAnnotationContract'
@@ -60,6 +60,8 @@ import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
 import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
+import { isAppToolCapabilities, isAppContentHit, isAppContentMap, isAppToolPreferences } from './appAssistantToolsContract'
+import type { AppAssistantTools, AppContentHit, AppContentMap, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
 import type { NovelAssistantTurnState } from '@/shared/types/novelAssistantControl.types'
 import { trackResourceTaskRequest } from './resourceTaskEvents'
@@ -256,14 +258,6 @@ import type {
     MembershipPlanListResponse,
     MembershipPlanUpdateRequest,
 } from '../../shared/types/billing.types'
-import type {
-    PatreonLinkRequest,
-    PatreonLinkStatusResponse,
-    PatreonProofConfirmRequest,
-    PatreonProofRequestResponse,
-    PatreonUnlinkRequest,
-    PatreonUnlinkResponse,
-} from '../../shared/types/patreon.types'
 import { API_BASE_URL } from './baseUrl'
 import { getProtectedMediaPath } from './mediaUrl'
 import { ACTIVE_FEATURE_KEYS } from '@/shared/featureFlagCatalog'
@@ -283,7 +277,6 @@ import {
     serializeActivationPreview,
     serializeLorebookAttachment,
     serializeLorebookDraft,
-    serializeLorebookEntry,
     serializeLorebookResource,
 } from './lorebookWire'
 import type { StoredConversationMessage, ChatTurnReconciliation, ChatImageAsset, ChatImageError, ChatImageGenerateBody, ChatImageGeneration, ChatTtsAsset, ChatTtsError, ImageLifecycleStatus, TtsLifecycleStatus } from '../../shared/types/interaction.types'
@@ -305,12 +298,8 @@ import type {
 import type {
     LoreActivationPreviewRequest,
     LoreActivationPreviewResponse,
-    Lorebook,
     LorebookAttachment,
     LorebookDraft,
-    LorebookEntry,
-    LorebookEntryDraft,
-    LorebookIssue,
     LorebookResource,
     LorebookTargetKind,
 } from '../../shared/types/lorebook.types'
@@ -334,7 +323,6 @@ import type {
     CardHistoricalDocument,
     CardPublishResult,
     CardUsage,
-    CardVersion,
     CardVersionList,
     VersionableCardType,
 } from '../../shared/types/cardVersion.types'
@@ -349,7 +337,6 @@ import type {
     ThemeSongListResponse,
     UserThemeSongListResponse,
 } from '../../shared/types/media.types'
-import { THEME_SONG_NON_TERMINAL_STATUSES } from '../../shared/types/media.types'
 import type {
     BackgroundTaskListResponse,
     BackgroundTaskOperation,
@@ -1496,18 +1483,6 @@ class ApiService {
             method: 'POST',
             credentials: 'include',
             body: data as unknown as BodyInit
-        }, true, true)
-    }
-
-    /**
-     * Platform login via the API proxy. The BFF sets the HttpOnly refresh cookie.
-     */
-    async platformLogin(credentials: LoginCredentials): Promise<LoginResponse> {
-        await authSession.waitForLogout()
-        return this.request<LoginResponse>('/auth/platform/login', {
-            method: 'POST',
-            credentials: 'include',
-            body: credentials as unknown as BodyInit,
         }, true, true)
     }
 
@@ -2912,41 +2887,6 @@ class ApiService {
         })
     }
 
-    /** Start the Patreon email-loop proof for the signed-in user. */
-    async requestPatreonLink(body: PatreonLinkRequest): Promise<PatreonProofRequestResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<PatreonProofRequestResponse>('/patreon/link/request', token, {
-            method: 'POST',
-            body: body as unknown as BodyInit,
-        })
-    }
-
-    /** Consume a Patreon proof token/parts for the signed-in user. */
-    async confirmPatreonLink(body: PatreonProofConfirmRequest): Promise<PatreonLinkStatusResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<PatreonLinkStatusResponse>('/patreon/link/confirm', token, {
-            method: 'POST',
-            body: body as unknown as BodyInit,
-        })
-    }
-
-    /** Read the signed-in user's safe Patreon link and entitlement projection. */
-    async getPatreonLinkStatus(): Promise<PatreonLinkStatusResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<PatreonLinkStatusResponse>('/patreon/link/status', token, {
-            method: 'GET',
-        })
-    }
-
-    /** Soft-unlink Patreon entitlement state for the signed-in user. */
-    async unlinkPatreon(body?: PatreonUnlinkRequest): Promise<PatreonUnlinkResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<PatreonUnlinkResponse>('/patreon/link', token, {
-            method: 'DELETE',
-            body: body ? body as unknown as BodyInit : undefined,
-        })
-    }
-
     // --- Voice presets (user-facing) ---------------------------------------
 
     /** The caller's presets plus the globals the BFF shows them (EP-4), never filtered here (R-15). */
@@ -3321,32 +3261,6 @@ class ApiService {
             `${this.versionBasePath(cardType)}/${encodeURIComponent(cardId)}/versions`,
             token,
             { method: 'GET' },
-        )
-    }
-
-    /** Snapshot the card's current content as a new immutable version ("Save version"). */
-    async saveCardVersion(cardType: VersionableCardType, cardId: string, label?: string): Promise<CardVersion> {
-        if (cardType) assertContentTypeFeatureEnabled(cardType)
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<CardVersion>(
-            `${this.versionBasePath(cardType)}/${encodeURIComponent(cardId)}/versions`,
-            token,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: { label: label?.trim() || null } as unknown as BodyInit,
-            },
-        )
-    }
-
-    /** Restore an earlier version into the live card (in place). Returns the updated card. */
-    async restoreCardVersion(cardType: VersionableCardType, cardId: string, versionNumber: number): Promise<any> {
-        if (cardType) assertContentTypeFeatureEnabled(cardType)
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(
-            `${this.versionBasePath(cardType)}/${encodeURIComponent(cardId)}/versions/${versionNumber}/restore`,
-            token,
-            { method: 'POST' },
         )
     }
 
@@ -3837,14 +3751,6 @@ class ApiService {
         })
     }
 
-    async getLorebookLinkedResources(lorebookId: string): Promise<unknown> {
-        this.assertLorebookResourcesEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/resources`, token, {
-            method: 'GET',
-        })
-    }
-
     async attachLorebookResource(lorebookId: string, resourceId: string): Promise<unknown> {
         this.assertLorebookResourcesEnabled()
         const token = this.getStoredToken()
@@ -3858,26 +3764,6 @@ class ApiService {
         const token = this.getStoredToken()
         return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/resources/${encodeURIComponent(resourceId)}`, token, {
             method: 'DELETE',
-        })
-    }
-
-    async createLorebookEntry(lorebookId: string, entry: LorebookEntryDraft | Record<string, unknown>): Promise<unknown> {
-        this.assertLorebooksEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/entries`, token, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: serializeLorebookEntry(entry as Partial<LorebookEntry> & Record<string, unknown>, { includeIdentity: false }) as unknown as BodyInit,
-        })
-    }
-
-    async updateLorebookEntry(lorebookId: string, entryId: string, entry: Partial<LorebookEntry> | Record<string, unknown>): Promise<unknown> {
-        this.assertLorebooksEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/entries/${encodeURIComponent(entryId)}`, token, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: serializeLorebookEntry(entry as Partial<LorebookEntry> & Record<string, unknown>, { includeIdentity: false }) as unknown as BodyInit,
         })
     }
 
@@ -3916,16 +3802,6 @@ class ApiService {
         const token = this.getStoredToken()
         await this.authenticatedRequest(`/lorebook-attachments/${encodeURIComponent(attachmentId)}`, token, {
             method: 'DELETE',
-        })
-    }
-
-    async validateLorebook(lorebook: Lorebook | LorebookDraft | Record<string, unknown>): Promise<{ issues: LorebookIssue[] }> {
-        this.assertLorebooksEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<{ issues: LorebookIssue[] }>('/lorebooks/validate', token, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: serializeLorebookDraft(lorebook as Lorebook & Record<string, unknown>, { includeIdentity: true }) as unknown as BodyInit,
         })
     }
 
@@ -4061,12 +3937,6 @@ class ApiService {
         this.assertNovelsEnabled()
         const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}/scenes/${encodeURIComponent(sceneId)}?projection=document`,this.getStoredToken())
         if(!verifyStoryStudioDocument(value,storyId,sceneId))throw new ApiError(502,'The saved scene could not be verified.',{code:'story_studio_contract',retryable:false})
-        return value
-    }
-    async getStory(storyId:string): Promise<Story> {
-        this.assertNovelsEnabled()
-        const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}`,this.getStoredToken())
-        if (!verifyStory(value,storyId)) throw new ApiError(502,'Unsupported novel document. Your saved content has not been changed.',{code:'story_contract',retryable:false})
         return value
     }
     async createStory(write:StoryCreateWrite): Promise<StoryCreationAcknowledgement> {
@@ -4491,12 +4361,6 @@ class ApiService {
         if(!verifySnapshotPage(value,storyId,before))throw new ApiError(502,'Unsupported manuscript snapshot list.',{code:'story_contract',retryable:false})
         return value
     }
-    async getStorySnapshot(storyId:string,id:number):Promise<StorySnapshotDetail> {
-        this.assertNovelsEnabled()
-        const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}/snapshots/${id}`,this.getStoredToken())
-        if(!verifySnapshotDetail(value,storyId,id))throw new ApiError(502,'Unsupported manuscript snapshot.',{code:'story_contract',retryable:false})
-        return value
-    }
     async compareStorySnapshot(storyId:string,id:number):Promise<StorySnapshotComparison> {
         this.assertNovelsEnabled()
         const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}/snapshots/${id}/comparison`,this.getStoredToken())
@@ -4913,9 +4777,59 @@ class ApiService {
     }
 
     // --- Assistants (/assistant/conversations) ---------------------------------
+    async getAppAssistantTools(signal?: AbortSignal): Promise<AppToolCapabilities> {
+        this.assertAssistantKindEnabled('app')
+        const value = await this.authenticatedRequest<unknown>('/assistant/tools', this.getStoredToken(), { signal })
+        if (!isAppToolCapabilities(value)) throw new ApiError(502, 'Invalid assistant capabilities.', { code: 'assistant_tools_contract', retryable: false })
+        return value
+    }
+
+    async getAppToolPreferences(signal?: AbortSignal): Promise<AppToolPreferences> {
+        this.assertAssistantKindEnabled('app')
+        const value = await this.authenticatedRequest<unknown>('/assistant/tools/preferences', this.getStoredToken(), { signal })
+        if (!isAppToolPreferences(value)) throw new ApiError(502, 'Invalid tool preferences.', { code: 'assistant_tools_contract' })
+        return value
+    }
+
+    async saveAppToolPreferences(preferences: AppToolPreferences): Promise<AppToolPreferences> {
+        this.assertAssistantKindEnabled('app')
+        const value = await this.authenticatedRequest<unknown>('/assistant/tools/preferences', this.getStoredToken(), {
+            method: 'PUT', body: { enabled: preferences.enabled, toolsets: preferences.toolsets, expected_version: preferences.version } as unknown as BodyInit,
+        })
+        if (!isAppToolPreferences(value)) throw new ApiError(502, 'Invalid saved tool preferences.', { code: 'assistant_tools_contract' })
+        return value
+    }
+
+    async inspectAssistantContent(tool: AppReadTool, args: Record<string, unknown>, policy: AppAssistantTools, signal?: AbortSignal): Promise<unknown> {
+        this.assertAssistantKindEnabled('app')
+        return this.authenticatedRequest<unknown>('/assistant/tools/read', this.getStoredToken(), {
+            method: 'POST', body: { tool, arguments: args, policy: { ...policy, mode: 'ask', target: null } } as unknown as BodyInit, signal,
+        })
+    }
+
+    async searchAssistantContent(kind: AssistantContentKind, query: string, policy: AppAssistantTools, signal?: AbortSignal): Promise<AppContentHit[]> {
+        const value = await this.inspectAssistantContent('mw_search_content', { kind, query }, policy, signal)
+        if (!value || typeof value !== 'object' || !('items' in value) || !Array.isArray(value.items) || !value.items.every(isAppContentHit))
+            throw new ApiError(502, 'Invalid assistant search results.', { code: 'assistant_tools_contract', retryable: false })
+        return value.items
+    }
+
+    async mapAssistantContent(ref: AppContentHit['ref'], policy: AppAssistantTools, signal?: AbortSignal): Promise<AppContentMap> {
+        const value = await this.inspectAssistantContent('mw_map_content', { ref }, policy, signal)
+        if (!isAppContentMap(value)) throw new ApiError(502, 'Invalid assistant map.', { code: 'assistant_tools_contract', retryable: false })
+        return value
+    }
+
+    async stopAppAssistantTurn(conversationId: number, requestId: string): Promise<void> {
+        this.assertAssistantKindEnabled('app')
+        await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/turns/${encodeURIComponent(requestId)}/stop`, this.getStoredToken(), {
+            method: 'POST', body: {} as unknown as BodyInit,
+        })
+    }
+
     // One conversation, turn, and reconcile protocol for every kind: `card` and
-    // `lorebook` edit a saved document through tool calls; `app` streams a plain
-    // Markdown answer from a client-built context.
+    // `lorebook` edit a saved document through tool calls; `app` can use its
+    // versioned, scoped tool workflow or stream a legacy text answer.
 
     async createAssistantConversation<K extends AssistantKind>(
         body: AssistantConversationCreate<K>,
@@ -5245,17 +5159,6 @@ class ApiService {
         })
     }
 
-    /**
-     * Get a specific adventure session by ID
-     */
-    async getAdventureSession(sessionId: number): Promise<any> {
-        assertFeatureEnabled('adventures')
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/adventure-sessions/${sessionId}`, token, {
-            method: 'GET'
-        })
-    }
-
     async getAdventureSessionMessages(sessionId: number): Promise<AdventureSessionMessagesResponse> {
         assertFeatureEnabled('adventures')
         const token = this.getStoredToken()
@@ -5361,13 +5264,6 @@ class ApiService {
     async getImageJob(jobId: string): Promise<ImageJobPublicResponse> {
         const token = this.getStoredToken()
         return this.authenticatedRequest(`/images/jobs/${encodeURIComponent(jobId)}`, token, {
-            method: 'GET'
-        })
-    }
-
-    async getImageResult(jobId: string): Promise<ImageJobPublicResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/images/jobs/${encodeURIComponent(jobId)}/result`, token, {
             method: 'GET'
         })
     }
@@ -5843,18 +5739,6 @@ class ApiService {
             && (body.model_alias === undefined || value.model_alias === body.model_alias)))
     }
 
-    async getThemeSongJob(jobId: string): Promise<ThemeSongJobPublic> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>(`/theme-songs/jobs/${encodeURIComponent(jobId)}`, token, { method: 'GET' })
-            .then((value) => this.workflowResult(value, (value): value is ThemeSongJobPublic => verifyThemeSongJob(value) && value.job_id === jobId))
-    }
-
-    async getThemeSongResult(jobId: string): Promise<ThemeSongJobPublic> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>(`/theme-songs/jobs/${encodeURIComponent(jobId)}/result`, token, { method: 'GET' })
-            .then((value) => this.workflowResult(value, (value): value is ThemeSongJobPublic => verifyThemeSongJob(value) && value.job_id === jobId))
-    }
-
     /** List the theme songs attached to a given card (most recent first). */
     async listThemeSongs(targetType: CardMediaTargetType, targetId: string, limit = 20, offset = 0): Promise<ThemeSongListResponse> {
         const token = this.getStoredToken()
@@ -5898,19 +5782,6 @@ class ApiService {
             method: 'DELETE',
             signal: options.signal,
         })
-    }
-
-    /** Poll a theme-song job until it reaches a terminal status (or the deadline). */
-    async waitForThemeSong(
-        jobId: string,
-        opts: { signal?: AbortSignal; onUpdate?: (job: ThemeSongJobPublic) => void; intervalMs?: number; maxWaitMs?: number } = {},
-    ): Promise<ThemeSongJobPublic> {
-        return this.pollUntilTerminal(
-            () => this.getThemeSongJob(jobId),
-            THEME_SONG_NON_TERMINAL_STATUSES,
-            opts,
-            { intervalMs: 3_000, maxWaitMs: 240_000 },
-        )
     }
 
     async listTasks(
@@ -6084,13 +5955,6 @@ class ApiService {
             beforeSequence = nextBefore
         }
         return { ...(response as CharacterChatMessagesResponse), messages }
-    }
-
-    async getCharacterChatCodexCards(chatId: number): Promise<any> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/character-chats/${chatId}/codex-cards`, token, {
-            method: 'GET',
-        })
     }
 
     /** Recent voice calls across all of the user's character chats (call-history feed). */

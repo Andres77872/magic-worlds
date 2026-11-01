@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     getAssistantTurn: vi.fn(),
     deleteAssistantConversation: vi.fn(),
     streamAssistantMessage: vi.fn(),
+    stopAppAssistantTurn: vi.fn(),
     withWorkspace: vi.fn(),
     workspace: null as WorkspaceTestState | null,
 }))
@@ -55,6 +56,7 @@ vi.mock('@/infrastructure/api', () => {
 import { i18n } from '@/app/i18n'
 import { ApiError } from '@/infrastructure/api'
 import { appAssistantAdapter } from '@/features/appAssistant/appAssistantAdapter'
+import { enabledTools, savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
 import { lorebookAssistantAdapter } from '@/features/lorebook/lorebookAssistantAdapter'
 import { DEFAULT_LOREBOOK_SETTINGS } from '@/features/lorebook/lorebookTransforms'
 import { assistantConversationFixture, assistantTurnFixture } from '@/test/assistantFixtures'
@@ -138,6 +140,7 @@ interface HookProps {
     onAuthRequired: () => void
     initialConversationId?: number | null
     onActiveConversationChange: (id: number | null) => void
+    onAppRun?: (run: typeof savedRun) => void
     workspaceId?: string | null
     initialCollectionIds?: readonly string[]
 }
@@ -206,10 +209,58 @@ beforeEach(() => {
     mocks.getAssistantTurn.mockResolvedValue(null)
     mocks.deleteAssistantConversation.mockResolvedValue(undefined)
     mocks.streamAssistantMessage.mockResolvedValue(undefined)
+    mocks.stopAppAssistantTurn.mockResolvedValue(undefined)
 })
 
 afterEach(() => {
     vi.restoreAllMocks()
+})
+
+describe('app tool turns', () => {
+    const appBinding = { context: '', locale: 'en' as const, page: null, tools: enabledTools }
+    it('waits for the durable stop fence before aborting the browser stream', async () => {
+        let confirmStop!: () => void
+        mocks.stopAppAssistantTurn.mockReturnValue(new Promise<void>(resolve => { confirmStop = resolve }))
+        const stream = controllableStream()
+        const { result } = await mount('app', { binding: appBinding })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Read this novel') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        act(() => result.current.stop())
+        expect(mocks.stopAppAssistantTurn).toHaveBeenCalledWith(2, stream.requestId)
+        expect(scopeOf(mocks.stopAppAssistantTurn, 0)?.workspaceId).toBe(TEST_WORKSPACE_ID)
+        expect(stream.signal?.aborted).toBe(false)
+        await act(async () => { confirmStop(); await sending })
+        expect(stream.signal?.aborted).toBe(true)
+    })
+    it('reports a failed stop request while keeping the running stream available', async () => {
+        mocks.stopAppAssistantTurn.mockRejectedValue(new ApiError(503, 'Stop unavailable'))
+        const stream = controllableStream()
+        const { result } = await mount('app', { binding: appBinding })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Read this novel') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => { result.current.stop() })
+        expect(stream.signal?.aborted).toBe(false)
+        expect(result.current.notice?.kind).toBe('error')
+        await act(async () => { stream.emit!(finalEvent('app',stream.requestId!)); stream.resolve!(); await sending })
+    })
+    it('reports a committed live run once, while opening history leaves the chosen target alone', async () => {
+        const committed = vi.fn(), stream = controllableStream()
+        const { result } = await mount('app', { binding: appBinding, onAppRun: committed })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Create an archivist') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        const run = { ...savedRun, request_id: stream.requestId! }
+        const final = assistantTurnFixture('app', stream.requestId!)
+        const answer = { ...final.assistant_message, content: run.answer, metadata: { ...final.assistant_message.metadata, app_run: run } }
+        const messages = final.messages.map(message => message.message_id === answer.message_id ? answer : message)
+        await act(async () => { stream.emit!({ type: 'final', ...final, assistant_message: answer, messages }); stream.resolve!(); await sending })
+        expect(committed).toHaveBeenCalledExactlyOnceWith(run)
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: final.conversation, messages, target: null, target_cas: null })
+        await act(async () => { await result.current.selectConversation(2) })
+        expect(committed).toHaveBeenCalledTimes(1)
+    })
 })
 
 describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {

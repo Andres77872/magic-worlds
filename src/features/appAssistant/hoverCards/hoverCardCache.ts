@@ -20,6 +20,7 @@ import { isContentTypeFeatureEnabled } from '@/shared/featureFlags'
 
 const settledPreviews = new Map<string, CardPreview | null>()
 const pendingPreviews = new Map<string, Promise<CardPreview | null>>()
+const previewGenerations = new Map<string, number>()
 
 function previewKey(ref: HoverCardRef, workspaceId: string): string {
     return `${workspaceId}:${hoverCardKey(ref)}`
@@ -47,21 +48,22 @@ export function loadRemotePreview(ref: HoverCardRef, workspaceId: string | null)
         settledPreviews.set(key, null)
         return Promise.resolve(null)
     }
+    const generation = previewGenerations.get(key) ?? 0
     const request = fetchCardPreview(target, apiService.withWorkspace(workspaceId))
         .then(
             (preview) => {
-                settledPreviews.set(key, preview)
+                if ((previewGenerations.get(key) ?? 0) === generation) settledPreviews.set(key, preview)
                 return preview
             },
             (error: unknown) => {
                 if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
-                    settledPreviews.set(key, null)
+                    if ((previewGenerations.get(key) ?? 0) === generation) settledPreviews.set(key, null)
                     return null
                 }
                 throw error
             },
         )
-        .finally(() => pendingPreviews.delete(key))
+        .finally(() => { if (pendingPreviews.get(key) === request) pendingPreviews.delete(key) })
     pendingPreviews.set(key, request)
     return request
 }
@@ -136,10 +138,19 @@ export function useHoverMedia(url: string | null | undefined): { src: string | n
     return { src, loading: Boolean(resolved) && !src && !settled?.failed }
 }
 
+/** A committed action invalidates this record, including a response still in flight. */
+export function invalidateRemotePreview(ref: HoverCardRef, workspaceId: string): void {
+    const key = previewKey(ref, workspaceId)
+    previewGenerations.set(key, (previewGenerations.get(key) ?? 0) + 1)
+    settledPreviews.delete(key)
+    pendingPreviews.delete(key)
+}
+
 /** Test seam: forget everything cached this session. */
 export function resetHoverCardCaches(): void {
     settledPreviews.clear()
     pendingPreviews.clear()
+    previewGenerations.clear()
     for (const objectUrl of readyMedia.values()) URL.revokeObjectURL(objectUrl)
     readyMedia.clear()
     pendingMedia.clear()

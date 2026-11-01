@@ -11,7 +11,7 @@ The [folder entry point](README.md) owns the current implementation/backlog summ
 | Purchase plans / PAYG credits | Configured BFF/api.auth billing catalog (`GET /billing/plans` with `enabled: true`) and checkout/portal routes; no frontend switch |
 | Membership/credit display and usage | MySQL membership/ledger models and `/user/me`; independent of checkout gate |
 | Promo code and email grants | Redemption/claim routes and root credit-token console; independent of checkout gate |
-| Patreon entitlements | Backend reconciliation is independently gated by `PATREON_PROVIDER_SYNC_ENABLED`; BFF `/patreon/link/*` proxies api.auth's link-proof routes. Frontend client methods exist with no switch, and no link/connect UI calls them (PAT-01) |
+| Patreon entitlements | Backend reconciliation is independently gated by `PATREON_PROVIDER_SYNC_ENABLED`; BFF `/patreon/link/*` proxies api.auth's link-proof routes. The frontend has no link/connect workflow or switch (PAT-01); entitlement reconciliation remains independent |
 
 ## Frontend gate and server behavior
 

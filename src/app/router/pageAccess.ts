@@ -8,8 +8,9 @@ import type { PageType } from '@/shared/types'
  *   shows the blocking unavailable/stale states.
  * - `account`: account-wide pages (profile, billing, model/image profiles,
  *   voices, notifications, admin consoles). Never wait for the handshake.
- * - `public`: no sign-in needed (landing, community, shared card, docs, legal,
- *   auth flows). Never wait for the handshake.
+ * - `public`: no workspace content (landing, community, shared card, docs,
+ *   legal, auth flows). Never wait for the handshake; a guest may still see a
+ *   sign-in invitation instead (see `guestGateFor`).
  *
  * The landing page doubles as the signed-in dashboard of private content, so it
  * is treated as private while signed in (see `pageNeedsWorkspace`).
@@ -77,13 +78,17 @@ export function pageNeedsWorkspace(page: PageType, isAuthenticated: boolean): bo
  * own content. Without it these pages had nothing to load and rendered endless
  * skeletons, "nothing yet" empty states or 401 → "session expired" errors.
  *
+ * Community and shared cards are listed too: their reads need an account (the
+ * BFF checks the `communityCards` grant of the signed-in plan), so a guest is
+ * invited to sign in rather than left on a feature check that never runs.
+ *
  * Pages that already have a guest mode stay off this list: the creators (draft,
  * then sign in to save), story (reauthentication gate), assistant, profile
  * (email credit-claim links), billing, the model/image/voice settings, admin
- * consoles, the card galleries (community view; gated in-page), and the session
- * pages a guest can only reach through a link.
+ * consoles, the card galleries (gated in-page), and the session pages a guest
+ * can only reach through a link.
  */
-export type GuestGateKind = 'library' | 'play' | 'media' | 'notifications'
+export type GuestGateKind = 'library' | 'play' | 'media' | 'notifications' | 'community'
 
 const GUEST_GATES: Readonly<Partial<Record<PageType, GuestGateKind>>> = {
     library: 'library',
@@ -95,6 +100,8 @@ const GUEST_GATES: Readonly<Partial<Record<PageType, GuestGateKind>>> = {
     'active-adventures': 'play',
     calls: 'play',
     notifications: 'notifications',
+    community: 'community',
+    'shared-card': 'community',
 }
 
 /** The gate a signed-out viewer sees instead of `page`, or null when the page renders. */
