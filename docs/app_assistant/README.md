@@ -56,16 +56,21 @@ A kind the server has switched off answers `503 ASSISTANT_DISABLED` on every end
 | `lifecycle` | `panel`: opens on demand, resumes the newest conversation in scope | `panel` | `page`: always open, lists all enabled assistant kinds in the current workspace and opens the deep-linked conversation once |
 | `scope(binding)` | `{kind, card_type, card_id?}` | `{kind, lorebook_id?}` | `{kind}` |
 | `title(binding, firstMessage)` | The card's title | The lorebook's title | The first line of the question, clipped to 80 chars |
-| `turnBody(binding, message, bound)` | `current: null` while unsaved; once saved, the live form with the saved revision markers, plus `expected_revision`/`expected_content_hash` | The live draft in its stored shape (no `metadata`), plus the expected values once saved | `{context, locale, page}` |
+| `turnBody(binding, message, bound)` | `current: null` while unsaved; once saved, the live form with the saved revision markers, plus `expected_revision`/`expected_content_hash` | Unsaved: `current` is the draft as a savable document (trimmed, blank rows dropped, no `metadata`), or `null` while the draft is blank. Saved: no `current`, only the expected values — the server edits the saved version, so a draft that differs from it is not sent (`ASSISTANT_TARGET_UNSAVED`, raised by the adapter) | `{context, locale, page}` |
 
 ### Shared behavior
 
 - An open conversation is reused only while it is bound to the current target. After the card or lorebook is saved, the next message starts a conversation bound to it.
 - Before each turn on a bound conversation, the hook reads the saved snapshot (`GET /assistant/conversations/{id}`) and passes `{target, cas}` to the adapter. The body is then frozen, so **Retry** resends the same body under the same request id.
+- A turn refused before the server accepted its message is not frozen: **Retry** builds the body again from the editor as it is then, under a new request id. A refusal is a 4xx other than 408/409/425/429 (as an HTTP status, or as an `error` event with no `user_message` before it), `ASSISTANT_ACTION_INVALID` before `user_message`, a "superseded" code (`STORY_ASSISTANT_SOURCE_CHANGED`, `ASSISTANT_CONVERSATION_CHANGED`, `NOVEL_ASSISTANT_PROMPT_CHANGED`, the preset-changed codes, `STORY_READ_ONLY`), or an adapter's own `ASSISTANT_TARGET_UNSAVED` / `ASSISTANT_REVIEW_STALE`. The surface is told through `onRefused({ requestId, code })`. Spent requests (`isLlmRequestSpent`) are never refusals: they were admitted.
+- A retained request is resent only to the conversation it was built for. When a draft form is saved between a failed turn and **Retry**, the turn is built again for the saved card (no `current: null`, no initial collections).
+- An adapter marked `reviewed` (the novel one) builds its body from a step the reader reviewed, so the hook cannot rebuild it: **Retry** is offered only while a request is retained, and a superseded review offers **Check conversation** instead.
 - If the editor moves to another target while a reply streams, the turn is abandoned and the panel starts a fresh thread.
-- A `final` event applies its `target` through `onTarget`. Switching to another conversation, or a manual **Reload**, stages the saved target behind an explicit **Apply to form**. The first load of the history never stages one.
+- A `final` event applies its `target` through `onTarget` only when the turn changed something (`applied_actions` is not empty) or created the target. A bound turn that only answered still carries the saved target; applying it would replace unsaved edits in the editor. Switching to another conversation, or a manual **Reload**, stages the saved target behind an explicit **Apply to form**. The first load of the history never stages one.
 
-- A stream that closes without a result is reconciled with `GET .../turns/{request_id}`. A recovered target is applied directly.
+- A stream that closes without a result is reconciled with `GET .../turns/{request_id}`. A recovered target is applied directly (under the same "changed something" rule).
+- A manual **Reload** of a request that did not finish (stopped, failed, still running, or never admitted — the turn read answers `404`) shows the conversation as the server holds it and stages nothing. While `active_request_id` is set it keeps reconciling that request.
+- **Stop** on an app turn with library access asks the server first. If the server has not admitted the turn yet (`404`), the stream is ended anyway; any other failure leaves the turn running and is reported.
 - A stale snapshot (code `ASSISTANT_TARGET_SNAPSHOT_STALE`) is never retried. **Reload** reads the saved state instead.
 - After deleting the open conversation, the surface resets to a fresh thread. A busy delete (`409`) shows a notice.
 

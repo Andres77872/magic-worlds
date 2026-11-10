@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
-import { isAppAssistantRun, isAppToolCapabilities, isAppToolPreferences } from './appAssistantToolsContract'
+import { isAppAssistantRun, isAppContentHit, isAppToolCapabilities, isAppToolPreferences } from './appAssistantToolsContract'
 import { toolCapabilities, enabledTools } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 describe('app tool wire contracts', () => {
+    it('measures a search hit as the server does, in characters rather than UTF-16 units', () => {
+        // The server cuts a description at 220 characters; emoji count once there and twice in a JS string.
+        const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: '🌊'.repeat(220), revision: 'r1', href: '#/library', match: 'title' }
+        expect(hit.description.length).toBe(440)
+        expect(isAppContentHit(hit)).toBe(true)
+        expect(isAppContentHit({ ...hit, description: '🌊'.repeat(221) })).toBe(false)
+        expect(isAppContentHit({ ...hit, description: 'x'.repeat(221) })).toBe(false)
+    })
     it('accepts checked runs only under the matching question and answer', () => {
         expect(isAppAssistantRun(savedRun, 'turn-1', savedRun.answer)).toBe(true)
         expect(isAppAssistantRun(savedRun, 'other-request')).toBe(false)

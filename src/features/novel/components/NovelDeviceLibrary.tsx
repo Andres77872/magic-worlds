@@ -4,7 +4,8 @@ import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import { authSession } from '@/infrastructure/api/authSession'
 import type { NavigationInterceptor } from '@/app/providers/NavigationProvider'
-import { Button, Callout, Drawer, Field, Input, Textarea } from '@/ui/primitives'
+import { HardDrive } from 'lucide-react'
+import { Button, Callout, Drawer, Field, Icon, Input, Textarea } from '@/ui/primitives'
 import { documentMarkdown } from '@/shared/storyDocument'
 import type { AccountStorageScope } from '@/shared/workspaceStorage'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
@@ -160,7 +161,11 @@ export function NovelDeviceLibraryView({ scope, current, store = studioReadStora
         finally { if (mounted.current && current()) setOpening(false) }
     }
     return <>
-        {showEntry && <div className="px-4 py-2"><Button size="sm" variant="secondary" onClick={() => { if (current()) setOpen(true) }}>{text('entry')}</Button></div>}
+        {/* A quiet utility link on the page's own gutter. Zero height: it sits in the page's top padding,
+            so the pages it appears on keep their header where every other page has it. */}
+        {showEntry && <div className="pointer-events-none relative z-[2] mx-auto flex h-0 w-full max-w-[1160px] justify-end px-5 sm:px-8">
+            <Button size="xs" variant="ghost" className="pointer-events-auto mt-2 shrink-0" iconLeft={<Icon icon={HardDrive} size={13} />} onClick={() => { if (current()) setOpen(true) }}>{text('entry')}</Button>
+        </div>}
         <Drawer bodyRef={drawerBody} open={open} onClose={close} title={text('title')} size="2xl" footer={<>
             {selected && <Button variant="ghost" disabled={opening} onClick={() => { if (preserve()) { setSelected(null); setAccountFailed(false) } }}>{text('back')}</Button>}
             {selected && <Button disabled={erased || opening || !online || !canOpenAccount?.(selected.copy)} onClick={() => void enterAccount()}>{text(opening ? 'opening' : 'account')}</Button>}

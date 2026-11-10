@@ -116,11 +116,39 @@ function toWorld(w: WorldCardResponse): World {
     }
 }
 
+type EmbeddedCard = Record<string, unknown>
+
 /** AI-invented scene members, projected for the read-only preview. */
 interface GeneratedScene {
     persona?: PreviewMember
     cast: PreviewMember[]
     world?: { name: string; type: string }
+    /**
+     * The same scene as the saved template holds it. The selectors cannot pick
+     * invented cards, so this stays the template's scene (in saves and in
+     * assistant turns) until the author picks their own cards.
+     */
+    saved: { persona: EmbeddedCard | null; characters: EmbeddedCard[]; world: EmbeddedCard[] | undefined }
+}
+
+const EMBEDDED_CHARACTER_FIELDS = [
+    'source_card_id', 'name', 'alias', 'role', 'is_default_persona', 'default_persona_id', 'race', 'description',
+    'category', 'triggers', 'greeting', 'system_instructions', 'image_url', 'theme_song_url',
+] as const
+const EMBEDDED_WORLD_FIELDS = [
+    'source_card_id', 'name', 'alias', 'type', 'description', 'category', 'triggers', 'image_url', 'theme_song_url',
+] as const
+
+/**
+ * An embedded card as the template accepts it back: its authored fields, without
+ * server-owned ones. The voice is left out like everywhere in this form — the
+ * server keeps the stored one.
+ */
+function embeddedCard(card: Record<string, unknown>, fields: readonly string[]): EmbeddedCard {
+    const kept = Object.fromEntries(fields
+        .filter((field) => card[field] != null && !(field.endsWith('_url') && card[field] === ''))
+        .map((field) => [field, card[field]]))
+    return { ...kept, name: card.name ?? '', description: card.description ?? '' }
 }
 
 /** Project an AI adventure response into preview members (by name — no library ids). */
@@ -131,6 +159,11 @@ function sceneFromResponse(card: AdventureTemplateCardResponse): GeneratedScene 
         persona: card.persona ? member(card.persona) : undefined,
         cast: (card.characters ?? []).map(member),
         world: w ? { name: w.name ?? '', type: [readWorldPlaceType(w), w.type].filter(Boolean).join(' / ') } : undefined,
+        saved: {
+            persona: card.persona ? embeddedCard(card.persona, EMBEDDED_CHARACTER_FIELDS) : null,
+            characters: (card.characters ?? []).map((character) => embeddedCard(character, EMBEDDED_CHARACTER_FIELDS)),
+            world: card.world?.length ? card.world.map((world) => embeddedCard(world, EMBEDDED_WORLD_FIELDS)) : undefined,
+        },
     }
 }
 
@@ -303,16 +336,19 @@ function AdventureCreatorForm() {
         })
         const selectedWorldObj = selectedWorld ? worlds.find((w) => w.id === selectedWorld) : undefined
         const personaObj = selectedPersona ? characters.find((c) => c.id === selectedPersona) : undefined
+        // While the generated scene is the one on screen it is also the one saved: sending the
+        // selectors instead would silently delete the invented persona, cast and world.
+        const saved = generatedScene?.saved
         return {
             name: scenario.trim().slice(0, 80) || t('creation.adventure.untitledFallback'),
             description: scenario,
             triggers,
-            persona: personaObj ? toCharacterCard(personaObj) : null,
-            characters: selectedCharacters
+            persona: saved ? saved.persona : personaObj ? toCharacterCard(personaObj) : null,
+            characters: saved ? saved.characters : selectedCharacters
                 .map((id) => characters.find((c) => c.id === id))
                 .filter((c): c is Character => Boolean(c))
                 .map(toCharacterCard),
-            world: selectedWorldObj
+            world: saved ? saved.world : selectedWorldObj
                 ? [{
                       source_card_id: selectedWorldObj.id,
                       name: selectedWorldObj.name,

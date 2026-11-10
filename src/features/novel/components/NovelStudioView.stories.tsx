@@ -39,16 +39,23 @@ function Room({ documents, onDocument, onClose }: { documents: Record<string, St
     const narrow = view.narrowPanel === 'outline' && !outlineDocked ? 'outline' : view.narrowPanel === 'codex' && !inspectorDocked ? 'codex' : null
     const outline = <div className="space-y-2 p-3">{scenes.map((value) => <Button key={value.id} variant={scene.id === value.id ? 'secondary' : 'ghost'} onClick={() => view.selectUnit(value.id)}>{value.title}</Button>)}</div>
     const codex = <aside className="space-y-3 p-3"><h2 className="font-display text-h3">Codex</h2><Field label="Context scope"><Select value={view.codexScope} onChange={(value) => view.setCodexScope(value as typeof view.codexScope)} options={['novel', 'chapter', 'scene'].map((value) => ({ value, label: value }))} /></Field></aside>
+    const showOutline = !view.focusMode && outlineDocked && view.outlineOpen
+    const showCodex = !view.focusMode && view.codexOpen && inspectorDocked
     return <div ref={containerRef} className="novel-reading-room flex h-screen flex-col">
         <NovelStudioHeader story={story} chapterTitle={scene.title} focusMode={view.focusMode} codexOpen={inspectorDocked ? view.codexOpen : narrow === 'codex'} typewriter={view.typewriter}
+            outlineOpen={outlineDocked ? view.outlineOpen : narrow === 'outline'}
+            onToggleOutline={() => outlineDocked ? view.setOutlineOpen(!view.outlineOpen) : view.setNarrowPanel(narrow === 'outline' ? null : 'outline')}
             onToggleFocusMode={view.toggleFocusMode} onToggleCodex={() => inspectorDocked ? view.setCodexOpen(!view.codexOpen) : view.setNarrowPanel(narrow === 'codex' ? null : 'codex')}
             onToggleTypewriter={view.toggleTypewriter} onOpenFind={() => editor.current?.openFind()} onOpenHistory={() => {}} onBack={onClose} onEditDetails={() => {}} />
-        <div className="flex flex-wrap gap-2 p-3"><Button variant="secondary" onClick={onClose}>Close writing room</Button>{!outlineDocked && <Button variant="secondary" onClick={() => view.setNarrowPanel('outline')}>Scenes</Button>}</div>
+        <div className="flex flex-wrap gap-2 p-3"><Button variant="secondary" onClick={onClose}>Close writing room</Button></div>
         {view.viewStorageUnavailable && <Callout tone="warning">This browser could not retain the view.</Callout>}
-        <div className={cx('grid min-h-0 flex-1 grid-cols-1', !view.focusMode && outlineDocked && (view.codexOpen && inspectorDocked ? 'grid-cols-[224px_minmax(0,1fr)_300px]' : 'grid-cols-[224px_minmax(0,1fr)]'))}>
-            {!view.focusMode && outlineDocked && outline}
+        <div className={cx('grid min-h-0 flex-1 grid-cols-1',
+            showOutline && showCodex && 'grid-cols-[224px_minmax(0,1fr)_300px]',
+            showOutline && !showCodex && 'grid-cols-[224px_minmax(0,1fr)]',
+            !showOutline && showCodex && 'grid-cols-[minmax(0,1fr)_300px]')}>
+            {showOutline && outline}
             <section className="novel-reading-surface flex min-h-0 min-w-0 flex-col"><h1 className="mx-auto w-full max-w-[var(--width-manuscript)] px-7 pt-6 font-display text-h3">{scene.title}</h1><Scene key={scene.id} sceneId={scene.id} document={documents[scene.id]} onChange={(document) => onDocument(scene.id, document)} editorRef={editor} focusMode={view.focusMode} typewriter={view.typewriter} /></section>
-            {!view.focusMode && view.codexOpen && inspectorDocked && codex}
+            {showCodex && codex}
         </div>
         <Drawer open={narrow === 'outline'} onClose={() => view.setNarrowPanel(null)} title="Scenes">{outline}</Drawer>
         <Drawer open={narrow === 'codex'} onClose={() => view.setNarrowPanel(null)} title="Codex">{codex}</Drawer>

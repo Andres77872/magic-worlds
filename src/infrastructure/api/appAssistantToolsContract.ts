@@ -1,7 +1,9 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef } from '@/shared/types/appAssistantTools.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-const text = (v: unknown, max = 20000): v is string => typeof v === 'string' && v.length <= max
+/** Lengths are code points, as the server counts them: an emoji is one character, not two. */
+const text = (v: unknown, max = 20000): v is string => typeof v === 'string'
+    && (v.length <= max || v.length <= max * 2 && Array.from(v).length <= max)
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v)
 const kinds = ['character','persona','world','item','adventure_template','lorebook','novel','resource']

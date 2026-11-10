@@ -23,6 +23,7 @@ import { PlaylistDock } from '../../ui/components/audio/PlaylistDock'
 import { GlowBackdrop, cx } from '../../ui/primitives'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { isPageFeatureEnabled } from '../../shared/featureFlags'
+import { useAppChromeHidden } from '../../shared/appChrome'
 import { FeatureAccessGate } from '@/features/errorPages/components/FeatureAccessGate'
 import { WorkspaceNavigationBridge } from '../../features/workspaces/WorkspaceNavigationBridge'
 import {
@@ -106,6 +107,8 @@ export function AppRouter() {
     const mainRef = useRef<HTMLElement>(null)
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     const pageEnabled = isPageFeatureEnabled(currentPage)
+    // The novel studio's focus mode asks the shell to step aside: no rail, no top bar.
+    const chromeHidden = useAppChromeHidden() && currentPage === 'story'
 
     // Workspace R1 (document 08): private pages wait for the handshake and show
     // explicit unavailable/stale states; public and account pages never wait.
@@ -156,7 +159,7 @@ export function AppRouter() {
                 <GlowBackdrop variant="page" />
             </div>
             <Sidebar
-                className="hidden lg:flex"
+                className={chromeHidden ? 'hidden' : 'hidden lg:flex'}
                 renderTasks={({ collapsed }) => <SidebarTasksMenu collapsed={collapsed} />}
             />
             {/* `relative`: <main> is the scroller, so it must also be the containing
@@ -164,7 +167,7 @@ export function AppRouter() {
                 `sr-only` label) would otherwise anchor to the document, escape
                 this scroll and give the whole page a second scrollbar. */}
             <main ref={mainRef} data-app-main className="relative flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto">
-                <MobileTopBar onOpenNav={() => setMobileNavOpen(true)} />
+                {!chromeHidden && <MobileTopBar onOpenNav={() => setMobileNavOpen(true)} />}
                 <ServicesDownBanner />
                 {/* A stale build keeps the update banner up even after "Not now". */}
                 <AppUpdateBanner updateAvailable={workspaceStale ? true : undefined} />
@@ -227,9 +230,10 @@ export function AppRouter() {
                                     {currentPage === 'lorebook' && <LinkedEditorGate page="lorebook"><LorebookStudio /></LinkedEditorGate>}
                                     {currentPage === 'story' && (
                                         // Every wrapper must propagate the stretched height: the
-                                        // studio fills the viewport via flex, and an auto-height
-                                        // div here would collapse it to its min content height.
-                                        <div className="relative flex min-h-full flex-1 flex-col">
+                                        // studio fills what is left of the viewport via flex (below
+                                        // the mobile top bar and any banner), so no wrapper here may
+                                        // be auto-height or claim the full page height for itself.
+                                        <div className="relative flex min-h-0 flex-1 flex-col">
                                             <div
                                                 key={accountKey}
                                                 inert={sessionPhase === 'expired'}

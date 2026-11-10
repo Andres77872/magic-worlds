@@ -1,5 +1,6 @@
-import { documentText, identifyDocument } from '@/shared/storyDocument'
-import { manuscript } from '@/test/fixtures/story'
+import { documentText, identifyDocument, isStoryDocument } from '@/shared/storyDocument'
+import type { StoryManuscriptDocument } from '@/shared'
+import { manuscript, storyGeneration } from '@/test/fixtures/story'
 import { novelAssistantReviewFixture } from '@/test/fixtures/novelAssistantReview'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
@@ -528,6 +529,35 @@ describe('NovelEditor keyboard ownership', () => {
         expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument()
     })
 
+    it('keeps the whole beat that was used in the saved document once accepted', async () => {
+        const onDocumentChange = vi.fn()
+        const onGenerate = vi.fn(async () => storyGeneration({ id: 'gen-beat', command: 'custom', output: 'Then the gate broke.' }))
+        render(<NovelEditor {...props({ initialBody: 'The gate held.', onDocumentChange, onGenerate })} />)
+        fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
+        fireEvent.change(await screen.findByTestId('beat-instruction'), { target: { value: 'make the gate fail' } })
+        fireEvent.click(screen.getByTestId('beat-options-toggle'))
+        fireEvent.click(screen.getByTestId('beat-length-long'))
+        fireEvent.click(screen.getByTestId('beat-write'))
+
+        fireEvent.click(await screen.findByTestId('ai-action-accept'))
+
+        await waitFor(() => expect(onDocumentChange).toHaveBeenCalled())
+        const calls = onDocumentChange.mock.calls, saved = calls[calls.length - 1][0] as StoryManuscriptDocument
+        expect(isStoryDocument(saved)).toBe(true)
+        expect(saved.content.content?.find((node) => node.type === 'aiBeat')?.attrs).toEqual({
+            nodeId: expect.any(String),
+            prompt: 'make the gate fail',
+            instruction: 'make the gate fail\n\nWrite a full scene.',
+            length: 'long',
+            target: 'cursor',
+            generationId: 'gen-beat',
+        })
+        // Collapsed by default; one click shows what the model was sent.
+        expect(screen.getByTestId('ai-beat-toggle')).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.click(screen.getByTestId('ai-beat-toggle'))
+        expect(screen.getByTestId('ai-beat-instruction')).toHaveTextContent('Write a full scene.')
+    })
+
     it('opens the beat composer at the caret with Mod-Enter', async () => {
         await openComposer()
         expect(screen.getByTestId('beat-composer')).toBeInTheDocument()
@@ -581,7 +611,12 @@ describe('NovelEditor read-only (archived workspace)', () => {
     it('reads and finds, but never edits, generates or removes a beat note', async () => {
         const onDocumentChange = vi.fn()
         const onGenerate = vi.fn()
-        render(<NovelEditor {...props({ initialBody: '<!-- beat: More rain -->\n\nThe gate held.', readOnly: true, onDocumentChange, onGenerate })} />)
+        // Beats live in the canonical document; markdown is a one-way projection.
+        const initialDocument = { schemaVersion: 1 as const, content: { type: 'doc', content: [
+            { type: 'aiBeat', attrs: { nodeId: 'beat-1', prompt: 'More rain', instruction: 'More rain\n\nWrite about one paragraph.', length: 'short' } },
+            { type: 'paragraph', attrs: { nodeId: 'p-1' }, content: [{ type: 'text', text: 'The gate held.' }] },
+        ] } }
+        render(<NovelEditor {...props({ initialDocument, readOnly: true, onDocumentChange, onGenerate })} />)
 
         expect(await screen.findByLabelText('Scene manuscript')).toHaveAttribute('contenteditable', 'false')
         const shell = screen.getByTestId('novel-editor')
@@ -590,6 +625,10 @@ describe('NovelEditor read-only (archived workspace)', () => {
         // A beat note is a record, not a control: removing it would be an edit.
         fireEvent.click(screen.getByTestId('ai-beat-remove'))
         expect(screen.getByTestId('ai-beat')).toHaveTextContent('More rain')
+        // Reading it in full is not: what was sent stays one click away.
+        fireEvent.click(screen.getByTestId('ai-beat-toggle'))
+        expect(screen.getByTestId('ai-beat-toggle')).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.getByTestId('ai-beat-instruction')).toHaveTextContent('Write about one paragraph.')
 
         // Mod-Enter opens no composer.
         fireEvent.keyDown(shell, { key: 'Enter', ctrlKey: true })

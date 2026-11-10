@@ -55,8 +55,9 @@ export function useGenerationHistory({story,scene,source=null,open=false}:Option
         for(const generation of pageValue?.items??[])values.set(generation.id,generation)
         if(before===null)for(const generation of localItems){
             const saved=values.get(generation.id)
+            // The writer's own words outrank the stored instruction, which also carries the length sentence.
             values.set(generation.id,{...generation,...(saved&&'output' in saved?saved:{}),...(saved?{status:saved.status,appliedRevision:saved.appliedRevision}:{}),
-                ...(saved?.location?{location:saved.location}:{}),prompt:saved&&'instruction' in saved?saved.instruction??generation.prompt:generation.prompt})
+                ...(saved?.location?{location:saved.location}:{}),prompt:generation.prompt??(saved&&'instruction' in saved?saved.instruction??undefined:undefined)})
         }
         return [...values.values()].map((generation)=>({...generation,status:status[generation.id]??generation.status}))
             .sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')||(a.id<b.id?1:a.id>b.id?-1:0))

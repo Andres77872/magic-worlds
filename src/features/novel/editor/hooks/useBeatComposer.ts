@@ -28,6 +28,13 @@ const LENGTH_INSTRUCTION: Record<BeatLength, string> = {
     long: 'Write a full scene.',
 }
 
+/**
+ * The longest instruction a beat takes, in UTF-16 code units. The beat block
+ * keeps the instruction exactly as sent, and the saved document bounds it at
+ * 20,000 — this leaves the length sentence plenty of room.
+ */
+export const BEAT_PROMPT_MAX = 10_000
+
 /** Characters of preceding prose shown in the composer's context line. */
 const PRECEDING_CHARS = 56
 
@@ -132,7 +139,7 @@ export function useBeatComposer({ editorRef, containerRef, submit }: UseBeatComp
                 ...popoverAnchor(container, coords.left, coords.bottom, COMPOSER_WIDTH),
                 caretTop: coords.top - containerRect.top + container.scrollTop,
             }
-            setInstruction(prefill)
+            setInstruction(prefill.slice(0, BEAT_PROMPT_MAX))
             setTarget(
                 to > from
                     ? {
@@ -162,6 +169,7 @@ export function useBeatComposer({ editorRef, containerRef, submit }: UseBeatComp
     const write = useCallback(() => {
         if (!target) return
         const typed = instruction.trim()
+        if (typed.length > BEAT_PROMPT_MAX) return
         // A beat with nothing typed is just a continuation — say that to the
         // model rather than sending an instruction that says nothing.
         const command: StoryGenerationCommand = target.replaceRange || typed ? 'custom' : 'continue'
@@ -179,6 +187,7 @@ export function useBeatComposer({ editorRef, containerRef, submit }: UseBeatComp
             anchorPos: target.anchorPos,
             // The length sentence is for the model; this is for the writer.
             prompt: typed,
+            length,
         })
     }, [editorRef, instruction, length, submit, target])
 

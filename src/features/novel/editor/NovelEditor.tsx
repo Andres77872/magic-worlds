@@ -259,6 +259,20 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 getLabels: () => ({
                     beat: tRef.current('novelEditor.beat.nodeLabel'),
                     remove: tRef.current('novelEditor.beat.nodeRemove'),
+                    expand: tRef.current('novelEditor.beat.nodeExpand'),
+                    collapse: tRef.current('novelEditor.beat.nodeCollapse'),
+                    length: tRef.current('novelEditor.beat.length'),
+                    lengths: {
+                        short: tRef.current('novelEditor.beat.short'),
+                        medium: tRef.current('novelEditor.beat.medium'),
+                        long: tRef.current('novelEditor.beat.long'),
+                    },
+                    target: tRef.current('novelEditor.beat.nodeTarget'),
+                    targets: {
+                        cursor: tRef.current('novelEditor.beat.nodeTargetCursor'),
+                        selection: tRef.current('novelEditor.beat.nodeTargetSelection'),
+                    },
+                    sent: tRef.current('novelEditor.beat.nodeSent'),
                 }),
             }),
             AiSuggestion.configure({
@@ -632,7 +646,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                         }
                         const mod = event.ctrlKey || event.metaKey
                         if (!mod) return
-                        if (event.key.toLowerCase() === 'f') {
+                        // Mod-Shift-F is the studio's focus-mode toggle, not Find.
+                        if (event.key.toLowerCase() === 'f' && !event.shiftKey) {
                             event.preventDefault()
                             setFindOpen(true)
                             return

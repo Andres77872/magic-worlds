@@ -4,12 +4,38 @@ import type { StoryDocumentNode, StoryManuscriptDocument } from './types/story.t
 
 export const MANUSCRIPT_BLOCKS = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem', 'horizontalRule', 'aiBeat']
 
+/**
+ * A beat block records what the AI was asked for: the writer's own words
+ * (`prompt`), the exact instruction the model received (`instruction`), the
+ * length chosen, whether it continued from the cursor or reworked a selection,
+ * and the generation it produced. Only `prompt` is required — beats saved
+ * before the rest existed carry nothing else.
+ */
+export const BEAT_ATTRIBUTES = ['prompt', 'instruction', 'length', 'target', 'generationId'] as const
+export const BEAT_OPTIONAL_ATTRIBUTES = ['instruction', 'length', 'target', 'generationId'] as const
+export const BEAT_LENGTHS = ['short', 'medium', 'long'] as const
+export const BEAT_TARGETS = ['cursor', 'selection'] as const
+/** Wire limit for a beat's text attributes, in UTF-16 code units (the API checks the same bound). */
+export const BEAT_TEXT_MAX = 20_000
+
+/**
+ * The beat's markdown projection. One-way: `--` becomes an em dash so a prompt
+ * can never close the comment early. The canonical record is the JSON
+ * document; nothing parses this back. The API's projection is byte-identical.
+ */
+export const beatComment = (prompt: string): string => `<!-- beat: ${prompt.replace(/--/g, '—')} -->`
+
 /** Discard only a neutral native editor default that is absent from the wire
  * schema. Meaningful unsupported attributes remain visible to validation. */
 export function normalizeEditorDocument(content: StoryDocumentNode): StoryDocumentNode {
     const result = structuredClone(content)
     const visit = (node: StoryDocumentNode) => {
         if (node.type === 'orderedList' && node.attrs?.type === null) delete node.attrs.type
+        // The editor reports an unset optional beat attribute as null; the wire
+        // omits it, so a beat saved before these existed keeps its signature.
+        if (node.type === 'aiBeat' && node.attrs) {
+            for (const key of BEAT_OPTIONAL_ATTRIBUTES) if (node.attrs[key] === null) delete node.attrs[key]
+        }
         node.content?.forEach(visit)
     }
     visit(result)
@@ -44,7 +70,7 @@ function project(node: StoryDocumentNode, markdown: boolean): string {
     else if (kind === 'codexMention') value = '@' + (markdown ? escapeMarkdown(String(attrs.label ?? attrs.id ?? '')) : String(attrs.label ?? attrs.id ?? ''))
     else if (kind === 'hardBreak') return markdown ? '  \n' : '\n'
     else if (kind === 'horizontalRule') return markdown ? '---' : ''
-    else if (kind === 'aiBeat') return markdown ? `<!-- beat: ${String(attrs.prompt ?? '').replace(/--/g, '—')} -->` : ''
+    else if (kind === 'aiBeat') return markdown ? beatComment(String(attrs.prompt ?? '')) : ''
     else {
         const children = node.content ?? []
         const separator = kind === 'paragraph' || kind === 'heading' ? '' : kind === 'bulletList' || kind === 'orderedList' ? '\n' : '\n\n'
@@ -99,7 +125,7 @@ export function isStoryDocument(value: unknown): value is StoryManuscriptDocumen
             if (typeof kind !== 'string' || !allowed.includes(kind)) return false
             const attrs = node.attrs === undefined ? {} : node.attrs
             if (!object(attrs)) return false
-            const attributes = ({ heading:['level'], orderedList:['start'], codexMention:['id','label','mentionSuggestionChar'], aiBeat:['prompt'] } as Record<string,string[]>)[kind] ?? []
+            const attributes = ({ heading:['level'], orderedList:['start'], codexMention:['id','label','mentionSuggestionChar'], aiBeat:[...BEAT_ATTRIBUTES] } as Record<string,string[]>)[kind] ?? []
             if (Object.keys(attrs).some((key) => !attributes.includes(key) && !(key === 'nodeId' && MANUSCRIPT_BLOCKS.includes(kind)))) return false
             if (MANUSCRIPT_BLOCKS.includes(kind)) {
                 if (typeof attrs.nodeId !== 'string' || !attrs.nodeId || attrs.nodeId.length > 64 || seen.has(attrs.nodeId)) return false
@@ -108,7 +134,11 @@ export function isStoryDocument(value: unknown): value is StoryManuscriptDocumen
             if (kind === 'heading' && (typeof attrs.level!=='number'||![1,2,3].includes(attrs.level))) return false
             if (kind === 'orderedList' && attrs.start !== undefined && (!Number.isInteger(attrs.start) || Number(attrs.start) < 1 || Number(attrs.start) > 1_000_000)) return false
             if (kind === 'codexMention' && (typeof attrs.id !== 'string' || !attrs.id || attrs.id.length > 64 || typeof attrs.label !== 'string' || !attrs.label || attrs.label.length > 255)) return false
-            if (kind === 'aiBeat' && (typeof attrs.prompt !== 'string' || attrs.prompt.length > 20_000)) return false
+            if (kind === 'aiBeat' && (typeof attrs.prompt !== 'string' || attrs.prompt.length > BEAT_TEXT_MAX
+                || 'instruction' in attrs && (typeof attrs.instruction !== 'string' || attrs.instruction.length > BEAT_TEXT_MAX)
+                || 'length' in attrs && !(BEAT_LENGTHS as readonly unknown[]).includes(attrs.length)
+                || 'target' in attrs && !(BEAT_TARGETS as readonly unknown[]).includes(attrs.target)
+                || 'generationId' in attrs && (typeof attrs.generationId !== 'string' || !attrs.generationId || attrs.generationId.length > 64))) return false
             if (kind === 'text' ? typeof node.text !== 'string' || !node.text || 'content' in node || Object.keys(attrs).length > 0 : 'text' in node) return false
             const marks = node.marks ?? []
             if (!Array.isArray(marks) || (marks.length > 0 && !['text','codexMention'].includes(kind))) return false

@@ -92,3 +92,33 @@ it('keeps controls usable during storage failure, batches toggles correctly and 
     act(() => view.result.current.selectUnit('retained-scene'))
     expect(view.result.current.viewStorageUnavailable).toBe(false)
 })
+
+it('remembers a put-away outline, closing its narrow drawer with it, and reads records saved before the outline could be hidden', () => {
+    const key = scope()
+    const view = renderHook(() => useStudioView(key))
+    expect(view.result.current.outlineOpen).toBe(true)
+    act(() => { view.result.current.setNarrowPanel('outline'); view.result.current.setOutlineOpen(false) })
+    expect(view.result.current).toMatchObject({ outlineOpen: false, narrowPanel: null })
+    view.unmount()
+    const reopened = renderHook(() => useStudioView(key))
+    expect(reopened.result.current.outlineOpen).toBe(false)
+    act(() => { reopened.result.current.setNarrowPanel('codex'); reopened.result.current.setOutlineOpen(true) })
+    // Bringing the outline back leaves the other drawer alone.
+    expect(reopened.result.current).toMatchObject({ outlineOpen: true, narrowPanel: 'codex' })
+    reopened.unmount()
+
+    // A record from before the outline could be put away has five panel fields and an open outline.
+    const legacy = scope('writer', 'desk', 'https://api.example', 'older-book')
+    const { outlineOpen: _added, ...five } = DEFAULT_STUDIO_PANELS
+    void _added
+    localStorage.setItem(legacy + ':panels', JSON.stringify({ schemaVersion: 1, ...five, typewriter: true }))
+    const old = renderHook(() => useStudioView(legacy))
+    expect(old.result.current).toMatchObject({ outlineOpen: true, typewriter: true })
+    old.unmount()
+    // The field is still validated once present.
+    const invalid = scope('writer', 'desk', 'https://api.example', 'bad-book')
+    localStorage.setItem(invalid + ':panels', JSON.stringify({ schemaVersion: 1, ...DEFAULT_STUDIO_PANELS, outlineOpen: 'no', typewriter: true }))
+    const refused = renderHook(() => useStudioView(invalid))
+    expect(refused.result.current).toMatchObject(DEFAULT_STUDIO_PANELS)
+    refused.unmount()
+})

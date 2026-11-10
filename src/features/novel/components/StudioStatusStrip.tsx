@@ -1,17 +1,20 @@
 /**
- * StudioStatusStrip — the 34px footer under the manuscript, and the ONE place
+ * StudioStatusStrip — the footer under the manuscript, and the ONE place
  * the counters and the save state live. They used to sit in the masthead, far
  * from the words they describe; a word count belongs where a writer's eyes
  * already are.
  *
- * No AI review affordance here. Those controls belong on the generated passage
- * itself, in the document — see aiActionRow.
+ * The right side says how the AI is reached from here: which model writes
+ * (`aiControl`, the studio's profile chip) and the two bindings that summon it.
+ * No AI review affordance, though. Those controls belong on the generated
+ * passage itself, in the document — see aiActionRow.
  *
  * `readOnly` (the story's workspace is archived): the counter stays a readout
  * but no longer sets a goal, Retry is disabled, and the writing shortcuts —
  * which would only be refused — are not advertised.
  */
 
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RotateCcw } from 'lucide-react'
 import { Button, Icon, cx } from '@/ui/primitives'
@@ -44,6 +47,10 @@ export interface StudioStatusStripProps {
     onRetrySave: () => void
     /** The story's workspace is archived: nothing here writes. */
     readOnly?: boolean
+    /** The model that writes here (the profile chip). It shrinks before the save state does. */
+    aiControl?: ReactNode
+    /** The writing bindings only mean something on the Write surface. */
+    hints?: boolean
 }
 
 export function StudioStatusStrip({
@@ -54,12 +61,16 @@ export function StudioStatusStrip({
     lastSavedAt,
     onRetrySave,
     readOnly = false,
+    aiControl,
+    hints = true,
 }: StudioStatusStripProps) {
     const { t } = useTranslation()
 
     return (
+        // A container, so the bindings give way by the strip's own width (it follows the
+        // reading width and the panels), not the window's.
         <div
-            className="mx-auto flex h-[34px] w-full max-w-[var(--width-manuscript)] shrink-0 items-center justify-between gap-3 border-t border-parchment-50/10 px-7"
+            className="@container mx-auto flex h-10 w-full max-w-[var(--width-manuscript)] shrink-0 items-center justify-between gap-3 border-t border-parchment-50/10 px-4 sm:px-7"
             data-testid="novel-status-strip"
         >
             <div className="flex min-w-0 items-center gap-2.5">
@@ -69,7 +80,7 @@ export function StudioStatusStrip({
                 <Divider />
                 <span className="flex min-w-0 items-center gap-1.5" data-testid="novel-save-state" role="status" aria-live="polite">
                     <span className={cx('h-[5px] w-[5px] shrink-0 rounded-full', DOT[saveState])} aria-hidden="true" />
-                    <span className="truncate font-ui text-[11px] text-parchment-400">
+                    <span className="truncate font-ui text-meta text-parchment-400">
                         {formatSaveState(saveState, lastSavedAt, t)}
                     </span>
                 </span>
@@ -86,19 +97,25 @@ export function StudioStatusStrip({
                 )}
             </div>
 
-            {!readOnly && (
-                <div className="hidden shrink-0 items-center gap-2.5 font-ui text-[11px] text-parchment-400 sm:flex">
-                    <span className="flex items-center gap-1.5">
-                        <kbd className="font-mono text-parchment-300">/</kbd>
-                        {t('novelEditor.slash.label')}
-                    </span>
-                    <Divider />
-                    <span className="flex items-center gap-1.5">
-                        <kbd className="font-mono text-parchment-300">{BEAT_KEY}</kbd>
-                        {t('novelEditor.beat.title')}
-                    </span>
-                </div>
-            )}
+            {/* Takes only what the save state leaves (basis 0, not a share of the shrink): a clipped
+                model name costs less than a clipped save state, and a proportional shrink would
+                still shave a sub-pixel off the save state and ellipsize it. */}
+            <div className="flex min-w-[4.5rem] flex-1 items-center justify-end gap-2.5">
+                {aiControl && <div className="flex min-w-0 items-center" data-testid="novel-status-ai">{aiControl}</div>}
+                {!readOnly && hints && (
+                    <div className="hidden shrink-0 items-center gap-2.5 font-ui text-meta text-parchment-400 @xl:flex" data-testid="novel-status-hints">
+                        <span className="flex items-center gap-1.5">
+                            <kbd className="font-mono text-parchment-300">/</kbd>
+                            {t('novelEditor.slash.label')}
+                        </span>
+                        <Divider />
+                        <span className="flex items-center gap-1.5">
+                            <kbd className="font-mono text-parchment-300">{BEAT_KEY}</kbd>
+                            {t('novelEditor.beat.title')}
+                        </span>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }

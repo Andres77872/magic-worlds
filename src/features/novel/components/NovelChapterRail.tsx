@@ -1,6 +1,6 @@
 /** The outline selects scenes without replacing their canonical documents. */
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, ListTree, Plus, Settings2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, FilePlus, FolderPlus, ListTree, Settings2 } from 'lucide-react'
 import { memo,useCallback,useId,useLayoutEffect,useMemo,useRef,useState,type DragEvent,type RefObject } from 'react'
 import type { StoryChapterOutline, StoryPart, StoryCardRef,StoryStructureOperation } from '@/shared'
 import { Badge, Button, Chip,Icon, IconButton, cx } from '@/ui/primitives'
@@ -15,6 +15,8 @@ interface NovelChapterRailProps {
     activeSceneId?:string|null
     onSelect:(id:string)=>void
     onAdd:()=>void
+    /** Adds a scene to the open chapter; absent where the host has no open manuscript. */
+    onAddScene?:()=>void
     /** Opens the outline import (S18); absent where the outline cannot change. */
     onImportOutline?:()=>void
     onManage?:(target:OutlineTarget)=>void
@@ -23,15 +25,24 @@ interface NovelChapterRailProps {
     references?:StoryCardRef[]
     view?:OutlineView
     onViewChange?:(view:OutlineView)=>void
+    /** Inside a titled drawer: the drawer is the frame and the heading, so the rail brings neither. */
+    embedded?:boolean
 }
 const DRAG_TYPE='application/x-reverie-manuscript-item'
+// Outline rows are their own control, not a restyled Button: the ghost variant's colours win over
+// anything added beside them (cx is a plain join), which left the open scene looking like every other row.
+const ROW='relative flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-left font-ui text-label transition-colors'
+const ROW_REST='text-parchment-200 hover:bg-parchment-50/[.05] hover:text-parchment-50'
+/** The open scene: an ember tint and a bar, so it is not marked by colour alone. */
+const ROW_CURRENT='bg-ember-500/10 text-ember-300 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-ember-500'
 /** Above this many scenes, chapters start with their scenes hidden except the open one, so the outline stays quick. */
 export const LARGE_OUTLINE_SCENES=200
 interface OutlineActions {onSelect:(id:string)=>void;onManage?:(target:OutlineTarget)=>void;onMove?:(operation:StoryStructureOperation)=>void}
 const NO_PARTS:StoryPart[]=[],NO_REFERENCES:StoryCardRef[]=[]
 
-export function NovelChapterRail({chapters,parts=NO_PARTS,references=NO_REFERENCES,activeChapterId,activeSceneId,onSelect,onAdd,onImportOutline,onManage,onMove,readOnly=false,view:controlledView,onViewChange}:NovelChapterRailProps) {
+export function NovelChapterRail({chapters,parts=NO_PARTS,references=NO_REFERENCES,activeChapterId,activeSceneId,onSelect,onAdd,onAddScene,onImportOutline,onManage,onMove,readOnly=false,view:controlledView,onViewChange,embedded=false}:NovelChapterRailProps) {
     const {t}=useTranslation()
+    const numberHelpId=useId()
     const [localView,setLocalView]=useState(DEFAULT_OUTLINE_VIEW),view=controlledView??localView
     const outline=useMemo(()=>novelOutline(chapters,parts),[chapters,parts])
     const changeView=(value:OutlineView)=>{setLocalView(value);onViewChange?.(value)}
@@ -44,16 +55,17 @@ export function NovelChapterRail({chapters,parts=NO_PARTS,references=NO_REFERENC
     // The Studio passes new handlers on every render. The tree reads the latest ones, so typing does not re-render it.
     const actions=useRef<OutlineActions>({onSelect,onManage,onMove})
     useLayoutEffect(()=>{actions.current={onSelect,onManage,onMove}})
-    return <aside aria-label={t('novelEditor.structure.title')} className="flex min-h-0 min-w-0 flex-col gap-3 border-r border-line bg-ink-900/35 p-3">
-        <div className="flex min-w-0 items-start justify-between gap-2"><h2 className="font-ui text-eyebrow text-parchment-400">{t('novelEditor.chapters.title')}</h2><span className="font-mono text-caption text-parchment-400" aria-label={detailCopy('activeWords',{count:outline.words})}>{outline.words?.toLocaleString()??'—'}</span></div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label={detailCopy('view')}><Chip active={view.numbers} aria-pressed={view.numbers} onClick={()=>changeView({...view,numbers:!view.numbers})}>{detailCopy('numbers')}</Chip><Chip active={view.details} aria-pressed={view.details} onClick={()=>changeView({...view,details:!view.details})}>{detailCopy('details')}</Chip></div>
-        {view.numbers&&<p className="text-caption text-parchment-400">{detailCopy('numberHelp')}</p>}
+    return <aside aria-label={t('novelEditor.structure.title')} className={cx('flex min-h-0 min-w-0 flex-col gap-3',!embedded&&'border-r border-line bg-ink-900/35 p-3')}>
+        <div className="flex min-w-0 items-baseline justify-between gap-2"><h2 className={cx('font-ui text-eyebrow text-parchment-400',embedded&&'sr-only')}>{t('novelEditor.chapters.title')}</h2><span className="shrink-0 font-mono text-meta text-parchment-400" aria-label={detailCopy('activeWords',{count:outline.words})}>{outline.words===null||outline.words===undefined?'—':t('novelEditor.header.words',{count:outline.words,formatted:outline.words.toLocaleString()})}</span></div>
+        {/* What numbering means is a hover/focus hint on its own control, not a paragraph every chapter list starts under. */}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={detailCopy('view')}><Chip active={view.numbers} aria-pressed={view.numbers} title={detailCopy('numberHelp')} aria-describedby={numberHelpId} onClick={()=>changeView({...view,numbers:!view.numbers})}>{detailCopy('numbers')}</Chip><Chip active={view.details} aria-pressed={view.details} onClick={()=>changeView({...view,details:!view.details})}>{detailCopy('details')}</Chip><span id={numberHelpId} className="sr-only">{detailCopy('numberHelp')}</span></div>
         {collapsed&&<p className="text-caption text-parchment-400">{detailCopy('collapsedHelp')}</p>}
         <OutlineTree outline={outline} view={view} references={references} activeChapterId={activeChapterId} activeSceneId={activeSceneId??null} readOnly={readOnly}
             canManage={Boolean(onManage)} canMove={Boolean(onMove)} collapsed={collapsed} toggled={toggled} onToggle={toggle} actions={actions}/>
-        <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="sm" onClick={onAdd} disabled={readOnly} data-testid="novel-chapter-add"><Icon icon={Plus} size={14}/>{t('novelEditor.chapters.add')}</Button>
-            {onImportOutline&&<Button variant="ghost" size="sm" onClick={onImportOutline} disabled={readOnly} data-testid="novel-outline-import"><Icon icon={ListTree} size={14}/>{t('novelEditor.outlineImport.open')}</Button>}
+        <div className={cx('flex flex-col border-t border-line-faint',embedded?'pt-2':'-mx-3 -mb-3 p-2')}>
+            {onAddScene&&<Button variant="ghost" size="sm" className="justify-start" onClick={onAddScene} disabled={readOnly} iconLeft={<Icon icon={FilePlus} size={14}/>} data-testid="novel-scene-add">{t('novelEditor.structure.addScene')}</Button>}
+            <Button variant="ghost" size="sm" className="justify-start" onClick={onAdd} disabled={readOnly} iconLeft={<Icon icon={FolderPlus} size={14}/>} data-testid="novel-chapter-add">{t('novelEditor.chapters.add')}</Button>
+            {onImportOutline&&<Button variant="ghost" size="sm" className="justify-start" onClick={onImportOutline} disabled={readOnly} iconLeft={<Icon icon={ListTree} size={14}/>} data-testid="novel-outline-import">{t('novelEditor.outlineImport.open')}</Button>}
         </div>
     </aside>
 }
@@ -98,21 +110,21 @@ const OutlineTree=memo(function OutlineTree({outline,view,references,activeChapt
             <div className="flex min-w-0 items-center gap-1">
                 {scenes.length>0&&<IconButton size="sm" aria-expanded={expanded} aria-controls={expanded?listId:undefined} onClick={()=>onToggle(chapter.id,expanded)}
                     label={expanded?detailCopy('hideScenes',{title:chapter.title}):detailCopy('showScenes',{count:scenes.length,title:chapter.title})}><Icon icon={expanded?ChevronDown:ChevronRight} size={14}/></IconButton>}
-                <Button variant="ghost" size="sm" className={cx('min-w-0 flex-1 justify-start truncate',active&&'text-ember-300')} onClick={()=>actions.current.onSelect(chapter.id)} aria-label={chapter.title} aria-describedby={view.numbers&&number!==null?ordinalId('chapter',chapter.id):undefined}
+                <button type="button" className={cx(ROW,'font-semibold',active?'text-parchment-50':ROW_REST)} onClick={()=>actions.current.onSelect(chapter.id)} aria-label={chapter.title} aria-describedby={view.numbers&&number!==null?ordinalId('chapter',chapter.id):undefined}
                     draggable={!readOnly&&!archived&&!chapter.inheritance?.readOnly} onDragStart={(event)=>drag(event,'chapter',chapter.id)} data-testid="novel-chapter-row">
-                    {view.numbers&&number!==null&&<><span className="sr-only" id={ordinalId('chapter',chapter.id)}>{detailCopy('chapterNumber',{number})}</span><span className="font-mono text-caption text-parchment-400" aria-hidden="true">{number}.</span></>}<span className="truncate">{chapter.title}</span>
-                </Button>{settings('chapter',chapter.id,chapter.title)}
+                    {view.numbers&&number!==null&&<><span className="sr-only" id={ordinalId('chapter',chapter.id)}>{detailCopy('chapterNumber',{number})}</span><span className="font-mono text-caption font-normal text-parchment-400" aria-hidden="true">{number}.</span></>}<span className="truncate">{chapter.title}</span>
+                </button>{settings('chapter',chapter.id,chapter.title)}
                 {!view.details&&archived&&<Badge>{copy('statuses.archived')}</Badge>}
             </div>
             {view.details&&<NovelOutlineDetails unit={chapter} words={words} archived={archived} references={references.length?references:('activeCardRefs' in chapter?chapter.activeCardRefs as StoryCardRef[]:[])} chapterId={chapter.id}/>}
             {expanded&&<ol id={listId} className="space-y-1 border-l border-line pl-3">
                 {scenes.map(({unit:scene,number,words,archived})=><li key={scene.id} className="min-w-0" onDragOver={allow} onDrop={(event)=>{event.stopPropagation();drop(event,'scene',chapter.id,scene.id)}}>
                     <div className="flex min-w-0 items-center gap-1">
-                    <Button variant="ghost" size="sm" className={cx('min-w-0 flex-1 justify-start',scene.id===activeSceneId&&'bg-ember-500/10 text-ember-300')}
+                    <button type="button" className={cx(ROW,'font-medium',scene.id===activeSceneId?ROW_CURRENT:ROW_REST)}
                         aria-current={scene.id===activeSceneId?'page':undefined} aria-label={scene.title} aria-describedby={view.numbers&&number!==null?ordinalId('scene',scene.id):undefined} onClick={()=>actions.current.onSelect(scene.id)} draggable={!readOnly&&!archived&&!scene.inheritance?.readOnly} onDragStart={(event)=>drag(event,'scene',scene.id)}>
-                        {view.numbers&&number!==null&&<><span className="sr-only" id={ordinalId('scene',scene.id)}>{detailCopy('sceneNumber',{number})}</span><span className="font-mono text-caption text-parchment-400" aria-hidden="true">{number}</span></>}<span className="min-w-0 flex-1 truncate text-left">{scene.title}</span>
-                        <span className="font-mono text-caption text-parchment-400"><span aria-label={words===null?t('novelEditor.loading.wordsUnavailable'):undefined}>{words?.toLocaleString()??'—'}</span></span>
-                    </Button>{settings('scene',scene.id,scene.title)}
+                        {view.numbers&&number!==null&&<><span className="sr-only" id={ordinalId('scene',scene.id)}>{detailCopy('sceneNumber',{number})}</span><span className="font-mono text-caption font-normal text-parchment-400" aria-hidden="true">{number}</span></>}<span className="min-w-0 flex-1 truncate text-left">{scene.title}</span>
+                        <span className="font-mono text-caption font-normal text-parchment-400"><span aria-label={words===null?t('novelEditor.loading.wordsUnavailable'):undefined}>{words?.toLocaleString()??'—'}</span></span>
+                    </button>{settings('scene',scene.id,scene.title)}
                     {!view.details&&archived&&<Badge>{copy('statuses.archived')}</Badge>}</div>
                     {view.details&&<NovelOutlineDetails unit={scene} words={words} archived={archived} references={references.length?references:('activeCardRefs' in scene?scene.activeCardRefs as StoryCardRef[]:[])} chapterId={chapter.id} sceneId={scene.id}/>}
                 </li>)}

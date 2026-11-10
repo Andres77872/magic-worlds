@@ -59,3 +59,34 @@ it('keeps a short novel fully listed, with each chapter still collapsible',()=>{
     expect(screen.queryByRole('button',{name:'The arrival'})).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Show 3 scenes in At the boundary'})).toHaveAttribute('aria-expanded','false')
 })
+
+it('marks the open scene with more than its colour and adds a scene from the outline itself',()=>{
+    const story=outlineStory(),addScene=vi.fn(),addChapter=vi.fn()
+    const view=render(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" activeSceneId="arrival" onSelect={vi.fn()} onAdd={addChapter} onAddScene={addScene}/>)
+    const open=screen.getByRole('button',{current:'page'}),other=screen.getByRole('button',{name:'An earlier entrance'})
+    // The bar is the non-colour cue; a row at rest carries neither the tint nor the bar.
+    expect(open.className).toContain('before:bg-ember-500');expect(open.className).toContain('bg-ember-500/10')
+    expect(other.className).not.toContain('before:bg-ember-500');expect(other.className).not.toContain('bg-ember-500/10')
+    fireEvent.click(screen.getByTestId('novel-scene-add'));expect(addScene).toHaveBeenCalledOnce();expect(addChapter).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('novel-chapter-add'));expect(addChapter).toHaveBeenCalledOnce()
+    // A host without an open manuscript offers no scene action; a read-only one keeps it disabled.
+    view.rerender(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" onSelect={vi.fn()} onAdd={addChapter}/>)
+    expect(screen.queryByTestId('novel-scene-add')).not.toBeInTheDocument()
+    view.rerender(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" onSelect={vi.fn()} onAdd={addChapter} onAddScene={addScene} readOnly/>)
+    expect(screen.getByTestId('novel-scene-add')).toBeDisabled()
+})
+it('explains numbering from its own control instead of a paragraph above the outline',()=>{
+    const story=outlineStory()
+    render(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" onSelect={vi.fn()} onAdd={vi.fn()}/>)
+    const numbering=screen.getByRole('button',{name:'Numbering'})
+    expect(numbering).toHaveAccessibleDescription(/reading order/)
+    expect(numbering).toHaveAttribute('title')
+})
+it('brings neither a frame nor a second heading into a drawer that already has both',()=>{
+    const story=outlineStory()
+    const view=render(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" onSelect={vi.fn()} onAdd={vi.fn()}/>)
+    const rail=()=>screen.getByRole('complementary')
+    expect(rail().className).toContain('border-r');expect(within(rail()).getByRole('heading',{level:2}).className).not.toContain('sr-only')
+    view.rerender(<NovelChapterRail chapters={story.chapters} parts={story.parts} activeChapterId="chapter-one" onSelect={vi.fn()} onAdd={vi.fn()} embedded/>)
+    expect(rail().className).not.toContain('border-r');expect(within(rail()).getByRole('heading',{level:2}).className).toContain('sr-only')
+})

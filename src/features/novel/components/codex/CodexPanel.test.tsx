@@ -189,6 +189,30 @@ describe('CodexPanel', () => {
         vi.mocked(apiService.getLorebooks).mockResolvedValue([RAW_LOREBOOK])
     })
 
+    it('filters by scope from the shelf itself and keeps a scope with nothing open unavailable', () => {
+        const change = vi.fn()
+        function Scoped() {
+            const codex = useCodex({ story: story([]), workspace: STORY_WORKSPACE })
+            return <CodexPanel codex={codex} workspaceId={STORY_WORKSPACE.workspaceId} requireAuth={() => true} onOpenCardPicker={() => {}}
+                scope={{ value: 'novel', onChange: change, chapter: true, scene: false }} />
+        }
+        render(<WorkspaceTestProvider state={workspace}><Scoped /></WorkspaceTestProvider>)
+
+        const select = screen.getByRole('combobox', { name: 'Codex scope' })
+        expect(select).toHaveTextContent('Novel')
+        fireEvent.click(select)
+        // No scene is open, so its scope cannot be chosen.
+        fireEvent.click(screen.getByRole('option', { name: 'Scene' }))
+        expect(change).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('option', { name: 'Chapter' }))
+        expect(change).toHaveBeenCalledWith('chapter')
+    })
+
+    it('shows no scope control where the host has none to offer', () => {
+        render(<Harness refs={[]} />)
+        expect(screen.queryByRole('combobox', { name: 'Codex scope' })).toBeNull()
+    })
+
     it('renders grouped entries with counts and an empty state otherwise', () => {
         const { rerender } = render(<Harness refs={[]} />)
         expect(screen.getByText('Your codex is empty')).toBeInTheDocument()

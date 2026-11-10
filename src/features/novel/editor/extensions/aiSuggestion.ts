@@ -5,7 +5,7 @@ import { DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { InlineAIPhase } from '../types'
-import { AI_BEAT_NODE_NAME } from './aiBeat'
+import { AI_BEAT_NODE_NAME, beatAttributes, type BeatRecord } from './aiBeat'
 import { renderActionRow, type AiActionRowModel } from './aiActionRow'
 import { identifyManuscriptTransaction } from './manuscriptIdentity'
 import { documentSignature, isStoryDocument, normalizeEditorDocument } from '@/shared/storyDocument'
@@ -15,13 +15,13 @@ export const AI_SUGGESTION_MARK_NAME = 'aiSuggestion'
 interface AiTrackState {
     pendingPos: number | null
     pendingRange: { from: number; to: number } | null
-    preview: { content: JSONContent; inline: boolean; prompt?: string; exactSnapshot?: boolean } | null
+    preview: { content: JSONContent; inline: boolean; beat?: BeatRecord; exactSnapshot?: boolean } | null
 }
 export const aiTrackKey = new PluginKey<AiTrackState>('aiSuggestionTrack')
 const EMPTY_TRACK: AiTrackState = { pendingPos: null, pendingRange: null, preview: null }
 type AiTrackAction =
     | { type: 'startPending'; pos: number; range: { from: number; to: number } | null }
-    | { type: 'preview'; content: JSONContent; inline: boolean; prompt?: string; exactSnapshot?: boolean }
+    | { type: 'preview'; content: JSONContent; inline: boolean; beat?: BeatRecord; exactSnapshot?: boolean }
     | { type: 'clear' }
 
 export interface AiSuggestionOptions {
@@ -46,7 +46,7 @@ declare module '@tiptap/core' {
             aiSetPrompting: (prompting: boolean) => ReturnType
             aiStartPending: (pos: number, range?: { from: number; to: number }) => ReturnType
             aiCancelPending: () => ReturnType
-            aiInsertGeneration: (json: JSONContent, options?: { inline?: boolean; prompt?: string; exactSnapshot?: boolean }) => ReturnType
+            aiInsertGeneration: (json: JSONContent, options?: { inline?: boolean; beat?: BeatRecord; exactSnapshot?: boolean }) => ReturnType
             aiAccept: () => ReturnType
             aiReject: () => ReturnType
             aiRegenerate: () => ReturnType
@@ -112,12 +112,13 @@ export const AiSuggestion = Extension.create<AiSuggestionOptions, AiSuggestionSt
                 if (this.storage.phase !== 'pending' || !Fragment.fromJSON(state.schema, json.content ?? []).childCount) return false
                 if (options?.exactSnapshot) {
                     const track = aiTrackKey.getState(state), document = { schemaVersion: 1, content: json }
-                    if (options.inline || options.prompt || track?.pendingRange?.from !== 0 || track.pendingRange.to !== state.doc.content.size
+                    if (options.inline || options.beat || track?.pendingRange?.from !== 0 || track.pendingRange.to !== state.doc.content.size
                         || !isStoryDocument(document) || documentSignature(document) !== documentSignature({ schemaVersion: 1,
                             content: normalizeEditorDocument(state.schema.nodeFromJSON(json).toJSON()) })) return false
                 }
                 if (dispatch) {
-                    meta(tr, { type: 'preview', content: structuredClone(json), inline: Boolean(options?.inline), prompt: options?.prompt, exactSnapshot: options?.exactSnapshot })
+                    meta(tr, { type: 'preview', content: structuredClone(json), inline: Boolean(options?.inline),
+                        beat: options?.beat?.prompt.trim() ? { ...options.beat, prompt: options.beat.prompt.trim() } : undefined, exactSnapshot: options?.exactSnapshot })
                     phase('reviewing')
                 }
                 return true
@@ -131,10 +132,13 @@ export const AiSuggestion = Extension.create<AiSuggestionOptions, AiSuggestionSt
                     const from = track.pendingRange?.from ?? track.pendingPos ?? state.selection.to
                     const to = track.pendingRange?.to ?? from
                     const open = preview.inline ? 1 : 0
-                    const beat = state.schema.nodes[AI_BEAT_NODE_NAME]
-                    const prompt = preview.prompt?.trim()
-                    const withBeat = prompt && beat && !preview.inline
-                        ? Fragment.from(beat.create({ prompt })).append(content) : content
+                    const beatType = state.schema.nodes[AI_BEAT_NODE_NAME]
+                    const beatNode = preview.beat && beatType && !preview.exactSnapshot
+                        ? beatType.create(beatAttributes(preview.beat)) : null
+                    // Generated blocks carry their beat at their head. Inline prose
+                    // flows into the writer's paragraph, so its beat goes above the
+                    // top-level block the reworked passage starts in instead.
+                    const withBeat = beatNode && !preview.inline ? Fragment.from(beatNode).append(content) : content
                     // The first canonical edit is one isolated, undoable transaction.
                     closeHistory(tr)
                     if (preview.exactSnapshot) {
@@ -144,7 +148,13 @@ export const AiSuggestion = Extension.create<AiSuggestionOptions, AiSuggestionSt
                         tr.replaceWith(0, state.doc.content.size, content)
                         if (documentSignature({ schemaVersion: 1, content: normalizeEditorDocument(tr.doc.toJSON()) })
                             !== documentSignature({ schemaVersion: 1, content: preview.content })) return false
-                    } else tr.replaceRange(from, to, new Slice(withBeat, open, open))
+                    } else {
+                        tr.replaceRange(from, to, new Slice(withBeat, open, open))
+                        if (beatNode && preview.inline) {
+                            const $start = tr.doc.resolve(tr.mapping.map(from, -1))
+                            tr.insert($start.depth > 0 ? $start.before(1) : $start.pos, beatNode)
+                        }
+                    }
                     // New block IDs belong to the accepted prose event. Deferring
                     // them until appendTransaction can create a second undo event
                     // after this extension closes the accepted history group.

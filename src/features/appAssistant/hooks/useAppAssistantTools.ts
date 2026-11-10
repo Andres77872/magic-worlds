@@ -9,6 +9,8 @@ export function useAppAssistantTools(api: ApiService | null, owner: string) {
     })
     const current = useRef(owner)
     useEffect(() => { current.current = owner }, [owner])
+    // Bumped to read the saved preferences again (they changed somewhere else).
+    const [revision, setRevision] = useState(0)
     useEffect(() => {
         if (!api) return
         const controller = new AbortController()
@@ -20,7 +22,7 @@ export function useAppAssistantTools(api: ApiService | null, owner: string) {
                 setState({ owner, capabilities: null, version: 0, policy: structuredClone(DEFAULT_ASSISTANT_TOOLS), busy: false, failed: true })
         })
         return () => controller.abort()
-    }, [api, owner])
+    }, [api, owner, revision])
     const visible = state.owner === owner ? state : null
     const policy = visible?.policy ?? DEFAULT_ASSISTANT_TOOLS
     function change(next: AppAssistantTools) {
@@ -41,5 +43,5 @@ export function useAppAssistantTools(api: ApiService | null, owner: string) {
             }
         })
     }
-    return { policy, change, capabilities: visible?.capabilities ?? null, busy: visible?.busy ?? Boolean(api && !visible), failed: visible?.failed ?? false }
+    return { policy, change, refresh: () => setRevision(value => value + 1), capabilities: visible?.capabilities ?? null, busy: visible?.busy ?? Boolean(api && !visible), failed: visible?.failed ?? false }
 }

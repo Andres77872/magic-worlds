@@ -194,6 +194,42 @@ describe('AdventureCreator AI generation', () => {
         expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
     })
 
+    it('keeps the invented scene on the template in the next assistant turn', async () => {
+        // The selectors cannot pick invented cards; without the saved scene the next turn's
+        // current card would have no cast or world, and the patch would delete them.
+        mocks.setEditingTemplate.mockImplementation((value: Record<string, unknown> | null) => { mocks.editingTemplate = value })
+        const send = async (text: string) => {
+            fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: text } })
+            fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+        }
+        try {
+            const view = render(<AdventureCreator />)
+            fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+            await send('Generate a volcano heist')
+            await waitFor(() => expect(screen.getByDisplayValue('A heist into the volcano fortress.')).toBeInTheDocument())
+            view.rerender(<AdventureCreator />)
+
+            mocks.getAssistantConversation.mockResolvedValue({
+                conversation: { conversation_id: 3, kind: 'card', card_type: 'adventure_template', card_id: 'tmpl-1', title: 'Untitled Adventure' },
+                messages: [], target: { id: 'tmpl-1' }, target_cas: { revision: 'r1', content_hash: 'a'.repeat(64) },
+            })
+            await send('Make the title punchier')
+            await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
+            const body = mocks.streamAssistantMessage.mock.calls[1][1] as { current: Record<string, unknown> }
+            expect(body.current).toMatchObject({
+                id: 'tmpl-1',
+                persona: null,
+                characters: [{ name: 'Ember', description: '' }],
+                world: [{ name: 'Pyre', type: 'volcanic', description: '' }],
+            })
+            // Server-owned fields of the embedded cards never travel back.
+            expect((body.current.characters as Record<string, unknown>[])[0]).not.toHaveProperty('id')
+        } finally {
+            mocks.setEditingTemplate.mockReset()
+            mocks.editingTemplate = null
+        }
+    })
+
     it('opens login modal instead of opening the assistant when unauthenticated', async () => {
         mocks.isAuthenticated = false
         render(<AdventureCreator />)

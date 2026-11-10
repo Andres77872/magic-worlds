@@ -54,7 +54,9 @@ describe('cardAssistantAdapter', () => {
         const body = cardAssistantAdapter.turnBody(binding('adventure_template', 'adventure-1', { name: 'A quest' }), 'Add a twist',
             { target: null, cas: TARGET_CAS })
         expect(body).toEqual({
-            kind: 'card', message: 'Add a twist', card_type: 'adventure_template', current: { id: 'adventure-1', name: 'A quest' },
+            kind: 'card', message: 'Add a twist', card_type: 'adventure_template',
+            // An adventure without a protagonist, cast or world says so; the server requires the whole scene.
+            current: { id: 'adventure-1', name: 'A quest', persona: null, characters: [], world: null, category: null },
             expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
         })
     })

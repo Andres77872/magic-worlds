@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
 import { Button, Chip, Icon } from '@/ui/primitives'
 import type { BeatLength } from '../types'
+import { BEAT_PROMPT_MAX } from '../hooks/useBeatComposer'
 
 interface BeatComposerProps {
     submitDisabled?: boolean
@@ -199,6 +200,7 @@ export function BeatComposer({
                     ref={textareaRef}
                     rows={2}
                     value={instruction}
+                    maxLength={BEAT_PROMPT_MAX}
                     onChange={(event) => onInstructionChange(event.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder={t(targetsSelection ? 'novelEditor.beat.placeholderSelection' : 'novelEditor.beat.placeholder')}

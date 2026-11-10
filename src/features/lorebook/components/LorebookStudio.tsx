@@ -302,7 +302,12 @@ export function LorebookStudio() {
 
     const applyAssistantLorebook = (lorebook: Lorebook) => {
         const next = normalizeLorebook(lorebook)
-        setDraft(next)
+        // The assistant edits the book and its entries, never its resources: files
+        // imported here and not saved yet stay in the draft for the next save.
+        setDraft((current) => ({
+            ...next,
+            metadata: withLorebookResources(next.metadata, embeddedLorebookResourcesFromMetadata(current.metadata)),
+        }))
         publishLorebook(next, capture())
         setSelectedId((current) => current && next.entries.some((entry) => entry.id === current) ? current : next.entries[0]?.id)
         setSaveError(null)
