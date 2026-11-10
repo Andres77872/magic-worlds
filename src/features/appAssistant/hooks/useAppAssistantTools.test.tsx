@@ -47,4 +47,15 @@ describe('workspace tool preferences', () => {
         await waitFor(() => expect(result.current.busy).toBe(false))
         expect(api.saveAppToolPreferences.mock.calls[1][0].version).toBe(3)
     })
+    it('reads the saved preferences again on request', async () => {
+        // A turn was refused because library access changed in another tab or on another device.
+        const api = client()
+        const { result } = renderHook(() => useAppAssistantTools(api as unknown as ApiService, 'alice:workspace-1'))
+        await waitFor(() => expect(result.current.busy).toBe(false))
+        expect(result.current.policy.enabled).toBe(false)
+        api.getAppToolPreferences.mockResolvedValue({ version: 4, enabled: true, toolsets: enabledTools.toolsets })
+        act(() => result.current.refresh())
+        await waitFor(() => expect(result.current.policy.enabled).toBe(true))
+        expect(api.getAppToolPreferences).toHaveBeenCalledTimes(2)
+    })
 })

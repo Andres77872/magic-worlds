@@ -21,3 +21,12 @@ it('uses the shared chat lifecycle and sends exactly the reviewed sources/profil
     expect(()=>adapter.turnBody(binding,preview.context.request.message,{...bound,conversation:{...bound.conversation,conversation_id:preview.conversationId+1}})).toThrow()
     expect(()=>adapter.turnBody(binding,preview.context.request.message,{...bound,conversation:{...bound.conversation,conversation_version:preview.conversationVersion+1}})).toThrow()
 })
+
+it('refuses a stale review as an unsent turn the reader has to prepare again',()=>{
+    const preview=structuredClone(wire.preview) as unknown as NovelAssistantTurnPreview
+    let thrown:unknown
+    try{adapter.turnBody({storyId:wire.index.id,title:wire.index.title,preview},'A changed question',null)}catch(error){thrown=error}
+    expect(thrown).toMatchObject({status:409,code:'ASSISTANT_REVIEW_STALE',retryable:false})
+    expect(adapter.reviewed).toBe(true)
+})
+

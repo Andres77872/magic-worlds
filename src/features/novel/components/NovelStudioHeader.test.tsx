@@ -1,5 +1,5 @@
 import { novel } from '@/test/fixtures/story'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Story } from '@/shared'
 import { NovelStudioHeader } from './NovelStudioHeader'
@@ -92,7 +92,7 @@ describe('NovelStudioHeader chrome', () => {
     it('goes back', () => {
         const spies = renderHeader()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Back to stories' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Back to novels' }))
 
         expect(spies.onBack).toHaveBeenCalledTimes(1)
     })
@@ -208,4 +208,100 @@ it('offers Review only when revision tasks are available', () => {
         surface="write" onSurfaceChange={vi.fn()} />)
     expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'))).toEqual(['Write', 'Plan'])
     expect(screen.getByRole('button', { name: 'Codex panel' })).toBeInTheDocument()
+})
+
+describe('NovelStudioHeader panels', () => {
+    const header = (props: Partial<Parameters<typeof NovelStudioHeader>[0]> = {}) =>
+        <NovelStudioHeader story={story} chapterTitle="Opening" focusMode={false} codexOpen={false} typewriter={false} {...handlers()} {...props} />
+
+    it('puts the outline away and brings it back from the header, and leaves the toggle out of focus mode', () => {
+        const toggle = vi.fn()
+        const view = render(header({ outlineOpen: true, onToggleOutline: toggle }))
+        const button = screen.getByRole('button', { name: 'Outline panel' })
+        expect(button).toHaveAttribute('aria-pressed', 'true')
+        fireEvent.click(button)
+        expect(toggle).toHaveBeenCalledOnce()
+        view.rerender(header({ outlineOpen: false, onToggleOutline: toggle }))
+        expect(screen.getByRole('button', { name: 'Outline panel' })).toHaveAttribute('aria-pressed', 'false')
+        view.rerender(header({ focusMode: true, outlineOpen: false, onToggleOutline: toggle }))
+        expect(screen.queryByRole('button', { name: 'Outline panel' })).toBeNull()
+    })
+
+    it('keeps the writing assistant one click away, named for assistive technology', () => {
+        const open = vi.fn()
+        render(header({ onOpenAssistantContext: open }))
+        const button = screen.getByTestId('novel-header-assistant')
+        expect(button).toHaveAccessibleName('Writing assistant')
+        fireEvent.click(button)
+        expect(open).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the assistant reachable from the menu while focus mode hides its button', () => {
+        const open = vi.fn()
+        render(header({ focusMode: true, onOpenAssistantContext: open }))
+        expect(screen.queryByTestId('novel-header-assistant')).toBeNull()
+        fireEvent.click(screen.getByTestId('novel-header-more'))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Writing assistant' }))
+        expect(open).toHaveBeenCalledOnce()
+    })
+
+    it('names the focus shortcut on its toggle', () => {
+        render(header())
+        const focus = screen.getByRole('button', { name: 'Focus mode' })
+        expect(focus.getAttribute('title')).toMatch(/^Focus mode \(.+\)$/)
+        expect(focus).toHaveAttribute('aria-keyshortcuts')
+    })
+})
+
+describe('NovelStudioHeader grouped menu', () => {
+    it('sorts its rows under labelled groups and carries the actions that used to be toolbar rows', () => {
+        const spies = { ...handlers(), onOpenRevisions: vi.fn(), onOpenPrivateVersions: vi.fn() }
+        render(<NovelStudioHeader story={story} chapterTitle="Opening" focusMode={false} codexOpen={false} typewriter={false} {...spies} />)
+        const more = screen.getByTestId('novel-header-more')
+
+        fireEvent.click(more)
+        expect(within(screen.getByRole('menu')).getAllByRole('group').map((group) => group.getAttribute('aria-label')))
+            .toEqual(['Panels', 'Find', 'History', 'Novel', 'View'])
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Scene history' }))
+        expect(spies.onOpenRevisions).toHaveBeenCalledOnce()
+
+        fireEvent.click(more)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Recover private versions' }))
+        expect(spies.onOpenPrivateVersions).toHaveBeenCalledOnce()
+
+        fireEvent.click(more)
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Organize & details' }))
+        expect(spies.onEditDetails).toHaveBeenCalledOnce()
+        expect(more).toHaveFocus()
+    })
+
+    it('leaves out a group whose actions the host does not offer', () => {
+        render(<NovelStudioHeader story={story} chapterTitle="Opening" focusMode={false} codexOpen={false} typewriter={false} {...handlers()} />)
+        fireEvent.click(screen.getByTestId('novel-header-more'))
+        expect(within(screen.getByRole('menu')).queryByRole('group', { name: 'Read and annotate' })).toBeNull()
+        expect(within(screen.getByRole('menu')).queryByRole('group', { name: 'Edit' })).toBeNull()
+    })
+
+    it('opens on its first row and walks the rows with the arrow keys, Home and End', () => {
+        renderHeader()
+        fireEvent.click(screen.getByTestId('novel-header-more'))
+        const menu = screen.getByRole('menu')
+        const rows = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+        expect(rows.length).toBeGreaterThan(3)
+        expect(rows[0]).toHaveFocus()
+
+        fireEvent.keyDown(menu, { key: 'ArrowDown' })
+        expect(rows[1]).toHaveFocus()
+        fireEvent.keyDown(menu, { key: 'End' })
+        expect(rows[rows.length - 1]).toHaveFocus()
+        fireEvent.keyDown(menu, { key: 'ArrowDown' })
+        expect(rows[0]).toHaveFocus()
+        fireEvent.keyDown(menu, { key: 'ArrowUp' })
+        expect(rows[rows.length - 1]).toHaveFocus()
+        fireEvent.keyDown(menu, { key: 'Home' })
+        expect(rows[0]).toHaveFocus()
+
+        fireEvent.keyDown(menu, { key: 'Tab' })
+        expect(screen.queryByRole('menu')).toBeNull()
+    })
 })

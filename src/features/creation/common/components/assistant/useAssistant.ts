@@ -32,6 +32,8 @@ import type { LlmRequest } from '@/shared/types/llm.types'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import { attachAppliedChanges, parseAppliedActions, type AppliedChangeSummary } from './appliedActions'
 import {
+    ASSISTANT_REVIEW_STALE,
+    ASSISTANT_UNSAVED_TARGET,
     conversationKey,
     conversationTargetId,
     scopeTargetId,
@@ -60,6 +62,11 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     onToolProgress?: (tool: string) => void
     /** A live turn (including recovery) committed; opening history does not invoke it. */
     onAppRun?: (run: AppAssistantRun) => void
+    /**
+     * A turn the server never took: it was not sent, or was refused before it was
+     * admitted. Nothing of that request exists to check, stop or resume.
+     */
+    onRefused?: (refusal: { requestId: string; code: string | null }) => void
     /**
      * Workspace R1: the workspace this surface's conversations belong to — a
      * creator's captured origin, an edited card's or lorebook's own workspace.
@@ -113,7 +120,8 @@ export interface UseAssistantResult<T> {
     retry: () => void
     newConversation: () => void
     selectConversation: (id: number) => Promise<void>
-    deleteConversation: (id: number) => Promise<void>
+    /** Resolves true once the conversation is deleted. */
+    deleteConversation: (id: number) => Promise<boolean>
     reloadConversation: (options?: { applyTarget?: boolean; currentHead?: boolean }) => Promise<boolean>
     clearNotice: () => void
 }
@@ -122,6 +130,8 @@ type RetainedTurn<K extends AssistantKind> = {
     text: string
     requestId: string
     body?: AssistantTurnRequest<K>
+    /** The conversation the body was built for; it is never resent to another one. */
+    conversationId?: number
     llm?: ApiError['llmRetry']
     /** The initial collections the request was admitted with; a replay must carry the same set. */
     collections?: readonly string[]
@@ -131,13 +141,55 @@ type RetainedTurn<K extends AssistantKind> = {
 type SentTurn = { requestId: string; collections: readonly string[] }
 
 const STALE_TARGET = 'ASSISTANT_TARGET_SNAPSHOT_STALE'
+/** The server could not use the turn's input or the model's action; it sends no further detail. */
+const ACTION_INVALID = 'ASSISTANT_ACTION_INVALID'
+/**
+ * Conflicts with what a turn was built from (a reviewed prompt, its novel or
+ * conversation): the same request can never pass, so it is built again.
+ */
+const SUPERSEDED: ReadonlySet<unknown> = new Set([
+    ASSISTANT_REVIEW_STALE, 'STORY_ASSISTANT_SOURCE_CHANGED', 'ASSISTANT_CONVERSATION_CHANGED', 'NOVEL_ASSISTANT_PROMPT_CHANGED',
+    'STORY_ASSISTANT_PRESET_CHANGED', 'STORY_ASSISTANT_PRESET_MISMATCH', 'STORY_READ_ONLY',
+])
+/** The conversation and the editor's target no longer describe the same document. */
+const TARGET_MISMATCH: ReadonlySet<unknown> = new Set([
+    'ASSISTANT_TARGET_CAS_REQUIRED', 'ASSISTANT_TARGET_CAS_UNEXPECTED', 'ASSISTANT_TARGET_BINDING_MISMATCH',
+])
+const NOTICE_KEYS: Record<string, string> = {
+    PROFILE_TOOLS_REQUIRED: 'appAssistantTools.toolsRequired',
+    ASSISTANT_TOOLS_DISABLED: 'creation.common.assistant.notices.toolsChanged',
+    ASSISTANT_TOOLSET_DISABLED: 'creation.common.assistant.notices.toolsChanged',
+    ASSISTANT_CONTENT_NOT_FOUND: 'creation.common.assistant.notices.contentMissing',
+    MODEL_CONTEXT_INSUFFICIENT: 'creation.common.assistant.notices.contextTooLarge',
+    PROFILE_REQUEST_INVALID: 'creation.common.assistant.notices.requestInvalid',
+    ASSISTANT_CONVERSATION_BUSY: 'creation.common.assistant.notices.busy',
+    ASSISTANT_CONVERSATION_DELETED: 'creation.common.assistant.notices.conversationDeleted',
+    STORY_READ_ONLY: 'creation.common.assistant.notices.readOnly',
+    STORY_CONTEXT_OUTPUT_RESERVE_TOO_SMALL: 'novelEditor.assistant.reserveTooSmall',
+    STORY_CONTEXT_BUDGET_EXCEEDED: 'novelEditor.assistant.budgetExceeded',
+    STORY_ASSISTANT_PRESET_CHANGED: 'novelEditor.assistant.presetChanged',
+    STORY_ASSISTANT_PRESET_MISMATCH: 'novelEditor.assistant.presetChanged',
+    [STALE_TARGET]: 'creation.common.assistant.notices.stale',
+    [ASSISTANT_UNSAVED_TARGET]: 'creation.common.assistant.notices.unsaved',
+    [ACTION_INVALID]: 'creation.common.assistant.notices.invalid',
+}
 
 /** Copy for the assistant's own failure codes; null for codes without one. */
 function assistantCodeMessage(code: unknown, t: TFunction): string | null {
-    if (code === 'PROFILE_TOOLS_REQUIRED') return t('appAssistantTools.toolsRequired')
-    if (code === STALE_TARGET) return t('creation.common.assistant.notices.stale')
-    if (code === 'ASSISTANT_CONVERSATION_BUSY') return t('creation.common.assistant.notices.busy')
+    if (typeof code !== 'string') return null
+    if (NOTICE_KEYS[code]) return t(NOTICE_KEYS[code])
+    if (SUPERSEDED.has(code)) return t('creation.common.assistant.notices.reviewStale')
+    if (TARGET_MISMATCH.has(code)) return t('creation.common.assistant.notices.targetMismatch')
     return null
+}
+
+/**
+ * An answer that refuses the turn as it was built. Unlike a conflict with a
+ * running request, a timeout or a rate limit, sending it again cannot pass.
+ */
+function isRefusal(status: number | undefined, code: unknown): boolean {
+    if (SUPERSEDED.has(code) || code === ACTION_INVALID) return true
+    return status !== undefined && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)
 }
 
 function assistantErrorMessage(error: unknown, t: TFunction): string {
@@ -146,9 +198,9 @@ function assistantErrorMessage(error: unknown, t: TFunction): string {
     const coded = error instanceof ApiError ? assistantCodeMessage(error.code, t) : null
     if (coded) return coded
     if (error instanceof ApiError) {
-        return error.isTransient
-            ? t('creation.common.assistant.notices.transient')
-            : error.message
+        if (error.isTransient) return t('creation.common.assistant.notices.transient')
+        // A failure that only carries a code has no sentence of its own to show.
+        if (error.message && error.message !== error.code) return error.message
     }
     return t('creation.common.assistant.notices.generic')
 }
@@ -197,6 +249,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     onTarget,
     onToolProgress,
     onAppRun,
+    onRefused,
     isAuthenticated,
     onAuthRequired,
     initialConversationId = null,
@@ -245,6 +298,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         onAppRunRef.current?.(run)
     }, [])
     const onActiveChangeRef = useRef(onActiveConversationChange)
+    const onRefusedRef = useRef(onRefused)
     const tRef = useRef<TFunction>(t)
     const workspaceRef = useRef(workspaceId)
     const initialCollectionsRef = useRef<readonly string[]>(initialCollectionIds ?? [])
@@ -252,6 +306,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         bindingRef.current = binding
         onTargetRef.current = onTarget
         onActiveChangeRef.current = onActiveConversationChange
+        onRefusedRef.current = onRefused
         tRef.current = t
         initialCollectionsRef.current = initialCollectionIds ?? []
     })
@@ -466,27 +521,54 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         const sent = options.currentHead ? null : lastRequestIdRef.current
         const requestId = sent?.requestId ?? null
         const owner = activeRequestRef.current
+        const moved = () => owner !== activeRequestRef.current || id !== conversationKey(activeConversationRef.current)
+            || workspaceRef.current !== workspace
         try {
             // A reconcile reads the request back exactly as it was sent.
-            let detail = sent
-                ? await workspaceClient(workspace, sent.collections).getAssistantTurn(current.kind, id, sent.requestId, { timeoutMs: META_TIMEOUT_MS })
-                : await workspaceClient(workspace).getAssistantConversation(current.kind, id, { timeoutMs: META_TIMEOUT_MS })
-            if (owner !== activeRequestRef.current || id !== conversationKey(activeConversationRef.current)
-                || workspaceRef.current !== workspace) return false
-            if (!detail) return false
+            const turn = sent
+                ? await workspaceClient(workspace, sent.collections)
+                    .getAssistantTurn(current.kind, id, sent.requestId, { timeoutMs: META_TIMEOUT_MS })
+                    .catch((err: unknown) => {
+                        // A request the server never took has no turn to read back.
+                        if (!options.applyTarget && err instanceof ApiError && err.status === 404) return null
+                        throw err
+                    })
+                : null
+            if (moved()) return false
+            // Recovering a dropped stream needs that turn's result. A reader who asks
+            // to check the conversation is shown its saved state instead.
+            if (sent && !turn && options.applyTarget) return false
+            let detail = turn ?? await workspaceClient(workspace).getAssistantConversation(current.kind, id, { timeoutMs: META_TIMEOUT_MS })
+            if (moved()) return false
             const lastAssistant = [...(detail.messages ?? [])].reverse().find((message) => message.role === 'assistant')
-            const recovered = Boolean(lastAssistant?.status === 'completed'
-                && (!requestId || lastAssistant.metadata?.request_id === requestId)
-                && !detail.conversation.active_request_id)
-            if (requestId && !recovered) {
+            const settled = lastAssistant?.status === 'completed' && !detail.conversation.active_request_id
+            const recovered = Boolean(settled && (turn ? lastAssistant.metadata?.request_id === requestId : !sent))
+            if (turn && !recovered) {
                 console.warn('text_stream_recovery_failed', { requestId, surface: `${current.kind}_assistant` })
+                return false
+            }
+            if (sent && !turn) {
+                // The request did not finish (stopped, failed, still running or never
+                // admitted): the thread shows what the server holds, and nothing is staged.
+                const running = Boolean(detail.conversation.active_request_id)
+                if (!running) {
+                    lastRequestIdRef.current = null
+                    retryRequestRef.current = null
+                }
+                setActiveConversation(detail.conversation)
+                upsertConversation(detail.conversation)
+                setMessages(detail.messages ?? [])
+                setInterruptedIds(new Set())
+                setNotice(running
+                    ? { kind: 'info', message: tRef.current('creation.common.assistant.notices.busy'), canReload: true }
+                    : null)
                 return false
             }
             if (current.kind === 'novel' && (detail.conversation.conversation_version ?? 0) < (activeConversationRef.current?.conversation_version ?? 0)) {
                 // A terminal snapshot is historical. Never replace a known newer
                 // conversation/head with that request's older frozen history.
                 detail = await workspaceClient(workspace).getAssistantConversation(current.kind, id, { timeoutMs: META_TIMEOUT_MS })
-                if (owner !== activeRequestRef.current || id !== conversationKey(activeConversationRef.current) || workspaceRef.current !== workspace) return false
+                if (moved()) return false
             }
             setActiveConversation(detail.conversation)
             upsertConversation(detail.conversation)
@@ -495,7 +577,10 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setNotice(null)
             if (options.applyTarget && lastAssistant) reportAppRun(lastAssistant, requestId ?? undefined, workspace)
             // A dropped stream's own result is applied; a manual reload waits for Apply.
-            const target = detail.conversation.kind === kind ? targetOf(detail) as T | null : null
+            // A turn that changed nothing still carries the saved target: it is left alone.
+            const unchanged = Boolean(turn) && !parseAppliedActions(appliedActionsOf(detail)).length
+                && conversationTargetId(current) === conversationTargetId(detail.conversation)
+            const target = detail.conversation.kind === kind && !unchanged ? targetOf(detail) as T | null : null
             if (target) {
                 if (options.applyTarget) {
                     onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(detail) })
@@ -524,7 +609,14 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         if (!text || unavailable || streamControllerRef.current || !workspace) return
 
         lastSentRef.current = text
-        const retryIntent = retrying && retryRequestRef.current?.text === text ? retryRequestRef.current : null
+        const kept = retrying && retryRequestRef.current?.text === text ? retryRequestRef.current : null
+        const scopeNow = adapter.scope(bindingRef.current)
+        const openNow = activeConversationRef.current
+        const reusable = openNow && openNow.kind === kind && conversationTargetId(openNow) === scopeTargetId(scopeNow)
+            ? conversationKey(openNow) : null
+        // A retained request belongs to the conversation it was built for: once the editor
+        // moved on (a draft form was saved meanwhile), the turn is asked again from scratch.
+        const retryIntent = kept && (kept.conversationId === undefined || kept.conversationId === reusable) ? kept : null
         setNotice(null)
         setStatus('streaming')
         abortReasonRef.current = null
@@ -557,13 +649,18 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         // card; a replay of that same request (same ID) must carry the same set.
         let collections: readonly string[] = retryIntent?.body ? retryIntent.collections ?? [] : []
         const sent: SentTurn = { requestId, collections }
+        let sentTo: number | undefined
         const keepForRetry = (llm?: ApiError['llmRetry']) => {
             const frozenLlm = llm ?? retryIntent?.llm ?? options.llm
             retryRequestRef.current = {
                 text, requestId, ...(turnBody ? { body: structuredClone(turnBody) } : {}), ...(frozenLlm ? { llm: structuredClone(frozenLlm) } : {}),
+                ...(sentTo === undefined ? {} : { conversationId: sentTo }),
                 ...(collections.length ? { collections } : {}),
             }
         }
+        // Without a retained request there is nothing a reviewed turn could resend.
+        const retryable = () => !adapter.reviewed || retryRequestRef.current !== null
+        const refuse = (code: unknown) => onRefusedRef.current?.({ requestId, code: typeof code === 'string' ? code : null })
         const controller = new AbortController()
         const client = workspaceClient(workspace)
         lastRequestIdRef.current = sent
@@ -598,6 +695,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             if (activeRequestRef.current !== requestId) return
             const id = conversationKey(conversation)
             if (!id) throw new Error('Missing assistant conversation id')
+            sentTo = id
             if (!turnBody) {
                 const boundId = conversationTargetId(conversation)
                 let bound: AssistantBoundTarget<K> | null = null
@@ -663,8 +761,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         setMessages(event.messages)
                         setStreamingMessageId(null)
                         const target = targetOf(event) as T | null
+                        // A turn that changed nothing still carries the saved target; applying it
+                        // would replace the reader's unsaved edits with the version they started from.
+                        // A target the turn just created is always the form's new document.
+                        const created = !conversationTargetId(conversation) && Boolean(conversationTargetId(event.conversation))
                         // The target belongs to the conversation's workspace; never hand it to another one's form.
-                        if (target && workspaceRef.current === workspace) {
+                        if (target && (summaries.length || created) && workspaceRef.current === workspace) {
                             onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
                         }
                         if (workspaceRef.current === workspace) reportAppRun(event.assistant_message, requestId, workspace)
@@ -672,11 +774,19 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     }
                     if (event.type === 'error') {
                         receivedError = true
-                        const staleTarget = event.error?.code === STALE_TARGET
+                        const code = event.error?.code
+                        const staleTarget = code === STALE_TARGET
+                        // Refused before the server accepted the message: nothing was
+                        // admitted, so another try rebuilds its body from the editor as
+                        // it is then instead of resending the input that was refused.
+                        const refused = !userAcknowledged && !staleTarget && !isLlmRequestSpent(event.error)
+                            && isRefusal(event.status_code, code)
+                        const superseded = refused && SUPERSEDED.has(code)
                         // A rejected turn has no completed result to recover. Reload
                         // must instead stage the current saved target for review.
-                        if (staleTarget) lastRequestIdRef.current = null
+                        if (staleTarget || refused) lastRequestIdRef.current = null
                         else if (!isLlmRequestSpent(event.error)) keepForRetry()
+                        if (refused) refuse(code)
                         const message = llmRecoveryMessage(event.error, tRef.current) || assistantCodeMessage(event.error?.code, tRef.current)
                             || event.detail || event.error?.message || tRef.current('creation.common.assistant.notices.generic')
                         setMessages((prev) => prev.some((item) => item.message_id === placeholderId)
@@ -687,8 +797,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         setStreamingMessageId(null)
                         setNotice({
                             kind: 'error', message,
-                            canRetry: !staleTarget && event.error?.retryable !== false,
-                            canReload: staleTarget,
+                            canRetry: !staleTarget && !superseded && event.error?.retryable !== false && retryable(),
+                            canReload: staleTarget || superseded,
                         })
                     }
                 },
@@ -707,7 +817,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     setNotice({
                         kind: 'error',
                         message: tRef.current('creation.common.assistant.notices.streamEnded'),
-                        canRetry: true,
+                        canRetry: retryable(),
                         canReload: true,
                     })
                 }
@@ -725,8 +835,15 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             // request starts fresh; anything else may still finish.
             const stopped = isAbortError(err) && abortReasonRef.current === 'stopped'
             const stale = err instanceof ApiError && err.code === STALE_TARGET ? err : null
+            const unsaved = err instanceof ApiError && err.code === ASSISTANT_UNSAVED_TARGET ? err : null
+            // A request the server refused as built was never admitted; like an unsent
+            // turn, the next try is built again from the editor as it is then.
+            const refused = err instanceof ApiError && !err.llmRetry && !userAcknowledged && !stale && !unsaved
+                && !isLlmRequestSpent(err) && isRefusal(err.status, err.code) ? err : null
+            const superseded = refused && SUPERSEDED.has(refused.code) ? refused : null
             if (err instanceof ApiError && err.llmRetry) keepForRetry(err.llmRetry)
-            else if (!stopped && !stale && !isAssistantDisabled(err) && !isLlmRequestSpent(err)) keepForRetry()
+            else if (!stopped && !stale && !unsaved && !refused && !isAssistantDisabled(err) && !isLlmRequestSpent(err)) keepForRetry()
+            if (unsaved || refused) refuse((unsaved ?? refused)?.code)
             if (isAbortError(err)) {
                 if (stopped) {
                     setInterruptedIds((prev) => new Set(prev).add(placeholderId))
@@ -742,12 +859,21 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             } else if (stale) {
                 lastRequestIdRef.current = null
                 setNotice({ kind: 'error', message: assistantErrorMessage(stale, tRef.current), canReload: true })
+            } else if (unsaved) {
+                // Nothing was sent. Retry asks again once the editor is saved; checking the
+                // conversation stages the saved version for an explicit Apply.
+                lastRequestIdRef.current = null
+                setNotice({ kind: 'error', message: assistantErrorMessage(unsaved, tRef.current), canRetry: true, canReload: true })
+            } else if (superseded) {
+                // What the turn was built from changed; it has to be prepared again.
+                lastRequestIdRef.current = null
+                setNotice({ kind: 'error', message: assistantErrorMessage(superseded, tRef.current), canReload: true })
             } else if (err instanceof ApiError && err.status === 409) {
                 setInterruptedIds((prev) => new Set(prev).add(placeholderId))
                 setNotice({
                     kind: 'error',
                     message: llmRecoveryMessage(err, tRef.current) ?? tRef.current('creation.common.assistant.notices.busy'),
-                    canRetry: true,
+                    canRetry: retryable(),
                     canReload: true,
                 })
             } else if (err instanceof ApiError && err.action === 'reload_conversation') {
@@ -756,11 +882,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setInterruptedIds((prev) => new Set(prev).add(placeholderId))
                 setNotice({ kind: 'error', message: err.message, canReload: true })
             } else {
+                if (refused) lastRequestIdRef.current = null
                 setInterruptedIds((prev) => new Set(prev).add(placeholderId))
                 setNotice({
                     kind: 'error',
                     message: assistantErrorMessage(err, tRef.current),
-                    canRetry: err instanceof ApiError ? err.retryable !== false : true,
+                    canRetry: (err instanceof ApiError ? err.retryable !== false : true) && retryable(),
                 })
             }
         } finally {
@@ -789,14 +916,19 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             controller.abort(new DOMException('Stopped by user', 'AbortError'))
         }
         if (kind === 'app' && conversation && requestId && workspace && (bindingRef.current as AssistantBindings['app']).tools?.enabled) {
-            void workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(abort).catch(reportError)
+            void workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(abort).catch((err: unknown) => {
+                // A turn the server has not admitted yet has nothing to stop there: ending
+                // the stream is all a stop can do. Any other failure leaves the turn running.
+                if (err instanceof ApiError && err.status === 404) abort()
+                else reportError(err)
+            })
         } else abort()
     }, [kind, reportError])
 
     const resumeRetainedTurn = useCallback(async (request: { conversationId: number; requestId: string; body: AssistantTurnRequest; llm: LlmRequest }) => {
         const current = activeConversationRef.current
         if (streamControllerRef.current || current?.kind !== kind || conversationKey(current) !== request.conversationId || request.body.kind !== kind) return
-        retryRequestRef.current = { text: request.body.message, requestId: request.requestId,
+        retryRequestRef.current = { text: request.body.message, requestId: request.requestId, conversationId: request.conversationId,
             body: structuredClone(request.body) as AssistantTurnRequest<K>, llm: structuredClone(request.llm) }
         lastSentRef.current = request.body.message
         retryingRef.current = true
@@ -880,9 +1012,9 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         }
     }, [kind, conversations, setActiveConversation, reportError])
 
-    const deleteConversation = useCallback(async (id: number) => {
+    const deleteConversation = useCallback(async (id: number): Promise<boolean> => {
         const workspace = workspaceRef.current
-        if (streamControllerRef.current || !workspace) return
+        if (streamControllerRef.current || !workspace) return false
         try {
             const listedKind = conversations.find((item) => conversationKey(item) === id)?.kind ?? kind
             await workspaceClient(workspace).deleteAssistantConversation(listedKind, id, { timeoutMs: META_TIMEOUT_MS })
@@ -892,11 +1024,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             } else {
                 reportError(err)
             }
-            return
+            return false
         }
-        if (workspaceRef.current !== workspace) return
+        if (workspaceRef.current !== workspace) return true
         setConversations((prev) => prev.filter((item) => conversationKey(item) !== id))
         if (conversationKey(activeConversationRef.current) === id) resetConversationState()
+        return true
     }, [kind, conversations, reportError, resetConversationState])
 
     const applyPendingTarget = useCallback(() => {

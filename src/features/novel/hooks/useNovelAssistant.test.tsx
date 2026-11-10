@@ -547,3 +547,73 @@ it('keeps the durable Stop after closing the drawer and ignores its late acknowl
     expect(f.result.current.draft.pending).toBeNull()
     expect(f.stopTurn).toHaveBeenLastCalledWith(pending.conversationId,pending.requestId,expect.any(AbortSignal))
 })
+
+it('frees the draft to be reviewed again when the server never took the reviewed turn', async () => {
+    // The novel was saved elsewhere between Review and Send: the same request can never pass, and no
+    // request exists to check, stop or resume.
+    const f = fixture(); f.seed()
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    await act(async () => { await f.result.current.prepare() })
+    mocks.streamAssistantMessage.mockImplementationOnce(async (_id, _body, callback) =>
+        callback({ type: 'error', status_code: 409, error: { code: 'STORY_ASSISTANT_SOURCE_CHANGED' } }))
+    await act(async () => { await f.result.current.sendReviewed() })
+    expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce()
+    expect(f.result.current.draft.pending).toBeNull()
+    expect(f.result.current.draft.message).toBe(question)
+    expect(f.result.current.reviewCurrent).toBe(false)
+    expect(f.result.current.assistant.notice).toMatchObject({ kind: 'error', canRetry: false, canReload: true })
+    expect(f.result.current.assistant.notice?.message).toMatch(/prepare the prompt again/i)
+    expect(listAssistantDrafts({ userHash: mocks.auth.userHash, workspaceId: 'workspace' })[0].write.pending).toBeNull()
+
+    // The next review is sent as a new request.
+    await act(async () => { await f.result.current.prepare() })
+    expect(f.result.current.reviewCurrent).toBe(true)
+})
+
+it('does not send a review that no longer matches the conversation, and keeps nothing pending', async () => {
+    const f = fixture(); f.seed()
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    await act(async () => { await f.result.current.prepare() })
+    // Another device completed a turn here after the review: the head read before sending is newer.
+    mocks.getAssistantConversation.mockResolvedValue({ ...detail(), target: { ...index, sourceVersion: 'b'.repeat(64) } })
+    await act(async () => { await f.result.current.sendReviewed() })
+    expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+    expect(f.result.current.draft.pending).toBeNull()
+    expect(f.result.current.assistant.notice).toMatchObject({ kind: 'error', canReload: true })
+    expect(f.result.current.assistant.notice?.canRetry).toBeFalsy()
+})
+
+it('keeps the request of an admitted turn that failed, without offering a Retry that could not be sent', async () => {
+    const f = fixture(); f.seed()
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    await act(async () => { await f.result.current.prepare() })
+    mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(502, 'LLM_EXECUTION_UPSTREAM_FAILED', { code: 'LLM_EXECUTION_UPSTREAM_FAILED', retryable: true }))
+    await act(async () => { await f.result.current.sendReviewed() })
+    // The request was admitted: it stays retained so its saved result can be checked.
+    expect(f.result.current.draft.pending).not.toBeNull()
+    expect(f.result.current.assistant.notice).toMatchObject({ kind: 'error', canRetry: false })
+})
+
+it('unbinds the draft from a conversation that was deleted, here or elsewhere', async () => {
+    const f = fixture(); f.seed()
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    await act(async () => { await f.result.current.prepare() })
+    expect(f.result.current.draft.conversationId).toBe(7)
+    mocks.deleteAssistantConversation.mockResolvedValue(undefined)
+    await act(async () => { await f.result.current.deleteConversation(7) })
+    expect(f.result.current.draft).toMatchObject({ conversationId: null, creation: null, title: 'The letter', message: question })
+    expect(f.result.current.reviewCurrent).toBe(false)
+
+    // The next review creates a conversation under a new creation identity instead of replaying the deleted one.
+    await act(async () => { await f.result.current.prepare() })
+    expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(2)
+    const [first, second] = mocks.createAssistantConversation.mock.calls.map(call => call[0].creation_request_id)
+    expect(second).not.toBe(first)
+
+    // Deleted on another device: the preview answers 404 and the draft lets go of it too.
+    f.preview.mockRejectedValueOnce(new ApiError(404, 'Assistant conversation not found.', { code: 'assistant_conversation_not_found' }))
+    await act(async () => { await f.result.current.prepare() })
+    expect(f.result.current.draft.conversationId).toBeNull()
+    expect(f.result.current.notice).toMatch(/no longer exists/i)
+})
+

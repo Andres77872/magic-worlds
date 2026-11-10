@@ -2,13 +2,15 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 export interface StudioPanels {
     focusMode: boolean
+    /** The docked outline rail; older records were written before it could be collapsed. */
+    outlineOpen: boolean
     codexOpen: boolean
     typewriter: boolean
     narrowPanel: 'outline' | 'codex' | null
     codexScope: 'novel' | 'chapter' | 'scene'
 }
 export const DEFAULT_STUDIO_PANELS: Readonly<StudioPanels> = Object.freeze({
-    focusMode: false, codexOpen: true, typewriter: false, narrowPanel: null, codexScope: 'novel',
+    focusMode: false, outlineOpen: true, codexOpen: true, typewriter: false, narrowPanel: null, codexScope: 'novel',
 })
 interface View {
     selectedUnit: string | null
@@ -22,7 +24,7 @@ function validId(value: unknown): value is string {
 function validPanels(value: unknown): value is StudioPanels {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false
     const p = value as Record<string, unknown>
-    return Object.keys(p).length === 5 && typeof p.focusMode === 'boolean' && typeof p.codexOpen === 'boolean' && typeof p.typewriter === 'boolean'
+    return Object.keys(p).length === 6 && typeof p.focusMode === 'boolean' && typeof p.outlineOpen === 'boolean' && typeof p.codexOpen === 'boolean' && typeof p.typewriter === 'boolean'
         && (p.narrowPanel === null || p.narrowPanel === 'outline' || p.narrowPanel === 'codex')
         && ['novel', 'chapter', 'scene'].includes(p.codexScope as string)
 }
@@ -40,6 +42,8 @@ function read(key: string | null): View {
         if (stored?.schemaVersion === 1) {
             const value = { ...stored }
             delete value.schemaVersion
+            // A record saved before the outline could be collapsed keeps its other choices.
+            if (!('outlineOpen' in value)) value.outlineOpen = true
             if (validPanels(value)) result.panels = value
         }
     } catch { result.panelsUnavailable = true }
@@ -78,6 +82,7 @@ export function useStudioView(key: string | null) {
         selectUnit,
         toggleFocusMode: () => panels((p) => ({ ...p, focusMode: !p.focusMode, narrowPanel: !p.focusMode ? null : p.narrowPanel })),
         toggleTypewriter: () => panels((p) => ({ ...p, typewriter: !p.typewriter })),
+        setOutlineOpen: (outlineOpen: boolean) => panels((p) => ({ ...p, outlineOpen, narrowPanel: !outlineOpen && p.narrowPanel === 'outline' ? null : p.narrowPanel })),
         setCodexOpen: (codexOpen: boolean) => panels((p) => ({ ...p, codexOpen, narrowPanel: !codexOpen && p.narrowPanel === 'codex' ? null : p.narrowPanel })),
         setNarrowPanel: (narrowPanel: StudioPanels['narrowPanel']) => panels((p) => ({ ...p, narrowPanel, codexOpen: narrowPanel === 'codex' || p.codexOpen })),
         setCodexScope: (codexScope: StudioPanels['codexScope']) => panels((p) => ({ ...p, codexScope })),

@@ -446,6 +446,9 @@ function WorldCreatorForm() {
         const newId = card.id || card.uuid || null
         savedIdRef.current = newId
         if (newId) replaceHash(buildCardEditHash('world', newId))
+        // An edit of the saved card went into its draft: hold that draft's stamp, or the next
+        // Save or Publish from this editor is refused as if someone else had changed it.
+        if (newId && editingWorld?.id === newId) void draft.adoptLatest()
         setAssistantApplied(true)
         // AI generation skips the gallery; a picked template's scaffolding survives.
         setTemplate((current) => (current === undefined ? null : current))

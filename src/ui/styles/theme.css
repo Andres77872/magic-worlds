@@ -640,9 +640,11 @@
   .novel-reading-surface { background: var(--manuscript-background, var(--color-ink-800)); }
 
   .story-editor-prose {
-    /* Keep the actual prose/tail height inside the outer scrollport. */
+    /* Keep the actual prose/tail height inside the outer scrollport. The flex
+       grow fills a tall editor; the floor only matters on a short one, where a
+       taller minimum would give an empty scene a scrollbar. */
     flex: 1 0 auto;
-    min-height: 560px;
+    min-height: 16rem;
     /* Line length is the single biggest readability lever in a manuscript
        editor, and it was unset. */
     width: 100%;
@@ -743,11 +745,13 @@
   .story-editor-prose ol { list-style: decimal; }
   .story-editor-prose li { margin: 0.35rem 0; padding-left: 0.2rem; }
   .story-editor-prose li::marker { color: var(--color-ember-500); }
+  /* The author's own quotation: a quiet parchment rule. Arcane is reserved for
+     what the AI wrote (.ai-suggestion-text), and a violet-tinted quote read as
+     a suggestion waiting for review. */
   .story-editor-prose blockquote {
     margin: 1.25rem 0;
-    padding: 0.65rem 1rem;
-    border-left: 2px solid var(--color-arcane-400);
-    background: rgba(143, 111, 227, 0.1);
+    padding: 0.15rem 0 0.15rem 1.1rem;
+    border-left: 2px solid var(--color-line-strong);
     color: var(--manuscript-foreground, var(--color-parchment-100));
     font-style: italic;
   }
@@ -1014,11 +1018,8 @@
    ============================================================ */
 @layer components {
   .story-editor-prose .ai-beat {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
     margin: 0 0 0.6rem;
-    padding: 3px 6px 3px 10px;
+    padding: 3px 6px 3px 6px;
     border-left: 2px solid color-mix(in srgb, var(--color-arcane-500) 45%, transparent);
     border-radius: var(--radius-xs);
     background: color-mix(in srgb, var(--color-arcane-500) 7%, transparent);
@@ -1032,15 +1033,45 @@
     background: color-mix(in srgb, var(--color-arcane-500) 16%, transparent);
     border-left-color: var(--color-arcane-500);
   }
+  .story-editor-prose .ai-beat-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  /* The label is the disclosure: collapsed is the beat as it always looked. */
+  .story-editor-prose .ai-beat-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 3px 0 1px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+  }
+  .story-editor-prose .ai-beat-chevron {
+    flex: none;
+    color: var(--color-arcane-400);
+    transition: transform var(--default-transition-duration) var(--ease-out);
+  }
+  .story-editor-prose .ai-beat[data-expanded='true'] .ai-beat-chevron {
+    transform: rotate(90deg);
+  }
   .story-editor-prose .ai-beat-label {
     flex: none;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-arcane-400);
+    transition: color var(--default-transition-duration) var(--ease-out);
   }
-  /* One line: a long instruction must not push the prose down the page. The
-     full text stays on the title attribute. */
+  .story-editor-prose .ai-beat-toggle:hover .ai-beat-label {
+    color: var(--color-arcane-300);
+  }
+  /* Collapsed, one line: a long instruction must not push the prose down the
+     page. The full text stays on the title attribute, and expanding wraps it. */
   .story-editor-prose .ai-beat-prompt {
     flex: 1 1 auto;
     min-width: 0;
@@ -1048,6 +1079,52 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--color-parchment-200);
+  }
+  .story-editor-prose .ai-beat[data-expanded='true'] .ai-beat-prompt {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .story-editor-prose .ai-beat-details {
+    margin: 4px 0 2px 16px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--color-parchment-50) 8%, transparent);
+    user-select: text;
+  }
+  .story-editor-prose .ai-beat-details[hidden] {
+    display: none;
+  }
+  .story-editor-prose .ai-beat-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    margin: 0 0 6px;
+  }
+  .story-editor-prose .ai-beat-meta > div {
+    display: flex;
+    gap: 6px;
+  }
+  .story-editor-prose .ai-beat-meta dt {
+    color: var(--color-parchment-400);
+  }
+  .story-editor-prose .ai-beat-meta dd {
+    margin: 0;
+    color: var(--color-parchment-200);
+  }
+  .story-editor-prose .ai-beat-sent-label {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--color-parchment-400);
+  }
+  /* Exactly what the model received, length sentence included. */
+  .story-editor-prose .ai-beat-sent-text {
+    margin: 0;
+    padding: 4px 8px;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--color-ink-900) 55%, transparent);
+    color: var(--color-parchment-300);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .story-editor-prose .ai-beat-remove {
     flex: none;

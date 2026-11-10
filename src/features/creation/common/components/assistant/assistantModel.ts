@@ -19,6 +19,20 @@ import type { AssistantTurnBase } from './appliedActions'
 
 export type AssistantStatus = 'idle' | 'initializing' | 'switching' | 'streaming'
 
+/**
+ * Raised by an adapter (never by the server) when the editor holds changes the
+ * saved target does not: the assistant edits the saved document, so the turn is
+ * not sent until the reader saves or reloads.
+ */
+export const ASSISTANT_UNSAVED_TARGET = 'ASSISTANT_TARGET_UNSAVED'
+
+/**
+ * Raised by an adapter (never by the server) when the prompt the reader reviewed
+ * no longer describes its source or conversation: the turn is not sent until it
+ * is reviewed again.
+ */
+export const ASSISTANT_REVIEW_STALE = 'ASSISTANT_REVIEW_STALE'
+
 export interface AssistantNotice {
     kind: 'error' | 'info'
     message: string
@@ -78,6 +92,11 @@ export interface AssistantAdapter<K extends AssistantKind> {
     scope: (binding: AssistantBindings[K]) => AssistantConversationScope<K>
     /** Title for a conversation created by the first message. */
     title: (binding: AssistantBindings[K], firstMessage: string) => string
+    /**
+     * The turn body comes from a step the reader reviewed, so the hook cannot
+     * build it again by itself: Retry is offered only for a retained request.
+     */
+    reviewed?: boolean
     /** The turn body; `bound` is set when the conversation edits a saved target. */
     turnBody: (binding: AssistantBindings[K], message: string, bound: AssistantBoundTarget<K> | null) => AssistantTurnRequest<K>
 }

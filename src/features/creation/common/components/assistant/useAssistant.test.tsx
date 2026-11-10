@@ -95,7 +95,7 @@ const SAVED: Record<'card' | 'lorebook', Target> = {
 
 function binding(kind: Kind, targetId: string | null = null): AssistantBindings[Kind] {
     if (kind === 'card') return { cardType: 'world', targetId, title: 'Untitled World', current: { name: 'Glass' } }
-    if (kind === 'lorebook') return { targetId, title: 'Lore', current: targetId ? { ...LOREBOOK, id: targetId } : LOREBOOK }
+    if (kind === 'lorebook') return { targetId, title: 'Lore', current: targetId ? { ...LOREBOOK, id: targetId, name: 'Saved lore' } : LOREBOOK }
     return { context: '## Library cards\n- Mira', locale: 'en', page: '#/gallery/lorebooks' }
 }
 
@@ -848,7 +848,8 @@ describe.each(DOCUMENT_KINDS)('useAssistant (%s): floating panel', (kind) => {
 
     it('automatic recovery applies the recovered target; a manual reload stages it behind Apply', async () => {
         const stream = controllableStream()
-        mocks.getAssistantTurn.mockImplementation(async (_kind: Kind, _id: number, requestId: string) => assistantTurnFixture(kind, requestId, { target: SAVED[kind] } as Partial<AssistantTurnResponse<typeof kind>>))
+        mocks.getAssistantTurn.mockImplementation(async (_kind: Kind, _id: number, requestId: string) => assistantTurnFixture(kind, requestId, { target: SAVED[kind],
+            applied_actions: [{ type: kind === 'card' ? 'replace_card' : 'replace_lorebook', target_id: 'x-1' }] } as Partial<AssistantTurnResponse<typeof kind>>))
         const { result, props } = setup(kind)
         let pending!: Promise<void>
         act(() => { pending = result.current.send('Generate it') })
@@ -1056,6 +1057,7 @@ describe('useAssistant: Workspace R1', () => {
         mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void, options: { requestId: string }) => {
             emit(finalEvent('card', options.requestId, {
                 conversation: conversation('card', { card_id: 'x-1' }), target: CARD, organization_warnings: warnings,
+                applied_actions: [{ type: 'replace_card', target_id: 'x-1' }],
             } as Partial<AssistantTurnResponse>))
         })
         const { result, props } = setup('card', { initialCollectionIds: [TEST_COLLECTION_ID] })
@@ -1093,5 +1095,243 @@ describe('useAssistant: Workspace R1', () => {
         })
         expect(props.onTarget).not.toHaveBeenCalled()
         expect(result.current.turns).toEqual([])
+    })
+})
+
+describe('turns the server would refuse', () => {
+    const savedBinding = binding('lorebook', 'x-1') as AssistantBindings['lorebook']
+
+    it('does not send a saved lorebook with unsaved studio edits; Retry asks once they are saved', async () => {
+        mocks.createAssistantConversation.mockResolvedValue({ conversation: bound('lorebook'), messages: [], target: null, target_cas: null })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound('lorebook'), messages: [], target: SAVED.lorebook, target_cas: TARGET_CAS })
+        const unsaved = { ...savedBinding, current: { ...savedBinding.current, name: 'Edited, not saved' } }
+        const { result, rerender, props } = setup('lorebook', { binding: unsaved })
+        await act(async () => { await result.current.send('Add a guild') })
+
+        // The server edits the saved version and would call this draft stale; nothing is sent.
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+        expect(result.current.turns).toEqual([])
+        expect(result.current.notice).toEqual({
+            kind: 'error', message: i18n.t('creation.common.assistant.notices.unsaved'), canRetry: true, canReload: true,
+        })
+
+        // Checking the conversation stages the saved version; it is never applied over the edits unasked.
+        await act(async () => { await result.current.reloadConversation() })
+        expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
+        expect(result.current.pendingTarget).toEqual(SAVED.lorebook)
+        expect(props.onTarget).not.toHaveBeenCalled()
+
+        rerender({ ...props, binding: savedBinding })
+        act(() => result.current.retry())
+        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
+        expect(streamCalls()[0][1]).toEqual({
+            kind: 'lorebook', message: 'Add a guild',
+            expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
+        })
+    })
+
+    it.each([false, true])('rebuilds the turn from the editor after an input the server refused (event: %s)', async (asEvent) => {
+        // Before the message is accepted the server refuses the turn's own input; resending it could only fail again.
+        if (asEvent) {
+            mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
+                emit({ type: 'error', status_code: 422, error: { code: 'ASSISTANT_ACTION_INVALID' } }))
+        } else {
+            mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(422, 'current.name: Field required', { retryable: false }))
+        }
+        const { result, rerender, props } = setup('lorebook')
+        await act(async () => { await result.current.send('Add a guild') })
+        expect(result.current.notice).toMatchObject({
+            kind: 'error',
+            message: asEvent ? i18n.t('creation.common.assistant.notices.invalid') : 'current.name: Field required',
+        })
+
+        rerender({ ...props, binding: edited('lorebook') })
+        await act(async () => { await result.current.send('Add a guild') })
+        const [first, second] = streamCalls()
+        expect(second[3].requestId).not.toBe(first[3].requestId)
+        expect(first[1]).toMatchObject({ current: { name: 'Saltmarsh lore' } })
+        expect(second[1]).toMatchObject({ current: { name: 'Edited' } })
+    })
+
+    it('keeps the frozen request for an action the model got wrong after the message was accepted', async () => {
+        const stream = controllableStream()
+        const { result, rerender, props } = setup('lorebook')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Add a guild') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => {
+            stream.emit!({ type: 'user_message', user_message: message({ message_id: 9, content: 'Add a guild' }) })
+            stream.emit!({ type: 'error', status_code: 422, error: { code: 'ASSISTANT_ACTION_INVALID' } })
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.notice).toMatchObject({ message: i18n.t('creation.common.assistant.notices.invalid'), canRetry: true })
+
+        rerender({ ...props, binding: edited('lorebook') })
+        act(() => result.current.retry())
+        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
+        const [first, second] = streamCalls()
+        expect(second[1]).toEqual(first[1])
+        expect(second[3].requestId).toBe(first[3].requestId)
+    })
+})
+
+describe('a turn that changed nothing', () => {
+    it.each(DOCUMENT_KINDS)('leaves the %s editor alone, whether the result streamed or was recovered', async (kind) => {
+        // A bound turn always carries the saved target; applying it would undo the reader's unsaved edits.
+        const unchanged = { conversation: bound(kind), target: SAVED[kind], target_cas: TARGET_CAS, applied_actions: [] } as Partial<AssistantTurnResponse>
+        mocks.createAssistantConversation.mockResolvedValue({ conversation: bound(kind), messages: [], target: null, target_cas: null })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound(kind), messages: [], target: SAVED[kind], target_cas: TARGET_CAS })
+        mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void, options: { requestId: string }) =>
+            emit(finalEvent(kind, options.requestId, unchanged)))
+        mocks.getAssistantTurn.mockImplementation(async (_kind: Kind, _id: number, requestId: string) => assistantTurnFixture(kind, requestId, unchanged as Partial<AssistantTurnResponse<typeof kind>>))
+        const { result, props } = setup(kind, { binding: binding(kind, 'x-1') })
+
+        await act(async () => { await result.current.send('What do you think of it?') })
+        expect(result.current.turns).toHaveLength(2)
+        expect(props.onTarget).not.toHaveBeenCalled()
+
+        // The second stream closes without a result; the recovered turn changed nothing either.
+        await act(async () => { await result.current.send('And the ending?') })
+        expect(mocks.getAssistantTurn).toHaveBeenCalledTimes(1)
+        expect(result.current.notice).toBeNull()
+        expect(props.onTarget).not.toHaveBeenCalled()
+        expect(result.current.pendingTarget).toBeNull()
+    })
+})
+
+describe('a request that did not finish', () => {
+    it('shows the saved conversation when the reader checks it', async () => {
+        const saved = [message({ message_id: 31, content: 'Earlier question' }), message({ message_id: 32, sequence_no: 2, role: 'assistant', content: 'Earlier answer' })]
+        const { result } = await mount('app')
+        // The stream closes without a result and the server holds no finished turn for it.
+        await act(async () => { await result.current.send('Read this novel') })
+        expect(result.current.notice).toMatchObject({ message: i18n.t('creation.common.assistant.notices.streamEnded'), canRetry: true, canReload: true })
+
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: conversation('app'), messages: saved, target: null, target_cas: null })
+        await act(async () => { await result.current.reloadConversation() })
+        expect(result.current.turns.map((turn) => turn.message.content)).toEqual(['Earlier question', 'Earlier answer'])
+        expect(result.current.notice).toBeNull()
+
+        // Nothing is left to reconcile: the next check reads the conversation directly.
+        mocks.getAssistantTurn.mockClear()
+        await act(async () => { await result.current.reloadConversation() })
+        expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
+    })
+
+    it('keeps reconciling while the server is still working on it, and survives a request it never took', async () => {
+        const { result } = await mount('app')
+        await act(async () => { await result.current.send('Read this novel') })
+
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: conversation('app', { active_request_id: 'running' }), messages: [], target: null, target_cas: null })
+        await act(async () => { await result.current.reloadConversation() })
+        expect(result.current.notice).toEqual({ kind: 'info', message: i18n.t('creation.common.assistant.notices.busy'), canReload: true })
+
+        mocks.getAssistantTurn.mockRejectedValue(new ApiError(404, 'ASSISTANT_TURN_NOT_FOUND', { code: 'ASSISTANT_TURN_NOT_FOUND' }))
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: conversation('app'), messages: [], target: null, target_cas: null })
+        await act(async () => { await result.current.reloadConversation() })
+        expect(mocks.getAssistantTurn).toHaveBeenCalledTimes(3)
+        expect(result.current.notice).toBeNull()
+    })
+
+    it('ends the stream when the server has no turn to stop yet', async () => {
+        mocks.stopAppAssistantTurn.mockRejectedValue(new ApiError(404, 'ASSISTANT_TURN_NOT_FOUND', { code: 'ASSISTANT_TURN_NOT_FOUND' }))
+        const stream = controllableStream()
+        const { result } = await mount('app', { binding: { ...binding('app'), tools: enabledTools } as AssistantBindings[Kind] })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Read this novel') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => { result.current.stop(); await sending })
+        expect(stream.signal?.aborted).toBe(true)
+        expect(result.current.notice).toEqual({ kind: 'info', message: i18n.t('creation.common.assistant.notices.stopped'), canReload: true })
+    })
+})
+
+describe('requests refused before they were admitted', () => {
+    it('asks a saved card again instead of resending the draft form\'s request', async () => {
+        // The first turn of a draft form fails; the reader then saves the card, which binds the panel to it.
+        mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(503, 'Unavailable', { retryable: true }))
+        const { result, rerender, props } = setup('card', { initialCollectionIds: [TEST_COLLECTION_ID] })
+        await act(async () => { await result.current.send('Make it stranger') })
+        expect(result.current.notice).toMatchObject({ canRetry: true })
+
+        mocks.createAssistantConversation.mockResolvedValue({ conversation: bound('card'), messages: [], target: null, target_cas: null })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound('card'), messages: [], target: SAVED.card, target_cas: TARGET_CAS })
+        rerender({ ...props, binding: binding('card', 'x-1') })
+        act(() => result.current.retry())
+        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
+
+        const [first, second] = streamCalls()
+        expect(first[1]).toMatchObject({ current: null })
+        expect(second[0]).toBe(5)
+        expect(second[1]).toMatchObject({ current: { id: 'x-1' }, expected_revision: TARGET_CAS.revision })
+        expect(second[3].requestId).not.toBe(first[3].requestId)
+        // Initial collections belong to the turn that creates the card, never to an edit of a saved one.
+        expect(scopeOf(mocks.streamAssistantMessage, 1)?.initialCollectionIds).toEqual([])
+    })
+
+    it.each([
+        ['ASSISTANT_TOOLS_DISABLED', 403, 'creation.common.assistant.notices.toolsChanged'],
+        ['PROFILE_TOOLS_REQUIRED', 422, 'appAssistantTools.toolsRequired'],
+        ['ASSISTANT_TARGET_CAS_REQUIRED', 422, 'creation.common.assistant.notices.targetMismatch'],
+    ])('explains %s and builds the next try again', async (code, status, key) => {
+        mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
+            emit({ type: 'error', status_code: status, error: { code } }))
+        const refused = vi.fn()
+        const { result } = renderHook(() => useAssistant({ adapter: ADAPTERS.app, binding: binding('app') as AssistantBindings['app'],
+            isAuthenticated: true, onAuthRequired: vi.fn(), onRefused: refused }))
+        await waitFor(() => expect(result.current.ready).toBe(true))
+        await act(async () => { await result.current.send('Read this novel') })
+        expect(result.current.notice).toMatchObject({ kind: 'error', message: i18n.t(key), canRetry: true })
+        expect(refused).toHaveBeenCalledWith({ requestId: streamCalls()[0][3].requestId, code })
+
+        act(() => result.current.retry())
+        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
+        expect(streamCalls()[1][3].requestId).not.toBe(streamCalls()[0][3].requestId)
+    })
+
+    it('shows a sentence, not the code, for a request the server could not read', async () => {
+        mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(422, 'PROFILE_REQUEST_INVALID', { code: 'PROFILE_REQUEST_INVALID' }))
+        const { result } = setup('card')
+        await act(async () => { await result.current.send('Make it stranger') })
+        expect(result.current.notice).toMatchObject({ message: i18n.t('creation.common.assistant.notices.requestInvalid') })
+
+        mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(400, 'SOME_NEW_CODE', { code: 'SOME_NEW_CODE' }))
+        await act(async () => { await result.current.send('Make it stranger') })
+        expect(result.current.notice).toMatchObject({ message: i18n.t('creation.common.assistant.notices.generic') })
+    })
+
+    it('does not offer Retry for a reviewed turn whose source moved on', async () => {
+        // A reviewed turn cannot be built again by the hook; its owner is told the request never existed.
+        const reviewed = { ...ADAPTERS.lorebook, reviewed: true } as AssistantAdapter<Kind>
+        const refused = vi.fn()
+        const stream = controllableStream()
+        const { result } = renderHook(() => useAssistant({ adapter: reviewed, binding: binding('lorebook'), isAuthenticated: true, onAuthRequired: vi.fn(), onRefused: refused }))
+        act(() => result.current.openPanel())
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Summarize chapter two') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => {
+            stream.emit!({ type: 'error', status_code: 409, error: { code: 'STORY_ASSISTANT_SOURCE_CHANGED' } })
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.notice).toEqual({
+            kind: 'error', message: i18n.t('creation.common.assistant.notices.reviewStale'), canRetry: false, canReload: true,
+        })
+        expect(refused).toHaveBeenCalledWith({ requestId: stream.requestId, code: 'STORY_ASSISTANT_SOURCE_CHANGED' })
+
+        // A failure after the message was accepted keeps its request, so that one can be resumed.
+        refused.mockClear()
+        act(() => { sending = result.current.send('Summarize chapter three') })
+        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
+        await act(async () => {
+            stream.emit!({ type: 'user_message', user_message: message({ message_id: 9, content: 'Summarize chapter three' }) })
+            stream.emit!({ type: 'error', status_code: 502, error: { code: 'ASSISTANT_REPLY_FAILED' } })
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.notice).toMatchObject({ kind: 'error', canRetry: true })
+        expect(refused).not.toHaveBeenCalled()
     })
 })

@@ -21,7 +21,14 @@ function normalizedCurrentCard(
     }
     // Organization is server-owned read metadata; model input stays content-only.
     const result: Record<string, unknown> = { ...stripCardBodyOrganization(clean(card) as Record<string, unknown>), id: cardId }
-    if (cardType !== 'adventure_template') {
+    if (cardType === 'adventure_template') {
+        // The form leaves out what is not chosen; the server reads the scene as a whole,
+        // so an adventure without a protagonist, cast or world says so explicitly.
+        result.persona ??= null
+        result.characters ??= []
+        result.world ??= null
+        result.category ??= null
+    } else {
         // Form payloads contain authored fields only. Revision markers must come from
         // the server's editable snapshot, never invented defaults or old form data.
         const revisionKeys = [

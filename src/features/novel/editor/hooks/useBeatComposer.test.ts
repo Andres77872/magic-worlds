@@ -117,8 +117,9 @@ describe('useBeatComposer', () => {
             replaceRange: undefined,
             anchorPos: 4,
             // The writer's own words travel alongside the assembled instruction,
-            // so the beat can show and store what was asked for.
+            // so the beat can show and store what was asked for — and how long.
             prompt: 'she follows him',
+            length: 'medium',
         })
         // The review keys are editor keymap bindings — the manuscript must have
         // focus back before the generation lands.

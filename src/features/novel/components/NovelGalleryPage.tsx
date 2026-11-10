@@ -232,49 +232,7 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                 title={galleryConfig.title}
                 size="lg"
                 actions={
-                    <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center md:w-auto md:justify-end">
-                        <div className="relative flex w-full items-center sm:w-[320px]">
-                            <span className="pointer-events-none absolute left-3 flex items-center text-parchment-400">
-                                <Icon icon={Search} size={16} />
-                            </span>
-                            <input
-                                ref={searchRef}
-                                type="search"
-                                value={gallery.query}
-                                onChange={(e) => gallery.setQuery(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Escape') gallery.setQuery('')
-                                }}
-                                placeholder={searchLabel}
-                                aria-label={searchLabel}
-                                className={`${controlClass} rounded-full pl-10 ${gallery.searching && hasQuery ? 'pr-16' : 'pr-12'}`}
-                                data-testid="gallery-search-input"
-                            />
-                            {gallery.searching && (
-                                <Loader2
-                                    className={`absolute ${hasQuery ? 'right-12' : 'right-4'} animate-spin text-ember-500`}
-                                    size={16}
-                                    aria-hidden="true"
-                                    data-testid="gallery-search-spinner"
-                                />
-                            )}
-                            {hasQuery && (
-                                <IconButton
-                                    size="sm"
-                                    onClick={() => gallery.setQuery('')}
-                                    label={t('novelGallery.actions.clearSearch')}
-                                    className="absolute right-2"
-                                    data-testid="gallery-search-clear"
-                                >
-                                    <Icon icon={X} size={16} />
-                                </IconButton>
-                            )}
-                        </div>
-                        <Select aria-label={t('novelEditor.structure.libraryView')} value={trashed?'trash':'library'} onChange={(value)=>setTrashed(value==='trash')} options={[
-                            {value:'library',label:t('novelEditor.structure.library')},{value:'trash',label:t('novelEditor.library.trash')},
-                        ]}/>
-                        <GalleryViewToggle value={layoutView} onChange={setLayoutView} className="shrink-0" />
-                        <NovelLibraryFilters value={filters} onChange={setFilters} disabled={!isAuthenticated||!api}/>
+                    <div className="flex flex-wrap items-center gap-3">
                         <Button
                             variant="secondary"
                             iconLeft={<Icon icon={FileUp} size={16} />}
@@ -296,6 +254,52 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                     </div>
                 }
             />
+
+            {/* The same toolbar every gallery has: what is shown on the left, the search on the right. */}
+            <div className="flex flex-wrap items-center gap-3 border-b border-line-faint pb-5">
+                <Select className="w-full sm:w-44" aria-label={t('novelEditor.structure.libraryView')} value={trashed?'trash':'library'} onChange={(value)=>setTrashed(value==='trash')} options={[
+                    {value:'library',label:t('novelEditor.structure.library')},{value:'trash',label:t('novelEditor.library.trash')},
+                ]}/>
+                <GalleryViewToggle value={layoutView} onChange={setLayoutView} className="shrink-0" />
+                <NovelLibraryFilters value={filters} onChange={setFilters} disabled={!isAuthenticated||!api}/>
+                <div className="relative flex w-full items-center sm:ml-auto sm:w-80 sm:max-w-full">
+                    <span className="pointer-events-none absolute left-3 flex items-center text-parchment-400">
+                        <Icon icon={Search} size={16} />
+                    </span>
+                    <input
+                        ref={searchRef}
+                        type="search"
+                        value={gallery.query}
+                        onChange={(e) => gallery.setQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Escape') gallery.setQuery('')
+                        }}
+                        placeholder={searchLabel}
+                        aria-label={searchLabel}
+                        className={`${controlClass} rounded-full pl-10 ${gallery.searching && hasQuery ? 'pr-16' : 'pr-12'}`}
+                        data-testid="gallery-search-input"
+                    />
+                    {gallery.searching && (
+                        <Loader2
+                            className={`absolute ${hasQuery ? 'right-12' : 'right-4'} animate-spin text-ember-500`}
+                            size={16}
+                            aria-hidden="true"
+                            data-testid="gallery-search-spinner"
+                        />
+                    )}
+                    {hasQuery && (
+                        <IconButton
+                            size="sm"
+                            onClick={() => gallery.setQuery('')}
+                            label={t('novelGallery.actions.clearSearch')}
+                            className="absolute right-2"
+                            data-testid="gallery-search-clear"
+                        >
+                            <Icon icon={X} size={16} />
+                        </IconButton>
+                    )}
+                </div>
+            </div>
 
             <NovelPendingLifecycle readOnly={readOnly} onResolved={gallery.refresh}/>
             <NovelPendingCreations onResolved={gallery.refresh}/>

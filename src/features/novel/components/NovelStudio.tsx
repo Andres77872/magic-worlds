@@ -33,9 +33,12 @@ import { documentText,documentSignature } from '@/shared/storyDocument'
 import type { StorySearchMatch,StorySearchPage,StorySearchResult } from '@/shared/types/storySearch.types'
 import type { TextGenerationOptions } from '@/shared/types/textGeneration.types'
 /**
- * NovelStudio — the writing room. A thin layout shell: chapter rail (left),
- * manuscript (centre, with the status strip under it), codex panel (right,
- * collapsible). State lives in the hooks (useNovelStudio / useSceneDraft /
+ * NovelStudio — the writing room. A thin layout shell: chapter rail (left,
+ * collapsible), manuscript (centre, with the status strip under it), codex panel
+ * (right, collapsible). Nothing sits between the header and the manuscript but
+ * notices that need an answer: each control lives with the thing it acts on (scenes
+ * in the outline, the Codex scope on the Codex, the model beside the AI bindings in
+ * the status strip, everything occasional in the header's menu). State lives in the hooks (useNovelStudio / useSceneDraft /
  * useCodex / useGenerationHistory / useStudioGuards); the AI lifecycle lives
  * inside NovelEditor, attached to the text it generated.
  *
@@ -66,7 +69,8 @@ import type { PersonalNoteDraft } from '../hooks/useAnnotationDrafts'
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY } from '@/shared/hooks/useWorkspaceReadOnly'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Markdown } from '@/ui/components/Markdown'
-import { Button, Callout, Drawer, Icon, Toast, Field, Select, Textarea, cx } from '@/ui/primitives'
+import { Button, Callout, Drawer, Icon, Toast, Field, Textarea, cx } from '@/ui/primitives'
+import { useHideAppChrome } from '@/shared/appChrome'
 import { NovelEditor } from '../editor/NovelEditor'
 import type { InlineAIRequest, NovelEditorHandle } from '../editor/types'
 import { useSceneDraft } from '../hooks/useSceneDraft'
@@ -142,6 +146,10 @@ export function NovelStudio() {
     const {containerRef,outlineDocked,inspectorDocked}=useStudioLayout(reading.preferences.width)
     const narrowPanel=studio.narrowPanel==='outline'&&!outlineDocked?'outline':studio.narrowPanel==='codex'&&!inspectorDocked?'codex':null
     const setNarrowPanel=studio.setNarrowPanel
+    // The docked outline can be put away; a view record from before that was possible has it open.
+    const outlineOpen=studio.outlineOpen!==false
+    // Focus mode is the manuscript alone: the app's own navigation steps aside with the studio's panels.
+    useHideAppChrome(Boolean(studio.focusMode))
     const [readingScope, setReadingScope] = useState<string | null>(null)
     const [typingScope,setTypingScope]=useState<string|null>(null)
     const story = studio.story
@@ -216,6 +224,27 @@ export function NovelStudio() {
         if(surface==='write'&&switchFocus.current)centreRef.current?.closest('.novel-reading-room')?.querySelector<HTMLElement>('[data-testid="novel-surface-switch"] [aria-checked="true"]')?.focus({preventScroll:true})
         switchFocus.current=false
     },[surface,shownSceneId])
+    // Focus mode is Write only, so entering it from Plan or Review returns to the manuscript.
+    const toggleFocus=()=>{if(!studio.focusMode)setSurface('write');studio.toggleFocusMode()}
+    const focusToggle=useRef(toggleFocus)
+    useLayoutEffect(()=>{focusToggle.current=toggleFocus})
+    const inFocusMode=Boolean(studio.focusMode)
+    // Ctrl/Cmd+Shift+F toggles focus mode; Escape leaves it. Escape first belongs to whatever is open (a menu, a
+    // dialog, the find panel, a suggestion under review): it only leaves focus mode when nothing else took it.
+    useEffect(()=>{
+        const handler=(event:KeyboardEvent)=>{
+            const mod=event.ctrlKey||event.metaKey
+            if(mod&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='f'){
+                event.preventDefault();focusToggle.current();return
+            }
+            if(event.key!=='Escape'||!inFocusMode||mod||event.altKey||event.shiftKey||event.isComposing)return
+            if(document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'))return
+            // Checked once the event has finished: the editor's own Escape handlers mark it as handled.
+            window.setTimeout(()=>{if(!event.defaultPrevented)focusToggle.current()},0)
+        }
+        window.addEventListener('keydown',handler,true)
+        return()=>window.removeEventListener('keydown',handler,true)
+    },[inFocusMode])
     const [annotationsOpen,setAnnotationsOpen]=useState(false)
     const [annotationsKind,setAnnotationsKind]=useState<'note'|'bookmark'>('note')
     const [annotationSeed,setAnnotationSeed]=useState<{owner:AnnotationSource;draft:PersonalNoteDraft}|null>(null)
@@ -599,6 +628,9 @@ export function NovelStudio() {
     const handleAddChapter=()=>{void (async()=>{
         if(!readOnly&&await beforeStructureWrite())await studio.addChapter()
     })().catch(()=>setOperationError(true))}
+    const handleAddScene=()=>{void (async()=>{
+        if(!readOnly&&!studio.structure.busy&&await beforeStructureWrite())await studio.addScene()
+    })().catch(()=>setOperationError(true))}
 
     const openPlannedScene=async(id:string)=>{
         if(id===activeScene?.id)return true
@@ -672,19 +704,28 @@ export function NovelStudio() {
     // was never built for the text on screen.
     const latestTrace =
         history.traceFor(activeScene?.id)
+    const showOutline=!studio.focusMode&&outlineDocked&&outlineOpen
+    const showCodex=!studio.focusMode&&Boolean(studio.codexOpen)&&inspectorDocked&&surface==='write'
+    const codexScopeControl={value:codexScope,onChange:setCodexScope,chapter:Boolean(activeChapter),scene:Boolean(activeScene)}
+    // The model that writes here, beside the bindings that summon it (the status strip).
+    const modelControl=<LlmFeatureControl feature="novel" disabled={suggestionActive || readOnly || draft.online === false} />
 
     return (
-        <div ref={containerRef} className="novel-reading-room flex min-h-full w-full min-w-0 flex-1 flex-col" {...readingAttributes(reading.preferences)}>
+        <div ref={containerRef} className="novel-reading-room flex min-h-0 w-full min-w-0 flex-1 flex-col" {...readingAttributes(reading.preferences)}>
             <NovelStudioHeader
                 story={story}
                 chapterTitle={[activeChapter?.title,draft.title].filter(Boolean).join(' · ')}
                 focusMode={studio.focusMode}
                 codexOpen={inspectorDocked ? studio.codexOpen : narrowPanel === 'codex'}
+                outlineOpen={outlineDocked ? outlineOpen : narrowPanel === 'outline'}
                 typewriter={studio.typewriter}
-                onToggleFocusMode={()=>{if(!studio.focusMode)setSurface('write');studio.toggleFocusMode()}}
+                onToggleFocusMode={toggleFocus}
                 onToggleCodex={() => inspectorDocked ? studio.setCodexOpen(!studio.codexOpen) : setNarrowPanel(narrowPanel === 'codex' ? null : 'codex')}
+                onToggleOutline={() => outlineDocked ? studio.setOutlineOpen?.(!outlineOpen) : setNarrowPanel(narrowPanel === 'outline' ? null : 'outline')}
                 onToggleTypewriter={studio.toggleTypewriter}
                 onOpenHistory={() => studio.setHistoryOpen(true)}
+                onOpenRevisions={() => setRevisionsOpen(true)}
+                onOpenPrivateVersions={authorVariantSource?()=>{if(authorVariantSource.isCurrent())setPrivateAuthorScope(authorVariantSource.key)}:undefined}
                 onOpenSnapshots={()=>setSnapshotsOpen(true)}
                 onOpenExport={exportSource?()=>setExportOpen(true):undefined}
                 onOpenPackage={packageSource?()=>setPackageOpen(true):undefined}
@@ -748,7 +789,6 @@ export function NovelStudio() {
             {(studio.viewStorageUnavailable||position.storageUnavailable)&&<Callout tone="warning" role="status" className="m-3">{t('novelEditor.reading.resumeUnavailable')}</Callout>}
 
             <div className="mx-3 empty:hidden"><NovelPendingLifecycle readOnly={studio.workspaceReadOnly} beforeWrite={(id)=>id===story?.id?beforeStructureWrite():Promise.resolve(true)}/></div>
-            {authorVariantSource&&<div className="mx-3"><Button size="sm" variant="ghost" onClick={()=>{if(authorVariantSource.isCurrent())setPrivateAuthorScope(authorVariantSource.key)}}>{t('novelEditor.variants.device.entry')}</Button></div>}
             <div className="mx-3 empty:hidden"><NovelPendingCreations beforeOpen={beforeCopyOpen}/></div>
             <div className="mx-3 empty:hidden"><NovelPendingCopies copies={copies}/></div>
             <div className="mx-3 empty:hidden"><NovelPendingSceneRestores restores={sceneRestores}/></div>
@@ -802,52 +842,37 @@ export function NovelStudio() {
                 readOnly={sceneReadOnly} stale={draft.reviewStale} retentionFailed={draft.retentionFailed}
                 onClose={draft.closeConflict} onRefresh={draft.compareConflict} onResolve={draft.resolveConflict} />
             <NovelRetainedSceneDrafts items={draft.retainedDrafts ?? []} unavailable={draft.retainedDraftsUnavailable} />
-            <div className="flex flex-wrap items-center gap-3 border-b border-line p-3"><LlmFeatureControl feature="novel" disabled={suggestionActive || readOnly || draft.online === false} />
-                {!outlineDocked && <Button variant="secondary" size="sm" onClick={() => setNarrowPanel('outline')}>{t('novelEditor.chapters.title')}</Button>}
-                <Button variant="secondary" size="sm" onClick={()=>setManaging({kind:'novel',id:story.id})}>{t('novelEditor.structure.manage')}</Button>
-                <Button variant="ghost" size="sm" onClick={() => setRevisionsOpen(true)}>{t('novelEditor.revisions.title')}</Button></div>
             {studio.structure.pending&&<Callout tone="warning" role="status" className="m-3">
                 {t(studio.structure.pending.write.operation.op==='create_snapshot'?'novelEditor.snapshots.pending':'novelEditor.structure.pending')} <Button size="sm" disabled={studio.structure.busy} onClick={()=>void(async()=>{if(await beforeCopyOpen())await studio.structure.retry()})()}>{t('novelEditor.save.retry')}</Button>
             </Callout>}
             {studio.structure.error&&<Callout tone="warning" role="alert" className="m-3">{t(`novelEditor.structure.errors.${studio.structure.error}`,{defaultValue:t('novelEditor.structure.failed')})}</Callout>}
             {studio.structure.storageFailed&&<Callout tone="warning" role="alert" className="m-3">{t('novelEditor.structure.storageFailed')}</Callout>}
-            <div className="flex flex-wrap items-end gap-2 border-b border-line px-3 py-2">
-                <Button size="sm" variant="secondary" disabled={readOnly||studio.structure.busy} onClick={()=>{
-                    if(!readOnly)void (async()=>{if(await beforeStructureWrite())await studio.addScene()})().catch(()=>setOperationError(true))
-                }}>{t('novelEditor.structure.addScene')}</Button>
-                <Field label={t('novelEditor.structure.codexScope')} className="min-w-0">
-                    <Select size="sm" value={codexScope} onChange={(value)=>setCodexScope(value as typeof codexScope)} options={[
-                        {value:'novel',label:t('novelEditor.structure.scopes.novel')},
-                        {value:'chapter',label:t('novelEditor.structure.scopes.chapter'),disabled:!activeChapter},
-                        {value:'scene',label:t('novelEditor.structure.scopes.scene'),disabled:!activeScene},
-                    ]}/>
-                </Field>
-            </div>
             <div
                 className={cx(
                     'grid min-h-0 flex-1 grid-cols-1',
-                    !studio.focusMode && outlineDocked &&
-                        (studio.codexOpen && inspectorDocked && surface === 'write'
-                            ? 'grid-cols-[224px_minmax(0,1fr)_300px]'
-                            : 'grid-cols-[224px_minmax(0,1fr)]'),
+                    showOutline && showCodex && 'grid-cols-[224px_minmax(0,1fr)_300px]',
+                    showOutline && !showCodex && 'grid-cols-[224px_minmax(0,1fr)]',
+                    !showOutline && showCodex && 'grid-cols-[minmax(0,1fr)_300px]',
                 )}
             >
-                {!studio.focusMode && outlineDocked && (
+                {showOutline && (
                     <NovelChapterRail
                         chapters={studio.chapters}
                         activeChapterId={activeChapter?.id ?? null}
                         onSelect={handleSelectChapter}
-                        onAdd={handleAddChapter} onImportOutline={readOnly?undefined:()=>setOutlineImport('')}
+                        onAdd={handleAddChapter} onAddScene={handleAddScene} onImportOutline={readOnly?undefined:()=>setOutlineImport('')}
                         parts={story.parts} activeSceneId={activeScene?.id??null} onManage={setManaging} onMove={(operation)=>void performStructure(operation)}
                         references={story.activeCardRefs} view={studio.outlineView} onViewChange={studio.setOutlineView}
                         readOnly={readOnly}
                     />
                 )}
 
-                <div ref={centreRef} className="relative flex min-h-[640px] min-w-0 flex-col">
+                {/* A floor, not a page height: on a short window the editor shrinks so the save state stays in view,
+                    and only below this does the page itself start to scroll. */}
+                <div ref={centreRef} className="relative flex min-h-80 min-w-0 flex-col">
                 {/* Plan and Review take this column; the manuscript stays loaded behind them (out of the flow,
                     invisible and inert), so its draft, cursor, selection and scroll wait unchanged. */}
-                <section className={cx('novel-reading-surface flex min-h-[640px] min-w-0 flex-1 flex-col', surface !== 'write' && 'invisible absolute inset-0 overflow-hidden')}
+                <section className={cx('novel-reading-surface flex min-h-80 min-w-0 flex-1 flex-col', surface !== 'write' && 'invisible absolute inset-0 overflow-hidden')}
                     inert={surface !== 'write'} aria-hidden={surface !== 'write' || undefined} data-testid="novel-write-surface">
                     {/* Aligned to the prose measure so the title sits over the column
                         rather than over the page. */}
@@ -958,7 +983,8 @@ export function NovelStudio() {
                         return opened
                     }}/>}
                 {/* The save state stays in view on every surface: the manuscript keeps saving behind Plan and Review. */}
-                {activeScene&&<StudioStatusStrip
+                {activeScene?<StudioStatusStrip
+                    aiControl={modelControl} hints={surface==='write'}
                     words={plainTextWordCount(documentText(draft.document))}
                     goal={wordGoal.goal}
                     onSetGoal={(goal) => {
@@ -974,29 +1000,30 @@ export function NovelStudio() {
                         if (requireWritable()) void draft.saveNow()
                     }}
                     readOnly={sceneReadOnly||Boolean(wordGoal.pending)||draft.online === false}
-                />}
+                />:<div className="mx-auto flex h-10 w-full max-w-[var(--width-manuscript)] shrink-0 items-center justify-end border-t border-parchment-50/10 px-4 sm:px-7">{modelControl}</div>}
                 </div>
 
-                {!studio.focusMode && studio.codexOpen && inspectorDocked && surface === 'write' && (
+                {showCodex && (
                     <CodexPanel
                         codex={codex}
                         workspaceId={storyWorkspace.workspaceId}
                         requireAuth={requireAuth}
                         onOpenCardPicker={() => openCardPicker()}
                         contextTrace={latestTrace}
+                        scope={codexScopeControl}
                     />
                 )}
             </div>
 
             <Drawer open={narrowPanel === 'outline'} onClose={() => setNarrowPanel(null)} title={t('novelEditor.chapters.title')} size="sm">
                 <NovelChapterRail chapters={studio.chapters} activeChapterId={activeChapter?.id ?? null}
-                    onSelect={handleSelectChapter} onAdd={handleAddChapter} onImportOutline={readOnly?undefined:()=>{setNarrowPanel(null);setOutlineImport('')}}
+                    onSelect={handleSelectChapter} onAdd={handleAddChapter} onAddScene={handleAddScene} onImportOutline={readOnly?undefined:()=>{setNarrowPanel(null);setOutlineImport('')}}
                     references={story.activeCardRefs} view={studio.outlineView} onViewChange={studio.setOutlineView}
-                    parts={story.parts} activeSceneId={activeScene?.id??null} onManage={setManaging} onMove={(operation)=>void performStructure(operation)} readOnly={readOnly} />
+                    parts={story.parts} activeSceneId={activeScene?.id??null} onManage={setManaging} onMove={(operation)=>void performStructure(operation)} readOnly={readOnly} embedded />
             </Drawer>
             <Drawer open={narrowPanel === 'codex'} onClose={() => setNarrowPanel(null)} title={t('novelEditor.codex.title')} size="md">
                 <CodexPanel codex={codex} workspaceId={storyWorkspace.workspaceId} requireAuth={requireAuth}
-                    onOpenCardPicker={() => { setNarrowPanel(null); openCardPicker() }} contextTrace={latestTrace} />
+                    onOpenCardPicker={() => { setNarrowPanel(null); openCardPicker() }} contextTrace={latestTrace} scope={codexScopeControl} />
             </Drawer>
 
             <CodexCardPickerDrawer

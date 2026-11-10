@@ -131,6 +131,11 @@ export function AppAssistantPage() {
         initialConversationId,
         onActiveConversationChange: syncHash,
         onToolProgress: setToolProgress,
+        // The server refused the turn because library access was changed elsewhere (another
+        // tab or device): show the settings as they are saved now.
+        onRefused: ({ code }) => {
+            if (code === 'ASSISTANT_TOOLS_DISABLED' || code === 'ASSISTANT_TOOLSET_DISABLED') toolSettings.refresh()
+        },
         onAppRun: run => {
             const target = toolSettings.policy.target
             const action = run.actions[0]

@@ -1,5 +1,5 @@
 import { novel, storyChapter, storyScene,storyGeneration,manuscript } from '@/test/fixtures/story'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Story, StoryChapter,StoryScene,StoryAnnotation } from '@/shared'
@@ -198,7 +198,7 @@ describe('NovelStudio word goal persistence', () => {
         const item:RetainedAuthorVariant={scope:{...deviceCacheScope('private-studio-author'),workspaceId:STORY_WORKSPACE.workspaceId},
             record:{schema:1,write:{...newAuthorVariantDraft(f.context),title:'The exact selected writer',seeded:true},storageKey:'selected-writer',writtenAt:4}}
         render(<NovelStudio/>)
-        fireEvent.click(screen.getByRole('button',{name:'Recover private versions'}))
+        act(()=>{(mocks.headerProps.onOpenPrivateVersions as ()=>void)()})
         act(()=>{expect((mocks.authorRecoveryProps.onResumeInStudio as (item:RetainedAuthorVariant)=>boolean)(item)).toBe(true)})
         expect(mocks.authorProps.generationId).toBe(f.generation.id)
         expect(mocks.authorProps.recoveryRecord).toEqual(item.record)
@@ -213,7 +213,7 @@ describe('NovelStudio word goal persistence', () => {
         mocks.useNovelStudio.mockReturnValue({...base,requireAuth:()=>true})
         mocks.authorSource={key:'private-author-source',storyId:base.story.id,scope:{userHash:'private-studio-author',workspaceId:STORY_WORKSPACE.workspaceId,storyId:base.story.id},isCurrent:()=>true}
         const item:RetainedAuthorVariant={scope:{...deviceCacheScope('different-author'),workspaceId:STORY_WORKSPACE.workspaceId},record:{schema:1,write:{...newAuthorVariantDraft(f.context),storyId:base.story.id}}}
-        render(<NovelStudio/>);fireEvent.click(screen.getByRole('button',{name:'Recover private versions'}))
+        render(<NovelStudio/>);act(()=>{(mocks.headerProps.onOpenPrivateVersions as ()=>void)()})
         expect((mocks.authorRecoveryProps.onResumeInStudio as (item:RetainedAuthorVariant)=>boolean)(item)).toBe(false)
         expect(mocks.authorProps).toEqual({})
     })
@@ -442,6 +442,55 @@ describe('NovelStudio word goal persistence', () => {
         act(()=>{(mocks.headerProps.onToggleFocusMode as ()=>void)()})
         expect(mocks.headerProps.surface).toBe('write')
         expect(mocks.planningProps.open).toBe(false)
+    })
+
+    it('toggles focus mode from the keyboard, leaving plain find to the editor',()=>{
+        const base=mocks.useNovelStudio.getMockImplementation()!(),toggle=vi.fn()
+        mocks.useNovelStudio.mockReturnValue({...base,toggleFocusMode:toggle})
+        render(<NovelStudio/>)
+        fireEvent.keyDown(document.body,{key:'f',ctrlKey:true})
+        fireEvent.keyDown(document.body,{key:'F',ctrlKey:true,shiftKey:true,altKey:true})
+        expect(toggle).not.toHaveBeenCalled()
+        fireEvent.keyDown(document.body,{key:'F',ctrlKey:true,shiftKey:true})
+        fireEvent.keyDown(document.body,{key:'F',metaKey:true,shiftKey:true})
+        expect(toggle).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves focus mode on Escape only when nothing else claimed the key',async()=>{
+        const base=mocks.useNovelStudio.getMockImplementation()!(),toggle=vi.fn()
+        const settle=()=>act(()=>new Promise<void>((resolve)=>{setTimeout(resolve,5)}))
+        // Outside focus mode Escape is nobody's shortcut here.
+        mocks.useNovelStudio.mockReturnValue({...base,toggleFocusMode:toggle})
+        const view=render(<NovelStudio/>)
+        fireEvent.keyDown(document.body,{key:'Escape'});await settle()
+        expect(toggle).not.toHaveBeenCalled()
+
+        mocks.useNovelStudio.mockReturnValue({...base,focusMode:true,toggleFocusMode:toggle})
+        view.rerender(<NovelStudio/>)
+        // The find panel, a suggestion under review or the beat composer handle their own Escape first.
+        const handled=(event:KeyboardEvent)=>event.preventDefault()
+        document.addEventListener('keydown',handled)
+        fireEvent.keyDown(document.body,{key:'Escape'});await settle()
+        document.removeEventListener('keydown',handled)
+        expect(toggle).not.toHaveBeenCalled()
+        // So does anything open above the manuscript.
+        const dialog=document.body.appendChild(document.createElement('div'))
+        dialog.setAttribute('role','dialog')
+        fireEvent.keyDown(document.body,{key:'Escape'});await settle()
+        dialog.remove()
+        expect(toggle).not.toHaveBeenCalled()
+
+        fireEvent.keyDown(document.body,{key:'Escape'})
+        await waitFor(()=>expect(toggle).toHaveBeenCalledOnce())
+    })
+
+    it('stacks no toolbar rows above the manuscript: their actions reach the header instead',()=>{
+        render(<NovelStudio/>)
+        expect(screen.queryByRole('button',{name:'Recover private versions'})).not.toBeInTheDocument()
+        expect(screen.queryByRole('button',{name:'Add scene'})).not.toBeInTheDocument()
+        expect(typeof mocks.headerProps.onOpenRevisions).toBe('function')
+        expect(typeof mocks.headerProps.onToggleOutline).toBe('function')
+        expect(typeof mocks.headerProps.onEditDetails).toBe('function')
     })
 
     it('surfaces a visible error when the stored word-goal save fails', async () => {

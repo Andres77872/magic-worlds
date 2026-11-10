@@ -23,7 +23,7 @@ import type { StoryCardKind, StoryContextTrace } from '@/shared'
 import { EmptyState } from '@/ui/components/common/EmptyState'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { ReferenceGroup } from '@/ui/components'
-import { Badge, Callout, Button, Eyebrow, Icon, controlBaseClass, cx } from '@/ui/primitives'
+import { Badge, Callout, Button, Eyebrow, Icon, Select, controlBaseClass, cx } from '@/ui/primitives'
 import type { CodexApi, CodexEntry } from '../../hooks/useCodex'
 import { CodexContextMeter } from './CodexContextMeter'
 import { CodexEntryDrawer } from './CodexEntryDrawer'
@@ -43,9 +43,20 @@ export interface CodexPanelProps {
     onOpenCardPicker: () => void
     /** Trace from the latest generation; null until one has run. */
     contextTrace?: StoryContextTrace | null
+    /** Whose Codex this shelf shows: the novel's, or the open chapter's or scene's own additions. */
+    scope?: CodexScopeControl
 }
 
-export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, contextTrace }: CodexPanelProps) {
+export type CodexScope = 'novel' | 'chapter' | 'scene'
+export interface CodexScopeControl {
+    value: CodexScope
+    onChange: (scope: CodexScope) => void
+    /** A chapter / scene is open, so its own Codex can be shown. */
+    chapter: boolean
+    scene: boolean
+}
+
+export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, contextTrace, scope }: CodexPanelProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const [lorebookPickerOpen, setLorebookPickerOpen] = useState(false)
@@ -86,6 +97,25 @@ export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, 
                 <Badge tone="neutral">{codex.entries.length}</Badge>
                 <span className="ml-auto">{addMenu}</span>
             </div>
+
+            {/* The scope belongs with the shelf it filters, not in a toolbar above the manuscript. */}
+            {scope && (
+                <div className="flex items-center gap-2 px-3 pb-2">
+                    <span className="shrink-0 font-ui text-caption text-parchment-400" aria-hidden="true">{t('novelEditor.codex.scope')}</span>
+                    <Select
+                        size="sm"
+                        className="min-w-0 flex-1"
+                        aria-label={t('novelEditor.structure.codexScope')}
+                        value={scope.value}
+                        onChange={(value) => scope.onChange(value as CodexScope)}
+                        options={[
+                            { value: 'novel', label: t('novelEditor.structure.scopes.novel') },
+                            { value: 'chapter', label: t('novelEditor.structure.scopes.chapter'), disabled: !scope.chapter },
+                            { value: 'scene', label: t('novelEditor.structure.scopes.scene'), disabled: !scope.scene },
+                        ]}
+                    />
+                </div>
+            )}
 
             <div className="px-3 pb-2">
                 <CodexContextMeter

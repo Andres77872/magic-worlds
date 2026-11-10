@@ -55,8 +55,16 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useLayoutEffect(() => { live.current = true; return () => { live.current = false; ticket.current++; abort.current?.abort() } }, [source])
     const current = () => live.current && source.isCurrent() && workspace.isCurrent()
+    // The request a Send is dispatching for the first time; a resumed request is never in this slot.
+    const firstSend = useRef<string | null>(null)
     const assistant = useAssistant({ adapter: novelAssistantAdapter, binding: { storyId: source.storyId, title: story.title, preview: review?.value ?? null },
-        workspaceId: workspace.workspaceId, isAuthenticated, onAuthRequired, resumeNewest: false })
+        workspaceId: workspace.workspaceId, isAuthenticated, onAuthRequired, resumeNewest: false,
+        // A first send the server never took left no request to check, stop or resume: the draft is reviewed again.
+        onRefused: ({ requestId }) => {
+            const pending = draftRef.current.write.pending
+            if (firstSend.current !== requestId || !current() || pending?.requestId !== requestId || pending.stopRequested || pending.terminal) return
+            save({ pending: null }); setPrepared(false)
+        } })
     const { openPanel, closePanel } = assistant
     useEffect(() => { if (open && !assistant.open) openPanel(); else if (!open && assistant.open) closePanel() }, [open, assistant.open, openPanel, closePanel])
     useEffect(() => { if (!open) { ticket.current++; abort.current?.abort() } }, [open])
@@ -126,7 +134,13 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
             if (!owned()) return
             setReview({ value, draftId: captured.id, signature: signature(captured), knownVersion })
             setPrepared(true)
-        } catch (failure) { if (owned()) setNotice(t('novelEditor.assistant.' + (failure instanceof ApiError && failure.code && BUDGET_NOTICES[failure.code] || 'reviewFailed'))) }
+        } catch (failure) {
+            if (!owned()) return
+            // The conversation this draft wrote to is gone: the next review starts another one for it.
+            const gone = failure instanceof ApiError && failure.status === 404 && failure.code === 'assistant_conversation_not_found'
+                && draftRef.current.write.conversationId === captured.conversationId && Boolean(save({ conversationId: null, creation: null, outcome: null }))
+            setNotice(t('novelEditor.assistant.' + (gone ? 'conversationGone' : failure instanceof ApiError && failure.code && BUDGET_NOTICES[failure.code] || 'reviewFailed')))
+        }
         finally { if (owned()) setWorkController(null) }
     }
     function complete(pending: NovelAssistantPendingTurn, completedExecutionId?: string) {
@@ -156,7 +170,9 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         const retained=save({pending,outcome:null})
         if (!retained||retained.storageFailed) return
         setSentReview(review.value)
-        await assistant.send(pending.body.message, { requestId: pending.requestId, llm: pending.llm })
+        firstSend.current = pending.requestId
+        try { await assistant.send(pending.body.message, { requestId: pending.requestId, llm: pending.llm }) }
+        finally { if (firstSend.current === pending.requestId) firstSend.current = null }
     }
     async function controlPending(requestStop: boolean) {
         let pending = draftRef.current.write.pending
@@ -340,6 +356,14 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         const value = { schema: 1 as const, write: newAssistantDraft(source.storyId, anchorSceneId, selection) }
         draftRef.current = value; setRecord(value); setReview(null); setPrepared(false); setNotice(null)
     }
+    /** Deleting the conversation this draft writes to frees the draft to start another one. */
+    async function deleteConversation(id: number) {
+        if (busy || readOnly || !current() || draftRef.current.write.pending) return
+        const draftId = draftRef.current.write.id
+        if (!await assistant.deleteConversation(id) || !current() || draftRef.current.write.id !== draftId
+            || draftRef.current.write.conversationId !== id || draftRef.current.write.pending) return
+        save({ conversationId: null, creation: null, outcome: null }); setReview(null); setPrepared(false)
+    }
     async function selectConversation(id: number) {
         if (busy || !current() || !preserve()) return
         const found = assistant.conversations.find(item => item.conversation_id === id)
@@ -377,7 +401,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
     // Runs once per mounted Studio, after device drafts are read and the panel is idle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, busy, journals.items])
-    return { assistant, draft, record, journals, save, preserve, recover, newDraft, selectConversation, prepare, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
+    return { assistant, draft, record, journals, save, preserve, recover, newDraft, selectConversation, deleteConversation, prepare, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
         resume: async () => { const pending = draftRef.current.write.pending; if (pending && !pending.stopRequested && !pending.terminal && !readOnly && !busy && current()&&preserve()) await assistant.resumeRetainedTurn(pending) },
         review: review?.value ?? null, reviewCurrent, reviewSent: Boolean(review && review.value === sentReview), valid, busy, working, notice,
         close: () => { ticket.current++; abort.current?.abort(); setWorkController(null); assistant.closePanel() },

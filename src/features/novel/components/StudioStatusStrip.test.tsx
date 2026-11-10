@@ -39,6 +39,27 @@ describe('StudioStatusStrip', () => {
         expect(spies.onRetrySave).toHaveBeenCalledTimes(1)
     })
 
+    it('seats the model control beside the bindings that summon it, and keeps the hints to the manuscript', () => {
+        const strip = (props: { hints?: boolean; readOnly?: boolean } = {}) =>
+            <StudioStatusStrip words={12} goal={null} saveState="saved" lastSavedAt={null} onSetGoal={vi.fn()} onRetrySave={vi.fn()}
+                aiControl={<button type="button">Model</button>} {...props} />
+        const view = render(strip())
+        expect(screen.getByTestId('novel-status-ai')).toContainElement(screen.getByRole('button', { name: 'Model' }))
+        expect(screen.getByTestId('novel-status-hints')).toBeInTheDocument()
+        // Plan and Review keep the save state and the model, not the editor's key hints.
+        view.rerender(strip({ hints: false }))
+        expect(screen.queryByTestId('novel-status-hints')).toBeNull()
+        expect(screen.getByTestId('novel-status-ai')).toBeInTheDocument()
+        expect(screen.getByTestId('novel-save-state')).toBeInTheDocument()
+        view.rerender(strip({ readOnly: true }))
+        expect(screen.queryByTestId('novel-status-hints')).toBeNull()
+    })
+
+    it('renders no model slot when the host passes none', () => {
+        renderStrip()
+        expect(screen.queryByTestId('novel-status-ai')).toBeNull()
+    })
+
     it('carries no AI review controls — those belong on the generated passage', () => {
         renderStrip()
 
