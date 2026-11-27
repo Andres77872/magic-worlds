@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserPreferencesUpdate } from '@/shared'
 import { apiService } from './index'
@@ -16,7 +17,7 @@ describe('user preference API helpers', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'pref-token')
+        setTestAccessToken('pref-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 
@@ -29,8 +30,7 @@ describe('user preference API helpers', () => {
 
         const response = await apiService.getUserPreferences()
 
-        // A server before R0 sends no narration_tier: it reads as the D05 default.
-        expect(response).toEqual({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+        expect(response).toEqual({ preferred_language: 'es', has_preference: true })
         expect(fetchMock).toHaveBeenCalledTimes(1)
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
         expect(String(url)).toContain('/user/preferences')
@@ -43,7 +43,7 @@ describe('user preference API helpers', () => {
 
         const response = await apiService.updateUserPreferences({ preferred_language: 'es' })
 
-        expect(response).toEqual({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+        expect(response).toEqual({ preferred_language: 'es', has_preference: true })
         expect(fetchMock).toHaveBeenCalledTimes(1)
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
         const headers = init.headers as Record<string, string>
@@ -54,27 +54,18 @@ describe('user preference API helpers', () => {
         expect(init.body).toBe(JSON.stringify({ preferred_language: 'es' }))
     })
 
-    it('reads the stored narration tier', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ preferred_language: 'en', has_preference: true, narration_tier: 'expressive' }))
+    it('sends only preferred_language, as the server refuses any other key (422)', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ preferred_language: 'en', has_preference: true }))
+        const stray = { preferred_language: 'en', narration_tier: 'expressive' } as UserPreferencesUpdate
 
-        const response = await apiService.getUserPreferences()
+        await apiService.updateUserPreferences(stray)
 
-        expect(response.narration_tier).toBe('expressive')
-    })
-
-    it('patches only the narration tier when that is all that changes (partial update)', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ preferred_language: 'en', has_preference: true, narration_tier: 'expressive' }))
-
-        const response = await apiService.updateUserPreferences({ narration_tier: 'expressive' })
-
-        expect(response).toEqual({ preferred_language: 'en', has_preference: true, narration_tier: 'expressive' })
         const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-        expect(init.method).toBe('PATCH')
-        expect(init.body).toBe(JSON.stringify({ narration_tier: 'expressive' }))
+        expect(init.body).toBe(JSON.stringify({ preferred_language: 'en' }))
     })
 
-    it('types an empty update as an error, as the server refuses it (422)', () => {
-        // @ts-expect-error At least one of preferred_language or narration_tier is required.
+    it('types an update without preferred_language as an error (the field is required)', () => {
+        // @ts-expect-error preferred_language is required.
         const empty: UserPreferencesUpdate = {}
         expect(empty).toEqual({})
     })

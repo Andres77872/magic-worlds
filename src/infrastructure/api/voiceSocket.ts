@@ -138,11 +138,6 @@ function toWsUrl(base: string): string {
     return base
 }
 
-/** Read the stored Bearer token (same key + quote-stripping as the REST client). */
-function getStoredToken(): string {
-    const token = localStorage.getItem('magic_worlds:token')
-    return token ? token.replace(/"/g, '') : ''
-}
 
 function turnKey(voiceSessionId: string, turnId: string): string {
     return `${voiceSessionId}:${turnId}`
@@ -314,16 +309,17 @@ export class VoiceSocket {
     }
 
     get isOpen(): boolean {
-        return this.ws?.readyState === WebSocket.OPEN
+        return this.ws?.readyState === WebSocket.OPEN && this.isSocketOwnerCurrent()
     }
 
     private openSocket(): void {
-        const token = getStoredToken()
-        if (!token) {
+        const owner = authSession.getSnapshot()
+        const token = owner.token
+        if (!token || (this.socketOwner && !authSession.isCurrent(this.socketOwner))) {
             this.setStatus('closed')
             return
         }
-        this.socketOwner = authSession.getSnapshot()
+        this.socketOwner = owner
 
         this.setStatus('connecting')
         const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws-voice?workspace_id=${encodeURIComponent(this.workspaceId)}`
@@ -617,11 +613,8 @@ export class VoiceSocket {
     private expireAuth(): void {
         if (this.terminalAuthReported) return
         this.terminalAuthReported = true
-        const hadReadableAuthState = Boolean(
-            localStorage.getItem('magic_worlds:token') || localStorage.getItem('magic_worlds:user')
-        )
-        authSession.expire()
-        localStorage.removeItem('magic_worlds:user')
+        const hadReadableAuthState = this.isSocketOwnerCurrent() && !!authSession.getSnapshot().token
+        if (hadReadableAuthState) authSession.expire()
         if (hadReadableAuthState) window.dispatchEvent(new CustomEvent('auth:expired'))
         this.emitError('auth', 'Your session has expired. Please log in again.', true)
     }

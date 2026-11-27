@@ -1,5 +1,5 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, ArrowLeft, BookOpen, Library, Save, Search, Settings2, Tags } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
@@ -9,21 +9,26 @@ import { organizationWorkspaceId, useScopedApi } from '@/shared/hooks/useScopedA
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY, useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { useLorebookExtraction } from '../hooks/useLorebookExtraction'
 import { applyLorebookExtraction } from '../lorebookExtractionSession'
-import { makeRequestId } from '@/utils/uuid'
+import { generateUUID } from '@/utils/uuid'
+import { buildLinkedEditorHash, pageHash } from '@/features/gallery/galleryLinks'
+import { ApiError } from '@/infrastructure/api'
 import type { Lorebook, LorebookEntry } from '@/shared'
 import { isLorebookResourcesFeatureEnabled } from '@/shared/featureFlags'
 import { ConfirmDialog } from '@/ui/components'
-import { Badge, Button, Callout, Field, Icon, IconTile, Input, PageHeader, SwitchRow, Textarea, Toast } from '@/ui/primitives'
+import { Badge, Button, Callout, Field, Icon, IconTile, Input, Modal, PageHeader, SwitchRow, Textarea, Toast } from '@/ui/primitives'
 import { TriggersField } from '@/features/creation/common/components'
 import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnlyFieldset'
 import { AssistantChatbot } from '@/features/creation/common/components/assistant/AssistantChatbot'
 import { lorebookAssistantAdapter } from '../lorebookAssistantAdapter'
+import { mergeLorebookDraft, sameAuthoredLorebook } from '../mergeLorebookDraft'
+import { chatOwnsAnotherDraft, draftStorageScope, finishLorebookDraft, newDraftVersion, openLorebookDraft, saveLorebookDraft, type PendingCreation } from '../lorebookDraftJournal'
 import {
     blankEntryDraft,
     blankLorebookDraft,
     entryToApiPayload,
     lorebookToApiPayload,
     normalizeLorebook,
+    readSavedLorebook,
     validateLorebookLocally,
 } from '../lorebookTransforms'
 import { ActivationPreviewPanel } from './ActivationPreviewPanel'
@@ -35,8 +40,7 @@ import { LorebookResourcePanel } from './LorebookResourcePanel'
 import { LorebookResourcePickerDrawer } from './LorebookResourcePickerDrawer'
 import {
     LOREBOOK_RESOURCE_MAX_CHARS,
-    LOREBOOK_RESOURCE_MAX_RESOURCES,
-    LOREBOOK_RESOURCE_MAX_TRIGGERS,
+    LOREBOOK_RESOURCES_MAX_TOTAL_CHARS,
     embeddedLorebookResourcesFromMetadata,
     findInvalidLorebookResource,
     lorebookResourceStats,
@@ -45,10 +49,6 @@ import {
     withoutLorebookResourceMetadata,
     withLorebookResources,
 } from '../lorebookResources'
-
-function makeId(prefix: string): string {
-    return makeRequestId(prefix)
-}
 
 function newLorebook(): Lorebook {
     const draft = blankLorebookDraft()
@@ -69,7 +69,7 @@ function newEntry(lorebookId: string, order: number): LorebookEntry {
     const draft = blankEntryDraft(order)
     return {
         ...draft,
-        id: makeId('draft-entry'),
+        id: generateUUID(),
         lorebookId,
     }
 }
@@ -80,19 +80,31 @@ function upsertLorebook(list: Lorebook[], next: Lorebook): Lorebook[] {
     return list.map((item) => (item.id === next.id ? next : item))
 }
 
+function bindDraft(book: Lorebook, id: string, stamp: string): Lorebook {
+    return { ...book, id, writeStamp: stamp, entries: book.entries.map(entry => ({ ...entry, lorebookId: id })) }
+}
+
 export function LorebookStudio() {
-    useFeatureFlags()
-    const { t } = useTranslation()
-    const { setPage } = useNavigation()
-    const { isAuthenticated, openLoginModal } = useAuth()
-    const { editingLorebook, setEditingLorebook, lorebooks, setLorebooks } = useData()
-    const { selectedWorkspaceId, workspaceEpoch, capture, isCurrent } = useWorkspace()
+    const { editingLorebook } = useData()
+    const { userHash } = useAuth()
+    const { selectedWorkspaceId } = useWorkspace()
     // Workspace R1: the book's own workspace, captured when the studio opens (a new
     // book belongs to the workspace committed then). Every read/write of this
     // studio — save, entries, resources, attachments, extraction, preview and the
     // assistant — targets it, even if the user switches away meanwhile.
     const [workspaceId, setWorkspaceId] = useState(() => organizationWorkspaceId(editingLorebook) ?? selectedWorkspaceId)
     if (workspaceId === null && selectedWorkspaceId !== null) setWorkspaceId(selectedWorkspaceId)
+    const storageScope = draftStorageScope(userHash ?? authSession.getSnapshot().userHash, workspaceId)
+    return <LorebookEditor key={storageScope} workspaceId={workspaceId} storageScope={storageScope} />
+}
+
+function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | null; storageScope: string | null }) {
+    useFeatureFlags()
+    const { t } = useTranslation()
+    const { setPage, currentHash, replaceHash } = useNavigation()
+    const { isAuthenticated, openLoginModal } = useAuth()
+    const { editingLorebook, setEditingLorebook, lorebooks, setLorebooks } = useData()
+    const { selectedWorkspaceId, workspaceEpoch, capture, isCurrent } = useWorkspace()
     const api = useScopedApi(workspaceId)
     // An archived workspace is read-only until restored: the book, its entries and the
     // activation preview stay readable; every write below is disabled (document 08).
@@ -100,9 +112,88 @@ export function LorebookStudio() {
     // The app shell's archived banner covers the selected workspace; a book from
     // another (archived) workspace says so here instead.
     const showArchivedNotice = readOnly && workspaceId !== selectedWorkspaceId
-    const [draft, setDraft] = useState<Lorebook>(() => editingLorebook ?? newLorebook())
-    const [selectedId, setSelectedId] = useState<string | undefined>(() => (editingLorebook?.entries ?? [])[0]?.id)
+    const [initial] = useState(() => openLorebookDraft(storageScope, currentHash, editingLorebook, newLorebook))
+    const [draft, setDraft] = useState(initial.draft)
+    // A turn receipt never owns this state. The author, the saved baseline and
+    // a remote candidate each have a distinct lifetime.
+    const [base, setBase] = useState(initial.base)
+    const draftKey = initial.key
+    const submitted = useRef(initial.submitted)
+    const applySource = useRef<{ hash: string; draft: Lorebook } | null>(null)
+    const chatId = useRef(initial.conversationId)
+    const pendingCreate = useRef(initial.pendingCreate)
+    const [checkingCreation, setCheckingCreation] = useState(Boolean(initial.pendingCreate))
+    const [trackingCreation] = useState(() => !editingLorebook?.id || !initial.draft.id || initial.dirty)
+    const checkPoint = useRef(initial)
+    const [mode, setMode] = useState<'ask' | 'propose'>('ask')
+    const generation = useRef(0)
+    const [draftVersion, setDraftVersion] = useState(initial.version)
+    const advance = useCallback(() => {
+        const next = ++generation.current
+        setDraftVersion(newDraftVersion())
+        return next
+    }, [])
+    const [candidate, setCandidate] = useState<Lorebook | null>(null)
+    const [compare, setCompare] = useState(false)
+    const mounted = useRef(false)
+    const lastCompare = useRef(0)
+    useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+    const [dirty, setDirty] = useState(initial.dirty)
+    const [selectedId, setSelectedId] = useState<string | undefined>(() =>
+        initial.draft.entries.some(e => e.id === initial.selectedId) ? initial.selectedId : initial.draft.entries[0]?.id)
+    const [chipInputs, setChipInputs] = useState(initial.chipInputs)
+    useLayoutEffect(() => {
+        checkPoint.current = { key: draftKey, version: draftVersion, draft, base, dirty, pendingCreate: pendingCreate.current,
+            submitted: submitted.current, conversationId: chatId.current, chipInputs, selectedId }
+        if (trackingCreation && (!draft.id || dirty)) saveLorebookDraft(storageScope, checkPoint.current)
+        else if (trackingCreation) finishLorebookDraft(storageScope, draftKey)
+    }, [trackingCreation, storageScope, draftKey, draftVersion, draft, base, dirty, chipInputs, selectedId])
+    const recordCreation = (pending: PendingCreation, snapshot: Lorebook | null, conversationId = chatId.current) => {
+        if (!trackingCreation || checkPoint.current.draft.id) return true
+        if (!saveLorebookDraft(storageScope, { ...checkPoint.current, pendingCreate: pending, submitted: snapshot, conversationId })) return false
+        pendingCreate.current = pending
+        submitted.current = snapshot
+        chatId.current = conversationId
+        return true
+    }
+    useEffect(() => {
+        if (!trackingCreation) return
+        // The draft URL also works without a chat, and a confirmed clean book
+        // becomes an ordinary, directly reopenable library link.
+        const params = new URLSearchParams(currentHash.split('?')[1])
+        if (params.has('assistant')) return // the panel consumes its handoff first
+        if (draft.id && !dirty) {
+            if (params.get('lorebook') !== draft.id) replaceHash(buildLinkedEditorHash('lorebook', draft.id))
+        } else if (params.get('draft') !== draftKey) replaceHash(`${pageHash('lorebook')}?draft=${draftKey}`)
+    }, [currentHash, draft.id, dirty, draftKey, trackingCreation, replaceHash])
+    const [creationBase, setCreationBase] = useState<Lorebook | null>(null)
+    const mergedDraft = useMemo(() => {
+        if (!compare || !candidate) return null
+        const merged = !draft.id && creationBase && candidate.writeStamp
+            ? mergeLorebookDraft(bindDraft(creationBase, candidate.id, candidate.writeStamp),
+                bindDraft(draft, candidate.id, candidate.writeStamp), candidate)
+            : mergeLorebookDraft(base, draft, candidate)
+        // A remote deletion conflicts with input still being typed for that row.
+        return merged && Object.keys(chipInputs).every(key => key === 'tags' || merged.entries.some(e => e.id === key.slice(key.indexOf(':') + 1)))
+            ? merged : null
+    }, [base, draft, candidate, compare, creationBase, chipInputs])
+    const editDraft = (update: (current: Lorebook) => Lorebook) => {
+        advance()
+        setDirty(true)
+        setDraft(update)
+    }
+    const changeChip = (key: string, value: string) => {
+        advance()
+        setDirty(true)
+        setChipInputs(previous => {
+            const next = { ...previous }
+            if (value) next[key] = value
+            else delete next[key]
+            return next
+        })
+    }
     const [saving, setSaving] = useState(false)
+    const [applying, setApplying] = useState(false)
     const [importingResources, setImportingResources] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
@@ -119,6 +210,9 @@ export function LorebookStudio() {
         setResourcePickerOpen(false)
         setPendingDeleteId(null)
         setNotice(null)
+        setCandidate(null)
+        setCompare(false)
+        setCreationBase(null)
     }
 
     /**
@@ -129,6 +223,75 @@ export function LorebookStudio() {
     const publishLorebook = (next: Lorebook, scope: WorkspaceScopeCapture | null) => {
         setEditingLorebook(next)
         if (scope?.workspaceId === workspaceId) setLorebooks(upsertLorebook(lorebooks, next))
+    }
+
+    const acceptHead = useCallback((next: Lorebook, keepChipInputs = false) => {
+        lastCompare.current++
+        pendingCreate.current = null
+        submitted.current = null
+        advance()
+        setBase(next)
+        setDraft(next)
+        setDirty(false)
+        if (!keepChipInputs) setChipInputs({})
+        setCreationBase(null)
+        setCandidate(null)
+        setCompare(false)
+        setSaveError(null)
+        setSelectedId(id => next.entries.some(e => e.id === id) ? id : next.entries[0]?.id)
+    }, [advance])
+    const stageHead = useCallback((next: Lorebook) => {
+        lastCompare.current++
+        setCandidate(next)
+    }, [])
+    const reconcileCreation = useCallback((head: Lorebook, sent: Lorebook | null, appliedHere = false) => {
+        // A 409/by-draft lookup proves identity, not which write won. Never
+        // merge from a submitted body that may not actually have been saved.
+        setCreationBase(sent && (appliedHere || sameAuthoredLorebook(sent, head)) ? sent : null)
+        stageHead(head)
+        setCompare(true)
+    }, [stageHead])
+    useEffect(() => {
+        if (!checkingCreation || !api) return
+        let live = true
+        const owner = authSession.getSnapshot(), scope = capture()
+        const current = () => live && authSession.isCurrent(owner) && isCurrent(scope)
+        void api.getLorebookByDraft(initial.key).then(raw => {
+            if (!current()) return
+            reconcileCreation(readSavedLorebook(raw), initial.submitted)
+        }).catch(error => {
+            if (current() && !(error instanceof ApiError && error.status === 404)) setSaveError(t('lorebookStudio.review.loadFailed'))
+        }).finally(() => { if (current()) setCheckingCreation(false) })
+        return () => { live = false }
+    }, [checkingCreation, api, capture, initial, isCurrent, reconcileCreation, t])
+    // A library summary from an older cache might have no stamp. Fetch a
+    // coherent head, but don't adopt it if the author has started typing.
+    useEffect(() => {
+        if (!api || !base.id || base.writeStamp) return
+        let live = true
+        const version = generation.current
+        const owner = authSession.getSnapshot(), scope = capture()
+        const current = () => live && authSession.isCurrent(owner) && isCurrent(scope)
+        void api.getLorebook(base.id).then(raw => {
+            if (!current()) return
+            const head = readSavedLorebook(raw, base.id)
+            if (!dirty && version === generation.current) acceptHead(head)
+            else stageHead(head)
+        }).catch(() => { if (current()) setSaveError(t('lorebookStudio.review.loadFailed')) })
+        return () => { live = false }
+    }, [api, base.id, base.writeStamp, capture, dirty, isCurrent, t, acceptHead, stageHead])
+
+    const compareLatest = async () => {
+        const id = draft.id || candidate?.id
+        if (!id || !api) return
+        const scope = capture(), owner = authSession.getSnapshot()
+        const ticket = ++lastCompare.current
+        try {
+            const next = readSavedLorebook(await api.getLorebook(id), id)
+            if (ticket !== lastCompare.current || !mounted.current || !isCurrent(scope) || !authSession.isCurrent(owner)) return
+            setCandidate(next)
+            setCompare(true)
+        } catch { if (ticket === lastCompare.current && mounted.current && isCurrent(scope) && authSession.isCurrent(owner)) setSaveError(t('lorebookStudio.review.loadFailed')) }
     }
 
     const resourceFeaturesEnabled = isLorebookResourcesFeatureEnabled()
@@ -154,15 +317,15 @@ export function LorebookStudio() {
     const saved = Boolean(draft.id)
 
     const patchDraft = (changes: Partial<Lorebook>) => {
-        setDraft((current) => ({ ...current, ...changes }))
+        editDraft((current) => ({ ...current, ...changes }))
     }
 
     const patchSettings = (changes: Partial<Lorebook['settings']>) => {
-        setDraft((current) => ({ ...current, settings: { ...current.settings, ...changes } }))
+        editDraft((current) => ({ ...current, settings: { ...current.settings, ...changes } }))
     }
 
     const updateResources = (nextResources: ReturnType<typeof lorebookResourcesFromMetadata>) => {
-        setDraft((current) => ({
+        editDraft((current) => ({
             ...current,
             metadata: withLorebookResources(current.metadata, nextResources),
         }))
@@ -182,7 +345,7 @@ export function LorebookStudio() {
     }
 
     const addEntry = () => {
-        setDraft((current) => {
+        editDraft((current) => {
             const entry = newEntry(current.id, current.entries.length * 10)
             setSelectedId(entry.id)
             return { ...current, entries: [...current.entries, entry] }
@@ -191,7 +354,7 @@ export function LorebookStudio() {
     }
 
     const updateEntry = (entry: LorebookEntry) => {
-        setDraft((current) => ({
+        editDraft((current) => ({
             ...current,
             entries: current.entries.map((candidate) => (candidate.id === entry.id ? entry : candidate)),
         }))
@@ -203,21 +366,19 @@ export function LorebookStudio() {
         return readOnly
     }
 
-    const deleteEntry = async (entryId: string) => {
+    const deleteEntry = (entryId: string) => {
         if (blockedByArchive()) return
-        const currentId = draft.id
-        setDraft((current) => {
+        setChipInputs(previous => {
+            const next = { ...previous }
+            delete next[`keys:${entryId}`]
+            delete next[`secondaryKeys:${entryId}`]
+            return next
+        })
+        editDraft((current) => {
             const nextEntries = current.entries.filter((entry) => entry.id !== entryId)
             if (selectedId === entryId) setSelectedId(nextEntries[0]?.id)
             return { ...current, entries: nextEntries }
         })
-        if (currentId && !entryId.startsWith('draft-entry-') && api) {
-            try {
-                await api.deleteLorebookEntry(currentId, entryId)
-            } catch (error) {
-                console.warn('Failed to delete lorebook entry immediately; next save will reconcile:', error)
-            }
-        }
     }
 
     const requestEntryDelete = (entryId: string) => {
@@ -233,7 +394,7 @@ export function LorebookStudio() {
     }
 
     const saveLorebook = async () => {
-        if (saving || importingResources) return
+        if (saving || applying || checkingCreation || importingResources || candidate) return
         if (blockedByArchive()) return
         if (!isAuthenticated) {
             openLoginModal()
@@ -246,34 +407,71 @@ export function LorebookStudio() {
         }
         const invalidResource = findInvalidLorebookResource(resources)
         if (invalidResource) {
-            const count = invalidResource.type === 'count'
-                ? LOREBOOK_RESOURCE_MAX_RESOURCES
-                : invalidResource.type === 'triggers'
-                  ? LOREBOOK_RESOURCE_MAX_TRIGGERS
-                  : LOREBOOK_RESOURCE_MAX_CHARS
             setSaveError(t(`lorebookStudio.resources.errors.${invalidResource.type}`, {
-                name: invalidResource.type === 'count' ? '' : invalidResource.resource.fileName,
-                count,
+                name: invalidResource.type === 'total' ? '' : invalidResource.resource.fileName,
+                count: invalidResource.type === 'total' ? LOREBOOK_RESOURCES_MAX_TOTAL_CHARS : LOREBOOK_RESOURCE_MAX_CHARS,
             }))
             return
         }
         if (!api) return
+        lastCompare.current++
         setSaving(true)
         const owner = authSession.getSnapshot()
         const scope = capture()
         let sourceSaved = false
+        const version = generation.current
+        // An uncertain POST is retried under its original key and body. A later
+        // edit stays local until the original creation is acknowledged.
+        const sent = !draft.id && pendingCreate.current === 'save' && submitted.current ? submitted.current : draft
         try {
+            if (!draft.id && !recordCreation('save', sent)) {
+                setSaveError(t('lorebookStudio.review.storageFailed'))
+                return
+            }
+            const existingIds = new Set(base.entries.map(e => e.id))
             const payload = {
-                ...lorebookToApiPayload(draft),
-                entries: draft.entries.map(entryToApiPayload),
+                ...lorebookToApiPayload(sent),
+                entries: sent.entries.map(entry => {
+                    const row = entryToApiPayload(entry)
+                    if (draft.id && !existingIds.has(entry.id)) {
+                        delete row.id
+                        row.newEntryId = entry.id
+                    }
+                    return row
+                }),
             }
             const raw = draft.id
-                ? await api.updateLorebook(draft.id, payload)
-                : await api.createLorebook(payload)
-            let savedLorebook = normalizeLorebook(raw)
-            if (!authSession.isCurrent(owner) || !isCurrent(scope)) return
-            setDraft(savedLorebook)
+                ? await api.updateLorebook(draft.id, payload, base.writeStamp)
+                : await api.createLorebook(payload, draftKey)
+            let savedLorebook = readSavedLorebook(raw, draft.id || undefined)
+            if (!mounted.current || !authSession.isCurrent(owner) || !isCurrent(scope)) return
+            const acknowledged = new Set(savedLorebook.entries.map(e => e.id))
+            if (savedLorebook.entries.length !== acknowledged.size || acknowledged.size !== sent.entries.length
+                || sent.entries.some(e => !acknowledged.has(e.id))) {
+                // Never guess where buffered row input belongs after a malformed
+                // or incompatible acknowledgement. Leave the local form intact.
+                throw new ApiError(502, t('lorebookStudio.review.invalidAcknowledgement'))
+            }
+            lastCompare.current++
+            pendingCreate.current = null
+            submitted.current = null
+            setCandidate(null)
+            setCompare(false)
             publishLorebook(savedLorebook, scope)
+            if (generation.current !== version || sent !== draft || Object.keys(chipInputs).length) {
+                // This response is our own atomic write, including the same
+                // entry identities. Baseline it; keep every later keystroke.
+                setBase(savedLorebook)
+                setDraft(local => bindDraft(local, savedLorebook.id, savedLorebook.writeStamp!))
+                setDirty(true)
+                advance()
+                setNotice(t('lorebookStudio.review.savedWithEdits'))
+                return
+            }
+            const savedGeneration = advance()
+            setBase(savedLorebook)
+            setDirty(false)
+            setDraft(savedLorebook)
             setSelectedId((current) => current && savedLorebook.entries.some((entry) => entry.id === current) ? current : savedLorebook.entries[0]?.id)
             sourceSaved = true
             // Persist the ID before inference; partial extraction never turns a saved book into a draft.
@@ -282,18 +480,40 @@ export function LorebookStudio() {
                 for (const resource of savedResources) {
                     if (resource.extractionStatus === 'completed' && !resource.metadataOutdated) continue
                     const result = await extractResource(resource, undefined, savedLorebook.id, workspaceId)
-                    if (!authSession.isCurrent(owner) || !isCurrent(scope)) return
+                    if (!mounted.current || !authSession.isCurrent(owner) || !isCurrent(scope)) return
                     const completed = applyLorebookExtraction(resource, result)
                     const nextResources = embeddedLorebookResourcesFromMetadata(savedLorebook.metadata).map((item) => item.id === resource.id ? completed : item)
                     savedLorebook = { ...savedLorebook, metadata: withLorebookResources(savedLorebook.metadata, nextResources) }
-                    setDraft(savedLorebook)
                     publishLorebook(savedLorebook, scope)
+                    if (generation.current !== savedGeneration) { stageHead(savedLorebook); return }
+                    setBase(savedLorebook)
+                    setDraft(savedLorebook)
                 }
             }
             setExtractResourceMetadata(false)
             setNotice(draft.id ? t('lorebookStudio.shell.notices.updated') : t('lorebookStudio.shell.notices.created'))
         } catch (error) {
-            if (!authSession.isCurrent(owner) || !isCurrent(scope)) return
+            if (!mounted.current || !authSession.isCurrent(owner) || !isCurrent(scope)) return
+            if (!draft.id && error instanceof ApiError && error.code === 'LOREBOOK_DRAFT_ALREADY_CREATED') {
+                setSaveError(t('lorebookStudio.review.conflict'))
+                try {
+                    const existing = readSavedLorebook(await api.getLorebookByDraft(draftKey))
+                    if (mounted.current && authSession.isCurrent(owner) && isCurrent(scope)) {
+                        reconcileCreation(existing, sent)
+                    }
+                } catch { /* The local draft remains intact; another Save can check the same key. */ }
+                return
+            }
+            if (error instanceof ApiError && [412, 428].includes(error.status)) {
+                setSaveError(t('lorebookStudio.review.conflict'))
+                await compareLatest()
+                return
+            }
+            if (!draft.id && error instanceof ApiError && error.status >= 400 && error.status < 500) {
+                // A rejected create didn't commit. Correcting the input should
+                // send the new body, still under this same draft identity.
+                recordCreation(null, null)
+            }
             setSaveError(sourceSaved ? t('lorebookStudio.resources.errors.extractionAfterSave') : error instanceof Error ? error.message : t('lorebookStudio.shell.errors.saveFailed'))
         } finally {
             setSaving(false)
@@ -302,12 +522,8 @@ export function LorebookStudio() {
 
     const applyAssistantLorebook = (lorebook: Lorebook) => {
         const next = normalizeLorebook(lorebook)
-        // The assistant edits the book and its entries, never its resources: files
-        // imported here and not saved yet stay in the draft for the next save.
-        setDraft((current) => ({
-            ...next,
-            metadata: withLorebookResources(next.metadata, embeddedLorebookResourcesFromMetadata(current.metadata)),
-        }))
+        // Called only after an explicit Apply and a fresh read.
+        acceptHead(next)
         publishLorebook(next, capture())
         setSelectedId((current) => current && next.entries.some((entry) => entry.id === current) ? current : next.entries[0]?.id)
         setSaveError(null)
@@ -315,11 +531,14 @@ export function LorebookStudio() {
     }
 
     const applyResourceLorebook = (lorebook: Lorebook, scope: WorkspaceScopeCapture | null) => {
+        if (!mounted.current || !isCurrent(scope)) return
         const next = normalizeLorebook(lorebook)
-        setDraft(next)
+        if (dirty || generation.current !== resourceVersion.current) stageHead(next)
+        else acceptHead(next)
         publishLorebook(next, scope)
         setSaveError(null)
     }
+    const resourceVersion = useRef(0)
 
     const detachSharedResource = async (resourceId: string) => {
         if (blockedByArchive()) return
@@ -327,10 +546,11 @@ export function LorebookStudio() {
         const owner = authSession.getSnapshot()
         const scope = capture()
         setSaving(true)
+        resourceVersion.current = generation.current
         setSaveError(null)
         try {
-            const updated = normalizeLorebook(await api.detachLorebookResource(draft.id, resourceId))
-            if (!authSession.isCurrent(owner) || !isCurrent(scope)) return
+            const updated = readSavedLorebook(await api.detachLorebookResource(draft.id, resourceId), draft.id)
+            if (!mounted.current || !authSession.isCurrent(owner) || !isCurrent(scope)) return
             applyResourceLorebook(updated, scope)
             setNotice(t('lorebookStudio.resources.detachedNotice'))
         } catch (error) {
@@ -354,7 +574,8 @@ export function LorebookStudio() {
                         <Button variant="ghost" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={() => setPage('gallery-lorebooks')}>
                             {t('common.back')}
                         </Button>
-                        <Button variant="primary" iconLeft={<Icon icon={Save} size={16} />} onClick={saveLorebook} disabled={saving || importingResources || readOnly}>
+                        {(draft.id || candidate) && <Button variant="ghost" disabled={saving || applying} onClick={() => void compareLatest()}>{t('lorebookStudio.review.compare')}</Button>}
+                        <Button variant="primary" iconLeft={<Icon icon={Save} size={16} />} onClick={saveLorebook} disabled={saving || applying || checkingCreation || importingResources || readOnly || Boolean(candidate) || Boolean(draft.id && !base.writeStamp)}>
                             {saving
                                 ? extractResourceMetadata && pendingExtractionCount > 0
                                     ? t('lorebookStudio.resources.savingButton', { count: pendingExtractionCount })
@@ -376,6 +597,19 @@ export function LorebookStudio() {
                     {saveError}
                 </div>
             )}
+            {candidate && !compare && <Callout tone="warning">{t('lorebookStudio.review.keptDraft')}</Callout>}
+            {candidate && <Modal open={compare} title={t('lorebookStudio.review.compare')} onClose={() => setCompare(false)}
+                footer={<><Button variant="secondary" onClick={() => { acceptHead(candidate); publishLorebook(candidate, capture()) }}>
+                    {t('lorebookStudio.review.useLatest')}</Button>
+                    {dirty && mergedDraft && <Button onClick={() => {
+                        acceptHead(candidate, true); editDraft(() => mergedDraft); publishLorebook(candidate, capture())
+                    }}>{t('lorebookStudio.review.merge')}</Button>}</>}>
+                <p>{t('lorebookStudio.review.compareHelp')}</p>
+                {[draft, candidate].map((book, i) => <section key={i} className="p-3">
+                    <strong>{t(`lorebookStudio.review.${i ? 'saved' : 'local'}`)}</strong>
+                    <pre className="whitespace-pre-wrap break-words text-caption">{JSON.stringify(lorebookToApiPayload(book), null, 2)}</pre>
+                </section>)}
+            </Modal>}
 
             <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)_400px]">
                 <aside className="flex min-w-0 flex-col gap-6 lg:self-start lg:border-r lg:border-parchment-50/10 lg:pr-6">
@@ -401,6 +635,8 @@ export function LorebookStudio() {
                             </Field>
                             <TriggersField
                                 values={draft.tags}
+                                draftValue={chipInputs.tags ?? ''}
+                                onDraftChange={value => changeChip('tags', value)}
                                 onChange={(tags) => patchDraft({ tags })}
                                 label={t('lorebookStudio.shell.fields.tags.label')}
                                 helper={t('lorebookStudio.shell.fields.tags.helper')}
@@ -423,10 +659,10 @@ export function LorebookStudio() {
                         </div>
                         <ReadOnlyFieldset disabled={readOnly} className="grid gap-4">
                             <Field label={t('lorebookStudio.shell.fields.scanDepth.label')}>
-                                <Input type="number" min={1} value={draft.settings.scanDepth} onChange={(event) => patchSettings({ scanDepth: Number(event.target.value) })} />
+                                <Input type="number" min={1} max={2_147_483_647} value={draft.settings.scanDepth} onChange={(event) => patchSettings({ scanDepth: Number(event.target.value) })} />
                             </Field>
                             <Field label={t('lorebookStudio.shell.fields.tokenBudget.label')}>
-                                <Input type="number" min={100} value={draft.settings.tokenBudget} onChange={(event) => patchSettings({ tokenBudget: Number(event.target.value) })} />
+                                <Input type="number" min={1} max={2_147_483_647} value={draft.settings.tokenBudget} onChange={(event) => patchSettings({ tokenBudget: Number(event.target.value) })} />
                             </Field>
                             <SwitchRow
                                 variant="plain"
@@ -476,7 +712,7 @@ export function LorebookStudio() {
                             resources={embeddedResources}
                             onChange={updateResources}
                             linkedResources={linkedResources}
-                            onAddFromLibrary={saved ? () => setResourcePickerOpen(true) : undefined}
+                            onAddFromLibrary={saved ? () => { resourceVersion.current = generation.current; setResourcePickerOpen(true) } : undefined}
                             onDetachResource={(resource) => void detachSharedResource(resource.id)}
                             saving={saving}
                             onImportingChange={setImportingResources}
@@ -510,7 +746,13 @@ export function LorebookStudio() {
                 <aside ref={editorRef} className="min-w-0 scroll-mt-4 border-t border-parchment-50/10 pt-6 lg:col-start-2 2xl:col-start-auto 2xl:self-start 2xl:border-l 2xl:border-t-0 2xl:pl-6 2xl:pt-0">
                     <ReadOnlyFieldset disabled={readOnly}>
                         <LoreEntryEditor
+                            key={selectedEntry?.id}
                             entry={selectedEntry}
+                            triggerInput={selectedEntry && {
+                                keys: chipInputs[`keys:${selectedEntry.id}`] ?? '',
+                                secondaryKeys: chipInputs[`secondaryKeys:${selectedEntry.id}`] ?? '',
+                                change: (field, value) => changeChip(`${field}:${selectedEntry.id}`, value),
+                            }}
                             onChange={updateEntry}
                             onDelete={requestEntryDelete}
                         />
@@ -547,8 +789,39 @@ export function LorebookStudio() {
                     targetId: draft.id || null,
                     title: draft.name.trim() || t('lorebookStudio.shell.header.untitled'),
                     current: draft,
+                    mode, draftKey, draftVersion,
                 }}
-                onTarget={applyAssistantLorebook}
+                lorebookReview={{
+                    mode, setMode,
+                    onApplyingChange: setApplying,
+                    onConversation: id => {
+                        if (id && id !== chatId.current && !draft.id && !chatOwnsAnotherDraft(storageScope, id, draftKey))
+                            recordCreation(pendingCreate.current, submitted.current, id)
+                    },
+                    canContinueConversation: id => Boolean(draft.id) || !chatOwnsAnotherDraft(storageScope, id, draftKey),
+                    canApply: proposal => !saving && !checkingCreation && !importingResources && !candidate && !Object.keys(chipInputs).length && (draft.id
+                        ? !dirty && proposal.book_id === draft.id && proposal.base_stamp === base.writeStamp
+                        : !embeddedLorebookResourcesFromMetadata(draft.metadata).length && proposal.book_id === null
+                            && proposal.draft_key === draftKey && proposal.draft_version === draftVersion),
+                    startApply: proposal => {
+                        if (!draft.id && !recordCreation('apply', draft)) {
+                            setSaveError(t('lorebookStudio.review.storageFailed'))
+                            return null
+                        }
+                        applySource.current = draft.id ? null : { hash: proposal.review_hash, draft }
+                        lastCompare.current++
+                        return generation.current
+                    },
+                    onApplied: (book, started, proposal) => {
+                        if (generation.current === started) applyAssistantLorebook(book)
+                        else {
+                            publishLorebook(book, capture())
+                            if (draft.id) stageHead(book)
+                            else reconcileCreation(book, applySource.current?.hash === proposal.review_hash ? applySource.current.draft : null, true)
+                            setNotice(t('lorebookStudio.review.keptDraft'))
+                        }
+                    },
+                }}
                 isAuthenticated={isAuthenticated}
                 onAuthRequired={openLoginModal}
                 workspaceId={workspaceId}

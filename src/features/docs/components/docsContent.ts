@@ -8,20 +8,24 @@ import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
 import {
     AudioLines,
+    Bell,
     BookOpen,
     BookOpenText,
     Bot,
     Code2,
     Compass,
+    CirclePlay,
     Copy,
     FilePlus2,
     FileText,
+    FolderOpen,
     Gauge,
     Gem,
     Globe,
     History,
     Images,
     Info,
+    KeyRound,
     Link2,
     ListChecks,
     ListMusic,
@@ -49,16 +53,18 @@ import {
     Users,
     Volume2,
     Wand2,
-    Waves,
 } from 'lucide-react'
 import { docsArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
-import { getRoadmapContent, initiativeSearchText, roadmapDoneSearchText, roadmapItemSearchText, type DocsRoadmap } from './roadmapContent'
+import { foldDocsText } from './docsQuery'
+import { getRoadmapContent, initiativeSearchText, roadmapDoneSearchText, roadmapItemSearchText, type DocsPlanAccess, type DocsRoadmap } from './roadmapContent'
 
 export type { DocsRoadmap, DocsRoadmapItem, RoadmapDoneEntry, RoadmapInitiative, RoadmapPhase, RoadmapStage, PhaseStatus } from './roadmapContent'
 
 export type DocsTone = 'ember' | 'arcane'
+
+export const DOC_MAP_GROUPS = ['primaryWorkspaces', 'cardGalleries'] as const
 
 export interface NavSection {
     id: string
@@ -66,7 +72,7 @@ export interface NavSection {
     eyebrow: string
     title: string
     intro: string
-    /** WIP explanation when a feature this section documents is off in this version. */
+    /** Account access for the features covered by this section. */
     note?: string
     icon: LucideIcon
     /** Ember is the default voice; writing/lore/media sections speak arcane. */
@@ -86,23 +92,22 @@ export interface ActionTarget {
 export interface GuideItem {
     title: string
     body: string
-    /** WIP explanation, rendered apart from the instructions it qualifies. */
+    /** Account access, shown separately from the instructions it qualifies. */
     note?: string
     icon: LucideIcon
     tone?: DocsTone
     badge?: string
 }
 
-/** One App-map panel. `page` makes it navigable through the same gated handler as the header actions. */
+/** A destination in the App map. */
 export interface MapItem {
+    group: (typeof DOC_MAP_GROUPS)[number]
     title: string
     body: string
     note?: string
     icon: LucideIcon
     tone?: DocsTone
     page: PageType
-    gated?: boolean
-    tag?: string
 }
 
 export interface UtilityItem {
@@ -111,6 +116,8 @@ export interface UtilityItem {
     icon: LucideIcon
     tone?: 'live' | 'arcane' | 'neutral'
     tag?: string
+    /** Destination for utilities that have their own page. */
+    page?: PageType
 }
 
 export interface DocsContent {
@@ -122,6 +129,7 @@ export interface DocsContent {
     navAriaLabel: string
     mapHeadings: {
         primaryWorkspaces: string
+        cardGalleries: string
         utilityRail: string
     }
     sections: NavSection[]
@@ -133,6 +141,8 @@ export interface DocsContent {
     libraryGuide: GuideItem[]
     cardGuide: GuideItem[]
     playGuide: GuideItem[]
+    modelGuide: GuideItem[]
+    assistantGuide: GuideItem[]
     voicePresetGuide: GuideItem[]
     voiceGuide: GuideItem[]
     writingGuide: GuideItem[]
@@ -174,6 +184,8 @@ type SectionId =
     | 'library'
     | 'cards'
     | 'play'
+    | 'aiSettings'
+    | 'assistant'
     | 'voicePresets'
     | 'voice'
     | 'writing'
@@ -207,8 +219,7 @@ interface MapItemSource {
     icon: LucideIcon
     tone?: MapItem['tone']
     page: PageType
-    gated?: boolean
-    tag?: boolean
+    group?: MapItem['group']
 }
 
 interface UtilityItemSource {
@@ -216,21 +227,24 @@ interface UtilityItemSource {
     icon: LucideIcon
     tone?: UtilityItem['tone']
     tag?: boolean
+    page?: PageType
 }
 
 const SECTION_SOURCES: readonly SectionSource[] = [
     { id: 'start', key: 'start', icon: Compass },
-    { id: 'roadmap', key: 'roadmap', icon: Route },
     { id: 'map', key: 'map', icon: Info },
     { id: 'library', key: 'library', icon: Search },
     { id: 'cards', key: 'cards', icon: Users },
     { id: 'play', key: 'play', icon: Swords },
+    { id: 'ai-settings', key: 'aiSettings', icon: Sparkles, tone: 'arcane' },
+    { id: 'assistant', key: 'assistant', icon: Bot, tone: 'arcane' },
     { id: 'voice-presets', key: 'voicePresets', icon: AudioLines },
     { id: 'voice', key: 'voice', icon: Mic },
     { id: 'writing', key: 'writing', icon: BookOpenText, tone: 'arcane' },
     { id: 'resources', key: 'resources', icon: FileText, tone: 'arcane' },
     { id: 'media', key: 'media', icon: Images, tone: 'arcane' },
     { id: 'best-practices', key: 'bestPractices', icon: ShieldCheck },
+    { id: 'roadmap', key: 'roadmap', icon: Route },
 ]
 
 export const DOC_SECTION_IDS = SECTION_SOURCES.map((section) => section.id)
@@ -256,16 +270,23 @@ const QUICK_START_SOURCES: readonly GuideItemSource[] = [
 
 const MAP_ITEM_SOURCES: readonly MapItemSource[] = [
     { key: 'explore', icon: Compass, tone: 'ember', page: 'landing' },
-    { key: 'characters', icon: Users, page: 'gallery-characters' },
-    { key: 'worlds', icon: Globe, page: 'gallery-worlds' },
-    { key: 'items', icon: Gem, page: 'gallery-items' },
-    { key: 'adventures', icon: Swords, tone: 'ember', page: 'gallery-adventures' },
+    { key: 'library', icon: FolderOpen, page: 'library' },
+    { key: 'community', icon: Sparkles, page: 'community' },
+    { key: 'assistant', icon: Bot, tone: 'arcane', page: 'assistant' },
+    { key: 'chatroom', icon: MessageCircle, page: 'chatroom' },
+    { key: 'activeAdventures', icon: CirclePlay, page: 'active-adventures' },
+    { key: 'notifications', icon: Bell, page: 'notifications' },
+    { key: 'novels', icon: BookOpenText, page: 'gallery-stories' },
+    { key: 'calls', icon: Phone, page: 'calls' },
     { key: 'lorebooks', icon: BookOpen, page: 'gallery-lorebooks' },
     { key: 'resources', icon: FileText, tone: 'arcane', page: 'gallery-resources' },
-    { key: 'novels', icon: BookOpenText, page: 'gallery-stories' },
     { key: 'media', icon: Images, page: 'gallery-media' },
     { key: 'voiceStudio', icon: AudioLines, page: 'voice-studio' },
-    { key: 'personas', icon: UserCircle, tone: 'arcane', page: 'gallery-personas', tag: true },
+    { key: 'characters', icon: Users, page: 'gallery-characters', group: 'cardGalleries' },
+    { key: 'worlds', icon: Globe, page: 'gallery-worlds', group: 'cardGalleries' },
+    { key: 'items', icon: Gem, page: 'gallery-items', group: 'cardGalleries' },
+    { key: 'adventures', icon: Swords, tone: 'ember', page: 'gallery-adventures', group: 'cardGalleries' },
+    { key: 'personas', icon: UserCircle, tone: 'arcane', page: 'gallery-personas', group: 'cardGalleries' },
 ]
 
 const UTILITY_ITEM_SOURCES: readonly UtilityItemSource[] = [
@@ -273,12 +294,14 @@ const UTILITY_ITEM_SOURCES: readonly UtilityItemSource[] = [
     { key: 'docs', icon: Info, tone: 'arcane' },
     { key: 'tasks', icon: ListChecks, tone: 'arcane', tag: true },
     { key: 'source', icon: Code2 },
-    { key: 'profile', icon: UserCircle },
+    { key: 'profile', icon: UserCircle, page: 'profile' },
+    { key: 'aiSettings', icon: Sparkles, tone: 'arcane', tag: true, page: 'ai-settings' },
     { key: 'auth', icon: LogIn },
 ]
 
 const LIBRARY_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'searchable', icon: Search },
+    { key: 'workspaces', icon: FolderOpen },
     { key: 'actionMenu', icon: MoreHorizontal },
     { key: 'links', icon: Link2 },
     { key: 'dashboardSearch', icon: ScanSearch },
@@ -302,8 +325,23 @@ const PLAY_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'oneOnOne', icon: MessageCircle, tone: 'arcane', badge: true },
 ]
 
+const MODEL_GUIDE_SOURCES: readonly GuideItemSource[] = [
+    { key: 'defaults', icon: Sparkles },
+    { key: 'chats', icon: MessageCircle },
+    { key: 'images', icon: Images },
+    { key: 'keys', icon: KeyRound },
+    { key: 'audio', icon: AudioLines },
+]
+
+const ASSISTANT_GUIDE_SOURCES: readonly GuideItemSource[] = [
+    { key: 'ask', icon: MessageCircle },
+    { key: 'tools', icon: Search },
+    { key: 'edit', icon: Pencil },
+    { key: 'scope', icon: ShieldCheck },
+]
+
 const VOICE_PRESET_GUIDE_SOURCES: readonly GuideItemSource[] = [
-    { key: 'reusable', icon: AudioLines, badge: true },
+    { key: 'reusable', icon: AudioLines },
     { key: 'studio', icon: Wand2 },
     { key: 'baseVoice', icon: Search },
     { key: 'tune', icon: Gauge },
@@ -315,13 +353,13 @@ const VOICE_PRESET_GUIDE_SOURCES: readonly GuideItemSource[] = [
 
 const VOICE_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'start', icon: Phone, badge: true },
+    { key: 'setup', icon: Gauge },
     { key: 'consent', icon: ShieldCheck },
     { key: 'speak', icon: Mic },
     { key: 'controls', icon: MicOff, badge: true },
     { key: 'record', icon: Volume2, tone: 'arcane' },
     { key: 'recover', icon: Radio },
     { key: 'text', icon: PhoneOff },
-    { key: 'interrupt', icon: Waves, tone: 'arcane' },
 ]
 
 const WRITING_GUIDE_SOURCES: readonly GuideItemSource[] = [
@@ -329,6 +367,8 @@ const WRITING_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'novels', icon: BookOpenText },
     { key: 'codex', icon: Search },
     { key: 'generation', icon: Sparkles },
+    { key: 'planning', icon: ListChecks },
+    { key: 'delivery', icon: FilePlus2 },
 ]
 
 const RESOURCES_GUIDE_SOURCES: readonly GuideItemSource[] = [
@@ -361,10 +401,10 @@ const BEST_PRACTICE_KEYS = [
     'separateWorkflows',
 ] as const
 
-/** Availability wording is shared by the Docs page and assistant guide context.
- * These notes describe frontend rollout availability, not backend readiness. */
+/** Account access notes are shared by the Docs page and the assistant's guide context. */
 const SECTION_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
     play: ['adventures'],
+    assistant: ['appAssistant'],
     'voice-presets': ['voices'],
     voice: ['calls'],
     writing: ['lorebooks', 'novels'],
@@ -372,23 +412,23 @@ const SECTION_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> 
 }
 
 const GUIDE_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
-    'docs.quickStart.beginExplore': ['adventures'],
     'docs.quickStart.cardsIntoPlay': ['adventures'],
     'docs.guides.library.actionMenu': ['adventures', 'communityCards'],
-    'docs.guides.library.dashboardSearch': ['adventures', 'novels'],
-    'docs.guides.play.persona': ['adventures'],
     'docs.guides.play.templates': ['adventures'],
     'docs.guides.play.sessionCopy': ['adventures'],
     'docs.guides.play.centerPanel': ['adventures'],
-    'docs.guides.play.narration': ['adventures'],
+    'docs.guides.play.narration': ['voices'],
     'docs.guides.voicePresets.separate': ['voices', 'calls'],
     'docs.guides.writing.lorebooks': ['lorebooks'],
     'docs.guides.writing.novels': ['novels'],
     'docs.guides.writing.codex': ['novels'],
     'docs.guides.writing.generation': ['novels'],
+    'docs.guides.writing.planning': ['novels'],
+    'docs.guides.writing.delivery': ['novels'],
 }
 
 const GUIDE_GROUP_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
+    'docs.guides.assistant': ['appAssistant'],
     'docs.guides.voicePresets': ['voices'],
     'docs.guides.voice': ['calls'],
     // isFeatureEnabled('lorebookResources') requires both owning flags.
@@ -397,6 +437,10 @@ const GUIDE_GROUP_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[
 
 const MAP_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
     adventures: ['adventures'],
+    activeAdventures: ['adventures'],
+    assistant: ['appAssistant'],
+    calls: ['calls'],
+    community: ['communityCards'],
     lorebooks: ['lorebooks'],
     resources: ['lorebookResources'],
     novels: ['novels'],
@@ -409,36 +453,28 @@ const BEST_PRACTICE_FEATURES: Partial<Record<(typeof BEST_PRACTICE_KEYS)[number]
     separateWorkflows: ['novels', 'adventures'],
 }
 
-/** The localized WIP note for any disabled feature in `features`, else undefined. */
-function availabilityNote(t: TFunction, features: readonly FrontendFeatureFlag[] = []): string | undefined {
-    const disabled = features.filter((feature) => !isFeatureEnabled(feature))
-    if (!disabled.length) return undefined
-    const names = disabled.map((feature) => t(`docs.availability.features.${feature}`)).join(', ')
-    return t('docs.availability.disabled', { features: names })
+function availabilityNote(t: TFunction, planAccess: DocsPlanAccess, features: readonly FrontendFeatureFlag[] = []): string | undefined {
+    const affected = planAccess === 'known' ? features.filter((feature) => !isFeatureEnabled(feature)) : features
+    if (!affected.length) return undefined
+    const names = affected.map((feature) => t(`docs.availability.features.${feature}`)).join(', ')
+    return t(`docs.availability.${planAccess === 'known' ? 'disabled' : planAccess}`, { features: names })
 }
 
-function withAvailability(t: TFunction, copy: string, features: readonly FrontendFeatureFlag[] = []): string {
-    const note = availabilityNote(t, features)
-    return note ? `${note} ${copy}` : copy
-}
-
-/** Copy with its WIP note prepended — the plain-text form for search and the assistant. */
+/** Copy with its access note prepended for search and the assistant. */
 export function withNote(entry: { body: string; note?: string }): string {
     return entry.note ? `${entry.note} ${entry.body}` : entry.body
 }
 
-function guideItems(t: TFunction, prefix: string, sources: readonly GuideItemSource[]): GuideItem[] {
-    return sources.map((source) => ({
+export function getDocsContent(t: TFunction, planAccess: DocsPlanAccess = 'known'): DocsContent {
+    const noteFor = (features?: readonly FrontendFeatureFlag[]) => availabilityNote(t, planAccess, features)
+    const guideItems = (prefix: string, sources: readonly GuideItemSource[]): GuideItem[] => sources.map((source) => ({
         icon: source.icon,
         tone: source.tone,
         title: t(`${prefix}.${source.key}.title`),
         body: t(`${prefix}.${source.key}.body`),
-        note: availabilityNote(t, GUIDE_FEATURES[`${prefix}.${source.key}`] ?? GUIDE_GROUP_FEATURES[prefix]),
+        note: noteFor(GUIDE_FEATURES[`${prefix}.${source.key}`] ?? GUIDE_GROUP_FEATURES[prefix]),
         badge: source.badge ? t(`${prefix}.${source.key}.badge`) : undefined,
     }))
-}
-
-export function getDocsContent(t: TFunction): DocsContent {
     return {
         page: {
             eyebrow: t('docs.page.eyebrow'),
@@ -448,6 +484,7 @@ export function getDocsContent(t: TFunction): DocsContent {
         navAriaLabel: t('docs.nav.ariaLabel'),
         mapHeadings: {
             primaryWorkspaces: t('docs.map.primaryWorkspaces'),
+            cardGalleries: t('docs.map.cardGalleries'),
             utilityRail: t('docs.map.utilityRail'),
         },
         sections: SECTION_SOURCES.map((section) => ({
@@ -459,25 +496,24 @@ export function getDocsContent(t: TFunction): DocsContent {
             eyebrow: t(`docs.sections.${section.key}.eyebrow`),
             title: t(`docs.sections.${section.key}.title`),
             intro: t(`docs.sections.${section.key}.intro`),
-            note: availabilityNote(t, SECTION_FEATURES[section.id]),
+            note: noteFor(SECTION_FEATURES[section.id]),
         })),
-        roadmap: getRoadmapContent(t),
+        roadmap: getRoadmapContent(t, planAccess),
         primaryActions: PRIMARY_ACTION_SOURCES.map((action) => ({
             icon: action.icon,
             page: action.page,
             gated: action.gated,
             label: t(`docs.actions.${action.key}`),
         })),
-        quickStart: guideItems(t, 'docs.quickStart', QUICK_START_SOURCES),
+        quickStart: guideItems('docs.quickStart', QUICK_START_SOURCES),
         mapItems: MAP_ITEM_SOURCES.map((item) => ({
+            group: item.group ?? 'primaryWorkspaces',
             icon: item.icon,
             tone: item.tone,
             page: item.page,
-            gated: item.gated,
             title: t(`docs.map.items.${item.key}.title`),
             body: t(`docs.map.items.${item.key}.body`),
-            note: availabilityNote(t, MAP_FEATURES[item.key]),
-            tag: item.tag ? t(`docs.map.items.${item.key}.tag`) : undefined,
+            note: noteFor(MAP_FEATURES[item.key]),
         })),
         utilityItems: UTILITY_ITEM_SOURCES.map((item) => ({
             icon: item.icon,
@@ -485,16 +521,19 @@ export function getDocsContent(t: TFunction): DocsContent {
             title: t(`docs.map.utility.${item.key}.title`),
             body: t(`docs.map.utility.${item.key}.body`),
             tag: item.tag ? t(`docs.map.utility.${item.key}.tag`) : undefined,
+            page: item.page,
         })),
-        libraryGuide: guideItems(t, 'docs.guides.library', LIBRARY_GUIDE_SOURCES),
-        cardGuide: guideItems(t, 'docs.guides.cards', CARD_GUIDE_SOURCES),
-        playGuide: guideItems(t, 'docs.guides.play', PLAY_GUIDE_SOURCES),
-        voicePresetGuide: guideItems(t, 'docs.guides.voicePresets', VOICE_PRESET_GUIDE_SOURCES),
-        voiceGuide: guideItems(t, 'docs.guides.voice', VOICE_GUIDE_SOURCES),
-        writingGuide: guideItems(t, 'docs.guides.writing', WRITING_GUIDE_SOURCES),
-        resourcesGuide: guideItems(t, 'docs.guides.resources', RESOURCES_GUIDE_SOURCES),
-        mediaGuide: guideItems(t, 'docs.guides.media', MEDIA_GUIDE_SOURCES),
-        bestPractices: BEST_PRACTICE_KEYS.map((key) => withAvailability(t, t(`docs.bestPractices.${key}`), BEST_PRACTICE_FEATURES[key])),
+        libraryGuide: guideItems('docs.guides.library', LIBRARY_GUIDE_SOURCES),
+        cardGuide: guideItems('docs.guides.cards', CARD_GUIDE_SOURCES),
+        playGuide: guideItems('docs.guides.play', PLAY_GUIDE_SOURCES),
+        modelGuide: guideItems('docs.guides.aiSettings', MODEL_GUIDE_SOURCES),
+        assistantGuide: guideItems('docs.guides.assistant', ASSISTANT_GUIDE_SOURCES),
+        voicePresetGuide: guideItems('docs.guides.voicePresets', VOICE_PRESET_GUIDE_SOURCES),
+        voiceGuide: guideItems('docs.guides.voice', VOICE_GUIDE_SOURCES),
+        writingGuide: guideItems('docs.guides.writing', WRITING_GUIDE_SOURCES),
+        resourcesGuide: guideItems('docs.guides.resources', RESOURCES_GUIDE_SOURCES),
+        mediaGuide: guideItems('docs.guides.media', MEDIA_GUIDE_SOURCES),
+        bestPractices: BEST_PRACTICE_KEYS.map((key) => withNote({ body: t(`docs.bestPractices.${key}`), note: noteFor(BEST_PRACTICE_FEATURES[key]) })),
         search: {
             label: t('docs.search.label'),
             placeholder: t('docs.search.placeholder'),
@@ -535,6 +574,10 @@ export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[]
             return docs.cardGuide
         case 'play':
             return docs.playGuide
+        case 'ai-settings':
+            return docs.modelGuide
+        case 'assistant':
+            return docs.assistantGuide
         case 'voice-presets':
             return docs.voicePresetGuide
         case 'voice':
@@ -573,7 +616,7 @@ export function sectionSearchText(docs: DocsContent, sectionId: string): string 
         case 'map':
             pushItems(docs.mapItems)
             pushItems(docs.utilityItems)
-            parts.push(docs.mapHeadings.primaryWorkspaces, docs.mapHeadings.utilityRail)
+            parts.push(...Object.values(docs.mapHeadings))
             break
         case 'best-practices':
             parts.push(...docs.bestPractices)
@@ -581,5 +624,5 @@ export function sectionSearchText(docs: DocsContent, sectionId: string): string 
         default:
             pushItems(guideItemsFor(docs, sectionId))
     }
-    return parts.join(' ').toLowerCase()
+    return foldDocsText(parts.join(' '))
 }

@@ -1,5 +1,5 @@
 import type { LorebookExtractionResult, LorebookExtractionStatus } from '@/shared/types/lorebookExtraction.types'
-import type { LlmRequest } from '@/shared/types/llm.types'
+import { isLlmResolutionSource, type LlmRequest } from '@/shared/types/llm.types'
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const exact = (value: Record<string, unknown>, fields: string[]) => Object.keys(value).length === fields.length && fields.every((key) => key in value)
@@ -27,7 +27,7 @@ export function verifyLorebookExtraction(value: unknown, resourceId: string, exp
     const plan = value.llm_execution
     return exact(plan, ['execution_id', 'profile_id', 'revision_id', 'resolution_source', 'credential_mode', 'replayed'])
         && [plan.execution_id, plan.profile_id, plan.revision_id].every(uuid)
-        && ['user_feature', 'user_default', 'system_feature', 'system_default', 'explicit'].includes(plan.resolution_source as string)
+        && isLlmResolutionSource(plan.resolution_source)
         && ['platform', 'user_byok'].includes(plan.credential_mode as string) && typeof plan.replayed === 'boolean'
 }
 

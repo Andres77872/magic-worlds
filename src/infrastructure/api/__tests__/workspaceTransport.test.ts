@@ -1,3 +1,4 @@
+import { testUser } from '@/test-utils/authSession'
 import { authSession } from '@/infrastructure/api/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
@@ -44,8 +45,8 @@ describe('workspace-scoped transport', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        authSession.authenticate('u1', 'old-token'); grantFixtureFeatures(true)
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ username: 'nyra' }))
+        authSession.authenticate('u1', 'old-token', testUser('u1', 'old-user')); grantFixtureFeatures(true)
+
         vi.stubGlobal('fetch', fetchMock)
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)

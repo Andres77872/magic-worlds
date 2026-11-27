@@ -1,6 +1,11 @@
+import { authSession } from '@/infrastructure/api/authSession'
+import { setTestAccessToken, storedTestToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatSocket, configureChatSocketAuthRefresh } from './chatSocket'
@@ -77,9 +82,8 @@ describe('ChatSocket auth recovery', () => {
         vi.stubEnv('DEV', true)
         vi.useRealTimers()
         vi.clearAllMocks()
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'old-token')
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ username: 'nyra' }))
+        setTestAccessToken('old-token')
+
         MockWebSocket.instances = []
         vi.stubGlobal('WebSocket', MockWebSocket)
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -121,7 +125,7 @@ describe('ChatSocket auth recovery', () => {
 
     it('Stop invalidates a pending token refresh continuation', async () => {
         const expired = jwtWithExp(Math.floor(Date.now() / 1000) - 60)
-        localStorage.setItem('magic_worlds:token', expired)
+        setTestAccessToken(expired)
         let resolve!: (token: string) => void
         configureChatSocketAuthRefresh(() => new Promise((done) => { resolve = done }))
         const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage: vi.fn() })
@@ -154,7 +158,7 @@ describe('ChatSocket auth recovery', () => {
         const onMessage = vi.fn()
         window.addEventListener('auth:expired', expired)
         configureChatSocketAuthRefresh(vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         }))
 
@@ -176,7 +180,7 @@ describe('ChatSocket auth recovery', () => {
         const refresh = vi.fn().mockImplementation(async () => {
             generation += 1
             const token = `new-token-${generation}`
-            localStorage.setItem('magic_worlds:token', token)
+            setTestAccessToken(token)
             return token
         })
         configureChatSocketAuthRefresh(refresh)
@@ -199,7 +203,7 @@ describe('ChatSocket auth recovery', () => {
         const expired = vi.fn()
         const onMessage = vi.fn()
         const refresh = vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         })
         window.addEventListener('auth:expired', expired)
@@ -216,7 +220,7 @@ describe('ChatSocket auth recovery', () => {
         expect(refresh).toHaveBeenCalledTimes(1)
         expect(MockWebSocket.instances).toHaveLength(2)
         expect(expired).not.toHaveBeenCalled()
-        expect(localStorage.getItem('magic_worlds:token')).toBe('new-token')
+        expect(storedTestToken()).toBe('new-token')
         expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({
             type: 'error',
             category: 'auth',
@@ -261,8 +265,8 @@ describe('ChatSocket auth recovery', () => {
 
         expect(refresh).toHaveBeenCalledTimes(1)
         expect(expired).not.toHaveBeenCalled()
-        expect(localStorage.getItem('magic_worlds:token')).toBe('old-token')
-        expect(localStorage.getItem('magic_worlds:user')).toBe(JSON.stringify({ username: 'nyra' }))
+        expect(storedTestToken()).toBe('old-token')
+        expect(authSession.getSnapshot().user?.username).toBe('nyra')
         expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({
             type: 'error',
             category: 'auth_service_unavailable',
@@ -275,7 +279,7 @@ describe('ChatSocket auth recovery', () => {
 
         expect(refresh).toHaveBeenCalledTimes(2)
         expect(expired).not.toHaveBeenCalled()
-        expect(localStorage.getItem('magic_worlds:token')).toBe('old-token')
+        expect(storedTestToken()).toBe('old-token')
     })
 
     it('does not duplicate auth expiry when shared refresh already expired auth', async () => {
@@ -302,7 +306,7 @@ describe('ChatSocket auth recovery', () => {
 
     it('does not log raw access tokens during auth recovery', async () => {
         configureChatSocketAuthRefresh(vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         }))
 
@@ -321,9 +325,9 @@ describe('ChatSocket auth recovery', () => {
         vi.setSystemTime(new Date('2026-06-17T10:00:00Z'))
         const expiringToken = jwtWithExp(Math.floor((Date.now() + 30_000) / 1_000))
         const freshToken = jwtWithExp(Math.floor((Date.now() + 15 * 60_000) / 1_000))
-        localStorage.setItem('magic_worlds:token', expiringToken)
+        setTestAccessToken(expiringToken)
         const refresh = vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', freshToken)
+            setTestAccessToken(freshToken)
             return freshToken
         })
         configureChatSocketAuthRefresh(refresh)
@@ -355,7 +359,7 @@ describe('ChatSocket auth recovery', () => {
         vi.setSystemTime(new Date('2026-06-17T10:00:00Z'))
         const token = jwtWithExp(Math.floor((Date.now() + 5 * 60_000) / 1_000))
         const refresh = vi.fn()
-        localStorage.setItem('magic_worlds:token', token)
+        setTestAccessToken(token)
         configureChatSocketAuthRefresh(refresh)
 
         const socket = new ChatSocket(7, WORKSPACE_ID, { onMessage: vi.fn() })
@@ -378,7 +382,7 @@ describe('ChatSocket auth recovery', () => {
         vi.useFakeTimers()
         vi.setSystemTime(new Date('2026-06-17T10:00:00Z'))
         const expiredToken = jwtWithExp(Math.floor((Date.now() - 1_000) / 1_000))
-        localStorage.setItem('magic_worlds:token', expiredToken)
+        setTestAccessToken(expiredToken)
         const expired = vi.fn()
         const onMessage = vi.fn()
         const refresh = vi.fn().mockRejectedValue(Object.assign(new Error('Authentication required.'), { status: 401 }))

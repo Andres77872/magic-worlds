@@ -14,6 +14,8 @@ interface DisclosureProps {
     /** Trailing node in the header, e.g. a count badge. */
     trailing?: ReactNode
     defaultOpen?: boolean
+    /** Told when the section is opened or closed (to read what it shows only once it is wanted). */
+    onToggle?: (open: boolean) => void
     /** Heading level for the title, to match the surrounding outline. */
     as?: 'h2' | 'h3' | 'h4'
     tone?: 'default' | 'danger'
@@ -21,13 +23,13 @@ interface DisclosureProps {
     children: ReactNode
 }
 
-export function Disclosure({ title, hint, trailing, defaultOpen = false, as: Heading = 'h3', tone = 'default', className, children }: DisclosureProps) {
+export function Disclosure({ title, hint, trailing, defaultOpen = false, onToggle, as: Heading = 'h3', tone = 'default', className, children }: DisclosureProps) {
     const [open, setOpen] = useState(defaultOpen)
     const bodyId = useId()
     return <section className={cx('rounded-lg border bg-surface-raised/40',
         tone === 'danger' ? 'border-blood-500/30' : 'border-line-faint', className)}>
         <Heading className="m-0">
-            <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(value => !value)}
+            <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => { onToggle?.(!open); setOpen(!open) }}
                 className="flex w-full min-w-0 items-start justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-parchment-50/[.03]">
                 <span className="flex min-w-0 flex-col gap-0.5">
                     <span className={cx('font-ui text-sm font-semibold', tone === 'danger' ? 'text-blood-300' : 'text-parchment-50')}>{title}</span>

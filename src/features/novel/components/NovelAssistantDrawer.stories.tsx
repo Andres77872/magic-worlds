@@ -3,7 +3,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { AssistantChatMessage, AssistantConversation } from '@/shared/types/assistant.types'
 import type { StoryStudioIndex } from '@/shared/types/storyStudio.types'
 import type { NovelAssistantRecord, NovelAssistantTurnPreview } from '@/shared/types/storyAssistant.types'
-import { LlmFeatureControlView } from '@/features/llmProfiles/LlmFeatureControlView'
+import { StoryModelPicker } from '@/ui/components/ai/StoryModelPicker'
+import { storyContext, withActivity } from '@/ui/components/ai/modelPickerFixtures'
 import { Button } from '@/ui/primitives'
 import {novelAssistantReviewFixture} from '@/test/fixtures/novelAssistantReview'
 import {sceneRevision} from '@/test/fixtures/storyRevisions'
@@ -85,7 +86,7 @@ function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPr
             <NovelGenerationHistoryDrawer open={historyOpen} onClose={()=>setHistoryOpen(false)} scopeKey="fictional-history" generations={[{...fixture.detail.generation,chapterTitle:fixture.detail.chapterTitle}]}
                 onRefine={async(generation,signal)=>{const ready=await model.refineGeneration(generation,signal);if(ready&&!signal.aborted){setHistoryOpen(false);setOpen(true);setFocusRevision(value=>value+1)}return ready}}/></>}
         <NovelAssistantDrawerView open={open} onClose={() => setOpen(false)} source={source} story={index} readOnly={false} model={model} focusRevision={focusRevision}
-            profileControl={<LlmFeatureControlView feature="novel_assistant" selection={{ mode: 'inherit' }} effective={{ ...preview.profile, project_hash: 'fictional-project' }} editable={false} onOpen={noop} onSelect={noop} onMore={noop} onRefresh={noop} onForget={noop} />} />
+            profileControl={<StoryModelPicker feature="novel_assistant" context={withActivity(storyContext, 'novel_assistant', 'Novel assistant', 'assistant')} />} />
     </>
 }
 const meta = { title: 'Novel/Writing assistant', component: StudioAssistantDemo, tags: ['autodocs'], parameters: { layout: 'fullscreen', docs: { description: { component: 'Novel-bound conversations, retained composer input, exact profile/history/source inspection, and separate evidence/proposal review. These controlled fictional examples use Python-compiled packets and make no API, provider or credential request. The prepared feature remains uninstalled.' } } }, args: { interrupted: false, savedReply: false } } satisfies Meta<typeof StudioAssistantDemo>

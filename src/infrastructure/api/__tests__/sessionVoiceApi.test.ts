@@ -1,14 +1,17 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionVoiceSettings } from '@/shared/types/sessionVoice.types'
 import { apiService } from '../index'
 
 /**
- * Session voice settings and the D36 refresh (EP-1, EP-2; R1-FE-04): exact URLs,
- * bodies and the session workspace scope (`withWorkspace`, ER-G1).
+ * Session scene narration and the D36 voice refresh (EP-2; R1-FE-04): exact
+ * URLs, bodies and the session workspace scope (`withWorkspace`, ER-G1).
  */
 
 const WS_A = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
@@ -30,24 +33,12 @@ const bodyOf = (index = 0) => {
     return typeof body === 'string' ? JSON.parse(body) : body
 }
 
-/** The exact EP-1 response DTO. */
-const SETTINGS: SessionVoiceSettings = {
-    session_id: 12,
-    tier_override: 'standard',
-    effective_tier: 'standard',
-    tier_fallback_reason: null,
-    tiers_allowed: ['standard', 'expressive'],
-    provider_route: 'elevenlabs',
-    updated_at: '2026-10-01T12:00:00Z',
-}
-
-describe('session voice API (EP-1, EP-2)', () => {
+describe('session voice API (EP-2)', () => {
     beforeEach(() => {
         setTestFeatureFlags({ voices: true })
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'user-token')
+        setTestAccessToken('user-token')
         fetchMock.mockReset()
-        fetchMock.mockImplementation(async () => jsonResponse(SETTINGS))
+        fetchMock.mockImplementation(async () => jsonResponse({}))
         vi.stubGlobal('fetch', fetchMock)
     })
 
@@ -56,27 +47,6 @@ describe('session voice API (EP-1, EP-2)', () => {
         vi.unstubAllEnvs()
         vi.restoreAllMocks()
         localStorage.clear()
-    })
-
-    it.each(['adventure-sessions', 'character-chats'] as const)('reads %s voice settings on the session workspace', async (basePath) => {
-        expect(await apiService.withWorkspace(WS_A).getSessionVoiceSettings(basePath, 12)).toEqual(SETTINGS)
-        expect(pathOf()).toBe(`/${basePath}/12/voice-settings`)
-        expect(call()[1].method).toBe('GET')
-        expect(headersOf()['X-Workspace-Id']).toBe(WS_A)
-        expect(headersOf().Authorization).toBe('Bearer user-token')
-    })
-
-    it('writes the session tier override, and null clears it', async () => {
-        const scoped = apiService.withWorkspace(WS_A)
-        await scoped.setSessionNarrationTier('character-chats', 4, 'expressive')
-        expect(pathOf(0)).toBe('/character-chats/4/voice-settings')
-        expect(call(0)[1].method).toBe('PUT')
-        expect(bodyOf(0)).toEqual({ tier_override: 'expressive' })
-        expect(headersOf(0)['X-Workspace-Id']).toBe(WS_A)
-
-        await scoped.setSessionNarrationTier('adventure-sessions', 9, null)
-        expect(pathOf(1)).toBe('/adventure-sessions/9/voice-settings')
-        expect(bodyOf(1)).toEqual({ tier_override: null })
     })
 
     it.each(['adventure-sessions', 'character-chats'] as const)('keeps %s scene reads and explicit generation on the session workspace', async basePath => {
@@ -92,7 +62,8 @@ describe('session voice API (EP-1, EP-2)', () => {
         for (const index of [0, 1]) {
             expect(headersOf(index)['X-Workspace-Id']).toBe(WS_A)
             expect(headersOf(index).Authorization).toBe('Bearer user-token')
-            expect(headersOf(index)['X-MW-Voice-Contract']).toBe('4')
+            // The server no longer reads a voice contract header.
+            expect(headersOf(index)).not.toHaveProperty('X-MW-Voice-Contract')
         }
     })
 
@@ -126,7 +97,7 @@ describe('session voice API (EP-1, EP-2)', () => {
 
     it('sends nothing while voices are disabled', async () => {
         setTestFeatureFlags({ voices: false })
-        await expect(apiService.withWorkspace(WS_A).getSessionVoiceSettings('character-chats', 4)).rejects.toThrow()
+        await expect(apiService.withWorkspace(WS_A).refreshChatVoice(4)).rejects.toThrow()
         expect(fetchMock).not.toHaveBeenCalled()
     })
 })

@@ -14,7 +14,6 @@ export class ChatJsonPreview {
     private entry: Record<string, string> = {}
     private keys = new Set<string>()
     private bodyStarted = false
-    private rawChars = 0
     private settled: ChatResponseSegment[] = []
     private active: ChatResponseSegment | undefined
 
@@ -50,6 +49,7 @@ export class ChatJsonPreview {
         if (this.tokenRole === 'value' && this.field === 'content') this.entry.content += character
         else {
             this.token += character
+            // A key, kind or speaker id is never this long (ids hold 64 characters): a malformed reply, not content.
             if (this.token.length > 160) this.fail()
         }
     }
@@ -104,7 +104,6 @@ export class ChatJsonPreview {
     private segment(streaming: boolean): ChatResponseSegment {
         const { kind, content, speaker_id: id } = this.entry
         const body = (content ?? '').trim()
-        if (Array.from(body).length > 4_000) this.fail()
         const candidate: ChatResponseSegment = kind === 'narrator'
             ? { kind, content: body, ...(streaming ? { streaming: true } : {}) }
             : { kind: kind as ChatResponseSegmentKind, speaker_id: id, speaker_name: this.roster.get(id)?.name,
@@ -123,7 +122,6 @@ export class ChatJsonPreview {
         else if (state === 'rootColon' && character === ':') this.state = 'array'
         else if (state === 'array' && character === '[') this.state = 'entry'
         else if (state === 'entry' && character === '{') {
-            if (this.settled.length >= 32) this.fail()
             this.entry = {}; this.keys = new Set(); this.bodyStarted = false; this.active = undefined
             this.state = 'key'
         } else if (state === 'key' && character === '"') this.beginString('key')
@@ -144,16 +142,12 @@ export class ChatJsonPreview {
     }
 
     feed(chunk: string): ChatResponseSegment[] {
-        this.rawChars += chunk.length
-        if (this.rawChars > 128_000) this.fail()
         // Iterate code units so a literal surrogate pair split between frames is held too.
         for (let index = 0; index < chunk.length; index++) this.character(chunk[index])
         if (!['afterEntry', 'afterArray', 'done'].includes(this.state) && this.bodyStarted && this.identityReady()) {
             this.active = this.segment(this.inString && this.field === 'content')
         }
-        const segments = this.active ? [...this.settled, this.active] : [...this.settled]
-        if (Array.from(segmentsToPlainText(segments)).length > 20_000) this.fail()
-        return segments
+        return this.active ? [...this.settled, this.active] : [...this.settled]
     }
 }
 
@@ -183,22 +177,4 @@ export function segmentsToPlainText(segments: ChatResponseSegment[] | undefined,
 export function finalizeResponseSegments(segments: ChatResponseSegment[] | undefined): ChatResponseSegment[] | undefined {
     if (!segments?.length) return undefined
     return segments.map((segment) => segment.streaming ? (({ streaming: _streaming, ...settled }) => settled)(segment) : segment)
-}
-
-export function safeResponseSegments(value: unknown): ChatResponseSegment[] {
-    if (!Array.isArray(value)) return []
-    return value.flatMap((segment): ChatResponseSegment[] => {
-        if (!segment || typeof segment !== 'object') return []
-        const source = segment as Record<string, unknown>
-        const kind = source.kind
-        const content = safeText(source.content, 4_000)
-        if (!['narrator', 'speech', 'thought'].includes(String(kind)) || !content) return []
-        if (kind === 'narrator') return [{ kind, content }]
-        const id = safeText(source.speaker_id, 160)
-        return id ? [{ kind: kind as ChatResponseSegmentKind, content, speaker_id: id, speaker_name: safeText(source.speaker_name, 160) || id }] : []
-    }).slice(0, 32)
-}
-
-function safeText(value: unknown, max: number): string {
-    return typeof value === 'string' ? Array.from(value.trim()).slice(0, max).join('') : ''
 }

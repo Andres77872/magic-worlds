@@ -7,8 +7,10 @@ import { verifySceneRevisionHead } from './storyRevisionContract'
 const fields=(value:Record<string,unknown>,keys:string[])=>Object.keys(value).every((key)=>keys.includes(key))
 const text=(value:unknown,max:number):value is string=>typeof value==='string'&&Array.from(value).length<=max
 const id=(value:unknown):value is string=>text(value,64)&&Boolean(value)&&value===value.trim()
-const body=(value:unknown):value is string=>text(value,8000)&&Boolean(value.trim())
-const quote=(value:unknown):value is string=>text(value,20_000)
+/** The most characters a personal note holds: what its stored TEXT column always fits (65,535 bytes at 4 a character). */
+export const STORY_NOTE_MAX_CHARS=16_383
+const body=(value:unknown):value is string=>text(value,STORY_NOTE_MAX_CHARS)&&Boolean(value.trim())
+const quote=(value:unknown):value is string=>text(value,2_000_000)
 const offset=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0
 const timestamp=(value:unknown):value is string=>typeof value==='string'&&Number.isFinite(Date.parse(value))
 const states=['open','resolved','trashed'],reasons=['mapping_unavailable','passage_changed','crosses_scene_split','source_unavailable']

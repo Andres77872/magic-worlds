@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from '../index'
 import { makeRequestId } from '@/utils/uuid'
@@ -28,7 +29,7 @@ describe('pollUntilTerminal (via waitForImageJob)', () => {
         vi.useRealTimers()
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
         vi.spyOn(document, 'hasFocus').mockReturnValue(true)
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')

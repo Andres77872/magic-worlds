@@ -8,12 +8,14 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * (mirrors `editingInProgress` for adventures).
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CharacterChatCodexCard, CharacterChatSession, TurnEntry } from '../../../shared'
 import type { CodexLibraryCardSelection } from '@/features/codex'
 import { useNavigation, useData, useAuth } from '../../../app/hooks'
 import { characterChatConfig } from '../../interaction/chatSessionConfig'
+import { characterChatHash, characterChatIdFromHash, readHashWorkspace, splitAppHash } from '@/features/gallery/galleryLinks'
+import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useSessionWorkspace } from '../../interaction/hooks/useSessionWorkspace'
 import { organizationWorkspaceId } from '@/shared/hooks/useScopedApi'
 import { LoadingSpinner } from '../../../ui/components'
@@ -27,10 +29,15 @@ import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 
 export function CharacterChat() {
     useFeatureFlags()
-    const { goBack, setPage } = useNavigation()
+    const { goBack, setPage, replaceHash, currentHash } = useNavigation()
+    const { selectedWorkspaceId, status } = useWorkspace()
+    const routeId = characterChatIdFromHash(currentHash)
+    const invalidSession = splitAppHash(currentHash).params.has('session') && routeId === null
+    const routeWorkspace = readHashWorkspace(currentHash)
     const {
         activeCharacterChat,
         activeCharacterChatMode,
+        loadCharacterChatById,
         editCharacter,
         resumeCharacterChat,
         ensureCharacterChatSession,
@@ -46,16 +53,31 @@ export function CharacterChat() {
           : []
     const hasActiveChat = Boolean(activeCharacterChat && activeCast.length > 0)
 
-    // Detail route fallback: page navigation is allowed, but an active chat is
-    // required before mounting the socket-backed chat surface. An empty cast is
-    // also unavailable, not an in-flight load that a spinner could wait for.
+    const loadRoute = useEffectEvent((id: string, signal: AbortSignal) => loadCharacterChatById(id, { signal }))
+    const workspaceReady = status === 'ready' && (!routeWorkspace || routeWorkspace === selectedWorkspaceId)
+    const activeId = activeCharacterChat?.id
+    const activeWorkspace = organizationWorkspaceId(activeCharacterChat)
+    const matches = hasActiveChat && !invalidSession && (!routeId || (activeId === routeId
+        && (!activeWorkspace || activeWorkspace === selectedWorkspaceId)))
     useEffect(() => {
-        if (!isAuthenticated || !hasActiveChat) {
-            setPage('chatroom')
+        if (!isAuthenticated) { setPage('chatroom'); return }
+        if (!workspaceReady || !selectedWorkspaceId) return
+        if (matches) {
+            if (!activeCharacterChat?.isDraft && activeId && !routeId && (!activeWorkspace || activeWorkspace === selectedWorkspaceId)) {
+                replaceHash(characterChatHash(selectedWorkspaceId, activeId))
+            }
+            return
         }
-    }, [isAuthenticated, hasActiveChat, setPage])
+        if (!routeId) { setPage('chatroom'); return }
+        const controller = new AbortController()
+        void loadRoute(routeId, controller.signal).then(ok => {
+            if (!ok && !controller.signal.aborted) setPage('chatroom', { replace: true })
+        })
+        return () => controller.abort()
+    }, [isAuthenticated, workspaceReady, matches, activeId, activeWorkspace, activeCharacterChat?.isDraft, selectedWorkspaceId, routeId, replaceHash, setPage])
 
-    if (!isAuthenticated || !activeCharacterChat || activeCast.length === 0) {
+    if (routeId && isAuthenticated && (!workspaceReady || !matches)) return <LoadingSpinner />
+    if (!isAuthenticated || !workspaceReady || !matches || !activeCharacterChat) {
         return null
     }
 

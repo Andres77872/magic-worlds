@@ -1,69 +1,80 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useEffect, type ReactNode } from 'react'
 import { useAuth } from '@/app/hooks'
 import { apiService } from '@/infrastructure'
 import { authSession } from '@/infrastructure/api/authSession'
-import { API_BASE_URL } from '@/infrastructure/api/baseUrl'
 import { assertLlmCredentialTransport } from '@/infrastructure/api/llmCredentialTransport'
 import { configureLlmPreparation } from '@/infrastructure/api/llmPreparation'
+import { forgetLlmKey, hasLlmKey, materializeLlmRequest, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
+import { keyRequests } from '@/shared/ai/keyRequests'
+import { modelContext } from '@/shared/ai/modelContext'
+import { modelFor, resolvedProfile } from '@/shared/ai/resolvedProfile'
+import type { AiModel } from '@/shared/types/aiContext.types'
 import type { EffectiveLlmProfile } from '@/shared/types/llmProfile.types'
-import type { LlmFeature, LlmSelection } from '@/shared/types/llm.types'
-import { Button, Field, Input, Modal } from '@/ui/primitives'
-import { credentialSession } from './credentialSession'
-import { LlmFeatureSelectionContext } from './LlmFeatureSelectionContext'
+import type { LlmSelection } from '@/shared/types/llm.types'
+import { KeyRequestDialog } from './KeyBar'
 
-type PendingKey = { feature: LlmFeature; profile: EffectiveLlmProfile; owner: string; accept: () => void; reject: (error: Error) => void }
-type SelectionState = { accountKey: string; selections: Partial<Record<LlmFeature, LlmSelection>> }
-
+/**
+ * Builds each model request.
+ *
+ * Which model an activity uses is not held here: it is the caller's saved choice, read from the shared
+ * model context. A request on an app model is built from that document with no network at all; only a
+ * model on the caller's own key is resolved first, once per published revision, because its key and its
+ * revision travel with the request.
+ *
+ * A request whose key is not held waits in `keyRequests` until the key is entered: in the bar of the
+ * composer the user is in (`KeyBar`), in the model picker, or in the dialog below for a screen with no bar.
+ */
 export function LlmSessionProvider({ children }: { children: ReactNode }) {
-    const { t } = useTranslation()
     const { accountKey, sessionPhase } = useAuth()
-    const [selectionState, setSelectionState] = useState<SelectionState>({ accountKey, selections: {} })
-    const selectionsRef = useRef(selectionState)
-    const [pending, setPending] = useState<PendingKey | null>(null)
-    const [error, setError] = useState(false)
-    const pendingRef = useRef<PendingKey | null>(null)
-    const input = useRef<HTMLInputElement>(null)
-    const cancel = useCallback(() => {
-        if (input.current) input.current.value = ''
-        pendingRef.current?.reject(new DOMException('Credential entry cancelled.', 'AbortError'))
-        pendingRef.current = null
-        setPending(null)
-        setError(false)
-    }, [])
 
     useEffect(() => {
         const unsubscribe = configureLlmPreparation(async (feature, signal, selection, retryOfExecutionId, recoveryRequestId, workspaceId) => {
             const owner = authSession.getSnapshot()
-            const choices = selectionsRef.current
-            // Capture intent before resolving. A queued dispatch never reads a later UI selection.
-            const intent = { ...(selection ?? (choices.accountKey === owner.accountKey ? choices.selections[feature] : undefined) ?? { mode: 'inherit' as const }) }
-            // Workspace R1: a content execution's retained profile is read in its origin workspace.
-            const retained = workspaceId ? apiService.withWorkspace(workspaceId) : apiService
-            const profile = recoveryRequestId ? await retained.getLlmRecoveryProfile(feature, recoveryRequestId, signal)
-                : retryOfExecutionId ? await retained.getLlmRetryProfile(feature, retryOfExecutionId)
-                : await apiService.resolveLlmProfile(feature, intent)
+            const sameSession = () => {
+                const now = authSession.getSnapshot()
+                return now.accountKey === owner.accountKey && now.authEpoch === owner.authEpoch && now.sessionPhase === 'authenticated'
+            }
+            // The host's own model (a draft that carries one), else the caller's saved choice: the server reads that itself.
+            const intent: LlmSelection = selection ? { ...selection } : { mode: 'inherit' }
+            let profile: EffectiveLlmProfile
+            if (recoveryRequestId || retryOfExecutionId) {
+                // Workspace R1: a content execution's retained profile is read in its origin workspace.
+                const retained = workspaceId ? apiService.withWorkspace(workspaceId) : apiService
+                profile = recoveryRequestId ? await retained.getLlmRecoveryProfile(feature, recoveryRequestId, signal)
+                    : await retained.getLlmRetryProfile(feature, retryOfExecutionId!)
+            } else {
+                // A pick still on its way decides what this request runs on: wait for the server's answer to it.
+                await modelContext.settled(feature)
+                signal?.throwIfAborted()
+                let model: AiModel | null = null
+                // Without a document the request still goes out: the server resolves the choice and answers with its own reason.
+                try { model = modelFor(await modelContext.current(), feature, intent) } catch { /* decided by the server */ }
+                signal?.throwIfAborted()
+                if (!sameSession()) throw new Error('LLM_SESSION_CHANGED')
+                if (!model || model.credential_mode !== 'user_byok') {
+                    // An app model needs no key and no revision: a refusal of this request is not about a key.
+                    providerKeyVault.forgetUse(feature)
+                    return () => {
+                        signal?.throwIfAborted()
+                        const latest = authSession.getSnapshot()
+                        if (latest.accountKey !== owner.accountKey || latest.sessionPhase !== 'authenticated') throw new Error('LLM_SESSION_CHANGED')
+                        return { selection: { ...intent } }
+                    }
+                }
+                profile = await resolvedProfile(feature, intent, model.revision_id)
+            }
             signal?.throwIfAborted()
             const current = authSession.getSnapshot()
-            if (current.accountKey !== owner.accountKey || current.authEpoch !== owner.authEpoch || current.sessionPhase !== 'authenticated') {
-                throw new Error('LLM_SESSION_CHANGED')
-            }
-            credentialSession.setProject(profile.project_hash, current.accountKey)
-            const initialScope = credentialSession.ownerScope()
-            credentialSession.select(feature, profile)
-            if ((retryOfExecutionId || recoveryRequestId) && profile.credential_mode === 'user_byok') credentialSession.forget(profile)
-            if (profile.credential_mode === 'user_byok' && !credentialSession.has(profile)) {
+            if (!sameSession()) throw new Error('LLM_SESSION_CHANGED')
+            providerKeyVault.claimProject(profile.project_hash, current.accountKey)
+            const initialScope = providerKeyVault.ownerScope()
+            const ownKey = profile.credential_mode === 'user_byok'
+            // A retry or a recovery of an own-key request asks for the key again (decision D-4, option B).
+            if (ownKey && (retryOfExecutionId || recoveryRequestId)) forgetLlmKey(profile)
+            if (ownKey && !hasLlmKey(profile)) {
                 assertLlmCredentialTransport()
-                if (pendingRef.current) throw new Error('LLM_CREDENTIAL_ENTRY_BUSY')
-                await new Promise<void>((accept, reject) => {
-                    const request: PendingKey = { feature, profile, owner: credentialSession.ownerScope(), accept, reject }
-                    pendingRef.current = request
-                    setPending(request)
-                    const aborted = () => { if (pendingRef.current === request) cancel() }
-                    signal?.addEventListener('abort', aborted, { once: true })
-                    request.accept = () => { signal?.removeEventListener('abort', aborted); accept() }
-                    request.reject = error => { signal?.removeEventListener('abort', aborted); reject(error) }
-                })
+                // Requests waiting on the same endpoint wait together, and one entry lets them all go.
+                await keyRequests.wait(feature, profile, signal)
             }
             signal?.throwIfAborted()
             if (authSession.getSnapshot().accountKey !== owner.accountKey || authSession.getSnapshot().sessionPhase !== 'authenticated') {
@@ -73,59 +84,19 @@ export function LlmSessionProvider({ children }: { children: ReactNode }) {
                 signal?.throwIfAborted()
                 const latest = authSession.getSnapshot()
                 if (latest.accountKey !== owner.accountKey || latest.sessionPhase !== 'authenticated') throw new Error('LLM_SESSION_CHANGED')
-                if (profile.credential_mode === 'user_byok' && latest.token !== current.token) throw new Error('LLM_SESSION_CHANGED')
-                if (profile.credential_mode === 'user_byok' && credentialSession.ownerScope() !== initialScope) throw new Error('LLM_SESSION_CHANGED')
-                return credentialSession.materialize(profile)
+                if (ownKey && latest.token !== current.token) throw new Error('LLM_SESSION_CHANGED')
+                if (ownKey && providerKeyVault.ownerScope() !== initialScope) throw new Error('LLM_SESSION_CHANGED')
+                return materializeLlmRequest(feature, profile)
             }
         })
-        return () => { unsubscribe(); cancel(); credentialSession.clear() }
-    }, [cancel])
+        return () => { unsubscribe(); keyRequests.dismissAll(); providerKeyVault.clear() }
+    }, [])
 
-    useEffect(() => {
-        cancel(); credentialSession.clear()
-        const next = { accountKey, selections: {} }
-        selectionsRef.current = next
-        setSelectionState(next)
-    }, [accountKey, sessionPhase, cancel])
+    // Another account or session: a key entry that was open, and every key held, belong to the previous one.
+    useEffect(() => { keyRequests.dismissAll(); providerKeyVault.clear() }, [accountKey, sessionPhase])
 
-    const select = useCallback((feature: LlmFeature, selection: LlmSelection, profile: EffectiveLlmProfile) => {
-        const owner = authSession.getSnapshot()
-        if (owner.sessionPhase !== 'authenticated' || owner.accountKey !== accountKey) throw new Error('LLM_SESSION_CHANGED')
-        if (selection.mode === 'profile' && selection.profile_id !== profile.profile_id) throw new Error('LLM_PROFILE_SELECTION_CHANGED')
-        credentialSession.setProject(profile.project_hash, owner.accountKey)
-        credentialSession.select(feature, profile)
-        if (pendingRef.current?.feature === feature) cancel()
-        const previous = selectionsRef.current
-        const next = { accountKey, selections: { ...(previous.accountKey === accountKey ? previous.selections : {}), [feature]: { ...selection } } }
-        selectionsRef.current = next
-        setSelectionState(next)
-    }, [accountKey, cancel])
-    const context = useMemo(() => ({ accountKey, selections: selectionState.accountKey === accountKey ? selectionState.selections : {}, select }), [accountKey, selectionState, select])
-
-    const confirm = () => {
-        const request = pendingRef.current
-        if (!request || !input.current) return
-        try {
-            credentialSession.remember(request.profile, input.current.value, request.owner)
-            input.current.value = ''
-            pendingRef.current = null
-            setPending(null)
-            setError(false)
-            request.accept()
-        } catch { setError(true) }
-    }
-
-    return <LlmFeatureSelectionContext.Provider value={context}>
+    return <>
         {children}
-        <Modal open={pending !== null} onClose={cancel} title={t('llmProfiles.key.title')} size="sm"
-            footer={<><Button variant="ghost" onClick={cancel}>{t('llmProfiles.cancel')}</Button><Button onClick={confirm}>{t('llmProfiles.key.use')}</Button></>}>
-            <p className="mb-4 text-body text-parchment-200">{t(API_BASE_URL.startsWith('http://') ? 'llmProfiles.key.explanationLocal' : 'llmProfiles.key.explanation')}</p>
-            <p className="mb-4 break-all text-label text-parchment-300">{pending?.profile.custom_provider?.base_url ?? pending?.profile.provider_target_key}
-                {pending?.profile.custom_provider && ` · ${pending.profile.custom_provider.endpoint === 'responses' ? 'Responses' : 'Chat Completions'}`}
-                {' · '}{t('llmProfiles.byokCost')}</p>
-            <Field label={t('llmProfiles.key.label')} error={error ? t('llmProfiles.key.invalid') : undefined}>
-                <Input ref={input} type="password" autoComplete="off" maxLength={4096} data-private="true" />
-            </Field>
-        </Modal>
-    </LlmFeatureSelectionContext.Provider>
+        <KeyRequestDialog />
+    </>
 }

@@ -55,11 +55,11 @@ describe('globalPresetRules (EP-5)', () => {
         expect(keys(draft({ voice_key: ' ' }), undefined)).toEqual(['voice_key:voiceRequired'])
     })
 
-    it('keeps every setting inside the console ranges', () => {
-        expect(globalPresetIssues(draft({ settings: { stability: 1.05, speed: 0.65, style: Number.NaN } }), readyVoice)).toEqual([
+    it('keeps the settings a saved voice has inside the console ranges', () => {
+        // Stability and similarity are the settings of the playback models; speed and style are not offered or checked.
+        expect(globalPresetIssues(draft({ settings: { stability: 1.05, similarity_boost: Number.NaN, speed: 0.65, style: Number.NaN } }), readyVoice)).toEqual([
             { field: 'settings', key: 'settingOutOfRange', setting: 'stability', values: { min: 0, max: 1 } },
-            { field: 'settings', key: 'settingOutOfRange', setting: 'style', values: { min: 0, max: 1 } },
-            { field: 'settings', key: 'settingOutOfRange', setting: 'speed', values: { min: 0.7, max: 1.2 } },
+            { field: 'settings', key: 'settingOutOfRange', setting: 'similarity_boost', values: { min: 0, max: 1 } },
         ])
         expect(keys(draft({ settings: { stability: null, speed: undefined } }))).toEqual([])
     })
@@ -74,6 +74,8 @@ describe('globalPresetRules (EP-5)', () => {
 
     it('builds the EP-5 body: trimmed, empty values as null, empty settings as null', () => {
         expect(toGlobalPresetInput(draft({ name: '  Calm  ', description: '  ', settings: { stability: null }, language_code: ' en ' }))).toEqual({
+            provider: 'elevenlabs',
+            schema_version: 2,
             name: 'Calm',
             description: null,
             voice_key: readyVoice.voice_key,
@@ -81,11 +83,14 @@ describe('globalPresetRules (EP-5)', () => {
             emotion: null,
             language_code: 'en',
         })
-        expect(compactSettings({ stability: 0.5, use_speaker_boost: false, speed: null })).toEqual({ stability: 0.5, use_speaker_boost: false })
+        // Only the settings a saved voice has are kept: speaker boost and speed are not among them.
+        expect(compactSettings({ stability: 0.5, use_speaker_boost: false, speed: null })).toEqual({ stability: 0.5 })
     })
 
     it('round-trips a V2 preset into a draft', () => {
         expect(toGlobalPresetInput(draftFromPreset(V2))).toEqual({
+            provider: 'elevenlabs',
+            schema_version: 2,
             name: 'Calm narrator',
             description: null,
             voice_key: readyVoice.voice_key,

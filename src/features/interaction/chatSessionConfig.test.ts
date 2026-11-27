@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredConversationMessage } from '../../shared'
-import { storedMessagesToTurns } from './chatSessionConfig'
+import type { ApiService } from '../../infrastructure/api'
+import { setTestAccessToken } from '@/test-utils/authSession'
+import { chatModels } from '@/shared/ai/chatModels'
+import { adventureChatConfig, characterChatConfig, storedMessagesToTurns } from './chatSessionConfig'
 
 function message(overrides: Partial<StoredConversationMessage>): StoredConversationMessage {
     return {
@@ -149,4 +152,73 @@ it('reloads edited free text and clears derived structure', () => {
 it('never renders stored JSON as prose if its structured sidecar is missing', () => {
     const [turn] = storedMessagesToTurns([message({ role: 'assistant', content: '{"segments":[', metadata: { response_format: 'mw_json_segments_v1' } })])
     expect(turn.content).toBe('')
+})
+
+describe('the models a chat keeps for itself', () => {
+    const TEXT = '11111111-1111-4111-8111-111111111111'
+    const IMAGE = '22222222-2222-4222-8222-222222222222'
+    const WORKSPACE = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
+    const adventure = { basePath: 'adventure-sessions' as const, sessionId: 7 }
+    const character = { basePath: 'character-chats' as const, sessionId: 7 }
+    /** A client that answers every write and serves `history` for the chat's messages. */
+    function client(history: () => Promise<Record<string, unknown>>) {
+        const read = vi.fn(history)
+        const done = vi.fn(async () => undefined)
+        const api = {
+            getAdventureSessionMessages: read, getCharacterChatMessages: read,
+            updateAdventureSessionMessage: done, deleteAdventureSessionMessage: done, activateAdventureSessionMessage: done, clearAdventureSessionMessages: done,
+            updateCharacterChatMessage: done, deleteCharacterChatMessage: done, activateCharacterChatMessage: done, clearCharacterChatMessages: done,
+        }
+        return { api: api as unknown as ApiService, read }
+    }
+
+    beforeEach(() => { setTestAccessToken('chat-history-token'); chatModels.clear() })
+
+    it('are handed to the shared store by every read of its messages', async () => {
+        const { api } = client(async () => ({ adventure_id: 7, version: 1, messages: [], model_choices: { llm_profile_id: TEXT, image_profile_id: IMAGE } }))
+        const config = adventureChatConfig({ workspaceId: WORKSPACE, api })
+        await config.loadTurns(7)
+        expect(chatModels.read(adventure)).toMatchObject({ status: 'known', llmProfileId: TEXT, imageProfileId: IMAGE })
+        // The same id in the other kind of chat is another chat.
+        expect(chatModels.read(character).status).toBe('unknown')
+    })
+
+    it('follow what the server says after an edit, a delete, a switch of reply and a reset', async () => {
+        let kept: string | null = TEXT
+        const { api, read } = client(async () => ({ chat_id: 7, version: 1, messages: [], model_choices: { llm_profile_id: kept, image_profile_id: null } }))
+        const config = characterChatConfig({ workspaceId: WORKSPACE, api }, 'Lyra')
+        await config.loadTurns(7)
+        expect(chatModels.read(character).llmProfileId).toBe(TEXT)
+        kept = null
+        await config.updateMessage(7, 1, 'Edited')
+        expect(chatModels.read(character).llmProfileId).toBeNull()
+        kept = TEXT
+        await config.deleteMessage(7, 1)
+        await config.selectReply(7, 1)
+        await config.clearMessages(7)
+        expect(read).toHaveBeenCalledTimes(5)
+        expect(chatModels.read(character)).toMatchObject({ status: 'known', llmProfileId: TEXT })
+    })
+
+    it('stay as they are held when the server sends no block or the read fails', async () => {
+        chatModels.reading(adventure)({ llm_profile_id: TEXT, image_profile_id: null })
+        const silent = client(async () => ({ adventure_id: 7, version: 1, messages: [] }))
+        await adventureChatConfig({ workspaceId: WORKSPACE, api: silent.api }).loadTurns(7)
+        expect(chatModels.read(adventure)).toMatchObject({ status: 'known', llmProfileId: TEXT })
+
+        const failing = client(async () => { throw new Error('offline') })
+        await expect(adventureChatConfig({ workspaceId: WORKSPACE, api: failing.api }).loadTurns(7)).rejects.toThrow('offline')
+        expect(chatModels.read(adventure)).toMatchObject({ status: 'known', llmProfileId: TEXT })
+    })
+
+    it('read as being loaded only until the first answer', async () => {
+        let answer!: (value: Record<string, unknown>) => void
+        const { api } = client(() => new Promise(resolve => { answer = resolve }))
+        const loading = adventureChatConfig({ workspaceId: WORKSPACE, api }).loadTurns(7)
+        expect(chatModels.read(adventure).status).toBe('loading')
+        answer({ adventure_id: 7, version: 1, messages: [] })
+        await loading
+        // The server did not say: the chat reads as keeping none, and later reads do not show a loading state.
+        expect(chatModels.read(adventure).status).toBe('unknown')
+    })
 })

@@ -17,7 +17,7 @@ import type { LoginModalMode } from '../../app/providers/AuthProvider'
 import { apiService, ApiError } from '../../infrastructure/api'
 import { AttestationChecks } from '../../features/legal/attestation/AttestationChecks'
 import { useAttestation } from '../../features/legal/attestation/attestationContext'
-import { ATTESTATION_KINDS, allAttestationsChecked, type AttestationChecked } from '../../features/legal/attestation/attestationStatus'
+import { ATTESTATION_KINDS, canAcceptHere, allAttestationsChecked, type AttestationChecked } from '../../features/legal/attestation/attestationStatus'
 import { LATEST_TERMS_VERSION } from '../../features/legal/documents/termsDocuments'
 import { Button, Callout, cx, Field, Icon, Input, Modal } from '../primitives'
 
@@ -45,6 +45,7 @@ function GoogleGlyph() {
 export function LoginModal({ isOpen, onClose, initialMode = 'login' }: LoginModalProps) {
     const { t } = useTranslation()
     const { login, register, loginWithGoogle, isLoading, error, clearError } = useAuth()
+    const signupKinds = ATTESTATION_KINDS.filter(kind => canAcceptHere({ kind, version: LATEST_TERMS_VERSION }))
     const attestation = useAttestation()
     const attestationErrorId = useId()
     const [mode, setMode] = useState<AuthMode>(initialMode)
@@ -81,8 +82,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }: LoginModa
             setConfirmError(t('auth.passwordMismatch'))
             return
         }
-        if (mode === 'register' && !allAttestationsChecked(ATTESTATION_KINDS, attested)) {
-            setAttestationError(t('attestation.signupMissing'))
+        if (mode === 'register' && !allAttestationsChecked(signupKinds, attested)) {
+            setAttestationError(t(signupKinds.includes('terms_of_service') ? 'attestation.signupMissing' : 'attestation.signupAgeMissing'))
             return
         }
         if (mode === 'login') {
@@ -376,7 +377,7 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }: LoginModa
                     {mode === 'register' && (
                         <div className="flex flex-col gap-2">
                             <AttestationChecks
-                                kinds={ATTESTATION_KINDS}
+                                kinds={signupKinds}
                                 checked={attested}
                                 onChange={(kind, value) => {
                                     setAttested((current) => ({ ...current, [kind]: value }))

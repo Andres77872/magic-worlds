@@ -1,4 +1,4 @@
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { expect,it } from 'vitest'
 import { creationSourcesPreview } from '@/test/fixtures/storyCreationSources'
 import { creationWrite } from '@/test/fixtures/storyCreation'
@@ -39,8 +39,10 @@ it('validates frozen provenance independently of current choices and rejects bor
     expect(verifyCreationSources(old,'novel')).toBe(true)
     expect(verifyCreationSources({...record,createdAt:'invalid'},'novel')).toBe(false)
 })
-it('rejects oversized, unbounded and malformed snapshot content without truncating the input',()=>{
-    for(const patch of [{approvedMaterials:[{...selection.approvedMaterials[0],text:'🙂'.repeat(20_001)}]},
+it('keeps a long approved passage whole and rejects blank, duplicated and malformed snapshot content',()=>{
+    // A passage has no size of its own: only the whole source manifest is bounded, on the server.
+    expect(isCreationSourcesSelection({...selection,approvedMaterials:[{...selection.approvedMaterials[0],text:'🙂'.repeat(20_001)}]})).toBe(true)
+    for(const patch of [{approvedMaterials:[{...selection.approvedMaterials[0],text:' '}]},
         {approvedMaterials:[...selection.approvedMaterials,...selection.approvedMaterials]},
         {source:{kind:'blank',id:'borrowed'}},{cardRefs:[{kind:'character',cardId:'mira',sceneId:'scene'}]}]){
         expect(isCreationSourcesSelection({...selection,...patch})).toBe(false)
@@ -49,9 +51,8 @@ it('rejects oversized, unbounded and malformed snapshot content without truncati
     Object.assign(preview.references[0].snapshot,{category:[{name:'Details',description:'A category',attributes:[{height:42}]}]})
     expect(verifyCreationSourcesPreview(preview,selection)).toBe(false)
 })
-const wire='/tmp/novel-creation-sources-wire.json'
-it.skipIf(!existsSync(wire))('accepts the actual isolated MySQL source preview, frozen origin, creation receipt and independent manuscript',()=>{
-    const value=JSON.parse(readFileSync(wire,'utf-8'))
+novelIntegration('accepts the actual isolated MySQL source preview, frozen origin, creation receipt and independent manuscript',()=>{
+    const value=readNovelResponse('novel-creation-sources-wire.json')
     expect(verifyCreationSourcesPreview(value.preview,value.selection)).toBe(true)
     expect(verifyCreationSources(value.provenance,value.story.id)).toBe(true)
     expect(verifyStoryCreationAcknowledgement(value.ack,value.write)).toBe(true)

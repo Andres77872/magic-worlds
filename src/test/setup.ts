@@ -5,6 +5,19 @@ import { i18n } from '@/app/i18n'
 import { featureFlagRuntime } from '@/shared/featureFlagRuntime'
 import { installMockBrowserMedia, resetMockBrowserMedia } from '../test-utils/mockMediaStream'
 
+// HTTP in Vitest belongs to the test's transport double. A local DEV instance may be running.
+const fetchResource = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+    const address = typeof input === 'string' ? input : 'url' in input ? input.url : input.href
+    const { protocol } = new URL(address, document.baseURI)
+    if (protocol === 'http:' || protocol === 'https:') {
+        return Response.json({
+            detail: { code: 'TEST_HTTP_UNHANDLED', message: 'No test handler for this HTTP request' },
+        }, { status: 404 })
+    }
+    return fetchResource(input, init)
+}
+
 // In production non-default locales are lazy-loaded as separate chunks; tests
 // that render Spanish (via i18n.cloneInstance({ lng: 'es' })) need the resources
 // present in the shared store synchronously, so preload them once here.

@@ -1,14 +1,15 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { isAnnotationAnchor,isAnnotationSelection,isAnnotationWrite,verifyAnnotation,verifyAnnotationPage,verifyAnnotationAck,verifyAnnotationCopyPreview } from './storyAnnotationContract'
 import { noteAck,noteAnchor,notePage,noteSummary,noteWrite,personalNote } from '@/test/fixtures/storyAnnotations'
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','annotation-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('annotation-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('reads small filtered note summaries and one selected owned note in the requested workspace',async()=>{
     fetchMock.mockResolvedValueOnce(response(notePage())).mockResolvedValueOnce(response(personalNote()))
@@ -79,8 +80,8 @@ it('keeps all annotation methods behind the novels feature flag',async()=>{
     for(const call of [()=>apiService.getStoryAnnotations('story-1'),()=>apiService.getStoryAnnotation('story-1','note-1'),()=>apiService.changeStoryAnnotation('story-1',noteWrite()),()=>apiService.getStoryAnnotationResult('story-1',noteWrite())])await expect(call()).rejects.toBeDefined()
     expect(fetchMock).not.toHaveBeenCalled()
 })
-const paths=['page','detail','receipt'].map((name)=>'/tmp/novel-annotations-probe-'+name+'.json')
-it.skipIf(paths.some((path)=>!existsSync(path)))('verifies actual isolated MySQL annotation summary, detail and receipt JSON',()=>{
-    const [page,detail,{storyId,write,ack}]=paths.map((path)=>JSON.parse(readFileSync(path,'utf-8')))
+const paths=['page','detail','receipt'].map((name)=>'novel-annotations-probe-'+name+'.json')
+novelIntegration('verifies actual isolated MySQL annotation summary, detail and receipt JSON',()=>{
+    const [page,detail,{storyId,write,ack}]=paths.map(readNovelResponse)
     expect(verifyAnnotationPage(page,page.storyId)).toBe(true);expect(verifyAnnotation(detail,detail.storyId,detail.id)).toBe(true);expect(verifyAnnotationAck(ack,storyId,write)).toBe(true)
 })

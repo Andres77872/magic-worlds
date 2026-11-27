@@ -6,14 +6,17 @@
  * DataProvider) into compact Markdown sections with stable in-app links. The
  * page decides which sections ride along; the BFF only forwards the text.
  *
- * Budgets are character-based on purpose: they are cheap, deterministic, and
- * independent of the model's tokenizer. Token figures shown in the UI are the
- * shared `estimateTokens` heuristic, never a billing number.
+ * Nothing here cuts text inside a record. A pinned (focus) record is sent
+ * whole. A digest row is an index entry: a short preview of a record the user
+ * can pin or the assistant can open. The only budget is the selected LLM
+ * profile's input budget: when the knowledge does not fit it, whole rows and
+ * whole records are left out, counted in the text and flagged as partial.
+ * Token figures are the shared `estimateTokens` heuristic, never a billing number.
  */
 
 import type { TFunction } from 'i18next'
 import type { Adventure, Character, Item, Lorebook, LorebookResource, PageType, Story, World } from '@/shared'
-import { getDocsContent, guideItemsFor, withNote } from '@/features/docs/components/docsContent'
+import { DOC_MAP_GROUPS, getDocsContent, guideItemsFor, withNote } from '@/features/docs/components/docsContent'
 import { buildGalleryCardHash, buildLinkedEditorHash, buildResourceHash, pageHash } from '@/features/gallery/galleryLinks'
 import { estimateTokens } from '@/features/lorebook/lorebookTransforms'
 import { isPersonaCard } from '@/utils/characterRoles'
@@ -44,10 +47,13 @@ export interface KnowledgeSection {
     key: KnowledgeSourceKey | 'focus'
     /** Number of records the section describes (guide = guide sections). */
     count: number
+    /** The whole section, before any budget. */
     markdown: string
     tokens: number
-    /** True when the per-section budget dropped records or clipped prose. */
+    /** Always false: a section is built whole; only `composeKnowledge` leaves units out. */
     truncated: boolean
+    /** The heading, then one unit per row or record. A budget keeps or drops whole units. */
+    units?: string[]
 }
 
 export interface AppKnowledge {
@@ -58,20 +64,17 @@ export interface AppKnowledge {
     truncated: boolean
 }
 
-/** Hard ceilings, in characters. The BFF enforces its own, larger, cap. */
+/** The shape of a digest row (an index entry), and the knowledge's share of the profile's budget. */
 export const KNOWLEDGE_LIMITS = {
-    /** Per digest section (library, lorebooks, resources, novels). */
-    section: 14_000,
-    /** Full-detail focus block. */
-    focus: 24_000,
-    /** Everything together. */
-    total: 60_000,
-    /** Summary prose per record inside a digest. */
+    /** Preview prose per record inside a digest; a cut preview ends in "…". */
     summary: 220,
-    /** Prose per focused record. */
-    detail: 6_000,
-    /** Lorebook entries listed per lorebook inside the digest. */
+    /** Lorebook entries or novel chapters listed under a digest row; the rest are counted ("…and N more"). */
     digestEntries: 12,
+    /**
+     * The share of the profile's input budget the knowledge may fill. The rest
+     * is left for the conversation, which the runtime trims to what remains.
+     */
+    budgetShare: 0.5,
 } as const
 
 // ---------------------------------------------------------------------------
@@ -87,23 +90,31 @@ export function clip(text: string | null | undefined, max: number): string {
     return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
-/** Clip multi-line prose while keeping paragraph breaks (focus detail). */
-function clipBlock(text: string | null | undefined, max: number): string {
-    const value = (text ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-    if (value.length <= max) return value
-    return `${value.slice(0, max).trimEnd()}…`
+/** One line of whole text: whitespace collapsed, nothing cut. */
+function flat(text: string | null | undefined): string {
+    return (text ?? '').replace(/\s+/g, ' ').trim()
 }
 
-/** Markdown link label: brackets would break the link syntax. */
+/** Whole multi-line prose with tidy paragraph breaks, nothing cut (focus detail). */
+function block(text: string | null | undefined): string {
+    return (text ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** Markdown link label: the whole name; brackets would break the link syntax. */
 function label(text: string | null | undefined, fallback: string): string {
-    const value = clip(text, 80).replace(/[[\]]/g, '') || fallback
-    return value
+    return flat(text).replace(/[[\]]/g, '') || fallback
 }
 
+/** A digest row's short list: the first `max` values, the rest counted. */
 function list(values: readonly string[] | null | undefined, max = 8): string {
-    const clean = (values ?? []).map((value) => clip(value, 40)).filter(Boolean)
+    const clean = (values ?? []).map(flat).filter(Boolean)
     if (!clean.length) return ''
     return clean.length > max ? `${clean.slice(0, max).join(', ')}, +${clean.length - max}` : clean.join(', ')
+}
+
+/** Every value of a pinned record's list. */
+function fullList(values: readonly string[] | null | undefined): string {
+    return (values ?? []).map(flat).filter(Boolean).join(', ')
 }
 
 function attributeLines(groups: Character['category']): string[] {
@@ -112,37 +123,41 @@ function attributeLines(groups: Character['category']): string[] {
         const pairs = (group.attributes ?? [])
             .flatMap((attribute) => Object.entries(attribute))
             .map(([key, value]) => `${key}: ${value}`)
-        if (group.name || pairs.length) lines.push(`- ${group.name || 'Attributes'}${pairs.length ? ` — ${clip(pairs.join('; '), 400)}` : ''}`)
+        if (group.name || pairs.length) lines.push(`- ${group.name || 'Attributes'}${pairs.length ? ` — ${flat(pairs.join('; '))}` : ''}`)
     }
     return lines
 }
 
 function recordLines(title: string, record: Record<string, string | number> | undefined): string[] {
     const pairs = Object.entries(record ?? {}).filter(([, value]) => String(value).trim())
-    return pairs.length ? [`- ${title}: ${clip(pairs.map(([key, value]) => `${key} ${value}`).join('; '), 400)}`] : []
+    return pairs.length ? [`- ${title}: ${flat(pairs.map(([key, value]) => `${key} ${value}`).join('; '))}`] : []
 }
 
 /**
- * Append lines until the character budget is spent. Returns the kept text and
- * whether anything was dropped, so the UI can say "partial" honestly.
+ * Keep whole units while the token budget lasts (`null`: keep everything).
+ * Returns the kept text, its cost and whether anything was left out, so the
+ * UI can say "partial" honestly. A unit is never cut.
  */
-function fitLines(lines: string[], budget: number, overflowNote: (dropped: number) => string): { text: string; truncated: boolean } {
+function fitUnits(units: string[], budget: number | null, overflowNote: (dropped: number) => string): { text: string; tokens: number; truncated: boolean } {
     const kept: string[] = []
     let used = 0
-    for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index]
-        if (used + line.length + 1 > budget) {
-            kept.push(overflowNote(lines.length - index))
-            return { text: kept.join('\n'), truncated: true }
+    for (let index = 0; index < units.length; index += 1) {
+        const cost = estimateTokens(units[index])
+        if (budget !== null && used + cost > budget) {
+            // The heading alone says nothing: leave the section out entirely.
+            if (index <= 1) return { text: '', tokens: 0, truncated: true }
+            kept.push(overflowNote(units.length - index))
+            return { text: kept.join('\n'), tokens: used, truncated: true }
         }
-        kept.push(line)
-        used += line.length + 1
+        kept.push(units[index])
+        used += cost
     }
-    return { text: kept.join('\n'), truncated: false }
+    return { text: kept.join('\n'), tokens: used, truncated: false }
 }
 
-function section(key: KnowledgeSection['key'], count: number, markdown: string, truncated: boolean): KnowledgeSection {
-    return { key, count, markdown, tokens: markdown ? estimateTokens(markdown) : 0, truncated }
+function section(key: KnowledgeSection['key'], count: number, units: string[]): KnowledgeSection {
+    const markdown = units.join('\n').trim()
+    return { key, count, markdown, tokens: markdown ? estimateTokens(markdown) : 0, truncated: false, units }
 }
 
 // ---------------------------------------------------------------------------
@@ -201,13 +216,19 @@ export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType) 
     for (const entry of docs.sections) {
         lines.push(`## ${entry.title}`, withNote({ body: entry.intro, note: entry.note }))
         if (entry.id === 'map') {
-            lines.push(`### ${docs.mapHeadings.primaryWorkspaces}`)
-            for (const item of docs.mapItems) {
-                if (!visible(item.page)) continue
-                lines.push(`- [${label(item.title, item.page)}](${pageHash(item.page)}) — ${clip(withNote(item), 400)}`)
+            for (const group of DOC_MAP_GROUPS) {
+                lines.push(`### ${docs.mapHeadings[group]}`)
+                for (const item of docs.mapItems) {
+                    if (item.group !== group || !visible(item.page)) continue
+                    lines.push(`- [${label(item.title, item.page)}](${pageHash(item.page)}) — ${flat(withNote(item))}`)
+                }
             }
             lines.push(`### ${docs.mapHeadings.utilityRail}`)
-            for (const item of docs.utilityItems) lines.push(`- ${item.title} — ${clip(item.body, 400)}`)
+            for (const item of docs.utilityItems) {
+                // A utility that is a page of its own (AI settings, the profile) is linked like the workspaces above.
+                const name = item.page && visible(item.page) ? `[${item.title}](${pageHash(item.page)})` : item.title
+                lines.push(`- ${name} — ${flat(item.body)}`)
+            }
         } else if (entry.id === 'roadmap') {
             lines.push(docs.roadmap.reviewed, docs.roadmap.note)
             for (const item of docs.roadmap.items) {
@@ -223,9 +244,9 @@ export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType) 
             lines.push(`### ${docs.roadmap.labels.done}`)
             for (const entry of docs.roadmap.done) lines.push(`- **${entry.title}** (${entry.areaTitle}) — ${entry.body}`)
         } else if (entry.id === 'best-practices') {
-            for (const practice of docs.bestPractices) lines.push(`- ${clip(practice, 400)}`)
+            for (const practice of docs.bestPractices) lines.push(`- ${flat(practice)}`)
         } else {
-            for (const item of guideItemsFor(docs, entry.id)) lines.push(`- **${item.title}** — ${clip(withNote(item), 400)}`)
+            for (const item of guideItemsFor(docs, entry.id)) lines.push(`- **${item.title}** — ${flat(withNote(item))}`)
         }
         lines.push('')
     }
@@ -233,8 +254,8 @@ export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType) 
     for (const action of docs.primaryActions) {
         if (visible(action.page)) lines.push(`- [${label(action.label, action.page)}](${pageHash(action.page)})`)
     }
-    const markdown = lines.join('\n').trim()
-    return section('guide', docs.sections.length, markdown, false)
+    // The product guide is one unit: it is sent whole or not at all.
+    return section('guide', docs.sections.length, [lines.join('\n').trim()])
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +315,7 @@ export function buildLorebookSection(lorebooks: Lorebook[], t: TFunction): Knowl
         ], lorebook.description)
         const titles = entries
             .slice(0, KNOWLEDGE_LIMITS.digestEntries)
-            .map((entry) => `  - ${clip(entry.title, 60) || clip(entry.content, 60)}${entry.keys.length ? ` [${list(entry.keys, 4)}]` : ''}`)
+            .map((entry) => `  - ${flat(entry.title) || clip(entry.content, 60)}${entry.keys.length ? ` [${list(entry.keys, 4)}]` : ''}`)
         if (entries.length > KNOWLEDGE_LIMITS.digestEntries) {
             titles.push(`  - ${t('appAssistant.knowledge.moreEntries', { count: entries.length - KNOWLEDGE_LIMITS.digestEntries })}`)
         }
@@ -316,22 +337,24 @@ export function buildNovelSection(stories: Story[], t: TFunction): KnowledgeSect
     const lines = stories.map((story) => {
         const chapters = [...(story.chapters ?? [])].sort((a, b) => a.order - b.order)
         const head = cardLine('novel', story.id, story.title, [t('appAssistant.knowledge.chapterCount', { count: story.chapterCount??chapters.length })], story.description)
-        const titles = chapters.slice(0, 10).map((chapter) => `  - ${clip(chapter.title, 70)} (${chapter.status})`)
+        const titles = chapters.slice(0, KNOWLEDGE_LIMITS.digestEntries).map((chapter) => `  - ${flat(chapter.title)} (${chapter.status})`)
+        if (chapters.length > KNOWLEDGE_LIMITS.digestEntries) {
+            titles.push(`  - ${t('appAssistant.knowledge.moreChapters', { count: chapters.length - KNOWLEDGE_LIMITS.digestEntries })}`)
+        }
         return [head, ...titles].join('\n')
     })
     return digest('novels', t('appAssistant.knowledge.novelsHeading', { count: stories.length }), [{ heading: '', lines }], stories.length, t)
 }
 
 function digest(key: KnowledgeSourceKey, heading: string, groups: Array<{ heading: string; lines: string[] }>, count: number, t: TFunction): KnowledgeSection {
-    if (count === 0) return section(key, 0, `## ${heading}\n${t('appAssistant.knowledge.empty')}`, false)
-    const lines: string[] = [`## ${heading}`]
+    if (count === 0) return section(key, 0, [`## ${heading}\n${t('appAssistant.knowledge.empty')}`])
+    const units: string[] = [`## ${heading}`]
     for (const group of groups) {
         if (!group.lines.length) continue
-        if (group.heading) lines.push(`### ${group.heading}`)
-        lines.push(...group.lines)
+        // A group heading rides with its first row, so a budget never keeps a bare heading.
+        units.push(group.heading ? `### ${group.heading}\n${group.lines[0]}` : group.lines[0], ...group.lines.slice(1))
     }
-    const { text, truncated } = fitLines(lines, KNOWLEDGE_LIMITS.section, (dropped) => `- ${t('appAssistant.knowledge.omitted', { count: dropped })}`)
-    return section(key, count, text, truncated)
+    return section(key, count, units)
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +388,6 @@ export function findFocusRecord(library: KnowledgeLibrary, ref: FocusRef): { nam
 }
 
 function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): string | null {
-    const max = KNOWLEDGE_LIMITS.detail
     const link = focusLink(ref)
     switch (ref.kind) {
         case 'character':
@@ -375,14 +397,14 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             return [
                 `### [${label(card.name, ref.kind)}](${link}) — ${t(`appAssistant.focusKinds.${ref.kind}`)}`,
                 [card.race, card.class].filter(Boolean).join(' · '),
-                clipBlock(card.description, max),
-                card.greeting ? `- Greeting: ${clip(card.greeting, 600)}` : '',
+                block(card.description),
+                card.greeting ? `- Greeting: ${flat(card.greeting)}` : '',
                 ...recordLines('Stats', card.stats),
                 ...recordLines('Skills', card.skills),
                 ...recordLines('Traits', card.traits),
                 ...recordLines('Equipment', card.equipment),
                 ...attributeLines(card.category),
-                card.triggers?.length ? `- Triggers: ${list(card.triggers, 24)}` : '',
+                card.triggers?.length ? `- Triggers: ${fullList(card.triggers)}` : '',
             ].filter(Boolean).join('\n')
         }
         case 'world': {
@@ -391,10 +413,10 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             return [
                 `### [${label(world.name, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.world')}`,
                 world.type,
-                clipBlock(world.description, max),
+                block(world.description),
                 ...recordLines('Details', world.details),
                 ...attributeLines(world.category),
-                world.triggers?.length ? `- Triggers: ${list(world.triggers, 24)}` : '',
+                world.triggers?.length ? `- Triggers: ${fullList(world.triggers)}` : '',
             ].filter(Boolean).join('\n')
         }
         case 'item': {
@@ -403,13 +425,13 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             return [
                 `### [${label(item.name, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.item')}`,
                 [item.type, item.rarity, item.value].filter(Boolean).join(' · '),
-                clipBlock(item.description, max),
-                item.effects?.length ? `- Effects: ${list(item.effects, 12)}` : '',
-                item.requirements?.length ? `- Requirements: ${list(item.requirements, 12)}` : '',
-                item.limitations?.length ? `- Limitations: ${list(item.limitations, 12)}` : '',
-                item.origin ? `- Origin: ${clip(item.origin, 600)}` : '',
+                block(item.description),
+                item.effects?.length ? `- Effects: ${fullList(item.effects)}` : '',
+                item.requirements?.length ? `- Requirements: ${fullList(item.requirements)}` : '',
+                item.limitations?.length ? `- Limitations: ${fullList(item.limitations)}` : '',
+                item.origin ? `- Origin: ${flat(item.origin)}` : '',
                 ...attributeLines(item.category),
-                item.triggers?.length ? `- Triggers: ${list(item.triggers, 24)}` : '',
+                item.triggers?.length ? `- Triggers: ${fullList(item.triggers)}` : '',
             ].filter(Boolean).join('\n')
         }
         case 'adventure': {
@@ -417,22 +439,21 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             if (!adventure) return null
             return [
                 `### [${label(adventureName(adventure), ref.kind)}](${link}) — ${t('appAssistant.focusKinds.adventure')}`,
-                clipBlock(adventure.scenario, max),
-                adventure.characters?.length ? `- Cast: ${list(adventure.characters.map((card) => card.name), 12)}` : '',
+                block(adventure.scenario),
+                adventure.characters?.length ? `- Cast: ${fullList(adventure.characters.map((card) => card.name))}` : '',
                 adventure.world?.name ? `- World: ${adventure.world.name}` : '',
                 ...recordLines('Objectives', adventure.objectives),
                 ...recordLines('Notes', adventure.notes),
-                adventure.triggers?.length ? `- Triggers: ${list(adventure.triggers, 24)}` : '',
+                adventure.triggers?.length ? `- Triggers: ${fullList(adventure.triggers)}` : '',
             ].filter(Boolean).join('\n')
         }
         case 'lorebook': {
             const lorebook = library.lorebooks.find((entry) => entry.id === ref.id)
             if (!lorebook) return null
-            const perEntry = Math.max(240, Math.floor(max / Math.max(1, lorebook.entries.length)))
             return [
                 `### [${label(lorebook.name, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.lorebook')}`,
-                clipBlock(lorebook.description, 1_200),
-                ...lorebook.entries.map((entry) => `- **${clip(entry.title, 80) || '—'}**${entry.keys.length ? ` [${list(entry.keys, 8)}]` : ''}${entry.enabled ? '' : ' (off)'}: ${clip(entry.content, perEntry)}`),
+                block(lorebook.description),
+                ...lorebook.entries.map((entry) => `- **${flat(entry.title) || '—'}**${entry.keys.length ? ` [${fullList(entry.keys)}]` : ''}${entry.enabled ? '' : ' (off)'}: ${flat(entry.content)}`),
             ].filter(Boolean).join('\n')
         }
         case 'resource': {
@@ -440,10 +461,10 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             if (!resource) return null
             return [
                 `### [${label(resource.title, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.resource')}`,
-                resource.description ? clip(resource.description, 600) : '',
-                resource.triggers.length ? `- Triggers: ${list(resource.triggers, 24)}` : '',
-                resource.extraction?.longSummary ? `- Summary: ${clip(resource.extraction.longSummary, 1_200)}` : '',
-                clipBlock(resource.content, max),
+                resource.description ? block(resource.description) : '',
+                resource.triggers.length ? `- Triggers: ${fullList(resource.triggers)}` : '',
+                resource.extraction?.longSummary ? `- Summary: ${flat(resource.extraction.longSummary)}` : '',
+                block(resource.content),
             ].filter(Boolean).join('\n')
         }
         case 'novel': {
@@ -452,9 +473,9 @@ function focusDetail(library: KnowledgeLibrary, ref: FocusRef, t: TFunction): st
             const chapters = [...(story.chapters ?? [])].sort((a, b) => a.order - b.order)
             return [
                 `### [${label(story.title, ref.kind)}](${link}) — ${t('appAssistant.focusKinds.novel')}`,
-                story.description ? clip(story.description, 600) : '',
+                story.description ? block(story.description) : '',
                 t('appAssistantTools.metadataOnly'),
-                ...chapters.map((chapter) => `- **${clip(chapter.title, 80)}** (${chapter.status})`),
+                ...chapters.map((chapter) => `- **${flat(chapter.title)}** (${chapter.status})`),
             ].filter(Boolean).join('\n')
         }
     }
@@ -468,10 +489,9 @@ export function estimateFocusTokens(library: KnowledgeLibrary, ref: FocusRef, t:
 
 export function buildFocusSection(library: KnowledgeLibrary, focus: readonly FocusRef[], t: TFunction): KnowledgeSection {
     const blocks = focus.map((ref) => focusDetail(library, ref, t)).filter((block): block is string => Boolean(block))
-    if (!blocks.length) return section('focus', 0, '', false)
-    const { text, truncated } = fitLines([`## ${t('appAssistant.knowledge.focusHeading')}`, ...blocks], KNOWLEDGE_LIMITS.focus,
-        (dropped) => `- ${t('appAssistant.knowledge.omitted', { count: dropped })}`)
-    return section('focus', blocks.length, text, truncated)
+    if (!blocks.length) return section('focus', 0, [])
+    // One unit per pinned record: each is sent whole or, when it cannot fit, left out and counted.
+    return section('focus', blocks.length, [`## ${t('appAssistant.knowledge.focusHeading')}`, ...blocks])
 }
 
 // ---------------------------------------------------------------------------
@@ -487,6 +507,12 @@ export interface ComposeKnowledgeOptions {
     isPageVisible?: (page: PageType) => boolean
     /** The page the user came from, so "this page" questions have an anchor. */
     originPage?: PageType | null
+    /**
+     * The selected LLM profile's `max_input_tokens`. The knowledge may fill
+     * `KNOWLEDGE_LIMITS.budgetShare` of it. Unknown (`null`): nothing is left out
+     * here; the server's request limit and the model's context still apply.
+     */
+    inputTokens?: number | null
 }
 
 /**
@@ -494,7 +520,7 @@ export interface ComposeKnowledgeOptions {
  * join the enabled ones, focus first: what the user pinned matters most when
  * the total budget forces a cut.
  */
-export function composeKnowledge({ t, library, enabled, focus = [], isPageVisible, originPage = null }: ComposeKnowledgeOptions): AppKnowledge {
+export function composeKnowledge({ t, library, enabled, focus = [], isPageVisible, originPage = null, inputTokens = null }: ComposeKnowledgeOptions): AppKnowledge {
     const focusSources: Record<FocusKind, KnowledgeSourceKey> = {
         character: 'library', persona: 'library', world: 'library', item: 'library', adventure: 'library',
         lorebook: 'lorebooks', resource: 'resources', novel: 'novels',
@@ -509,20 +535,22 @@ export function composeKnowledge({ t, library, enabled, focus = [], isPageVisibl
     ]
     const included = sections.filter((entry) => entry.markdown && (entry.key === 'focus' || enabled.has(entry.key)))
     const parts: string[] = []
+    const budget = inputTokens === null ? null : Math.floor(inputTokens * KNOWLEDGE_LIMITS.budgetShare)
     let used = 0
-    let truncated = included.some((entry) => entry.truncated)
+    let truncated = false
     if (originPage) {
         const origin = `${t('appAssistant.knowledge.origin')}: ${pageHash(originPage)}`
         parts.push(origin)
-        used += origin.length
+        used += estimateTokens(origin)
     }
+    // Send order is priority order: what the user pinned first, then the guide, then the indexes.
     for (const entry of included) {
-        if (used + entry.markdown.length + 2 > KNOWLEDGE_LIMITS.total) {
-            truncated = true
-            continue
-        }
-        parts.push(entry.markdown)
-        used += entry.markdown.length + 2
+        const fitted = fitUnits(entry.units ?? [entry.markdown], budget === null ? null : Math.max(0, budget - used),
+            (dropped) => `- ${t('appAssistant.knowledge.omitted', { count: dropped })}`)
+        truncated = truncated || fitted.truncated
+        if (!fitted.text) continue
+        parts.push(fitted.text)
+        used += fitted.tokens
     }
     const markdown = parts.join('\n\n')
     return { sections, markdown, tokens: markdown ? estimateTokens(markdown) : 0, truncated }

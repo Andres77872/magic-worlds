@@ -329,16 +329,14 @@ describe('chatTtsTurnState — voice v2 fields (R0, expand-only)', () => {
     segment_count: 1,
   } as unknown as ChatTtsFrame)
 
-  it('carries tier, gain, substitution and voice names through frames and job results', () => {
+  it('carries gain, substitution and voice names through frames and job results', () => {
     let turns = upsertChatTtsFrame([turn], segmentJob('tts-v-0', {
-      tier: 'expressive',
       gain_db: -4.5,
       substitution_reason: 'voice_restricted',
       voice_name: 'Aria',
       original_voice_name: 'Lyra (cloned)',
     }))
     expect(turns[0].ttsSegments![0]).toMatchObject({
-      tier: 'expressive',
       gain_db: -4.5,
       substitution_reason: 'voice_restricted',
       voice_name: 'Aria',
@@ -351,14 +349,13 @@ describe('chatTtsTurnState — voice v2 fields (R0, expand-only)', () => {
       status: 'completed',
       assets: [{ asset_id: 'asset-v', url: '/tts/assets/asset-v.mp3', content_type: 'audio/mpeg' }],
     })
-    expect(turns[0].ttsSegments![0]).toMatchObject({ status: 'completed', tier: 'expressive', gain_db: -4.5, voice_name: 'Aria' })
+    expect(turns[0].ttsSegments![0]).toMatchObject({ status: 'completed', gain_db: -4.5, voice_name: 'Aria' })
   })
 
   it('clamps gain to [-24, 0] and drops invalid values', () => {
     expect(upsertChatTtsFrame([turn], segmentJob('a', { gain_db: 6 }))[0].ttsSegments![0].gain_db).toBe(0)
     expect(upsertChatTtsFrame([turn], segmentJob('b', { gain_db: -60 }))[0].ttsSegments![0].gain_db).toBe(-24)
     expect(upsertChatTtsFrame([turn], segmentJob('c', { gain_db: 'loud' }))[0].ttsSegments![0].gain_db).toBeUndefined()
-    expect(upsertChatTtsFrame([turn], segmentJob('d', { tier: 'ultra' }))[0].ttsSegments![0].tier).toBeUndefined()
   })
 
   it('keeps retryable, action and a safe code on errors', () => {

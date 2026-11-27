@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService, ApiError } from '../index'
 
@@ -5,7 +6,7 @@ const canary = 'FAKE_THEME_JSON_SECRET_SENTINEL'
 const fetchMock = vi.fn()
 const job = {
     job_id: 'song-1', target: { type: 'character', id: 'card-1', display_name: 'Sailor' },
-    operation: 'theme_song', status: 'completed', model_alias: 'minimax_music_3', instrumental: false,
+    operation: 'theme_song', status: 'completed', model_alias: 'ace_step', instrumental: false,
     status_url: '/theme-songs/jobs/song-1', result_url: '/theme-songs/jobs/song-1/result',
     lyrics: { source: 'writer', lyrics_sha256: 'a'.repeat(64), lyrics_length_chars: 80 },
     assets: [{ asset_id: 'audio-1', url: '/theme-songs/assets/audio-1.mp3', content_type: 'audio/mpeg',
@@ -21,7 +22,7 @@ const endpoints = [
 ]
 
 beforeEach(() => {
-    localStorage.setItem('magic_worlds:token', 'fixture-token')
+    setTestAccessToken('fixture-token')
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
 })
@@ -47,10 +48,18 @@ describe.each(endpoints)('$name accepts only current theme song responses', (end
         expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
+    // The server names the music models (a retired one is its to refuse), so any well-formed alias is a job's.
+    it('accepts a model the server added since this client was built', async () => {
+        const value = structuredClone(job)
+        value.model_alias = 'lyra_2'
+        respond(envelope(value, endpoint))
+        expect(await endpoint.call()).toMatchObject(endpoint.list ? { items: [{ model_alias: 'lyra_2' }] } : { model_alias: 'lyra_2' })
+    })
+
     it.each([
-        ['removed model', (value: Job) => { value.model_alias = 'music_3_0' }],
-        ['other removed model', (value: Job) => { value.model_alias = 'music_2_6' }],
-        ['unknown model', (value: Job) => { value.model_alias = canary }],
+        ['malformed model', (value: Job) => { value.model_alias = canary }],
+        ['empty model', (value: Job) => { value.model_alias = '' }],
+        ['model that is not text', (value: Job) => { Object.assign(value, { model_alias: 3 }) }],
         ['removed source', (value: Job) => { value.lyrics.source = 'optimizer' }],
         ['unknown source', (value: Job) => { value.lyrics.source = canary }],
         ['missing digest', (value: Job) => { value.lyrics.lyrics_sha256 = '' }],
@@ -87,6 +96,64 @@ it('rejects a submitted job belonging to a different target', async () => {
 it('rejects an unexpected target on a card list', async () => {
     respond({ items: [job], target: { ...job.target, id: 'other-card' }, limit: 20, offset: 0 })
     await expect(apiService.listThemeSongs('character', 'card-1')).rejects.toMatchObject({ status: 502 })
+})
+
+describe('music models', () => {
+    const models = {
+        models: [
+            { alias: 'ace_step', name: 'ACE-Step', description: 'A quicker, lighter take.', supports_instrumental: true },
+            { alias: 'lyra_2', name: 'Lyra 2', description: 'Full songs with vocals.', supports_instrumental: false },
+        ],
+        default_alias: 'lyra_2',
+        selected_alias: 'ace_step',
+    }
+    type Models = typeof models
+
+    it('reads the list, and saves a choice with the answer as the new list', async () => {
+        respond(models)
+        expect(await apiService.getThemeSongModels()).toEqual(models)
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/theme-songs\/models$/)
+
+        respond(models)
+        expect(await apiService.setThemeSongPreference('ace_step')).toEqual(models)
+        const [url, init] = fetchMock.mock.calls[1]
+        expect(url).toMatch(/\/theme-songs\/preferences$/)
+        expect(init).toMatchObject({ method: 'PUT' })
+        expect(JSON.parse(init.body as string)).toEqual({ model_alias: 'ace_step' })
+
+        respond({ ...models, selected_alias: 'lyra_2' })
+        expect((await apiService.setThemeSongPreference(null)).selected_alias).toBe('lyra_2')
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({ model_alias: null })
+    })
+
+    it('rejects an answer that does not hold the choice just saved', async () => {
+        respond(models)
+        await expect(apiService.setThemeSongPreference('lyra_2')).rejects.toMatchObject({ status: 502 })
+        respond(models)
+        // Forgetting the choice reads as the default.
+        await expect(apiService.setThemeSongPreference(null)).rejects.toMatchObject({ status: 502 })
+    })
+
+    it.each([
+        ['no models', (value: Models) => { value.models = [] }],
+        ['a model twice', (value: Models) => { value.models.push({ ...value.models[0] }) }],
+        ['a default that is not listed', (value: Models) => { value.default_alias = 'retired_1' }],
+        ['a choice that is not listed', (value: Models) => { value.selected_alias = 'retired_1' }],
+        ['a malformed alias', (value: Models) => { value.models[0].alias = canary; value.selected_alias = canary }],
+        ['a blank name', (value: Models) => { value.models[0].name = ' ' }],
+        ['no description', (value: Models) => { Object.assign(value.models[0], { description: null }) }],
+        ['a flag that is not a boolean', (value: Models) => { Object.assign(value.models[0], { supports_instrumental: 'yes' }) }],
+        ['an extra model field', (value: Models) => { Object.assign(value.models[0], { provider_model_id: canary }) }],
+        ['an extra list field', (value: Models) => { Object.assign(value, { api_key: canary }) }],
+    ])('rejects %s', async (_label, mutate) => {
+        const value = structuredClone(models)
+        mutate(value)
+        respond(value)
+        const error = await apiService.getThemeSongModels().catch((error: unknown) => error)
+        expect(error).toBeInstanceOf(ApiError)
+        expect(error).toMatchObject({ status: 502, code: 'workflow_execution_contract' })
+        expect(JSON.stringify(error)).not.toContain(canary)
+    })
 })
 
 it('rejects extra list fields and coerced pagination', async () => {

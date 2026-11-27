@@ -1,0 +1,415 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { authSession } from '@/infrastructure/api/authSession'
+import { ApiError } from '@/infrastructure/api'
+import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { WorkspaceTestProvider, createWorkspaceTestState } from '@/shared/hooks/testing/workspaceTestUtils'
+import { assistantConversationFixture, assistantTurnFixture } from '@/test/assistantFixtures'
+import { memberContext } from '@/test/aiContextServer'
+import { DEFAULT_LOREBOOK_SETTINGS, normalizeLorebookEntry } from '../lorebookTransforms'
+import type { Lorebook, LorebookProposal } from '@/shared/types/lorebook.types'
+import type { AssistantStreamEvent } from '@/shared/types/assistant.types'
+
+const net = vi.hoisted(() => ({
+    listAssistantConversations: vi.fn(), getAssistantConversation: vi.fn(), getAssistantTurn: vi.fn(), streamAssistantMessage: vi.fn(),
+    listLorebookProposals: vi.fn(), applyLorebookProposal: vi.fn(), getLorebook: vi.fn(), updateLorebook: vi.fn(),
+    createLorebook: vi.fn(), getLorebookByDraft: vi.fn(), getAiContext: vi.fn(),
+}))
+vi.mock('@/infrastructure/api', async original => ({
+    ...await original<typeof import('@/infrastructure/api')>(),
+    apiService: { getAiContext: net.getAiContext, withWorkspace: () => net },
+}))
+vi.mock('@/app/hooks', () => ({
+    useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
+    useNavigation: () => ({ setPage: vi.fn(), currentHash: editorHash, replaceHash }),
+    useData: () => ({ editingLorebook: initialBook, lorebooks: [book], setEditingLorebook: vi.fn(), setLorebooks: vi.fn() }),
+}))
+vi.mock('@/features/llmProfiles/ModelPicker', () => ({ ModelPicker: () => null }))
+vi.mock('./LorebookAttachPanel', () => ({ LorebookAttachPanel: () => null }))
+vi.mock('./ActivationPreviewPanel', () => ({ ActivationPreviewPanel: () => null }))
+import { LorebookStudio } from './LorebookStudio'
+
+const book: Lorebook = { id:'book-1', name:'Harbor', description:'Original description', tags:[], enabled:true,
+    settings:DEFAULT_LOREBOOK_SETTINGS, entries:[], attachments:[], metadata:{}, writeStamp:'a'.repeat(64) }
+const next = { ...book, name:'First harbor', writeStamp:'b'.repeat(64) }
+let initialBook: Lorebook | null
+let editorHash: string
+const replaceHash = (nextHash: string) => { editorHash = nextHash }
+const chat = assistantConversationFixture('lorebook', { lorebook_id:book.id })
+const proposal: LorebookProposal = { version:1, request_id:'one', base_stamp:book.writeStamp!, book_id:book.id,
+    draft_key:null, draft_version:null, review_hash:'c'.repeat(64), receipt:null,
+    changes:[{ field:'name', before:book.name, after:next.name }] }
+function open() {
+    return render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: net })}><LorebookStudio /></WorkspaceTestProvider>)
+}
+const name = () => screen.getByRole('textbox', { name:'Name' })
+const description = () => screen.getByRole('textbox', { name:'Description' })
+function typeDescription(text: string) { fireEvent.change(description(), { target:{ value:text } }) }
+
+beforeEach(() => {
+    vi.resetAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
+    editorHash = '#/lorebook'
+    initialBook = book
+    net.getAiContext.mockResolvedValue(memberContext())
+    authSession.authenticate('author', 'fixture')
+    setTestFeatureFlags({ lorebooks:true, lorebookResources:false })
+    net.listAssistantConversations.mockResolvedValue({ conversations:[chat] })
+    net.getAssistantConversation.mockResolvedValue({ conversation:chat, messages:[], target:book,
+        target_cas:{ revision:'2026-11-01T12:00:00', content_hash:'d'.repeat(64) } })
+    net.listLorebookProposals.mockResolvedValue([])
+    net.getLorebook.mockResolvedValue(next)
+})
+afterEach(() => authSession.continueSignedOut())
+
+it('keeps typing during a turn; a historical receipt cannot replace the form', async () => {
+    open()
+    fireEvent.click(screen.getByRole('button', { name:'Open lorebook assistant' }))
+    await waitFor(() => expect(screen.getByRole('button', { name:'Conversations' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('switch', { name:/Propose changes/ }))
+    let finish!: () => void
+    net.streamAssistantMessage.mockImplementation((_id, _body, emit: (event: AssistantStreamEvent) => void, {requestId}) =>
+        new Promise<void>(resolve => { finish = () => {
+            emit({type:'final', ...assistantTurnFixture('lorebook',requestId,{conversation:chat,target:book,applied_actions:[]})})
+            resolve()
+        } }))
+    fireEvent.change(screen.getByPlaceholderText('Ask for a lorebook change...'), {target:{value:'Rename the book'}})
+    fireEvent.click(screen.getByRole('button', { name:'Send message' }))
+    await waitFor(() => expect(net.streamAssistantMessage).toHaveBeenCalled())
+    expect(net.streamAssistantMessage.mock.calls[0][1]).toMatchObject({ mode:'propose',write_stamp:book.writeStamp })
+    typeDescription('My unsaved edit')
+    net.listLorebookProposals.mockResolvedValue([proposal])
+    await act(async () => finish())
+    expect(description()).toHaveValue('My unsaved edit')
+    expect(name()).toHaveValue(book.name)
+    fireEvent.click(await screen.findByRole('button', {name:/Review name/}))
+    expect(screen.getByRole('button', { name:'Apply reviewed changes' })).toBeDisabled()
+    expect(net.applyLorebookProposal).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', {name:'Apply to form'})).toBeNull()
+})
+
+it('delivers the fresh head only after explicit Apply and preserves typing made during that request', async () => {
+    net.listLorebookProposals.mockResolvedValue([proposal])
+    let resolve!: (value: unknown) => void
+    net.applyLorebookProposal.mockImplementation(() => new Promise(r => {resolve = r}))
+    open()
+    fireEvent.click(screen.getByRole('button', {name:'Open lorebook assistant'}))
+    fireEvent.click(await screen.findByRole('button', {name:/Review name/}))
+    const apply = screen.getByRole('button', {name:'Apply reviewed changes'})
+    await waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
+    typeDescription('Typing during Apply')
+    await act(async () => resolve({book_id:book.id, write_stamp:next.writeStamp, review_hash:proposal.review_hash}))
+    expect(net.getLorebook).toHaveBeenCalledWith(book.id)
+    expect(description()).toHaveValue('Typing during Apply')
+    expect(name()).toHaveValue(book.name)
+    expect(screen.getByRole('button',{name:'Save'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('button',{name:'Compare latest saved version'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Keep non-conflicting edits in draft'}))
+    expect(name()).toHaveValue(next.name)
+    expect(description()).toHaveValue('Typing during Apply')
+    expect(net.updateLorebook).not.toHaveBeenCalled()
+})
+
+it('preserves edits made while a manual Save is pending', async () => {
+    let resolve!: (result: unknown) => void
+    net.updateLorebook.mockImplementation(() => new Promise(r => {resolve = r}))
+    open()
+    fireEvent.change(name(),{target:{value:next.name}})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    typeDescription('Typed after Save')
+    await act(async () => resolve(next))
+    expect(description()).toHaveValue('Typed after Save')
+    expect(net.updateLorebook).toHaveBeenCalledWith(book.id,expect.objectContaining({name:next.name}),book.writeStamp)
+    expect(screen.getByRole('button',{name:'Save'})).toBeEnabled()
+})
+
+it('saves typing made during first creation directly to the acknowledged book and stamp', async () => {
+    initialBook = null
+    let finish!: (value: Lorebook) => void
+    net.createLorebook.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    net.updateLorebook.mockResolvedValue({ ...next, description:'Written during creation' })
+    open()
+    fireEvent.change(name(), { target:{value:next.name} })
+    fireEvent.click(screen.getByRole('button', { name:'Save' }))
+    typeDescription('Written during creation')
+    await act(async () => finish(next))
+    expect(description()).toHaveValue('Written during creation')
+    fireEvent.click(screen.getByRole('button', { name:'Save' }))
+    await waitFor(() => expect(net.updateLorebook).toHaveBeenCalledWith(next.id,
+        expect.objectContaining({description:'Written during creation'}),next.writeStamp))
+    expect(net.createLorebook).toHaveBeenCalledTimes(1)
+})
+
+it('keeps buffered keys with their own new entry through save and server reordering', async () => {
+    const market = normalizeLorebookEntry({id:'market',title:'Market',content:'First entry',keys:['market']},book.id)
+    const coast = normalizeLorebookEntry({id:'coast',title:'Coast',content:'Another entry',keys:['coast'],insertionOrder:99},book.id)
+    initialBook = {...book,entries:[market,coast]}
+    vi.stubGlobal('matchMedia', () => ({matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+    let finish!: (value: Lorebook) => void
+    net.updateLorebook.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    try {
+        open()
+        fireEvent.click(screen.getByRole('button',{name:'Entry'}))
+        fireEvent.change(screen.getByRole('textbox',{name:'Title'}),{target:{value:'Harbor'}})
+        fireEvent.change(screen.getByPlaceholderText(/The Glass Market is a moonlit/),{target:{value:'Ships arrive here.'}})
+        fireEvent.click(screen.getByRole('button',{name:'Save'}))
+        const row = net.updateLorebook.mock.calls[0][1].entries[2]
+        expect(row.newEntryId).toMatch(/^[a-f0-9-]{36}$/)
+        expect(row.id).toBeUndefined()
+        const input = screen.getByPlaceholderText('glass market, Aurelian Bridge')
+        fireEvent.change(input,{target:{value:'harbor-only'}})
+        const head = {...next,entries:[market,normalizeLorebookEntry({...row,id:row.newEntryId},book.id),coast]}
+        net.updateLorebook.mockResolvedValue(head)
+        await act(async () => finish(head))
+        expect(screen.getByRole('textbox',{name:'Title'})).toHaveValue('Harbor')
+        expect(input).toHaveValue('harbor-only')
+        fireEvent.blur(input)
+        fireEvent.click(screen.getByRole('button',{name:'Save'}))
+        await waitFor(() => expect(net.updateLorebook).toHaveBeenCalledTimes(2))
+        expect(net.updateLorebook.mock.calls[1][1].entries).toEqual([
+            expect.objectContaining({id:market.id,keys:['market']}),
+            expect.objectContaining({id:coast.id,keys:['coast']}),
+            expect.objectContaining({id:row.newEntryId,keys:['harbor-only']}),
+        ])
+    } finally { vi.unstubAllGlobals() }
+})
+
+it.each(['before', 'after'])('ignores an older Compare read that returns %s Save acknowledgement', async order => {
+    let read!: (v: Lorebook) => void, save!: (v: Lorebook) => void
+    net.getLorebook.mockImplementation(() => new Promise(resolve => {read = resolve}))
+    net.updateLorebook.mockImplementation(() => new Promise(resolve => {save = resolve}))
+    open()
+    fireEvent.change(name(),{target:{value:next.name}})
+    fireEvent.click(screen.getByRole('button',{name:'Compare latest saved version'}))
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    if (order === 'before') {
+        await act(async () => read(book))
+        expect(screen.queryByRole('dialog',{name:'Compare latest saved version'})).toBeNull()
+    }
+    await act(async () => save(next))
+    if (order === 'after') await act(async () => read(book))
+    expect(screen.queryByRole('dialog',{name:'Compare latest saved version'})).toBeNull()
+    expect(name()).toHaveValue(next.name)
+    expect(screen.getByRole('button',{name:'Save'})).toBeEnabled()
+})
+
+it('reopens a pending creation by conversation, compares the recovered head and keeps later typing', async () => {
+    initialBook = null
+    const unbound = {...chat,lorebook_id:null}
+    net.listAssistantConversations.mockResolvedValue({conversations:[unbound]})
+    net.getAssistantConversation.mockResolvedValue({conversation:unbound,messages:[],target:null,target_cas:null})
+    net.createLorebook.mockRejectedValue(new TypeError('Response lost'))
+    net.getLorebookByDraft.mockResolvedValue({...next,description:null})
+    const first = open()
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    await waitFor(() => expect(net.getAssistantConversation).toHaveBeenCalled())
+    fireEvent.change(name(),{target:{value:next.name}})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await screen.findByRole('alert')
+    const key = net.createLorebook.mock.calls[0][1]
+    typeDescription('Keep this after reopening')
+    fireEvent.change(screen.getByRole('textbox',{name:'Tags'}),{target:{value:'unfinished tag'}})
+    first.unmount()
+
+    // Start a genuinely different draft in this tab, then return via handoff,
+    // not via the previous mount or the workspace's last-opened draft.
+    editorHash = '#/lorebook?new=1'
+    const other = open()
+    expect(name()).toHaveValue('')
+    expect(editorHash).not.toContain(key)
+    other.unmount()
+    editorHash = `#/lorebook?assistant=${chat.conversation_id}`
+    open()
+    await screen.findByRole('dialog',{name:'Compare latest saved version'})
+    expect(net.getLorebookByDraft).toHaveBeenCalledWith(key)
+    expect(description()).toHaveValue('Keep this after reopening')
+    expect(screen.getByRole('textbox',{name:'Tags'})).toHaveValue('unfinished tag')
+    fireEvent.click(screen.getByRole('button',{name:'Keep non-conflicting edits in draft'}))
+    fireEvent.blur(screen.getByRole('textbox',{name:'Tags'}))
+    net.updateLorebook.mockResolvedValue({...next,description:'Keep this after reopening'})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await waitFor(() => expect(net.updateLorebook).toHaveBeenCalledWith(next.id,
+        expect.objectContaining({description:'Keep this after reopening',tags:['unfinished tag']}),next.writeStamp))
+    expect(net.createLorebook).toHaveBeenCalledTimes(1)
+})
+
+it('recovers a dropped stream as chat history without loading the historical book', async () => {
+    let close!: () => void
+    net.streamAssistantMessage.mockImplementation(() => new Promise<void>(resolve => { close = resolve }))
+    net.getAssistantTurn.mockImplementation(async (_kind, _id, requestId) => assistantTurnFixture('lorebook',requestId,{
+        conversation:chat, target:{...book,name:'Historical name'}, applied_actions:[{type:'patch_lorebook',target_id:book.id,fields:['name']}],
+    }))
+    open()
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    await waitFor(() => expect(screen.getByRole('button',{name:'Conversations'})).toBeEnabled())
+    fireEvent.change(screen.getByPlaceholderText('Ask for a lorebook change...'),{target:{value:'What changed?'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send message'}))
+    await waitFor(() => expect(net.streamAssistantMessage).toHaveBeenCalled())
+    typeDescription('Written while disconnected')
+    await act(async () => close())
+    expect(net.getAssistantTurn).toHaveBeenCalled()
+    expect(name()).toHaveValue(book.name)
+    expect(description()).toHaveValue('Written while disconnected')
+    expect(screen.queryByRole('button',{name:'Apply to form'})).toBeNull()
+})
+
+it('retries an uncommitted first save using its original key and body, then updates with later edits', async () => {
+    initialBook = null
+    net.createLorebook.mockRejectedValueOnce(new TypeError('Response lost')).mockResolvedValueOnce(next)
+    net.getLorebookByDraft.mockRejectedValue(new ApiError(404,'Not created'))
+    const first = open()
+    fireEvent.change(name(),{target:{value:next.name}})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await screen.findByRole('alert')
+    typeDescription('Added before the retry')
+    first.unmount()
+    open()
+    await waitFor(() => expect(screen.getByRole('button',{name:'Save'})).toBeEnabled())
+    expect(net.getLorebookByDraft).toHaveBeenCalledWith(net.createLorebook.mock.calls[0][1])
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await waitFor(() => expect(net.createLorebook).toHaveBeenCalledTimes(2))
+    expect(net.createLorebook.mock.calls[1]).toEqual(net.createLorebook.mock.calls[0])
+    expect(description()).toHaveValue('Added before the retry')
+    net.updateLorebook.mockResolvedValue({...next,description:'Added before the retry'})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await waitFor(() => expect(net.updateLorebook).toHaveBeenCalledWith(next.id,
+        expect.objectContaining({description:'Added before the retry'}),next.writeStamp))
+})
+
+it('reopens the same unsaved proposal with the exact local draft version, not a chat snapshot', async () => {
+    initialBook = null
+    const unbound = {...chat,lorebook_id:null}
+    net.listAssistantConversations.mockResolvedValue({conversations:[unbound]})
+    net.getAssistantConversation.mockResolvedValue({conversation:unbound,messages:[],target:null,target_cas:null})
+    net.streamAssistantMessage.mockImplementation(async (_id, body, emit, {requestId}) => {
+        net.listLorebookProposals.mockResolvedValue([{...proposal, request_id:requestId,book_id:null,base_stamp:null,
+            draft_key:body.draft_key,draft_version:body.draft_version}])
+        emit({type:'final', ...assistantTurnFixture('lorebook',requestId,{conversation:unbound,target:null,applied_actions:[]})})
+    })
+    const first = open()
+    fireEvent.change(name(),{target:{value:'My local book'}})
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    await waitFor(() => expect(screen.getByRole('button',{name:'Conversations'})).toBeEnabled())
+    fireEvent.click(screen.getByRole('switch',{name:/Propose changes/}))
+    fireEvent.change(screen.getByPlaceholderText('Ask for a lorebook change...'),{target:{value:'Rename it'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send message'}))
+    await screen.findByRole('button',{name:/Review name/})
+    first.unmount()
+    editorHash = `#/lorebook?assistant=${chat.conversation_id}`
+    open()
+    fireEvent.click(await screen.findByRole('button',{name:/Review name/}))
+    expect(name()).toHaveValue('My local book')
+    expect(screen.getByRole('button',{name:'Apply reviewed changes'})).toBeEnabled()
+    typeDescription('A different draft version')
+    expect(screen.getByRole('button',{name:'Apply reviewed changes'})).toBeDisabled()
+    expect(net.applyLorebookProposal).not.toHaveBeenCalled()
+})
+
+it('merges typing during the first proposal Apply into the created book, then saves with its stamp', async () => {
+    initialBook = null
+    const unbound = {...chat,lorebook_id:null}
+    net.listAssistantConversations.mockResolvedValue({conversations:[unbound]})
+    net.getAssistantConversation.mockResolvedValue({conversation:unbound,messages:[],target:null,target_cas:null})
+    net.streamAssistantMessage.mockImplementation(async (_id, body, emit, {requestId}) => {
+        net.listLorebookProposals.mockResolvedValue([{...proposal, request_id:requestId,book_id:null,base_stamp:null,
+            draft_key:body.draft_key,draft_version:body.draft_version}])
+        emit({type:'final', ...assistantTurnFixture('lorebook',requestId,{conversation:unbound,target:null,applied_actions:[]})})
+    })
+    let finish!: (value:unknown) => void
+    net.applyLorebookProposal.mockImplementation(() => new Promise(resolve => {finish = resolve}))
+    const head = {...next,description:null}
+    net.getLorebook.mockResolvedValue(head)
+    open()
+    fireEvent.change(name(),{target:{value:book.name}})
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    await waitFor(() => expect(screen.getByRole('button',{name:'Conversations'})).toBeEnabled())
+    fireEvent.click(screen.getByRole('switch',{name:/Propose changes/}))
+    fireEvent.change(screen.getByPlaceholderText('Ask for a lorebook change...'),{target:{value:'Rename it'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send message'}))
+    fireEvent.click(await screen.findByRole('button',{name:/Review name/}))
+    fireEvent.click(screen.getByRole('button',{name:'Apply reviewed changes'}))
+    typeDescription('Keep this during Apply')
+    expect(screen.getByRole('button',{name:'Save'})).toBeDisabled()
+    net.getAssistantConversation.mockResolvedValue({conversation:chat,messages:[],target:head,target_cas:null})
+    await act(async () => finish({book_id:head.id,write_stamp:head.writeStamp,review_hash:proposal.review_hash}))
+    fireEvent.click(await screen.findByRole('button',{name:'Keep non-conflicting edits in draft'}))
+    expect(name()).toHaveValue(head.name)
+    expect(description()).toHaveValue('Keep this during Apply')
+    net.updateLorebook.mockResolvedValue({...head,description:'Keep this during Apply'})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await waitFor(() => expect(net.updateLorebook).toHaveBeenCalledWith(head.id,
+        expect.objectContaining({name:head.name,description:'Keep this during Apply'}),head.writeStamp))
+    expect(net.createLorebook).not.toHaveBeenCalled()
+})
+
+it('retries only the current-book read when Apply was confirmed and preserves intervening typing', async () => {
+    net.listLorebookProposals.mockResolvedValue([proposal])
+    net.applyLorebookProposal.mockResolvedValue({book_id:book.id,write_stamp:next.writeStamp,review_hash:proposal.review_hash})
+    net.getLorebook.mockRejectedValueOnce(new Error('Offline'))
+    open()
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    fireEvent.click(await screen.findByRole('button',{name:/Review name/}))
+    fireEvent.click(screen.getByRole('button',{name:'Apply reviewed changes'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The changes were applied')
+    typeDescription('Local work after Apply')
+    fireEvent.click(screen.getByRole('button',{name:'Load saved book'}))
+    await waitFor(() => expect(screen.queryByRole('dialog',{name:'Applied lorebook changes'})).toBeNull())
+    expect(net.applyLorebookProposal).toHaveBeenCalledTimes(1)
+    expect(net.getLorebook).toHaveBeenCalledTimes(2)
+    expect(description()).toHaveValue('Local work after Apply')
+})
+
+it('requires an explicit deletion confirmation and shows a read-only receipt afterwards', async () => {
+    const removal: LorebookProposal = {...proposal, changes:[{op:'delete',id:'entry-2',title:'Harbor guild',
+        before:{title:'Harbor guild',keys:['guild']},after:null}]}
+    net.listLorebookProposals.mockResolvedValue([removal])
+    net.applyLorebookProposal.mockResolvedValue({book_id:book.id,write_stamp:next.writeStamp,review_hash:removal.review_hash})
+    open()
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    fireEvent.click(await screen.findByRole('button',{name:/Review Harbor guild/}))
+    const apply = screen.getByRole('button',{name:'Apply reviewed changes'})
+    expect(apply).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch',{name:'Confirm the listed entry deletions'}))
+    fireEvent.click(apply)
+    fireEvent.click(await screen.findByRole('button',{name:/Applied: Harbor guild/}))
+    expect(net.applyLorebookProposal).toHaveBeenCalledWith(chat.conversation_id,removal,true)
+    expect(screen.getByRole('dialog',{name:'Applied lorebook changes'})).toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Apply reviewed changes'})).not.toBeInTheDocument()
+})
+
+it('recovers a first save by the same draft key without replacing local text or creating a second book', async () => {
+    initialBook = null
+    net.createLorebook.mockRejectedValue(new ApiError(409,'Already created.',{code:'LOREBOOK_DRAFT_ALREADY_CREATED'}))
+    net.getLorebookByDraft.mockResolvedValue(next)
+    open()
+    fireEvent.change(name(),{target:{value:'My draft'}})
+    fireEvent.click(screen.getByRole('button',{name:'Save'}))
+    await screen.findByRole('dialog',{name:'Compare latest saved version'})
+    expect(net.getLorebookByDraft).toHaveBeenCalledWith(net.createLorebook.mock.calls[0][1])
+    expect(name()).toHaveValue('My draft')
+    // This head differs from the body we tried to create. Identity alone
+    // doesn't prove that body ever committed, so it isn't a safe merge base.
+    expect(screen.queryByRole('button',{name:'Keep non-conflicting edits in draft'})).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:'Replace local draft with saved book'}))
+    expect(name()).toHaveValue(next.name)
+    expect(net.createLorebook).toHaveBeenCalledTimes(1)
+})
+
+it('does not hand a late Apply result to a different signed-in author', async () => {
+    let finish!: (v: unknown) => void
+    net.applyLorebookProposal.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    net.listLorebookProposals.mockResolvedValue([proposal])
+    open()
+    fireEvent.click(screen.getByRole('button',{name:'Open lorebook assistant'}))
+    fireEvent.click(await screen.findByRole('button',{name:/Review name/}))
+    fireEvent.click(screen.getByRole('button',{name:'Apply reviewed changes'}))
+    await waitFor(() => expect(net.applyLorebookProposal).toHaveBeenCalled())
+    await act(async () => {
+        authSession.authenticate('another author','different session')
+        finish({book_id:book.id,write_stamp:next.writeStamp,review_hash:proposal.review_hash})
+    })
+    expect(net.getLorebook).not.toHaveBeenCalled()
+    expect(name()).toHaveValue(book.name)
+})

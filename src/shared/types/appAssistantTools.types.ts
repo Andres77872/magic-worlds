@@ -37,7 +37,7 @@ export interface AppActionReceipt {
 export interface AppAssistantRun {
     schema_version: 1; request_id: string; answer: string; sources: AssistantSource[]
     evidence: AppEvidence[]; maps: AppContentMap[]; actions: AppActionReceipt[]
-    steps: Array<{ tool: string; response: string }>; coverage: { complete: boolean }
+    steps: Array<{ tool: string; response: string }>; coverage: { complete: boolean; history_omitted?: number }
 }
 export interface AppContentHit { ref: AssistantContentRef; title: string; description: string | null; revision: string; href: string; match: string }
 export type AppReadTool = 'mw_search_guide' | 'mw_search_content' | 'mw_read_card' | 'mw_get_content' | 'mw_map_content'

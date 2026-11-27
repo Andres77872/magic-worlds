@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyGenerationHistoryPage,verifyGenerationDetail } from './storyGenerationHistoryContract'
@@ -12,7 +13,7 @@ import { novel,storyScene,storyChapter } from '@/test/fixtures/story'
 
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
 const page=()=>({schemaVersion:1,storyId:'story-1',before:null,items:[generationSummary()],nextBefore:null})
-beforeEach(()=>{vi.clearAllMocks();setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock);localStorage.setItem('magic_worlds:token','test-token')})
+beforeEach(()=>{vi.clearAllMocks();setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock);setTestAccessToken('test-token')})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('rejects full outputs in summary pages, excess previews, foreign details and repeated cursors',()=>{
     expect(verifyGenerationHistoryPage(page(),'story-1',null)).toBe(true)
@@ -56,8 +57,8 @@ it('reads only the document projection for recovery and rejects a substituted fu
     expect(fetchMock.mock.calls[0][0]).toMatch(/scenes\/scene-1\?projection=document$/)
     await expect(apiService.getStorySceneDocument('story-1','scene-1')).rejects.toMatchObject({code:'story_studio_contract'})
 })
-it.skipIf(!process.env.NOVEL_STUDIO_INDEX_PERSISTENCE)('guards actual MySQL excerpt, paged history and exact metadata replay responses',()=>{
-    const wire=JSON.parse(readFileSync(process.env.NOVEL_STUDIO_INDEX_PERSISTENCE!,'utf8'))
+novelIntegration('guards actual MySQL excerpt, paged history and exact metadata replay responses',()=>{
+    const wire=readNovelResponse('novel-studio-loading-persistence.json')
     expect(verifyStudioExcerpts(wire.excerpts,wire.index.id,wire.excerpts.source)).toBe(true)
     for(const page of wire.generationPages)expect(verifyGenerationHistoryPage(page,wire.index.id,page.before)).toBe(true)
     expect(verifyGenerationDetail(wire.generationDetail,wire.index.id,wire.generationDetail.generation.id)).toBe(true)

@@ -10,7 +10,7 @@ import {
     createWorkspaceTestState,
     type WorkspaceTestState,
 } from '@/shared/hooks/testing/workspaceTestUtils'
-import { LOREBOOK_RESOURCE_MAX_CHARS, LOREBOOK_RESOURCE_MAX_RESOURCES, LOREBOOK_RESOURCE_MAX_TRIGGERS, newLorebookResource } from '../lorebookResources'
+import { LOREBOOK_RESOURCE_MAX_CHARS, LOREBOOK_RESOURCES_MAX_TOTAL_CHARS, findInvalidLorebookResource, newLorebookResource } from '../lorebookResources'
 import { LorebookResourcePanel } from './LorebookResourcePanel'
 import { ApiError, apiService } from '@/infrastructure/api'
 
@@ -214,20 +214,30 @@ describe('LorebookResourcePanel', () => {
         expect(screen.getByTestId('lorebook-resource-upload')).toBeEnabled()
     })
 
-    it('enforces the resource cap locally', () => {
-        const resources = Array.from({ length: LOREBOOK_RESOURCE_MAX_RESOURCES }, (_, index) => newLorebookResource(`resource-${index}.txt`, 'notes'))
+    it('has no cap on how many resources a book carries', () => {
+        const resources = Array.from({ length: 30 }, (_, index) => completedResource({ id: `resource-${index}`, title: `Resource ${index}` }))
         render(<Harness initial={resources} />)
 
-        expect(screen.getByTestId('lorebook-resource-new-txt')).toBeDisabled()
-        expect(screen.getByTestId('lorebook-resource-upload')).toBeDisabled()
+        expect(screen.getByTestId('lorebook-resource-new-txt')).toBeEnabled()
+        expect(screen.getByTestId('lorebook-resource-upload')).toBeEnabled()
+        expect(findInvalidLorebookResource(resources)).toBeNull()
     })
 
-    it('counts linked shared resources toward the local resource cap', () => {
-        const linked = Array.from({ length: LOREBOOK_RESOURCE_MAX_RESOURCES }, (_, index) => completedResource({ id: `shared-${index}`, title: `Shared ${index}` }))
+    it('refuses by name a file that does not fit beside the other resources, counting linked ones', async () => {
+        // Linked resources already fill what one book can carry together.
+        const linked = Array.from({ length: LOREBOOK_RESOURCES_MAX_TOTAL_CHARS / LOREBOOK_RESOURCE_MAX_CHARS }, (_, index) =>
+            completedResource({ id: `shared-${index}`, title: `Shared ${index}`, content: 'x'.repeat(LOREBOOK_RESOURCE_MAX_CHARS) }))
+        expect(findInvalidLorebookResource(linked)).toBeNull()
+        expect(findInvalidLorebookResource([...linked, completedResource({ id: 'one-more', content: 'x' })])).toEqual({ type: 'total' })
         render(<LinkedHarness linked={linked} />)
 
-        expect(screen.getByTestId('lorebook-resource-new-txt')).toBeDisabled()
-        expect(screen.getByTestId('lorebook-resource-upload')).toBeDisabled()
+        expect(screen.getByTestId('lorebook-resource-upload')).toBeEnabled()
+        fireEvent.change(screen.getByTestId('lorebook-resource-upload'), {
+            target: { files: [new File(['one more line'], 'extra.txt', { type: 'text/plain' })] },
+        })
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+            `extra.txt does not fit: a lorebook's resources can hold up to ${LOREBOOK_RESOURCES_MAX_TOTAL_CHARS} characters together.`))
     })
 
     it('renders linked shared resources as detachable read-only cards', () => {
@@ -261,12 +271,13 @@ describe('LorebookResourcePanel', () => {
         expect(screen.getByText('Saving and extracting 1 resource. This can take a moment.')).toBeInTheDocument()
     })
 
-    it('disables trigger input when the resource trigger cap is reached', () => {
+    it('has no cap on resource triggers', () => {
         const resource = newLorebookResource('triggers.txt', 'notes')
-        resource.triggers = Array.from({ length: LOREBOOK_RESOURCE_MAX_TRIGGERS }, (_, index) => `trigger ${index}`)
+        resource.triggers = Array.from({ length: 40 }, (_, index) => `trigger ${index}`)
 
         render(<Harness initial={[resource]} />)
 
-        expect(screen.getByPlaceholderText('glass market, mirror court')).toBeDisabled()
+        expect(screen.getByPlaceholderText('glass market, mirror court')).toBeEnabled()
+        expect(findInvalidLorebookResource([resource])).toBeNull()
     })
 })

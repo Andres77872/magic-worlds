@@ -9,7 +9,7 @@ vi.mock('@/app/hooks', () => ({
 }))
 
 describe('PlanList image pricing', () => {
-    it('shows image operations as priced per profile instead of a plan credit cost', () => {
+    it('shows image operations as priced per image model instead of a plan credit cost', () => {
         const plan = { ...proPlan, limits: uniformLimits(500, 4, 2) }
         render(<PlanList plans={[plan]} loading={false} onCreate={vi.fn()} onEdit={vi.fn()} onViewMembers={vi.fn()} />)
 
@@ -18,10 +18,10 @@ describe('PlanList image pricing', () => {
 
         const rowFor = (label: string) => within(card).getByText(label).closest('li') as HTMLElement
         expect(rowFor('Chat')).toHaveTextContent('500/day · 4 in flight · 2 cr')
-        expect(rowFor('Chat/adventure images')).toHaveTextContent('500/day · 4 in flight · per profile')
-        expect(rowFor('Card images')).toHaveTextContent('500/day · 4 in flight · per profile')
+        expect(rowFor('Chat/adventure images')).toHaveTextContent('500/day · 4 in flight · per model')
+        expect(rowFor('Card images')).toHaveTextContent('500/day · 4 in flight · per model')
         expect(rowFor('Card images')).not.toHaveTextContent('cr')
-        expect(within(card).getByText(/Images are priced per image profile/)).toHaveTextContent('Image profiles console')
+        expect(within(card).getByText(/Images are priced per image model/)).toHaveTextContent('App image models console')
     })
 })
 

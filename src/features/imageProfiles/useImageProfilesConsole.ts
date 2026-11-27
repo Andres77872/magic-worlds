@@ -1,7 +1,12 @@
 /**
- * State and API calls behind both image profile pages: the user's "Image
- * models" (pick a default, keep personal BYOK profiles) and root's "Image
- * profiles" (system profiles, prices, the global default).
+ * State and API calls behind the image model settings: the caller's own image
+ * models in **AI settings** (`systemAdmin: false`) and root's console of app
+ * image models, their prices and the app default (`systemAdmin: true`).
+ *
+ * The caller's list is the shared image model store's: this hook reads none of
+ * its own, and what it saves reaches every picker on the page. The catalog is
+ * read when the editor opens. Root's list is its own (every app model, also
+ * the unavailable ones), and its writes tell the store the list changed.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,9 +22,10 @@ import type {
 } from '@/shared/types/imageProfile.types'
 import { imageProfilesEn } from '@/app/i18n/locales/imageProfiles'
 import { formatProviderOptions } from '@/features/llmProfiles/llmProfileModel'
-import { imageCredentialSession } from './imageCredentialSession'
+import { providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { draftFrom, emptyDraft, imageOptionsParser, trimmedDraft, withModel } from './imageProfileModel'
-import { useHeldImageKeys } from './useHeldImageKeys'
+import { imageModels, useImageModels } from '@/shared/ai/imageModels'
+import { useHeldImageKeys } from '@/shared/ai/useProviderKey'
 
 const KNOWN_ERRORS = new Set(Object.keys(imageProfilesEn.errors))
 
@@ -68,16 +74,19 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
     const { t } = useTranslation()
     const { isAuthenticated, user } = useAuth()
     const authorized = isAuthenticated && (!systemAdmin || user?.user_type === 'root')
-    const [loading, setLoading] = useState(authorized)
+    const [rootLoading, setRootLoading] = useState(authorized && systemAdmin)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [catalog, setCatalog] = useState<ImageCatalog | null>(null)
-    const [list, setList] = useState<ImageProfileList | null>(null)
+    const [rootList, setRootList] = useState<ImageProfileList | null>(null)
     const [editor, setEditor] = useState<ImageProfileEditorState | null>(null)
     const [confirm, setConfirm] = useState<ImageProfile | null>(null)
     const propsKey = useRef(0)
     const heldKeys = useHeldImageKeys()
+    const shared = useImageModels(authorized && !systemAdmin)
+    const list = systemAdmin ? rootList : shared.list
+    const loading = systemAdmin ? rootLoading : shared.status === 'loading' || shared.status === 'idle' && authorized
 
     const errorText = useCallback((failure: unknown) => {
         if (!(failure instanceof ApiError) || !failure.code) return t('imageProfiles.failed')
@@ -87,20 +96,35 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         return failure.code === 'IMAGE_PROFILE_SETTINGS_INVALID' && failure.message !== failure.code ? `${text} ${failure.message}` : text
     }, [t])
 
-    const load = useCallback((isLive: () => boolean = () => true) => Promise.all([
-        apiService.getImageCatalog(),
-        systemAdmin ? apiService.getSystemImageProfiles() : apiService.getImageProfiles(),
+    /** Root: the catalog (which platform keys are missing) and every app model. */
+    const loadRoot = useCallback((isLive: () => boolean = () => true) => Promise.all([
+        apiService.getImageCatalog(), apiService.getSystemImageProfiles(),
     ]).then(
-        ([nextCatalog, nextList]) => { if (isLive()) { setCatalog(nextCatalog); setList(nextList); setError(null) } },
+        ([nextCatalog, nextList]) => { if (isLive()) { setCatalog(nextCatalog); setRootList(nextList); setError(null) } },
         failure => { if (isLive()) setError(errorText(failure)) },
-    ).finally(() => { if (isLive()) setLoading(false) }), [systemAdmin, errorText])
+    ).finally(() => { if (isLive()) setRootLoading(false) }), [errorText])
 
     useEffect(() => {
-        if (!authorized) return
+        if (!authorized || !systemAdmin) return
         let live = true
-        void load(() => live)
+        void loadRoot(() => live)
         return () => { live = false }
-    }, [authorized, load])
+    }, [authorized, systemAdmin, loadRoot])
+
+    /** The catalog, read the first time the editor needs it. */
+    const catalogRead = useRef<Promise<ImageCatalog> | null>(null)
+    const needCatalog = useCallback((): Promise<ImageCatalog> => {
+        if (catalog) return Promise.resolve(catalog)
+        catalogRead.current ??= apiService.getImageCatalog().then(next => { setCatalog(next); return next },
+            failure => { catalogRead.current = null; throw failure })
+        return catalogRead.current
+    }, [catalog])
+
+    /** After a write: root reads its list again and tells every picker; the caller's list is the store's. */
+    const listChanged = useCallback(async () => {
+        if (systemAdmin) { imageModels.invalidate(); setRootList(await apiService.getSystemImageProfiles()) }
+        else await imageModels.refresh()
+    }, [systemAdmin])
 
     const run = useCallback(async (work: () => Promise<void>, success?: string) => {
         setBusy(true)
@@ -115,35 +139,27 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         }
     }, [errorText])
 
-    const openCreate = useCallback(() => {
-        propsKey.current += 1
+    const openEditor = useCallback((profile: ImageProfile | null) => {
         setError(null)
-        setEditor({ mode: 'create', profile: null, draft: emptyDraft(catalog, systemAdmin), propsKey: propsKey.current, propsValid: true })
-    }, [catalog, systemAdmin])
-
-    const openEdit = useCallback((profile: ImageProfile) => {
-        propsKey.current += 1
-        setError(null)
-        setEditor({ mode: 'edit', profile, draft: draftFrom(profile, systemAdmin), propsKey: propsKey.current, propsValid: true })
-    }, [systemAdmin])
+        setBusy(true)
+        needCatalog().then(known => {
+            propsKey.current += 1
+            setEditor({ mode: profile ? 'edit' : 'create', profile, draft: profile ? draftFrom(profile, systemAdmin) : emptyDraft(known, systemAdmin),
+                propsKey: propsKey.current, propsValid: true })
+        }, failure => setError(errorText(failure))).finally(() => setBusy(false))
+    }, [needCatalog, systemAdmin, errorText])
 
     const save = useCallback(() => {
         if (!editor || !editor.propsValid) return
         const system = systemAdmin
         const draft = trimmedDraft(editor.draft)
         void run(async () => {
-            const saved = editor.mode === 'create' || !editor.profile
-                ? await apiService.createImageProfile(draft, system)
-                : await apiService.updateImageProfile(editor.profile.profile_id, draft, editor.profile.row_version, system)
+            if (editor.mode === 'create' || !editor.profile) await apiService.createImageProfile(draft, system)
+            else await apiService.updateImageProfile(editor.profile.profile_id, draft, editor.profile.row_version, system)
             setEditor(null)
-            setList(current => current && {
-                ...current,
-                items: current.items.some(item => item.profile_id === saved.profile_id)
-                    ? current.items.map(item => item.profile_id === saved.profile_id ? saved : item)
-                    : [...current.items, saved],
-            })
+            await listChanged()
         }, t('imageProfiles.saved'))
-    }, [editor, systemAdmin, run, t])
+    }, [editor, systemAdmin, run, t, listChanged])
 
     const confirmArchive = useCallback(() => {
         const profile = confirm
@@ -152,17 +168,17 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
             await apiService.archiveImageProfile(profile.profile_id, profile.row_version, profile.scope === 'system')
             setConfirm(null)
             setEditor(null)
-            // Archiving drops a personal default that pointed at it; reload the defaults.
-            setList(systemAdmin ? await apiService.getSystemImageProfiles() : await apiService.getImageProfiles())
+            // Archiving drops a default that pointed at it: the list is read again.
+            await listChanged()
         }, t('imageProfiles.archivedNotice'))
-    }, [confirm, run, systemAdmin, t])
+    }, [confirm, run, t, listChanged])
 
     return {
         authorized, systemAdmin, loading, busy, error, notice, catalog, list, editor, confirm, heldKeys,
         actions: {
-            refresh: () => { setLoading(true); setError(null); void load() },
-            openCreate,
-            openEdit,
+            refresh: () => { setError(null); if (systemAdmin) { setRootLoading(true); void loadRoot() } else shared.reload() },
+            openCreate: () => openEditor(null),
+            openEdit: openEditor,
             closeEditor: () => { setEditor(null); setError(null) },
             updateDraft: patch => setEditor(current => current && { ...current, draft: { ...current.draft, ...patch } }),
             chooseModel: model => setEditor(current => {
@@ -179,10 +195,10 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
             requestArchive: profile => setConfirm(profile),
             cancelArchive: () => setConfirm(null),
             confirmArchive,
-            setUserDefault: profileId => void run(async () => { setList(await apiService.setImagePreference(profileId)) }, t('imageProfiles.defaultSaved')),
-            setGlobalDefault: profileId => void run(async () => { setList(await apiService.setGlobalImageDefault(profileId)) }, t('imageProfiles.defaultSaved')),
-            seedStarter: () => void run(async () => { setList(await apiService.seedStarterImageProfiles()) }, t('imageProfiles.starterDone')),
-            forgetKeys: () => imageCredentialSession.forget(),
+            setUserDefault: profileId => void run(() => imageModels.setDefault(profileId), t('imageProfiles.defaultSaved')),
+            setGlobalDefault: profileId => void run(async () => { setRootList(await apiService.setGlobalImageDefault(profileId)); imageModels.invalidate() }, t('imageProfiles.defaultSaved')),
+            seedStarter: () => void run(async () => { setRootList(await apiService.seedStarterImageProfiles()); imageModels.invalidate() }, t('imageProfiles.starterDone')),
+            forgetKeys: () => { for (const endpoint of providerKeyVault.held()) if (endpoint.kind === 'image') providerKeyVault.forget(endpoint) },
             clearNotice: () => setNotice(null),
         },
     }

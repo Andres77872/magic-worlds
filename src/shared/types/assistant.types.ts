@@ -160,6 +160,10 @@ interface AssistantTurnBodies {
     lorebook: {
         kind: 'lorebook'
         current?: Record<string, unknown> | null
+        mode?: 'ask' | 'propose'
+        draft_key?: string
+        draft_version?: number
+        write_stamp?: string
         expected_revision?: string
         expected_content_hash?: string
     }

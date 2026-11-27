@@ -3,7 +3,8 @@ import type { StoryOutlinePlan, StoryOutlinePreview } from '@/shared/types/story
 
 /** The server's outline bounds (story_outline.py); lengths count characters (code points), as the server does. */
 export const STORY_OUTLINE_MAX_TEXT = 500_000
-export const STORY_OUTLINE_LIMITS = { parts: 50, chapters: 500, scenes: 5_000, beats: 100, beat: 2_000, synopsis: 20_000, title: 255 }
+// A beat or a synopsis has no limit of its own: it cannot be longer than the pasted outline (500,000 characters).
+export const STORY_OUTLINE_LIMITS = { parts: 50, chapters: 500, scenes: 5_000, beats: 100, beat: 500_000, synopsis: 500_000, title: 255 }
 export const STORY_OUTLINE_NOTES = ['shortened', 'opening', 'defaultScenes', 'ignored', 'deeperHeadings', 'code'] as const
 
 const exact = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every((key) => key in v)

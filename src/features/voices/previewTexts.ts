@@ -1,10 +1,10 @@
 /**
- * Recipe-preview texts (D18, 05 §6.2, 03 §5.16 I-4). The server owns them
- * (`GET /voices/preview-texts?language=`, versioned by `PREVIEW_TEXTS_VERSION`)
+ * Preview texts (D18, 05 §6.2, 03 §5.16 I-4). The server owns them (they come
+ * with the voice context, `preview_texts`, versioned by `PREVIEW_TEXTS_VERSION`)
  * and renders only by `text_id`: the client never sends free text. These
- * built-in copies keep the chooser and its transcript working on servers
- * without that route (a 404) or when it fails; the transcript then prefers the
- * `text` a preview response carries.
+ * built-in copies keep the chooser and its transcript working until the
+ * context arrives, or when it has no lines for a language; the transcript then
+ * prefers the `text` a preview response carries.
  *
  * Content, not UI copy: one line per kind and language, at most 150
  * characters, no brackets or markup (the sanitizer must leave them unchanged).
@@ -54,11 +54,20 @@ export function builtInPreviewTexts(language: string): PreviewTextSet {
         : { language: DEFAULT_PREVIEW_LANGUAGE, texts: BUILT_IN_PREVIEW_TEXTS[DEFAULT_PREVIEW_LANGUAGE], source: 'built_in' }
 }
 
+/**
+ * The texts for `language` from the voice context's preview lines (`GET /voices/context`, by language): the
+ * server's when it sent a full set for that language, else the built-in copies.
+ */
+export function previewTextSet(byLanguage: Readonly<Record<string, readonly PreviewTextItem[]>> | null | undefined, language: string): PreviewTextSet {
+    const texts = parsePreviewTexts({ items: byLanguage?.[language] })
+    return texts ? { language, texts, source: 'server' } : builtInPreviewTexts(language)
+}
+
 const isTextId = (value: unknown): value is PreviewTextId => PREVIEW_TEXT_IDS.includes(value as PreviewTextId)
 
 /**
- * The three texts from a `GET /voices/preview-texts` body, or null when the body
- * is malformed or misses a kind (the caller then uses the built-in set). Unknown
+ * The three texts from a list of preview lines (`{ items }`), or null when it is
+ * malformed or misses a kind (the caller then uses the built-in set). Unknown
  * ids and extra fields are ignored.
  */
 export function parsePreviewTexts(body: unknown): PreviewTexts | null {

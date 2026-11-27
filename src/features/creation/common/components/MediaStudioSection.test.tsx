@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { MediaStudioSection, type MediaStudioSectionProps } from './MediaStudioSection'
 import { apiService } from '@/infrastructure/api'
+import { AuthContext } from '@/app/providers/AuthProvider'
 import { authSession } from '@/infrastructure/api/authSession'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
-import { gptProfile, kreaProfile, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
+import { gptProfile, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { choirModel, musicModelList, sketchModel, songModel, withMusicChoice } from '@/features/musicModels/musicModelFixtures'
+import { taskFromThemeSongJob, type BackgroundTaskPublic, type ThemeSongJobPublic } from '@/shared'
 import type { ReactNode } from 'react'
 import {
     createWorkspaceTestState,
@@ -20,10 +23,13 @@ vi.mock('@/infrastructure/api', () => {
     const apiService: Record<string, unknown> = {
         uploadCardImage: vi.fn(),
         generateCardPortrait: vi.fn(),
-        getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+        getImageProfiles: vi.fn(async () => ({ version: 'img-none', items: [], system_default_profile_id: null, user_default_profile_id: null,
+            effective_default_profile_id: null, default_problem: null })),
         waitForImageJob: vi.fn(),
         generateThemeSong: vi.fn(),
         listThemeSongs: vi.fn(),
+        getThemeSongModels: vi.fn(),
+        setThemeSongPreference: vi.fn(),
     }
     // Workspace R1: a captured card workspace gets its own scoped client (here: a tagged view of the mock).
     apiService.withWorkspace = vi.fn((workspaceId: string) => Object.assign(Object.create(apiService), {
@@ -31,18 +37,43 @@ vi.mock('@/infrastructure/api', () => {
     }))
     return {
         apiService,
+        // The model context tells a refusal from a failure by this class.
+        ApiError: class ApiError extends Error {},
         resolveMediaUrl: (u?: string | null) => (u == null || u === '' ? undefined : u),
     }
 })
 
-vi.mock('@/app/hooks', () => ({
-    useBackgroundTasks: () => ({
-        tasks: [],
-        registerThemeSongJob: vi.fn(),
-    }),
+// The app's task list, as BackgroundTasksProvider keeps it: a registered job is listed, and its later status
+// arrives through `background.set` (the provider's poll).
+const background = vi.hoisted(() => {
+    let tasks: unknown[] = []
+    const listeners = new Set<() => void>()
+    return {
+        get: () => tasks,
+        set(next: unknown[]) { tasks = next; for (const listener of listeners) listener() },
+        subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
+        register: vi.fn(),
+    }
+})
+
+vi.mock('@/app/hooks', async () => {
+    const { useSyncExternalStore } = await import('react')
+    return {
+        useBackgroundTasks: () => ({
+            tasks: useSyncExternalStore(background.subscribe, background.get) as BackgroundTaskPublic[],
+            registerThemeSongJob: background.register,
+        }),
+    }
+})
+
+// The player reads the app's playlist; here it only shows what it would play.
+vi.mock('@/ui/components/audio', () => ({
+    AudioWavePlayer: ({ src }: { src: string }) => <p data-testid="theme-player">{src}</p>,
 }))
 
 const uploadMock = apiService.uploadCardImage as unknown as Mock
+const musicReadMock = apiService.getThemeSongModels as unknown as Mock
+const musicWriteMock = apiService.setThemeSongPreference as unknown as Mock
 
 // The committed workspace's client is the mocked singleton itself.
 function wrapper({ children }: { children: ReactNode }) {
@@ -65,9 +96,28 @@ function renderPanel(overrides: Partial<MediaStudioSectionProps> = {}) {
     return { props, ...render(<MediaStudioSection {...props} />, { wrapper }) }
 }
 
+const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
+
+// Signed in for every test; signing out afterwards drops the shared model lists, so each test reads its own.
+beforeEach(() => {
+    authSession.continueSignedOut()
+    authSession.authenticate('alice', token)
+    musicReadMock.mockResolvedValue(musicModelList)
+    musicWriteMock.mockImplementation(async (alias: string | null) => withMusicChoice(alias ?? musicModelList.default_alias))
+    background.set([])
+    background.register.mockImplementation((job: ThemeSongJobPublic) => {
+        background.set([taskFromThemeSongJob(job), ...(background.get() as BackgroundTaskPublic[]).filter(task => task.task_id !== job.job_id)])
+    })
+})
 afterEach(() => {
+    providerKeyVault.clear()
+    authSession.continueSignedOut()
     vi.clearAllMocks()
 })
+
+/** The generation's own progress line. The model pickers keep quiet live regions of their own. */
+const progress = () => screen.queryAllByRole('status').find(node => node.textContent)
+const imageModel = (name: string) => screen.findByRole('button', { name: `Image model: ${name}` })
 
 describe('MediaStudioSection image actions', () => {
     it('Remove clears the image via onImageUrl(undefined)', () => {
@@ -128,7 +178,7 @@ describe('MediaStudioSection image generation', () => {
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByText(/taking a while/i)).toBeInTheDocument()
-        expect(screen.getByRole('status')).toHaveTextContent(/taking a while/i)
+        expect(progress()).toHaveTextContent(/taking a while/i)
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
         expect(onImageUrl).not.toHaveBeenCalled()
     })
@@ -149,11 +199,11 @@ describe('MediaStudioSection image generation', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
-        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saving image…'))
+        await waitFor(() => expect(progress()).toHaveTextContent('Saving image…'))
 
         resolveWait({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         await waitFor(() => expect(onImageUrl).toHaveBeenCalledWith('/img.png'))
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(progress()).toBeUndefined()
     })
 
     it.each(['compact', 'full'] as const)('shows immediate feedback and live stages in the %s layout', async (layout) => {
@@ -169,18 +219,18 @@ describe('MediaStudioSection image generation', () => {
 
         // Clicked before the image model list arrived: busy at once, the job starts once it is in.
         fireEvent.click(screen.getByRole('button', { name: /generate (profile image|portrait)/i }))
-        expect(screen.getByRole('status')).toHaveTextContent('Starting image generation…')
+        expect(progress()).toHaveTextContent('Starting image generation…')
         expect(screen.getByRole('button', { name: 'Generating…' })).toBeDisabled()
         await waitFor(() => expect(genMock).toHaveBeenCalledTimes(1))
-        expect(screen.getByRole('status')).toHaveTextContent('Starting image generation…')
+        expect(progress()).toHaveTextContent('Starting image generation…')
 
         await act(async () => { resolveStart({ job_id: 'j1', status: 'pending' }) })
-        expect(screen.getByRole('status')).toHaveTextContent('Image queued…')
+        expect(progress()).toHaveTextContent('Image queued…')
         act(() => { onUpdate({ job_id: 'j1', status: 'in_progress' }) })
-        expect(screen.getByRole('status')).toHaveTextContent('Generating image…')
+        expect(progress()).toHaveTextContent('Generating image…')
         await act(async () => { resolveWait({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] }) })
         expect(props.onImageUrl).toHaveBeenCalledWith('/img.png')
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(progress()).toBeUndefined()
     })
 
     it('explains that stopping the wait does not cancel the server job', async () => {
@@ -190,9 +240,9 @@ describe('MediaStudioSection image generation', () => {
         }))
         renderPanel()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
-        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Image queued…'))
+        await waitFor(() => expect(progress()).toHaveTextContent('Image queued…'))
         fireEvent.click(screen.getByRole('button', { name: 'Stop waiting' }))
-        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/check your gallery/i))
+        await waitFor(() => expect(progress()).toHaveTextContent(/check your gallery/i))
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 })
@@ -202,17 +252,15 @@ describe('MediaStudioSection image model', () => {
     const profilesMock = apiService.getImageProfiles as unknown as Mock
     const waitMock = apiService.waitForImageJob as unknown as Mock
     const KEY = 'FAKE_FAL_KEY_CANARY'
-    const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
+    const appDefault = { ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id }
+    const apiError = (status: number, message: string, category: string, code: string) => Object.assign(new Error(message), { status, category, code })
 
-    beforeEach(() => { authSession.continueSignedOut(); authSession.authenticate('alice', token) })
-    afterEach(() => { imageCredentialSession.clear(); authSession.continueSignedOut() })
-
-    it('sends the default app profile and no key', async () => {
-        profilesMock.mockResolvedValueOnce({ ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id })
+    it('sends the default app model and no key', async () => {
+        profilesMock.mockResolvedValueOnce(appDefault)
         genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         const { props } = renderPanel()
 
-        expect(await screen.findByText('Krea 2 Turbo (default)')).toBeInTheDocument()
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/img.png'))
@@ -220,13 +268,58 @@ describe('MediaStudioSection image model', () => {
         expect(genMock.mock.calls[0][0]).not.toHaveProperty('credentials')
     })
 
+    it('shows one image model picker, and no prompt writer to a user', async () => {
+        profilesMock.mockResolvedValueOnce(appDefault)
+        renderPanel()
+
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
+        expect(screen.getAllByRole('button', { name: /^Image model:/ })).toHaveLength(1)
+        expect(await screen.findAllByRole('button', { name: /^Music model:/ })).toHaveLength(1)
+        expect(screen.queryByText(/writes the image prompt/i)).not.toBeInTheDocument()
+        expect(screen.queryByText(/writes the tags and lyrics/i)).not.toBeInTheDocument()
+    })
+
+    it('shows root the model that writes each prompt, under its picker', async () => {
+        profilesMock.mockResolvedValueOnce(appDefault)
+        render(<AuthContext.Provider value={{ user: { user_type: 'root' } } as never}>
+            <MediaStudioSection cardType="character" noun="character" template={{ name: 'Elara' }} onImageUrl={vi.fn()} onThemeSongUrl={vi.fn()}
+                ensureSaved={vi.fn()} isAuthenticated onAuthRequired={vi.fn()} layout="compact" />
+        </AuthContext.Provider>, { wrapper })
+
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
+        expect(screen.getByText('Root: the model that writes the image prompt')).toBeInTheDocument()
+        expect(screen.getByText('Root: the model that writes the tags and lyrics')).toBeInTheDocument()
+    })
+
+    it('lists the models with what each costs, and takes the key of an own model in the panel', async () => {
+        profilesMock.mockResolvedValueOnce(appDefault)
+        genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
+        const { props } = renderPanel()
+
+        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
+        const panel = screen.getByRole('dialog', { name: 'Image model' })
+        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*3 credits an image/ })).toBeInTheDocument()
+        fireEvent.click(within(panel).getByRole('option', { name: /My Sana.*your key, no app credits/ }))
+
+        // Picked at once; the panel stays open for the key.
+        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
+        fireEvent.change(within(panel).getByLabelText('Your fal.ai key'), { target: { value: KEY } })
+        fireEvent.click(within(panel).getByRole('button', { name: 'Use key' }))
+        expect(await within(panel).findByText('Your fal.ai key is kept in this tab until you close or reload it.')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
+        await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/img.png'))
+        expect(genMock.mock.calls[0][0]).toMatchObject({ image_profile_id: personalProfile.profile_id, credentials: { api_key: KEY } })
+        expect(screen.queryByRole('dialog', { name: 'Your fal.ai key' })).not.toBeInTheDocument()
+        expect(JSON.stringify(localStorage)).not.toContain(KEY)
+    })
+
     it('asks for the personal key first, then sends it with that one request', async () => {
         profilesMock.mockResolvedValueOnce(userList)
         genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         const { props } = renderPanel()
 
-        expect(await screen.findByText('My Sana (default)')).toBeInTheDocument()
-        expect(screen.getByText('You will be asked for your fal.ai key.')).toBeInTheDocument()
+        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('dialog', { name: 'Your fal.ai key' })).toBeInTheDocument()
@@ -236,12 +329,12 @@ describe('MediaStudioSection image model', () => {
 
         await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/img.png'))
         expect(genMock.mock.calls[0][0]).toMatchObject({ image_profile_id: personalProfile.profile_id, credentials: { api_key: KEY } })
-        expect(screen.getByText('Your fal.ai key is set for this tab.')).toBeInTheDocument()
+        expect(await imageModel('My Sana, your default')).toBeInTheDocument()
         expect(JSON.stringify(localStorage)).not.toContain(KEY)
     })
 
     it('drops a rejected personal key so the next attempt asks again', async () => {
-        imageCredentialSession.remember('fal', KEY)
+        providerKeyVault.remember(imageKeyEndpoint('fal'), KEY)
         profilesMock.mockResolvedValueOnce(userList)
         // A personal fal key runs directly: the job is accepted, then fails while waiting.
         genMock.mockResolvedValue({ job_id: 'j1', status: 'in_progress' })
@@ -249,35 +342,45 @@ describe('MediaStudioSection image model', () => {
             error: { category: 'provider_completion', detail: 'The image provider rejected the API key.', code: 'provider_credentials_rejected' } })
         renderPanel()
 
-        expect(await screen.findByText('Your fal.ai key is set for this tab.')).toBeInTheDocument()
+        expect(await imageModel('My Sana, your default')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('alert')).toHaveTextContent('The provider rejected your key.')
-        expect(imageCredentialSession.has('fal')).toBe(false)
-        expect(screen.getByText('You will be asked for your fal.ai key.')).toBeInTheDocument()
+        expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(false)
+        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
     })
-
-    const appDefault = { ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id }
-    const apiError = (status: number, message: string, category: string, code: string) => Object.assign(new Error(message), { status, category, code })
 
     it.each(['image_profile_unavailable', 'IMAGE_PROFILE_NOT_FOUND'])('explains a %s profile and reloads the picker', async (code) => {
         profilesMock.mockResolvedValueOnce(appDefault)
         // Archived elsewhere in the meantime: the reload no longer lists it.
-        profilesMock.mockResolvedValueOnce({ ...appDefault, items: appDefault.items.filter(item => item.profile_id !== gptProfile.profile_id) })
+        profilesMock.mockResolvedValueOnce({ ...appDefault, version: 'img-user-3', items: appDefault.items.filter(item => item.profile_id !== gptProfile.profile_id) })
         genMock.mockRejectedValue(apiError(404, 'Image resource not found.', 'not_found', code))
         renderPanel()
 
-        fireEvent.click(await screen.findByRole('combobox', { name: 'Image model' }))
-        fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
+        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
+        fireEvent.click(screen.getByRole('option', { name: /GPT Image 2.5 Flare/ }))
+        expect(await imageModel('GPT Image 2.5 Flare')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         const alert = await screen.findByRole('alert')
         expect(alert).toHaveTextContent(code.toUpperCase() === 'IMAGE_PROFILE_UNAVAILABLE'
-            ? 'This profile is not available right now.' : 'This profile no longer exists.')
+            ? 'This image model is not available right now.' : 'This image model no longer exists.')
         expect(alert).not.toHaveTextContent(/save the card first/i)
         expect(genMock.mock.calls[0][0]).toMatchObject({ image_profile_id: gptProfile.profile_id })
         await waitFor(() => expect(profilesMock).toHaveBeenCalledTimes(2))
-        expect(await screen.findByText('Krea 2 Turbo (default)')).toBeInTheDocument()
+        // The reload revalidates the list it holds.
+        expect(profilesMock.mock.calls[1][0]).toMatchObject({ version: appDefault.version })
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
+    })
+
+    it('says when the user’s default was passed over, and what is used instead', async () => {
+        profilesMock.mockResolvedValueOnce(passedOverList)
+        renderPanel()
+
+        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
+        expect(within(screen.getByRole('dialog', { name: 'Image model' })).getByText(
+            'Your default, "Gemini Flash Image", can\'t run now: the app has no key for its provider. "Krea 2 Turbo" is used instead (1 credit an image).',
+        )).toBeInTheDocument()
     })
 
     it('loads a failed list before generating, so a personal default asks for its key', async () => {
@@ -285,12 +388,12 @@ describe('MediaStudioSection image model', () => {
         profilesMock.mockResolvedValueOnce(userList)
         renderPanel()
 
-        expect(await screen.findByText('Image models could not be loaded.')).toBeInTheDocument()
+        expect(await imageModel('Model, could not be loaded')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('dialog', { name: 'Your fal.ai key' })).toBeInTheDocument()
         expect(genMock).not.toHaveBeenCalled()
-        expect(screen.getByText('My Sana (default)')).toBeInTheDocument()
+        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
     })
 
     it('asks for the key when the server ran a personal default the list did not know', async () => {
@@ -302,7 +405,7 @@ describe('MediaStudioSection image model', () => {
         genMock.mockResolvedValueOnce({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         const { props } = renderPanel()
 
-        expect(await screen.findByText('Image models could not be loaded.')).toBeInTheDocument()
+        expect(await imageModel('Model, could not be loaded')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('dialog', { name: 'Your fal.ai key' })).toBeInTheDocument()
@@ -320,33 +423,61 @@ describe('MediaStudioSection image model', () => {
         profilesMock.mockResolvedValueOnce(appDefault)
         renderPanel()
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-        expect(await screen.findByText('Krea 2 Turbo (default)')).toBeInTheDocument()
-        expect(screen.queryByText('Image models could not be loaded.')).not.toBeInTheDocument()
+        fireEvent.click(await imageModel('Model, could not be loaded'))
+        expect(screen.getByRole('alert')).toHaveTextContent('Image models couldn\'t be loaded.')
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
+        expect(screen.queryByText('Image models couldn\'t be loaded.')).not.toBeInTheDocument()
     })
 
     it('shows a failed job’s own detail', async () => {
-        profilesMock.mockResolvedValueOnce({ ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id })
+        profilesMock.mockResolvedValueOnce(appDefault)
         genMock.mockResolvedValue({ job_id: 'j1', status: 'pending' })
         waitMock.mockResolvedValue({ job_id: 'j1', status: 'failed',
             error: { category: 'provider_completion', detail: 'The image provider rejected the request settings.', code: 'provider_request_rejected' } })
         renderPanel()
 
-        expect(await screen.findByText('Krea 2 Turbo (default)')).toBeInTheDocument()
+        expect(await imageModel('Krea 2 Turbo, recommended')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
         expect(await screen.findByRole('alert')).toHaveTextContent('The image provider rejected the request settings.')
+    })
+
+    it('shows no image or music model picker to a visitor', () => {
+        renderPanel({ isAuthenticated: false })
+        expect(screen.queryByRole('button', { name: /^Image model:/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /^Music model:/ })).not.toBeInTheDocument()
+        expect(profilesMock).not.toHaveBeenCalled()
+        expect(musicReadMock).not.toHaveBeenCalled()
     })
 })
 
 describe('MediaStudioSection theme generation', () => {
     const themeMock = apiService.generateThemeSong as unknown as Mock
     const listMock = apiService.listThemeSongs as unknown as Mock
+    const music = (name: string) => screen.findByRole('button', { name: `Music model: ${name}` })
+    const SONG_URL = '/theme-songs/assets/song-1.mp3'
 
-    it('sends the default model and no instrumental flag', async () => {
+    /** A theme-song job for card-1, as the server answers it. */
+    function themeJob(jobId: string, status: ThemeSongJobPublic['status'], extra: Partial<ThemeSongJobPublic> = {}): ThemeSongJobPublic {
+        return {
+            job_id: jobId, target: { type: 'character', id: 'card-1', display_name: 'Elara' }, operation: 'theme_song', status,
+            model_alias: songModel.alias, instrumental: false, status_url: `/theme-songs/jobs/${jobId}`,
+            result_url: `/theme-songs/jobs/${jobId}/result`, assets: [], created_at: '2026-11-24T00:00:00', updated_at: '2026-11-24T00:00:00',
+            ...extra,
+        }
+    }
+    /** The task list's next poll: the job has moved on. */
+    function poll(job: ThemeSongJobPublic) {
+        act(() => { background.set([taskFromThemeSongJob(job)]) })
+    }
+    const savedCard = () => ({ ensureSaved: vi.fn().mockResolvedValue('card-1'), themeTargetId: 'card-1' })
+
+    it('sends the model the server has chosen, and no instrumental flag', async () => {
         listMock.mockResolvedValue({ items: [] })
-        themeMock.mockResolvedValue({ job_id: 't1', status: 'pending', assets: [] })
-        renderPanel({ ensureSaved: vi.fn().mockResolvedValue('card-1'), themeTargetId: 'card-1' })
+        themeMock.mockResolvedValue(themeJob('t1', 'pending'))
+        renderPanel(savedCard())
 
+        expect(await music(songModel.name)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
 
         await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
@@ -354,33 +485,130 @@ describe('MediaStudioSection theme generation', () => {
             target_type: 'character',
             target_id: 'card-1',
             description: 'An evocative theme song for Elara.',
-            model_alias: 'minimax_music_3',
+            model_alias: songModel.alias,
             instrumental: false,
         })
         expect(await screen.findByText(/composing in tasks/i)).toBeInTheDocument()
     })
 
-    it.each(['compact', 'full'] as const)('forwards the chosen model and instrumental toggle in the %s layout', async (layout) => {
+    it('names no model before the list is in, so the server uses the remembered one', async () => {
         listMock.mockResolvedValue({ items: [] })
-        themeMock.mockResolvedValue({ job_id: 't2', status: 'pending', assets: [] })
-        renderPanel({ layout, ensureSaved: vi.fn().mockResolvedValue('card-1'), themeTargetId: 'card-1' })
+        musicReadMock.mockReturnValue(new Promise(() => {}))
+        themeMock.mockResolvedValue(themeJob('t1', 'pending'))
+        renderPanel(savedCard())
 
-        fireEvent.click(screen.getByRole('radio', { name: 'ACE-Step' }))
-        expect(screen.getByRole('radio', { name: 'ACE-Step' })).toBeChecked()
-        expect(screen.getByText(/quick, lighter take/i)).toBeInTheDocument()
+        expect(screen.getByRole('status', { name: 'Loading music model' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
+
+        await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
+        expect(themeMock.mock.calls[0][0]).not.toHaveProperty('model_alias')
+    })
+
+    it.each(['compact', 'full'] as const)('remembers the picked model and forwards it with the instrumental toggle in the %s layout', async (layout) => {
+        listMock.mockResolvedValue({ items: [] })
+        themeMock.mockResolvedValue(themeJob('t2', 'pending', { model_alias: sketchModel.alias, instrumental: true }))
+        renderPanel({ layout, ...savedCard() })
+
+        // One picker for the music generator, with the server's names and what each model is for.
+        fireEvent.click(await music(songModel.name))
+        fireEvent.click(screen.getByRole('option', { name: /ACE-Step.*quicker, lighter take/i }))
+        expect(await music(sketchModel.name)).toBeInTheDocument()
+        // Saved at once: there is no save step.
+        expect(musicWriteMock).toHaveBeenCalledWith(sketchModel.alias)
         fireEvent.click(screen.getByRole('switch', { name: /instrumental/i }))
         expect(screen.getByText(/no vocals/i)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
 
         await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
-        expect(themeMock.mock.calls[0][0]).toMatchObject({ model_alias: 'ace_step', instrumental: true })
+        expect(themeMock.mock.calls[0][0]).toMatchObject({ model_alias: sketchModel.alias, instrumental: true })
+    })
+
+    it('turns instrumental off for a model that always sings', async () => {
+        listMock.mockResolvedValue({ items: [] })
+        musicReadMock.mockResolvedValue(withMusicChoice(choirModel.alias))
+        themeMock.mockResolvedValue(themeJob('t2', 'pending', { model_alias: choirModel.alias }))
+        renderPanel(savedCard())
+
+        expect(await music(choirModel.name)).toBeInTheDocument()
+        const instrumental = screen.getByRole('switch', { name: /instrumental/i })
+        expect(instrumental).toBeDisabled()
+        expect(instrumental).not.toBeChecked()
+        expect(screen.getByText('Choir 1 always sings, so it can\'t compose an instrumental.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
+
+        await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
+        expect(themeMock.mock.calls[0][0]).toMatchObject({ model_alias: choirModel.alias, instrumental: false })
+    })
+
+    it.each(['compact', 'full'] as const)('keeps Generate busy until the song is composed, then shows it (%s layout)', async (layout) => {
+        listMock.mockResolvedValue({ items: [] })
+        themeMock.mockResolvedValue(themeJob('t4', 'pending'))
+        const onGeneratedThemeSongUrl = vi.fn()
+        renderPanel({ layout, ...savedCard(), onGeneratedThemeSongUrl })
+
+        expect(await music(songModel.name)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
+
+        // Accepted, still composing: busy, with the composing notice, and no second start.
+        const composing = await screen.findByRole('button', { name: 'Composing…' })
+        expect(composing).toBeDisabled()
+        expect(screen.getByText('Theme is composing in Tasks.')).toBeInTheDocument()
+        expect(background.register).toHaveBeenCalledWith(expect.objectContaining({ job_id: 't4' }))
+        poll(themeJob('t4', 'synthesizing'))
+        fireEvent.click(screen.getByRole('button', { name: 'Composing…' }))
+        expect(themeMock).toHaveBeenCalledTimes(1)
+
+        poll(themeJob('t4', 'completed', { assets: [{ asset_id: 'song-1', url: SONG_URL, content_type: 'audio/mpeg', file_size_bytes: 1024, output_format: 'mp3' }] }))
+        expect(await screen.findByText('Theme is ready.')).toBeInTheDocument()
+        expect(screen.getByTestId('theme-player')).toHaveTextContent(SONG_URL)
+        expect(onGeneratedThemeSongUrl).toHaveBeenCalledWith(SONG_URL)
+        expect(screen.getByRole('button', { name: 'Regenerate theme' })).toBeEnabled()
+    })
+
+    it('shows the failure when the composing song fails, and Generate is free again', async () => {
+        listMock.mockResolvedValue({ items: [] })
+        themeMock.mockResolvedValue(themeJob('t5', 'pending'))
+        renderPanel(savedCard())
+
+        expect(await music(songModel.name)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
+        expect(await screen.findByRole('button', { name: 'Composing…' })).toBeDisabled()
+
+        poll(themeJob('t5', 'failed', { error: { category: 'provider_completion', detail: 'The music provider could not finish this song.' } }))
+        expect(await screen.findByText('The music provider could not finish this song.')).toBeInTheDocument()
+        expect(screen.queryByText('Theme is composing in Tasks.')).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Generate theme' })).toBeEnabled()
+    })
+
+    it('keeps Generate busy for a song this card was already composing when the creator opened', async () => {
+        listMock.mockResolvedValue({ items: [] })
+        background.set([taskFromThemeSongJob(themeJob('t6', 'in_progress'))])
+        renderPanel(savedCard())
+
+        expect(screen.getByRole('button', { name: 'Composing…' })).toBeDisabled()
+        expect(screen.getByText('Theme is composing in Tasks.')).toBeInTheDocument()
+
+        poll(themeJob('t6', 'completed', { assets: [{ asset_id: 'song-1', url: SONG_URL, content_type: 'audio/mpeg', file_size_bytes: 1024, output_format: 'mp3' }] }))
+        expect(await screen.findByText('Theme is ready.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Regenerate theme' })).toBeEnabled()
+        expect(themeMock).not.toHaveBeenCalled()
+    })
+
+    it('is not held by a song composing for another card', async () => {
+        listMock.mockResolvedValue({ items: [] })
+        background.set([taskFromThemeSongJob(themeJob('t7', 'in_progress', { target: { type: 'character', id: 'card-2' } }))])
+        renderPanel(savedCard())
+
+        expect(screen.getByRole('button', { name: 'Generate theme' })).toBeEnabled()
+        expect(screen.queryByText('Theme is composing in Tasks.')).not.toBeInTheDocument()
     })
 
     it("generates the theme in the card's own workspace when one is given", async () => {
         listMock.mockResolvedValue({ items: [] })
-        themeMock.mockResolvedValue({ job_id: 't3', status: 'pending', assets: [] })
-        renderPanel({ ensureSaved: vi.fn().mockResolvedValue('card-1'), themeTargetId: 'card-1', workspaceId: OTHER_WORKSPACE_ID })
+        themeMock.mockResolvedValue(themeJob('t3', 'pending'))
+        renderPanel({ ...savedCard(), workspaceId: OTHER_WORKSPACE_ID })
 
+        expect(await music(songModel.name)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
 
         await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))

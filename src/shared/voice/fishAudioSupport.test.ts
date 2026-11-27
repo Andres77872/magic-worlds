@@ -10,7 +10,7 @@ import { readEffectiveVoice } from './effectiveVoice'
 import { catalogQueryString, toCatalogVoice } from './voiceCatalog'
 import { voiceFromPreset } from '@/features/voices/voiceFromPreset'
 import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
-import { previewRequestBody } from '@/features/voices/useRecipePreview'
+import { previewRequestBody } from '@/features/voices/useVoicePreview'
 
 describe('Fish voice contract 3', () => {
     it('accepts calls only when the native call operation and healthy profile are explicit', () => {
@@ -52,10 +52,13 @@ describe('Fish voice contract 3', () => {
         expect(catalogQueryString({ provider: 'fish_audio' })).toContain('provider=fish_audio')
     })
 
-    it('uses the negotiated recipe envelope for fixed-text Fish previews', () => {
-        expect(previewRequestBody({ provider: 'fish_audio', voiceKey: contract.stored.voice_key, settings: null, emotion: 'calm', textId: 'dialogue', language: 'en', tier: 'standard' })).toEqual({
-            schema_version: 3, provider: 'fish_audio', voice_key: contract.stored.voice_key, settings: null,
-            emotion: 'calm', text_id: 'dialogue', language: 'en', tier: 'standard',
+    it('sends a fixed-text Fish preview as a version 3 recipe that names its model', () => {
+        const ask = { provider: 'fish_audio' as const, voiceKey: contract.stored.voice_key, settings: null, emotion: 'calm' as const, textId: 'dialogue' as const, language: 'en' }
+        // The model is always named: Fish falls back in silence on a request that names none.
+        expect(previewRequestBody(ask)).toEqual({
+            schema_version: 3, provider: 'fish_audio', model_id: 'drama-3', voice_key: contract.stored.voice_key, settings: null,
+            emotion: 'calm', text_id: 'dialogue', language: 'en',
         })
+        expect(previewRequestBody({ ...ask, modelId: 's2.1-pro' })).toMatchObject({ model_id: 's2.1-pro' })
     })
 })

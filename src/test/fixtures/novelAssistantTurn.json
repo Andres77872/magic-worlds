@@ -1070,7 +1070,6 @@
           "catalog_model_key": "fixture-model",
           "provider_model_id": "fixture-model",
           "endpoint": "chat_completions",
-          "price_quote": null,
           "settings": {
             "temperature": null,
             "top_p": null,

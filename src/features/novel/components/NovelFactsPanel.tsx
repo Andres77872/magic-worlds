@@ -72,7 +72,7 @@ export function NovelFactsPanel({ scenes, facts, readOnly, activeSceneId, subjec
             subject: draft.subject.trim(), kind: draft.kind, statement: draft.statement.trim(), origin: 'author',
             ...(draft.object.trim() ? { object: draft.object.trim() } : {}),
             ...(draft.from ? { fromSceneId: draft.from } : {}), ...(draft.until ? { untilSceneId: draft.until } : {}),
-            ...(draft.cite && selection ? { sourceSceneId: selection.sceneId, quote: selection.quote.slice(0, 2000), sourceRevision: selection.revision } : {}),
+            ...(draft.cite && selection ? { sourceSceneId: selection.sceneId, quote: selection.quote, sourceRevision: selection.revision } : {}),
         }
         if (await run(() => facts.create(data, 'approved'))) setDraft(null)
     }
@@ -142,7 +142,7 @@ export function NovelFactsPanel({ scenes, facts, readOnly, activeSceneId, subjec
                         <Select size="sm" value={draft.kind} onChange={(value) => setDraft({ ...draft, kind: value as StoryFactKind })} options={KINDS.map((kind) => ({ value: kind, label: copy('kinds.' + kind) }))} />
                     </Field>
                     <Field label={copy('statementLabel')}>
-                        <Textarea rows={2} maxLength={2000} value={draft.statement} onChange={(event) => setDraft({ ...draft, statement: event.target.value })} />
+                        <Textarea rows={2} value={draft.statement} onChange={(event) => setDraft({ ...draft, statement: event.target.value })} />
                     </Field>
                     <Field label={copy('objectLabel')}>
                         <Input value={draft.object} maxLength={255} onChange={(event) => setDraft({ ...draft, object: event.target.value })} />

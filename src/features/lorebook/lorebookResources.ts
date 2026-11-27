@@ -3,15 +3,25 @@ import { serializeLorebookResource } from '@/infrastructure/api/lorebookWire'
 import { isRootOrganization, readRootOrganization } from '@/infrastructure/api/workspaceContract'
 import { makeRequestId } from '@/utils/uuid'
 
-export const LOREBOOK_RESOURCE_MAX_CHARS = 80_000
-export const LOREBOOK_RESOURCE_MAX_RESOURCES = 24
-export const LOREBOOK_RESOURCE_MAX_TRIGGERS = 24
+/**
+ * The server's size for one resource. Extraction sends it whole to the model in
+ * one stored request of 16 MiB, which holds its text up to four times: a 32nd
+ * of that request always fits. Whether the model can read that much is the
+ * extraction profile's input budget.
+ */
+export const LOREBOOK_RESOURCE_MAX_CHARS = 524_288
+/**
+ * The server's size for all of one lorebook's resources together: the book
+ * carries them whole in one request and one response (16 MiB at 4 bytes a
+ * character). There is no limit on how many resources or triggers that is.
+ */
+export const LOREBOOK_RESOURCES_MAX_TOTAL_CHARS = 4_194_304
 export const LOREBOOK_RESOURCE_ACCEPT = '.md,.txt,.pdf,text/markdown,text/plain,application/pdf'
 
 type Raw = Record<string, unknown>
 export type LorebookResourceValidationError =
-    | { type: 'count' }
-    | { type: 'size' | 'fileType' | 'triggers'; resource: LorebookResource }
+    | { type: 'total' }
+    | { type: 'size' | 'fileType'; resource: LorebookResource }
 
 export interface LorebookResourceStats {
     total: number
@@ -242,12 +252,15 @@ export function withLorebookResources(metadata: Record<string, unknown> | undefi
     }
 }
 
+/** The characters all these resources hold together (what LOREBOOK_RESOURCES_MAX_TOTAL_CHARS bounds). */
+export function lorebookResourcesTotalChars(resources: LorebookResource[]): number {
+    return resources.reduce((total, resource) => total + resource.content.length, 0)
+}
+
 export function findInvalidLorebookResource(resources: LorebookResource[]): LorebookResourceValidationError | null {
-    if (resources.length > LOREBOOK_RESOURCE_MAX_RESOURCES) return { type: 'count' }
     const oversized = resources.find((resource) => resource.content.length > LOREBOOK_RESOURCE_MAX_CHARS)
     if (oversized) return { type: 'size', resource: oversized }
-    const triggerHeavy = resources.find((resource) => resource.triggers.length > LOREBOOK_RESOURCE_MAX_TRIGGERS)
-    if (triggerHeavy) return { type: 'triggers', resource: triggerHeavy }
+    if (lorebookResourcesTotalChars(resources) > LOREBOOK_RESOURCES_MAX_TOTAL_CHARS) return { type: 'total' }
     const invalid = resources.find((resource) => !resource.fileName.toLowerCase().endsWith('.md') && !resource.fileName.toLowerCase().endsWith('.txt'))
     if (invalid) return { type: 'fileType', resource: invalid }
     return null
@@ -256,8 +269,7 @@ export function findInvalidLorebookResource(resources: LorebookResource[]): Lore
 export function validateLorebookResources(resources: LorebookResource[]): string | null {
     const invalid = findInvalidLorebookResource(resources)
     if (!invalid) return null
-    if (invalid.type === 'count') return `Lorebooks can include up to ${LOREBOOK_RESOURCE_MAX_RESOURCES.toLocaleString()} resources.`
-    if (invalid.type === 'triggers') return `${invalid.resource.title || invalid.resource.fileName} has more than ${LOREBOOK_RESOURCE_MAX_TRIGGERS.toLocaleString()} resource triggers.`
+    if (invalid.type === 'total') return `These resources hold more than ${LOREBOOK_RESOURCES_MAX_TOTAL_CHARS.toLocaleString()} characters together.`
     return invalid.type === 'size'
         ? `${invalid.resource.title || invalid.resource.fileName} is over ${LOREBOOK_RESOURCE_MAX_CHARS.toLocaleString()} characters.`
         : `${invalid.resource.fileName} must be a .md or .txt file.`

@@ -1,5 +1,6 @@
 /** Reject private configuration before any profile response reaches application state. */
 import { isCustomProvider } from '@/shared/llmCustomProvider'
+import { isLlmResolutionSource } from '@/shared/types/llm.types'
 const PRIVATE_FIELDS = new Set([
     'credentials', 'api_key', 'provider_key', 'secret', 'secret_ref', 'secret_alias',
     'base_url', 'url', 'headers', 'authorization', 'api_info', 'env', 'graph', 'agt',
@@ -48,7 +49,7 @@ export function assertEffectiveLlmProfile(value: unknown): void {
         || typeof data.project_hash !== 'string' || !/^[A-Za-z0-9_.:@/-]{1,128}$/.test(data.project_hash)
         || typeof data.revision_id !== 'string' || !uuid.test(data.revision_id)
         || typeof data.provider_target_key !== 'string' || !/^[A-Za-z0-9_.:@/-]{1,128}$/.test(data.provider_target_key)
-        || !['user_feature', 'user_default', 'system_feature', 'system_default', 'explicit'].includes(String(data.resolution_source))
+        || !isLlmResolutionSource(data.resolution_source)
         || !(data.profile_scope === 'system' && data.credential_mode === 'platform' && typeof data.platform_connection_key === 'string'
             || data.profile_scope === 'user' && data.credential_mode === 'user_byok' && data.platform_connection_key === null)
         || !data.roles || typeof data.roles !== 'object' || Array.isArray(data.roles)
@@ -65,10 +66,8 @@ export function assertEffectiveLlmProfile(value: unknown): void {
     for (const item of Object.values(data.roles)) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid effective LLM profile.')
         const role = item as Record<string, unknown>
-        // `price_quote` (catalog pricing, or null) accompanies every resolved role.
-        if (Object.keys(role).length !== ('price_quote' in role ? 5 : 4)
+        if (Object.keys(role).length !== 4
             || !['catalog_model_key', 'provider_model_id', 'settings', 'endpoint'].every(key => key in role)
-            || role.price_quote != null && (typeof role.price_quote !== 'object' || Array.isArray(role.price_quote))
             || typeof role.catalog_model_key !== 'string' || !identifier.test(role.catalog_model_key)
             || typeof role.provider_model_id !== 'string' || role.provider_model_id.length < 1 || role.provider_model_id.length > 256
             || role.provider_model_id !== role.provider_model_id.trim() || /[\x00-\x1f\x7f]|\{\{|\}\}/.test(role.provider_model_id)

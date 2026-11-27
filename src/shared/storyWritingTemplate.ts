@@ -23,7 +23,7 @@ function unit(value:unknown,chapter=false):value is Record<string,unknown> {
 export function isStoryWritingTemplate(value:unknown):value is StoryWritingTemplate {
     if(!isRecord(value)||!fields(value,['schemaVersion','key','version','name','defaults','parts','chapters'])||value.schemaVersion!==1
         ||typeof value.key!=='string'||! /^[A-Za-z0-9._:-]{1,64}$/.test(value.key)||!positive(value.version)||!title(value.name)
-        ||value.defaults!==undefined&&(!isRecord(value.defaults)||!fields(value.defaults,defaults)||!metadataSize(value.defaults)||!Object.values(value.defaults).every((item)=>item===null||text(item,20_000)))
+        ||value.defaults!==undefined&&(!isRecord(value.defaults)||!fields(value.defaults,defaults)||!metadataSize(value.defaults)||!Object.values(value.defaults).every((item)=>item===null||text(item,Infinity)))
         ||value.parts!==undefined&&(!Array.isArray(value.parts)||value.parts.length>2000||!value.parts.every((item)=>unit(item)))
         ||!Array.isArray(value.chapters)||value.chapters.length<1||value.chapters.length>2000)return false
     const partCount=Array.isArray(value.parts)?value.parts.length:0

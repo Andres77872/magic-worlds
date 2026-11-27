@@ -1,4 +1,4 @@
-import type { LlmExecutionProvenance } from '@/shared/types/llm.types'
+import { isLlmResolutionSource, type LlmExecutionProvenance } from '@/shared/types/llm.types'
 import { isCardOrganization, isOrganizationWarnings } from './workspaceContract'
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -32,6 +32,6 @@ export function verifyCardGeneration(value: unknown, requestId?: string, workspa
     const keys = ['execution_id', 'profile_id', 'revision_id', 'resolution_source', 'credential_mode', 'replayed']
     return Object.keys(plan).length === keys.length && keys.every((key) => key in plan)
         && [plan.execution_id, plan.profile_id, plan.revision_id].every(uuid) && plan.execution_id === value.id
-        && ['user_feature', 'user_default', 'system_feature', 'system_default', 'explicit'].includes(plan.resolution_source as string)
+        && isLlmResolutionSource(plan.resolution_source)
         && ['platform', 'user_byok'].includes(plan.credential_mode as string) && typeof plan.replayed === 'boolean'
 }

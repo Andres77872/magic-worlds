@@ -1,6 +1,7 @@
 import { verifyNovelAssistantRecord } from './novelAssistantContract'
 import { isAppAssistantRun } from './appAssistantToolsContract'
 import type { AssistantKind, AssistantTurnResponse } from '@/shared/types/assistant.types'
+import { isLlmResolutionSource } from '@/shared/types/llm.types'
 import { hasValidOptionalOrganization, isOrganizationWarnings } from './workspaceContract'
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -38,7 +39,7 @@ export function verifyAssistantTurn<K extends AssistantKind>(value: unknown, kin
     const keys = ['execution_id', 'profile_id', 'revision_id', 'resolution_source', 'credential_mode', 'replayed']
     if (Object.keys(plan).length !== keys.length || !keys.every((key) => key in plan)
         || ![plan.execution_id, plan.profile_id, plan.revision_id].every(uuid)
-        || !['user_feature', 'user_default', 'system_feature', 'system_default', 'explicit'].includes(plan.resolution_source as string)
+        || !isLlmResolutionSource(plan.resolution_source)
         || !['platform', 'user_byok'].includes(plan.credential_mode as string) || typeof plan.replayed !== 'boolean'
         || !Array.isArray(value.messages) || (document && !Array.isArray(value.applied_actions))) return false
     const messages = value.messages

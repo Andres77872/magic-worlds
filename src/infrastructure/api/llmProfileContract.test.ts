@@ -6,6 +6,9 @@ const profile = { project_hash: 'project-one', profile_id: '11111111-1111-4111-8
     resolution_source: 'explicit', catalog_revision: 'catalog-one', policy_revision: 'policy-one', roles: { primary: { catalog_model_key: 'writer', provider_model_id: 'writer-native', endpoint: 'chat_completions', settings: {
         max_input_tokens: 1024, max_output_tokens: 256, max_messages: 10, timeout_seconds: 30, truncation_strategy: 'token_budget' } } } }
 it('accepts a secret-free personal effective profile', () => expect(() => assertEffectiveLlmProfile(profile)).not.toThrow())
+it.each(['explicit', 'session', 'user_feature', 'user_default', 'system_feature', 'system_default'])('accepts a profile resolved from %s', resolution_source =>
+    expect(() => assertEffectiveLlmProfile({ ...profile, resolution_source })).not.toThrow())
+it('rejects a source the server does not have', () => expect(() => assertEffectiveLlmProfile({ ...profile, resolution_source: 'chat' })).toThrow())
 const custom = { ...profile, provider_target_key: `custom:${profile.profile_id}`,
     custom_provider: { protocol: 'openai', base_url: 'https://provider.example/v1', endpoint: 'chat_completions' } }
 it('allows the custom URL only inside the typed custom-provider descriptor', () => {

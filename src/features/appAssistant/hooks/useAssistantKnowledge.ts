@@ -36,7 +36,8 @@ import type { FocusCandidate } from '../components/AssistantFocusPicker'
 import type { FocusChip } from '../components/knowledgeIcons'
 
 export const FOCUS_LIMIT = 6
-const RESOURCE_FETCH_LIMIT = 100
+/** The list endpoint's page size (its maximum). Every page is loaded, like the rest of the library. */
+const RESOURCE_PAGE_SIZE = 100
 const SOURCES_STORAGE_KEY = 'magic-worlds-assistant-sources-off'
 
 function readJson<T>(key: string, fallback: T): T {
@@ -97,7 +98,11 @@ export interface UseAssistantKnowledgeResult {
     resourcesLoading: boolean
 }
 
-export function useAssistantKnowledge(originPage: PageType | null): UseAssistantKnowledgeResult {
+/**
+ * `inputTokens` is the selected LLM profile's input budget (unknown until it
+ * resolves): the knowledge is fitted to its share of it by whole records.
+ */
+export function useAssistantKnowledge(originPage: PageType | null, inputTokens: number | null = null): UseAssistantKnowledgeResult {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const { isAuthenticated, accountKey } = useAuth()
@@ -148,9 +153,21 @@ export function useAssistantKnowledge(originPage: PageType | null): UseAssistant
         if (!wantsResources || !workspaceApi) return
         let cancelled = false
         const scope = capture()
-        workspaceApi.getLorebookResources(0, RESOURCE_FETCH_LIMIT)
-            .then((raw) => {
-                if (!cancelled && isCurrent(scope)) setResources({ owner, items: normalizeResourceList(raw) })
+        const loadAll = async (): Promise<LorebookResource[]> => {
+            const items: LorebookResource[] = []
+            const seen = new Set<string>()
+            for (let skip = 0; ; skip += RESOURCE_PAGE_SIZE) {
+                const page = normalizeResourceList(await workspaceApi.getLorebookResources(skip, RESOURCE_PAGE_SIZE))
+                const fresh = page.filter((resource) => !seen.has(resource.id))
+                for (const resource of fresh) seen.add(resource.id)
+                items.push(...fresh)
+                // A short page is the last one; a page with nothing new means the list stopped advancing.
+                if (page.length < RESOURCE_PAGE_SIZE || fresh.length === 0) return items
+            }
+        }
+        loadAll()
+            .then((items) => {
+                if (!cancelled && isCurrent(scope)) setResources({ owner, items })
             })
             .catch((error) => {
                 console.warn('Assistant could not load resources:', error)
@@ -180,7 +197,8 @@ export function useAssistantKnowledge(originPage: PageType | null): UseAssistant
         focus: liveFocus,
         isPageVisible: isPageFeatureEnabled,
         originPage,
-    }), [t, library, enabled, liveFocus, originPage, featureFlagGeneration])
+        inputTokens,
+    }), [t, library, enabled, liveFocus, originPage, inputTokens, featureFlagGeneration])
 
     const focusChips = useMemo<FocusChip[]>(() => liveFocus.map((ref) => ({ ...ref, name: findFocusRecord(library, ref)?.name ?? ref.id })), [liveFocus, library])
 

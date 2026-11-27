@@ -9,6 +9,7 @@ import { writeNovelMutation,retireNovelMutation } from '@/shared/novelMutationJo
 import { lifecycleJournalKey,listLifecycleJournals,readLifecycleJournal,type PendingStoryLifecycle,type StoryLifecycleRecord } from '@/shared/storyLifecycleJournal'
 import { useNovelLifecycleRetention } from '@/features/novel/hooks/useNovelLifecycleRetention'
 import { API_BASE_URL } from '@/infrastructure/api/baseUrl'
+import { authSession } from '@/infrastructure/api/authSession'
 import { useNovelCreations,type NovelCreations,type NovelCreationOptions } from '@/features/novel/hooks/useNovelCreations'
 import type { StorySearchResolve,StorySearchResult } from '@/shared/types/storySearch.types'
 import type { StoryCodexWrite, StoryCodexAcknowledgement, StoryScene, StorySceneWrite, StoryUnitMetadata, StoryStructureWrite, StoryStructureAcknowledgement } from '@/shared/types/story.types'
@@ -64,6 +65,7 @@ import { useWorkspace } from '../hooks/useWorkspace'
 import { isPageFocused, usePageFocus } from '../hooks/usePageFocus'
 import { NavigationContext } from './NavigationProvider'
 import { pageFromHash } from '../../features/gallery/galleryLinks'
+import { characterChatHash } from '@/features/gallery/galleryLinks'
 import { characterChatParticipantIds } from '@/features/characterChat/codexParticipants'
 import { i18n } from '@/app/i18n'
 import { isSessionPersona, SessionPersonaError } from '@/utils/characterRoles'
@@ -79,11 +81,18 @@ interface DataLoadOptions {
     silent?: boolean
     /** Automatic refresh on entering one of the library-backed pages. */
     entryPage?: EntryRefreshPage
+    nextPage?: 'chatroom' | 'active-adventures'
+    completePage?: 'chatroom' | 'active-adventures'
     /** Internal: marks an auth-triggered load so its first page mount can reuse it. */
     automatic?: boolean
 }
 
 interface DataContextValue {
+    playCounts?: Awaited<ReturnType<ApiService['getPlayCounts']>> | null
+    hasMoreChats: boolean
+    hasMoreAdventures: boolean
+    ensurePlayCatalog: (only?: 'characters') => Promise<void>
+
     // Characters
     characters: Character[]
     setCharacters: (characters: Character[]) => void
@@ -198,6 +207,7 @@ interface DataContextValue {
     /** Reopen an existing chat from the list; caller navigates to 'character-chat'. */
     resumeCharacterChat: (chat: CharacterChatSession, options?: { mode?: CharacterChatMode }) => void
     /** Open an existing character chat by id (resolving from the loaded list or fetching via API). */
+    loadCharacterChatById: (chatId: string, options?: { mode?: CharacterChatMode; signal?: AbortSignal }) => Promise<boolean>
     openCharacterChatById: (chatId: string, options?: { mode?: CharacterChatMode }) => Promise<boolean>
     addCharacterChatCodexCards: (chatId: string, cards: Array<{ kind: CharacterChatCodexCardKind; cardId: string }>) => Promise<CharacterChatSession>
     toggleCharacterChatCodexCard: (chatId: string, codexCardId: string, enabled: boolean) => Promise<CharacterChatSession>
@@ -268,6 +278,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
+// Page size for the visible library and play lists. Further sessions are requested explicitly.
+const PLAY_PAGE_SIZE = 24
 const LIBRARY_PAGE_SIZE = 100
 
 function libraryItemKey(item: unknown, index: number): string {
@@ -425,6 +437,17 @@ export function DataProvider({ children }: DataProviderProps) {
     // 1:1 character chat state
     const [activeCharacterChat, setActiveCharacterChat] = useState<CharacterChatSession | null>(null)
     const [activeCharacterChatMode, setActiveCharacterChatMode] = useState<CharacterChatMode>('text')
+    const [playCounts, setPlayCounts] = useState<DataContextValue['playCounts']>()
+    const [hasMoreChats, setHasMoreChats] = useState(false)
+    const [hasMoreAdventures, setHasMoreAdventures] = useState(false)
+    const partialPlayData = useRef(false)
+    const completeCharacters = useRef(false)
+    const characterRead = useRef<Promise<void> | null>(null)
+    const characterVersion = useRef(0)
+    const catalogRead = useRef<Promise<void> | null>(null)
+    const loadSequence = useRef(0)
+    const pageOffsets = useRef({ chats: 0, adventures: 0 })
+    const nextPageRead = useRef<{ page: DataLoadOptions['nextPage']; sequence: number } | null>(null)
     const [characterChats, setCharacterChats] = useState<CharacterChatSession[]>([])
     // Coalesce concurrent first interactions and reuse a created session on retry.
     const draftRequestsRef = useRef(new Map<string, Promise<number>>())
@@ -1162,7 +1185,7 @@ export function DataProvider({ children }: DataProviderProps) {
         return chat
     }
 
-    const openCharacterChatById = async (chatId: string, options: { mode?: CharacterChatMode } = {}): Promise<boolean> => {
+    const loadCharacterChatById = async (chatId: string, options: { mode?: CharacterChatMode; signal?: AbortSignal } = {}): Promise<boolean> => {
         if (!isAuthenticated) {
             openLoginModal()
             return false
@@ -1173,25 +1196,32 @@ export function DataProvider({ children }: DataProviderProps) {
         const existing = (activeCharacterChat && activeCharacterChat.id === normalizedId ? activeCharacterChat : undefined)
             ?? characterChats.find((chat) => chat.id === normalizedId)
         if (existing) {
-            if (!characterChatOwnerIsCurrent(owner, existing)) return false
+            if (options.signal?.aborted || !characterChatOwnerIsCurrent(owner, existing)) return false
             resumeCharacterChat(existing, options)
-            navigation?.setPage('character-chat')
             return true
         }
         const numericId = Number(normalizedId)
         if (!Number.isInteger(numericId) || numericId <= 0) return false
         try {
-            const loaded = await requireApi().getCharacterChat(numericId)
+            const loaded = await requireApi().getCharacterChat(numericId, ...(options.signal ? [options.signal] : []))
             const normalized = normalizeCharacterChat(loaded, characters)
-            if (!characterChatOwnerIsCurrent(owner, normalized)) return false
+            if (options.signal?.aborted || normalized.id !== normalizedId || !characterChatOwnerIsCurrent(owner, normalized)) return false
             upsertCharacterChat(normalized, owner)
             resumeCharacterChat(normalized, options)
-            navigation?.setPage('character-chat')
             return true
         } catch (error) {
-            console.warn('[DataProvider] Failed to open character chat by id:', error)
+            if (!options.signal?.aborted) console.warn('[DataProvider] Failed to open character chat by id:', error)
             return false
         }
+    }
+
+    const openCharacterChatById = async (chatId: string, options: { mode?: CharacterChatMode } = {}) => {
+        const owner = authOwnerRef.current
+        if (!owner.workspaceId || !await loadCharacterChatById(chatId, options)) return false
+        const current = authOwnerRef.current
+        if (current.accountKey !== owner.accountKey || current.authEpoch !== owner.authEpoch || current.workspaceEpoch !== owner.workspaceEpoch) return false
+        navigation?.setPage('character-chat', { hash: characterChatHash(owner.workspaceId, chatId) })
+        return true
     }
 
     const addCharacterChatCodexCards = async (
@@ -1314,6 +1344,16 @@ export function DataProvider({ children }: DataProviderProps) {
 
     /** Drops every private list and editor of the previous account/workspace. */
     const resetPrivateState = () => {
+        loadSequence.current++
+        pageOffsets.current = { chats: 0, adventures: 0 }
+        nextPageRead.current = null
+        setPlayCounts(undefined)
+        setHasMoreChats(false)
+        setHasMoreAdventures(false)
+        partialPlayData.current = false
+        completeCharacters.current = false
+        characterRead.current = null
+        catalogRead.current = null
         setCharacters([])
         setWorlds([])
         setItems([])
@@ -1361,6 +1401,7 @@ export function DataProvider({ children }: DataProviderProps) {
             if (skip && skip.authEpoch === authEpoch && skip.accountKey === accountKey
                 && skip.page === opts.entryPage && currentPage === opts.entryPage) return
         }
+        let sequence: number | undefined
         const ownerIsCurrent = () => authOwnerRef.current.authEpoch === loadOwner.authEpoch
             && authOwnerRef.current.accountKey === loadOwner.accountKey
             && authOwnerRef.current.workspaceEpoch === loadOwner.workspaceEpoch
@@ -1430,23 +1471,48 @@ export function DataProvider({ children }: DataProviderProps) {
             // the others. With Promise.all, one rejection skipped EVERY setState
             // below — so e.g. freshly generated media (theme/portrait) stayed
             // invisible until a later all-success refresh.
-            const [charsRes, worldsRes, itemsRes, templatesRes, sessionsRes, chatsRes, lorebooksRes, storiesRes] = await Promise.allSettled([
-                loadAllLibraryPages((skip, limit) => api.getCharacters(skip, limit)),
-                loadAllLibraryPages((skip, limit) => api.getWorlds(skip, limit)),
-                loadAllLibraryPages((skip, limit) => api.getItems(skip, limit)),
-                isAdventuresFeatureEnabled()
-                    ? loadAllLibraryPages((skip, limit) => api.getAdventureTemplates(skip, limit))
-                    : Promise.resolve([]),
-                isAdventuresFeatureEnabled() ? api.getAdventureSessions() : Promise.resolve([]),
-                api.getCharacterChats(),
-                isLorebooksFeatureEnabled()
-                    ? loadAllLibraryPages((skip, limit) => api.getLorebooks(skip, limit))
-                    : Promise.resolve([]),
-                isNovelsFeatureEnabled()
-                    ? loadAllLibraryPages((skip, limit) => api.getStories(skip, limit))
-                    : Promise.resolve([]),
+            const currentEntry = currentPage === 'landing' || currentPage === 'chatroom'
+                || currentPage === 'active-adventures' || currentPage === 'character-chat' ? currentPage : null
+            const page = opts?.completePage ?? opts?.nextPage ?? opts?.entryPage ?? (opts?.automatic ? currentEntry : null)
+            if (opts?.nextPage && nextPageRead.current?.page === opts.nextPage) return
+            sequence = ++loadSequence.current
+            nextPageRead.current = opts?.nextPage ? { page: opts.nextPage, sequence } : null
+            const loadCards = !page || page === 'landing'
+            const loadAdventures = !page || page === 'landing' || page === 'active-adventures'
+            const loadChats = !page || page === 'landing' || page === 'chatroom'
+            const more = Boolean(opts?.nextPage)
+            const paged = Boolean(page) && !opts?.completePage
+            partialPlayData.current = Boolean(page)
+            const libraryRows = (read: (skip: number, limit: number) => Promise<unknown>) =>
+                !loadCards ? Promise.resolve([]) : page ? read(0, PLAY_PAGE_SIZE).then(asArray) : loadAllLibraryPages(read)
+            const initialCharacterVersion = characterVersion.current
+            let allCharactersLoaded = !page
+            const readCharacters = async () => {
+                if (page !== 'landing') return libraryRows((skip, limit) => api.getCharacters(skip, limit))
+                // Both the cast shelf and the persona picker need their own first page.
+                const [cast, personas] = await Promise.all([
+                    api.getCharacters(0, PLAY_PAGE_SIZE, undefined, 'character').then(asArray),
+                    api.getCharacters(0, PLAY_PAGE_SIZE, undefined, 'persona').then(asArray),
+                ])
+                allCharactersLoaded = cast.length < PLAY_PAGE_SIZE && personas.length < PLAY_PAGE_SIZE
+                return [...cast.filter(row => !isRecord(row) || row.role !== 'persona'),
+                    ...personas.filter(row => isRecord(row) && row.role === 'persona')]
+            }
+            const [charsRes, worldsRes, itemsRes, templatesRes, sessionsRes, chatsRes, lorebooksRes, storiesRes, totals] = await Promise.allSettled([
+                readCharacters(),
+                libraryRows((skip, limit) => api.getWorlds(skip, limit)),
+                libraryRows((skip, limit) => api.getItems(skip, limit)),
+                isAdventuresFeatureEnabled() ? libraryRows((skip, limit) => api.getAdventureTemplates(skip, limit)) : Promise.resolve([]),
+                loadAdventures && isAdventuresFeatureEnabled() ? (paged ? api.getAdventureSessions(more ? pageOffsets.current.adventures : 0, PLAY_PAGE_SIZE) : api.getAdventureSessions()) : Promise.resolve([]),
+                loadChats ? (paged ? api.getCharacterChats(more ? pageOffsets.current.chats : 0, PLAY_PAGE_SIZE) : api.getCharacterChats()) : Promise.resolve([]),
+                isLorebooksFeatureEnabled() ? libraryRows((skip, limit) => api.getLorebooks(skip, limit)) : Promise.resolve([]),
+                isNovelsFeatureEnabled() ? libraryRows((skip, limit) => api.getStories(skip, limit)) : Promise.resolve([]),
+                page === 'landing' ? api.getPlayCounts(workspaceId) : Promise.resolve(null),
             ])
+            if (loadSequence.current !== sequence) return
             if (!ownerIsCurrent()) return
+            if (page === 'landing') setPlayCounts(totals.status === 'fulfilled' ? totals.value : null)
+            if (!page) setPlayCounts(undefined)
 
             const loadedCharacters = charsRes.status === 'fulfilled' ? charsRes.value : []
             const loadedWorlds = worldsRes.status === 'fulfilled' ? worldsRes.value : []
@@ -1457,9 +1523,10 @@ export function DataProvider({ children }: DataProviderProps) {
             const loadedLorebooks = lorebooksRes.status === 'fulfilled' ? lorebooksRes.value : []
             const loadedStories = storiesRes.status === 'fulfilled' ? storiesRes.value : []
 
-            const failures = [charsRes, worldsRes, itemsRes, templatesRes, sessionsRes, chatsRes, lorebooksRes, storiesRes].filter(
+            const failures = [charsRes, worldsRes, itemsRes, templatesRes, sessionsRes, chatsRes, lorebooksRes, storiesRes, totals].filter(
                 (r): r is PromiseRejectedResult => r.status === 'rejected'
             )
+            if (!page && failures.length) partialPlayData.current = true
             for (const f of failures) {
                 const isTransient = f.reason instanceof ApiError && f.reason.isTransient
                 ;(isTransient ? console.warn : console.error)('[DataProvider] Resource load failed:', f.reason)
@@ -1506,14 +1573,29 @@ export function DataProvider({ children }: DataProviderProps) {
 
             // Only overwrite a resource we actually fetched this round — a failed
             // one keeps its previous state instead of blanking.
-            if (charsRes.status === 'fulfilled') setCharacters(transformedCharacters)
-            if (worldsRes.status === 'fulfilled') setWorlds(transformedWorlds)
-            if (itemsRes.status === 'fulfilled') setItems(transformedItems)
-            if (templatesRes.status === 'fulfilled') setTemplateAdventures(transformedTemplates)
-            if (sessionsRes.status === 'fulfilled') setInProgressAdventures(transformedInProgress)
-            if (chatsRes.status === 'fulfilled') setCharacterChats(transformedChats)
-            if (lorebooksRes.status === 'fulfilled') setLorebooks(transformedLorebooks)
-            if (storiesRes.status === 'fulfilled') setStories((asArray(loadedStories) as Story[]).filter((item)=>!isErasedStory(item.id)))
+            if (loadCards && charsRes.status === 'fulfilled') {
+                if (!page || (!characterRead.current && initialCharacterVersion === characterVersion.current)) {
+                    setCharacters(transformedCharacters)
+                    completeCharacters.current = allCharactersLoaded
+                }
+            }
+            if (loadCards && worldsRes.status === 'fulfilled') setWorlds(transformedWorlds)
+            if (loadCards && itemsRes.status === 'fulfilled') setItems(transformedItems)
+            if (loadCards && templatesRes.status === 'fulfilled') setTemplateAdventures(transformedTemplates)
+            if (loadAdventures && sessionsRes.status === 'fulfilled') {
+                setInProgressAdventures(previous => more ? [...previous, ...transformedInProgress.filter(row => !previous.some(held => held.id === row.id))] : transformedInProgress)
+                const received = asArray(loadedSessions).length
+                pageOffsets.current.adventures = (more ? pageOffsets.current.adventures : 0) + received
+                setHasMoreAdventures(paged && received === PLAY_PAGE_SIZE)
+            }
+            if (loadChats && chatsRes.status === 'fulfilled') {
+                setCharacterChats(previous => more ? [...previous, ...transformedChats.filter(row => !previous.some(held => held.id === row.id))] : transformedChats)
+                const received = asArray(loadedChats).length
+                pageOffsets.current.chats = (more ? pageOffsets.current.chats : 0) + received
+                setHasMoreChats(paged && received === PLAY_PAGE_SIZE)
+            }
+            if (loadCards && lorebooksRes.status === 'fulfilled') setLorebooks(transformedLorebooks)
+            if (loadCards && storiesRes.status === 'fulfilled') setStories((asArray(loadedStories) as Story[]).filter((item)=>!isErasedStory(item.id)))
 
             if (import.meta.env.DEV) console.log('[DataProvider] State updated successfully')
             // Silent refresh never touches isLoading (would unmount the page), but
@@ -1523,7 +1605,7 @@ export function DataProvider({ children }: DataProviderProps) {
             const nextError = failures.length ? 'Some content failed to load — try refreshing.' : undefined
             setLoadingState((prev) => {
                 if (silent) {
-                    return prev.error === nextError ? prev : { ...prev, error: nextError }
+                    return !prev.isLoading && prev.error === nextError ? prev : { isLoading: false, error: nextError }
                 }
                 return { isLoading: false, error: nextError }
             })
@@ -1543,7 +1625,7 @@ export function DataProvider({ children }: DataProviderProps) {
             authExpiredEventRef.current = false
             expiredAccountKeyRef.current = null
         } catch (error) {
-            if (!ownerIsCurrent()) return
+            if (!ownerIsCurrent() || (sequence !== undefined && loadSequence.current !== sequence)) return
             // A transient backend outage (5xx, e.g. auth service briefly down →
             // 503) is expected and recovers on its own — log it quietly. The UI
             // stays non-blocking and renders empty states regardless.
@@ -1557,6 +1639,8 @@ export function DataProvider({ children }: DataProviderProps) {
                     error: error instanceof Error ? error.message : 'Failed to load data'
                 })
             }
+        } finally {
+            if (nextPageRead.current?.sequence === sequence) nextPageRead.current = null
         }
     }
 
@@ -1576,35 +1660,18 @@ export function DataProvider({ children }: DataProviderProps) {
             openLoginModal()
             throw new Error('Login required to clear data')
         }
-        setLoadingState({ isLoading: true })
+        const owner = authSession.getSnapshot()
+        await apiService.deleteAllUserData()
+        if (!authSession.isCurrent(owner)) return
+        resetPrivateState()
+        dataOwnerRef.current = null
+        // The wipe retired every workspace ID. Rebind the next write to the new default.
         try {
-            await apiService.deleteAllUserData()
-
-            setCharacters([])
-            setWorlds([])
-            setItems([])
-            setTemplateAdventures([])
-            setInProgressAdventures([])
-            setLorebooks([])
-            setStories([])
-            setCharacterChats([])
-            setActiveCharacterChat(null)
-            setActiveCharacterChatMode('text')
-            setActiveStory(null)
-            setEditingCharacter(null)
-            setEditingWorld(null)
-            setEditingItem(null)
-            setEditingTemplate(null)
-            setEditingInProgress(null)
-            setEditingLorebook(null)
-
-            setLoadingState({ isLoading: false })
+            await workspace.refreshWorkspaces()
         } catch (error) {
-            setLoadingState({
-                isLoading: false,
-                error: error instanceof Error ? error.message : 'Failed to clear data'
-            })
-            throw error // let the caller (confirm dialog) surface the failure
+            if (authSession.isCurrent(owner)) {
+                setLoadingState({ isLoading: false, error: error instanceof Error ? error.message : 'Failed to reload workspaces' })
+            }
         }
     }
 
@@ -1662,10 +1729,49 @@ export function DataProvider({ children }: DataProviderProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accountKey, authEpoch, isAuthenticated, pageFocused, workspaceStatus, workspaceId, workspaceEpoch])
     
+    // Search and full-catalog editors need all records. Opening a play page needs only its first page.
+    const ensurePlayCatalog = (only?: 'characters') => {
+        if (catalogRead.current) return catalogRead.current
+        if (only === 'characters') {
+            if (characterRead.current) return characterRead.current
+            const owner = authOwnerRef.current
+            const api = owner.api
+            if (completeCharacters.current || !api) return Promise.resolve()
+            const read = loadAllLibraryPages((skip, limit) => api.getCharacters(skip, limit))
+                .then(rows => {
+                    const current = authOwnerRef.current
+                    if (characterRead.current !== read || current.authEpoch !== owner.authEpoch
+                        || current.accountKey !== owner.accountKey || current.workspaceEpoch !== owner.workspaceEpoch) return
+                    characterVersion.current++
+                    setCharacters(transformCharacters(rows))
+                    completeCharacters.current = true
+                }).catch(error => {
+                    if (characterRead.current === read) setLoadingState(previous => ({ ...previous,
+                        error: error instanceof Error ? error.message : 'Failed to load characters' }))
+                }).finally(() => { if (characterRead.current === read) characterRead.current = null })
+            characterRead.current = read
+            return read
+        }
+        if (!partialPlayData.current) return Promise.resolve()
+        const read = loadData({ silent: true }).finally(() => { if (catalogRead.current === read) catalogRead.current = null })
+        catalogRead.current = read
+        return read
+    }
+    useEffect(() => {
+        if (currentPage?.startsWith('gallery-') || (currentPage && [
+            'library', 'character', 'world', 'item', 'adventure', 'lorebook', 'story', 'calls', 'assistant', 'voice-studio',
+        ].includes(currentPage))) {
+            void ensurePlayCatalog()
+        }
+    // The full catalog is needed only on a route transition.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentPage])
+
     // Extract isLoading and error from loadingState
     const { isLoading = false, error = null } = loadingState
 
     const value: DataContextValue = {
+        playCounts, hasMoreChats, hasMoreAdventures, ensurePlayCatalog,
         characters,
         setCharacters,
         editingCharacter,
@@ -1755,6 +1861,7 @@ export function DataProvider({ children }: DataProviderProps) {
         characterChats,
         resumeCharacterChat,
         openCharacterChatById,
+        loadCharacterChatById,
         addCharacterChatCodexCards,
         toggleCharacterChatCodexCard,
         removeCharacterChatCodexCard,

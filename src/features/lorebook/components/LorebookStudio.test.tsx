@@ -59,12 +59,12 @@ function source(id: string): LorebookResource {
     return { id, title: 'Archive', description: null, triggers: [], fileName: 'archive.md', fileType: 'md', content: 'Court facts.', evaluationHash: HASH, extractionStatus: 'pending', extraction: null }
 }
 function book(id = ''): Lorebook {
-    return { id, name: 'Court book', description: null, tags: [], enabled: true, settings: { scanDepth: 8, tokenBudget: 1200, recursiveScanning: false, matchWholeWords: true, caseSensitive: false }, entries: [], attachments: [], metadata: { resources: [source('resource-1'), source('resource-2')], sharedResources: [source('shared-1')] } }
+    return { id, ...(id ? { writeStamp: 'a'.repeat(64) } : {}), name: 'Court book', description: null, tags: [], enabled: true, settings: { scanDepth: 8, tokenBudget: 1200, recursiveScanning: false, matchWholeWords: true, caseSensitive: false }, entries: [], attachments: [], metadata: { resources: [source('resource-1'), source('resource-2')], sharedResources: [source('shared-1')] } }
 }
 
 describe('LorebookStudio source save and explicit extraction', () => {
     beforeEach(() => {
-        vi.clearAllMocks(); localStorage.clear(); authSession.authenticate('alice', 'token')
+        vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); authSession.authenticate('alice', 'token')
         setTestFeatureFlags({ lorebooks: true }); setTestFeatureFlags({ lorebookResources: true })
         initial = book()
         mocks.create.mockResolvedValue(book('book-1'))
@@ -77,7 +77,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
         await waitFor(() => expect(mocks.setEditing).toHaveBeenCalledWith(expect.objectContaining({ id: 'book-1' })))
-        expect(mocks.create.mock.calls[0]).toHaveLength(1)
+        expect(mocks.create.mock.calls[0][1]).toMatch(/^[a-f0-9-]{36}$/)
         expect(mocks.extract).not.toHaveBeenCalled()
     })
 
@@ -175,7 +175,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
 
 describe('LorebookStudio in an archived workspace', () => {
     beforeEach(() => {
-        vi.clearAllMocks(); localStorage.clear(); authSession.authenticate('alice', 'token')
+        vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); authSession.authenticate('alice', 'token')
         setTestFeatureFlags({ lorebooks: true }); setTestFeatureFlags({ lorebookResources: true })
         mocks.update.mockResolvedValue(book('book-1'))
         // The selected workspace is active; the book's own workspace is archived.

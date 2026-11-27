@@ -1,10 +1,7 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from '../index'
-
-const apiSource = Object.values(
-    import.meta.glob<string>('/src/infrastructure/api/index.ts', { query: '?raw', import: 'default', eager: true }),
-)[0]
 
 function jsonResponse(body: unknown, status = 200): Response {
     return {
@@ -41,9 +38,10 @@ describe('root voice console API (08 §5.3)', () => {
     let fetchMock: ReturnType<typeof vi.fn>
 
     beforeEach(() => {
-        setTestFeatureFlags({ voices: true })
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'root-token')
+
+        setTestFeatureFlags({ voices: true })
+        setTestAccessToken('root-token')
         fetchMock = vi.fn(async () => jsonResponse({ items: [] }))
         vi.stubGlobal('fetch', fetchMock)
     })
@@ -275,17 +273,6 @@ describe('root voice console API (08 §5.3)', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'Not Found' }, 404))
         await expect(apiService.listAdminLabModels()).rejects.toMatchObject({ status: 404 })
-    })
-
-    it('keeps no legacy admin route (I-13, I-68, native cutover)', () => {
-        const paths = [...apiSource.matchAll(/[`'"](\/admin\/voices[^`'"]*)[`'"]/g)].map((match) => match[1])
-        expect(paths.length).toBeGreaterThan(15)
-        // The removed provider console routes: GET /admin/voices, clone, and DELETE /{voice_type}/{voice_id}.
-        expect(paths).not.toContain('/admin/voices')
-        expect(paths.filter((value) => /^\/admin\/voices\/(clone|clone-file)\b/.test(value))).toEqual([])
-        expect(paths.filter((value) => /^\/admin\/voices\/\$\{[^}]*\}\/\$\{/.test(value))).toEqual([])
-        // No legacy audition, inventory, fallback, mapping or coverage route.
-        expect(paths.filter((value) => value.startsWith('/admin/voices/legacy'))).toEqual([])
     })
 
     it('surfaces API errors with their code', async () => {

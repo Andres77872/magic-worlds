@@ -74,8 +74,10 @@ candlelight* rather than being boxed. It only appears on **keyboard focus**
 - **`Input` / `Textarea`** — plain text. `Textarea` adds a minimum height and vertical resize.
 - **`Select`** — themed replacement for native `<select>`; the option list portals to `<body>` and renders the dark candlelit popup at the popover z-rung so it survives overflow and stacks above any surrounding Drawer/Modal.
 - **`SuggestInput`** — a *creatable* combobox: the value is always free text, with described suggestions the user may pick instead of type. Use it where examples should teach a field (race, genre, item type) without ever constraining it.
+- **`Combobox`** — a grouped list that only accepts listed values, with an optional filter. It is the open list itself, not a trigger: place it in a `Popover`, a dialog or a page. A row takes a second line and an end slot, and a row that is off can still be reached with the keys, so its reason is read. The model, image, music and voice pickers are built on it (see *Patterns / Pickers*).
 - **`Switch`** — a boolean toggle (`role="switch"`, ember-on track). For settings lists, reach for **`SwitchRow`**: a bordered row with label + description on the left and the switch on the right.
 
-> All five read their id and validity from the nearest `Field` through
-> `FieldContext`, so any of them can be dropped into the same wrapper and stay
-> labelled and accessible.
+> `Input`, `Textarea`, `Select`, `SuggestInput` and `Switch` read their id and
+> validity from the nearest `Field` through `FieldContext`, so any of them can be
+> dropped into the same wrapper and stay labelled and accessible. `Combobox` is
+> named by its own `label`.

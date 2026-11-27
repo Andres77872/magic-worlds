@@ -1,6 +1,9 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -84,6 +87,8 @@ vi.mock('@/app/hooks/useWorkspace', () => ({
 
 vi.mock('@/infrastructure/api', () => ({
     apiService: integration.apiService,
+    // The model context tells a refusal from a failure by this class.
+    ApiError: class ApiError extends Error {},
     isProtectedMediaUrl: () => false,
     resolveMediaUrl: (value?: string | null) => value ?? undefined,
 }))
@@ -195,7 +200,6 @@ async function startVoiceCallThroughConsent() {
 describe('Voice call integration proof', () => {
     beforeEach(() => {
         setTestFeatureFlags({ calls: true })
-        localStorage.clear()
         integration.isAuthenticated = true
         integration.characterChats = CHATS
         integration.socketHandlers = null

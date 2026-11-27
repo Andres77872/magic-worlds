@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { creationSourcesPreview } from '@/test/fixtures/storyCreationSources'
@@ -8,7 +12,7 @@ import { apiService } from './index'
 const fetchMock=vi.fn(),workspaceId='11111111-1111-4111-8111-111111111111'
 const selection={source:{kind:'world' as const,id:'gate',title:'The gate'}}
 const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });localStorage.clear();localStorage.setItem('magic_worlds:token','sources-test-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });setTestAccessToken('sources-test-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()})
 it('reviews sources without a creation request and reads the frozen origin in the same owned workspace',async()=>{
     const preview=creationSourcesPreview(selection),origin={...preview,storyId:'novel',createdAt:'2026-10-16T10:30:00Z'},api=apiService.withWorkspace(workspaceId)

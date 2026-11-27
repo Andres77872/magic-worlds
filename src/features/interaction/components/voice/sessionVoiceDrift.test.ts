@@ -68,10 +68,8 @@ describe('sessionVoiceDrift (D36)', () => {
         expect(castVoiceDrift([{ cardId: 'c1', name: 'Lyra', effective: el(KEY_A) }], () => cardVoice)).toEqual([])
     })
 
-    it('still offers the refresh for an eligible card voice with a language or tier substitution', () => {
+    it('still offers the refresh for an eligible card voice with a language substitution', () => {
         expect(sessionVoiceDrift(el(KEY_A), el(KEY_B, { substitution_reason: 'language_unsupported', badges: ['replaced'] })))
-            .toMatchObject({ differs: true })
-        expect(sessionVoiceDrift(el(KEY_A), el(KEY_B, { substitution_reason: 'tier_fallback', badges: ['standard_fallback'] })))
             .toMatchObject({ differs: true })
     })
 

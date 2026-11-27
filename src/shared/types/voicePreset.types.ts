@@ -7,7 +7,6 @@
  * Read stored voices through `@/shared/voice` (`parseStoredVoice`,
  * `hasAssignedVoice`, `voiceIdentity`, `isSameVoice`, `voiceDisplayName`).
  */
-import type { NarrationTier } from './auth.types'
 import type { EffectiveVoice } from './voiceCatalog.types'
 import type { VoicePerformance } from './voicePerformance.types'
 
@@ -88,15 +87,11 @@ export type VoicePresetV2Write = Pick<ElevenLabsVoicePreset, 'name' | 'descripti
 /** The fixed recipe-preview texts (D18): one narration, dialogue and thought line per language. */
 export type PreviewTextId = 'narration' | 'dialogue' | 'thought'
 
-/** `GET /voices/preview-texts?language=` item (08 §5.1). Account scope. */
+/** One fixed preview line, as the voice context lists them by language (`GET /voices/context`, `preview_texts`). */
 export interface PreviewTextItem {
     text_id: PreviewTextId
     kind: PreviewTextId
     text: string
-}
-
-export interface PreviewTextsResponse {
-    items: PreviewTextItem[]
 }
 
 /**
@@ -115,7 +110,6 @@ export interface VoicePresetPreviewRequestV2 {
     emotion: VoiceEmotion | null
     text_id: PreviewTextId
     language: string
-    tier: NarrationTier
 }
 
 /** Metered preview result; the audio is `GET /voice-presets/preview/{cache_key}.mp3` (authed blob). */
@@ -129,8 +123,6 @@ export interface VoicePresetPreviewResponse {
     gain_db?: number | null
     /** The fixed text that was rendered (05 §6.6 proposal), when the server sends it; null for a sample. */
     text?: string | null
-    /** EP-6: the tier that rendered; differs from the requested tier on a Standard fallback. */
-    tier_used?: NarrationTier | null
     /** EP-6: a fresh render or the voice's catalog sample. */
     source?: 'render' | 'sample'
     /**

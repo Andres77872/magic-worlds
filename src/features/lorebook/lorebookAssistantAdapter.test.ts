@@ -69,13 +69,23 @@ describe('lorebookAssistantAdapter', () => {
             name: 'Untitled lorebook',
             description: 'Bells and tides.',
             tags: ['coast'],
-            settings: { scanDepth: 1, tokenBudget: 100 },
+            // Only non-positive values are lifted to 1; any positive budget is the author's.
+            settings: { scanDepth: 1, tokenBudget: 50 },
         })
         const entries = body.current!.entries as Record<string, unknown>[]
         // The blank row is not part of the book yet; untitled entries are named after their first line or key.
         expect(entries.map((entry) => entry.title)).toEqual(['The gate holds at dusk.', 'harbor'])
         expect(entries[1]).toMatchObject({ keys: ['harbor'], tokenBudget: null })
         expect(entries.every((entry) => !('id' in entry))).toBe(true)
+    })
+
+    it('never silently drops or renames incomplete rows when proposing a first save', () => {
+        const configured = normalizeLorebookEntry({ ...blankEntryDraft(0), id:'draft-entry-1', entryType:'place', priority:9 })
+        const draft = draftBinding(blankDraft({entries:[configured]}))
+        expect(lorebookAssistantAdapter.turnBody({...draft,mode:'propose'},'Add a shop',null).current)
+            .toMatchObject({entries:[{title:'',entryType:'place',priority:9}]})
+        const withFile = {...draft, current:{...draft.current,metadata:{resources:[{id:'notes',content:'Author notes'}]}}}
+        expect(() => lorebookAssistantAdapter.turnBody({...withFile,mode:'propose'},'Add a shop',null)).toThrow(ApiError)
     })
 
     it('edits a saved book from its saved version, guarded by the revision', () => {

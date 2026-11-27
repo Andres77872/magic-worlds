@@ -10,10 +10,11 @@ import { ENTRY_TYPE_OPTIONS, INSERTION_POSITION_OPTIONS, SELECTIVE_LOGIC_OPTIONS
 interface LoreEntryEditorProps {
     entry?: LorebookEntry
     onChange: (entry: LorebookEntry) => void
+    triggerInput?: { keys: string; secondaryKeys: string; change: (field: 'keys' | 'secondaryKeys', value: string) => void }
     onDelete?: (entryId: string) => void
 }
 
-export function LoreEntryEditor({ entry, onChange, onDelete }: LoreEntryEditorProps) {
+export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput }: LoreEntryEditorProps) {
     const { t } = useTranslation()
     const entryTypeOptions = useMemo<SelectOption[]>(
         () => ENTRY_TYPE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) })),
@@ -101,6 +102,8 @@ export function LoreEntryEditor({ entry, onChange, onDelete }: LoreEntryEditorPr
                 <div className="grid gap-4">
                     <TriggersField
                         values={entry.keys}
+                        draftValue={triggerInput?.keys}
+                        onDraftChange={value => triggerInput?.change('keys', value)}
                         onChange={(keys) => patch({ keys })}
                         label={t('lorebookStudio.entryEditor.activation.primaryKeys.label')}
                         helper={t('lorebookStudio.entryEditor.activation.primaryKeys.helper')}
@@ -108,6 +111,8 @@ export function LoreEntryEditor({ entry, onChange, onDelete }: LoreEntryEditorPr
                     />
                     <TriggersField
                         values={entry.secondaryKeys}
+                        draftValue={triggerInput?.secondaryKeys}
+                        onDraftChange={value => triggerInput?.change('secondaryKeys', value)}
                         onChange={(secondaryKeys) => patch({ secondaryKeys })}
                         label={t('lorebookStudio.entryEditor.activation.secondaryKeys.label')}
                         helper={t('lorebookStudio.entryEditor.activation.secondaryKeys.helper')}

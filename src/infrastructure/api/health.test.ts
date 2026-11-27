@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from './index'
 
@@ -14,7 +15,7 @@ describe('API health check', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'stored-token')
+        setTestAccessToken('stored-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 

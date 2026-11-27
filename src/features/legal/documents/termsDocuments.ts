@@ -14,7 +14,7 @@
  * counsel signs the final terms (CN-2).
  */
 import { termsPageEn, termsPageEs } from '@/app/i18n/locales/voiceAccess'
-import type { LegalDraft } from './legalPending'
+import { isShippable, type LegalDraft } from './legalPending'
 
 export interface TermsSection {
     /** Stable section id (icons and anchors key on it). */
@@ -61,6 +61,21 @@ export function termsDocumentFor(
 ): LegalDraft<TermsDocument> | null {
     if (!version || !hasVersion(registry, version)) return null
     return registry[version]
+}
+
+/** Publication requires the approved copies to share one effective UTC date. */
+export function publicationDate(document: LegalDraft<TermsDocument> | null): string | null {
+    if (!document || !isShippable(document)) return null
+    const date = document.en.effectiveDate
+    if (!date || date !== document.es.effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+        || !document.en.sections.length || !document.es.sections.length) return null
+    const parsed = new Date(date)
+    return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date ? date : null
+}
+
+export function termsAreEffective(document: LegalDraft<TermsDocument> | null): boolean {
+    const date = publicationDate(document)
+    return date !== null && date <= new Date().toISOString().slice(0, 10)
 }
 
 /** The newest shipped document. */

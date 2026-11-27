@@ -12,7 +12,6 @@ import {
     testWorkspace,
     WorkspaceTestProvider,
 } from '@/shared/hooks/testing/workspaceTestUtils'
-import { installVoiceNarrationCopy } from '@/test-utils/voiceNarrationCopy'
 import { CharacterChatSidebar } from './CharacterChatSidebar'
 
 // The lorebook panel (mounted for saved chats) reads DataProvider; not under test here.
@@ -24,8 +23,6 @@ function capabilitiesWith(callsAvailable: boolean): VoiceCapabilities {
     return {
         surfaces: [],
         provider_route: 'elevenlabs',
-        tiers_allowed: ['standard'],
-        narration_tier: 'standard',
         consent_version_required: 'voice-v2',
         status: { narration_available: true, calls_available: callsAvailable, auto_narration_paused: false },
     }
@@ -117,71 +114,5 @@ describe('CharacterChatSidebar call button (calls switched off, 09 §7)', () => 
         )
         expect(screen.queryByRole('button', { name: 'Call Lyra' })).toBeNull()
         expect(getVoiceCapabilities).not.toHaveBeenCalled()
-    })
-})
-
-describe('CharacterChatSidebar narration tier (R1-FE-04)', () => {
-    const elCapabilities = (): VoiceCapabilities => ({
-        ...capabilitiesWith(true),
-        tiers_allowed: ['standard', 'expressive'],
-    })
-    const getSessionVoiceSettings = vi.spyOn(apiService, 'getSessionVoiceSettings')
-
-    beforeEach(() => {
-        installVoiceNarrationCopy()
-        getSessionVoiceSettings.mockReset()
-        getSessionVoiceSettings.mockResolvedValue({
-            session_id: 9,
-            tier_override: null,
-            effective_tier: 'standard',
-            tier_fallback_reason: null,
-            tiers_allowed: ['standard', 'expressive'],
-            provider_route: 'elevenlabs',
-            updated_at: null,
-        })
-    })
-
-    function renderChat(sessionWorkspaceId: string, sessionId?: string) {
-        render(
-            <WorkspaceTestProvider state={createWorkspaceTestState({
-                workspaces: [
-                    testWorkspace(TEST_WORKSPACE_ID, 'Main library'),
-                    testWorkspace(OTHER_WORKSPACE_ID, 'Novel A', { archived_at: '2026-10-02T00:00:00Z' }),
-                ],
-            })}>
-                <CharacterChatSidebar character={lyra} sessionId={sessionId} sessionWorkspaceId={sessionWorkspaceId} onBack={vi.fn()} onEditCharacter={vi.fn()} />
-            </WorkspaceTestProvider>,
-        )
-    }
-
-    it('reads the chat voice settings on the chat workspace client and shows the toggle', async () => {
-        getVoiceCapabilities.mockResolvedValue(elCapabilities())
-        renderChat(TEST_WORKSPACE_ID, '9')
-        expect(await screen.findByRole('radiogroup', { name: 'Narration for this session' })).toBeInTheDocument()
-        expect(getSessionVoiceSettings).toHaveBeenCalledWith('character-chats', 9)
-        const scope = (getSessionVoiceSettings.mock.contexts[0] as { workspaceScope?: { workspaceId: string } }).workspaceScope
-        expect(scope?.workspaceId).toBe(TEST_WORKSPACE_ID)
-    })
-
-    it('shows nothing when the capabilities read fails (fail closed)', async () => {
-        getVoiceCapabilities.mockRejectedValue(new Error('offline'))
-        renderChat(TEST_WORKSPACE_ID, '9')
-        await waitFor(() => expect(getVoiceCapabilities).toHaveBeenCalled())
-        await Promise.resolve()
-        expect(screen.queryByRole('radiogroup', { name: 'Narration for this session' })).toBeNull()
-    })
-
-    it('is not offered for an unsaved draft', async () => {
-        getVoiceCapabilities.mockResolvedValue(elCapabilities())
-        renderChat(TEST_WORKSPACE_ID)
-        await Promise.resolve()
-        expect(screen.queryByRole('radiogroup', { name: 'Narration for this session' })).toBeNull()
-        expect(getSessionVoiceSettings).not.toHaveBeenCalled()
-    })
-
-    it('is disabled in an archived workspace', async () => {
-        getVoiceCapabilities.mockResolvedValue(elCapabilities())
-        renderChat(OTHER_WORKSPACE_ID, '9')
-        expect(await screen.findByRole('radio', { name: 'Standard' })).toBeDisabled()
     })
 })

@@ -29,7 +29,7 @@ async function load() {
     configureLlmPreparation(async (feature, signal, chosen) => () => prepared(feature, signal, chosen))
     const sent = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).llm)
     const generate = (requestId: string) => apiService.generateStory('story-1', { sceneId: 'scene-1', baseRevision:1, command: 'continue' }, { requestId })
-    return { authSession, prepared, sent, generate, ...intent }
+    return { authSession, setAllTestFeatureFlags, prepared, sent, generate, ...intent }
 }
 
 beforeEach(() => {
@@ -99,7 +99,7 @@ describe('LLM request intents', () => {
     })
 
     it('keeps targets per account, copies them without keys and forgets them on logout', async () => {
-        const { authSession, llmIntents } = await load()
+        const { authSession, setAllTestFeatureFlags, llmIntents } = await load()
         const frozen = { selection, expected_revision_id: 'revision-1', credentials: { api_key: FAKE_KEY } }
         llmIntents.retain('novel', 'request-5', frozen)
         const retained = llmIntents.retained('novel', 'request-5')
@@ -110,10 +110,10 @@ describe('LLM request intents', () => {
         expect(llmIntents.matches(retained!, { selection: { mode: 'profile', profile_id: 'other' }, expected_revision_id: 'revision-1' })).toBe(false)
         // An expired token keeps the owner, so reauthenticating can still recover.
         authSession.expire()
-        authSession.authenticate('intent-test-user', 'test-token'); grantFixtureFeatures(true)
+        authSession.authenticate('intent-test-user', 'test-token'); setAllTestFeatureFlags(true)
         expect(llmIntents.retained('novel', 'request-5')).toEqual(retained)
         authSession.beginLogout()
-        authSession.authenticate('intent-test-user', 'test-token'); grantFixtureFeatures(true)
+        authSession.authenticate('intent-test-user', 'test-token'); setAllTestFeatureFlags(true)
         expect(llmIntents.retained('novel', 'request-5')).toBeNull()
     })
 })

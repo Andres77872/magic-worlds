@@ -1,8 +1,7 @@
 /**
- * Readers for the user catalog DTOs (D35, 03 §5.12, 08 §5.1) and the query
- * string of `GET /voices/catalog`. Dormant in R0: only the API client uses
- * them. Items without a `voice_key` or `display_name` are dropped; optional
- * fields default to null / empty so a partial server row never breaks a list.
+ * Readers for the catalog DTOs and the query string of `GET /voices/catalog`.
+ * Items without a `voice_key` or `display_name` are dropped; optional fields
+ * default to null / empty so a partial server row never breaks a list.
  */
 import type {
     CatalogPage,
@@ -11,6 +10,8 @@ import type {
     CatalogVoiceLanguage,
     CatalogVoiceStatus,
     NarrationTier,
+    VoiceUsable,
+    VoiceUsableBySurface,
 } from '@/shared/types'
 
 /** 08 §5.1: `limit ≤ 50` per page and `≤ 100` keys per batch lookup. */
@@ -57,6 +58,30 @@ function replacement(value: unknown): CatalogVoice['replacement'] {
     return key ? { voice_key: key, display_name: text(wire?.display_name) ?? '' } : null
 }
 
+function usableOn(value: unknown): VoiceUsable | null {
+    const wire = record(value)
+    if (!wire || typeof wire.ok !== 'boolean') return null
+    const code = text(wire.code)
+    const playsAs = record(wire.plays_as)
+    const playsAsKey = text(playsAs?.voice_key)
+    return {
+        ok: wire.ok,
+        ...(code ? { code } : {}),
+        ...(playsAsKey ? { plays_as: { voice_key: playsAsKey, display_name: text(playsAs?.display_name) ?? '' } } : {}),
+    }
+}
+
+/**
+ * The server's `usable` answers; undefined unless both surfaces are answered. A row without them is offered and the
+ * server decides on use: the client never guesses a reason.
+ */
+export function toVoiceUsable(raw: unknown): VoiceUsableBySurface | undefined {
+    const wire = record(raw)
+    const narration = usableOn(wire?.narration)
+    const call = usableOn(wire?.call)
+    return narration && call ? { narration, call } : undefined
+}
+
 /** One catalog item, or null when it has no voice key or display name. */
 export function toCatalogVoice(raw: unknown): CatalogVoice | null {
     const wire = record(raw)
@@ -68,6 +93,7 @@ export function toCatalogVoice(raw: unknown): CatalogVoice | null {
         ? wire.languages.map(language).filter((entry): entry is CatalogVoiceLanguage => entry !== null)
         : []
     const status = STATUSES.find((value) => value === wire.status) ?? 'active'
+    const usable = toVoiceUsable(wire.usable)
     return {
         voice_key: voiceKey,
         ...(wire.provider === 'fish_audio' ? { provider: 'fish_audio' as const, profile_id: text(wire.profile_id) ?? 'fish_drama_3' } : {}),
@@ -86,6 +112,7 @@ export function toCatalogVoice(raw: unknown): CatalogVoice | null {
         locked: wire.locked === true,
         min_plan: text(wire.min_plan),
         replacement: replacement(wire.replacement),
+        ...(usable ? { usable } : {}),
     }
 }
 
@@ -95,13 +122,17 @@ export function toCatalogItems(raw: unknown): CatalogVoice[] {
     return Array.isArray(items) ? items.map(toCatalogVoice).filter((voice): voice is CatalogVoice => voice !== null) : []
 }
 
-/** A `{ items, next_cursor }` page; a missing cursor means the last page. */
+/** A `{ items, next_cursor, version }` page; a missing cursor means the last page. */
 export function toCatalogPage(raw: unknown): CatalogPage {
-    return { items: toCatalogItems(raw), next_cursor: text(record(raw)?.next_cursor) }
+    const version = text(record(raw)?.version)
+    return { items: toCatalogItems(raw), next_cursor: text(record(raw)?.next_cursor), ...(version ? { version } : {}) }
 }
 
-/** Query string for `GET /voices/catalog` (03 §5.12 filters + the `after` cursor), with a leading `?` or empty. */
-export function catalogQueryString(query: CatalogQuery = {}, cursor?: string | null): string {
+/**
+ * Query string for `GET /voices/catalog` (the filters, the `after` cursor and the chat a call would start in), with a
+ * leading `?` or empty.
+ */
+export function catalogQueryString(query: CatalogQuery = {}, cursor?: string | null, callSessionId?: number | null): string {
     const search = new URLSearchParams()
     const put = (key: string, value: string | undefined | null) => {
         const trimmed = value?.trim()
@@ -120,6 +151,7 @@ export function catalogQueryString(query: CatalogQuery = {}, cursor?: string | n
     put('recommended_for', query.recommended_for)
     if (typeof query.include_locked === 'boolean') search.set('include_locked', String(query.include_locked))
     put('after', cursor)
+    if (typeof callSessionId === 'number' && Number.isInteger(callSessionId) && callSessionId > 0) search.set('call_session_id', String(callSessionId))
     if (typeof query.limit === 'number' && Number.isFinite(query.limit)) {
         search.set('limit', String(Math.min(CATALOG_PAGE_LIMIT_MAX, Math.max(1, Math.floor(query.limit)))))
     }

@@ -32,6 +32,7 @@ vi.mock('@/infrastructure', () => {
     return {
         ApiError,
         apiService: {
+            getPlayCounts: vi.fn().mockResolvedValue({ worlds: 0, items: 0, chats: 0, adventures: 0, novels: 0, lorebooks: 0 }),
             getCharacters: vi.fn().mockResolvedValue([]),
             getWorlds: vi.fn().mockResolvedValue([]),
             getItems: vi.fn().mockResolvedValue([]),

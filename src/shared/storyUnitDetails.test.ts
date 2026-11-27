@@ -16,7 +16,7 @@ it('preserves Unicode, multiline ordered duplicates, optional nulls and old omis
 })
 it.each([
     {tags:['']},{tags:[' \n']},{tags:['a'.repeat(256)]},{tags:Array(101).fill('a')},
-    {plannedBeats:['']},{plannedBeats:[' \n']},{plannedBeats:['🙂'.repeat(2001)]},{plannedBeats:Array(101).fill('a')},
+    {plannedBeats:['']},{plannedBeats:[' \n']},{plannedBeats:Array(101).fill('a')},
     {plannedBeats:[null]},{plannedBeats:'text'},{plannedBeats:['\ud800']},{tags:['\udfff']},
     {plannedBeats:Array(20).fill('🙂'.repeat(2000))},{plotThreads:Array(101).fill('a')},{unknown:null},
 ])('rejects invalid saved plans %j',(value)=>expect(isStoryUnitDetails(value)).toBe(false))

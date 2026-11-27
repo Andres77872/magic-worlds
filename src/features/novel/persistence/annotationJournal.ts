@@ -1,6 +1,6 @@
 import type { StoryAnnotationWrite,StoryAnnotationAcknowledgement,StoryAnnotationSelection } from '@/shared'
 import { isRecord,isNovelRevision,listNovelMutations,type NovelJournalRecord } from '@/shared/novelMutationJournal'
-import { isAnnotationWrite,isAnnotationSelection,verifyAnnotationAck } from '@/infrastructure/api/storyAnnotationContract'
+import { STORY_NOTE_MAX_CHARS,isAnnotationWrite,isAnnotationSelection,verifyAnnotationAck } from '@/infrastructure/api/storyAnnotationContract'
 import { canonicalJson } from '@/utils/json'
 
 const id=(value:unknown):value is string=>typeof value==='string'&&Boolean(value)&&value===value.trim()&&Array.from(value).length<=64
@@ -29,10 +29,10 @@ export interface AnnotationDraft {
 }
 export function isAnnotationDraft(value:unknown):value is AnnotationDraft {
     return isRecord(value)&&Object.keys(value).every((key)=>['storyId','kind','annotationId','body','sequence','mode','selection','baseRevision','originalBody'].includes(key))&&(!('kind' in value)||value.kind==='bookmark')
-        &&id(value.storyId)&&id(value.annotationId)&&typeof value.body==='string'&&Array.from(value.body).length<=(value.kind==='bookmark'?255:8000)
+        &&id(value.storyId)&&id(value.annotationId)&&typeof value.body==='string'&&Array.from(value.body).length<=(value.kind==='bookmark'?255:STORY_NOTE_MAX_CHARS)
         &&Number.isSafeInteger(value.sequence)&&Number(value.sequence)>=0
         &&(value.mode==='create'?isAnnotationSelection(value.selection)&&(value.kind==='bookmark'||Boolean(value.selection.quote.trim()))&&value.baseRevision===null&&value.originalBody===null
-            :value.mode==='edit'&&value.selection===null&&isNovelRevision(value.baseRevision)&&typeof value.originalBody==='string'&&Array.from(value.originalBody).length<=(value.kind==='bookmark'?255:8000))
+            :value.mode==='edit'&&value.selection===null&&isNovelRevision(value.baseRevision)&&typeof value.originalBody==='string'&&Array.from(value.originalBody).length<=(value.kind==='bookmark'?255:STORY_NOTE_MAX_CHARS))
 }
 export const listAnnotationDrafts=(scope:{userHash:string|null|undefined;workspaceId:string|null|undefined})=>
     listNovelMutations('annotation-draft',scope,isAnnotationDraft,(value)=>({storyId:value.storyId,target:value.annotationId}))

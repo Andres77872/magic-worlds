@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { PreviewTextId } from '@/shared'
 import { BUILT_IN_PREVIEW_TEXTS } from '../previewTexts'
 import { PreviewTextChooser } from './PreviewTextChooser'
-import { PreviewTranscript } from './RecipePreviewPlayer'
+import { PreviewTranscript } from './PreviewPlayer'
 
 const meta = {
     title: 'Voices/PreviewTextChooser',

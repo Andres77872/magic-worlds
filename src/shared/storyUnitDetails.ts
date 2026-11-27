@@ -17,13 +17,14 @@ export function isStoryUnitDetails(value:unknown):value is StoryUnitDetails {
     for(const [key,item] of Object.entries(value)){
         if(![...strings,'summaryRevision','summaryBasis','storyTimeOrder','castIds','plotThreads','tags','plannedBeats','includeInAI','includeInExport','exportRole'].includes(key))return false
         if(item===null)continue
-        if(strings.includes(key)){if(!text(item,20_000))return false}
+        // A text field has no limit of its own: the unit's whole metadata is bounded below, as the server does.
+        if(strings.includes(key)){if(!text(item,Infinity))return false}
         else if(key==='summaryRevision'){if(!Number.isSafeInteger(item)||Number(item)<1)return false}
         else if(key==='summaryBasis'){if(!isSummaryBasis(item,MAX_CHAPTER_BASIS))return false}
         else if(key==='storyTimeOrder'){if(!isStoryTimeOrder(item))return false}
         else if(key==='includeInAI'||key==='includeInExport'){if(typeof item!=='boolean')return false}
         else if(key==='exportRole'){if(!isStoryExportRole(item))return false}
-        else if(!Array.isArray(item)||item.length>100||!item.every((entry)=>text(entry,key==='plannedBeats'?2000:255)&&entry.length>0&&(!['tags','plannedBeats'].includes(key)||Boolean(entry.trim()))))return false
+        else if(!Array.isArray(item)||item.length>100||!item.every((entry)=>text(entry,key==='plannedBeats'?Infinity:255)&&entry.length>0&&(!['tags','plannedBeats'].includes(key)||Boolean(entry.trim()))))return false
     }
     try{return new TextEncoder().encode(JSON.stringify(value)).length<=100_000}catch{return false}
 }

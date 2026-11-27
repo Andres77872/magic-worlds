@@ -24,9 +24,11 @@ const socketInstances: Array<{
 const workspaceState = vi.hoisted(() => ({ selectedWorkspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b' as string | null }))
 // Keys held for this tab; the hook reads them only as a frame leaves.
 const heldImageKeys = vi.hoisted(() => new Map<string, string>())
-vi.mock('@/features/imageProfiles/imageCredentialSession', () => ({
-  imageCredentialSession: {
-    credentials: (provider: string) => (heldImageKeys.has(provider) ? { api_key: heldImageKeys.get(provider)! } : undefined),
+vi.mock('@/infrastructure/api/providerKeyVault', () => ({
+  imageKeyEndpoint: (provider: string) => ({ kind: 'image', provider_target_key: provider, routing: 'image', label: provider }),
+  providerKeyVault: {
+    credentials: (endpoint: { provider_target_key: string }) => (heldImageKeys.has(endpoint.provider_target_key) ? { api_key: heldImageKeys.get(endpoint.provider_target_key)! } : undefined),
+    rejectionHandler: () => () => {},
   },
 }))
 vi.mock('@/app/hooks/useWorkspace', () => ({ useWorkspace: () => workspaceState }))
@@ -667,5 +669,104 @@ describe('useAdventureChatSocket image choice', () => {
     renderHook(() => useAdventureChatSocket(7, { onDone }))
     socketHandlers?.onMessage({ type: 'done', assistant_message_id: 101, turn_id: 'turn-1', image_scheduled: true })
     expect(onDone).toHaveBeenCalledWith({ interrupted: false, userMessageId: undefined, assistantMessageId: 101, turnId: 'turn-1', imageScheduled: true })
+  })
+})
+
+describe('a chat that keeps its own model', () => {
+  const OWN = '11111111-1111-4111-8111-111111111111'
+  const LATER = '66666666-6666-4666-8666-666666666666'
+  const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve() })
+  const own = (profileId: string) => ({ mode: 'profile' as const, profile_id: profileId })
+  let release: (() => void) | undefined
+  /** The preparation as the app installs it for an app model: the request names what it was asked to run on. */
+  const prepare = () => {
+    const asked: unknown[] = []
+    release = configureLlmPreparation(async (_feature, _signal, selection) => {
+      asked.push(selection)
+      return () => ({ selection: selection ? { ...selection } : { mode: 'inherit' } })
+    })
+    return asked
+  }
+  const sent = (call: number) => (socketInstances[0].sendChat.mock.calls[call][3] as () => LlmRequest)()
+  const render = (initial?: { mode: 'profile'; profile_id: string }) => renderHook(({ selection }) =>
+    useAdventureChatSocket(7, {}, undefined, 'character-chats', 'chat_character', undefined, selection), { initialProps: { selection: initial } })
+
+  afterEach(() => {
+    release?.()
+    release = undefined
+    llmIntents.clear()
+    socketHandlers = null
+    socketInstances.length = 0
+    vi.clearAllMocks()
+  })
+
+  it('names that model in a new turn', async () => {
+    const asked = prepare()
+    const { result } = render(own(OWN))
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    expect(asked).toEqual([own(OWN)])
+    expect(sent(0)).toEqual({ selection: own(OWN) })
+  })
+
+  it('follows the activity when the chat keeps none', async () => {
+    const asked = prepare()
+    const { result } = render()
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    expect(asked).toEqual([undefined])
+    expect(sent(0)).toEqual({ selection: { mode: 'inherit' } })
+  })
+
+  it('names it even when no preparation is installed', async () => {
+    const { result } = render(own(OWN))
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    expect(sent(0)).toEqual({ selection: own(OWN) })
+  })
+
+  it('sends each new turn on the model the chat keeps then', async () => {
+    prepare()
+    const { result, rerender } = render(own(OWN))
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    act(() => socketHandlers?.onMessage({ type: 'done', request_id: 'req-1' }))
+
+    rerender({ selection: own(LATER) })
+    result.current.sendChat('Look around', 'req-2')
+    await flush()
+    expect(sent(1)).toEqual({ selection: own(LATER) })
+
+    // The chat gave its model up: the next turn follows the activity again.
+    act(() => socketHandlers?.onMessage({ type: 'done', request_id: 'req-2' }))
+    rerender({ selection: undefined })
+    result.current.sendChat('Go on', 'req-3')
+    await flush()
+    expect(sent(2)).toEqual({ selection: { mode: 'inherit' } })
+  })
+
+  it('keeps what a turn was first sent with when the same request is sent again', async () => {
+    const asked = prepare()
+    const { result, rerender } = render(own(OWN))
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    sent(0)
+
+    // The chat's model changes while the turn is unsettled: its resend does not follow.
+    rerender({ selection: own(LATER) })
+    result.current.sendChat('Open the door', 'req-1')
+    await flush()
+    expect(asked[1]).toEqual(own(OWN))
+    expect(sent(1)).toEqual({ selection: own(OWN) })
+  })
+
+  it('leaves a retried turn on the selection it carries', async () => {
+    const asked = prepare()
+    const { result } = render(own(OWN))
+    const retry = { selection: own(LATER), retry_of_execution_id: '44444444-4444-4444-8444-444444444444' }
+    result.current.sendChat('Open the door', 'req-9', 12, retry)
+    await flush()
+    expect(asked).toEqual([own(LATER)])
+    expect(sent(0).selection).toEqual(own(LATER))
   })
 })

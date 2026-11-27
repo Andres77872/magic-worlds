@@ -1,6 +1,9 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +12,8 @@ import type { ChatSessionConfig } from '../chatSessionConfig'
 import { apiService } from '../../../infrastructure/api'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { memberContext } from '@/test/aiContextServer'
 import { InteractionCenterPanel } from './InteractionCenterPanel'
 
 /**
@@ -89,17 +93,17 @@ function renderPanel(config: ChatSessionConfig) {
 
 const caps = (body: unknown) => toVoiceCapabilities(body) as VoiceCapabilities
 const elWithPause = (pausedUntil: string | null) => caps({
-    ...BFF_EL_PLUS_BODY,
-    safeguards: { ...BFF_EL_PLUS_BODY.safeguards, self_harm_pause: true, paused_until: pausedUntil },
+    ...BFF_R0_BODY,
+    safeguards: { ...BFF_R0_BODY.safeguards, self_harm_pause: true, paused_until: pausedUntil },
 })
 /**
  * What the BFF actually sends during a pause: `paused_until` comes from the same
  * active restriction that switches narration and calls off (`status`).
  */
 const elPausedByServer = (pausedUntil: string) => caps({
-    ...BFF_EL_PLUS_BODY,
-    status: { ...BFF_EL_PLUS_BODY.status, narration_available: false, calls_available: false },
-    safeguards: { ...BFF_EL_PLUS_BODY.safeguards, self_harm_pause: true, paused_until: pausedUntil },
+    ...BFF_R0_BODY,
+    status: { ...BFF_R0_BODY.status, narration_available: false, calls_available: false },
+    safeguards: { ...BFF_R0_BODY.safeguards, self_harm_pause: true, paused_until: pausedUntil },
 })
 const SAFETY_CALLOUT = 'Narration is paused for now.'
 
@@ -121,8 +125,8 @@ async function expectNarrateEnabled() {
 }
 
 beforeEach(() => {
+    vi.spyOn(apiService, 'getAiContext').mockResolvedValue(memberContext())
     vi.restoreAllMocks()
-    localStorage.clear()
     localStorage.setItem('test:safety:7', '0')
     mocks.sendTts.mockReset()
     mocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat: vi.fn(), sendTts: mocks.sendTts, cancel: vi.fn() })
@@ -151,7 +155,7 @@ describe('InteractionCenterPanel seeded safety pause (EP-11 paused_until)', () =
         const until = Date.now() + 400
         // The server lifts the pause at its end (a little early here, so the re-read never races it).
         const getCapabilities = vi.spyOn(apiService, 'getVoiceCapabilities').mockImplementation(async () => (
-            Date.now() < until - 100 ? elPausedByServer(new Date(until).toISOString()) : caps(BFF_EL_PLUS_BODY)
+            Date.now() < until - 100 ? elPausedByServer(new Date(until).toISOString()) : caps(BFF_R0_BODY)
         ))
         renderPanel(makeConfig())
 
@@ -182,7 +186,7 @@ describe('InteractionCenterPanel seeded safety pause (EP-11 paused_until)', () =
     })
 
     it('the socket’s voice_safety_notice opens the notice and disables narration (ER-H1)', async () => {
-        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_EL_PLUS_BODY))
+        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_R0_BODY))
         renderPanel(makeConfig())
         await settle()
         expect(screen.getByRole('button', { name: PLAY })).not.toBeDisabled()
@@ -213,16 +217,6 @@ describe('InteractionCenterPanel seeded safety pause (EP-11 paused_until)', () =
         renderPanel(makeConfig())
 
         await waitFor(() => expect(getCapabilities).toHaveBeenCalled())
-        await settle()
-        expect(screen.queryByRole('dialog')).toBeNull()
-        await expectNarrateEnabled()
-    })
-
-    it('keeps today’s behaviour for an api without getVoiceCapabilities', async () => {
-        const api = Object.create(apiService) as typeof apiService
-        Object.defineProperty(api, 'getVoiceCapabilities', { value: undefined })
-        renderPanel(makeConfig(api))
-
         await settle()
         expect(screen.queryByRole('dialog')).toBeNull()
         await expectNarrateEnabled()

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { FileText, Loader2, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
+import { authSession } from '@/infrastructure/api/authSession'
 import type { Lorebook } from '@/shared'
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
 import { Badge, Button, Drawer, Icon, IconTile, Input, SelectionCheck, cx } from '@/ui/primitives'
 import { SELECTED_CARD_CLASS } from '@/ui/components/lists/Card'
-import { normalizeLorebook } from '../lorebookTransforms'
+import { readSavedLorebook } from '../lorebookTransforms'
 import { lorebookResourceCompletedExtraction, lorebookResourceIdsFromMetadata } from '../lorebookResources'
 import { useLorebookResourceGallery } from '../hooks/useLorebookResourceGallery'
 
@@ -62,18 +63,21 @@ export function LorebookResourcePickerDrawer({ open, lorebook, workspaceId, onCl
     const attach = async () => {
         if (!lorebook?.id || selectedIds.size === 0 || busy || !api) return
         const scope = capture()
+        const owner = authSession.getSnapshot()
+        const current = () => isCurrent(scope) && authSession.isCurrent(owner)
         setBusy(true)
         setError(null)
         try {
             let updated: Lorebook | null = null
             for (const resourceId of selectedIds) {
-                updated = normalizeLorebook(await api.attachLorebookResource(lorebook.id, resourceId))
+                if (!current()) return
+                updated = readSavedLorebook(await api.attachLorebookResource(lorebook.id, resourceId), lorebook.id)
             }
-            if (!isCurrent(scope)) return
+            if (!current()) return
             if (updated) onAttached(updated)
             onClose()
         } catch (err) {
-            if (!isCurrent(scope)) return
+            if (!current()) return
             setError(err instanceof Error ? err.message : t('lorebookResourcePicker.errors.attachFailed'))
         } finally {
             setBusy(false)

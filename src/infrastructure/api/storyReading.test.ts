@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyReadingPage } from './storyReadingContract'
@@ -12,7 +13,7 @@ import { novel,storyChapter,storyScene } from '@/test/fixtures/story'
 import { indexedReadingWindow,readerSceneId } from '@/test/fixtures/storyReadingWindow'
 
 const fetchMock=vi.fn()
-beforeEach(()=>{setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','reader-token');vi.stubGlobal('fetch',fetchMock);fetchMock.mockReset()})
+beforeEach(()=>{setTestFeatureFlags({ novels: true });setTestAccessToken('reader-token');vi.stubGlobal('fetch',fetchMock);fetchMock.mockReset()})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();localStorage.clear()})
 it('posts private scope/position in the captured workspace and guards the canonical read-only projection',async()=>{
     fetchMock.mockResolvedValue(new Response(JSON.stringify(readingPage()),{status:200,headers:{'Content-Type':'application/json'}}))
@@ -41,8 +42,8 @@ it('requires exact selected unit and independent metadata heads before opening t
     expect(matchesReadingScene({...story,chapters:[{...story.chapters[0],metadataRevision:2}]},page,item)).toBe(false)
     expect(matchesReadingScene({...story,chapters:[{...story.chapters[0],scenes:[{...story.chapters[0].scenes[0],contentHash:'d'.repeat(64)}]}]},page,item)).toBe(false)
 })
-it.skipIf(!process.env.NOVEL_READER_PERSISTENCE)('accepts real reopened native MySQL/HTTP reading batches',()=>{
-    const value=JSON.parse(readFileSync(process.env.NOVEL_READER_PERSISTENCE!,'utf8'))
+novelIntegration('accepts real reopened native MySQL/HTTP reading batches',()=>{
+    const value=readNovelResponse('novel-reader-persistence.json')
     for(const row of value.pages)expect(verifyReadingPage(row.page,value.storyId,row.request)).toBe(true)
 })
 it('guards source-bound direct seeks and backward page edges without full scene metadata',()=>{
@@ -55,8 +56,8 @@ it('guards source-bound direct seeks and backward page edges without full scene 
     expect(verifyReadingPage(prior,'story-1',reverse)).toBe(true)
     expect(verifyReadingPage({...prior,navigation:{...prior.navigation,previousChapterId:'foreign'}},'story-1',reverse)).toBe(false)
 })
-it.skipIf(!process.env.NOVEL_READER_WINDOW_PERSISTENCE)('guards actual native bidirectional pages and direct thousand-scene seeking',()=>{
-    const value=JSON.parse(readFileSync(process.env.NOVEL_READER_WINDOW_PERSISTENCE!,'utf8'))
+novelIntegration('guards actual native bidirectional pages and direct thousand-scene seeking',()=>{
+    const value=readNovelResponse('novel-reader-window-persistence.json')
     for(const row of value.pages)expect(verifyReadingPage(row.page,value.storyId,row.request)).toBe(true)
     for(const row of value.longPages)expect(verifyReadingPage(row.page,value.longStoryId,row.request)).toBe(true)
 })

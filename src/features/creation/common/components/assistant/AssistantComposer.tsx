@@ -1,10 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Send, Square } from 'lucide-react'
 import { Textarea, IconButton, cx } from '@/ui/primitives'
-
-const MAX_LENGTH = 4000
 
 interface AssistantComposerProps {
     streaming: boolean
@@ -21,6 +19,13 @@ interface AssistantComposerProps {
     clearOnSubmit?: boolean
     submitLabel?: string
     submitIcon?: ReactNode
+    /**
+     * Asked before the text is taken: `true` to send now, or a promise that settles when the user has decided
+     * (the key of an own-key model, entered in `notice`). The text stays typed until it answers true.
+     */
+    gate?: () => true | Promise<boolean>
+    /** Shown above the input (the entry of a missing key). */
+    notice?: ReactNode
 }
 
 /**
@@ -28,7 +33,7 @@ interface AssistantComposerProps {
  * type=submit button mid-click fires a phantom submit under React 19's
  * synchronous discrete-event commits, so both buttons stay type="button".
  */
-export function AssistantComposer({ streaming, disabled, placeholder, onSend, onStop, className, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon }: AssistantComposerProps) {
+export function AssistantComposer({ streaming, disabled, placeholder, onSend, onStop, className, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice }: AssistantComposerProps) {
     const { t } = useTranslation()
     const [localInput, setLocalInput] = useState('')
     const input = value ?? localInput
@@ -36,12 +41,27 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
     const inputRef = useRef<HTMLTextAreaElement | null>(null)
     const resolvedPlaceholder = placeholder ?? t('creation.common.assistant.composerPlaceholder')
 
-    const submit = () => {
-        const text = input.trim()
-        if (!text || streaming || disabled) return
+    // What is typed and whether it may leave, as they are when a gate answers (the text may be edited while it waits).
+    const latest = useRef({ input, blocked: streaming || Boolean(disabled) })
+    useEffect(() => { latest.current = { input, blocked: streaming || Boolean(disabled) } })
+    const gating = useRef(false)
+
+    const deliver = (text: string) => {
         if (clearOnSubmit) setInput('')
         onSend(text)
         requestAnimationFrame(() => inputRef.current?.focus())
+    }
+    const submit = () => {
+        const text = input.trim()
+        if (!text || streaming || disabled || gating.current) return
+        const ready = gate?.() ?? true
+        if (ready === true) { deliver(text); return }
+        gating.current = true
+        void ready.then(go => {
+            gating.current = false
+            const now = latest.current.input.trim()
+            if (go && now && !latest.current.blocked) deliver(now)
+        })
     }
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -51,10 +71,9 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
         }
     }
 
-    const nearLimit = input.length >= MAX_LENGTH - 500
-
     return (
         <div className={cx('border-t border-parchment-50/[.08] bg-ink-700 p-3', className)}>
+            {notice}
             <div className="flex items-end gap-2">
                 <Textarea
                     ref={inputRef}
@@ -62,7 +81,6 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleKeyDown}
                     rows={2}
-                    maxLength={MAX_LENGTH}
                     placeholder={resolvedPlaceholder}
                     aria-label={resolvedPlaceholder}
                     className="max-h-32 min-h-11 resize-none bg-ink-800 py-2.5 text-body"
@@ -88,11 +106,6 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
                     </IconButton>
                 )}
             </div>
-            {nearLimit && (
-                <p className="mt-1.5 text-right font-mono text-caption text-parchment-400">
-                    {input.length}/{MAX_LENGTH}
-                </p>
-            )}
         </div>
     )
 }

@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { CharacterVoiceV2, CharacterVoiceV3 } from '@/shared/types'
-import type { EffectiveLlmProfile } from '@/shared/types/llmProfile.types'
 import { V2_VOICE, VOICE_KEY_SELA } from '@/features/voices/fixtures'
-import { LlmFeatureControlView, type LlmFeatureControlViewProps } from '@/features/llmProfiles/LlmFeatureControlView'
-import { applicationEffective, applicationProfile } from '@/features/llmProfiles/llmFeatureFixtures'
+import { StoryModelPicker, type StoryModelPickerProps } from '@/ui/components/ai/StoryModelPicker'
+import { quick, storyContext, withNothingSet } from '@/ui/components/ai/modelPickerFixtures'
 import { CallSetup } from './CallSetup'
 
 const noop = () => {}
@@ -18,17 +17,11 @@ const MARISOL: CharacterVoiceV3 = {
     language_code: 'es',
 }
 
-const CALL_MODEL: EffectiveLlmProfile = {
-    ...applicationEffective,
-    roles: { primary: { ...applicationEffective.roles.primary, provider_model_id: 'anthropic/claude-haiku-5.5' } },
-}
+const NO_CALL_MODEL = withNothingSet(storyContext, 'callbot')
 
-/** The live setup hosts `LlmFeatureControl` (callbot, setting row); its view keeps these stories free of the profile context. */
-function modelRow(props: Partial<LlmFeatureControlViewProps> = {}) {
-    return (
-        <LlmFeatureControlView variant="setting" feature="callbot" selection={{ mode: 'inherit' }} effective={CALL_MODEL} editable
-            onOpen={noop} onSelect={noop} onMore={noop} onRefresh={noop} onForget={noop} {...props} />
-    )
+/** The live setup hosts `ModelPicker` (callbot, as a row); the story version keeps these stories free of the server. */
+function modelRow(props: Partial<StoryModelPickerProps> = {}) {
+    return <StoryModelPicker variant="row" feature="callbot" {...props} />
 }
 const MODEL = modelRow()
 
@@ -40,7 +33,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The call’s voice and conversation model, chosen in the start dialog before calling and again from “Call settings” on the end panel. Each is a setting row: the value beside one action, with what it means underneath (the action wraps under the value when the dialog is narrow). A voice picked here is used for calls with this character only (the card and the chat keep their voice), and the picker lists only voices that work in calls. When the voice cannot take calls right now, the row says so and “Change voice” becomes the main action. The model row names the response model and where it comes from; “Change model” opens the compatible app profiles for new calls in this tab. Arcane marks the AI side: the voice and the model.',
+                    'The call’s voice and conversation model, chosen in the start dialog before calling and again from “Call settings” on the end panel. Each is a setting row: the value beside one action, with what it means underneath (the action wraps under the value when the dialog is narrow). A voice picked here is used for calls with this character only (the card and the chat keep their voice). “Change voice” asks the start dialog for its voice step (the voice list, in place of this setup; never a second overlay), which lists only voices that work in calls. When the server says the voice cannot start a call, the row says so and “Change voice” becomes the main action; when the call would start with another voice in its place, the row names it. The model row names the response model and where it comes from; “Change model” opens the compatible app profiles for new calls in this tab. Arcane marks the AI side: the voice and the model.',
             },
         },
     },
@@ -53,8 +46,10 @@ const meta = {
     ],
     argTypes: {
         onPick: { action: 'picked' },
+        onChooseVoice: { action: 'choose voice' },
         model: { control: false },
         voiceUnavailable: { control: 'boolean' },
+        playsAs: { control: 'text', description: 'The voice the call starts with in place of the one shown (the server’s `plays_as`).' },
         disabled: { control: 'boolean' },
     },
     args: {
@@ -62,6 +57,7 @@ const meta = {
         characterVoice: V2_VOICE,
         pick: null,
         onPick: noop,
+        onChooseVoice: noop,
         model: MODEL,
     },
 } satisfies Meta<typeof CallSetup>
@@ -83,30 +79,37 @@ export const VoiceCannotCall: Story = {
     args: { characterVoice: MARISOL, voiceUnavailable: true },
 }
 
+export const PlaysAsAnother: Story = {
+    name: 'The call speaks with another voice',
+    args: { characterVoice: { ...V2_VOICE, voice_name: 'Orrin' }, playsAs: 'Maren' },
+}
+
+export const PickedVoiceCannotCall: Story = {
+    name: 'A voice picked for calls that cannot take one',
+    args: { pick: SELA, voiceUnavailable: true },
+}
+
 export const ModelChosenForCalls: Story = {
     name: 'A model chosen for calls',
     args: {
-        model: modelRow({
-            selection: { mode: 'profile', profile_id: applicationProfile.profile_id },
-            effective: { ...CALL_MODEL, resolution_source: 'explicit' },
-            choices: [{ profile: { ...applicationProfile, name: 'Quick-witted companion' }, compatible: true }],
-        }),
+        model: modelRow({ context: { ...storyContext, activities: storyContext.activities.map(item => item.feature !== 'callbot' ? item
+            : { ...item, pick: { kind: 'profile' as const, profile_id: quick.profile_id }, effective: { ...item.effective!, profile_id: quick.profile_id, source: 'user_feature' as const } }) } }),
     },
 }
 
 export const NoModel: Story = {
     name: 'No conversation model yet',
-    args: { model: modelRow({ effective: null, unassigned: true }) },
+    args: { model: modelRow({ context: NO_CALL_MODEL }) },
 }
 
 export const NoModelRoot: Story = {
     name: 'No conversation model yet (root assigns)',
-    args: { model: modelRow({ effective: null, unassigned: true, canAssign: true, choicesOpen: true, choices: [{ profile: applicationProfile, compatible: true }] }) },
+    args: { model: modelRow({ context: NO_CALL_MODEL, isRoot: true, onAssign: async () => {}, defaultOpen: true }) },
 }
 
 export const ModelUnavailable: Story = {
-    name: 'Model could not be verified',
-    args: { model: modelRow({ effective: null, error: 'The profile could not be verified. Refresh before trying another selection.' }) },
+    name: 'Models could not be loaded',
+    args: { model: modelRow({ context: null, state: { status: 'unavailable' } }) },
 }
 
 export const NoCharacterVoice: Story = {

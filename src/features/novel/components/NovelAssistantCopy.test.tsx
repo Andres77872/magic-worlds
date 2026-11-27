@@ -44,10 +44,10 @@ it('saves a submission synopsis as the synopsis and says when the novel changed 
     expect(await screen.findByRole('alert')).toHaveTextContent('The novel’s details changed since you opened this. Nothing was saved')
 })
 
-it('refuses text past the limits and the text already saved', () => {
+it('accepts a long synopsis and refuses empty text and the text already saved', () => {
     render(<NovelAssistantCopy record={copyRecord({ kind: 'copy', form: 'synopsis' }, 'x'.repeat(20_001))} story={story(value => { value.details = { ...value.details, synopsis: 'Same.' } })} writer={vi.fn()} readOnly={false} />)
-    expect(screen.getByText('The synopsis can hold up to 20,000 characters. Shorten the text.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save as synopsis' })).toBeDisabled()
+    // A synopsis has no size of its own: a long one can be saved.
+    expect(screen.getByRole('button', { name: 'Save as synopsis' })).toBeEnabled()
     fireEvent.change(screen.getByRole('textbox', { name: /Text to save/ }), { target: { value: '' } })
     expect(screen.getByText('Write the text to save.')).toBeInTheDocument()
     fireEvent.change(screen.getByRole('textbox', { name: /Text to save/ }), { target: { value: 'Same. ' } })

@@ -22,7 +22,7 @@
  * (05 §7.8 owner prompts).
  */
 import type { EffectiveVoice, VoiceBadgeKey, VoiceSubstitutionReason } from '@/shared/types'
-import { isElevenLabsProjection, isReplacedReason, readEffectiveVoice } from '@/shared/voice'
+import { isEffectiveVoice, isReplacedReason, readEffectiveVoice } from '@/shared/voice'
 
 export interface SessionVoiceDrift {
     replaced: boolean
@@ -54,7 +54,7 @@ function nonEmpty(value: string | null | undefined): string | null {
 
 function elevenLabs(raw: unknown): EffectiveVoice | null {
     const effective = readEffectiveVoice(raw)
-    return isElevenLabsProjection(effective) ? effective : null
+    return isEffectiveVoice(effective) ? effective : null
 }
 
 /**

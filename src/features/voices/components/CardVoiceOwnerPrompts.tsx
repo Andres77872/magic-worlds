@@ -20,7 +20,7 @@
  */
 import type { MouseEvent } from 'react'
 import type { CatalogVoice, EffectiveVoice, StoredCharacterVoice } from '@/shared'
-import { isElevenLabsProjection } from '@/shared/voice'
+import { isEffectiveVoice } from '@/shared/voice'
 import { leavingVoiceKey, useLeavingVoice } from '../hooks/useLeavingVoice'
 import { voiceWithReplacement } from '../voiceFromCatalog'
 import { VoiceOwnerPrompts } from './VoiceOwnerPrompts'
@@ -59,7 +59,7 @@ export function CardVoiceOwnerPrompts({
     disabled = false,
     className,
 }: CardVoiceOwnerPromptsProps) {
-    const projection = isElevenLabsProjection(effective) ? effective : null
+    const projection = isEffectiveVoice(effective) ? effective : null
     const key = projection ? leavingVoiceKey(stored, projection) : null
     // The host's lookup wins; only a host that passed none makes this one read.
     const ownItem = useLeavingVoice(stored, effective, leavingItem === undefined)

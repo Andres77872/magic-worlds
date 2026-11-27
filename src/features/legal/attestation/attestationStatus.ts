@@ -1,5 +1,5 @@
 import type { AttestationKind, AttestationRecord, AttestationRequirement, AttestationStatus } from '@/shared/types/attestation.types'
-import { termsDocumentFor } from '../documents/termsDocuments'
+import { termsAreEffective, termsDocumentFor } from '../documents/termsDocuments'
 
 /** Display order of the attestation checkboxes (13 §3.2: two separate, unticked boxes). */
 export const ATTESTATION_KINDS: readonly AttestationKind[] = ['age_18_plus', 'terms_of_service']
@@ -44,7 +44,7 @@ export function missingAttestations(status: AttestationStatus): AttestationRequi
  * refused, but never blocks the rest of the app.
  */
 export function canAcceptHere(requirement: AttestationRequirement): boolean {
-    return requirement.kind !== 'terms_of_service' || termsDocumentFor(requirement.version) !== null
+    return requirement.kind !== 'terms_of_service' || termsAreEffective(termsDocumentFor(requirement.version))
 }
 
 /** The missing requirements this SPA can record (`canAcceptHere`). */

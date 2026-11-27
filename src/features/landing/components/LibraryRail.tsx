@@ -20,7 +20,7 @@ export interface LibraryRailProps<T extends { id: string; name: string }> {
     tone?: 'ember' | 'arcane'
     items: T[]
     /** Full collection size (items is already capped) for the "View all (N)" count. */
-    total?: number
+    total?: number | null
     toCard: (item: T) => LibraryCardProps
     cardType: PlaylistTrack['cardType']
     /** ConfirmDialog title, e.g. "Delete world". */
@@ -50,7 +50,7 @@ export function LibraryRail<T extends { id: string; name: string }>({
     const [deletingId, setDeletingId] = useState<string | null>(null)
 
     if (items.length === 0) return null
-    const count = total ?? items.length
+    const viewAll = total === null ? t('landing.continue.seeAll') : t('landing.rail.viewAll', { count: total ?? items.length })
 
     const confirmDelete = async () => {
         const target = pending
@@ -77,9 +77,9 @@ export function LibraryRail<T extends { id: string; name: string }>({
                             size="sm"
                             iconRight={<Icon icon={ArrowRight} size={14} />}
                             onClick={onViewAll}
-                            aria-label={t('landing.rail.viewAll', { count })}
+                            aria-label={viewAll}
                         >
-                            {t('landing.rail.viewAll', { count })}
+                            {viewAll}
                         </Button>
                     ) : undefined
                 }

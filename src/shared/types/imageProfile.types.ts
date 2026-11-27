@@ -48,6 +48,21 @@ export interface ImageCatalog {
     providers: ImageCatalogProvider[]
 }
 
+/** Where the caller's own key goes: one key per provider. The two identifiers are compared, never read. */
+export interface ImageKeyEndpoint {
+    provider_target_key: string
+    routing: string
+    custom: boolean
+    label: string
+}
+
+/** A stored default that cannot run now (`profile_id` names it), or the absence of any default. */
+export interface ImageDefaultProblem {
+    code: string
+    profile_id: string | null
+    source: 'user_default' | 'system_default'
+}
+
 export interface ImageProfile {
     profile_id: string
     scope: ImageProfileScope
@@ -62,6 +77,8 @@ export interface ImageProfile {
     provider_options: Record<string, unknown>
     credit_cost: number
     credential_mode: ImageCredentialMode
+    /** Null for an app profile: the app pays for it. */
+    key_endpoint: ImageKeyEndpoint | null
     /** False when the model left the catalog or the platform key is missing. */
     available: boolean
     row_version: number
@@ -70,11 +87,18 @@ export interface ImageProfile {
 }
 
 export interface ImageProfileList {
+    /** Changes exactly when the list does. Sent back to ask "has it changed?" without reading it again. */
+    version: string
     items: ImageProfile[]
     system_default_profile_id: string | null
     user_default_profile_id: string | null
     /** What a generation uses when no profile is picked. */
     effective_default_profile_id: string | null
+    /**
+     * Set when a stored default was passed over because it cannot run (the generation then uses the next one,
+     * which may be paid for differently), or when there is none to run.
+     */
+    default_problem: ImageDefaultProblem | null
 }
 
 export interface ImageProfileMutation {

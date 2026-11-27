@@ -56,6 +56,9 @@ export interface AppAssistantViewProps {
     knowledge: AssistantKnowledgePanelProps
     /** The model picker for the `app_assistant` feature (omitted in stories). */
     modelControl?: ReactNode
+    /** The entry of a missing key, shown above the input, and the check made before a message is taken. */
+    keyBar?: ReactNode
+    sendGate?: () => true | Promise<boolean>
     toolControl?: ReactNode
     sendDisabled?: boolean
     activity?: string | null
@@ -335,6 +338,8 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                                 placeholder={offline ? t('appAssistant.notices.unavailable') : t('appAssistant.composerPlaceholder')}
                                 onSend={props.onSend}
                                 onStop={props.onStop}
+                                gate={props.sendGate}
+                                notice={props.keyBar}
                                 className="rounded-xl border shadow-md"
                             />
                             {props.activity && streaming && <p role="status" className="mt-2 font-ui text-caption text-arcane-300">{props.activity}</p>}

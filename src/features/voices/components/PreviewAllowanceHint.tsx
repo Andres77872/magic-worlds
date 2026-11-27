@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUpRight } from 'lucide-react'
 import { pageHash } from '@/features/gallery/galleryLinks'
 import { Button, ButtonLink, Icon, cx } from '@/ui/primitives'
-import { previewProblemMessage, type RecipePreviewProblem } from '../useRecipePreview'
+import { previewProblemMessage, type VoicePreviewProblem } from '../useVoicePreview'
 
 interface PreviewAllowanceHintProps {
-    /** Recipe previews left today (D18); null when the server does not report it. */
+    /** Voice previews left today (D18); null when the server does not report it. */
     previewsLeft: number | null
     loading?: boolean
     className?: string
@@ -33,8 +33,8 @@ export function PreviewAllowanceHint({ previewsLeft, loading = false, className 
 }
 
 interface PreviewProblemNoticeProps {
-    /** Why the last recipe preview did not play (`useRecipePreview().problem`). */
-    problem: RecipePreviewProblem | null
+    /** Why the last recipe preview did not play (`useVoicePreview().problem`). */
+    problem: VoicePreviewProblem | null
     /** 409 `voice_unavailable`: offers "Pick another voice" (05 §6.4). Left out, the copy shows alone. */
     onPickVoice?: () => void
     /** Open the membership page in a new tab, so an editor's unsaved draft survives. */

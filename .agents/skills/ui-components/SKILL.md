@@ -29,6 +29,8 @@ For fuller prop signatures and behavior notes, read [references/component-api.md
 | `Card` | Base surface | `interactive` → hover-lift + ember glow |
 | `Modal` | Centered dialog (portal, scrim) | `open`, `onClose`, `title`, `icon`, `size: sm\|md\|lg`, `footer`, `showClose` |
 | `Drawer` | Right-anchored slide-in panel (portal) | same shape + `eyebrow`, `size: sm\|md\|lg\|xl\|2xl` |
+| `Popover` | Panel that hangs from the control that opened it; a bottom sheet under 640px | `open`, `onClose`, `anchorRef`, `label`, `width` (px), `contentKey` |
+| `Combobox` | Grouped list of listed values with an optional filter; goes inside a `Popover`, dialog or page | `label`, `groups`, `value`, `onChange`, `searchable`, `emptyText`, `before`/`after` |
 | `Toast` | Floating notice (portal, z-[110]) | `tone: success\|error`, `title`, `autoCloseMs` |
 | `Field` / `Input` / `Textarea` | Form wrapper + text controls | `label`, `error`, `helper`; FieldContext auto-wires `htmlFor` |
 | `Select` | Themed select (portaled listbox) | `options: SelectOption[]`, `value`, `onChange`, `size: sm\|md` |
@@ -58,6 +60,7 @@ For fuller prop signatures and behavior notes, read [references/component-api.md
 | `lists/Card/GalleryCard` | Image-forward 3:4 card for galleries |
 | `lists/Card/CardOptions`, `lists/TemplateList` | Card context menu; template list (all re-exported from the `@/ui/components/lists` barrel) |
 | `audio/AudioWavePlayer`, `audio/WaveformSeekBar`, `audio/PlaylistDock` | Views of the global playlist (`AudioPlaylistProvider`); dock floats bottom-right `z-[45]` |
+| `ai/ModelPickerView`, `ai/KeyField` | The model picker's view (`chip` / `row` / `field`, one panel) and the provider-key field. Screens use the connected pickers, never a `Select`: `ModelPicker` (`features/llmProfiles`; pass `chat` for a chat's own model), `ImageModelPicker` (`features/imageProfiles`), `MusicModelPicker` (`features/musicModels`), `VoicePicker` (`features/voices`) |
 
 ## Composition recipes
 

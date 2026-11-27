@@ -67,9 +67,8 @@ const NovelGalleryPage = lazy(() => import('../../features/novel/components/Nove
 const NovelStudio = lazy(() => import('../../features/novel/components/NovelStudio').then(m => ({ default: m.NovelStudio })))
 const NovelDeviceLibrary = lazy(() => import('../../features/novel/components/NovelDeviceLibrary').then(m => ({ default: m.NovelDeviceLibrary })))
 const ProfilePage = lazy(() => import('../../features/profile/components/ProfilePage').then(m => ({ default: m.ProfilePage })))
-const LlmProfilesPage = lazy(() => import('../../features/llmProfiles/LlmProfilesPage').then(m => ({ default: m.LlmProfilesPage })))
+const AiSettingsPage = lazy(() => import('../../features/aiSettings/AiSettingsPage').then(m => ({ default: m.AiSettingsPage })))
 const AdminLlmProfilesPage = lazy(() => import('../../features/llmProfiles/LlmProfilesPage').then(m => ({ default: m.AdminLlmProfilesPage })))
-const ImageProfilesPage = lazy(() => import('../../features/imageProfiles/ImageProfilesPage').then(m => ({ default: m.ImageProfilesPage })))
 const AdminImageProfilesPage = lazy(() => import('../../features/imageProfiles/ImageProfilesPage').then(m => ({ default: m.AdminImageProfilesPage })))
 const BillingPage = lazy(() => import('../../features/billing/components/BillingPage').then(m => ({ default: m.BillingPage })))
 const PasswordResetPage = lazy(() => import('../../features/auth/PasswordResetPage').then(m => ({ default: m.PasswordResetPage })))
@@ -263,9 +262,8 @@ export function AppRouter() {
                                     {currentPage === 'chatroom' && <ChatroomPage />}
                                     {currentPage === 'calls' && <CallsPage />}
                                     {currentPage === 'profile' && <ProfilePage />}
-                                    {currentPage === 'llm-profiles' && <LlmProfilesPage key={accountKey} />}
+                                    {currentPage === 'ai-settings' && <AiSettingsPage key={accountKey} />}
                                     {currentPage === 'admin-llm-profiles' && <AdminLlmProfilesPage key={accountKey} />}
-                                    {currentPage === 'image-profiles' && <ImageProfilesPage key={accountKey} />}
                                     {currentPage === 'admin-image-profiles' && <AdminImageProfilesPage key={accountKey} />}
                                     {currentPage === 'billing' && <BillingPage />}
                                     {currentPage === 'password-reset' && <PasswordResetPage />}

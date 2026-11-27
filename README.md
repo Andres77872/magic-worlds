@@ -66,7 +66,7 @@ Architectural notes:
 - **State** lives in React context providers — no Redux/Zustand. `DataProvider` caches the selected workspace's content; `WorkspaceProvider` owns the handshake and committed scope, and `LlmSessionProvider` coordinates profile intent and transient credentials. The exact nesting is defined in `AppProvider.tsx`.
 - **Workspaces** are available to every signed-in user, and workspace transport is always required: private requests still carry the protected default workspace, and startup checks backend capabilities. See the [workspace status](docs/workspace_r1/02_current_status_and_findings.md).
 - **Chat is WebSocket-based** (`src/infrastructure/api/chatSocket.ts`): a typed envelope (`delta` / `metadata` / `done` / `error`, plus TTS frames) over a per-session socket, authenticated via a bearer subprotocol. Adventure sessions and character chats share the same transport and chat engine.
-- **Persistence is server-side** for saved content. localStorage also holds the access token, playlist and UI state, including some editor preferences/drafts; this is not a complete local recovery system. BYOK keys are transient client memory. The refresh token lives in an HttpOnly cookie managed by the backend.
+- **Persistence is server-side** for saved content. The browser stores the login identity, user and access token together, plus playlist state and selected editor preferences. After upgrading from the earlier token layout, sign in once. Signing into a different session in another tab retires the current tab’s credentials. BYOK keys are transient client memory. The refresh token lives in an HttpOnly cookie managed by the backend.
 
 ## Getting Started
 

@@ -11,10 +11,30 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
 # Storybook
 storybook-static
 *.storybook.log
+
+# Local test output
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/junit*.xml
+*.private.json
+*.tsbuildinfo
+__pycache__/
+.pytest_cache/
+
+# Captures from dated audits
+/docs/audits/evidence/
+/docs/billing/plan-audit-*/evidence/
+/docs/billing/plan-audit-*/review-validation.json
+/docs/db_audit_*/evidence/*.tsv
 
 # design-sync (claude.ai/design) — staged scripts, build output, and transient
 # verification state. The durable set (.design-sync/config.json, NOTES.md,

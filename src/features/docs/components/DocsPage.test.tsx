@@ -3,11 +3,12 @@ import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/t
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { i18n } from '@/app/i18n'
 import { DocsPage } from './DocsPage'
 import { DOC_SECTION_IDS, getDocsContent } from './docsContent'
 import { ROADMAP_REVIEWED_DATE } from './roadmapContent'
+import { splitMatches } from './docsQuery'
 
 const setPage = vi.fn()
 const openLoginModal = vi.fn()
@@ -109,20 +110,19 @@ describe('DocsPage', () => {
         expect(pageText).toContain('El audio bruto del micrófono')
     })
 
-    it('documents user voice preset creation separately from calls', () => {
-        const { container } = render(<DocsPage />)
-        const pageText = container.textContent ?? ''
+    it('documents the saved-voice controls and preview costs', () => {
+        const t = i18n.getFixedT('en')
+        render(<DocsPage />)
+        const pageText = document.getElementById('voice-presets')!.textContent ?? ''
 
         for (const text of [
-            'Voice studio',
-            'New preset',
-            'Base voice',
-            'stability and similarity, plus speed when the selected voice supports it',
-            'Preview voice',
+            'Voice Studio',
+            t('voices.studio.newPreset'),
+            t('voices.picker.allSide'),
+            'stability and similarity',
+            'Generated previews can cost a credit',
             'Narration voice',
-            'My presets',
-            'Clear voice',
-            'A preset defines how a character can sound. A voice call is the live microphone conversation.',
+            t('voices.picker.clearVoice'),
         ]) {
             expect(pageText).toContain(text)
         }
@@ -156,7 +156,7 @@ describe('DocsPage', () => {
         }
     })
 
-    it.each(['en', 'es'])('explains unavailable novel workflows as WIP in %s', async (language) => {
+    it.each(['en', 'es'])('explains when a plan excludes Novels in %s', async (language) => {
         setTestFeatureFlags({ novels: false })
         await i18n.changeLanguage(language)
         const t = i18n.getFixedT(language)
@@ -166,24 +166,23 @@ describe('DocsPage', () => {
         const writing = document.getElementById('writing')!
         expect(writing.textContent).toContain(note)
         expect(screen.queryByRole('button', { name: t('docs.map.items.novels.title') })).toBeNull()
-        expect(writing.textContent).not.toMatch(/copy Markdown|copia Markdown|stash|guardar aparte/)
+        expect(within(writing).getByText(t('docs.guides.writing.novels.body'))).toBeVisible()
     })
 
-    it('keeps enabled novel instructions available without a WIP note', () => {
+    it('shows enabled novel instructions without a plan warning', () => {
         setTestFeatureFlags({ novels: true })
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
 
         expect(screen.getByRole('button', { name: t('docs.map.items.novels.title') })).toBeTruthy()
-        const novelInstructions = screen.getByText(t('docs.guides.writing.novels.body'))
-        expect(novelInstructions.textContent).not.toContain('WIP')
-        expect(novelInstructions.textContent).toContain('copy individual AI outputs')
+        expect(within(document.getElementById('writing')!).getByText(t('docs.guides.writing.delivery.body'))).toBeVisible()
+        expect(document.querySelector('#writing [data-availability-note]')).toBeNull()
     })
 
     it.each([
         ['false', 'true'],
         ['true', 'false'],
-    ])('marks resources WIP when either owning flag is off (%s/%s)', (lorebooks, resources) => {
+    ])('shows the access note when either resource grant is off (%s/%s)', (lorebooks, resources) => {
         setTestFeatureFlags({ lorebooks: (lorebooks === 'true') })
         setTestFeatureFlags({ lorebookResources: (resources === 'true') })
         const t = i18n.getFixedT('en')
@@ -201,9 +200,40 @@ describe('DocsPage', () => {
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
 
-        expect(document.getElementById('voice-presets')!.textContent).toContain('WIP')
-        expect(document.getElementById('voice')!.textContent).toContain('WIP')
-        expect(screen.getByText(t('docs.guides.play.oneOnOne.body')).textContent).not.toContain('WIP')
+        expect(document.querySelector('#voice-presets [data-availability-note]')).toHaveTextContent(t('docs.availability.features.voices'))
+        expect(document.querySelector('#voice [data-availability-note]')).toHaveTextContent(t('docs.availability.features.calls'))
+        expect(screen.getByText(t('docs.guides.play.oneOnOne.body')).closest('article')?.querySelector('[data-availability-note]')).toBeNull()
+    })
+
+    it('updates Guide and Roadmap access together when a plan grant changes', () => {
+        setTestFeatureFlags({ novels: false })
+        const t = i18n.getFixedT('en')
+        render(<DocsPage />)
+
+        const novelMapButton = () => screen.queryByRole('button', { name: t('docs.map.items.novels.title') })
+        const novelArea = () => roadmapPanel().querySelector('[data-roadmap-item="novels"]')!
+        expect(novelMapButton()).toBeNull()
+        expect(novelArea().querySelector('[data-stage]')).toHaveAttribute('data-stage', 'off')
+
+        act(() => setTestFeatureFlags({ novels: true }))
+
+        expect(novelMapButton()).toBeVisible()
+        expect(document.querySelector('#writing [data-availability-note]')).toBeNull()
+        expect(novelArea().querySelector('[data-stage]')).toHaveAttribute('data-stage', 'progress')
+        expect(novelArea()).toHaveTextContent(t('docs.roadmap.availability.enabled'))
+    })
+
+    it('asks guests to sign in to check access', () => {
+        authed = false
+        const t = i18n.getFixedT('en')
+        render(<DocsPage />)
+
+        expect(document.querySelector('#voice [data-availability-note]')).toHaveTextContent(
+            t('docs.availability.signIn', { features: t('docs.availability.features.calls') }),
+        )
+        openRoadmapTab()
+        expect(roadmapPanel().querySelector('[data-roadmap-item="novels"]')).toHaveTextContent(t('docs.roadmap.availability.signIn'))
+        expect(roadmapPanel().querySelector('[data-stage="off"]')).toBeNull()
     })
 
     it.each(['en', 'es'])('renders the roadmap with disabled and planned features in %s', async (language) => {
@@ -215,7 +245,7 @@ describe('DocsPage', () => {
 
         const teaser = document.getElementById('roadmap')!
         expect(within(teaser).getByRole('heading', { name: t('docs.sections.roadmap.title') })).toBeTruthy()
-        expect(teaser.textContent).toContain(t('docs.roadmap.reviewed'))
+        expect(teaser.textContent).toContain(getDocsContent(t).roadmap.reviewed)
 
         fireEvent.click(screen.getByRole('tab', { name: t('docs.views.roadmap') }))
         const roadmap = roadmapPanel()
@@ -229,7 +259,7 @@ describe('DocsPage', () => {
         expect(novel.textContent).toContain(t('docs.roadmap.items.novels.next'))
         expect(chara.textContent).toContain(t('docs.roadmap.statuses.planned'))
         expect(chara.textContent).toContain(t('docs.roadmap.items.charaStudio.decision'))
-        expect(billing.textContent).toContain(t('docs.roadmap.availability.ungated'))
+        expect(billing.textContent).toContain(t('docs.roadmap.availability.checkout'))
         expect(novel.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('off')
         expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('planned')
     })
@@ -327,7 +357,7 @@ describe('DocsPage', () => {
         expect(nav.getByRole('button', { name: content.sections[0].label })).not.toHaveAttribute('aria-current')
     })
 
-    it('scrolls the app main container when a section nav item is clicked', () => {
+    it('scrolls the app main container when a section nav item is clicked', async () => {
         const content = getDocsContent(i18n.getFixedT('en'))
         const scrollTo = vi.fn()
         const { container } = render(
@@ -349,7 +379,7 @@ describe('DocsPage', () => {
         const playLabel = content.sections.find((section) => section.id === 'play')!.label
         fireEvent.click(screen.getByRole('button', { name: playLabel }))
 
-        expect(scrollTo).toHaveBeenCalledWith({ top: 688, left: 0, behavior: 'smooth' })
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 688, left: 0, behavior: 'smooth' }))
         expect(screen.getByRole('button', { name: playLabel })).toHaveAttribute('aria-current', 'location')
     })
 
@@ -364,22 +394,25 @@ describe('DocsPage', () => {
         expect(setPage).not.toHaveBeenCalled()
     })
 
-    it('navigates from an App map panel to its gallery when signed in', () => {
-        const content = getDocsContent(i18n.getFixedT('en'))
+    it('opens Library and AI settings from the App map', () => {
+        const t = i18n.getFixedT('en')
         render(<DocsPage />)
 
-        fireEvent.click(screen.getByRole('button', { name: content.mapItems[1].title }))
+        const map = within(document.getElementById('map')!)
+        fireEvent.click(map.getByRole('button', { name: t('docs.map.items.library.title') }))
+        fireEvent.click(map.getByRole('button', { name: t('docs.map.utility.aiSettings.title') }))
 
-        expect(setPage).toHaveBeenCalledWith('gallery-characters')
+        expect(setPage).toHaveBeenNthCalledWith(1, 'library')
+        expect(setPage).toHaveBeenNthCalledWith(2, 'ai-settings')
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
     it('lets guests open App map gallery panels', () => {
-        const content = getDocsContent(i18n.getFixedT('en'))
+        const t = i18n.getFixedT('en')
         authed = false
         render(<DocsPage />)
 
-        fireEvent.click(screen.getByRole('button', { name: content.mapItems[1].title }))
+        fireEvent.click(screen.getByRole('button', { name: t('docs.map.items.characters.title') }))
 
         expect(setPage).toHaveBeenCalledWith('gallery-characters')
         expect(openLoginModal).not.toHaveBeenCalled()
@@ -487,7 +520,7 @@ describe('DocsPage', () => {
         expect(document.querySelector('main')).toBeNull()
     })
 
-    it('renders WIP notes apart from the instructions they qualify', () => {
+    it('renders plan notes apart from the instructions they qualify', () => {
         setTestFeatureFlags({ novels: false })
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
@@ -496,6 +529,30 @@ describe('DocsPage', () => {
         expect(novelBody.textContent).toBe(t('docs.guides.writing.novels.body'))
         const notes = [...document.querySelectorAll('#writing [data-availability-note]')]
         expect(notes.some((note) => note.textContent!.includes(t('docs.availability.features.novels')))).toBe(true)
+    })
+
+    it('finds Spanish text without accents and highlights the original letters', async () => {
+        await i18n.changeLanguage('es')
+        render(<DocsPage />)
+
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'narracion' } })
+
+        const savedVoices = document.getElementById('voice-presets')!
+        expect(savedVoices).toBeVisible()
+        expect(savedVoices.querySelector('mark')).toHaveTextContent(/narración/i)
+        expect(splitMatches('narracio\u0301n y voz', 'narracion')).toEqual([
+            { text: 'narracio\u0301n', match: true }, { text: ' y voz', match: false },
+        ])
+    })
+
+    it('omits hidden App map destinations from Guide search', () => {
+        setTestFeatureFlags({ lorebooks: false })
+        render(<DocsPage />)
+
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'entries, tags, budgets' } })
+
+        expect(document.getElementById('map')).not.toBeVisible()
+        expect(screen.getByRole('heading', { name: 'No matching sections' })).toBeVisible()
     })
 
     it('records the selected guide section in the hash', () => {
@@ -544,6 +601,20 @@ describe('DocsPage', () => {
             expect(screen.getAllByRole('heading', { name: t('docs.roadmap.initiatives.charaStudio.title') })).toContain(panelTitle)
         })
 
+        it('lands on a linked section after a same-page hash change, even while searching', async () => {
+            const { rerender } = render(<DocsPage />)
+            const search = screen.getByRole('searchbox')
+            fireEvent.change(search, { target: { value: 'account linking' } })
+            expect(document.getElementById('novel-studio')).toHaveAttribute('hidden')
+
+            currentHash = '#/docs?view=roadmap&section=novel-studio'
+            rerender(<DocsPage />)
+
+            expect(screen.getByRole('tab', { name: 'Roadmap' })).toHaveAttribute('aria-selected', 'true')
+            await waitFor(() => expect(document.getElementById('novel-studio-title')).toHaveFocus())
+            expect(search).toHaveValue('')
+        })
+
         it('lays out Novel Studio phases in dependency order with the active step marked', () => {
             const t = i18n.getFixedT('en')
             render(<DocsPage />)
@@ -553,6 +624,9 @@ describe('DocsPage', () => {
             const phases = within(novel).getAllByRole('listitem').filter((item) => item.hasAttribute('data-phase-status'))
             expect(phases).toHaveLength(6)
             expect(phases[0]).toHaveAttribute('aria-current', 'step')
+            expect(phases.map((phase) => phase.getAttribute('data-phase-status'))).toEqual([
+                'current', 'partial', 'partial', 'partial', 'partial', 'planned',
+            ])
             expect(phases[0].textContent).toContain(t('docs.roadmap.initiatives.novels.phases.reliable.title'))
             expect(phases.slice(1).every((phase) => !phase.hasAttribute('aria-current'))).toBe(true)
             expect(phases[2].textContent).toContain(t('docs.roadmap.dependsOn', { count: 2, phases: `1 ${t('docs.roadmap.and')} 2` }))

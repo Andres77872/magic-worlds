@@ -8,6 +8,8 @@ const optional=(value:unknown,max:number)=>value===undefined||text(value,max)
 const id=(value:unknown)=>typeof value==='string'&&value.length>=1&&value.length<=64&&value===value.trim()
 const optionalId=(value:unknown)=>value===undefined||id(value)
 const optionalRevision=(value:unknown)=>value===undefined||isNovelRevision(value)
+/** Prose and titles live in a JSON document: no length limit of their own (the server sets none). */
+const ANY=Number.MAX_SAFE_INTEGER
 const only=(value:Record<string,unknown>,keys:string[])=>Object.keys(value).every((key)=>keys.includes(key))
 const timestamp=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value))
 
@@ -23,16 +25,16 @@ function factCodexDetails(data:Record<string,unknown>){
 
 function validData(kind:StoryPlanKind,data:unknown){
     if(!isRecord(data))return false
-    if(kind==='task')return only(data,['title','body','sceneId','quote','sourceRevision','resolution','origin','originRef'])&&text(data.title,500,true)
-        &&optional(data.body,8000)&&optionalId(data.sceneId)&&optional(data.quote,2000)&&optionalRevision(data.sourceRevision)&&optional(data.resolution,2000)
+    if(kind==='task')return only(data,['title','body','sceneId','quote','sourceRevision','resolution','origin','originRef'])&&text(data.title,ANY,true)
+        &&optional(data.body,ANY)&&optionalId(data.sceneId)&&optional(data.quote,ANY)&&optionalRevision(data.sourceRevision)&&optional(data.resolution,ANY)
         &&['author','continuity','critique','plan'].includes(data.origin as string)&&optional(data.originRef,128)&&(data.quote===undefined||data.sceneId!==undefined)
     if(kind==='fact')return only(data,['subject','subjectCardId','kind','statement','object','fromSceneId','untilSceneId','sourceSceneId','quote','sourceRevision','origin','originRef','codexRefId','codexRevision','codexFields','codexCreated'])
         &&optionalId(data.codexRefId)&&optionalRevision(data.codexRevision)&&(data.codexRefId===undefined)===(data.codexRevision===undefined)
         &&factCodexDetails(data)
-        &&text(data.subject,255,true)&&optionalId(data.subjectCardId)&&FACT_KINDS.includes(data.kind as string)&&text(data.statement,2000,true)&&optional(data.object,255)
-        &&optionalId(data.fromSceneId)&&optionalId(data.untilSceneId)&&optionalId(data.sourceSceneId)&&optional(data.quote,2000)&&optionalRevision(data.sourceRevision)
+        &&text(data.subject,255,true)&&optionalId(data.subjectCardId)&&FACT_KINDS.includes(data.kind as string)&&text(data.statement,ANY,true)&&optional(data.object,255)
+        &&optionalId(data.fromSceneId)&&optionalId(data.untilSceneId)&&optionalId(data.sourceSceneId)&&optional(data.quote,ANY)&&optionalRevision(data.sourceRevision)
         &&['author','assistant'].includes(data.origin as string)&&optional(data.originRef,128)
-    return only(data,['kind','title','text','sceneId','sourceRevision'])&&['cut','take'].includes(data.kind as string)&&text(data.title,255,true)&&text(data.text,100_000,true)
+    return only(data,['kind','title','text','sceneId','sourceRevision'])&&['cut','take'].includes(data.kind as string)&&text(data.title,ANY,true)&&text(data.text,ANY,true)
         &&optionalId(data.sceneId)&&optionalRevision(data.sourceRevision)
 }
 

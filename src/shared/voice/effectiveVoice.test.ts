@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isElevenLabsProjection, isSubstitutionReason, isVoiceBadgeKey, readEffectiveVoice } from './effectiveVoice'
+import { isEffectiveVoice, isSubstitutionReason, isVoiceBadgeKey, readEffectiveVoice } from './effectiveVoice'
 
 const WIRE = {
     voice_key: 'vk_3f0c2a9e5b7d4c1a8e6f0b2d4a6c8e1f',
@@ -48,11 +48,11 @@ describe('readEffectiveVoice (R1-FE-03, D35)', () => {
     })
 
     it('gates on a projection being present', () => {
-        expect(isElevenLabsProjection(readEffectiveVoice(WIRE))).toBe(true)
-        expect(isElevenLabsProjection(readEffectiveVoice({ ...WIRE, provider_route: undefined }))).toBe(true)
-        expect(isElevenLabsProjection(readEffectiveVoice({ ...WIRE, provider_route: 'acme' }))).toBe(false)
-        expect(isElevenLabsProjection(null)).toBe(false)
-        expect(isElevenLabsProjection(undefined)).toBe(false)
+        expect(isEffectiveVoice(readEffectiveVoice(WIRE))).toBe(true)
+        expect(isEffectiveVoice(readEffectiveVoice({ ...WIRE, provider_route: undefined }))).toBe(true)
+        expect(isEffectiveVoice(readEffectiveVoice({ ...WIRE, provider_route: 'acme' }))).toBe(false)
+        expect(isEffectiveVoice(null)).toBe(false)
+        expect(isEffectiveVoice(undefined)).toBe(false)
     })
 
     it('knows the badge keys and substitution reasons', () => {

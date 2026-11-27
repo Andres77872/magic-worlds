@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifySearchPage,verifySearchResult } from './storySearchContract'
@@ -11,7 +12,7 @@ import type { StorySearchResolve } from '@/shared/types/storySearch.types'
 
 const query:StorySearchResolve={q:'gate',sourceSnapshot:'b'.repeat(64),target:{sceneId:'scene-1',position:4}}
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','search-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('search-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('posts private literal queries in the owned workspace and distinguishes document-only projections',async()=>{
     fetchMock.mockResolvedValueOnce(response(searchPage())).mockResolvedValueOnce(response(searchResult()))
@@ -43,9 +44,8 @@ it('uses the actual source quote when native case folding matches ss against a s
     expect(verifySearchResult(value,'story-1',{...query,q:'ss'})).toBe(true)
     expect(verifySearchResult(value,'story-1',{...query,q:'ss',caseSensitive:true})).toBe(false)
 })
-const wire='/tmp/novel-search-wire.json'
-it.skipIf(!existsSync(wire))('accepts the real isolated MySQL/HTTP Unicode search and document projection',()=>{
-    const value=JSON.parse(readFileSync(wire,'utf8'))
+novelIntegration('accepts the real isolated MySQL/HTTP Unicode search and document projection',()=>{
+    const value=readNovelResponse('novel-search-wire.json')
     expect(verifySearchPage(value.page,value.page.storyId,value.request)).toBe(true)
     expect(verifySearchResult(value.resolved,value.page.storyId,value.resolveRequest)).toBe(true)
 })

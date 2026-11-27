@@ -102,12 +102,10 @@ export function validateAgentForm(
         errors.outputMode = t('admin.agents.validation.strictSchemaCustom')
     }
 
+    // A prompt has no size of its own here, as on the server: the profile's input budget bounds it.
     if (!e.system_message.trim()) errors.system_message = t('admin.agents.validation.systemMessageRequired')
-    else if (e.system_message.length > 20000) errors.system_message = t('admin.agents.validation.systemMessageTooLong')
     if (!e.prompt_template.includes(INPUT_TOKEN)) {
         errors.prompt_template = t('admin.agents.validation.inputTokenRequired', { token: INPUT_TOKEN })
-    } else if (e.prompt_template.length > 40000) {
-        errors.prompt_template = t('admin.agents.validation.promptTooLong')
     }
     return errors
 }

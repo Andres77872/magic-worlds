@@ -1,13 +1,17 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { copyAck,copyPreview,copyProvenance,copyWrite } from '@/test/fixtures/storyCopy'
 const fetchMock=vi.fn()
 const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });localStorage.clear();localStorage.setItem('magic_worlds:token','copy-test-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });setTestAccessToken('copy-test-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()})
 
 it('sends an immutable scoped copy and uses GET for result/provenance recovery',async()=>{

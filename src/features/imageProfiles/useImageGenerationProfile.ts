@@ -5,11 +5,11 @@
  * first and runs once the key is entered.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiService } from '@/infrastructure/api'
 import type { ImageProfile, ImageProfileList, ImageProvider } from '@/shared/types/imageProfile.types'
-import { imageCredentialSession } from './imageCredentialSession'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
+import { imageModels, useImageModels } from '@/shared/ai/imageModels'
+import { useHeldImageKeys } from '@/shared/ai/useProviderKey'
 import { pickableProfiles } from './imageProfileModel'
-import { useHeldImageKeys } from './useHeldImageKeys'
 
 export interface ImageGenerationSelection {
     image_profile_id?: string
@@ -30,8 +30,8 @@ function defaultProfile(list: ImageProfileList): ImageProfile | undefined {
 }
 
 export function useImageGenerationProfile(enabled: boolean) {
-    const [list, setList] = useState<ImageProfileList | null>(null)
-    const [failed, setFailed] = useState(false)
+    // The shared list: this hook adds no read of its own.
+    const { list, status, reload } = useImageModels(enabled)
     const [chosen, setChosen] = useState<string | null>(null)
     const [pending, setPending] = useState<PendingKey | null>(null)
     // A generation waiting for the list to load before it runs.
@@ -39,33 +39,18 @@ export function useImageGenerationProfile(enabled: boolean) {
     const heldKeys = useHeldImageKeys()
     // Bumped when the hook is disabled or unmounted, so a late answer is dropped.
     const generation = useRef(0)
-    const inflight = useRef<Promise<ImageProfileList | null> | null>(null)
-
-    /** Loads the list (joining a load already under way); resolves null when it fails. */
-    const load = useCallback((): Promise<ImageProfileList | null> => {
-        if (inflight.current) return inflight.current
-        const current = generation.current
-        const loading = apiService.getImageProfiles().then(
-            next => {
-                if (current !== generation.current) return null
-                setList(next)
-                setFailed(false)
-                return next
-            },
-            () => {
-                if (current === generation.current) setFailed(true)
-                return null
-            },
-        ).finally(() => { if (inflight.current === loading) inflight.current = null })
-        inflight.current = loading
-        return loading
-    }, [])
-
     useEffect(() => {
         if (!enabled) return
-        void load()
-        return () => { generation.current += 1; inflight.current = null }
-    }, [enabled, load])
+        return () => { generation.current += 1 }
+    }, [enabled])
+
+    /** The list, read if it is not held yet; null when it cannot be read. */
+    const load = useCallback((): Promise<ImageProfileList | null> => imageModels.current(), [])
+    /** The list after asking the server again. */
+    const reloaded = useCallback(async (): Promise<ImageProfileList | null> => {
+        await imageModels.refresh()
+        return imageModels.getSnapshot().list
+    }, [])
 
     const profiles = pickableProfiles(list?.items ?? [])
     const defaultId = list?.effective_default_profile_id ?? null
@@ -76,7 +61,7 @@ export function useImageGenerationProfile(enabled: boolean) {
     const runOn = useCallback((profile: ImageProfile | undefined, run: GenerationRun) => {
         if (!profile) { run({}); return }
         if (profile.credential_mode !== 'user_byok') { run({ image_profile_id: profile.profile_id }); return }
-        const credentials = imageCredentialSession.credentials(profile.provider)
+        const credentials = providerKeyVault.credentials(imageKeyEndpoint(profile.provider))
         if (credentials) run({ image_profile_id: profile.profile_id, credentials }, profile.provider)
         else setPending({ provider: profile.provider, run, profileId: profile.profile_id })
     }, [])
@@ -104,40 +89,47 @@ export function useImageGenerationProfile(enabled: boolean) {
         const upper = code?.toUpperCase()
         if (upper === 'IMAGE_PROFILE_UNAVAILABLE' || upper === 'IMAGE_PROFILE_NOT_FOUND') {
             setChosen(null)
-            void load()
+            void reloaded()
         } else if (upper === 'PROVIDER_CREDENTIALS_MISSING') {
-            void load().then(next => {
+            void reloaded().then(next => {
                 const profile = next ? defaultProfile(next) : undefined
                 if (profile?.credential_mode === 'user_byok') runOn(profile, run)
             })
         }
-    }, [load, runOn])
+    }, [reloaded, runOn])
 
     /** Stores the entered key and continues the waiting generation. Throws the session error codes. */
     const submitKey = useCallback((key: string) => {
         if (!pending) return
-        imageCredentialSession.remember(pending.provider, key)
-        const credentials = imageCredentialSession.credentials(pending.provider)
+        providerKeyVault.remember(imageKeyEndpoint(pending.provider), key)
+        const credentials = providerKeyVault.credentials(imageKeyEndpoint(pending.provider))
         setPending(null)
         pending.run({ image_profile_id: pending.profileId, credentials }, pending.provider)
     }, [pending])
 
     return {
         profiles,
+        /** Every profile the list names, to name a default that was passed over. */
+        known: list?.items ?? [],
+        /** The pick for this generation; null follows the default. */
+        chosen: selectedId === chosen ? chosen : null,
         selected,
         defaultId,
+        /** Whether the default in force is the caller's own or the app's choice. */
+        follows: (defaultId !== null && defaultId === list?.user_default_profile_id ? 'default' : 'recommended') as 'default' | 'recommended',
+        problem: list?.default_problem ?? null,
         loaded: list !== null,
-        failed,
+        failed: !list && (status === 'failed' || status === 'unavailable'),
         preparing,
         keyHeld: selected ? heldKeys.includes(selected.provider) : false,
         keyPrompt: pending?.provider ?? null,
         select: setChosen,
         request,
         recover,
-        reload: () => { void load() },
+        reload,
         submitKey,
         cancelKey: () => setPending(null),
-        forgetKey: (provider: ImageProvider) => imageCredentialSession.forget(provider),
-        forgetSelectedKey: () => { if (selected) imageCredentialSession.forget(selected.provider) },
+        forgetKey: (provider: ImageProvider) => providerKeyVault.forget(imageKeyEndpoint(provider)),
+        forgetSelectedKey: () => { if (selected) providerKeyVault.forget(imageKeyEndpoint(selected.provider)) },
     }
 }

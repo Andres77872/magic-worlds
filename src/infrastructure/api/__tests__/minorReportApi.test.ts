@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
@@ -40,7 +41,7 @@ describe('minor report API (EP-10)', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'token-1')
+        setTestAccessToken('token-1')
         vi.stubGlobal('fetch', fetchMock)
         setTestFeatureFlags({ voices: true })
         vi.spyOn(console, 'error').mockImplementation(() => undefined)

@@ -34,18 +34,16 @@ export const BADGE_TONES: Record<VoiceBadgeKey, BadgeTone> = {
     needs_reselect: 'warning',
     retired: 'warning',
     replaced: 'neutral',
-    standard_fallback: 'neutral',
     call_voice: 'neutral',
     locked: 'glass',
     house_voice: 'arcane',
-    expressive_only: 'ember',
     not_tested_language: 'neutral',
 }
 
 /** Ordered for display: the actionable states first. */
 const ORDER: readonly VoiceBadgeKey[] = [
     'needs_reselect', 'leaving', 'retired', 'replaced', 'locked',
-    'call_voice', 'standard_fallback', 'not_tested_language', 'expressive_only', 'house_voice',
+    'call_voice', 'not_tested_language', 'house_voice',
 ]
 
 export function formatBadgeDate(value: string | null | undefined, language: string): string | null {
@@ -107,8 +105,6 @@ export function voiceBadgeCopy(badge: VoiceBadgeKey, context: VoiceBadgeContext,
         }
         case 'call_voice':
             return { text: t('voices.badge.call_voice', { name: context.name || t('voices.display.fallbackName') }), hint: null }
-        case 'standard_fallback':
-            return { text: t('voices.badge.standard_fallback'), hint: t('voices.badge.standard_fallback_tooltip') }
         case 'not_tested_language':
             return { text: t('voices.badge.not_tested_language', { language: languageLabel(context.language, uiLanguage) }), hint: null }
         default:

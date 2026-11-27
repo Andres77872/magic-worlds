@@ -7,14 +7,13 @@ export const assistantIssueRef = (messageId: number, index: number) => `novel-re
 export const assistantNoteRef = (messageId: number, index: number) => `novel-reply:${messageId}#note-${index}`
 export const assistantStepRef = (messageId: number, index: number) => `novel-reply:${messageId}#step-${index}`
 
-const clip = (value: string, limit: number) => Array.from(value).slice(0, limit).join('')
 const passageQuote = (record: NovelAssistantRecord, sceneId: string, passage: string) =>
     record.context.packet.sources.find((source) => source.sceneId === sceneId)?.passages.find((row) => row.id === passage)?.quote.trim() ?? ''
 
 /** The planning fact a reply proposes: it holds from its evidence scene and keeps that passage as its source. */
 export function assistantFactData(record: NovelAssistantRecord, messageId: number, index: number): StoryFactData {
     const fact = record.result.facts![index]
-    const quote = fact.excerpt ?? clip(passageQuote(record, fact.sceneId, fact.passage), 2000)
+    const quote = fact.excerpt ?? passageQuote(record, fact.sceneId, fact.passage)
     return {
         subject: fact.subject, kind: fact.kind, statement: fact.statement, ...(fact.object ? { object: fact.object } : {}),
         fromSceneId: fact.sceneId, sourceSceneId: fact.sceneId, ...(quote ? { quote } : {}), sourceRevision: fact.revision,
@@ -29,10 +28,10 @@ export function assistantFactData(record: NovelAssistantRecord, messageId: numbe
 export function assistantIssueTask(record: NovelAssistantRecord, messageId: number, index: number,
     label: { certainty: string; also: (scene: string, quote: string) => string; scene: (sceneId: string) => string; fact?: (id: string) => string }): StoryTaskData {
     const issue = record.result.issues![index], [first, ...rest] = issue.evidence
-    const quote = first.excerpt ?? clip(passageQuote(record, first.sceneId, first.passage), 2000)
-    const others = rest.map((row) => label.also(label.scene(row.sceneId), clip(row.excerpt ?? passageQuote(record, row.sceneId, row.passage), 300)))
+    const quote = first.excerpt ?? passageQuote(record, first.sceneId, first.passage)
+    const others = rest.map((row) => label.also(label.scene(row.sceneId), row.excerpt ?? passageQuote(record, row.sceneId, row.passage)))
     return {
-        title: issue.title, body: clip([issue.detail, ...(label.fact ? (issue.facts ?? []).map(label.fact) : []), label.certainty, ...others].join('\n\n'), 8000),
+        title: issue.title, body: [issue.detail, ...(label.fact ? (issue.facts ?? []).map(label.fact) : []), label.certainty, ...others].join('\n\n'),
         sceneId: first.sceneId, ...(quote ? { quote } : {}), sourceRevision: first.revision,
         origin: 'continuity', originRef: assistantIssueRef(messageId, index),
     }
@@ -45,10 +44,10 @@ export function assistantIssueTask(record: NovelAssistantRecord, messageId: numb
 export function assistantNoteTask(record: NovelAssistantRecord, messageId: number, index: number,
     label: { aspect: string; option: (option: string) => string; also: (scene: string, quote: string) => string; scene: (sceneId: string) => string }): StoryTaskData {
     const note = record.result.notes![index], [first, ...rest] = note.evidence
-    const quote = first.excerpt ?? clip(passageQuote(record, first.sceneId, first.passage), 2000)
-    const others = rest.map((row) => label.also(label.scene(row.sceneId), clip(row.excerpt ?? passageQuote(record, row.sceneId, row.passage), 300)))
+    const quote = first.excerpt ?? passageQuote(record, first.sceneId, first.passage)
+    const others = rest.map((row) => label.also(label.scene(row.sceneId), row.excerpt ?? passageQuote(record, row.sceneId, row.passage)))
     return {
-        title: note.title, body: clip([note.observation, ...note.options.map(label.option), label.aspect, ...others].join('\n\n'), 8000),
+        title: note.title, body: [note.observation, ...note.options.map(label.option), label.aspect, ...others].join('\n\n'),
         sceneId: first.sceneId, ...(quote ? { quote } : {}), sourceRevision: first.revision,
         origin: 'critique', originRef: assistantNoteRef(messageId, index),
     }
@@ -59,7 +58,7 @@ export function assistantStepTask(record: NovelAssistantRecord, messageId: numbe
     label: { title: (plan: string, number: number, total: number) => string; revision: (revision: number) => string }): StoryTaskData {
     const plan = record.result.plan!, step = plan.steps[index]
     return {
-        title: clip(label.title(plan.title, index + 1, plan.steps.length), 200), body: clip([step.instruction, label.revision(step.revision)].join('\n\n'), 8000),
+        title: label.title(plan.title, index + 1, plan.steps.length), body: [step.instruction, label.revision(step.revision)].join('\n\n'),
         sceneId: step.sceneId, sourceRevision: step.revision, origin: 'plan', originRef: assistantStepRef(messageId, index),
     }
 }

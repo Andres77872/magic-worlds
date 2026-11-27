@@ -13,23 +13,27 @@
  * renderable asset; theme songs hand off to the global background task drawer.
  */
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Eye, History, ImagePlus, ImageUp, Music2, Sparkles, Trash2, Zap } from 'lucide-react'
-import type { CardMediaTargetType, CardPortraitRequest, ThemeSongJobPublic, ThemeSongModelAlias } from '@/shared'
+import { Eye, History, ImagePlus, ImageUp, Music2, Sparkles, Trash2 } from 'lucide-react'
+import { BACKGROUND_TASK_ACTIVE_STATUSES, type CardMediaTargetType, type CardPortraitRequest, type ThemeSongJobPublic } from '@/shared'
 import { IMAGE_UPLOAD_TYPES,IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
 import { useBackgroundTasks } from '@/app/hooks'
 import { resolveMediaUrl, type ImageJobPublicResponse } from '@/infrastructure/api'
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
-import { Button, Eyebrow, Icon, IconButton, ImageLightbox, Portrait, SectionHeader, SegmentedControl, Switch, type SegmentedControlOption } from '@/ui/primitives'
+import { Button, Eyebrow, Field, Icon, IconButton, ImageLightbox, Portrait, SectionHeader, Switch } from '@/ui/primitives'
 import { AudioWavePlayer } from '@/ui/components/audio'
 import { ImageGenerationStatus, type ImageGenerationStage } from '@/ui/components'
 import { CreatorField, CreatorTextarea } from './CreatorField'
 import { MediaHistoryDrawer } from './MediaHistoryDrawer'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { ImageKeyDialog } from '@/features/imageProfiles/ImageKeyDialog'
-import { ImageProfilePicker } from '@/features/imageProfiles/ImageProfilePicker'
+import { useImageModelKeys } from '@/features/imageProfiles/ImageModelPicker'
+import { ImageModelPickerView } from '@/features/imageProfiles/ImageModelPickerView'
+import { AuthContext } from '@/app/providers/AuthProvider'
+import { MusicModelPicker } from '@/features/musicModels/MusicModelPicker'
+import { selectedMusicModel, useMusicModels } from '@/shared/ai/musicModels'
 import { useImageGenerationProfile, type ImageGenerationSelection } from '@/features/imageProfiles/useImageGenerationProfile'
 import type { ImageProvider } from '@/shared/types/imageProfile.types'
 import { ReadOnlyFieldset } from './ReadOnlyFieldset'
@@ -119,8 +123,7 @@ export interface MediaStudioSectionProps {
     readOnly?: boolean
 }
 
-const EXTRA_DIRECTION_MAX = 600
-const DEFAULT_THEME_MODEL: ThemeSongModelAlias = 'minimax_music_3'
+const ACTIVE_THEME_STATUSES = new Set<string>(BACKGROUND_TASK_ACTIVE_STATUSES)
 
 function mediaErrorCopy(error: unknown, noun: string, t: TFunction): string {
     // ApiError carries `message`; a failed job's public error carries `detail`.
@@ -344,14 +347,30 @@ export function MediaStudioSection({
 
     /* ------------------------------ theme ------------------------------ */
     const [songDirection, setSongDirection] = useState('')
-    const [themeModel, setThemeModel] = useState<ThemeSongModelAlias>(DEFAULT_THEME_MODEL)
     const [themeInstrumental, setThemeInstrumental] = useState(false)
     const [themeUrl, setThemeUrl] = useState<string | undefined>(themeSongUrl)
+    // Submitting: from the click until the job is accepted or refused.
     const [themeBusy, setThemeBusy] = useState(false)
     const [themeError, setThemeError] = useState<string | null>(null)
     const [themeNotice, setThemeNotice] = useState<string | null>(null)
+    // The job followed to its end: the one started here, or one this card had running when the creator opened.
     const [themeJobId, setThemeJobId] = useState<string | null>(null)
     const themeAbortRef = useRef<AbortController | null>(null)
+    // The server's music models (the list the picker shows): the one a song is composed with, and whether it can
+    // leave out the vocals. A visitor reads none; generating asks them to sign in first.
+    const music = useMusicModels(isAuthenticated)
+    const musicModel = selectedMusicModel(music.list)
+    const instrumentalOffered = musicModel?.supports_instrumental ?? true
+    const instrumental = themeInstrumental && instrumentalOffered
+
+    // A song for this card still composing, as the app's task list tracks it: the job started here, or one started
+    // before this creator was opened (left and came back, another tab). Generate stays busy until it ends, so a
+    // second song is not started by accident.
+    const composingTask = tasks.find((task) => task.operation === 'theme_song' && ACTIVE_THEME_STATUSES.has(task.status)
+        && (task.task_id === themeJobId || (!!themeTargetId && task.target.type === cardType && task.target.id === themeTargetId)))
+    const composing = composingTask !== undefined
+    // Adopted while rendering (not in an effect), so the first paint already shows it composing.
+    if (composingTask && themeJobId === null) setThemeJobId(composingTask.task_id)
 
     // Stop the job pollers on unmount. Flipping `mountedRef` only silences the
     // state writes — it does not end waitForImageJob's 2.5s request loop, so
@@ -419,7 +438,7 @@ export function MediaStudioSection({
             onAuthRequired()
             return
         }
-        if (themeDisabledReason || !api) return
+        if (themeDisabledReason || !api || themeBusy || composing) return
         const controller = new AbortController()
         themeAbortRef.current = controller
         setThemeBusy(true)
@@ -433,8 +452,10 @@ export function MediaStudioSection({
             }
             const themeFor = template.name.trim() || t('creation.common.media.notices.defaultThemeTarget', { noun })
             const description = songDirection.trim() || t('creation.common.media.notices.defaultThemeDescription', { name: themeFor })
+            // The model shown in the picker. Before the list is in, none is named and the server uses the caller's
+            // remembered model, else its default.
             const job = await api.generateThemeSong(
-                { target_type: cardType, target_id: targetId, description, model_alias: themeModel, instrumental: themeInstrumental },
+                { target_type: cardType, target_id: targetId, description, ...(musicModel ? { model_alias: musicModel.alias } : {}), instrumental },
                 { signal: controller.signal },
             )
             if (!mountedRef.current) return
@@ -463,39 +484,62 @@ export function MediaStudioSection({
         }
     }
 
-    // Model picker + instrumental toggle. The backend keeps a separate lyric/style
-    // writer prompt per model, so the choice changes how the song is written, not
-    // just which engine renders it.
-    const themeModelOptions: SegmentedControlOption<ThemeSongModelAlias>[] = [
-        { value: 'minimax_music_3', label: t('creation.common.media.models.minimax_music_3.label'), icon: <Icon icon={Sparkles} size={14} /> },
-        { value: 'ace_step', label: t('creation.common.media.models.ace_step.label'), icon: <Icon icon={Zap} size={14} /> },
-    ]
+    // The viewer's role decides one thing here: only root sees (and sets) the models that write the prompts.
+    const isRoot = useContext(AuthContext)?.user?.user_type === 'root'
+    const imageKeys = useImageModelKeys()
+    /** Root only, under a picker: the app model that writes this generator's prompt. Users do not choose it. */
+    const writerRow = (feature: 'image_prompt' | 'theme_song_writer', label: string, busy: boolean) => isRoot && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-ui text-caption text-parchment-400">{label}</span>
+            <ModelPicker feature={feature} disabled={busy} />
+        </div>
+    )
+    // One picker for the image generator: the model, what it costs, and its key when it runs on the user's own.
+    // A visitor has no model list; generating asks them to sign in first.
+    const imageModelPicker = isAuthenticated && (
+        <div className="flex flex-col gap-1.5">
+            <Field label={t('aiModels.image.label')}>
+                <ImageModelPickerView variant="field" status={imageProfile.failed ? 'failed' : imageProfile.loaded ? 'ready' : 'loading'}
+                    models={imageProfile.profiles} known={imageProfile.known} value={imageProfile.chosen} defaultId={imageProfile.defaultId}
+                    follows={imageProfile.follows} problem={imageProfile.problem} keys={imageKeys} disabled={imgBusy} isRoot={isRoot}
+                    onChange={imageProfile.select} onRetry={imageProfile.reload} />
+            </Field>
+            {writerRow('image_prompt', t('aiModels.image.writer'), imgBusy)}
+        </div>
+    )
+
+    // One picker for the music generator, beside the instrumental switch: the server's models, and the caller's
+    // remembered choice, saved as it changes. The backend keeps a separate lyric and style writer per model, so the
+    // choice changes how the song is written, not just which engine renders it.
     const themeControls = (
         <div className="flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <SegmentedControl
-                    options={themeModelOptions}
-                    value={themeModel}
-                    onChange={setThemeModel}
-                    showLabels
-                    aria-label={t('creation.common.media.modelLabel')}
-                />
-                <div className="inline-flex items-center gap-2 font-ui text-xs text-parchment-300">
+            <div className="flex flex-wrap items-end gap-3">
+                {isAuthenticated && (
+                    <div className="min-w-[14rem] flex-1">
+                        <Field label={t('aiModels.music.label')}>
+                            <MusicModelPicker variant="field" disabled={themeBusy} />
+                        </Field>
+                    </div>
+                )}
+                <div className="inline-flex h-11 items-center gap-2 font-ui text-xs text-parchment-300">
                     <span>{t('creation.common.media.instrumentalLabel')}</span>
                     <Switch
                         size="sm"
-                        checked={themeInstrumental}
+                        checked={instrumental}
                         onChange={setThemeInstrumental}
-                        disabled={themeBusy}
+                        disabled={themeBusy || !instrumentalOffered}
                         aria-label={t('creation.common.media.instrumentalLabel')}
                     />
                 </div>
             </div>
-            <p className="font-ui text-[11px] leading-snug text-parchment-400">
-                {themeInstrumental ? t('creation.common.media.instrumentalHint') : t(`creation.common.media.models.${themeModel}.hint`)}
-            </p>
+            {!instrumentalOffered && musicModel
+                ? <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalUnsupported', { name: musicModel.name })}</p>
+                : instrumental && <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
+            {writerRow('theme_song_writer', t('aiModels.music.writer'), themeBusy)}
         </div>
     )
+    // While a song for this card is composing, that is what the section says, whoever started it.
+    const shownThemeNotice = composing ? t('creation.common.media.themeComposing') : themeNotice
 
     /* --------------------------- media history --------------------------- */
     const [historyOpen, setHistoryOpen] = useState(false)
@@ -537,6 +581,8 @@ export function MediaStudioSection({
 
     const resolvedImage = resolveMediaUrl(imageUrl)
     const resolvedTheme = resolveMediaUrl(themeUrl)
+    const themeButtonLabel = themeBusy ? t('creation.common.media.starting') : composing ? t('creation.common.media.composing')
+        : resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme')
     const isAdventure = cardType === 'adventure_template'
     const imageLabel = isAdventure
         ? t('creation.common.media.coverImage')
@@ -598,10 +644,7 @@ export function MediaStudioSection({
                         <Icon icon={ImagePlus} size={15} className="text-arcane-300" />
                         <Eyebrow tone="muted">{imageLabel}</Eyebrow>
                     </div>
-                    <LlmFeatureControl feature="image_prompt" disabled={imgBusy} />
-                    <ImageProfilePicker profiles={imageProfile.profiles} selected={imageProfile.selected} defaultId={imageProfile.defaultId}
-                        loaded={imageProfile.loaded} failed={imageProfile.failed} keyHeld={imageProfile.keyHeld} disabled={imgBusy}
-                        onSelect={imageProfile.select} onForgetKey={imageProfile.forgetSelectedKey} onRetry={imageProfile.reload} />
+                    {imageModelPicker}
                     {resolvedImage && (
                         <div className="group relative">
                             <Portrait name={template.name} src={resolvedImage} height={150} className="rounded-xl" />
@@ -619,7 +662,6 @@ export function MediaStudioSection({
                         value={direction}
                         onChange={setDirection}
                         rows={2}
-                        maxLength={EXTRA_DIRECTION_MAX}
                         placeholder={t('creation.common.media.artDirectionPlaceholderCompact')}
                     />
                     {imgBusy ? (
@@ -668,7 +710,6 @@ export function MediaStudioSection({
                         <Icon icon={Music2} size={15} className="text-arcane-300" />
                         <Eyebrow tone="muted">{t('creation.common.media.musicTheme')}</Eyebrow>
                     </div>
-                    <LlmFeatureControl feature="theme_song_writer" disabled={themeBusy} />
                     {resolvedTheme && (
                         <AudioWavePlayer
                             src={resolvedTheme}
@@ -687,7 +728,6 @@ export function MediaStudioSection({
                         value={songDirection}
                         onChange={setSongDirection}
                         rows={2}
-                        maxLength={EXTRA_DIRECTION_MAX}
                         placeholder={t('creation.common.media.songDirectionPlaceholderCompact')}
                     />
                     {themeControls}
@@ -695,7 +735,7 @@ export function MediaStudioSection({
                         <Eyebrow tone="muted">{themeDisabledReason}</Eyebrow>
                     ) : (
                         <>
-                            {themeNotice && <p className="text-xs text-arcane-300">{themeNotice}</p>}
+                            {shownThemeNotice && <p className="text-xs text-arcane-300">{shownThemeNotice}</p>}
                             {themeError && <p className="text-xs text-blood-500">{themeError}</p>}
                         </>
                     )}
@@ -705,7 +745,7 @@ export function MediaStudioSection({
                                 {t('common.cancel')}
                             </Button>
                             <Button variant="arcane" size="sm" disabled iconLeft={<Icon icon={Sparkles} size={15} />}>
-                                {t('creation.common.media.starting')}
+                                {themeButtonLabel}
                             </Button>
                         </div>
                     ) : (
@@ -714,10 +754,10 @@ export function MediaStudioSection({
                             size="sm"
                             full
                             onClick={handleGenerateTheme}
-                            disabled={Boolean(themeDisabledReason)}
+                            disabled={composing || Boolean(themeDisabledReason)}
                             iconLeft={<Icon icon={Sparkles} size={15} />}
                         >
-                            {resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme')}
+                            {themeButtonLabel}
                         </Button>
                     )}
                     <button
@@ -742,10 +782,7 @@ export function MediaStudioSection({
             <div className="flex flex-col gap-4">
                 {imageControls}
                 <SectionHeader as="h3" icon={ImagePlus} tone="arcane" title={imageLabel} />
-                <LlmFeatureControl feature="image_prompt" disabled={imgBusy} />
-                <ImageProfilePicker profiles={imageProfile.profiles} selected={imageProfile.selected} defaultId={imageProfile.defaultId}
-                    loaded={imageProfile.loaded} failed={imageProfile.failed} keyHeld={imageProfile.keyHeld} disabled={imgBusy}
-                    onSelect={imageProfile.select} onForgetKey={imageProfile.forgetSelectedKey} onRetry={imageProfile.reload} />
+                {imageModelPicker}
                 <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
                     <div className="group relative">
                         <Portrait name={template.name} src={resolvedImage} height={180} className="rounded-xl" />
@@ -765,7 +802,6 @@ export function MediaStudioSection({
                                 value={direction}
                                 onChange={setDirection}
                                 rows={3}
-                                maxLength={EXTRA_DIRECTION_MAX}
                                 placeholder={t('creation.common.media.artDirectionPlaceholder')}
                             />
                         </CreatorField>
@@ -801,7 +837,6 @@ export function MediaStudioSection({
             {/* Theme song */}
             <div className="flex flex-col gap-4">
                 <SectionHeader as="h3" icon={Music2} tone="arcane" title={t('creation.common.media.musicTheme')} />
-                <LlmFeatureControl feature="theme_song_writer" disabled={themeBusy} />
                 {resolvedTheme && (
                     <AudioWavePlayer
                         src={resolvedTheme}
@@ -820,7 +855,6 @@ export function MediaStudioSection({
                         value={songDirection}
                         onChange={setSongDirection}
                         rows={3}
-                        maxLength={EXTRA_DIRECTION_MAX}
                         placeholder={t('creation.common.media.songDirectionPlaceholder')}
                     />
                 </CreatorField>
@@ -829,7 +863,7 @@ export function MediaStudioSection({
                     <Eyebrow tone="muted">{themeDisabledReason}</Eyebrow>
                 ) : (
                     <>
-                        {themeNotice && <p className="text-sm text-arcane-300">{themeNotice}</p>}
+                        {shownThemeNotice && <p className="text-sm text-arcane-300">{shownThemeNotice}</p>}
                         {themeError && <p className="text-sm text-blood-500">{themeError}</p>}
                     </>
                 )}
@@ -846,10 +880,10 @@ export function MediaStudioSection({
                         <Button
                             variant="arcane"
                             onClick={handleGenerateTheme}
-                            disabled={themeBusy || Boolean(themeDisabledReason)}
+                            disabled={themeBusy || composing || Boolean(themeDisabledReason)}
                             iconLeft={<Icon icon={Sparkles} size={16} />}
                         >
-                            {themeBusy ? t('creation.common.media.starting') : resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme')}
+                            {themeButtonLabel}
                         </Button>
                     </div>
                 </div>

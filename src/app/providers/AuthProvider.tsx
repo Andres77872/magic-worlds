@@ -2,8 +2,8 @@
  * Authentication provider for managing user state and auth operations
  */
 
-import { createContext, useEffect, useMemo, useState, useCallback, type ReactNode } from 'react'
-import type { AuthState, BrowserAuthResponse, LoginCredentials, RegisterData, User, Project } from '../../shared'
+import { createContext, useEffect, useMemo, useState, useCallback, useSyncExternalStore, type ReactNode } from 'react'
+import type { AuthState, BrowserAuthResponse, LoginCredentials, RegisterData, User } from '../../shared'
 import { apiService } from '../../infrastructure'
 import { authSession, type AuthSessionPhase } from '../../infrastructure/api/authSession'
 import { i18n } from '@/app/i18n'
@@ -41,9 +41,6 @@ interface AuthProviderProps {
     children: ReactNode
 }
 
-const TOKEN_STORAGE_KEY = 'magic_worlds:token'
-const USER_STORAGE_KEY = 'magic_worlds:user'
-
 type AuthRefreshedDetail = BrowserAuthResponse & { token?: string }
 
 function selectAccessToken(data: BrowserAuthResponse | AuthRefreshedDetail): string {
@@ -51,61 +48,18 @@ function selectAccessToken(data: BrowserAuthResponse | AuthRefreshedDetail): str
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-    const initialSession = authSession.getSnapshot()
-    const [isAuthenticated, setIsAuthenticated] = useState(false)
-    const [user, setUser] = useState<User | null>(null)
-    const [token, setToken] = useState<string | null>(null)
-    const [projects, setProjects] = useState<Project[]>([])
+    const session = useSyncExternalStore(authSession.subscribe, authSession.getSnapshot, authSession.getSnapshot)
+    const { sessionPhase, authEpoch, accountKey, userHash, user, projects } = session
+    const isAuthenticated = sessionPhase === 'authenticated' && user !== null
+    const token = session.token || null
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false)
     const [loginModalMode, setLoginModalMode] = useState<LoginModalMode>('login')
-    const [sessionPhase, setSessionPhase] = useState<AuthSessionPhase>(initialSession.sessionPhase)
-    const [authEpoch, setAuthEpoch] = useState(initialSession.authEpoch)
-    const [accountKey, setAccountKey] = useState(initialSession.accountKey)
-    const [userHash, setUserHash] = useState(initialSession.userHash)
-
-    const clearAuthState = useCallback(() => {
-        setToken(null)
-        setUser(null)
-        setProjects([])
-        setIsAuthenticated(false)
-    }, [])
-
-    // Load auth state from localStorage on mount
-    useEffect(() => {
-        const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
-        const savedUser = localStorage.getItem(USER_STORAGE_KEY)
-
-        if (savedToken && savedUser) {
-            try {
-                const parsedUser = JSON.parse(savedUser)
-                setToken(savedToken)
-                setUser(parsedUser)
-                setIsAuthenticated(true)
-            } catch (error) {
-                console.error('Error parsing saved user data:', error)
-                // Clear corrupted data
-                localStorage.removeItem(TOKEN_STORAGE_KEY)
-                localStorage.removeItem(USER_STORAGE_KEY)
-            }
-        }
-    }, [])
-
-    useEffect(() => authSession.subscribe((next) => {
-        setSessionPhase(next.sessionPhase)
-        setAuthEpoch(next.authEpoch)
-        setAccountKey(next.accountKey)
-        setUserHash(next.userHash)
-    }), [])
-
     // Listen for terminal auth expiry events. The API layer emits this only after
     // refresh itself is denied, not for every protected endpoint 401.
     useEffect(() => {
         const handleAuthExpired = () => {
-            authSession.expire()
-            clearAuthState()
-            localStorage.removeItem(USER_STORAGE_KEY)
             setError(i18n.t('auth.errors.sessionExpired'))
             setLoginModalMode('login')
             setIsLoginModalOpen(true)
@@ -113,7 +67,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         window.addEventListener('auth:expired', handleAuthExpired)
         return () => window.removeEventListener('auth:expired', handleAuthExpired)
-    }, [clearAuthState])
+    }, [])
 
     // Refresh succeeds outside React (API/WebSocket layer), then publishes the
     // new short-lived access token. Keep React state in sync without ever
@@ -123,37 +77,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
             const detail = (event as CustomEvent<AuthRefreshedDetail>).detail
             const nextToken = detail ? selectAccessToken(detail) : ''
             if (!nextToken) return
-            const nextUserHash = detail.user?.user_hash ?? user?.user_hash ?? null
-            try {
-                authSession.rotateToken(nextToken, nextUserHash)
-            } catch {
-                return
-            }
-
-            setToken(nextToken)
-            setIsAuthenticated(true)
+            const current = authSession.getSnapshot()
+            if (current.token !== nextToken || current.sessionPhase !== 'authenticated') return
             setError(null)
-            localStorage.setItem(TOKEN_STORAGE_KEY, nextToken)
-
-            if (detail.user) {
-                setUser((prev) => {
-                    const merged: User = {
-                        ...detail.user!,
-                        display_name: detail.user!.display_name ?? prev?.display_name ?? null,
-                        avatar_url: detail.user!.avatar_url ?? prev?.avatar_url ?? null,
-                    }
-                    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(merged))
-                    return merged
-                })
-            }
-            if (detail.accessible_projects) {
-                setProjects(detail.accessible_projects)
-            }
         }
 
         window.addEventListener('auth:refreshed', handleAuthRefreshed)
         return () => window.removeEventListener('auth:refreshed', handleAuthRefreshed)
-    }, [user?.user_hash])
+    }, [])
 
     // When a newly registered user's avatar is generating in the background (or an
     // existing localStorage session predates avatar_url), gently check /user/me once
@@ -161,20 +92,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     useEffect(() => {
         if (!isAuthenticated || !user?.user_hash || user.avatar_url) return
         let cancelled = false
+        const owner = authSession.getSnapshot()
 
         const syncProfileAvatar = async () => {
             try {
                 const profile = await apiService.getUserProfile()
                 if (cancelled || !profile?.avatar_url) return
-                setUser((prev) => {
-                    if (!prev || prev.user_hash !== profile.user_hash) return prev
-                    const next: User = {
-                        ...prev,
-                        display_name: profile.display_name ?? prev.display_name ?? null,
-                        avatar_url: profile.avatar_url,
-                    }
-                    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(next))
-                    return next
+                if (profile.user_hash === owner.userHash) authSession.updateUser(owner, {
+                    display_name: profile.display_name ?? authSession.getSnapshot().user?.display_name ?? null,
+                    avatar_url: profile.avatar_url,
                 })
             } catch {
                 // Silent fallback: initial+gradient avatar remains active.
@@ -196,12 +122,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const nextToken = selectAccessToken(data)
         if (!data.success || !nextToken || !data.user) return false
 
-        authSession.authenticate(data.user.user_hash, nextToken)
-        setToken(nextToken)
-        setUser(data.user)
-        setProjects(data.accessible_projects || [])
-        setIsAuthenticated(true)
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user))
+        authSession.authenticate(data.user.user_hash, nextToken, data.user, data.accessible_projects)
         return true
     }, [])
 
@@ -320,7 +241,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const request = apiService.logout()
         // beginLogout happens synchronously inside apiService.logout, before its
         // first await, so stale work is already invalid when local UI is cleared.
-        clearAuthState()
         setError(null)
         setIsLoginModalOpen(false)
         try {
@@ -329,23 +249,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
             // Local logout remains authoritative when the server is unavailable.
             console.warn('Logout API call failed (non-critical):', err)
         }
-    }, [clearAuthState])
+    }, [])
 
     const continueSignedOut = useCallback(() => {
         authSession.continueSignedOut()
-        clearAuthState()
         setError(null)
         setIsLoginModalOpen(false)
-    }, [clearAuthState])
+    }, [])
 
     const updateUser = useCallback((patch: Partial<User>) => {
-        setUser((prev) => {
-            if (!prev) return prev
-            const next = { ...prev, ...patch }
-            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(next))
-            return next
-        })
-    }, [])
+        authSession.updateUser(session, patch)
+    }, [session])
 
     const clearError = useCallback(() => {
         setError(null)

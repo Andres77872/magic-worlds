@@ -16,6 +16,8 @@ const render = (ui: ReactElement) =>
 const getVoiceCallTranscript = vi.fn()
 
 vi.mock('@/infrastructure/api', () => ({
+    // The view tells a 404 by `ApiError` or by a plain `status`; a mock without the class throws on the check.
+    ApiError: class ApiError extends Error { status = 0 },
     apiService: { getVoiceCallTranscript: (...args: unknown[]) => getVoiceCallTranscript(...args) },
     resolveMediaUrl: (url?: string) => url,
 }))

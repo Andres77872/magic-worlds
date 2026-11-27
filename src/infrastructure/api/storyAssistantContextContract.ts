@@ -1,3 +1,4 @@
+import { TOKEN_ESTIMATORS } from '@/shared/tokenEstimate'
 import { isRecord } from '@/shared/novelMutationJournal'
 import { isSnapshotHash } from '@/shared/storySnapshotOperation'
 import { studioInheritance } from '@/shared/storyStudioState'
@@ -21,10 +22,12 @@ const TRACE=['estimator','inputEstimate','outputReserve','contextWindow','eligib
 const optional=(v:Record<string,unknown>,keys:string[],...extras:string[])=>exact(v,[...keys,...extras.filter(extra=>extra in v)])
 const filled=(v:unknown,max:number):v is string=>text(v,max)&&Boolean(v.trim())
 // Saved scene summaries (K09), as the BFF compiler bounds them.
-export const MAX_CONTEXT_SUMMARIES=40,MAX_SUMMARY_CHARS=4000
+// Saved facts and summaries have no fixed count or length limit: the packet's token budget alone decides
+// what is left out (reason 'budget'). The 'limit' and 'too_long' reasons stay valid for older packets.
+export const MAX_CONTEXT_SUMMARIES=Infinity,MAX_SUMMARY_CHARS=Infinity
 const SUMMARY_REASONS:StoryAssistantSummaryExclusion[]=['stale','unverified','too_long','limit','budget','chapter','part']
 // Saved chapter, part and book summaries (rest of K09/A14), as the BFF compiler bounds them.
-export const MAX_CONTEXT_CHAPTER_SUMMARIES=20,MAX_CONTEXT_PART_SUMMARIES=20
+export const MAX_CONTEXT_CHAPTER_SUMMARIES=Infinity,MAX_CONTEXT_PART_SUMMARIES=Infinity
 const WIDE_REASONS=['stale','unverified','too_long','limit','budget'],CHAPTER_REASONS=[...WIDE_REASONS,'part']
 const PACKET_EXTRAS=['facts','action','readingOrder','style','preferences','summaries','chapters','bookScenes','bookSummary','chapterSummaries','parts','partSummaries']
 const TRACE_EXTRAS=['factExclusions','styleOmitted','summaryExclusions','chapterSummaryExclusions','bookSummaryOmitted','partSummaryExclusions','summaryCoverage']
@@ -142,12 +145,12 @@ function summariesShape(p:Record<string,unknown>,t:Record<string,unknown>,scenes
 
 function contextFact(v:unknown):v is StoryAssistantPacketFact {
     return isRecord(v)&&exact(v,['id','revision','subject','kind','statement','object','fromSceneId','untilSceneId'])&&id(v.id)&&integer(v.revision,1)
-        &&FACT_KINDS.includes(String(v.kind))&&filled(v.subject,255)&&filled(v.statement,2000)&&(v.object===null||text(v.object,255))
+        &&FACT_KINDS.includes(String(v.kind))&&filled(v.subject,255)&&filled(v.statement,Infinity)&&(v.object===null||text(v.object,255))
         &&(v.fromSceneId===null||id(v.fromSceneId))&&(v.untilSceneId===null||id(v.untilSceneId))
 }
 /** Approved facts and their exclusions are optional; when present they are nonempty, unique and bounded. */
 function factsShape(p:Record<string,unknown>,t:Record<string,unknown>):boolean {
-    if('facts'in p&&(!Array.isArray(p.facts)||p.facts.length<1||p.facts.length>120||!p.facts.every(contextFact)||new Set(p.facts.map(f=>f.id)).size!==p.facts.length))return false
+    if('facts'in p&&(!Array.isArray(p.facts)||p.facts.length<1||!p.facts.every(contextFact)||new Set(p.facts.map(f=>f.id)).size!==p.facts.length))return false
     return !('factExclusions'in t)||Array.isArray(t.factExclusions)&&t.factExclusions.length>0
         &&t.factExclusions.every(r=>isRecord(r)&&exact(r,['factId','reason'])&&id(r.factId)&&['limit','budget'].includes(String(r.reason)))
 }
@@ -181,11 +184,12 @@ export function isAssistantContextRequest(v:unknown):v is StoryAssistantContextR
     if(!isRecord(v)||!optional(v,['sourceVersion','anchorSceneId','scope','sceneIds','selection','task','message','revealPolicy','includeArchived','includeCodex','limits'],'action')
         ||'action'in v&&(!isAssistantAction(v.action)||ASSISTANT_ACTION_TASKS[v.action.kind]!==v.task)
         ||!isSnapshotHash(v.sourceVersion)||!id(v.anchorSceneId)||!['selection','scene','chapter','novel','scenes'].includes(String(v.scope))
-        ||!unique(v.sceneIds)||v.sceneIds.length>20||!['ask','suggest'].includes(String(v.task))||!text(v.message,4000)||!v.message.trim()||v.message!==v.message.trim()
+        ||!unique(v.sceneIds)||!['ask','suggest'].includes(String(v.task))||!text(v.message,Number.MAX_SAFE_INTEGER)||!v.message.trim()||v.message!==v.message.trim()
         ||!['through_anchor','author_analysis'].includes(String(v.revealPolicy))||typeof v.includeArchived!=='boolean'||typeof v.includeCodex!=='boolean'
         ||!isRecord(v.limits)||!exact(v.limits,['contextWindow','outputTokens','maxSources','maxPassages']))return false
     const l=v.limits
-    return integer(l.contextWindow,1024,262144)&&integer(l.outputTokens,1,65536)&&l.outputTokens<l.contextWindow&&integer(l.maxSources,1,20)&&integer(l.maxPassages,1,80)
+    // The bounds a profile's own budgets accept (input 2,000,000 + output 131,072); scene and passage counts are the author's choice.
+    return integer(l.contextWindow,1024,2_131_072)&&integer(l.outputTokens,1,131_072)&&l.outputTokens<l.contextWindow&&integer(l.maxSources,1,Number.MAX_SAFE_INTEGER)&&integer(l.maxPassages,1,Number.MAX_SAFE_INTEGER)
         &&(v.scope==='scenes'?v.sceneIds.includes(v.anchorSceneId):v.sceneIds.length===0)
         &&(v.scope==='selection'?isAnnotationSelection(v.selection)&&v.selection.sceneId===v.anchorSceneId&&Boolean(v.selection.quote):v.selection===null)
 }
@@ -194,7 +198,7 @@ function source(v:unknown):v is StoryAssistantSource {
         ||!id(v.sceneId)||!id(v.chapterId)||!text(v.title,255)||!text(v.chapterTitle,255)||!integer(v.revision,1)||!integer(v.metadataRevision,1)||!isSnapshotHash(v.contentHash)
         ||!integer(v.chapterMetadataRevision,1)||(v.partId===null?v.partMetadataRevision!==null:!id(v.partId)||!integer(v.partMetadataRevision,1))
         ||!isRecord(v.writing)||!Object.entries(v.writing).every(([key,value])=>['status','povCardId','locationCardId','narrator','tense'].includes(key)&&typeof value==='string')
-        ||typeof v.readOnly!=='boolean'||typeof v.complete!=='boolean'||!Array.isArray(v.passages)||v.passages.length>80)return false
+        ||typeof v.readOnly!=='boolean'||typeof v.complete!=='boolean'||!Array.isArray(v.passages))return false
     let end=-1
     return v.passages.every(p=>{
         if(!isRecord(p)||!exact(p,['id','startOffset','endOffset','quote','anchor'])||!isSnapshotHash(p.id)||!integer(p.startOffset)||!integer(p.endOffset,p.startOffset+1)
@@ -264,7 +268,7 @@ export function verifyAssistantContext(v:unknown,index:StoryStudioIndex,request:
     for(const c of p.cards){const key=canonicalJson([c.kind,c.cardId]);groups.set(key,[...(groups.get(key)??[]),c])}
     const conflicts=[...groups.values()].filter(cards=>new Set(cards.map(c=>c.snapshotHash)).size>1).map(cards=>({kind:cards[0].kind,cardId:cards[0].cardId,referenceIds:cards.map(c=>c.referenceId)}))
     if(canonicalJson(p.conflicts)!==canonicalJson(conflicts)||!Array.isArray(v.messages)||v.messages.length!==2||!isRecord(v.messages[0])||!isRecord(v.messages[1])
-        ||!v.messages.every(m=>exact(m,['role','content']))||v.messages[0].role!=='system'||!text(v.messages[0].content,20000)||!v.messages[0].content||v.messages[1].role!=='user'||v.messages[1].content!==canonicalJson(p)
+        ||!v.messages.every(m=>exact(m,['role','content']))||v.messages[0].role!=='system'||!text(v.messages[0].content,Infinity)||!v.messages[0].content||v.messages[1].role!=='user'||v.messages[1].content!==canonicalJson(p)
         ||!isRecord(v.trace)||!optional(v.trace,TRACE,...TRACE_EXTRAS)||!factsShape(p,v.trace)||!summariesShape(p,v.trace,included)||!chaptersShape(p,request)||!wideSummariesShape(p,v.trace,request)||!coverageShape(p,v.trace))return false
     // Exactly the compiler's style part: the sheet's conventions, its examples unless left out for room, and the cited characters' voices.
     const sheet=index.details.styleSheet??null,omitted=v.trace.styleOmitted
@@ -372,7 +376,8 @@ export function verifyAssistantContext(v:unknown,index:StoryStudioIndex,request:
         if(canonicalJson(v.trace.summaryCoverage)!==canonicalJson(expected))return false
     }
     const trace=v.trace
-    if(trace.estimator!=='utf8-message-bytes-v1'||trace.inputEstimate!==new TextEncoder().encode(canonicalJson(v.messages)).length+64||trace.outputReserve!==request.limits.outputTokens
+    // The input estimate is approximate: its estimator is named and it stays inside the window it was fitted to, but it is never recomputed here.
+    if(!TOKEN_ESTIMATORS.includes(String(trace.estimator))||trace.outputReserve!==request.limits.outputTokens
         ||trace.contextWindow!==request.limits.contextWindow||!integer(trace.inputEstimate)||trace.inputEstimate+request.limits.outputTokens>request.limits.contextWindow
         ||trace.eligibleScenes!==eligible.length||trace.consideredScenes!==Math.min(eligible.length,request.limits.maxSources)||trace.includedScenes!==p.sources.length||canonicalJson(trace.conflicts)!==canonicalJson(conflicts)
         ||!Array.isArray(trace.excluded)||!Array.isArray(trace.cardExclusions))return false
@@ -413,12 +418,12 @@ export function verifyFrozenAssistantContext(v:unknown,storyId:string):v is Stor
     for(const c of p.cards){const key=canonicalJson([c.kind,c.cardId]);groups.set(key,[...(groups.get(key)??[]),c])}
     const conflicts=[...groups.values()].filter(cards=>new Set(cards.map(c=>c.snapshotHash)).size>1).map(cards=>({kind:cards[0].kind,cardId:cards[0].cardId,referenceIds:cards.map(c=>c.referenceId)}))
     if(canonicalJson(p.conflicts)!==canonicalJson(conflicts)||!Array.isArray(v.messages)||v.messages.length!==2||!v.messages.every(m=>isRecord(m)&&exact(m,['role','content']))
-        ||v.messages[0].role!=='system'||!text(v.messages[0].content,20000)||!v.messages[0].content||v.messages[1].role!=='user'||v.messages[1].content!==canonicalJson(p)
+        ||v.messages[0].role!=='system'||!text(v.messages[0].content,Infinity)||!v.messages[0].content||v.messages[1].role!=='user'||v.messages[1].content!==canonicalJson(p)
         ||!isRecord(v.trace)||!optional(v.trace,TRACE,...TRACE_EXTRAS)||!factsShape(p,v.trace)||!summariesShape(p,v.trace,scenes)||!chaptersShape(p,q)||!wideSummariesShape(p,v.trace,q)||!coverageShape(p,v.trace)
         ||'style'in p&&!isPacketStyle(p.style,p.cards)||'styleOmitted'in v.trace&&!['examples','all'].includes(String(v.trace.styleOmitted))
         ||v.trace.styleOmitted==='all'&&'style'in p||v.trace.styleOmitted==='examples'&&isRecord(p.style)&&Array.isArray(p.style.examples)&&p.style.examples.length>0)return false
     const t=v.trace
-    return t.estimator==='utf8-message-bytes-v1'&&t.inputEstimate===new TextEncoder().encode(canonicalJson(v.messages)).length+64
+    return TOKEN_ESTIMATORS.includes(String(t.estimator))
         &&t.outputReserve===q.limits.outputTokens&&t.contextWindow===q.limits.contextWindow&&integer(t.inputEstimate)&&t.inputEstimate+t.outputReserve<=t.contextWindow
         &&integer(t.eligibleScenes,scenes.size)&&t.consideredScenes===Math.min(t.eligibleScenes,q.limits.maxSources)&&t.includedScenes===scenes.size
         &&canonicalJson(t.conflicts)===canonicalJson(conflicts)&&Array.isArray(t.excluded)&&Array.isArray(t.cardExclusions)

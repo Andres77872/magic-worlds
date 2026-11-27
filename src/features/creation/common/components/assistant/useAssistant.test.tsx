@@ -530,7 +530,7 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         await act(async () => { await result.current.reloadConversation() })
         expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
         expect(mocks.getAssistantConversation).toHaveBeenLastCalledWith(kind, 2, expect.any(Object))
-        expect(result.current.pendingTarget).toEqual(target)
+        expect(result.current.pendingTarget).toEqual(kind === 'card' ? target : null)
         expect(props.onTarget).not.toHaveBeenCalled()
 
         // The retained request is gone: Retry asks again under a new request id.
@@ -622,9 +622,9 @@ describe.each(KINDS)('useAssistant (%s): history', (kind) => {
 
         expect(mocks.getAssistantConversation).toHaveBeenLastCalledWith(kind, 3, expect.any(Object))
         expect(result.current.turns.map((turn) => turn.message.message_id)).toEqual([30])
-        expect(result.current.pendingTarget).toEqual(target)
+        expect(result.current.pendingTarget).toEqual(kind === 'card' ? target : null)
         expect(props.onTarget).not.toHaveBeenCalled()
-        if (target) {
+        if (target && kind === 'card') {
             act(() => result.current.applyPendingTarget())
             expect(props.onTarget).toHaveBeenCalledWith(target, { organizationWarnings: [] })
             expect(result.current.pendingTarget).toBeNull()
@@ -839,7 +839,8 @@ describe.each(DOCUMENT_KINDS)('useAssistant (%s): floating panel', (kind) => {
         const { result, props } = setup(kind)
         await act(async () => { await result.current.send('Rename it') })
 
-        expect(props.onTarget).toHaveBeenCalledWith(SAVED[kind], { organizationWarnings: [] })
+        if (kind === 'card') expect(props.onTarget).toHaveBeenCalledWith(SAVED[kind], { organizationWarnings: [] })
+        else expect(props.onTarget).not.toHaveBeenCalled()
         expect(result.current.turns[1].appliedChanges).toEqual([{
             kind: 'patch', ...(kind === 'lorebook' ? { subject: 'lorebook' } : {}), targetId: 'x-1', fields: ['name', 'description'],
         }])
@@ -856,15 +857,15 @@ describe.each(DOCUMENT_KINDS)('useAssistant (%s): floating panel', (kind) => {
         await waitFor(() => expect(stream.emit).toBeDefined())
         await act(async () => { stream.resolve!(); await pending })
 
-        expect(props.onTarget).toHaveBeenCalledTimes(1)
-        expect(props.onTarget).toHaveBeenCalledWith(SAVED[kind], { organizationWarnings: [] })
+        expect(props.onTarget).toHaveBeenCalledTimes(kind === 'card' ? 1 : 0)
+        if (kind === 'card') expect(props.onTarget).toHaveBeenCalledWith(SAVED[kind], { organizationWarnings: [] })
         expect(result.current.pendingTarget).toBeNull()
 
         await act(async () => { await result.current.reloadConversation() })
-        expect(props.onTarget).toHaveBeenCalledTimes(1)
-        expect(result.current.pendingTarget).toEqual(SAVED[kind])
+        expect(props.onTarget).toHaveBeenCalledTimes(kind === 'card' ? 1 : 0)
+        expect(result.current.pendingTarget).toEqual(kind === 'card' ? SAVED[kind] : null)
         act(() => result.current.applyPendingTarget())
-        expect(props.onTarget).toHaveBeenCalledTimes(2)
+        expect(props.onTarget).toHaveBeenCalledTimes(kind === 'card' ? 2 : 0)
         expect(result.current.pendingTarget).toBeNull()
     })
 })
@@ -1115,10 +1116,10 @@ describe('turns the server would refuse', () => {
             kind: 'error', message: i18n.t('creation.common.assistant.notices.unsaved'), canRetry: true, canReload: true,
         })
 
-        // Checking the conversation stages the saved version; it is never applied over the edits unasked.
+        // Lorebook receipts cannot restore historical documents.
         await act(async () => { await result.current.reloadConversation() })
         expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
-        expect(result.current.pendingTarget).toEqual(SAVED.lorebook)
+        expect(result.current.pendingTarget).toBeNull()
         expect(props.onTarget).not.toHaveBeenCalled()
 
         rerender({ ...props, binding: savedBinding })

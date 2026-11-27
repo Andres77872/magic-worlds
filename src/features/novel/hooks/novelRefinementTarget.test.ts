@@ -62,12 +62,14 @@ it('refuses a selection from another scene instead of silently falling back to t
     expect(f.api.getStoryRevision).not.toHaveBeenCalled()
 })
 
-it('retains a large original range without truncating it or widening its failed selection',async()=>{
+it('reads a large original range whole, without truncating it',async()=>{
+    // A selection has no smaller bound than the scene text it is part of.
     const f=setup(),text='a'.repeat(20_001)
     f.generation.inputRange=f.detail.generation.inputRange={startOffset:0,endOffset:text.length,text}
     f.parent.parent.range={startOffset:0,endOffset:text.length,textHash:'a'.repeat(64)}
     f.api.getStoryRevision.mockResolvedValue(sceneRevision({...f.revision,document:manuscript(text)}))
-    await expect(f.read()).rejects.toMatchObject({code:'NOVEL_REFINEMENT_PARENT_CHANGED'})
+    const target=await f.read()
+    expect(target).toBeTruthy()
     expect(f.generation.inputRange.text).toBe(text)
 })
 

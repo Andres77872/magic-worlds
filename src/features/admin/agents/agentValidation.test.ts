@@ -85,7 +85,7 @@ describe('agentValidation', () => {
         expect(toUpdateRequest(newForm(), false).output_mode).toBe('json_object')
     })
 
-    it('accepts returned strict schemas on database copies and enforces string maxima', () => {
+    it('accepts returned strict schemas on database copies and long prompts, and bounds the name', () => {
         const form = newForm()
         form.outputMode = 'strict_card_schema'
         expect(validateAgentForm(form, { isNew: false, schemaModel: 'Character' }, t).outputMode).toBeUndefined()
@@ -95,7 +95,8 @@ describe('agentValidation', () => {
         form.editable.prompt_template = `${INPUT_TOKEN}${'x'.repeat(40000)}`
         const errors = validateAgentForm(form, { isNew: true, schemaModel: 'Character' }, t)
         expect(errors.displayName).toBeDefined()
-        expect(errors.system_message).toBeDefined()
-        expect(errors.prompt_template).toBeDefined()
+        // A prompt has no size of its own: the profile's input budget bounds it.
+        expect(errors.system_message).toBeUndefined()
+        expect(errors.prompt_template).toBeUndefined()
     })
 })

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Loader2, LogOut, ShieldCheck } from 'lucide-react'
 import type { AttestationKind } from '@/shared/types/attestation.types'
 import { Button, Callout, Icon, Modal } from '@/ui/primitives'
-import { termsDocumentFor } from '../documents/termsDocuments'
+import { termsAreEffective, termsDocumentFor } from '../documents/termsDocuments'
 import { AttestationChecks } from './AttestationChecks'
 import { allAttestationsChecked, type AttestationChecked } from './attestationStatus'
 
@@ -41,7 +41,7 @@ export function AttestationPrompt({ mode, kinds, termsVersion = null, notice = n
     const [checked, setChecked] = useState<AttestationChecked>({})
     const asksTerms = kinds.includes('terms_of_service')
     // Never accept terms the SPA has not displayed (the server bumped first).
-    const termsUnavailable = asksTerms && termsVersion !== null && termsDocumentFor(termsVersion) === null
+    const termsUnavailable = asksTerms && !termsAreEffective(termsDocumentFor(termsVersion))
     const complete = allAttestationsChecked(kinds, checked) && !termsUnavailable
     const blocking = mode === 'login'
 

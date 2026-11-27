@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { expect,it } from 'vitest'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
+import { expect } from 'vitest'
 import { isStoryDocument,documentMarkdown,documentText } from '@/shared/storyDocument'
 import { verifyStory,verifyStoryScene } from './storyContract'
 import { verifyReadingPage } from './storyReadingContract'
@@ -7,8 +7,8 @@ import { verifySceneRevision,verifySceneRestoreAck } from './storyRevisionContra
 import { verifyStoryStudioIndex,verifyStoryStudioScene } from './storyStudioContract'
 import type { StoryStudioIndex } from '@/shared'
 
-it.skipIf(!process.env.NOVEL_WRITING_MARKS_PERSISTENCE)('accepts actual saved highlight JSON across Studio, reader, copy, checkpoint and restore contracts',()=>{
-    const wire=JSON.parse(readFileSync(process.env.NOVEL_WRITING_MARKS_PERSISTENCE!,'utf8'))
+novelIntegration('accepts actual saved highlight JSON across Studio, reader, copy, checkpoint and restore contracts',()=>{
+    const wire=readNovelResponse('novel-writing-marks-persistence.json')
     const storyId=wire.reopened.storyId,sceneId=wire.reopened.id
     expect(isStoryDocument(wire.marked)).toBe(true)
     expect(documentText(wire.marked)).toBe(documentText(wire.unmarked))

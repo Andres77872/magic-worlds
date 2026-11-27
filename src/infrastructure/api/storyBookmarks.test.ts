@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { isAnnotationAnchor,isAnnotationSelection,isAnnotationWrite,verifyAnnotation,verifyAnnotationPage,verifyAnnotationAck,verifyAnnotationCore,verifyAnnotationCopyPreview } from './storyAnnotationContract'
@@ -17,7 +18,7 @@ const point=()=>noteAnchor({quote:'',start:{nodeId:'current-gate',offset:3},end:
 const bookmark=()=>personalNote({id:'bookmark-1',kind:'bookmark',body:'Return here',origin:point(),anchor:point(),lastAnchor:point()})
 const page=()=>notePage({items:[noteSummary({id:'bookmark-1',kind:'bookmark',bodyPreview:'Return here',quotePreview:''})]})
 function write():StoryAnnotationWrite{return {requestId:'bookmark-create',operation:{op:'create',id:'bookmark-1',kind:'bookmark',body:'Return here',anchor:{sceneId:'scene-1',expectedRevision:3,expectedContentHash:'c'.repeat(64),startOffset:3,endOffset:3,quote:''}}}}
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','bookmark-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('bookmark-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 
 it('accepts exact point bookmarks while keeping note creation and kind markers strict',()=>{
@@ -66,9 +67,8 @@ it('verifies exact bookmark receipts and rejects a substituted kind, point, or l
     expect(verifyAnnotationAck({...ack,operation:{...value.operation,body:'Different label'}},'story-1',value)).toBe(false)
 })
 
-const native=process.env.NOVEL_BOOKMARKS_PERSISTENCE
-it.skipIf(!native||!existsSync(native))('verifies actual isolated MySQL point/bookmark, snapshot and copy JSON using the frontend guards',()=>{
-    const value=JSON.parse(readFileSync(native!,'utf8'))
+novelIntegration('verifies actual isolated MySQL point/bookmark, snapshot and copy JSON using the frontend guards',()=>{
+    const value=readNovelResponse('novel-bookmarks-persistence.json')
     expect(isAnnotationWrite(value.createWrite)).toBe(true)
     expect(verifyAnnotationAck(value.createAck,value.storyId,value.createWrite)).toBe(true)
     expect(verifyAnnotation(value.detail,value.storyId,'bookmark-1')).toBe(true)

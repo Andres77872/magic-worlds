@@ -19,7 +19,8 @@ import { makeRequestId } from '@/utils/uuid'
 import { CreatorTextarea } from './CreatorField'
 import { ApiError } from '@/infrastructure/api'
 import { isLlmRequestSpent } from '@/infrastructure/api/llmIntent'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { KeyBar } from '@/features/llmProfiles/KeyBar'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 
 export type AiGenerateOptions = AiCardRequestOptions
@@ -193,7 +194,8 @@ export function AiGeneratePanel({ noun, placeholder, onGenerate, timeoutMs = AI_
     return (
         <div className="flex flex-col gap-4 rounded-md border border-arcane-500/30 bg-arcane-500/[.06] p-6">
             <SectionHeader icon={Sparkles} tone="arcane" title={t('creation.common.aiGenerate.title')} />
-            <LlmFeatureControl feature="card_generation" disabled={isGenerating} />
+            <ModelPicker feature="card_generation" disabled={isGenerating} />
+            <KeyBar features="card_generation" />
             <p className="font-narrative text-sm text-parchment-400">
                 {t('creation.common.aiGenerate.prompt', { noun })}
             </p>

@@ -1,22 +1,21 @@
 /**
- * Server-side catalog filters (R1-FE-01): search, language, gender, age and
- * tags, "Show locked" (`include_locked`, 05 §7.2-§7.3), plus "Recommended for
- * this character" when the picker serves a saved character card. Chips toggle
- * (none selected = all); the language group starts on the picker's default
- * (05 §7.3) and "Any" clears it. Gender and age offer the catalog's fixed
- * enums (05 §7.3: `male|female|neutral`, `young|middle_aged|old`; BFF
- * `VoiceGender` / `VoiceAgeBucket`) with their `voices.catalog.gender.*` /
- * `age.*` labels, whatever the loaded page carries. The curated archetype list
- * (04 taxonomy) does not exist yet, so tag chips offer the slugs seen in the
- * loaded results. Use case is not offered: the catalog items carry no use-case
- * value to offer. Accent and works-in-calls are not offered (04 curation, S-15).
+ * The filters of a voice list: search, provider, language, and under "More
+ * filters" gender, age, tags, "Recommended for this character" (when the list
+ * serves a saved character card) and "Show locked voices". Chips toggle (none
+ * selected = all); the language group starts on the list's first language and
+ * "Any" clears it. Gender and age offer the catalog's fixed values; tag chips
+ * offer the tags seen in the rows loaded so far.
+ *
+ * `catalogOnly` false is the saved side of the list: tags, locked voices and
+ * recommendations are questions for the catalog, so they are not offered.
  */
 import { useId, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { VoiceAgeBucket, VoiceGender } from '@/shared'
 import { Badge, Button, Chip, Icon, Input, SwitchRow } from '@/ui/primitives'
-import { CATALOG_MAX_TAGS, type CatalogFilters as CatalogFilterValues } from '../hooks/useCatalogBrowser'
+import { VOICE_CATALOG_MAX_TAGS } from '../hooks/useVoiceCatalog'
+import type { VoiceListFilters as CatalogFilterValues } from '../voiceListMemory'
 import { languageLabel } from './VoiceBadges'
 
 interface CatalogFiltersProps {
@@ -26,6 +25,8 @@ interface CatalogFiltersProps {
     languages: readonly string[]
     /** Tag slugs seen in the loaded results. */
     tags: readonly string[]
+    /** The catalog's own filters (tags, recommended, locked voices) are offered. Default true. */
+    catalogOnly?: boolean
     canRecommend?: boolean
     recommended?: boolean
     onRecommendedChange?: (value: boolean) => void
@@ -81,18 +82,21 @@ function FilterRow({ label, children }: { label: string; children: ReactNode }) 
     )
 }
 
-export function CatalogFilters({ filters, onChange, languages, tags, canRecommend = false, recommended = false, onRecommendedChange, searchRef, languageNote, summary }: CatalogFiltersProps) {
+export function CatalogFilters({ filters, onChange, languages, tags, catalogOnly = true, canRecommend = false, recommended = false, onRecommendedChange, searchRef, languageNote, summary }: CatalogFiltersProps) {
     const { t, i18n } = useTranslation()
     const selectedTags = filters.tags ?? []
     const [expanded, setExpanded] = useState(() => Boolean(filters.gender || filters.age || selectedTags.length || filters.include_locked === false))
     const detailsId = useId()
     const toggleTag = (tag: string) => {
         const next = selectedTags.includes(tag) ? selectedTags.filter((value) => value !== tag) : [...selectedTags, tag]
-        onChange({ tags: next.slice(0, CATALOG_MAX_TAGS) })
+        // The bound is the server's (tags a query). It is held by the chips below, which say so; nothing is dropped here.
+        if (next.length > VOICE_CATALOG_MAX_TAGS) return
+        onChange({ tags: next })
     }
     const offeredTags = [...new Set([...selectedTags, ...tags])]
     // The filters folded under "More filters" that narrow the list, so a closed panel still says so.
-    const hiddenActive = [filters.gender, filters.age, filters.include_locked === false, recommended].filter(Boolean).length + selectedTags.length
+    const hiddenActive = [filters.gender, filters.age, catalogOnly && filters.include_locked === false, catalogOnly && recommended].filter(Boolean).length
+        + (catalogOnly ? selectedTags.length : 0)
     // "Clear filters" resets everything but the language, which keeps its own "Any" chip.
     const narrowed = hiddenActive > 0 || Boolean(filters.q?.trim()) || Boolean(filters.provider)
     const toggleLabel = t(expanded ? 'voices.catalog.hideFilters' : 'voices.catalog.moreFilters')
@@ -175,7 +179,7 @@ export function CatalogFilters({ filters, onChange, languages, tags, canRecommen
                         selected={filters.age}
                         onSelect={(age) => onChange({ age })}
                     />
-                    {offeredTags.length > 0 && (
+                    {catalogOnly && offeredTags.length > 0 && (
                         <FilterRow label={t('voices.catalog.tags')}>
                             {offeredTags.map((tag) => {
                                 const active = selectedTags.includes(tag)
@@ -184,25 +188,32 @@ export function CatalogFilters({ filters, onChange, languages, tags, canRecommen
                                         key={tag}
                                         active={active}
                                         aria-pressed={active}
-                                        disabled={!active && selectedTags.length >= CATALOG_MAX_TAGS}
+                                        disabled={!active && selectedTags.length >= VOICE_CATALOG_MAX_TAGS}
                                         onClick={() => toggleTag(tag)}
                                     >
                                         {tag}
                                     </Chip>
                                 )
                             })}
+                            {selectedTags.length >= VOICE_CATALOG_MAX_TAGS && (
+                                <p role="status" className="basis-full font-ui text-caption text-parchment-400" data-testid="voice-filter-tags-limit">
+                                    {t('voices.catalog.tagsLimit', { count: VOICE_CATALOG_MAX_TAGS })}
+                                </p>
+                            )}
                         </FilterRow>
                     )}
-                    {canRecommend && onRecommendedChange && (
+                    {catalogOnly && canRecommend && onRecommendedChange && (
                         <SwitchRow variant="plain" label={t('voices.catalog.recommended')} checked={recommended} onChange={onRecommendedChange} />
                     )}
-                    {/* 05 §7.3: `include_locked` defaults to true, so only "off" is sent. */}
-                    <SwitchRow
-                        variant="plain"
-                        label={t('voices.catalog.filters.showLocked')}
-                        checked={filters.include_locked !== false}
-                        onChange={(checked) => onChange({ include_locked: checked ? undefined : false })}
-                    />
+                    {/* `include_locked` defaults to true on the server, so only "off" is sent. */}
+                    {catalogOnly && (
+                        <SwitchRow
+                            variant="plain"
+                            label={t('voices.catalog.filters.showLocked')}
+                            checked={filters.include_locked !== false}
+                            onChange={(checked) => onChange({ include_locked: checked ? undefined : false })}
+                        />
+                    )}
             </div>
         </div>
     )

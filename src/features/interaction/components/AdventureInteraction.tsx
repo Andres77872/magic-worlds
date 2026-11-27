@@ -13,7 +13,6 @@ import { useSessionWorkspace } from '../hooks/useSessionWorkspace'
 import { organizationWorkspaceId } from '@/shared/hooks/useScopedApi'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import {InteractionCenterPanel, InteractionLeftPanel, InteractionRightPanel, InteractionTopBar, SidePanelDrawer} from './index'
-import { SessionNarrationTierToggle } from './SessionNarrationTierToggle'
 import { SessionSceneNarration } from './SceneNarrationPanel'
 
 export function AdventureInteraction() {
@@ -181,18 +180,10 @@ function AdventureInteractionView() {
                         readOnly={sessionReadOnly}
                         narratorPickerOpen={narratorPickerOpen && !sessionReadOnly}
                         onNarratorPickerOpenChange={setNarratorPickerOpen}
-                        narrationTierSlot={sessionApi && !currentAdventure.draft ? (
-                            <>
-                            <SessionNarrationTierToggle
-                                api={sessionApi}
-                                basePath="adventure-sessions"
-                                sessionId={Number(currentAdventure.id)}
-                                readOnly={sessionReadOnly}
-                            />
+                        sceneNarrationSlot={sessionApi && !currentAdventure.draft ? (
                             <SessionSceneNarration api={sessionApi} basePath="adventure-sessions" sessionId={Number(currentAdventure.id)}
                                 turns={turns} revision={JSON.stringify([currentAdventure.snapshot?.narrator_voice, currentAdventure.snapshot?.narrate_thoughts,
                                     currentAdventure.snapshot?.template.characters?.map(card => [card.id, card.voice])])} readOnly={sessionReadOnly} />
-                            </>
                         ) : null}
                     />
                 </SidePanelDrawer>

@@ -3,7 +3,7 @@ import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/t
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import type { ReactElement, ReactNode } from 'react'
-import { render as baseRender, screen, type RenderOptions } from '@testing-library/react'
+import { act, render as baseRender, screen, type RenderOptions } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CharacterChatSession } from '@/shared'
 import {
@@ -15,8 +15,11 @@ import {
 import { CharacterChat } from './CharacterChat'
 
 const render = (ui: ReactElement, options?: RenderOptions) =>
-    baseRender(<WorkspaceTestProvider state={createWorkspaceTestState()}>{ui}</WorkspaceTestProvider>, options)
+    baseRender(ui, { wrapper: ({ children }) => <WorkspaceTestProvider state={createWorkspaceTestState()}>{children}</WorkspaceTestProvider>, ...options })
 
+let currentHash = '#/character-chat'
+const replaceHash = vi.fn()
+const loadCharacterChatById = vi.fn<(id: string, options: { signal: AbortSignal }) => Promise<boolean>>()
 const setPage = vi.fn()
 const goBack = vi.fn()
 const editCharacter = vi.fn()
@@ -33,15 +36,15 @@ const CHAT: CharacterChatSession = {
 }
 
 vi.mock('@/app/hooks', () => ({
-    useNavigation: () => ({ setPage, goBack }),
+    useNavigation: () => ({ setPage, goBack, currentHash, replaceHash }),
     useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn(), token: 'token' }),
-    useData: () => ({ activeCharacterChat, activeCharacterChatMode, editCharacter, resumeCharacterChat }),
+    useData: () => ({ activeCharacterChat, activeCharacterChatMode, editCharacter, resumeCharacterChat, loadCharacterChatById }),
 }))
 
 vi.mock('../../../app/hooks', () => ({
-    useNavigation: () => ({ setPage, goBack }),
+    useNavigation: () => ({ setPage, goBack, currentHash, replaceHash }),
     useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn(), token: 'token' }),
-    useData: () => ({ activeCharacterChat, activeCharacterChatMode, editCharacter, resumeCharacterChat }),
+    useData: () => ({ activeCharacterChat, activeCharacterChatMode, editCharacter, resumeCharacterChat, loadCharacterChatById }),
 }))
 
 vi.mock('../../interaction/components', () => ({
@@ -80,6 +83,7 @@ vi.mock('./CharacterChatSidebar', () => ({
 
 describe('CharacterChat voice mode wiring', () => {
     beforeEach(() => {
+        currentHash = '#/character-chat'
         activeCharacterChat = CHAT
         activeCharacterChatMode = 'text'
     })
@@ -87,6 +91,26 @@ describe('CharacterChat voice mode wiring', () => {
     afterEach(() => {
         vi.clearAllMocks()
         vi.unstubAllEnvs()
+    })
+
+    it('restores the linked room on reload and cancels a replaced link before it can navigate', async () => {
+        let finishFirst!: (opened: boolean) => void
+        loadCharacterChatById.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve }))
+            .mockResolvedValueOnce(true)
+        currentHash = `#/character-chat?workspace=${TEST_WORKSPACE_ID}&session=8`
+        const view = render(<CharacterChat />)
+        expect(screen.queryByTestId('chat-sidebar')).toBeNull()
+        const [id, { signal }] = loadCharacterChatById.mock.calls[0]
+        expect(id).toBe('8')
+        currentHash = `#/character-chat?workspace=${TEST_WORKSPACE_ID}&session=9`
+        view.rerender(<CharacterChat />)
+        expect(signal.aborted).toBe(true)
+        expect(loadCharacterChatById.mock.lastCall?.[0]).toBe('9')
+        await act(async () => { finishFirst(false) })
+        expect(setPage).not.toHaveBeenCalled()
+        activeCharacterChat = { ...CHAT, id: '9', organization: { workspace_id: TEST_WORKSPACE_ID } }
+        view.rerender(<CharacterChat />)
+        expect(screen.getByTestId('chat-sidebar')).toHaveAttribute('data-session-id', '9')
     })
 
     it('uses the existing character text config by default', () => {

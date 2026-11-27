@@ -14,8 +14,8 @@ import { AudioLines, Bot, Drama, Plus, UserCircle } from 'lucide-react'
 import type { Character, EffectiveVoice, StoredCharacterVoice } from '@/shared'
 import type { CharacterRole } from '@/shared/types/character.types'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
-import { hasAssignedVoice, isElevenLabsProjection, keepStoredVoice, readEffectiveVoice, voiceDisplayName } from '@/shared/voice'
-import { VoicePickerDialog } from '@/features/voices'
+import { hasAssignedVoice, isEffectiveVoice, keepStoredVoice, readEffectiveVoice, voiceDisplayName } from '@/shared/voice'
+import { VoicePicker } from '@/features/voices'
 import { CardVoiceOwnerPrompts } from '@/features/voices/components/CardVoiceOwnerPrompts'
 import { EffectiveVoiceLabel } from '@/features/voices/components/EffectiveVoiceLabel'
 import { VoiceFieldSample } from '@/features/voices/components/VoiceFieldSample'
@@ -594,7 +594,7 @@ function CharacterCreatorForm() {
     // The refused voice's field error, until the voice changes (a re-pick, Switch or re-hydrate).
     const voiceFieldErrorShown = voiceFieldError && voiceFieldError.voice === voice ? voiceFieldError.key : null
     // The catalog voice the stored voice plays as (an ElevenLabs projection), for the field sample.
-    const heardVoiceKey = isElevenLabsProjection(effectiveVoice) ? effectiveVoice.voice_key : null
+    const heardVoiceKey = isEffectiveVoice(effectiveVoice) ? effectiveVoice.voice_key : null
     const greetingVisible = !isPersona || Boolean(greeting.trim()) || greetingRevealed
 
     const chatbot = (
@@ -949,7 +949,7 @@ function CharacterCreatorForm() {
                             <ReadOnlyFieldset disabled={creator.readOnly}>
                                 <div ref={voiceFieldRef} className="flex items-center justify-between gap-3 rounded-lg border border-parchment-50/[.08] bg-ink-800/70 px-4 py-3">
                                     <div className="min-w-0">
-                                        {hasAssignedVoice(voice) && isElevenLabsProjection(effectiveVoice) ? (
+                                        {hasAssignedVoice(voice) && isEffectiveVoice(effectiveVoice) ? (
                                             <>
                                                 <EffectiveVoiceLabel stored={voice} effective={effectiveVoice} badgeContext={{ date: leavingVoice?.disable_at ?? null }} />
                                                 {/* 05 §7.8 owner prompts (AC-K6): "Switch to {replacement}" rewrites the voice in the
@@ -1002,8 +1002,10 @@ function CharacterCreatorForm() {
                 {/* StudioSection drops its top divider as a first child; the next section keeps it here. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-6 [&>section:first-child]:border-t [&>section:first-child]:pt-6">
                     {voicesEnabled && !isPersona && (
-                        <VoicePickerDialog
+                        <VoicePicker
                             open={voicePickerOpen}
+                            title={name.trim() ? t('voices.picker.titleFor', { name: name.trim() }) : undefined}
+                            memoryKey="character"
                             currentVoice={voice}
                             currentEffectiveVoice={effectiveVoice}
                             recommendedFor={voiceRecommendedFor}

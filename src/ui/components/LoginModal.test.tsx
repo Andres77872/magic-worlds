@@ -205,3 +205,9 @@ describe('LoginModal', () => {
         expect(screen.getByRole('radio', { name: 'Sign in' })).toHaveAttribute('aria-checked', 'true')
     })
 })
+
+vi.mock('@/features/legal/documents/termsDocuments', async original => {
+    const actual = await original<typeof import('@/features/legal/documents/termsDocuments')>()
+    const { publishedTerms } = await import('@/test/fixtures/publishedTerms')
+    return { ...actual, termsDocumentFor: (version: string) => actual.termsDocumentFor(version, { 'tos-v1': publishedTerms('tos-v1') }) }
+})

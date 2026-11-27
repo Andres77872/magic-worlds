@@ -1,89 +1,41 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { LlmPreferences, LlmProfileDetail } from '@/shared/types/llmProfile.types'
+import { grantStoryFeatures, rootStoryContext, storyModelStore } from '@/features/aiSettings/aiSettingsStoryKit'
 import { LlmProfilesConsoleView } from './LlmProfilesConsoleView'
-import {
-    appArchivedDetail, appPolicy, appStorytellerDetail, appStorytellerPublicDetail, appWriterDraftDetail, editorFor, newEditor,
-    personalStorytellerDetail, rootConsole, userConsole,
-} from './llmProfileFixtures'
-import { stableJson } from './llmProfileModel'
-import type { LlmProfilesConsole } from './useLlmProfilesConsole'
+import { activityState, appStorytellerDetail, closedEditor, editorState, idleTest, listState } from './llmProfileFixtures'
+import type { ProfileEditorState } from './useProfileEditor'
+import type { ProfileList } from './useProfileList'
 
-const rootDetails: Record<string, LlmProfileDetail> = Object.fromEntries([appStorytellerDetail, appWriterDraftDetail, appArchivedDetail]
-    .map(detail => [detail.profile_id, detail]))
-const userDetails: Record<string, LlmProfileDetail> = Object.fromEntries([personalStorytellerDetail, appStorytellerPublicDetail]
-    .map(detail => [detail.profile_id, detail]))
-
-/**
- * Wraps the page view with just enough local state to review it without a
- * backend: open / create / close the editor, edit the draft, copy an app
- * profile, change assignments and set the app default.
- */
-function PageDemo({ state: initial, root }: { state: LlmProfilesConsole; root?: boolean }) {
-    const [editor, setEditor] = useState(initial.editor)
-    const [assignments, setAssignments] = useState<LlmPreferences | null>(initial.assignments)
-    const [preferences, setPreferences] = useState(initial.preferences)
-    const details = initial.systemAdmin ? rootDetails : userDetails
-    const state: LlmProfilesConsole = {
-        ...initial, editor, assignments, preferences,
-        assignmentsDirty: Boolean(preferences && assignments && stableJson({ default_profile_id: preferences.default_profile_id,
-            feature_profiles: preferences.feature_profiles }) !== stableJson(assignments)),
-        actions: {
-            ...initial.actions,
-            open: profile => details[profile.profile_id] && setEditor(editorFor(details[profile.profile_id], initial.systemAdmin)),
-            create: () => setEditor(newEditor(initial.systemAdmin)),
-            closeEditor: () => setEditor(null),
-            updateDraft: draft => setEditor(before => before && { ...before, draft, dirty: true, draftUnsaved: initial.systemAdmin && before.mode === 'edit' }),
-            copyPersonal: () => setEditor(before => before && { ...before, mode: 'create', editing: null, dirty: true, compatibility: { status: 'checking', report: null },
-                draft: { ...before.draft, config: { ...before.draft.config, platform_connection_key: null } } }),
-            setAssignments,
-            setAppDefault: profileId => {
-                setPreferences(before => before && { ...before, default_profile_id: profileId })
-                setAssignments(before => before && { ...before, default_profile_id: profileId })
-            },
-        },
-    }
-    return <LlmProfilesConsoleView state={state} onManageAppProfiles={root ? () => {} : undefined} />
+/** The console over a model context kept in the story: assignments are saved there. */
+function ConsoleDemo({ list, editor }: { list: ProfileList; editor: ProfileEditorState }) {
+    const [store] = useState(() => storyModelStore(rootStoryContext()))
+    return <LlmProfilesConsoleView list={list} editor={editor} test={idleTest} activity={activityState()} store={store} />
 }
 
 const meta = {
-    title: 'Profile/Models/Pages',
-    component: PageDemo,
+    title: 'Profile/Models/App models console',
+    component: ConsoleDemo,
     tags: ['autodocs'],
     parameters: {
         layout: 'fullscreen',
-        docs: { description: { component: 'Both LLM profile pages from fixtures, without login. Root ("LLM profiles"): profiles, the default for everyone, which profile each feature uses, and the collapsed catalog and activity. User ("Models and profiles"): personal and app profiles, their own assignments, the provider key and request usage. Cards, the editor and assignments respond locally; nothing is saved.' } },
+        docs: { description: { component: 'Root’s console: the app models as cards drawn from the list response, what each activity uses (the same rows a player sees, writing the app’s assignments), and the catalog and audit trail, which are read when their panel is opened.' } },
     },
-    argTypes: { state: { control: false } },
-    args: { state: rootConsole() },
-} satisfies Meta<typeof PageDemo>
+    beforeEach: grantStoryFeatures,
+    argTypes: { list: { control: false }, editor: { control: false } },
+    args: { list: listState(), editor: closedEditor },
+} satisfies Meta<typeof ConsoleDemo>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Root console with a published default, a draft and an archived profile. */
-export const RootPage: Story = {}
-/** No default yet: the banner offers to set one right there. */
-export const RootWithoutDefault: Story = {
-    args: { state: rootConsole({ preferences: { ...appPolicy, default_profile_id: null },
-        assignments: { default_profile_id: null, feature_profiles: { ...appPolicy.feature_profiles } }, defaultGaps: [] }) },
-}
-/** Root editing the app default (opened from its card). */
-export const RootEditor: Story = { args: { state: rootConsole({ editor: editorFor(appStorytellerDetail, true) }) } }
-/** Root assignments the server refused. */
-export const RootRefusedAssignments: Story = {
-    args: { state: rootConsole({ assignmentIssues: { features: { card_generation: { code: 'PROFILE_INCOMPATIBLE', role: 'primary' } } },
-        assignments: { default_profile_id: appPolicy.default_profile_id, feature_profiles: { ...appPolicy.feature_profiles, card_generation: appPolicy.default_profile_id! } } }) },
-}
-/** The user page. */
-export const UserPage: Story = { args: { state: userConsole() } }
-/** The user page for a root user, with the link to the app-profile console. */
-export const UserPageAsRoot: Story = { args: { state: userConsole(), root: true } }
-/** Custom profiles remain available when there are no built-in models. */
-export const UserWithoutModels: Story = { args: { state: userConsole({ models: [], modelsTotal: 0, hasUsableModels: false }) } }
-/** A user viewing an app profile read-only. */
-export const UserViewingAppProfile: Story = { args: { state: userConsole({ editor: editorFor(appStorytellerPublicDetail, false) }) } }
-/** First load. */
-export const Loading: Story = {
-    args: { state: userConsole({ loading: true, profiles: [], details: {}, preferences: null, assignments: null, capacityUsage: null }) },
-}
+export const Console: Story = {}
+/** The list is being read. */
+export const Loading: Story = { args: { list: listState({ profiles: [], loading: true, page: { offset: 0, total: 0, size: 25 } }) } }
+/** A fresh server: no app model yet. */
+export const NoModels: Story = { args: { list: listState({ profiles: [], page: { offset: 0, total: 0, size: 25 } }) } }
+/** The list could not be read. */
+export const LoadFailed: Story = { args: { list: listState({ profiles: [], error: 'The models could not be loaded.', page: { offset: 0, total: 0, size: 25 } }) } }
+/** More models than one page holds. */
+export const SecondPage: Story = { args: { list: listState({ page: { offset: 25, total: 53, size: 25 } }) } }
+/** With the editor open on a model. */
+export const Editing: Story = { args: { editor: editorState(appStorytellerDetail) } }

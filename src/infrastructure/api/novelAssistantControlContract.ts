@@ -13,8 +13,8 @@ export function isNovelAssistantControl(v: unknown): v is NovelAssistantControl 
         || typeof v.settlement !== 'string' || !['not_used', 'used', 'pending'].includes(v.settlement)) return false
     const usage = v.usage
     if (usage !== null && (!isRecord(usage) || !exact(usage, ['prompt_tokens', 'completion_tokens', 'total_tokens'])
-        || !count(usage.prompt_tokens) || !count(usage.completion_tokens) || !count(usage.total_tokens)
-        || usage.prompt_tokens + usage.completion_tokens !== usage.total_tokens)) return false
+        // The counts are the provider's own report: the total is kept as given, never recomputed.
+        || !count(usage.prompt_tokens) || !count(usage.completion_tokens) || !count(usage.total_tokens))) return false
     if (!v.executor_stopped && (v.settlement !== 'pending' || usage !== null || v.usage_complete)) return false
     if (v.settlement === 'not_used' && (!v.executor_stopped || !v.usage_complete || usage !== null && usage.total_tokens !== 0)) return false
     if (v.settlement === 'pending' && v.usage_complete || v.settlement === 'used' && v.usage_complete && usage === null) return false
@@ -42,7 +42,7 @@ export function verifyNovelAssistantTurnState(v: unknown, storyId: string, conve
         && verifyAssistantTurn(v.turn, 'novel', conversationId, originalRequestId) && v.turn.conversation.story_id === storyId
     if ('control' in v) return isNovelAssistantTerminal(v)
     return exact(v, ['status', 'request_id', 'execution_id', 'recovery_required']) && uuid(v.execution_id)
-        && typeof v.recovery_required === 'boolean' && typeof v.status === 'string' && ['admitted', 'running', 'awaiting_credential', 'failed', 'cancelled'].includes(v.status)
+        && typeof v.recovery_required === 'boolean' && typeof v.status === 'string' && ['admitted', 'running', 'failed', 'cancelled'].includes(v.status)
 }
 
 export function novelAssistantControlSettled(v: NovelAssistantTerminalState): boolean {

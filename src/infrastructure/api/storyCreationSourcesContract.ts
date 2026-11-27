@@ -28,8 +28,8 @@ export function isCreationSourcesSelection(value:unknown):value is StoryCreation
         &&(ref.enabled===undefined||typeof ref.enabled==='boolean')&&(ref.precedence===undefined||Number.isSafeInteger(ref.precedence)&&Number(ref.precedence)>=0)
         &&ref.chapterId==null&&ref.sceneId==null&&(ref.snapshot==null||isRecord(ref.snapshot)))))return false
     if(value.approvedMaterials!==undefined){
-        if(!Array.isArray(value.approvedMaterials)||value.approvedMaterials.length>20||!value.approvedMaterials.every((material)=>isRecord(material)&&fields(material,['key','kind','title','text','enabled'])
-            &&key(material.key)&&material.kind==='approved_adventure_material'&&title(material.title)&&text(material.text,20_000)&&Boolean(material.text.trim())
+        if(!Array.isArray(value.approvedMaterials)||!value.approvedMaterials.every((material)=>isRecord(material)&&fields(material,['key','kind','title','text','enabled'])
+            &&key(material.key)&&material.kind==='approved_adventure_material'&&title(material.title)&&text(material.text,Infinity)&&Boolean(material.text.trim())
             &&(material.enabled===undefined||typeof material.enabled==='boolean'))||new Set(value.approvedMaterials.map((material)=>material.key)).size!==value.approvedMaterials.length)return false
     }
     return bytes(value)
@@ -59,7 +59,7 @@ export function verifyCreationSourcesPreview(value:unknown,selection?:StoryCreat
             const approved=item.snapshot
             if(!key(item.materialKey)||item.kind!=='snapshot_card'||foundMaterials.has(item.materialKey)||!isRecord(approved)
                 ||item.origin!==undefined&&item.origin!=='approved_material'||item.source!=='source'||item.precedence!==0
-                ||!title(approved.name)||!text(approved.description,20_000)||!approved.description.trim()
+                ||!title(approved.name)||!text(approved.description,Infinity)||!approved.description.trim()
                 ||['source_card_id','source_lorebook_id','source_card_version_id','source_card_version_number'].some((field)=>approved[field]!=null))return false
             foundMaterials.add(item.materialKey)
             if(selection){

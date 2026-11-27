@@ -1,10 +1,11 @@
+import { setTestAccessToken, storedTestToken, testUser } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, apiService } from './index'
-import { authSession } from './authSession'
+import { AUTH_STORAGE_KEY, authSession } from './authSession'
 
 const fetchMock = vi.fn()
 
@@ -38,8 +39,8 @@ describe('auth refresh recovery API wrapper', () => {
         vi.useRealTimers()
         vi.clearAllMocks()
         localStorage.clear()
-        authSession.authenticate('u1', 'old-token'); grantFixtureFeatures(true)
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ username: 'old-user' }))
+        authSession.authenticate('u1', 'old-token', testUser('u1', 'old-user')); grantFixtureFeatures(true)
+
         vi.stubGlobal('fetch', fetchMock)
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -83,7 +84,7 @@ describe('auth refresh recovery API wrapper', () => {
         expect(headersOf(refreshInit).Authorization).toBe('Bearer old-token')
         expect(retryInit.credentials).toBeUndefined()
         expect(headersOf(retryInit).Authorization).toBe('Bearer new-token')
-        expect(localStorage.getItem('magic_worlds:token')).toBe('new-token')
+        expect(storedTestToken()).toBe('new-token')
         expect(persistedStorageValues()).not.toContain('must-not-persist')
         expect(refreshed).toHaveLength(1)
         expect(refreshed[0]).not.toHaveProperty('refresh_token')
@@ -127,8 +128,8 @@ describe('auth refresh recovery API wrapper', () => {
         expect(headersOf(protectedCalls[0][1]).Authorization).toBe('Bearer old-token')
         expect(headersOf(protectedCalls[1][1]).Authorization).toBe('Bearer new-token')
         expect(expired).not.toHaveBeenCalled()
-        expect(localStorage.getItem('magic_worlds:token')).toBe('new-token')
-        expect(localStorage.getItem('magic_worlds:user')).toContain('old-user')
+        expect(storedTestToken()).toBe('new-token')
+        expect(authSession.getSnapshot().user?.username).toBe('old-user')
     })
 
     it('preserves protected mutation method and body when retrying after refresh', async () => {
@@ -174,8 +175,8 @@ describe('auth refresh recovery API wrapper', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2)
         expect(fetchCallsFor('/auth/refresh')).toHaveLength(1)
         expect(expired).toHaveBeenCalledTimes(1)
-        expect(localStorage.getItem('magic_worlds:token')).toBeNull()
-        expect(localStorage.getItem('magic_worlds:user')).toBeNull()
+        expect(storedTestToken()).toBeNull()
+        expect(authSession.getSnapshot().user).toBeNull()
     })
 
     it('rejects a protected GET when refresh is terminally denied', async () => {
@@ -191,8 +192,8 @@ describe('auth refresh recovery API wrapper', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2)
         expect(fetchCallsFor('/auth/refresh')).toHaveLength(1)
         expect(expired).toHaveBeenCalledTimes(1)
-        expect(localStorage.getItem('magic_worlds:token')).toBeNull()
-        expect(localStorage.getItem('magic_worlds:user')).toBeNull()
+        expect(storedTestToken()).toBeNull()
+        expect(authSession.getSnapshot().user).toBeNull()
     })
 
     it('surfaces transient refresh failure without clearing local auth state', async () => {
@@ -207,8 +208,8 @@ describe('auth refresh recovery API wrapper', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(2)
         expect(expired).not.toHaveBeenCalled()
-        expect(localStorage.getItem('magic_worlds:token')).toBe('old-token')
-        expect(localStorage.getItem('magic_worlds:user')).toContain('old-user')
+        expect(storedTestToken()).toBe('old-token')
+        expect(authSession.getSnapshot().user?.username).toBe('old-user')
     })
 
     it('shares one refresh-in-flight promise across concurrent protected 401s', async () => {
@@ -245,7 +246,7 @@ describe('auth refresh recovery API wrapper', () => {
     it('retries once with an already-rotated token without starting another refresh', async () => {
         fetchMock.mockImplementation((_url: string, init: RequestInit) => {
             if (headersOf(init).Authorization === 'Bearer old-token') {
-                localStorage.setItem('magic_worlds:token', 'rotated-token')
+                setTestAccessToken('rotated-token')
                 return Promise.resolve(jsonResponse({ detail: 'expired' }, { status: 401 }))
             }
             return Promise.resolve(jsonResponse({ id: 'c3', name: 'Recovered character' }))
@@ -258,14 +259,35 @@ describe('auth refresh recovery API wrapper', () => {
         expect(headersOf(fetchMock.mock.calls[1][1] as RequestInit).Authorization).toBe('Bearer rotated-token')
     })
 
+    it.each([200, 401, 409])('preserves a token published by another tab during refresh (HTTP %i)', async status => {
+        const session = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY)!)
+        fetchMock.mockImplementationOnce(async () => {
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...session, token: 'newer-token' }))
+            return jsonResponse({ access_token: 'superseded' }, { status })
+        })
+        await expect(apiService.refreshAccessToken()).resolves.toBe('newer-token')
+        expect(authSession.getSnapshot().token).toBe('newer-token')
+    })
+
+    it('keeps a different login intact when the old tab receives a terminal refresh response', async () => {
+        const next = JSON.stringify({ loginId: 'next-login', userHash: 'u2', token: 'next-token', user: testUser('u2') })
+        fetchMock.mockImplementationOnce(async () => {
+            localStorage.setItem(AUTH_STORAGE_KEY, next)
+            return jsonResponse({ detail: 'expired' }, { status: 401 })
+        })
+        await expect(apiService.refreshAccessToken()).rejects.toMatchObject({ code: 'auth_epoch_changed' })
+        expect(authSession.getSnapshot().sessionPhase).toBe('signed_out')
+        expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBe(next)
+    })
+
     it('never replays an old-account mutation after the auth owner changes', async () => {
         let resolveMutation: (response: Response) => void = () => undefined
         const pendingMutation = new Promise<Response>((resolve) => {
             resolveMutation = resolve
         })
         authSession.authenticate('account-a', 'old-token')
-        authSession.authenticate('account-a', localStorage.getItem('magic_worlds:token') || 'account-a-token'); grantFixtureFeatures(true)
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ user_hash: 'account-a', username: 'a' }))
+        grantFixtureFeatures(true)
+
         fetchMock.mockReturnValueOnce(pendingMutation)
 
         const mutation = apiService.updateAdventureSessionMessage(4, 9, 'Account A edit')
@@ -292,8 +314,8 @@ describe('auth refresh recovery API wrapper', () => {
         const refreshed = vi.fn()
         window.addEventListener('auth:refreshed', refreshed)
         authSession.authenticate('account-a', 'old-token')
-        authSession.authenticate('account-a', localStorage.getItem('magic_worlds:token') || 'account-a-token'); grantFixtureFeatures(true)
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ user_hash: 'account-a', username: 'a' }))
+        grantFixtureFeatures(true)
+
         const timeline: string[] = []
         fetchMock.mockImplementation((url: string) => {
             if (url.endsWith('/auth/refresh')) {
@@ -331,7 +353,7 @@ describe('auth refresh recovery API wrapper', () => {
         await logout
         await expect(login).resolves.toMatchObject({ success: true })
         expect(timeline).toEqual(['refresh', 'logout', 'login'])
-        expect(localStorage.getItem('magic_worlds:token')).not.toBe('stale-account-a-token')
+        expect(storedTestToken()).not.toBe('stale-account-a-token')
         expect(refreshed).not.toHaveBeenCalled()
         window.removeEventListener('auth:refreshed', refreshed)
         authSession.continueSignedOut()

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatImageGeneration, ImageProvider, TurnEntry } from '../../../shared'
 import { ApiError, ChatImagesUnsupportedError, type ApiService, type ChatImageBasePath } from '../../../infrastructure/api'
 import { isPageVisible, usePageVisible } from '@/app/hooks/usePageFocus'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { generateUUID } from '@/utils/uuid'
 import {
   applyFrame as applyFrameToMap,
@@ -213,7 +213,7 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       stalled: without(current.stalled, assistantMessageId),
     })
     // A personal profile's key rides only this request; it is read now and never kept.
-    const credentials = options.provider ? imageCredentialSession.credentials(options.provider) : undefined
+    const credentials = options.provider ? providerKeyVault.credentials(imageKeyEndpoint(options.provider)) : undefined
     const body = {
       ...(prompt ? { prompt } : {}),
       ...(options.imageProfileId ? { image_profile_id: options.imageProfileId } : {}),

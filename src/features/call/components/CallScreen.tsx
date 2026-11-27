@@ -12,7 +12,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  *     length, connection) and offers to call again. It takes plain props, so stories +
  *     unit tests drive it directly without a socket. Turn-taking is automatic (VAD) — there is no push-to-talk.
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, Headphones, Loader2, MessageSquareText, Mic, MicOff, Phone, PhoneOff, ScrollText, Settings2, Volume2, Waves, X } from 'lucide-react'
 import { useAuth, useData } from '@/app/hooks'
@@ -29,7 +29,10 @@ import { useVoiceCapabilitiesSnapshot } from '@/features/interaction/hooks/useVo
 import { BreakNudge, CrisisResourcesPanel } from '@/features/safety'
 import { readSafeguards } from '@/shared/voice/voiceCapabilities'
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
-import { VoiceConsentModal } from '@/features/interaction/components/VoiceConsentModal'
+import { VoiceConsentModal, type VoiceConsentStep } from '@/features/interaction/components/VoiceConsentModal'
+import { VoicePickerBody } from '@/features/voices/components/VoicePicker'
+import { callStartBlocked } from '@/features/voices/voiceUsable'
+import { useVoiceContext, type VoiceScope } from '@/shared/voice/voiceStore'
 import { useSessionWorkspace } from '@/features/interaction/hooks/useSessionWorkspace'
 import { useVoiceRefresh } from '@/features/interaction/hooks/useVoiceRefresh'
 import { callVoiceNote, type CallVoiceNote as CallVoiceNoteValue } from '../callVoiceNote'
@@ -48,7 +51,8 @@ import {
 import { CallWaveform } from './CallWaveform'
 import { CallLiveTranscript } from './CallLiveTranscript'
 import { lineDisplayText, type LiveTranscriptLine } from '../liveTranscript'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { useModelChoice } from '@/shared/ai/useModelChoice'
 import { readCallVoicePick, saveCallVoicePick } from '../callVoicePick'
 import { CallSetup } from './CallSetup'
 import type { ConsentVersion } from '@/features/legal/documents'
@@ -83,7 +87,9 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
         setPickState({ key: pickKey, voice })
         saveCallVoicePick(userHash, characterId, voice)
     }
-    const [modelUnassigned, setModelUnassigned] = useState(false)
+    // The start is held while nothing can run the conversation: no model set, or the one chosen stopped working.
+    const callModel = useModelChoice('callbot')
+    const modelUnassigned = callModel.status === 'ready' && !callModel.current
     // The start dialog reopened from the end panel ("Call settings"): "Not now" closes it
     // and stays on the call screen instead of leaving for the text chat.
     const [setupReopened, setSetupReopened] = useState(false)
@@ -93,9 +99,23 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const voiceActive = voiceEnabled && isAuthenticated
     const generalAvailability = useVoiceAvailability(apiService, voiceActive)
     const fishAvailability = useVoiceAvailability(apiService, voiceActive, 0, 'fish_audio')
-    const fishCall = (callVoice ?? characterVoice)?.provider === 'fish_audio'
+    const usedVoice = callVoice ?? characterVoice
+    const fishCall = usedVoice?.provider === 'fish_audio'
     const availability = fishCall ? fishAvailability : generalAvailability
-    const voiceUnavailable = fishCall && generalAvailability.calls_available && !fishAvailability.calls_available
+    // Whether the voice can start a call is the server's answer, read with the chat the call
+    // would start in (`usable.call`, the check `voice_start` runs). Until it arrives, and for
+    // a chat with no voice of its own, the provider's call surface decides (fail closed).
+    const chatId = Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null
+    const callScope = useMemo<VoiceScope>(() => ({ callSessionId: chatId, workspaceId: workspaceId ?? null }), [chatId, workspaceId])
+    const voiceContext = useVoiceContext({ enabled: voiceActive && consentOpen, scope: callScope, keys: [usedVoice?.voice_key] })
+    const usable = voiceContext.voice(usedVoice?.voice_key)?.usable
+    const callUsable = usable?.call
+    const voiceUnavailable = callStartBlocked(usable, callVoice !== null)
+        ?? (fishCall && generalAvailability.calls_available && !fishAvailability.calls_available)
+    // The voice the call starts with instead, when the one chosen cannot take calls.
+    const playsAs = !voiceUnavailable && callUsable && !callUsable.ok ? (callUsable.plays_as?.display_name ?? null) : null
+    // Choosing the voice is a step of the start dialog, not an overlay over it.
+    const [choosingVoice, setChoosingVoice] = useState(false)
 
     const controller = useVoiceCallController({
         sessionId: voiceEnabled && isAuthenticated && token && !Number.isNaN(sessionId) ? sessionId : null,
@@ -214,20 +234,49 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             characterVoice={characterVoice}
             pick={callVoice}
             onPick={pickCallVoice}
+            onChooseVoice={() => setChoosingVoice(true)}
             voiceUnavailable={voiceUnavailable}
-            recommendedFor={characterId && character?.role !== 'persona' ? { cardId: characterId, workspaceId: workspaceId ?? null } : null}
+            playsAs={playsAs}
             disabled={isAccepting}
-            model={<LlmFeatureControl feature="callbot" variant="setting" disabled={isAccepting || !idle} onUnassignedChange={setModelUnassigned} />}
+            model={<ModelPicker feature="callbot" variant="row" disabled={isAccepting || !idle} />}
         />
     )
+
+    const voiceStep: VoiceConsentStep | null = choosingVoice && consentOpen && !isAccepting ? {
+        title: t('voices.picker.titleFor', { name }),
+        onBack: () => setChoosingVoice(false),
+        body: (
+            <VoicePickerBody
+                active
+                surface="call"
+                scope={callScope}
+                memoryKey="call"
+                currentVoice={usedVoice}
+                recommendedFor={characterId && character?.role !== 'persona' ? { cardId: characterId, workspaceId: workspaceId ?? null } : null}
+                slotClassName="bg-ink-700"
+                slotInset="modal"
+                onPick={(selected) => {
+                    // The character's own voice is not a pick: the call goes back to following the chat. A saved
+                    // voice on the same voice is one (its settings are not the chat's), as is the plain voice under
+                    // the chat's saved voice.
+                    const own = selected.voice_key === characterVoice?.voice_key && (selected.preset_id ?? null) === (characterVoice?.preset_id ?? null)
+                    pickCallVoice(own ? null : selected)
+                    setChoosingVoice(false)
+                }}
+            />
+        ),
+    } : null
 
     return (
         <CallScreenView
             consentVersion={availability.consentVersion}
             setup={setup}
+            setupStep={voiceStep}
             setupBlocked={voiceUnavailable || modelUnassigned}
             onOpenSetup={() => {
                 setSetupReopened(true)
+                // "Call settings" opens on the setup, never on a voice step left open when the dialog last closed.
+                setChoosingVoice(false)
                 setConsentOpen(true)
             }}
             name={name}
@@ -273,6 +322,8 @@ export interface CallScreenViewProps {
     consentVersion?: ConsentVersion
     /** Call setup (voice and conversation model), shown in the start dialog. */
     setup?: ReactNode
+    /** A step of the setup shown in its place (choosing the call's voice). */
+    setupStep?: VoiceConsentStep | null
     /** The setup is not ready (no usable voice or conversation model): the start waits. */
     setupBlocked?: boolean
     /** Reopen the start dialog with the setup (end panel "Call settings"). */
@@ -326,6 +377,7 @@ export interface CallScreenViewProps {
 export function CallScreenView({
     consentVersion = 'voice-v2',
     setup,
+    setupStep = null,
     setupBlocked = false,
     onOpenSetup,
     name,
@@ -643,6 +695,7 @@ export function CallScreenView({
                 staleConsent={error?.category === 'consent_stale'}
                 isAccepting={isAccepting}
                 setup={setup}
+                step={setupStep}
                 startDisabled={setupBlocked}
                 onAccept={onAcceptConsent}
                 onDecline={onDeclineConsent}

@@ -14,6 +14,7 @@
 
 import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
+import { foldDocsText } from './docsQuery'
 import { BookOpenText, Bot, Palette, ShieldCheck } from 'lucide-react'
 import { docsArt } from '@/assets/marketing'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
@@ -26,7 +27,9 @@ export type RoadmapStage = 'available' | 'progress' | 'off' | 'planned'
 
 export const ROADMAP_STAGES: readonly RoadmapStage[] = ['available', 'progress', 'off', 'planned']
 
-export type PhaseStatus = 'done' | 'current' | 'planned' | 'considering'
+export type PhaseStatus = 'done' | 'current' | 'partial' | 'planned' | 'considering'
+
+export type DocsPlanAccess = 'known' | 'signIn' | 'checking' | 'unavailable'
 
 export type RoadmapInitiativeId = 'novels' | 'charaStudio' | 'appAssistant' | 'contentSafety'
 
@@ -91,7 +94,7 @@ export interface DocsRoadmap {
     title: string
     intro: string
     reviewed: string
-    /** ISO date for `<time dateTime>`; keep in step with `docs.roadmap.reviewed`. */
+    /** ISO date shared by the visible review label and the time element. */
     reviewedDate: string
     note: string
     labels: {
@@ -125,7 +128,7 @@ export interface DocsRoadmap {
     done: RoadmapDoneEntry[]
 }
 
-export const ROADMAP_REVIEWED_DATE = '2026-10-15'
+export const ROADMAP_REVIEWED_DATE = '2026-11-25'
 
 const ROADMAP_SOURCES: readonly {
     key: string
@@ -139,7 +142,7 @@ const ROADMAP_SOURCES: readonly {
     { key: 'charaStudio', state: 'planned', initiative: 'charaStudio' },
     { key: 'lorebooks', state: 'implemented', feature: 'lorebooks' },
     { key: 'resources', state: 'implemented', feature: 'lorebookResources' },
-    { key: 'workspaces', state: 'implemented',  },
+    { key: 'workspaces', state: 'implemented' },
     { key: 'adventures', state: 'implemented', feature: 'adventures' },
     { key: 'groupChats', state: 'implemented', feature: 'groupChats' },
     { key: 'community', state: 'implemented', feature: 'communityCards' },
@@ -147,14 +150,19 @@ const ROADMAP_SOURCES: readonly {
     { key: 'calls', state: 'partial', feature: 'calls' },
     // Calls are 1:1 today (the BFF refuses group callbots); multi-character calls are planned.
     { key: 'groupCalls', state: 'planned' },
-    { key: 'appAssistant', state: 'implemented', feature: 'appAssistant', initiative: 'appAssistant' },
+    { key: 'appAssistant', state: 'partial', feature: 'appAssistant', initiative: 'appAssistant' },
     { key: 'contentSafety', state: 'partial', initiative: 'contentSafety' },
-    { key: 'billing', state: 'implemented',  },
+    { key: 'billing', state: 'implemented' },
     { key: 'patreon', state: 'planned' },
 ]
 
 /** Finished, bounded work confirmed against source in the latest review (newest first). */
 const DONE_SOURCES: readonly { id: string; area: string }[] = [
+    { id: 'chatModels', area: 'models' },
+    { id: 'aiSettings', area: 'models' },
+    { id: 'sharedVoicePicker', area: 'voices' },
+    { id: 'assistantTools', area: 'appAssistant' },
+    { id: 'novelWorkspace', area: 'novels' },
     { id: 'callChatReplay', area: 'calls' },
     { id: 'chatStream', area: 'core' },
     { id: 'savedHistory', area: 'adventures' },
@@ -166,10 +174,10 @@ const DONE_SOURCES: readonly { id: string; area: string }[] = [
 /** Phase order and prerequisites from the Novel refactor dossier (D1–D6). */
 const NOVEL_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: number[] }[] = [
     { id: 'reliable', status: 'current', dependsOn: [] },
-    { id: 'structure', status: 'planned', dependsOn: [1] },
-    { id: 'assistant', status: 'planned', dependsOn: [1, 2] },
-    { id: 'planning', status: 'planned', dependsOn: [2, 3] },
-    { id: 'delivery', status: 'planned', dependsOn: [1, 2] },
+    { id: 'structure', status: 'partial', dependsOn: [1] },
+    { id: 'assistant', status: 'partial', dependsOn: [1, 2] },
+    { id: 'planning', status: 'partial', dependsOn: [2, 3] },
+    { id: 'delivery', status: 'partial', dependsOn: [1, 2] },
     { id: 'series', status: 'planned', dependsOn: [2, 3, 4, 5] },
 ]
 
@@ -184,9 +192,9 @@ const CHARA_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: numbe
 
 /** Main assistant improvement grouped into user-visible phases (P0/P1, P2, P3, P4, P5). */
 const ASSISTANT_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: number[] }[] = [
-    { id: 'shared', status: 'planned', dependsOn: [] },
-    { id: 'edit', status: 'planned', dependsOn: [1] },
-    { id: 'search', status: 'planned', dependsOn: [1, 2] },
+    { id: 'shared', status: 'done', dependsOn: [] },
+    { id: 'edit', status: 'done', dependsOn: [1] },
+    { id: 'search', status: 'done', dependsOn: [1, 2] },
     { id: 'rollout', status: 'planned', dependsOn: [2, 3] },
     { id: 'extensions', status: 'considering', dependsOn: [3] },
 ]
@@ -211,7 +219,7 @@ const INITIATIVE_SOURCES: readonly {
         id: 'novels',
         icon: BookOpenText,
         art: docsArt.writing,
-        today: ['gallery', 'editor', 'codex', 'inline', 'history'],
+        today: ['gallery', 'editor', 'codex', 'inline', 'history', 'planning', 'delivery'],
         phases: NOVEL_PHASES,
     },
     {
@@ -225,7 +233,7 @@ const INITIATIVE_SOURCES: readonly {
         id: 'appAssistant',
         icon: Bot,
         art: docsArt.library,
-        today: ['answers', 'sources', 'editors', 'controls'],
+        today: ['answers', 'sources', 'editors', 'controls', 'tools'],
         phases: ASSISTANT_PHASES,
     },
     {
@@ -243,14 +251,15 @@ export function roadmapStage(state: RoadmapState, enabled: boolean | null): Road
     return state === 'partial' ? 'progress' : 'available'
 }
 
-function featureEnabled(feature: FrontendFeatureFlag | undefined): boolean | null {
-    return feature ? isFeatureEnabled(feature) : null
-}
-
-function roadmapItems(t: TFunction): DocsRoadmapItem[] {
+function roadmapItems(t: TFunction, planAccess: DocsPlanAccess): DocsRoadmapItem[] {
     return ROADMAP_SOURCES.map(({ key, state, feature, initiative }) => {
-        const enabled = featureEnabled(feature)
-        const availability = state === 'planned' ? 'planned' : enabled === null ? 'ungated' : enabled ? 'enabled' : 'disabled'
+        const enabled = feature && planAccess === 'known' ? isFeatureEnabled(feature) : null
+        let availability: string
+        if (state === 'planned') availability = 'planned'
+        else if (key === 'billing') availability = 'checkout'
+        else if (!feature) availability = 'ungated'
+        else if (enabled === null) availability = planAccess
+        else availability = enabled ? 'enabled' : 'disabled'
         return {
             id: key,
             state,
@@ -311,12 +320,15 @@ function formatList(t: TFunction, values: string[]): string {
     return `${values.slice(0, -1).join(', ')} ${t('docs.roadmap.and')} ${values[values.length - 1]}`
 }
 
-export function getRoadmapContent(t: TFunction): DocsRoadmap {
-    const items = roadmapItems(t)
+export function getRoadmapContent(t: TFunction, planAccess: DocsPlanAccess = 'known'): DocsRoadmap {
+    const items = roadmapItems(t, planAccess)
     return {
         title: t('docs.roadmap.title'),
         intro: t('docs.roadmap.intro'),
-        reviewed: t('docs.roadmap.reviewed'),
+        reviewed: t('docs.roadmap.reviewed', {
+            date: new Date(`${ROADMAP_REVIEWED_DATE}T00:00:00Z`),
+            formatParams: { date: { dateStyle: 'long', timeZone: 'UTC' } },
+        }),
         reviewedDate: ROADMAP_REVIEWED_DATE,
         note: t('docs.roadmap.note'),
         labels: {
@@ -364,24 +376,22 @@ export function getRoadmapContent(t: TFunction): DocsRoadmap {
 
 /** Lowercased haystack for one area card (search + filter). */
 export function roadmapItemSearchText(item: DocsRoadmapItem): string {
-    return [item.title, item.status, item.availability, item.current, item.next, item.decision].join(' ').toLowerCase()
+    return foldDocsText([item.title, item.status, item.availability, item.current, item.next, item.decision].join(' '))
 }
 
 /** Lowercased haystack for one recently completed entry. */
 export function roadmapDoneSearchText(entry: RoadmapDoneEntry): string {
-    return [entry.areaTitle, entry.title, entry.body].join(' ').toLowerCase()
+    return foldDocsText([entry.areaTitle, entry.title, entry.body].join(' '))
 }
 
 /** Lowercased haystack for one initiative panel. */
 export function initiativeSearchText(initiative: RoadmapInitiative): string {
-    return [
+    return foldDocsText([
         initiative.title,
         initiative.tagline,
         initiative.scope,
         initiative.progress,
         ...initiative.today,
         ...initiative.phases.flatMap((phase) => [phase.title, phase.body, phase.statusLabel]),
-    ]
-        .join(' ')
-        .toLowerCase()
+    ].join(' '))
 }

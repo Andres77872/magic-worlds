@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptedLanguages, catalogBadges, catalogSampleUrl, speaksLanguage } from './catalogBadges'
+import { acceptedLanguages, catalogBadges, speaksLanguage } from './catalogBadges'
 import { CATALOG_ELDRIN, CATALOG_IDRIS_ES_UNACCEPTED, CATALOG_MAREN_HOUSE, CATALOG_ORRIN_UNTESTED, CATALOG_SELA_LEAVING, CATALOG_TOBIAS_LOCKED, catalogVoice } from './fixtures'
 
 describe('catalogBadges (R1-FE-01)', () => {
@@ -27,21 +27,5 @@ describe('catalogBadges (R1-FE-01)', () => {
         expect(catalogBadges(CATALOG_SELA_LEAVING, { language: 'en' })).toEqual([])
         expect(catalogBadges(CATALOG_SELA_LEAVING, { language: 'en', isCurrent: true })).toEqual(['leaving'])
         expect(catalogBadges(catalogVoice({ disable_at: '2027-01-01T00:00:00Z' }), { isCurrent: true })).toEqual(['leaving'])
-    })
-
-    it('picks the sample in the wanted language, else the primary one', () => {
-        expect(catalogSampleUrl(CATALOG_ELDRIN, 'es')).toContain('language=es')
-        expect(catalogSampleUrl(CATALOG_ELDRIN, 'fr')).toContain('language=en')
-        expect(catalogSampleUrl(catalogVoice({ languages: [] }), 'en')).toBeNull()
-    })
-
-    it('skips missing samples before falling back to the primary language or another sample', () => {
-        const [english, spanish] = CATALOG_ELDRIN.languages
-        const noSpanishSample = catalogVoice({ languages: [english, { ...spanish, sample_url: '' }] })
-        expect(catalogSampleUrl(noSpanishSample, 'es-MX')).toBe(english.sample_url)
-
-        const noPrimarySample = catalogVoice({ languages: [{ ...english, sample_url: '' }, spanish] })
-        expect(catalogSampleUrl(noPrimarySample, 'en')).toBe(spanish.sample_url)
-        expect(catalogSampleUrl(noPrimarySample, 'fr')).toBe(spanish.sample_url)
     })
 })

@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredConversationMessage } from '@/shared'
@@ -31,8 +35,7 @@ describe('stored API request contracts', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         setTestFeatureFlags({ lorebooks: true })
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 
@@ -49,15 +52,30 @@ describe('stored API request contracts', () => {
             id: 'book-1',
             name: 'Mirror lore',
             entries: [{ id: 'entry-1', lorebookId: 'book-1', title: 'Mirror oath', content: 'Names bind.' }],
-        })
+        }, 'a'.repeat(64))
 
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
         expect(url).toMatch(/\/lorebooks\/book-1$/)
+        expect(new Headers(init.headers).get('If-Match')).toBe(`"${'a'.repeat(64)}"`)
         const body = JSON.parse(String(init.body))
         expect(body).toMatchObject({ name: 'Mirror lore', entries: [{ id: 'entry-1', title: 'Mirror oath', content: 'Names bind.' }] })
         expect(body.entries[0]).not.toHaveProperty('lorebookId')
+        expect(body.entries[0]).not.toHaveProperty('keys')
         expect(JSON.parse(String(init.body))).not.toHaveProperty('id')
         expect(JSON.parse(String(init.body))).not.toHaveProperty('lorebookId')
+    })
+
+    it('does not turn a partial book update into a replacement of entries, resources or settings', async () => {
+        fetchMock.mockResolvedValueOnce(json({}))
+        await apiService.updateLorebook('book-1', { name: 'Renamed', settings: { scanDepth: 4 } }, 'a'.repeat(64))
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Renamed', settings: { scanDepth: 4 } })
+    })
+
+    it('sends a new editor UUID as an insertion, not as an update to an existing entry', async () => {
+        const newEntryId = '7c4b079f-24d2-44a3-bb00-19ac1ad4960c'
+        fetchMock.mockResolvedValueOnce(json({}))
+        await apiService.updateLorebook('book-1', {entries:[{newEntryId,title:'Harbor',content:'Ships arrive.'}]}, 'a'.repeat(64))
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).entries).toEqual([{newEntryId,title:'Harbor',content:'Ships arrive.'}])
     })
 
     it.each([

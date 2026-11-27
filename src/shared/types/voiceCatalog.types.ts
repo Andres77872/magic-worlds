@@ -9,6 +9,7 @@
  */
 
 import type { NarrationTier } from './auth.types'
+import type { VoiceUsableBySurface } from './voiceContext.types'
 import type { VoiceProvider } from './voicePreset.types'
 
 /** 03 §5.4.2 — values verbatim. */
@@ -21,7 +22,7 @@ export type VoiceSubstitutionReason =
  *  SPA derives from catalog fields (`locked`, `house_voice`, `not_tested_language`); [08] fixes that split. */
 export type VoiceBadgeKey =
     | 'leaving' | 'needs_reselect' | 'retired' | 'replaced' | 'call_voice'
-    | 'locked' | 'expressive_only' | 'standard_fallback' | 'not_tested_language' | 'house_voice'
+    | 'locked' | 'not_tested_language' | 'house_voice'
 
 export interface EffectiveVoice {
     voice_key: string | null
@@ -48,8 +49,8 @@ export interface EffectiveVoiceResponse {
 }
 
 // ---------------------------------------------------------------------------
-// User catalog (D35, 03 §5.12; FE mirror of 09 §1.4). Dormant in R0: only
-// `apiService.listVoiceCatalog` / `getVoiceCatalogByKeys` and their tests use it.
+// User catalog (D35, 03 §5.12; FE mirror of 09 §1.4): the rows `apiService.listVoiceCatalog`
+// and the voice context (`GET /voices/context`) return.
 // ---------------------------------------------------------------------------
 
 /** Lifecycle of a catalog voice (03 §5.4.2). Non-active values appear only in `?keys=` lookups. */
@@ -88,9 +89,11 @@ export interface CatalogVoice {
     min_plan: 'plus' | 'pro' | string | null
     /** Set when the voice is deprecating, removed or blocked. */
     replacement: { voice_key: string; display_name: string } | null
+    /** Whether the caller can use it, per surface (the server's answer). Absent when the server could not judge it. */
+    usable?: VoiceUsableBySurface
 }
 
-/** `GET /voices/catalog` filters, verbatim from 03 §5.12. `after` is passed separately as the cursor. */
+/** `GET /voices/catalog` filters. `after` is passed separately as the cursor. */
 export interface CatalogQuery {
     provider?: VoiceProvider
     language?: string
@@ -108,10 +111,11 @@ export interface CatalogQuery {
     limit?: number
 }
 
-/** Page envelope (08 §5.1). The `?keys=` batch answers `{ items }` only. */
+/** One page of the catalog. `version` is the body's digest, sent back as `If-None-Match`. */
 export interface CatalogPage {
     items: CatalogVoice[]
     next_cursor: string | null
+    version?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -145,7 +149,7 @@ export interface VoiceSurfaceCapabilities {
     max_chars: number | null
     /** Per-turn narration cap (03 §5.8 `not_narrated`), when the server sends one. */
     max_turn_chars: number | null
-    /** `false` on Expressive means turns fall back to Standard (D05). Absent on the wire reads as healthy. */
+    /** The server's health flag for this surface and tier. Absent on the wire reads as healthy. */
     healthy: boolean
 }
 
@@ -155,7 +159,6 @@ export interface VoiceProviderCapabilities {
     profile_id: string
     label: string
     surfaces: VoiceSurfaceCapabilities[]
-    tiers_allowed: NarrationTier[]
     languages: string[]
     output_format: string
     operations: string[]
@@ -201,10 +204,6 @@ export interface VoiceCapabilities {
      * release and the adapter pins it. No code branches on it.
      */
     provider_route: 'elevenlabs'
-    /** Plan-clamped tiers (D05); empty when not reported. */
-    tiers_allowed: NarrationTier[]
-    /** `user_preferences.narration_tier` (D05); null when not reported. */
-    narration_tier: NarrationTier | null
     /** Fish calls require the expanded processing disclosure in voice-v3. */
     consent_version_required: 'voice-v2' | 'voice-v3'
     status: VoiceCapabilityStatus

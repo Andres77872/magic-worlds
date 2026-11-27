@@ -1,6 +1,6 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearVoiceCapabilitiesCache } from '@/shared/voice/voiceCapabilities'
 import { apiService } from '../index'
 
 const WS_A = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
@@ -36,19 +36,17 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'token-1')
+        setTestAccessToken('token-1')
         vi.stubGlobal('fetch', fetchMock)
         setTestFeatureFlags({ voices: true })
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-        clearVoiceCapabilitiesCache()
     })
 
     afterEach(() => {
         vi.unstubAllGlobals()
         vi.unstubAllEnvs()
         vi.restoreAllMocks()
-        clearVoiceCapabilitiesCache()
     })
 
     it('reads the account profile unscoped, even through a workspace client (09 §2.1)', async () => {
@@ -60,14 +58,14 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
         expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
     })
 
-    it('maps GET /voices/capabilities to the view model, unscoped, and caches it', async () => {
-        fetchMock.mockImplementation(async () => jsonResponse(CAPABILITIES))
+    it('maps the capabilities in GET /voices/context to the view model, unscoped, and caches it', async () => {
+        fetchMock.mockImplementation(async () => jsonResponse({ version: 'vctx-4a4d72f879cdb975ceebba72af4131b0', capabilities: CAPABILITIES }))
 
         const capabilities = await apiService.withWorkspace(WS_A).getVoiceCapabilities()
         await apiService.getVoiceCapabilities()
 
         expect(fetchMock).toHaveBeenCalledTimes(1)
-        expect(urlAt(0).pathname).toMatch(/\/voices\/capabilities$/)
+        expect(urlAt(0).pathname).toMatch(/\/voices\/context$/)
         expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
         expect(capabilities.surfaces[0].controls.map((control) => control.key)).toEqual(['stability', 'similarity_boost', 'speed'])
         expect(capabilities.surfaces[0].healthy).toBe(false)
@@ -79,9 +77,9 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
 
     it('rejects an unrecognised capabilities body and does not cache the failure', async () => {
         fetchMock.mockImplementationOnce(async () => jsonResponse({ ok: true }))
-        await expect(apiService.getVoiceCapabilities()).rejects.toMatchObject({ status: 502 })
+        await expect(apiService.getVoiceCapabilities()).rejects.toMatchObject({ status: 503 })
 
-        fetchMock.mockImplementationOnce(async () => jsonResponse(CAPABILITIES))
+        fetchMock.mockImplementationOnce(async () => jsonResponse({ version: 'vctx-4a4d72f879cdb975ceebba72af4131b0', capabilities: CAPABILITIES }))
         await expect(apiService.getVoiceCapabilities()).resolves.toMatchObject({ provider_route: 'elevenlabs', consent_version_required: 'voice-v2' })
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
@@ -109,24 +107,6 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
 
         expect(urlAt(0).searchParams.get('recommended_for')).toBe('card-7')
         expect(headersAt(0)['X-Workspace-Id']).toBe(WS_A)
-    })
-
-    it('looks up keys in batches of 100 and merges the items', async () => {
-        fetchMock.mockImplementation(async (url: string) => {
-            const keys = new URL(url, 'http://localhost').searchParams.get('keys')!.split(',')
-            return jsonResponse({ items: keys.map((key) => ({ voice_key: key, display_name: key.toUpperCase(), status: 'removed' })) })
-        })
-        const keys = Array.from({ length: 150 }, (_, index) => `vk_${index}`)
-
-        const items = await apiService.getVoiceCatalogByKeys([...keys, 'vk_1', ''])
-
-        expect(fetchMock).toHaveBeenCalledTimes(2)
-        expect(urlAt(0).searchParams.get('keys')!.split(',')).toHaveLength(100)
-        expect(urlAt(1).searchParams.get('keys')!.split(',')).toHaveLength(50)
-        expect(items).toHaveLength(150)
-        expect(items[0].status).toBe('removed')
-        await expect(apiService.getVoiceCatalogByKeys([])).resolves.toEqual([])
-        expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
     it('tolerates a server without the catalog route (404) as an error the caller handles', async () => {

@@ -8,7 +8,7 @@ import { BADGE_TONES, VoiceBadges, voiceBadgeCopy } from './VoiceBadges'
 
 const ALL: VoiceBadgeKey[] = [
     'leaving', 'needs_reselect', 'retired', 'replaced', 'call_voice',
-    'locked', 'expressive_only', 'standard_fallback', 'not_tested_language', 'house_voice',
+    'locked', 'not_tested_language', 'house_voice',
 ]
 
 describe('VoiceBadges (R1-FE-03, 09 §8)', () => {

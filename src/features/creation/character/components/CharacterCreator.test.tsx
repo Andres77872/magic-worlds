@@ -44,7 +44,7 @@ const mocks = vi.hoisted(() => ({
     editingCharacter: null as Record<string, unknown> | null,
     cardEdit: null as Record<string, unknown> | null,
     characters: [] as Record<string, unknown>[],
-    // The props the creator passes to the voice picker (a spy around the real dialog).
+    // The props the creator passes to the voice picker (a spy around the real picker).
     pickerProps: null as Record<string, unknown> | null,
 }))
 
@@ -53,9 +53,9 @@ vi.mock('@/features/voices', async (importOriginal) => {
     const { createElement } = await import('react')
     return {
         ...actual,
-        VoicePickerDialog: (props: Parameters<typeof actual.VoicePickerDialog>[0]) => {
+        VoicePicker: (props: Parameters<typeof actual.VoicePicker>[0]) => {
             mocks.pickerProps = props as unknown as Record<string, unknown>
-            return createElement(actual.VoicePickerDialog, props)
+            return createElement(actual.VoicePicker, props)
         },
     }
 })
@@ -111,10 +111,16 @@ vi.mock('@/infrastructure/api', () => ({
         listCardVersions: mocks.listCardVersions,
         waitForImageJob: vi.fn(),
         listThemeSongs: vi.fn().mockResolvedValue({ items: [] }),
+        // The media section's music models (`useMusicModels`).
+        getThemeSongModels: vi.fn(async () => (await import('@/features/musicModels/musicModelFixtures')).musicModelList),
+        setThemeSongPreference: vi.fn(async () => (await import('@/features/musicModels/musicModelFixtures')).musicModelList),
     },
 }))
 
 import { ApiError, apiService } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
+
+let voiceAccount = 0
 import {
     createWorkspaceTestState,
     OTHER_WORKSPACE_ID,
@@ -885,10 +891,15 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         badges: ['replaced'],
     }
     const extraApi = apiService as unknown as Record<string, unknown>
-    const EXTRA_KEYS = ['getVoiceCapabilities', 'listVoiceCatalog', 'listVoicePresets', 'getVoiceCatalogByKeys', 'getUserProfile', 'getEffectiveVoice', 'fetchProtectedMediaBlob']
+    const EXTRA_KEYS = ['getVoiceCapabilities', 'listVoiceCatalog', 'getVoiceContext', 'getUserProfile', 'getEffectiveVoice', 'fetchProtectedMediaBlob']
+    /** `GET /voices/context` describing `voices` (the catalog lookups of the voice field ride on it). */
+    const voiceContext = (voices: unknown[] = []) => ({ version: 'ctx', capabilities: null, saved: [], voices, previewTexts: {}, allowance: null, preferredLanguage: null })
+    /** A new account: the shared voice data starts empty, so each test sees only its own reads. */
+    const freshAccount = () => authSession.authenticate(`usr-creator-voice-${++voiceAccount}`, 'creator-voice-token')
 
     beforeEach(() => {
         vi.clearAllMocks()
+        freshAccount()
         setTestFeatureFlags({ voices: true })
         mocks.isAuthenticated = true
         mocks.editingCharacter = null
@@ -990,7 +1001,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
     })
 
     it('a leaving voice offers "Switch to {replacement}", which keeps the recipe and drops the projection (05 §7.8, AC-K6)', async () => {
-        extraApi.getVoiceCatalogByKeys = vi.fn().mockResolvedValue([CATALOG_SELA_LEAVING])
+        extraApi.getVoiceContext = vi.fn().mockResolvedValue(voiceContext([CATALOG_SELA_LEAVING]))
         const sela = { ...V2_VOICE, voice_key: VOICE_KEY_SELA, voice_name: 'Sela', settings: { stability: 0.4, similarity_boost: 0.8, speed: 0.95 }, emotion: 'calm' }
         mocks.editingCharacter = {
             id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice: sela,
@@ -1003,8 +1014,8 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         const switchTo = await screen.findByRole('button', { name: 'Switch to Maren' })
         switchTo.focus()
         fireEvent.click(switchTo)
-        expect(extraApi.getVoiceCatalogByKeys).toHaveBeenCalledTimes(1)
-        expect(extraApi.getVoiceCatalogByKeys).toHaveBeenCalledWith([VOICE_KEY_SELA])
+        expect(extraApi.getVoiceContext).toHaveBeenCalledTimes(1)
+        expect((extraApi.getVoiceContext as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ keys: [VOICE_KEY_SELA] })
         expect(screen.getByText('Maren')).toBeInTheDocument()
         expect(screen.queryByText(/^Leaving/)).not.toBeInTheDocument()
         expect(screen.queryByTestId('voice-owner-prompts')).not.toBeInTheDocument()
@@ -1020,9 +1031,8 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
     })
 
     it('"Choose a voice" (needs_reselect) and "Pick another" (retired) open the picker; no projection, no prompt', async () => {
-        extraApi.getVoiceCatalogByKeys = vi.fn().mockResolvedValue([])
-        // The opened picker waits on its lists (it is the real dialog).
-        extraApi.listVoicePresets = vi.fn(() => new Promise(() => undefined))
+        // The opened picker reads the voice context (it is the real picker); nothing describes this voice.
+        extraApi.getVoiceContext = vi.fn().mockResolvedValue(voiceContext())
         const withBadges = (badges: string[]) => ({
             id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice: { ...V2_VOICE },
             effective_voice: { ...EFFECTIVE, voice_key: V2_VOICE.voice_key, display_name: 'Eldrin', substitution_reason: null, badges },
@@ -1049,10 +1059,17 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         expect(mocks.pickerProps?.open).toBe(true)
         second.unmount()
 
+        // Without a projection there is nothing to look up: on a new account (nothing held), no read names the voice
+        // (the capabilities still come with the context). The reads the open picker started go out first.
+        await act(async () => {})
+        freshAccount()
+        const read = extraApi.getVoiceContext as ReturnType<typeof vi.fn>
+        read.mockClear()
         mocks.editingCharacter = { ...withBadges(['leaving', 'needs_reselect', 'retired']), effective_voice: undefined }
         render(<CharacterCreator />)
         expect(screen.queryByTestId('voice-owner-prompts')).not.toBeInTheDocument()
-        expect(extraApi.getVoiceCatalogByKeys).not.toHaveBeenCalled()
+        await act(async () => {})
+        expect(read.mock.calls.flatMap(call => (call[1] as { keys?: string[] } | undefined)?.keys ?? [])).not.toContain(V2_VOICE.voice_key)
     })
 
     /** A saved card heard as Maren, with Maren's catalog sample (05 §7.8). */
@@ -1063,7 +1080,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
             ref_id: 'c1',
             voices: [{ json_path: 'voice', effective_voice: { ...EFFECTIVE, voice_key: VOICE_KEY_MAREN, substitution_reason: null, badges: [] } }],
         })
-        extraApi.getVoiceCatalogByKeys = vi.fn().mockResolvedValue([CATALOG_MAREN_HOUSE])
+        extraApi.getVoiceContext = vi.fn().mockResolvedValue(voiceContext([CATALOG_MAREN_HOUSE]))
         extraApi.fetchProtectedMediaBlob = vi.fn().mockResolvedValue(new Blob(['mp3'], { type: 'audio/mpeg' }))
         extraApi.getUserProfile = vi.fn().mockResolvedValue({ membership: {} })
     }
@@ -1088,7 +1105,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
             expect(sample).toHaveTextContent('Play sample')
             fireEvent.click(sample)
             await waitFor(() => expect(screen.getByRole('button', { name: 'Play sample of Maren, English' })).toHaveAttribute('aria-pressed', 'true'))
-            expect(extraApi.getVoiceCatalogByKeys).toHaveBeenCalledWith([VOICE_KEY_MAREN])
+            expect((extraApi.getVoiceContext as ReturnType<typeof vi.fn>).mock.lastCall?.[1]).toMatchObject({ keys: [VOICE_KEY_MAREN] })
             expect(extraApi.fetchProtectedMediaBlob).toHaveBeenCalledWith(CATALOG_MAREN_HOUSE.languages[0].sample_url, 'audio/mpeg')
             // The projection came with the card: no effective-voice read.
             expect(extraApi.getEffectiveVoice).not.toHaveBeenCalled()

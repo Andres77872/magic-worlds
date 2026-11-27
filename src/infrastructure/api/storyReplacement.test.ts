@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { isReplacementRequest,isReplacementWrite,verifyReplacementPreview,verifyReplacementAck } from './storyReplacementContract'
@@ -10,7 +11,7 @@ import { replacementAck,replacementPreview,replacementWrite } from '@/test/fixtu
 import { replacementIntent,isReplacementIntent } from '@/features/novel/persistence/replacementJournal'
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
 const preview=replacementPreview(),query=preview.operation.op==='replace'?preview.operation.preview:null!
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','replace-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('replace-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('binds bounded literal intent, previews and exact receipts in private POST bodies',async()=>{
     const write=replacementWrite(),ack=replacementAck(write)
@@ -43,9 +44,8 @@ it('checks every reviewed scene hash and match before retaining a confirmed jour
         {...ack,matches:[{...ack.matches[0],position:5}]}])expect(verifyReplacementAck(value,'story-1',write)).toBe(false)
     expect(isReplacementIntent({...intent,ack:{...ack,scenes:[{...ack.scenes[0],contentHash:'e'.repeat(64)}]}})).toBe(false)
 })
-const wire=process.env.NOVEL_REPLACE_PERSISTENCE
-it.skipIf(!wire||!existsSync(wire))('validates native ICU, protected preview, exact receipt, undo and redo HTTP/MySQL outputs',()=>{
-    const value=JSON.parse(readFileSync(wire!,'utf8'))
+novelIntegration('validates native ICU, protected preview, exact receipt, undo and redo HTTP/MySQL outputs',()=>{
+    const value=readNovelResponse('novel-replace-persistence.json')
     expect(verifyReplacementPreview(value.preview,value.storyId,value.previewRequest)).toBe(true)
     expect(verifyReplacementAck(value.ack,value.storyId,value.write)).toBe(true)
     expect(isReplacementIntent({...replacementIntent(value.preview,value.write.requestId),ack:value.ack})).toBe(true)

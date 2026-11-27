@@ -512,7 +512,6 @@
       "roles": {
         "primary": {
           "catalog_model_key": "writer",
-          "price_quote": null,
           "provider_model_id": "provider-writer",
           "settings": {
             "temperature": null,

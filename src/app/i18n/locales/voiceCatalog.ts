@@ -39,6 +39,7 @@ export const voiceCatalogEn = {
         old: 'Old',
     },
     tags: 'Tags',
+    tagsLimit: 'A search takes up to {{count}} tags. Remove one to add another.',
     recommended: 'Recommended for this character',
     loadMore: 'Load more',
     empty: 'No voices match these filters.',
@@ -55,8 +56,6 @@ export const voiceCatalogEn = {
     /** The picker's current-voice row (05 §7.2), told apart from the same voice's catalog row. */
     playCurrentSample: 'Play sample of the current voice, {{name}}, {{language}}',
     use: 'Use',
-    /** Screen-reader text of one row language and the tiers it is accepted on (05 §7.4). */
-    languageTiers: '{{language}}: {{tiers}}',
     languages: 'Languages',
     filters: {
         provider: 'Provider',
@@ -97,6 +96,7 @@ export const voiceCatalogEs = {
         old: 'Mayor',
     },
     tags: 'Etiquetas',
+    tagsLimit: 'Una búsqueda admite hasta {{count}} etiquetas. Quita una para añadir otra.',
     recommended: 'Recomendadas para este personaje',
     loadMore: 'Cargar más',
     empty: 'Ninguna voz coincide con estos filtros.',
@@ -109,7 +109,6 @@ export const voiceCatalogEs = {
     playSampleIn: 'Reproducir muestra de {{name}}, {{language}}',
     playCurrentSample: 'Reproducir muestra de la voz actual, {{name}}, {{language}}',
     use: 'Usar',
-    languageTiers: '{{language}}: {{tiers}}',
     languages: 'Idiomas',
     filters: {
         provider: 'Proveedor',
@@ -121,32 +120,79 @@ export const voiceCatalogEs = {
     },
 }
 
-/** New `voices.picker` keys, spread into the existing inline picker object. */
-export const voicePickerCatalogEn = {
-    presetsTab: 'Presets',
-    /**
-     * 05 §7.4 / §9.3 `voices.picker.eligibilityError` (D32): a 422 `voice_not_eligible` on save, shown
-     * on the voice field and as the save error (`voiceWriteErrorKey`).
-     */
-    eligibilityError: 'This voice can’t be picked right now. Choose another.',
-    /**
-     * 05 §10 audio controls: a preset row's buttons name the preset, the preview also its voice and the
-     * language heard ("Preview Harbour master, Eldrin, English"). The visible text stays "Preview" / "Use".
-     */
-    previewNamed: 'Preview {{name}}, {{voice}}, {{language}}',
-    /** WCAG 2.5.3: a paid preview's name starts with its visible text (`label`, "Preview · 1 credit"). */
-    previewNamedCredit: '{{label}}: {{name}}, {{voice}}, {{language}}',
-    stopNamed: 'Stop the preview of {{name}}',
+/**
+ * The voice picker (`voices.picker.*`): the one list of voices, with its two sides. A voice is a **voice**; a voice
+ * with settings someone saved for it is a **saved voice**; one the app offers to everyone is a **recommended**
+ * saved voice. `reason.*` are the words for the server's answer to "can this voice be used here".
+ */
+export const voicePickerEn = {
+    eyebrow: 'Voice',
+    title: 'Choose a voice',
+    /** The picker's title when the host says whose voice it is. */
+    titleFor: 'Voice for {{name}}',
+    clearVoice: 'Clear voice',
+    currentlyUsing: 'Currently using',
+    sideLabel: 'Which voices to show',
+    savedSide: 'Saved',
+    allSide: 'All voices',
+    savedVoice: 'Saved voice',
+    recommended: 'Recommended',
+    use: 'Use',
+    selected: 'Selected',
     useNamed: 'Use {{name}}',
     selectedNamed: 'Selected: {{name}}',
+    noSaved: 'No saved voices yet',
+    noSavedHelper: 'Pick any voice, or save one with your own settings in Voice Studio.',
+    browseAll: 'Browse all voices',
+    noSavedMatch: 'No saved voice matches. Try all voices.',
+    savedUnavailable: 'Your saved voices could not be loaded.',
+    sampleSlot: 'Press play on a voice to hear its sample. Samples are free.',
+    sampleLoading: 'Loading the sample…',
+    manage: 'Manage voices',
+    viewPlans: 'View plans',
+    reason: {
+        notForCalls: 'Not for calls',
+        noLongerAvailable: 'No longer available',
+        needsPlan: 'Needs {{plan}}',
+        needsUpgrade: 'Needs a higher plan',
+        temporarilyUnavailable: 'Temporarily unavailable',
+        wrongLanguage: 'Does not speak this chat’s language',
+    },
+    /** A save refused for the voice itself (`voice_not_eligible`), shown on the voice field and as the save error. */
+    eligibilityError: 'This voice can’t be picked right now. Choose another.',
 }
 
-export const voicePickerCatalogEs = {
-    presetsTab: 'Presets',
-    eligibilityError: 'Esta voz no se puede elegir ahora mismo. Elige otra.',
-    previewNamed: 'Previsualizar {{name}}, {{voice}}, {{language}}',
-    previewNamedCredit: '{{label}}: {{name}}, {{voice}}, {{language}}',
-    stopNamed: 'Detener la vista previa de {{name}}',
+export const voicePickerEs = {
+    eyebrow: 'Voz',
+    title: 'Elige una voz',
+    titleFor: 'Voz de {{name}}',
+    clearVoice: 'Quitar voz',
+    currentlyUsing: 'Voz actual',
+    sideLabel: 'Qué voces mostrar',
+    savedSide: 'Guardadas',
+    allSide: 'Todas las voces',
+    savedVoice: 'Voz guardada',
+    recommended: 'Recomendada',
+    use: 'Usar',
+    selected: 'Seleccionada',
     useNamed: 'Usar {{name}}',
     selectedNamed: 'Seleccionada: {{name}}',
+    noSaved: 'Aún no hay voces guardadas',
+    noSavedHelper: 'Elige cualquier voz, o guarda una con tus propios ajustes en el Estudio de voz.',
+    browseAll: 'Ver todas las voces',
+    noSavedMatch: 'Ninguna voz guardada coincide. Prueba en todas las voces.',
+    savedUnavailable: 'No se pudieron cargar tus voces guardadas.',
+    sampleSlot: 'Pulsa reproducir en una voz para oír su muestra. Las muestras son gratis.',
+    sampleLoading: 'Cargando la muestra…',
+    manage: 'Administrar voces',
+    viewPlans: 'Ver planes',
+    reason: {
+        notForCalls: 'No sirve para llamadas',
+        noLongerAvailable: 'Ya no está disponible',
+        needsPlan: 'Requiere {{plan}}',
+        needsUpgrade: 'Requiere un plan superior',
+        temporarilyUnavailable: 'No disponible por ahora',
+        wrongLanguage: 'No habla el idioma de este chat',
+    },
+    eligibilityError: 'Esta voz no se puede elegir ahora mismo. Elige otra.',
 }

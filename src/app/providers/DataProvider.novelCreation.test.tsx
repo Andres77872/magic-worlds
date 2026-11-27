@@ -14,7 +14,7 @@ import { writeNovelMutation } from '@/shared/novelMutationJournal'
 import { writingTemplate } from '@/features/novel/utils/writingTemplates'
 
 const session=vi.hoisted(()=>({userHash:'create-author',accountKey:'create-author:1',authEpoch:1,workspaceId:'work-one',workspaceEpoch:1,archived:false}))
-const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),createStory:vi.fn(),getStoryCreationResult:vi.fn()}))
+const api=vi.hoisted(()=>({getPlayCounts:vi.fn().mockResolvedValue({ worlds:0,items:0,chats:0,adventures:0,novels:0,lorebooks:0 }),getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),createStory:vi.fn(),getStoryCreationResult:vi.fn()}))
 vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch,workspaces:[{id:session.workspaceId,archived_at:session.archived?'2026-10-16T00:00:00Z':null}]})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))

@@ -7,9 +7,13 @@ import type {
     CatalogVoice,
     CharacterVoiceV2,
     EffectiveVoice,
-    NarrationTier,
+    PreviewTextItem,
+    SavedVoice,
     VoiceCapabilities,
+    VoiceContext,
+    VoicePreset,
     VoicePresetV2,
+    VoicePreviewAllowance,
     VoiceSubstitutionReason,
 } from '@/shared'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
@@ -48,7 +52,6 @@ const REASON_BADGES: Partial<Record<VoiceSubstitutionReason, EffectiveVoice['bad
     voice_blocked: ['replaced'],
     voice_unavailable: ['replaced'],
     language_unsupported: ['replaced'],
-    tier_fallback: ['standard_fallback'],
     not_call_eligible: ['call_voice'],
 }
 
@@ -164,20 +167,59 @@ export const PRESET_V2_GLOBAL: VoicePresetV2 = {
     provider: 'elevenlabs',
 }
 
-type Plan = 'free' | 'plus' | 'pro'
-
-/** Capabilities for a plan, from the BFF body (I-32: Free is Standard only). */
-export function capabilitiesFor(plan: Plan, narrationTier: NarrationTier = 'standard'): VoiceCapabilities {
-    const tiers: NarrationTier[] = plan !== 'free' ? ['standard', 'expressive'] : ['standard']
-    const capabilities = toVoiceCapabilities({
-        ...BFF_R0_BODY,
-        tiers_allowed: tiers,
-        narration_tier: narrationTier,
-    })
+function parsedCapabilities(): VoiceCapabilities {
+    const capabilities = toVoiceCapabilities(BFF_R0_BODY)
     if (!capabilities) throw new Error('The R0 capabilities fixture no longer parses.')
     return capabilities
 }
 
-export const CAPABILITIES_EL_FREE = capabilitiesFor('free')
-export const CAPABILITIES_EL_PLUS = capabilitiesFor('plus')
-export const CAPABILITIES_EL_PRO = capabilitiesFor('pro', 'expressive')
+/** The voice capabilities, from the BFF body. Every plan reads the same ones (there is one narration tier, D-7). */
+export const CAPABILITIES_EL_PLUS = parsedCapabilities()
+
+/** The fixed preview lines the voice context carries, by language. */
+export const PREVIEW_TEXTS_BY_LANGUAGE: Readonly<Record<string, PreviewTextItem[]>> = {
+    en: [
+        { text_id: 'narration', kind: 'narration', text: 'The lanterns along the harbour flickered as the tide came in.' },
+        { text_id: 'dialogue', kind: 'dialogue', text: '"Keep your voice down. The ferryman listens to everything."' },
+        { text_id: 'thought', kind: 'thought', text: 'One more crossing, and the promise would finally be kept.' },
+    ],
+}
+
+/** A saved voice as the voice context sends it: the row, its catalog entry (found in `catalog`, else none). */
+export function savedVoice(row: VoicePreset, catalog: readonly CatalogVoice[] = CATALOG_PAGE): SavedVoice {
+    return { ...row, voice: catalog.find((item) => item.voice_key === row.voice_key) ?? null } as SavedVoice
+}
+
+export interface VoiceContextFixture {
+    capabilities?: VoiceCapabilities | null
+    saved?: readonly VoicePreset[]
+    /** Catalog entries of the saved voices (and of `voices`). */
+    catalog?: readonly CatalogVoice[]
+    voices?: readonly CatalogVoice[]
+    previewTexts?: Readonly<Record<string, PreviewTextItem[]>>
+    allowance?: VoicePreviewAllowance | null
+    preferredLanguage?: string | null
+    version?: string
+}
+
+/** `GET /voices/context`, parsed: what the shared voice data holds. */
+export function voiceContext({
+    capabilities = CAPABILITIES_EL_PLUS,
+    saved = [],
+    catalog = CATALOG_PAGE,
+    voices = [],
+    previewTexts = PREVIEW_TEXTS_BY_LANGUAGE,
+    allowance = null,
+    preferredLanguage = 'en',
+    version = 'vctx-fixture',
+}: VoiceContextFixture = {}): VoiceContext {
+    return {
+        version,
+        capabilities,
+        saved: saved.map((row) => savedVoice(row, catalog)),
+        voices: [...voices],
+        previewTexts: { ...previewTexts },
+        allowance,
+        preferredLanguage,
+    }
+}

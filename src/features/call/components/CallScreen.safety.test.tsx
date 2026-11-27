@@ -15,7 +15,7 @@ import { apiService } from '@/infrastructure/api'
 import type { VoiceCapabilities } from '@/shared/types'
 import type { VoiceCallState } from '@/shared/types/voice.types'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
 import {
     createWorkspaceTestState,
     OTHER_WORKSPACE_ID,
@@ -60,7 +60,8 @@ vi.mock('@/app/hooks', () => ({
     useData: () => ({ refreshCharacterChatVoice: vi.fn() }),
 }))
 
-vi.mock('@/features/llmProfiles/LlmFeatureControl', () => ({ LlmFeatureControl: () => null }))
+vi.mock('@/features/llmProfiles/ModelPicker', () => ({ ModelPicker: () => null }))
+vi.mock('@/shared/ai/useModelChoice', () => ({ useModelChoice: () => ({ status: 'ready', current: { profile_id: 'call-model', name: 'Haiku' } }) }))
 vi.mock('@/shared/voiceFeatureFlag', () => ({ isFrontendVoiceModeEnabled: () => true }))
 
 const MINUTE = 60_000
@@ -180,10 +181,12 @@ describe('CallScreen break nudge from the capabilities safeguards (R2-BE-01)', (
     beforeEach(() => {
         vi.useFakeTimers()
         controller.state = 'listening'
+        // The start dialog reads the voice context; nothing here depends on it.
+        vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue({ version: 'none', capabilities: null, saved: [], voices: [], previewTexts: {}, allowance: null, preferredLanguage: null })
     })
 
     it('nudges after break_nudge_minutes of a live call', async () => {
-        const body = { ...BFF_EL_PLUS_BODY, safeguards: { ...BFF_EL_PLUS_BODY.safeguards, break_nudge_minutes: 20 } }
+        const body = { ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: 20 } }
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(body))
         renderCall()
         await settle()
@@ -196,7 +199,7 @@ describe('CallScreen break nudge from the capabilities safeguards (R2-BE-01)', (
     it.each([
         ['the default safeguards (all off)', BFF_R0_BODY],
         ['capabilities without a safeguards key', WITHOUT_SAFEGUARDS],
-        ['a Plus plan with no interval', BFF_EL_PLUS_BODY],
+        ['a body with an interval of 0', { ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: 0 } }],
     ] as const)('never nudges for %s', async (_name, body) => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(body))
         renderCall()

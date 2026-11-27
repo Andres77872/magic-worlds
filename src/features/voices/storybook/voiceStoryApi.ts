@@ -8,24 +8,36 @@
  * draft back, audio renders reject (Storybook plays no audio), and any other
  * call rejects, so a voice story never reaches an API. The returned function
  * restores the singleton.
+ *
+ * The shared voice data (`voiceStore`) reads only for a signed-in account, and
+ * keeps what it read per account: each story signs a fresh story reader in, so
+ * it reads its own fakes, and signs it out again on the way out.
  */
 import { apiService } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
 import type {
     CatalogPage,
     CatalogQuery,
     CatalogVoice,
-    PreviewTextsResponse,
+    PreviewTextItem,
     UserPreferences,
     UserPreferencesUpdate,
     VoiceCapabilities,
+    VoiceContextQuery,
     VoicePreset,
     VoicePresetV2Write,
+    VoicePreviewAllowance,
 } from '@/shared'
-import { CAPABILITIES_EL_PLUS, CATALOG_PAGE, PRESET_V2_USER } from '../fixtures'
+import { CAPABILITIES_EL_PLUS, CATALOG_PAGE, PRESET_V2_USER, voiceContext } from '../fixtures'
+import { STORY_USER_HASH } from './VoiceStoryProviders'
 
 export interface VoiceStoryApiOptions {
-    /** `'fail'`: the capabilities read fails (the V2 surfaces show their read-only state). */
+    /** `'fail'`: the voice context carries no capabilities (the settings show their read-only state). */
     capabilities?: VoiceCapabilities | 'fail'
+    /** `'fail'`: `GET /voices/context` fails; `'loading'`: it never answers. */
+    context?: 'fail' | 'loading'
+    /** The previews left that the voice context carries. */
+    allowance?: VoicePreviewAllowance | null
     presets?: VoicePreset[]
     /** `'unavailable'`: the catalog answers 404; `'loading'`: it never answers. */
     catalog?: CatalogVoice[] | 'unavailable' | 'loading'
@@ -38,7 +50,7 @@ export interface VoiceStoryApiOptions {
     membership?: Record<string, unknown>
 }
 
-const STORY_PREVIEW_TEXTS: PreviewTextsResponse = {
+const STORY_PREVIEW_TEXTS: { items: PreviewTextItem[] } = {
     items: [
         { text_id: 'narration', kind: 'narration', text: 'The lanterns along the harbour flickered as the tide came in.' },
         { text_id: 'dialogue', kind: 'dialogue', text: '"Keep your voice down. The ferryman listens to everything."' },
@@ -78,8 +90,10 @@ export function installVoiceStoryApi(options: VoiceStoryApiOptions = {}): () => 
     let preferences: UserPreferences = {
         preferred_language: 'en',
         has_preference: true,
-        narration_tier: (capabilities === 'fail' ? null : capabilities.narration_tier) ?? 'standard',
     }
+    // A fresh reader each story: the voice data it held for the last story is not this one's.
+    authSession.continueSignedOut()
+    authSession.authenticate(STORY_USER_HASH, `story.${btoa(JSON.stringify({ project_hash: 'storybook' }))}.token`)
     const service = apiService as unknown as Record<string, unknown>
     const saved = new Map<string, PropertyDescriptor | undefined>()
     for (const key of Object.getOwnPropertyNames(Object.getPrototypeOf(apiService))) {
@@ -101,19 +115,28 @@ export function installVoiceStoryApi(options: VoiceStoryApiOptions = {}): () => 
     })
     Object.assign(service, {
         withWorkspace: () => apiService,
+        getVoiceContext: async (_held?: unknown, query: VoiceContextQuery = {}) => {
+            if (options.context === 'loading') return never()
+            if (options.context === 'fail') throw new StoryApiError('The voice context is not available.', 503)
+            return voiceContext({
+                capabilities: capabilities === 'fail' ? null : capabilities,
+                saved: presets,
+                catalog: catalogItems,
+                voices: catalogItems.filter((item) => (query.keys ?? []).includes(item.voice_key)),
+                previewTexts: { en: STORY_PREVIEW_TEXTS.items },
+                allowance: options.allowance ?? null,
+                preferredLanguage: preferences.preferred_language ?? null,
+            })
+        },
         getVoiceCapabilities: async () => {
             if (capabilities === 'fail') throw new StoryApiError('Voice capabilities are not available.', 404)
             return capabilities
         },
-        // Synchronous, like the real cache peek: the async catch-all above would hand useVoiceCapabilities a Promise.
-        peekVoiceCapabilities: () => null,
         listVoiceCatalog: (filters: CatalogQuery = {}, cursor?: string | null) => {
             if (catalog === 'loading') return never()
             if (catalog === 'unavailable') return Promise.reject(new StoryApiError('The voice catalog is not available.', 404))
             return Promise.resolve(storyCatalogPage(catalog, filters, cursor, pageSize))
         },
-        getVoiceCatalogByKeys: async (keys: readonly string[]) => catalogItems.filter((item) => keys.includes(item.voice_key)),
-        listVoicePresets: async () => presets,
         createVoicePreset: async (body: VoicePresetV2Write) => {
             const row = write(body, `story-${presets.length + 1}`)
             presets = [row, ...presets]
@@ -136,11 +159,11 @@ export function installVoiceStoryApi(options: VoiceStoryApiOptions = {}): () => 
             preferences = { ...preferences, ...body }
             return preferences
         },
-        getPreviewTexts: async () => STORY_PREVIEW_TEXTS,
         previewVoice: async () => { throw new StoryApiError('Previews are not rendered in Storybook.', 503) },
         fetchProtectedMediaBlob: async () => { throw new StoryApiError('Samples are not played in Storybook.', 503) },
     })
     return () => {
+        authSession.continueSignedOut()
         for (const [key, descriptor] of saved) {
             if (descriptor) Object.defineProperty(apiService, key, descriptor)
             else delete service[key]

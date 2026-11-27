@@ -1,5 +1,5 @@
 /**
- * Recipe-preview copy (`voices.preview.*`, D18, 05 §6.3–6.4 and §9.3): the
+ * Voice preview copy (`voices.preview.*`, D18, 05 §6.3–6.4 and §9.3): the
  * fixed-text chooser, the transcript, the "{n} previews left today" helper and
  * the preview errors. es drafts follow 05 §9.3 and await LOC review.
  */

@@ -1,4 +1,3 @@
-import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * In-app product docs (#/docs): a candlelit hero, a Guide / Roadmap view switch
  * (WAI-ARIA tabs) with one search that narrows whichever view is open, and
@@ -7,10 +6,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * - Guide: "On this page" nav + data-driven sections (GuideView).
  * - Roadmap: featured initiatives with phases + every area by status (RoadmapView).
  *
- * All copy lives in `docsContent.ts` / `roadmapContent.ts`. Create buttons and
- * App-map panels share one gated handler, so guests get the login modal
- * instead of a dead end. The page renders inside the app shell's `<main>`, so
- * it uses no landmark of its own beyond its navs.
+ * Guide and Roadmap share a search and the account's feature-access snapshot.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +15,8 @@ import { useAuth, useNavigation } from '@/app/hooks'
 import { docsHeroArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isPageFeatureEnabled } from '@/shared/featureFlags'
-import { Button, Icon, IconTile, PageHeader, TabPanel, Tabs, useIsDesktop, type TabOption } from '@/ui/primitives'
+import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
+import { Button, Icon, IconTile, PageHeader, TabPanel, Tabs, tabPanelId, useIsDesktop, type TabOption } from '@/ui/primitives'
 import { DOC_SECTION_IDS, getDocsContent, sectionSearchText } from './docsContent'
 import { initiativeSearchText, roadmapDoneSearchText, roadmapItemSearchText, type RoadmapInitiativeId } from './roadmapContent'
 import { DocsQueryContext } from './docsQuery'
@@ -42,20 +39,29 @@ function afterPaint(run: () => void) {
 }
 
 export function DocsPage() {
-    useFeatureFlags()
+    const flags = useFeatureFlags()
     const { t } = useTranslation()
-    const docs = useMemo(() => getDocsContent(t), [t])
     const { setPage } = useNavigation()
     const { isAuthenticated, openLoginModal } = useAuth()
+    const docs = useMemo(() => {
+        const planAccess = !isAuthenticated ? 'signIn'
+            : flags.phase === 'ready' ? 'known'
+            : flags.phase === 'idle' || flags.phase === 'loading' ? 'checking'
+            : 'unavailable'
+        const content = getDocsContent(t, planAccess)
+        // The App map and its search index use the same visible destinations.
+        return { ...content, mapItems: content.mapItems.filter((item) => isPageFeatureEnabled(item.page)) }
+    }, [t, isAuthenticated, flags])
     const desktop = useIsDesktop()
     const { route, navigate } = useDocsRoute()
+    const landedRoute = useRef<typeof route | null>(null)
     const view = route.view
     const searchRef = useRef<HTMLInputElement | null>(null)
     const { query, setQuery, normalized, settled } = useDocsSearch(searchRef)
     const [activeSection, setActiveSection] = useScrollSpy(DOC_SECTION_IDS, view === 'guide')
     const [modifier] = useState(modifierKeyLabel)
 
-    // Per-section haystacks, rebuilt only when the language (docs) changes.
+    // Rebuild the search index with the current copy and available destinations.
     const searchIndex = useMemo(() => docs.sections.map((section) => [section.id, sectionSearchText(docs, section.id)] as const), [docs])
     const filtering = normalized.length > 0
     const matchedIds = useMemo(
@@ -77,30 +83,30 @@ export function DocsPage() {
           ? t('docs.search.results', { count: matchedIds?.size ?? 0 })
           : t('docs.search.roadmapResults', { count: roadmapMatches })
 
-    // A deep link (`section=`) lands on its target once, after first layout.
-    const [initialSection] = useState(route.section)
     useEffect(() => {
-        if (!initialSection) return
-        afterPaint(() => {
-            scrollDocsTargetIntoView(initialSection)
-            focusDocsTarget(initialSection)
+        const { view: targetView, section } = route
+        if (!section || landedRoute.current === route) return
+        const target = document.getElementById(section)
+        const panel = document.getElementById(tabPanelId(VIEW_ID, targetView))
+        if (!target || !panel?.contains(target)) return
+
+        const frame = requestAnimationFrame(() => {
+            if (target.hidden) {
+                // Re-run after the cleared search renders the linked section.
+                if (normalized) setQuery('')
+                return
+            }
+            landedRoute.current = route
+            if (targetView === 'guide') setActiveSection(section)
+            scrollDocsTargetIntoView(section)
+            focusDocsTarget(section)
         })
-    }, [initialSection])
+        return () => cancelAnimationFrame(frame)
+    }, [route, normalized, setActiveSection, setQuery])
 
     const goToSection = (id: string) => {
         setActiveSection(id)
         navigate({ view: 'guide', section: id })
-        const land = () => {
-            scrollDocsTargetIntoView(id)
-            focusDocsTarget(id)
-        }
-        // A filtered-out target is laid out only after the search clears.
-        if (!isMatch(id)) {
-            setQuery('')
-            afterPaint(land)
-        } else {
-            land()
-        }
     }
 
     const switchView = (next: DocsView) => {
@@ -110,12 +116,6 @@ export function DocsPage() {
 
     const jumpInRoadmap = (anchor: string) => {
         navigate({ view: 'roadmap', section: anchor })
-        // Like the Guide nav: a target the search hides is shown by clearing it.
-        if (document.getElementById(anchor)?.hidden) setQuery('')
-        afterPaint(() => {
-            scrollDocsTargetIntoView(anchor)
-            focusDocsTarget(anchor)
-        })
     }
 
     const openRoadmap = (initiative?: RoadmapInitiativeId) => {

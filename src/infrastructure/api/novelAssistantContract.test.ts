@@ -33,11 +33,12 @@ describe('novel assistant evidence and staged proposal boundary',()=>{
         expect(verifyNovelAssistantRecord(record,index.id,executionId)).toBe(true)
         expect(verifyAssistantTurn(JSON.parse(JSON.stringify(turn)),'novel',7,'novel-contract-1')).toBe(true)
     })
-    it.each(['answer','proposal'] as const)('rejects one extra Unicode code point in %s',field=>{
+    it.each(['answer','proposal'] as const)('accepts a %s of any length',field=>{
+        // Length is the profile's output token budget, never a character cap.
         const record=structuredClone(wire.records.suggest)
-        if(field==='answer')record.result.answer='🌙'.repeat(20_001)
-        else record.result.proposal!.markdown='🌙'.repeat(120_001)
-        expect(verifyNovelAssistantRecord(record,index.id,executionId)).toBe(false)
+        if(field==='answer')record.result.answer='🌙'.repeat(60_000)
+        else record.result.proposal!.markdown='🌙'.repeat(300_000)
+        expect(verifyNovelAssistantRecord(record,index.id,executionId)).toBe(true)
     })
     it('accepts the Python compiler/handler packet and full published-profile preview',()=>{
         expect(verifyFrozenAssistantContext(wire.records.ask.context,index.id)).toBe(true)
@@ -170,7 +171,8 @@ describe('critique notes and plans',()=>{
             return {...record,result:{...record.result,notes:[note]}}
         }
         expect(verifyNovelAssistantRecord(make(),index.id,executionId)).toBe(true)
-        for(const patch of [{aspect:'grade'},{score:3},{options:[]},{options:['a','b','c','d']},{options:[' padded ']},{evidence:[]}])expect(verifyNovelAssistantRecord(make(patch),index.id,executionId)).toBe(false)
+        expect(verifyNovelAssistantRecord(make({options:['a','b','c','d']}),index.id,executionId)).toBe(true)
+        for(const patch of [{aspect:'grade'},{score:3},{options:[]},{options:[' padded ']},{evidence:[]}])expect(verifyNovelAssistantRecord(make(patch),index.id,executionId)).toBe(false)
         for(const row of [{passage:'f'.repeat(64)},{sceneId:'other'},{excerpt:'never written anywhere'}])expect(verifyNovelAssistantRecord(make({},row),index.id,executionId)).toBe(false)
     })
     it('accepts plans whose steps name packet scenes at their saved revisions',()=>{
@@ -251,13 +253,13 @@ describe('proposed outline changes',()=>{
         for(const patch of [{partId:'part-1'},{chapterId:'chapter-9'},{title:' '},{title:'x'.repeat(256)},{sceneIds:['scene-1']}])expect(ok({...part,...patch})).toBe(false)
     })
 
-    it('accepts a count of proposed outline changes left out, with or without kept ones, within what one reply holds',()=>{
+    it('accepts a count of proposed outline changes left out, with or without kept ones',()=>{
         const record=structuredClone(wire.records.suggest)
         const move={kind:'move_scene',sceneId:'scene-1',revision:1,chapterId:'chapter-1',beforeSceneId:null,reason:'Later.'}
         const ok=(result:Record<string,unknown>)=>verifyNovelAssistantRecord({...record,result:{...record.result,...result}},index.id,executionId)
         expect(ok({structureOmitted:1})).toBe(true)
         expect(ok({structure:[move],structureOmitted:5})).toBe(true)
-        for(const structureOmitted of [0,-1,1.5,'1',null,7])expect(ok({structureOmitted})).toBe(false)
-        expect(ok({structure:[move],structureOmitted:6})).toBe(false)
+        for(const structureOmitted of [0,-1,1.5,'1',null])expect(ok({structureOmitted})).toBe(false)
+        expect(ok({structure:[move],structureOmitted:6})).toBe(true)
     })
 })

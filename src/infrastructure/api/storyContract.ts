@@ -94,7 +94,7 @@ export function verifyStoryStudioDocument(value:unknown,storyId?:string,sceneId?
 }
 export function verifyStoryContext(value:unknown):value is StoryContextSettings {
     return record(value)&&typeof value.includeSelectedCards==='boolean'&&typeof value.includeLorebooks==='boolean'
-        &&integer(value.includeRecentChapters,0,100)&&integer(value.tokenBudget,1,100_000)
+        &&integer(value.includeRecentChapters,0,100)&&integer(value.tokenBudget,1,2_000_000)
         &&(value.styleSource===null||['current_scene','whole_story','card','custom'].includes(String(value.styleSource)))
         &&nullableText(value.customStyleInstruction,60_000)
 }

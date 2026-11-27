@@ -104,8 +104,8 @@ describe('call-to-chat integration', () => {
         const onView = vi.fn()
         render(<CallDivider voiceSessionId="vs-55" onViewTranscript={onView} />)
 
-        expect(screen.getByTestId('chat-call-divider')).toBeInTheDocument()
-        const link = screen.getByTestId('chat-call-divider-link')
+        expect(screen.getByTestId('call-divider')).toBeInTheDocument()
+        const link = screen.getByRole('button', { name: /view.*transcript/i })
         link.click()
         expect(onView).toHaveBeenCalledWith('vs-55')
     })

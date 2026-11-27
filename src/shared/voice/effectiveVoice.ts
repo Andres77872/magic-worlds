@@ -4,14 +4,14 @@
  * authenticated caller next to stored voices; they are absent when the resolver
  * is not wired and for anonymous share-link readers, so absence stays normal.
  *
- * `isElevenLabsProjection` is the per-document gate: badges, the "Plays as"
+ * `isEffectiveVoice` is the per-document gate: badges, the "Plays as"
  * line and any other R1 projection UI render only when a projection is present.
  */
 import type { EffectiveVoice, VoiceBadgeKey, VoiceSubstitutionReason } from '@/shared/types'
 
 const BADGE_KEYS: ReadonlySet<string> = new Set<VoiceBadgeKey>([
     'leaving', 'needs_reselect', 'retired', 'replaced', 'call_voice',
-    'locked', 'expressive_only', 'standard_fallback', 'not_tested_language', 'house_voice',
+    'locked', 'not_tested_language', 'house_voice',
 ])
 
 const SUBSTITUTION_REASONS: ReadonlySet<string> = new Set<VoiceSubstitutionReason>([
@@ -50,7 +50,7 @@ export function readEffectiveVoice(raw: unknown): EffectiveVoice | null {
     }
 }
 
-/** Retained internal name: true for an effective projection from either supported provider. */
-export function isElevenLabsProjection(effective: EffectiveVoice | null | undefined): effective is EffectiveVoice {
+/** True for an effective projection, whichever provider plays it. */
+export function isEffectiveVoice(effective: EffectiveVoice | null | undefined): effective is EffectiveVoice {
     return typeof effective === 'object' && effective !== null
 }

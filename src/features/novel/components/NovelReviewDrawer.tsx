@@ -96,7 +96,7 @@ function TaskList({ tasks, readOnly, busy, run, sceneTitle, getSelection, onOpen
         if (!draft?.title.trim()) return
         const link = draft.link && draft.selection
         const ok = await run(() => tasks.create({ title: draft.title.trim(), origin: 'author', ...(draft.body.trim() ? { body: draft.body.trim() } : {}),
-            ...(link && draft.selection ? { sceneId: draft.selection.sceneId, quote: draft.selection.quote.slice(0, 2000), sourceRevision: draft.selection.revision } : {}) }))
+            ...(link && draft.selection ? { sceneId: draft.selection.sceneId, quote: draft.selection.quote, sourceRevision: draft.selection.revision } : {}) }))
         if (ok) setDraft(null)
     }
     return (
@@ -111,8 +111,8 @@ function TaskList({ tasks, readOnly, busy, run, sceneTitle, getSelection, onOpen
             </div>
             {draft && (
                 <form className="flex flex-col gap-2 rounded-md border border-parchment-50/10 p-3" onSubmit={(event) => { event.preventDefault(); void save() }}>
-                    <Field label={copy('titleLabel')}><Input value={draft.title} maxLength={500} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></Field>
-                    <Field label={copy('bodyLabel')}><Textarea rows={2} maxLength={8000} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></Field>
+                    <Field label={copy('titleLabel')}><Input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></Field>
+                    <Field label={copy('bodyLabel')}><Textarea rows={2} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></Field>
                     {draft.selection
                         ? <label className="flex items-center gap-2 text-caption text-parchment-200"><input type="checkbox" checked={draft.link} onChange={(event) => setDraft({ ...draft, link: event.target.checked })} />{copy('linkSelection')}</label>
                         : <p className="text-caption text-parchment-400">{copy('noSelection')}</p>}
@@ -140,7 +140,7 @@ function TaskList({ tasks, readOnly, busy, run, sceneTitle, getSelection, onOpen
                             {task.data.resolution && <p className="text-caption text-parchment-300">{copy('resolution', { text: task.data.resolution })}</p>}
                             {resolving?.id === task.id ? (
                                 <div className="flex flex-col gap-2">
-                                    <Field label={copy('resolutionLabel')}><Textarea rows={2} maxLength={2000} value={resolving.text} onChange={(event) => setResolving({ id: task.id, text: event.target.value })} /></Field>
+                                    <Field label={copy('resolutionLabel')}><Textarea rows={2} value={resolving.text} onChange={(event) => setResolving({ id: task.id, text: event.target.value })} /></Field>
                                     <div className="flex gap-2">
                                         <Button size="sm" disabled={busy} onClick={() => void setState(task, 'done', resolving.text.trim()).then((ok) => { if (ok) setResolving(null) })}>{copy('confirmDone')}</Button>
                                         <Button size="sm" variant="ghost" onClick={() => setResolving(null)}>{copy('cancel')}</Button>
@@ -177,8 +177,8 @@ function StashList({ stash, readOnly, busy, run, sceneTitle, getSelection, cutSe
     const keep = async (kind: 'cut' | 'take') => {
         const selection = getSelection()
         if (!selection?.quote.trim()) { notify({ tone: 'warning', text: copy('needSelection') }); return }
-        const title = selection.quote.trim().split(/\s+/).slice(0, 8).join(' ').slice(0, 255)
-        const saved = await run(() => stash.create({ kind, title, text: selection.quote.slice(0, 100_000), sceneId: selection.sceneId, sourceRevision: selection.revision }))
+        const title = selection.quote.trim().split(/\s+/).slice(0, 8).join(' ')
+        const saved = await run(() => stash.create({ kind, title, text: selection.quote, sceneId: selection.sceneId, sourceRevision: selection.revision }))
         // The text leaves the manuscript only after the stash holds it.
         if (saved && kind === 'cut') notify(!cutSelection(selection.quote) ? { tone: 'warning', text: copy('insertBlocked') } : { tone: 'info', text: copy('cutDone') })
     }

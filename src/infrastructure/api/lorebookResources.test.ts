@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from './index'
@@ -34,11 +35,12 @@ function resource(overrides: Partial<LorebookResource> = {}): LorebookResource {
 
 describe('lorebook resource API wire format', () => {
     beforeEach(() => {
+        localStorage.clear()
+
         vi.clearAllMocks()
         setTestFeatureFlags({ lorebooks: true })
         setTestFeatureFlags({ lorebookResources: true })
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
         fetchMock.mockResolvedValue(jsonResponse(resource({ extractionStatus: 'completed' })))
     })

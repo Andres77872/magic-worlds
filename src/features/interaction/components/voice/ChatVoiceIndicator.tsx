@@ -36,11 +36,9 @@ import { readEffectiveVoice } from '@/shared/voice'
 import { VoiceBadges } from '@/features/voices/components/VoiceBadges'
 import { Badge, Button, Icon, cx } from '@/ui/primitives'
 import { useVoiceRefresh } from '../../hooks/useVoiceRefresh'
-import { invalidateSessionVoices } from './sessionVoiceCache'
 import { sessionVoiceDrift, type SessionVoiceDrift } from './sessionVoiceDrift'
 import { useDoneReset } from './useDoneReset'
 import { useSessionClient } from './useSessionClient'
-import { useSessionVoices } from './useSessionVoices'
 
 export interface ChatVoiceIndicatorProps {
     /** `bar`: the slim mobile strip under the chat top bar; `panel`: the chat sidebar block. */
@@ -70,8 +68,10 @@ export function ChatVoiceIndicator({ variant, chatId, workspaceId, className }: 
     // The source card counts only from the session's own workspace (D39 item 6); absent is fine.
     const card = enabled && session.active && cardIds[0] ? data?.characters.find((character) => character.id === cardIds[0]) : undefined
     const cardEffective = readEffectiveVoice(card?.effective_voice)
-    const { key, voices } = useSessionVoices(enabled ? session.api : null, session.workspaceId, enabled ? numericId : null, chat)
-    const drift = enabled ? sessionVoiceDrift(voices?.get('character.voice'), cardEffective) : null
+    // The BFF projects the session's effective voice onto its saved cast; the
+    // same scoped chat record drives the header and sidebar after a refresh.
+    const sessionVoice = readEffectiveVoice((chat?.character ?? chat?.characters?.[0])?.effective_voice)
+    const drift = enabled ? sessionVoiceDrift(sessionVoice, cardEffective) : null
     const refresh = useVoiceRefresh()
     const statusRef = useRef<HTMLSpanElement>(null)
     useDoneReset(refresh, statusRef)
@@ -80,14 +80,13 @@ export function ChatVoiceIndicator({ variant, chatId, workspaceId, className }: 
 
     const refreshChat = data?.refreshCharacterChatVoice
     const api = session.api
-    const canRefresh = Boolean(drift?.differs && !session.readOnly && api && key && typeof refreshChat === 'function')
+    const canRefresh = Boolean(drift?.differs && !session.readOnly && api && typeof refreshChat === 'function')
     const onRefresh = () => {
-        if (!api || !key || typeof refreshChat !== 'function') return
+        if (!api || typeof refreshChat !== 'function') return
         // The button is disabled while busy and goes on success: keep focus on the outcome.
         statusRef.current?.focus()
         void refresh.run(async () => {
             await refreshChat(chat.id, api)
-            invalidateSessionVoices(key)
         })
     }
     const hint = drift?.differs

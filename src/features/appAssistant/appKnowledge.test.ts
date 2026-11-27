@@ -96,17 +96,25 @@ describe('buildGuideSection', () => {
         expect(guide.markdown).toContain(i18n.getFixedT('es')('docs.page.title'))
     })
 
-    it.each(['en', 'es'])('shares localized WIP explanations with Docs while dropping disabled novel routes in %s', (language) => {
+    it.each([['en', 'AI settings'], ['es', 'Ajustes de IA']])('says where models and keys are chosen, by the page’s current name, in %s', (language, name) => {
+        const guide = buildGuideSection(i18n.getFixedT(language))
+        expect(guide.markdown).toContain(`- [${name}](#/ai-settings) — `)
+        // The pages this one replaced are not named any more.
+        expect(guide.markdown).not.toMatch(/Models and profiles|Modelos y perfiles|LLM profile|perfil LLM/)
+        // A build that hides the page keeps the explanation and drops the link.
+        expect(buildGuideSection(i18n.getFixedT(language), page => page !== 'ai-settings').markdown).toContain(`- ${name} — `)
+    })
+
+    it.each(['en', 'es'])('shares localized plan explanations with Docs while dropping excluded novel routes in %s', (language) => {
         setTestFeatureFlags({ novels: false })
         const translate = i18n.getFixedT(language)
         const docs = getDocsContent(translate)
         const novelBody = withNote(docs.writingGuide.find((item) => item.title === translate('docs.guides.writing.novels.title'))!)
         const guide = buildGuideSection(translate, isPageFeatureEnabled)
 
-        expect(novelBody).toContain('WIP')
+        expect(novelBody).toContain(translate('docs.availability.disabled', { features: translate('docs.availability.features.novels') }))
         expect(guide.markdown).toContain(novelBody)
         expect(guide.markdown).not.toContain('(#/gallery/stories)')
-        expect(guide.markdown).not.toMatch(/copy Markdown|copia Markdown|stash|guardar aparte/)
     })
 
     it.each(['en', 'es'])('keeps disabled and planned roadmap work in assistant knowledge in %s', (language) => {
@@ -120,9 +128,9 @@ describe('buildGuideSection', () => {
         expect(guide.markdown).toContain(`## ${translate('docs.sections.roadmap.title')}`)
         expect(guide.markdown).toContain(roadmap.reviewed)
         expect(guide.markdown).toContain(roadmap.note)
-        expect(novels.status).toContain('WIP')
-        expect(novels.availability).toContain('WIP')
-        expect(charaStudio.status).toContain('WIP')
+        expect(novels.status).toBe(translate('docs.roadmap.statuses.partial'))
+        expect(novels.availability).toBe(translate('docs.roadmap.availability.disabled'))
+        expect(charaStudio.status).toBe(translate('docs.roadmap.statuses.planned'))
         for (const item of [novels, charaStudio]) {
             expect(guide.markdown).toContain(`### ${item.title} — ${item.status}`)
             expect(guide.markdown).toContain(item.availability)
@@ -163,12 +171,12 @@ describe('buildLibrarySection', () => {
         expect(section.markdown).toContain(t('appAssistant.knowledge.empty'))
     })
 
-    it('stops at the section budget and reports the omission', () => {
+    it('builds the whole section: no fixed size leaves a record out', () => {
         const many = Array.from({ length: 400 }, (_, index) => character({ id: `c${index}`, name: `Card ${index}`, description: 'x '.repeat(200) }))
         const section = buildLibrarySection({ characters: many, worlds: [], items: [], adventures: [] }, t)
-        expect(section.truncated).toBe(true)
-        expect(section.markdown.length).toBeLessThanOrEqual(KNOWLEDGE_LIMITS.section + 200)
-        expect(section.markdown).toMatch(/more records omitted/)
+        expect(section.truncated).toBe(false)
+        expect(section.markdown).toContain('[Card 399]')
+        expect(section.markdown).not.toMatch(/omitted/)
     })
 })
 
@@ -198,10 +206,36 @@ describe('composeKnowledge', () => {
         expect(knowledge.markdown).toBe(`${t('appAssistant.knowledge.origin')}: #/gallery/lorebooks`)
     })
 
-    it('never exceeds the total budget', () => {
+    it('leaves nothing out when the profile budget is unknown', () => {
         const big = Array.from({ length: 300 }, (_, index) => character({ id: `c${index}`, name: `Card ${index}`, description: 'y '.repeat(200) }))
         const knowledge = composeKnowledge({ t, library: library({ characters: big }), enabled: ALL })
-        expect(knowledge.markdown.length).toBeLessThanOrEqual(KNOWLEDGE_LIMITS.total)
+        expect(knowledge.truncated).toBe(false)
+        expect(knowledge.markdown).toContain('[Card 299]')
+    })
+
+    it('fits the profile input budget by whole rows and says what it left out', () => {
+        const big = Array.from({ length: 300 }, (_, index) => character({ id: `c${index}`, name: `Card ${index}`, description: 'y '.repeat(200) }))
+        const inputTokens = 8_000
+        const knowledge = composeKnowledge({ t, library: library({ characters: big }), enabled: new Set<KnowledgeSourceKey>(['library']), inputTokens })
         expect(knowledge.truncated).toBe(true)
+        expect(knowledge.tokens).toBeLessThanOrEqual(inputTokens * KNOWLEDGE_LIMITS.budgetShare + 20)
+        expect(knowledge.markdown).toMatch(/more records omitted/)
+        // Every kept row is whole: a row is never cut to make it fit.
+        const rows = knowledge.markdown.split('\n').filter((line) => line.startsWith('- [Card'))
+        const roomy = composeKnowledge({ t, library: library({ characters: big }), enabled: new Set<KnowledgeSourceKey>(['library']), inputTokens: 2_000_000 })
+        expect(roomy.truncated).toBe(false)
+        const whole = new Set(roomy.markdown.split('\n'))
+        expect(rows.length).toBeGreaterThan(0)
+        expect(rows.every((row) => whole.has(row))).toBe(true)
+    })
+
+    it('sends a pinned record whole, however long it is', () => {
+        const long = 'The tide archive. '.repeat(2_000).trim()
+        const entries = Array.from({ length: 40 }, (_, index) => ({ ...library().lorebooks[0].entries[0], id: `e${index}`, title: `Entry ${index}`, content: `${long} #${index}` }))
+        const book = { ...library().lorebooks[0], description: long, entries }
+        const knowledge = composeKnowledge({ t, library: library({ lorebooks: [book] }), enabled: ALL, focus: [{ kind: 'lorebook', id: book.id }] })
+        expect(knowledge.markdown).toContain(long)
+        for (const entry of entries) expect(knowledge.markdown).toContain(`${long} #${entry.id.slice(1)}`)
+        expect(knowledge.truncated).toBe(false)
     })
 })

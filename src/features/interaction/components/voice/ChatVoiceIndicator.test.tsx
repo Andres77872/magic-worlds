@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DataContext } from '@/app/providers/DataProvider'
 import { ApiError, apiService } from '@/infrastructure/api'
-import type { Adventure, Character, CharacterChatSession, EffectiveVoice, EffectiveVoiceResponse, SnapshotCard } from '@/shared'
+import type { Adventure, Character, CharacterChatSession, EffectiveVoice, SnapshotCard } from '@/shared'
 import {
     createWorkspaceTestState,
     OTHER_WORKSPACE_ID,
@@ -16,7 +16,6 @@ import {
 } from '@/shared/hooks/testing/workspaceTestUtils'
 import { InteractionTopBar } from '../InteractionTopBar'
 import { ChatVoiceIndicator } from './ChatVoiceIndicator'
-import { clearSessionVoicesCache } from './sessionVoiceCache'
 import { REFRESH_DONE_VISIBLE_MS } from './useDoneReset'
 
 type DataValue = NonNullable<ComponentProps<typeof DataContext.Provider>['value']>
@@ -49,14 +48,10 @@ function card(effective?: EffectiveVoice | null): Character {
 }
 
 function chat(overrides: Partial<CharacterChatSession> = {}): CharacterChatSession {
-    return { id: '9', kind: 'character', character_id: 'card-1', character_ids: ['card-1'], character: card(), turns: [], ...overrides }
+    return { id: '9', kind: 'character', character_id: 'card-1', character_ids: ['card-1'], character: card(savedVoice), turns: [], ...overrides }
 }
 
-function sessionResponse(effective: EffectiveVoice): EffectiveVoiceResponse {
-    return { ref_type: 'session', ref_id: '9', voices: [{ json_path: 'character.voice', effective_voice: effective }] }
-}
-
-const getEffectiveVoice = vi.spyOn(apiService, 'getEffectiveVoice')
+let savedVoice: EffectiveVoice | null = null
 // Spied only to prove the indicator no longer reads capabilities (no network in tests).
 const getVoiceCapabilities = vi.spyOn(apiService, 'getVoiceCapabilities')
 const refreshCharacterChatVoice = vi.fn()
@@ -75,7 +70,11 @@ function renderIndicator(node: ReactNode, { library = [card(el(KEY_B))], active 
         activeCharacterChat: next,
         editingInProgress: adventure,
         characters: library,
-        refreshCharacterChatVoice,
+        refreshCharacterChatVoice: async (...args: unknown[]) => {
+            const updated = await refreshCharacterChatVoice(...args)
+            if (updated) result.rerender(view(updated))
+            return updated
+        },
         refreshAdventureVoices,
     }) as unknown as DataValue
     const workspace = createWorkspaceTestState({ workspaces, selectedWorkspaceId })
@@ -91,8 +90,7 @@ function renderIndicator(node: ReactNode, { library = [card(el(KEY_B))], active 
 }
 
 beforeEach(() => {
-    clearSessionVoicesCache()
-    getEffectiveVoice.mockReset()
+    savedVoice = null
     getVoiceCapabilities.mockReset()
     refreshCharacterChatVoice.mockReset()
     refreshAdventureVoices.mockReset().mockResolvedValue(undefined)
@@ -104,17 +102,15 @@ afterEach(() => {
 
 describe('ChatVoiceIndicator gates', () => {
     it('reads the chat voices for every saved 1:1 chat, without a capabilities read', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledWith('session', '9'))
         expect(await screen.findByRole('button', { name: 'Use the card’s current voice' })).toBeInTheDocument()
         expect(getVoiceCapabilities).not.toHaveBeenCalled()
     })
 
     it('renders nothing when the chat voices read fails', async () => {
-        getEffectiveVoice.mockRejectedValue(new Error('offline'))
+        savedVoice = null
         const { container } = renderIndicator(<ChatVoiceIndicator variant="panel" />)
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalled())
         await act(async () => {})
         expect(container).toBeEmptyDOMElement()
     })
@@ -129,14 +125,12 @@ describe('ChatVoiceIndicator gates', () => {
         const draft = renderIndicator(<ChatVoiceIndicator variant="panel" />, { active: chat({ isDraft: true }) })
         await act(async () => {})
         expect(draft.container).toBeEmptyDOMElement()
-        expect(getEffectiveVoice).not.toHaveBeenCalled()
         expect(getVoiceCapabilities).not.toHaveBeenCalled()
     })
 
     it('renders nothing when the chat already plays the card’s voice', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_B)))
+        savedVoice = el(KEY_B)
         const { container } = renderIndicator(<ChatVoiceIndicator variant="panel" />)
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledWith('session', '9'))
         await act(async () => {})
         expect(container).toBeEmptyDOMElement()
     })
@@ -150,26 +144,24 @@ describe('ChatVoiceIndicator gates', () => {
 
 describe('ChatVoiceIndicator header action (AC-C6)', () => {
     it('reads the chat on its workspace client and offers the refresh when the card voice changed', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
 
         const action = await screen.findByRole('button', { name: 'Use the card’s current voice' })
         expect(screen.getByText('Card voice changed')).toBeInTheDocument()
         expect(screen.getByText('The card now uses Bram.')).toBeInTheDocument()
         expect(action).toHaveAccessibleDescription('The card now uses Bram.')
-        const scope = (getEffectiveVoice.mock.contexts[0] as { workspaceScope?: { workspaceId: string } }).workspaceScope
-        expect(scope?.workspaceId).toBe(TEST_WORKSPACE_ID)
     })
 
     it('shows "Voice replaced" for a substituted chat voice', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })))
+        savedVoice = el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
         expect(await screen.findByText('Voice replaced')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Use the card’s current voice' })).toBeEnabled()
     })
 
     it('shows "Voice replaced" without the action when the source card is not in the library (D36/D39, 03 §5.12)', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })))
+        savedVoice = el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })
         renderIndicator(<ChatVoiceIndicator variant="panel" />, { library: [] })
         expect(await screen.findByText('Voice replaced')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Use the card’s current voice' })).toBeNull()
@@ -177,15 +169,14 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('shows nothing for a chat without a source card whose voice is not replaced', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         const { container } = renderIndicator(<ChatVoiceIndicator variant="panel" />, { library: [card(null)] })
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledWith('session', '9'))
         await act(async () => {})
         expect(container).toBeEmptyDOMElement()
     })
 
     it('offers no action when the card’s own voice cannot be copied (R-9: it needs a new pick)', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })))
+        savedVoice = el(KEY_A, { substitution_reason: 'voice_removed', badges: ['replaced'] })
         const reselect = el(KEY_B, { badges: ['needs_reselect'] })
         renderIndicator(<ChatVoiceIndicator variant="panel" />, { library: [card(reselect)] })
         expect(await screen.findByText('Voice replaced')).toBeInTheDocument()
@@ -193,7 +184,7 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('shows the replacement without an action when the card plays the same substitute', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_B, { substitution_reason: 'voice_removed', badges: ['replaced'] })))
+        savedVoice = el(KEY_B, { substitution_reason: 'voice_removed', badges: ['replaced'] })
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
         expect(await screen.findByText('Voice replaced')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Use the card’s current voice' })).toBeNull()
@@ -201,8 +192,8 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
 
     it('refreshes through DataProvider on the chat client, then hides once the voices match', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true })
-        getEffectiveVoice.mockResolvedValueOnce(sessionResponse(el(KEY_A))).mockResolvedValue(sessionResponse(el(KEY_B)))
-        refreshCharacterChatVoice.mockResolvedValue(chat())
+        savedVoice = el(KEY_A)
+        refreshCharacterChatVoice.mockResolvedValue(chat({ character: card(el(KEY_B)) }))
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
 
         fireEvent.click(await screen.findByRole('button', { name: 'Use the card’s current voice' }))
@@ -212,7 +203,6 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
         expect(chatId).toBe('9')
         expect(api.workspaceScope?.workspaceId).toBe(TEST_WORKSPACE_ID)
         expect(await screen.findByRole('status')).toHaveTextContent('Voice updated. New replies use it.')
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledTimes(2))
         await waitFor(() => expect(screen.queryByText('Card voice changed')).toBeNull())
         expect(screen.queryByRole('button', { name: 'Use the card’s current voice' })).toBeNull()
 
@@ -225,20 +215,18 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('reads the chat again when the chat is upserted by a refresh run elsewhere (clip note, call end panel)', async () => {
-        getEffectiveVoice.mockResolvedValueOnce(sessionResponse(el(KEY_A))).mockResolvedValue(sessionResponse(el(KEY_B)))
+        savedVoice = el(KEY_A)
         const { upsertChat } = renderIndicator(<ChatVoiceIndicator variant="panel" />)
         expect(await screen.findByText('Card voice changed')).toBeInTheDocument()
-        expect(getEffectiveVoice).toHaveBeenCalledTimes(1)
 
-        upsertChat(chat())
+        upsertChat(chat({ character: card(el(KEY_B)) }))
 
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledTimes(2))
         await waitFor(() => expect(screen.queryByTestId('chat-voice-indicator')).toBeNull())
         expect(screen.queryByRole('button', { name: 'Use the card’s current voice' })).toBeNull()
     })
 
-    it('mounted twice (header strip and sidebar), one upsert costs one read', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+    it('a refreshed chat updates both the header and sidebar', async () => {
+        savedVoice = el(KEY_A)
         const { upsertChat } = renderIndicator(
             <>
                 <ChatVoiceIndicator variant="bar" />
@@ -246,17 +234,14 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
             </>,
         )
         expect(await screen.findAllByText('Card voice changed')).toHaveLength(2)
-        expect(getEffectiveVoice).toHaveBeenCalledTimes(1)
-        upsertChat(chat())
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalledTimes(2))
-        await act(async () => {})
-        expect(getEffectiveVoice).toHaveBeenCalledTimes(2)
+        upsertChat(chat({ character: card(el(KEY_B)) }))
+        expect(screen.queryAllByText('Card voice changed')).toHaveLength(0)
     })
 
     it('moves focus to the status line and keeps "Voice updated" while it holds focus', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true })
-        getEffectiveVoice.mockResolvedValueOnce(sessionResponse(el(KEY_A))).mockResolvedValue(sessionResponse(el(KEY_B)))
-        refreshCharacterChatVoice.mockResolvedValue(chat())
+        savedVoice = el(KEY_A)
+        refreshCharacterChatVoice.mockResolvedValue(chat({ character: card(el(KEY_B)) }))
         renderIndicator(
             <>
                 <ChatVoiceIndicator variant="panel" />
@@ -285,7 +270,7 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('a 409 while a reply streams shows the busy copy and keeps the action', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         refreshCharacterChatVoice.mockRejectedValue(new ApiError(409, 'busy', { code: 'voice_refresh_busy' }))
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
 
@@ -293,11 +278,10 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
 
         expect(await screen.findByText('Finish the current reply or call first.')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Use the card’s current voice' })).toBeEnabled()
-        expect(getEffectiveVoice).toHaveBeenCalledTimes(1)
     })
 
     it('a card no longer in the workspace shows the source copy', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         refreshCharacterChatVoice.mockRejectedValue(new ApiError(409, 'gone', { code: 'voice_source_unavailable' }))
         renderIndicator(<ChatVoiceIndicator variant="panel" />)
         fireEvent.click(await screen.findByRole('button', { name: 'Use the card’s current voice' }))
@@ -305,7 +289,7 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('hides the action in an archived workspace (09 §4.11)', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A, { badges: ['replaced'], substitution_reason: 'voice_removed' })))
+        savedVoice = el(KEY_A, { badges: ['replaced'], substitution_reason: 'voice_removed' })
         renderIndicator(<ChatVoiceIndicator variant="panel" workspaceId={OTHER_WORKSPACE_ID} />, {
             workspaces: [
                 testWorkspace(TEST_WORKSPACE_ID, 'Main library'),
@@ -318,9 +302,8 @@ describe('ChatVoiceIndicator header action (AC-C6)', () => {
     })
 
     it('does not compare against the library of another committed workspace (D39 item 6)', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         const { container } = renderIndicator(<ChatVoiceIndicator variant="panel" workspaceId={OTHER_WORKSPACE_ID} />)
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalled())
         await act(async () => {})
         expect(container).toBeEmptyDOMElement()
     })
@@ -332,7 +315,7 @@ describe('InteractionTopBar chat voice strip', () => {
     )
 
     it('adds the strip under the chat bar for an affected chat, mobile only', async () => {
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_A)))
+        savedVoice = el(KEY_A)
         renderIndicator(topBar('chat'))
         const strip = await screen.findByTestId('chat-voice-indicator')
         expect(strip).toHaveClass('lg:hidden')
@@ -346,9 +329,8 @@ describe('InteractionTopBar chat voice strip', () => {
         expect(adventure.container.children).toHaveLength(1)
         expect(adventure.container.firstElementChild?.tagName).toBe('HEADER')
         adventure.unmount()
-        getEffectiveVoice.mockResolvedValue(sessionResponse(el(KEY_B)))
+        savedVoice = el(KEY_B)
         const plain = renderIndicator(topBar('chat'))
-        await waitFor(() => expect(getEffectiveVoice).toHaveBeenCalled())
         await act(async () => {})
         expect(plain.container.children).toHaveLength(1)
     })

@@ -22,11 +22,22 @@ describe('roadmapStage', () => {
 })
 
 describe('getRoadmapContent', () => {
+    it('keeps the same Docs keys and interpolation variables in both locales', () => {
+        function translationShape(value: unknown): unknown {
+            if (typeof value === 'string') return [...value.matchAll(/{{([^}]+)}}/g)].map((match) => match[1]).sort()
+            return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+                .map(([key, entry]) => [key, translationShape(entry)]))
+        }
+        expect(translationShape(i18n.getResource('es', 'translation', 'docs')))
+            .toEqual(translationShape(i18n.getResource('en', 'translation', 'docs')))
+    })
+
     it.each(['en', 'es'])('resolves every roadmap string in %s', (language) => {
         const roadmap = getRoadmapContent(i18n.getFixedT(language))
         const strings = [
             roadmap.title,
             roadmap.intro,
+            roadmap.reviewed,
             roadmap.note,
             ...Object.values(roadmap.labels),
             ...ROADMAP_STAGES.flatMap((stage) => [roadmap.stages[stage].label, roadmap.stages[stage].description]),
@@ -76,14 +87,21 @@ describe('getRoadmapContent', () => {
         expect(ids.indexOf('groupCalls')).toBe(ids.indexOf('calls') + 1)
     })
 
-    it('details the assistant tools and content safety plans on their area cards', () => {
+    it('distinguishes implemented assistant tools from planned moderation work', () => {
         const roadmap = getRoadmapContent(i18n.getFixedT('en'))
-        for (const id of ['appAssistant', 'contentSafety'] as const) {
-            const initiative = roadmap.initiatives.find((entry) => entry.id === id)
-            expect(roadmap.items.find((item) => item.id === id)?.initiative).toBe(id)
-            expect(initiative?.phases.every((phase) => phase.status !== 'done' && phase.status !== 'current')).toBe(true)
-        }
-        expect(roadmap.initiatives.find((entry) => entry.id === 'contentSafety')?.stage).toBe('progress')
+        const assistant = roadmap.initiatives.find((entry) => entry.id === 'appAssistant')
+        const safety = roadmap.initiatives.find((entry) => entry.id === 'contentSafety')
+        expect(roadmap.items.find((item) => item.id === 'appAssistant')?.initiative).toBe('appAssistant')
+        expect(assistant?.phases.map((phase) => phase.status)).toEqual(['done', 'done', 'done', 'planned', 'considering'])
+        expect(safety?.phases.every((phase) => phase.status === 'planned')).toBe(true)
+        expect(safety?.stage).toBe('progress')
+    })
+
+    it.each(['signIn', 'checking', 'unavailable'] as const)('keeps access unknown during %s', (access) => {
+        const t = i18n.getFixedT('en')
+        const roadmap = getRoadmapContent(t, access)
+        const novels = roadmap.items.find((item) => item.id === 'novels')
+        expect(novels).toMatchObject({ enabled: null, stage: 'progress', availability: t(`docs.roadmap.availability.${access}`) })
     })
 
     it('only lets phases build on earlier phases', () => {

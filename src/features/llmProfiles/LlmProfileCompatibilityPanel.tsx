@@ -24,7 +24,8 @@ export function LlmProfileCompatibilityPanel({ state, custom = false }: { state:
     const { t } = useTranslation()
     const id = useId()
     const reason = (issue: LlmCompatibilityIssue) => {
-        const role = issue.role ? t(`llmProfiles.roles.${issue.role}`) : t('llmProfiles.compatibility.configuration')
+        // The role as the subject of a sentence: its label reads as a heading, not as a noun.
+        const role = issue.role ? t(`llmProfiles.roleSubjects.${issue.role}`) : t('llmProfiles.compatibility.configuration')
         return KNOWN_REASONS.has(issue.code)
             ? t(`llmProfiles.compatibility.reasons.${issue.code}`, { role })
             : t('llmProfiles.compatibility.reasons.other', { code: issue.code })

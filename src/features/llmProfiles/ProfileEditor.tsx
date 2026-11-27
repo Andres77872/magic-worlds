@@ -1,81 +1,46 @@
 /**
- * The profile editor drawer. Sections, top to bottom: basics, response model,
- * separate models for roleplay and voice call (collapsed), advanced settings
- * (collapsed), custom provider props (collapsed), server compatibility, then
- * the test panel, history (root) and the danger zone. The footer always says
- * where the profile stands (unsaved / draft saved / published vN) next to the
- * actions. In `view` mode it renders a read-only summary of an app profile with
- * "Copy as personal profile".
+ * Root's editor of one app model, in the three steps the job has:
  *
- * Purely presentational: the page owns the draft, the API calls and the busy flag.
+ * 1. **Configure**: name, main model, connection, and under disclosures the
+ *    helper models, the limits and the custom provider fields. Ends in a
+ *    saved draft.
+ * 2. **Check**: what the saved draft can run (the server's own answer), and a
+ *    short test request through it.
+ * 3. **Publish**: what publishing changes for everyone, the versions already
+ *    published, and archiving.
+ *
+ * Checking and publishing act on the saved draft, so both wait for it: the
+ * step says so instead of hiding buttons. Purely presentational over
+ * `useProfileEditor` and `useProfileTest`.
  */
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bot, FlaskConical, History, KeyRound, Loader2, Play, Save, Send, ShieldCheck } from 'lucide-react'
+import { Archive, Bot, Loader2, Play, Save, Send, ShieldCheck } from 'lucide-react'
 import type { LlmFeature } from '@/shared/types/llm.types'
-import type {
-    LlmCatalogModel,
-    LlmConnection,
-    LlmFeatureView,
-    LlmProfileDetail,
-    LlmProfileMutation,
-    LlmProfileRole,
-    LlmProfileTestResult,
-    LlmProfileTestTarget,
-    LlmRole,
-} from '@/shared/types/llmProfile.types'
-import { Badge, Button, Callout, Drawer, Eyebrow, Field, Icon, Input, Select, Textarea, cx } from '@/ui/primitives'
+import type { LlmProfileRole, LlmRole } from '@/shared/types/llmProfile.types'
+import { Badge, Button, Callout, Drawer, Eyebrow, Field, Icon, Input, Select, TabPanel, Tabs, Textarea, cx } from '@/ui/primitives'
+import { CatalogModelField } from './CatalogModelField'
 import { Disclosure } from './Disclosure'
-import { LlmProfileCompatibilityPanel, type LlmCompatibilityState } from './LlmProfileCompatibilityPanel'
+import { HelperModels } from './HelperModels'
+import { LlmProfileCompatibilityPanel } from './LlmProfileCompatibilityPanel'
 import { ModelFacts } from './ModelFacts'
 import { ProviderPropsField } from './ProviderPropsField'
 import { RoleSettingsFields } from './RoleSettingsFields'
-import { isCustomProviderBaseUrl } from '@/shared/llmCustomProvider'
-import { HELPER_ROLES, ROLE_ORDER, configKey, formatTokens, modelOptions, providerOptionCount, withProviderOptions, customProfileConfig, customProfileReady, customRole, usableModels } from './llmProfileModel'
+import { HELPER_ROLES, PROFILE_DESCRIPTION_MAX, PROFILE_NAME_MAX, ROLE_ORDER, customProfileReady, providerOptionCount, withProviderOptions } from './llmProfileModel'
+import type { ProfileEditorState } from './useProfileEditor'
+import type { ProfileTest } from './useProfileTest'
 
-export type ProfileEditorMode = 'create' | 'edit' | 'view'
+export type ProfileEditorStep = 'configure' | 'check' | 'publish'
+const STEPS: readonly ProfileEditorStep[] = ['configure', 'check', 'publish']
+const TABS = 'app-model-editor'
 
-export interface ProfileEditorProps {
-    open: boolean
-    mode: ProfileEditorMode
-    systemAdmin: boolean
-    draft: LlmProfileMutation
-    /** The saved profile (edit / view); null while creating. */
-    editing: LlmProfileDetail | null
-    models: LlmCatalogModel[]
-    modelsTotal: number
-    connections: LlmConnection[]
-    /** Features this profile can be tested against. */
-    testFeatures: LlmFeatureView[]
-    testFeature: LlmFeature | undefined
-    compatibility: LlmCompatibilityState | null
-    /** Any local edit that is not saved yet. */
-    dirty: boolean
-    /** Root only: local edits differ from the saved draft (blocks draft test, validation and publishing). */
-    draftUnsaved: boolean
-    /** Changes whenever a different saved value is loaded, to reset the props text. */
-    propsKey: number | string
-    propsInvalid: boolean
-    propsServerError?: string
-    /** No usable model in the catalog for this payer. */
-    noModelsMessage?: string
-    busy: boolean
-    error?: string
-    notice?: string
-    testResult: LlmProfileTestResult | null
-    onChange: (draft: LlmProfileMutation) => void
-    onChooseModel: (role: LlmRole, catalogModelKey: string) => void
-    onPropsValidity: (valid: boolean) => void
-    onTestFeatureChange: (feature: LlmFeature) => void
-    onSave: () => void
-    onPublish: () => void
-    onValidate: () => void
-    onTest: (kind: LlmProfileTestTarget['kind']) => void
-    onArchive: () => void
-    onRollback: (revisionId: string) => void
-    onLoadMoreModels: () => void
-    onCopyPersonal: () => void
-    onClose: () => void
+interface ProfileEditorProps {
+    state: ProfileEditorState
+    test: ProfileTest
+    /** The activities a test can run as, with their names. */
+    activities: { feature: LlmFeature; name: string }[]
+    /** Starts on this step (stories and visual review). */
+    defaultStep?: ProfileEditorStep
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -88,206 +53,150 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
     </section>
 }
 
-export function ProfileEditor(props: ProfileEditorProps) {
-    const { open, mode, systemAdmin, draft, editing, models, modelsTotal, connections, testFeatures, testFeature, compatibility,
-        dirty, draftUnsaved, propsKey, propsInvalid, propsServerError, noModelsMessage, busy, error, notice, testResult,
-        onChange, onChooseModel, onPropsValidity, onTestFeatureChange, onSave, onPublish, onValidate, onTest, onArchive,
-        onRollback, onLoadMoreModels, onCopyPersonal, onClose } = props
+export function ProfileEditor({ state, test, activities, defaultStep = 'configure' }: ProfileEditorProps) {
     const { t, i18n } = useTranslation()
     const locale = i18n.resolvedLanguage
-    const [testOpen, setTestOpen] = useState(false)
+    const { draft, editing, busy, unsaved, actions } = state
+    const [step, setStep] = useState<ProfileEditorStep>(defaultStep)
+    const [testFeature, setTestFeature] = useState<LlmFeature | ''>('')
     const [rollback, setRollback] = useState('')
-    const testRef = useRef<HTMLDivElement>(null)
-    const readOnly = mode === 'view'
-    const config = draft.config
-    const appProfile = readOnly || systemAdmin
-    const modelOf = (key: string | undefined) => models.find(model => model.catalog_model_key === key)
-    const primaryModel = modelOf(config.roles.primary.catalog_model_key)
-    const helperChoices = models.filter(model => model.provider_target_key === config.provider_target_key && model.catalog_revision === config.catalog_revision)
-    const configuredRoles = ROLE_ORDER.filter(role => config.roles[role])
-    const helperCount = HELPER_ROLES.filter(role => config.roles[role]).length
-    const propsCount = providerOptionCount(config)
+    const config = draft?.config
     const current = editing?.current ?? null
+    const archived = editing?.status === 'archived'
+    const feature = activities.some(item => item.feature === testFeature) ? testFeature as LlmFeature : activities[0]?.feature
+    const draftAhead = Boolean(editing && current && !unsaved && editing.draft_config && JSON.stringify(editing.draft_config) !== JSON.stringify(current.config))
 
-    const setRole = (role: LlmRole, value: LlmProfileRole) => onChange({ ...draft, config: { ...config, roles: { ...config.roles, [role]: value } } })
-
-    const status = (() => {
-        if (readOnly) return current ? t('llmProfiles.editor.status.published', { n: current.revision_number }) : t('llmProfiles.editor.status.readOnly')
-        if (mode === 'create') return t('llmProfiles.editor.status.new')
-        if (dirty) return t(systemAdmin ? 'llmProfiles.editor.status.unsaved' : 'llmProfiles.editor.status.unsavedPersonal')
-        if (!systemAdmin) return current ? t('llmProfiles.editor.status.saved', { n: current.revision_number }) : t('llmProfiles.editor.status.unsavedPersonal')
-        if (!current) return t('llmProfiles.editor.status.draftSaved')
-        return editing?.draft_config && configKey(editing.draft_config) !== configKey(current.config)
-            ? t('llmProfiles.editor.status.draftAhead', { n: current.revision_number })
-            : t('llmProfiles.editor.status.published', { n: current.revision_number })
-    })()
-    const statusTone = mode === 'create' || dirty ? 'text-ember-300' : current ? 'text-verdant-500' : 'text-parchment-200'
-
-    // A result keeps the test panel visible (it can only come from that panel).
-    const showTest = testOpen || testResult !== null
-    const toggleTest = () => {
-        const next = !showTest
-        setTestOpen(next)
-        if (next) window.requestAnimationFrame(() => testRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
-    }
-
-    const canSave = !readOnly && !busy && Boolean(draft.name.trim()) && !propsInvalid && customProfileReady(config)
-    const editingSaved = mode === 'edit' && editing !== null
+    const status = !editing ? t('llmProfiles.editor.status.new')
+        : unsaved ? t('llmProfiles.editor.status.unsaved')
+            : !current ? t('llmProfiles.editor.status.draftSaved')
+                : draftAhead ? t('llmProfiles.editor.status.draftAhead', { n: current.revision_number })
+                    : t('llmProfiles.editor.status.published', { n: current.revision_number })
+    const statusTone = !editing || unsaved ? 'text-ember-300' : current && !draftAhead ? 'text-verdant-500' : 'text-parchment-200'
+    const canSave = Boolean(draft && !busy && draft.name.trim() && !state.propsInvalid && customProfileReady(draft.config))
+    const saveButton = <Button variant="primary" disabled={!canSave} onClick={actions.save}
+        iconLeft={<Icon icon={busy ? Loader2 : Save} size={15} className={busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.editor.saveDraft')}</Button>
+    // One primary action per step: what moves the model forward from here.
+    const primary = step === 'configure' ? unsaved || !editing ? saveButton
+        : <Button variant="primary" onClick={() => setStep('check')}>{t('llmProfiles.editor.steps.toCheck')}</Button>
+        : step === 'check' ? <Button variant="primary" disabled={unsaved} onClick={() => setStep('publish')}>{t('llmProfiles.editor.steps.toPublish')}</Button>
+            // Nothing to publish while the live version is the saved draft.
+            : <Button variant="primary" disabled={busy || unsaved || !editing || archived || Boolean(current && !draftAhead)} onClick={actions.requestPublish}
+                iconLeft={<Icon icon={Send} size={15} />}>{t('llmProfiles.publish')}</Button>
     const footer = <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p role="status" className={cx('font-ui text-label font-semibold', statusTone)}>{status}</p>
+        <p role="status" className={cx('font-ui text-label font-semibold', statusTone)}>{draft ? status : ''}</p>
         <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={onClose} disabled={busy}>{t('llmProfiles.close')}</Button>
-            {readOnly && <Button onClick={onCopyPersonal} disabled={busy} iconLeft={<Icon icon={KeyRound} size={15} />}>{t('llmProfiles.copyPersonal')}</Button>}
-            {editingSaved && <Button variant="secondary" aria-expanded={showTest} onClick={toggleTest} iconLeft={<Icon icon={FlaskConical} size={15} />}>
-                {t('llmProfiles.editor.testToggle')}</Button>}
-            {editingSaved && systemAdmin && <Button variant={dirty ? 'secondary' : 'primary'} disabled={busy || draftUnsaved || editing?.status === 'archived'}
-                onClick={onPublish} iconLeft={<Icon icon={Send} size={15} />}>{t('llmProfiles.publish')}</Button>}
-            {!readOnly && <Button variant={dirty || mode === 'create' || !systemAdmin ? 'primary' : 'secondary'} disabled={!canSave} onClick={onSave}
-                iconLeft={<Icon icon={busy ? Loader2 : Save} size={15} className={busy ? 'animate-spin' : undefined} />}>
-                {t(systemAdmin ? 'llmProfiles.editor.saveDraft' : 'llmProfiles.save')}</Button>}
+            <Button variant="ghost" onClick={actions.close} disabled={busy}>{t('llmProfiles.close')}</Button>
+            {draft && primary}
         </div>
     </div>
+    /** Checking and publishing act on what is saved. */
+    const needsSave = <Callout tone="info" role="note">
+        <span className="block">{t(editing ? 'llmProfiles.editor.steps.saveFirst' : 'llmProfiles.editor.steps.saveNew')}</span>
+        <span className="mt-2 flex flex-wrap gap-2">
+            {step !== 'configure' && <Button variant="secondary" size="sm" onClick={() => setStep('configure')}>{t('llmProfiles.editor.steps.backToConfigure')}</Button>}
+            {draft && editing && saveButton}
+        </span>
+    </Callout>
 
-    return <Drawer open={open} onClose={onClose} size="2xl" footer={footer}
-        title={t(readOnly ? 'llmProfiles.view' : mode === 'edit' ? 'llmProfiles.edit' : 'llmProfiles.create')}
-        eyebrow={<Eyebrow tone={appProfile ? 'arcane' : 'ember'}>{t(appProfile ? 'llmProfiles.editor.eyebrowApp' : 'llmProfiles.editor.eyebrowPersonal')}</Eyebrow>}
-        icon={<Icon icon={appProfile ? Bot : KeyRound} size={18} className={appProfile ? 'text-arcane-300' : 'text-ember-300'} />}>
+    return <Drawer open={state.open} onClose={actions.close} size="2xl" footer={footer}
+        title={editing ? editing.name || t('llmProfiles.edit') : t('llmProfiles.create')}
+        eyebrow={<Eyebrow tone="arcane">{t('llmProfiles.editor.eyebrowApp')}</Eyebrow>}
+        icon={<Icon icon={Bot} size={18} className="text-arcane-300" />}>
         <div className="flex flex-col gap-6">
-            {error && <Callout tone="danger" role="alert">{error}</Callout>}
-            {notice && <Callout tone="success" role="status">{notice}</Callout>}
+            <Tabs idBase={TABS} aria-label={t('llmProfiles.editor.steps.label')} variant="pill" value={step} onChange={setStep}
+                options={STEPS.map((value, index) => ({ value, label: `${index + 1}. ${t(`llmProfiles.editor.steps.${value}`)}` }))} />
+            {state.error && <Callout tone="danger" role="alert">{state.error}</Callout>}
+            {state.notice && <Callout tone="success" role="status">{state.notice}</Callout>}
+            {!draft && !state.error && <p role="status" className="flex items-center gap-2 font-ui text-label text-parchment-300">
+                <Icon icon={Loader2} size={15} className="animate-spin" />{t('llmProfiles.loading')}</p>}
 
-            {readOnly ? <ReadOnlySummary draft={draft} models={models} /> : <>
+            {draft && config && <TabPanel idBase={TABS} value="configure" active={step} className="flex flex-col gap-6">
                 <Section title={t('llmProfiles.editor.basics')}>
-                    <Field label={t('llmProfiles.name')}>
-                        <Input value={draft.name} maxLength={160} disabled={busy} placeholder={t('llmProfiles.editor.namePlaceholder')}
-                            onChange={event => onChange({ ...draft, name: event.target.value })} />
+                    <Field label={t('llmProfiles.name')} helper={t('llmProfiles.editor.nameHint')}>
+                        <Input value={draft.name} maxLength={PROFILE_NAME_MAX} disabled={busy} placeholder={t('llmProfiles.editor.namePlaceholder')}
+                            onChange={event => actions.update({ ...draft, name: event.target.value })} />
                     </Field>
                     <Field label={t('llmProfiles.description')} helper={t('llmProfiles.editor.descriptionHint')}>
-                        <Textarea value={draft.description} maxLength={2000} rows={2} disabled={busy}
-                            onChange={event => onChange({ ...draft, description: event.target.value })} />
+                        <Textarea value={draft.description} maxLength={PROFILE_DESCRIPTION_MAX} rows={2} disabled={busy}
+                            onChange={event => actions.update({ ...draft, description: event.target.value })} />
                     </Field>
                 </Section>
 
-                {!systemAdmin && <Field label={t('llmProfiles.custom.source')}>
-                    <Select value={config.custom_provider ? 'custom' : 'preset'} disabled={busy}
-                        options={[{ value: 'preset', label: t('llmProfiles.custom.preset'), disabled: usableModels(models).length === 0 },
-                            { value: 'custom', label: t('llmProfiles.custom.choice') }]}
-                        onChange={source => {
-                            if (source === 'custom') onChange({ ...draft, config: customProfileConfig() })
-                            else if (usableModels(models)[0]) onChooseModel('primary', usableModels(models)[0].catalog_model_key)
-                        }} />
-                </Field>}
-
-                {config.custom_provider ? <Section title={t('llmProfiles.custom.title')} hint={t('llmProfiles.custom.hint')}>
-                    <Field label={t('llmProfiles.custom.url')} helper={t('llmProfiles.custom.urlHint')}
-                        error={config.custom_provider.base_url && !isCustomProviderBaseUrl(config.custom_provider.base_url) ? t('llmProfiles.custom.invalidUrl') : undefined}>
-                        <Input type="url" maxLength={2048} value={config.custom_provider.base_url} disabled={busy}
-                            placeholder="https://provider.example/v1"
-                            onChange={event => onChange({ ...draft, config: { ...config,
-                                custom_provider: { ...config.custom_provider!, base_url: event.target.value } } })} />
-                    </Field>
-                    <Field label={t('llmProfiles.custom.model')} helper={t('llmProfiles.custom.modelHint')}>
-                        <Input value={config.roles.primary.provider_model_id ?? ''} maxLength={256} disabled={busy}
-                            onChange={event => setRole('primary', { ...config.roles.primary, provider_model_id: event.target.value })} />
-                    </Field>
-                    <Field label={t('llmProfiles.custom.api')}>
-                        <Select value={config.custom_provider.endpoint} disabled={busy}
-                            options={[{ value: 'chat_completions', label: 'Chat Completions' }, { value: 'responses', label: 'Responses' }]}
-                            onChange={value => {
-                                const endpoint = value as LlmProfileRole['endpoint']
-                                const roles = { ...config.roles }
-                                for (const role of ROLE_ORDER) if (roles[role]) roles[role] = { ...roles[role]!, endpoint }
-                                onChange({ ...draft, config: { ...config, roles, custom_provider: { ...config.custom_provider!, endpoint } } })
-                            }} />
-                    </Field>
-                    <Callout tone="info" role="note">{t('llmProfiles.custom.server')}</Callout>
-                </Section> : <Section title={t('llmProfiles.editor.responseModel')} hint={t('llmProfiles.editor.responseModelHint')}>
-                    {noModelsMessage && <Callout tone="warning" role="note">{noModelsMessage}</Callout>}
+                <Section title={t('llmProfiles.editor.responseModel')} hint={t('llmProfiles.editor.responseModelHint')}>
                     <Field label={t('llmProfiles.editor.model')}>
-                        <Select value={config.roles.primary.catalog_model_key} disabled={busy}
-                            options={modelOptions(models, t, locale, config.roles.primary.catalog_model_key)}
-                            onChange={id => onChooseModel('primary', id)} />
+                        <CatalogModelField label={t('llmProfiles.editor.model')} search={state.mainSearch} disabled={busy}
+                            selectedKey={config.roles.primary.catalog_model_key} selectedName={state.modelOf(config.roles.primary.catalog_model_key)?.display_name ?? editing?.main_model}
+                            onChange={actions.chooseModel} />
                     </Field>
-                    <ModelFacts model={primaryModel} compact />
-                    {models.length < modelsTotal && <div>
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={onLoadMoreModels}>{t('llmProfiles.moreModels')}</Button>
-                    </div>}
-                    {systemAdmin && <Field label={t('llmProfiles.connection')} helper={t('llmProfiles.editor.connectionHint')}>
+                    <ModelFacts model={state.modelOf(config.roles.primary.catalog_model_key)} compact />
+                    <Field label={t('llmProfiles.connection')} helper={t('llmProfiles.editor.connectionHint')}>
                         <Select value={config.platform_connection_key ?? ''} disabled={busy}
-                            options={connections.filter(connection => connection.provider_target_key === config.provider_target_key)
+                            options={state.connections.filter(connection => connection.provider_target_key === config.provider_target_key)
                                 .map(connection => ({ value: connection.connection_key, label: connection.connection_key, disabled: !connection.available }))}
-                            onChange={value => onChange({ ...draft, config: { ...config, platform_connection_key: value } })} />
-                    </Field>}
-                </Section>}
+                            onChange={value => actions.update({ ...draft, config: { ...config, platform_connection_key: value } })} />
+                    </Field>
+                </Section>
 
-                <Disclosure title={t(config.custom_provider ? 'llmProfiles.custom.separate' : 'llmProfiles.editor.separate')}
-                    hint={t(config.custom_provider ? 'llmProfiles.custom.separateHint' : 'llmProfiles.editor.separateHint')} defaultOpen={helperCount > 0}
-                    trailing={helperCount > 0 ? <Badge tone="arcane">{helperCount}</Badge> : undefined}>
-                    {HELPER_ROLES.map(role => {
-                        const value = config.roles[role]
-                        const options = [{ value: '', label: t('llmProfiles.samePrimary') }, ...modelOptions(helperChoices, t, locale, value?.catalog_model_key)]
-                        return <div key={role} className="flex flex-col gap-2">
-                            <Field label={t(`llmProfiles.roles.${role}`)} helper={t(`llmProfiles.editor.${role}Hint`)}>
-                                {config.custom_provider ? <Input value={value?.provider_model_id ?? ''} maxLength={256} disabled={busy}
-                                    placeholder={t('llmProfiles.samePrimary')}
-                                    onChange={event => {
-                                        const roles = { ...config.roles }
-                                        if (event.target.value) roles[role] = { ...(value ?? customRole('', config.custom_provider!.endpoint)), provider_model_id: event.target.value }
-                                        else delete roles[role]
-                                        onChange({ ...draft, config: { ...config, roles } })
-                                    }} />
-                                    : <Select value={value?.catalog_model_key ?? ''} disabled={busy} options={options} onChange={id => onChooseModel(role, id)} />}
-                            </Field>
-                            {value && !config.custom_provider && <ModelFacts model={modelOf(value.catalog_model_key)} compact />}
-                        </div>
-                    })}
-                    <p className="font-ui text-caption text-parchment-400">{t(config.custom_provider ? 'llmProfiles.custom.sameProvider' : 'llmProfiles.editor.sameProvider')}</p>
+                <Disclosure title={t('llmProfiles.editor.separate')} hint={t('llmProfiles.editor.separateHint')}
+                    defaultOpen={HELPER_ROLES.some(role => config.roles[role])} onToggle={open => { if (open) actions.showHelpers() }}
+                    trailing={HELPER_ROLES.some(role => config.roles[role]) ? <Badge tone="arcane">{HELPER_ROLES.filter(role => config.roles[role]).length}</Badge> : undefined}>
+                    <HelperModels config={config} search={state.helperSearch} modelOf={state.modelOf} disabled={busy}
+                        onChange={next => actions.update({ ...draft, config: next })} />
                 </Disclosure>
 
                 <Disclosure title={t('llmProfiles.editor.advanced')} hint={t('llmProfiles.editor.advancedHint')}>
-                    {configuredRoles.map(role => <div key={role} className="flex flex-col gap-3">
-                        {configuredRoles.length > 1 && <h4 className="font-ui text-label font-semibold text-parchment-100">
+                    {ROLE_ORDER.filter(role => config.roles[role]).map((role: LlmRole, _, roles) => <div key={role} className="flex flex-col gap-3">
+                        {roles.length > 1 && <h4 className="font-ui text-label font-semibold text-parchment-100">
                             {t('llmProfiles.editor.roleSettings', { role: t(`llmProfiles.roles.${role}`) })}</h4>}
-                        <RoleSettingsFields value={config.roles[role]!} model={modelOf(config.roles[role]!.catalog_model_key)} disabled={busy} custom={Boolean(config.custom_provider)}
-                            onChange={value => setRole(role, value)} />
+                        <RoleSettingsFields value={config.roles[role]!} model={state.modelOf(config.roles[role]!.catalog_model_key)} disabled={busy}
+                            onChange={(value: LlmProfileRole) => actions.update({ ...draft, config: { ...config, roles: { ...config.roles, [role]: value } } })} />
                     </div>)}
                 </Disclosure>
 
-                <Disclosure title={t('llmProfiles.editor.props')} defaultOpen={propsCount > 0 || Boolean(propsServerError)}
-                    trailing={propsCount > 0 ? <Badge tone="neutral">{propsCount}</Badge> : undefined}>
-                    <ProviderPropsField key={propsKey} value={config.provider_options} disabled={busy} serverError={propsServerError}
-                        onValidityChange={onPropsValidity}
-                        onChange={value => onChange({ ...draft, config: withProviderOptions(config, value) })} />
+                <Disclosure title={t('llmProfiles.editor.props')} defaultOpen={providerOptionCount(config) > 0 || Boolean(state.propsServerError)}
+                    trailing={providerOptionCount(config) > 0 ? <Badge tone="neutral">{providerOptionCount(config)}</Badge> : undefined}>
+                    <ProviderPropsField key={state.propsKey} value={config.provider_options} disabled={busy} serverError={state.propsServerError}
+                        onValidityChange={actions.setPropsValidity}
+                        onChange={value => actions.update({ ...draft, config: withProviderOptions(config, value) })} />
                 </Disclosure>
+            </TabPanel>}
 
-                {compatibility && <LlmProfileCompatibilityPanel state={compatibility} custom={Boolean(config.custom_provider)} />}
+            {draft && config && <TabPanel idBase={TABS} value="check" active={step} className="flex flex-col gap-6">
+                {(unsaved || !editing) && needsSave}
+                {state.compatibility && <LlmProfileCompatibilityPanel state={state.compatibility} />}
+                {editing && <Section title={t('llmProfiles.editor.testTitle')} hint={t('llmProfiles.testExplanation')}>
+                    <Field label={t('llmProfiles.testFeature')}>
+                        <Select value={feature ?? ''} disabled={test.busy || activities.length === 0} onChange={value => setTestFeature(value as LlmFeature)}
+                            options={activities.map(item => ({ value: item.feature, label: t(`llmProfiles.features.${item.feature}`, { defaultValue: item.name }) }))} />
+                    </Field>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" disabled={test.busy || unsaved || !feature} onClick={() => feature && test.run(editing, 'draft', feature)}
+                            iconLeft={<Icon icon={test.busy ? Loader2 : Play} size={15} className={test.busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.testDraft')}</Button>
+                        <Button variant="secondary" disabled={test.busy || !current || !feature} onClick={() => feature && test.run(editing, 'published', feature)}
+                            iconLeft={<Icon icon={Play} size={15} />}>{t('llmProfiles.test')}</Button>
+                        <Button variant="ghost" disabled={busy || unsaved} onClick={actions.validate}
+                            iconLeft={<Icon icon={ShieldCheck} size={15} />}>{t('llmProfiles.validate')}</Button>
+                    </div>
+                    {test.error && <Callout tone="danger" role="alert">{test.error}</Callout>}
+                    {test.result && <Callout tone="success" role="status">
+                        <span className="block font-semibold text-parchment-50">{t('llmProfiles.editor.testPassed')}</span>
+                        <span className="block break-words">{t('llmProfiles.testResult', { target: t(`llmProfiles.testTarget.${test.result.target}`),
+                            feature: t(`llmProfiles.features.${test.result.feature}`),
+                            roles: test.result.roles.map(role => t(`llmProfiles.roles.${role}`)).join(', '), output: test.result.output })}</span>
+                    </Callout>}
+                </Section>}
+            </TabPanel>}
 
-                {editingSaved && editing && showTest && <div ref={testRef} className="flex flex-col gap-4 rounded-lg border border-line-faint bg-surface-raised/40 p-4">
-                    <Section title={t('llmProfiles.editor.testTitle')} hint={t('llmProfiles.testExplanation')}>
-                        <Field label={t('llmProfiles.testFeature')} helper={systemAdmin && draftUnsaved ? t('llmProfiles.testUnsaved') : undefined}>
-                            <Select value={testFeature ?? ''} disabled={busy || testFeatures.length === 0} onChange={value => onTestFeatureChange(value as LlmFeature)}
-                                options={testFeatures.map(item => ({ value: item.feature_key, label: t(`llmProfiles.features.${item.feature_key}`),
-                                    description: item.roles.map(role => t(`llmProfiles.roles.${role}`)).join(' · ') }))} />
-                        </Field>
-                        <div className="flex flex-wrap gap-2">
-                            {systemAdmin && <Button variant="secondary" disabled={busy || draftUnsaved || !testFeature} onClick={() => onTest('draft')}
-                                iconLeft={<Icon icon={Play} size={15} />}>{t('llmProfiles.testDraft')}</Button>}
-                            <Button variant="secondary" disabled={busy || !editing.current || !testFeature} onClick={() => onTest('published')}
-                                iconLeft={<Icon icon={Play} size={15} />}>{t('llmProfiles.test')}</Button>
-                            {systemAdmin && <Button variant="ghost" disabled={busy || draftUnsaved} onClick={onValidate}
-                                iconLeft={<Icon icon={ShieldCheck} size={15} />}>{t('llmProfiles.validate')}</Button>}
-                        </div>
-                        {testResult && <Callout tone="success" role="status">
-                            <span className="block font-semibold text-parchment-50">{t('llmProfiles.editor.testPassed')}</span>
-                            <span className="block break-words">{t('llmProfiles.testResult', { target: t(`llmProfiles.testTarget.${testResult.target}`),
-                                feature: t(`llmProfiles.features.${testResult.feature}`),
-                                roles: testResult.roles.map(role => t(`llmProfiles.roles.${role}`)).join(', '), output: testResult.output })}</span>
-                        </Callout>}
-                    </Section>
-                </div>}
+            {draft && <TabPanel idBase={TABS} value="publish" active={step} className="flex flex-col gap-6">
+                {(unsaved || !editing) && needsSave}
+                {editing && <Section title={t('llmProfiles.editor.steps.publishTitle')} hint={t('llmProfiles.editor.steps.publishHint')}>
+                    <p className="font-ui text-body text-parchment-200">{archived ? t('llmProfiles.editor.steps.archived')
+                        : !current ? t('llmProfiles.editor.steps.neverPublished')
+                            : draftAhead || unsaved ? t('llmProfiles.editor.steps.draftAhead', { n: current.revision_number })
+                                : t('llmProfiles.editor.steps.upToDate', { n: current.revision_number })}</p>
+                </Section>}
 
-                {systemAdmin && editingSaved && editing && editing.revisions.length > 0 && <Disclosure title={t('llmProfiles.editor.history')}
-                    hint={t('llmProfiles.editor.historyHint')} trailing={<Icon icon={History} size={15} className="text-parchment-400" />}>
+                {editing && editing.revisions.length > 0 && <Section title={t('llmProfiles.editor.history')} hint={t('llmProfiles.editor.historyHint')}>
                     <ul className="flex flex-col divide-y divide-line-faint">
                         {editing.revisions.map(revision => <li key={revision.revision_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                             <span className="font-ui text-label font-semibold text-parchment-100">v{revision.revision_number}</span>
@@ -303,62 +212,21 @@ export function ProfileEditor(props: ProfileEditorProps) {
                                 options={editing.revisions.filter(revision => revision.revision_id !== current?.revision_id)
                                     .map(revision => ({ value: revision.revision_id, label: `v${revision.revision_number}` }))} />
                         </Field>
-                        <Button variant="secondary" disabled={busy || !rollback} onClick={() => onRollback(rollback)}>{t('llmProfiles.rollback')}</Button>
+                        <Button variant="secondary" disabled={busy || !rollback} onClick={() => actions.rollback(rollback)}>{t('llmProfiles.rollback')}</Button>
                     </div>
-                </Disclosure>}
+                </Section>}
 
-                {editingSaved && editing?.status !== 'archived' && <section className="flex flex-col gap-3 rounded-lg border border-blood-500/30 p-4">
+                {editing && !archived && <section className="flex flex-col gap-3 rounded-lg border border-blood-500/30 p-4">
                     <div className="flex flex-col gap-0.5">
                         <h3 className="font-ui text-sm font-semibold text-blood-300">{t('llmProfiles.editor.danger')}</h3>
                         <p className="font-ui text-caption text-parchment-300">{t('llmProfiles.editor.archiveHint')}</p>
                     </div>
                     <div>
-                        <Button variant="danger-ghost" disabled={busy} onClick={onArchive} iconLeft={<Icon icon={Archive} size={15} />}>
+                        <Button variant="danger-ghost" disabled={busy} onClick={actions.requestArchive} iconLeft={<Icon icon={Archive} size={15} />}>
                             {t('llmProfiles.archive')}</Button>
                     </div>
                 </section>}
-            </>}
+            </TabPanel>}
         </div>
     </Drawer>
-}
-
-function ReadOnlySummary({ draft, models }: { draft: LlmProfileMutation; models: LlmCatalogModel[] }) {
-    const { t, i18n } = useTranslation()
-    const config = draft.config
-    const primary = config.roles.primary
-    const modelOf = (key: string) => models.find(model => model.catalog_model_key === key)
-    const helpers = HELPER_ROLES.filter(role => config.roles[role])
-    const options = Object.keys(config.provider_options ?? {})
-    const limits = ['max_input_tokens', 'max_output_tokens', 'max_messages', 'timeout_seconds'] as const
-    return <div className="flex flex-col gap-6">
-        <Callout tone="info" role="note">{t('llmProfiles.editor.readOnlyNote')}</Callout>
-        <div className="flex flex-col gap-1">
-            <h3 className="break-words font-display text-h3 font-semibold text-parchment-50">{draft.name}</h3>
-            {draft.description && <p className="font-ui text-body text-parchment-200">{draft.description}</p>}
-        </div>
-        <Section title={t('llmProfiles.editor.responseModel')} hint={t('llmProfiles.editor.responseModelHint')}>
-            <ModelFacts model={modelOf(primary.catalog_model_key)} fallbackKey={primary.catalog_model_key} />
-            <dl className="grid grid-cols-2 gap-3 font-ui text-label sm:grid-cols-4">
-                {limits.map(limit => <div key={limit} className="flex min-w-0 flex-col gap-0.5">
-                    <dt className="text-caption text-parchment-400">{t(`llmProfiles.settings.${limit}`)}</dt>
-                    <dd className="tabular-nums text-parchment-100">{limit === 'timeout_seconds' ? primary.settings[limit]
-                        : formatTokens(primary.settings[limit], i18n.resolvedLanguage)}</dd>
-                </div>)}
-            </dl>
-        </Section>
-        <Section title={t('llmProfiles.editor.separate')} hint={t('llmProfiles.editor.separateHint')}>
-            {helpers.length === 0 ? <p className="font-ui text-label text-parchment-200">{t('llmProfiles.editor.noSeparate')}</p>
-                : <dl className="flex flex-col gap-3">
-                    {helpers.map(role => <div key={role} className="flex flex-col gap-1">
-                        <dt className="font-ui text-caption text-parchment-400">{t(`llmProfiles.roles.${role}`)}</dt>
-                        <dd><ModelFacts model={modelOf(config.roles[role]!.catalog_model_key)} fallbackKey={config.roles[role]!.catalog_model_key} /></dd>
-                    </div>)}
-                </dl>}
-        </Section>
-        <Section title={t('llmProfiles.editor.props')}>
-            {options.length === 0 ? <p className="font-ui text-label text-parchment-200">{t('llmProfiles.editor.propsNone')}</p>
-                : <div className="flex flex-wrap gap-1.5">{options.map(key => <code key={key}
-                    className="rounded-full bg-ink-600 px-2.5 py-[3px] font-mono text-meta text-parchment-200">{key}</code>)}</div>}
-        </Section>
-    </div>
 }

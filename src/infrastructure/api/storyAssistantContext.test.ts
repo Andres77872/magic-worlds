@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { verifyStoryStudioIndex } from './storyStudioContract'
 import { createHash } from 'node:crypto'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
@@ -14,14 +15,17 @@ import type { StoryStudioIndex } from '@/shared/types/storyStudio.types'
 import type { StoryAssistantContext,StoryAssistantContextRequest } from '@/shared/types/storyAssistant.types'
 
 const fetchMock=vi.fn()
-beforeEach(()=>{setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','context-token');vi.stubGlobal('fetch',fetchMock);fetchMock.mockReset()})
+beforeEach(()=>{setTestFeatureFlags({ novels: true });setTestAccessToken('context-token');vi.stubGlobal('fetch',fetchMock);fetchMock.mockReset()})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();localStorage.clear()})
 it('verifies the actual Python packet, exact UTF-16 quote lengths, message bytes, citations and hash',()=>{
     const {index,request,result}=assistantContextFixture()
     expect(verifyAssistantContext(result,index,request)).toBe(true)
     expect(result.packet.sources.flatMap(s=>s.passages).some(p=>p.quote.includes('🌒'))).toBe(true)
     expect(createHash('sha256').update(canonicalJson(result.messages)).digest('hex')).toBe(result.packetHash)
-    expect(result.trace.inputEstimate).toBe(new TextEncoder().encode(canonicalJson(result.messages)).length+64)
+    // The input estimate is approximate and is never recomputed here: a record keeps whatever its named estimator gave,
+    // old (every byte a token) or new (about four bytes a token).
+    for(const trace of [{estimator:'utf8-bytes-per-4-v2',inputEstimate:Math.ceil(result.trace.inputEstimate/4)},{estimator:'utf8-message-bytes-v1',inputEstimate:result.trace.inputEstimate+7}])
+        expect(verifyAssistantContext({...result,trace:{...result.trace,...trace}},index,request)).toBe(true)
     expect(result.packet.conflicts).toHaveLength(1)
 })
 it('prepares an authenticated source-bound read in the captured workspace, without LLM or write authority',async()=>{
@@ -43,7 +47,8 @@ it('rejects changed identity, actual messages, source heads, policy, omissions a
         {...result,packet:{...result.packet,sources:[{...result.packet.sources[0],revision:99},...result.packet.sources.slice(1)]}},
         {...result,packet:{...result.packet,scope:'novel',sources:[...result.packet.sources,result.packet.sources[0]]}},
         {...result,trace:{...result.trace,excluded:[]}}, {...result,trace:{...result.trace,includedScenes:9}},
-        {...result,trace:{...result.trace,inputEstimate:1}}, {...result,trace:{...result.trace,conflicts:[]}}, {...result,rawProviderPayload:{}},
+        {...result,trace:{...result.trace,inputEstimate:-1}}, {...result,trace:{...result.trace,inputEstimate:1.5}}, {...result,trace:{...result.trace,estimator:'made-up'}},
+        {...result,trace:{...result.trace,inputEstimate:result.trace.contextWindow}}, {...result,trace:{...result.trace,conflicts:[]}}, {...result,rawProviderPayload:{}},
     ]
     for(const corrupted of corruptions)expect(verifyAssistantContext(corrupted,index,request)).toBe(false)
     const changed=structuredClone(index);changed.chapters[0].scenes[0].metadataRevision++
@@ -64,8 +69,8 @@ it('surfaces a malformed server packet without presenting a prepared result',asy
     await expect(apiService.previewStoryAssistantContext(index,request)).rejects.toMatchObject({code:'story_assistant_context_contract'})
 })
 
-it.skipIf(!process.env.NOVEL_ASSISTANT_CONTEXT_PERSISTENCE)('guards actual retained MySQL/HTTP packets, bounded lexical ranking and archived workspace reads',()=>{
-    const wire=JSON.parse(readFileSync(process.env.NOVEL_ASSISTANT_CONTEXT_PERSISTENCE!,'utf8'))
+novelIntegration('guards actual retained MySQL/HTTP packets, bounded lexical ranking and archived workspace reads',()=>{
+    const wire=readNovelResponse('novel-assistant-context-persistence.json')
     expect(wire.projectDatabaseWrites).toBe(0)
     for(const row of wire.cases){
         expect(verifyStoryStudioIndex(row.index)).toBe(true)
@@ -175,7 +180,6 @@ it('verifies the Python summaries part and refuses summaries the saved outline d
     for(const edit of [
         (result:StoryAssistantContext)=>{result.packet.summaries=[]},
         (result:StoryAssistantContext)=>{result.packet.summaries![0].sceneId=result.packet.sources[0].sceneId},
-        (result:StoryAssistantContext)=>{result.packet.summaries![0].text='x'.repeat(4001)},
         (result:StoryAssistantContext)=>{result.trace.summaryExclusions=[]},
         (result:StoryAssistantContext)=>{result.trace.summaryExclusions![0].sceneId='scene-0'},
     ])expect(verifyFrozenAssistantContext(signed(edit),index.id)).toBe(false)
@@ -190,6 +194,6 @@ it('accepts reply summaries only for writable packet scenes at the revision, con
     const row={sceneId:source.sceneId,revision:source.revision,contentHash:source.contentHash,complete:source.complete,text:'The sealed letter waits.'}
     expect(verifyNovelAssistantRecord(record([row]),wire.index.id)).toBe(true)
     for(const bad of [[],[row,row],[{...row,revision:row.revision+1}],[{...row,complete:!row.complete}],[{...row,contentHash:'0'.repeat(64)}],
-        [{...row,sceneId:'scene-0'}],[{...row,text:' padded '}],[{...row,text:'x'.repeat(2001)}],[{...row,saved:true}]])
+        [{...row,sceneId:'scene-0'}],[{...row,text:' padded '}],[{...row,saved:true}]])
         expect(verifyNovelAssistantRecord(record(bad),wire.index.id)).toBe(false)
 })

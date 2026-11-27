@@ -9,6 +9,7 @@
  * `cancel`, and `ping` frames. Auth rides the handshake via the
  * `Sec-WebSocket-Protocol` subprotocol since browsers can't set headers on a WS.
  */
+import { noteModelRefusal } from './aiContext'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { featureFlagRuntime } from '@/shared/featureFlagRuntime'
 
@@ -48,11 +49,6 @@ function toWsUrl(base: string): string {
     return base
 }
 
-/** Read the stored Bearer token (same key + quote-stripping as the REST client). */
-function getStoredToken(): string {
-    const token = localStorage.getItem('magic_worlds:token')
-    return token ? token.replace(/"/g, '') : ''
-}
 
 function decodeBase64UrlJson(value: string): unknown {
     const base64 = value.replace(/-/g, '+').replace(/_/g, '/')
@@ -130,13 +126,14 @@ export class ChatSocket {
 
     connect(): void {
         this.closedByUser = false
-        const token = getStoredToken()
-        if (!token) {
+        const owner = authSession.getSnapshot()
+        const token = owner.token
+        if (!token || (this.socketOwner && !authSession.isCurrent(this.socketOwner))) {
             // No token yet — stay closed; the UI gates sending behind login.
             this.setStatus('closed')
             return
         }
-        this.socketOwner = authSession.getSnapshot()
+        this.socketOwner = owner
 
         this.setStatus('connecting')
         this.readyReceived = false
@@ -192,6 +189,8 @@ export class ChatSocket {
                     featureFlagRuntime.invalidate()
                     window.dispatchEvent(new Event('feature-flags:invalidate'))
                 }
+                // A turn refused because the model this tab showed is not what the server would run.
+                if (message.type === 'error') noteModelRefusal(message.code)
                 this.handlers.onMessage(message)
                 // A frame with an image choice waited for the capabilities the handler just read.
                 if (message.type === 'ready' && this.ws === ws) this.flushPendingChat(ws)
@@ -263,7 +262,7 @@ export class ChatSocket {
         if (!this.pendingChat || ws.readyState !== WebSocket.OPEN) return
         if (this.pendingImage && !this.readyReceived) return
         const pendingFrame = this.pendingChat
-        const storedToken = getStoredToken()
+        const storedToken = authSession.getSnapshot().token
         if (!storedToken) {
             this.clearPendingChat()
             this.expireAuth()
@@ -303,6 +302,7 @@ export class ChatSocket {
         let llm: LlmRequest | null = null
         let image: ChatImageRequest | undefined
         const request = JSON.parse(frame)
+        if (!this.isSocketOwnerCurrent()) return
         try {
             llm = materialize()
             if (llm.credentials) assertLlmCredentialTransport()
@@ -335,7 +335,7 @@ export class ChatSocket {
             request_id: id,
             ...(existingUserMessageId !== undefined ? { existing_user_message_id: existingUserMessageId } : {}),
         })
-        const token = getStoredToken()
+        const token = authSession.getSnapshot().token
         if (!token) {
             this.expireAuth()
             return
@@ -576,11 +576,8 @@ export class ChatSocket {
     private expireAuth(): void {
         if (this.terminalAuthReported) return
         this.terminalAuthReported = true
-        const hadReadableAuthState = Boolean(
-            localStorage.getItem('magic_worlds:token') || localStorage.getItem('magic_worlds:user')
-        )
-        authSession.expire()
-        localStorage.removeItem('magic_worlds:user')
+        const hadReadableAuthState = this.isSocketOwnerCurrent() && !!authSession.getSnapshot().token
+        if (hadReadableAuthState) authSession.expire()
         if (hadReadableAuthState) {
             window.dispatchEvent(new CustomEvent('auth:expired'))
         }
@@ -596,7 +593,7 @@ export class ChatSocket {
     }
 
     get isOpen(): boolean {
-        return this.ws?.readyState === WebSocket.OPEN
+        return this.ws?.readyState === WebSocket.OPEN && this.isSocketOwnerCurrent()
     }
 
     private setStatus(status: ChatSocketStatus): void {

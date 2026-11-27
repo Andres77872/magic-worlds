@@ -30,9 +30,9 @@ const own = (stored: CharacterVoiceV2, badges: VoiceBadgeKey[]) =>
  * One row per badge key `VoiceBadges` can render (03 §5.12). Only `leaving`,
  * `retired`, `replaced` and `needs_reselect` reach this label from
  * the `effective_voice` projection; the other keys come from catalog rows
- * (`locked`, `house_voice`, `not_tested_language`, `expressive_only`), the call
- * note (`call_voice`) or narrated clips (`standard_fallback`), and are shown
- * here only so every key's copy can be reviewed in one place.
+ * (`locked`, `house_voice`, `not_tested_language`) or the call note
+ * (`call_voice`), and are shown here only so every key's copy can be reviewed
+ * in one place.
  */
 const EVERY_BADGE: { badge: string; props: LabelProps }[] = [
     { badge: 'leaving', props: { stored: SELA, effective: own(SELA, ['leaving']), badgeContext: { date: CATALOG_SELA_LEAVING.disable_at } } },
@@ -42,9 +42,7 @@ const EVERY_BADGE: { badge: string; props: LabelProps }[] = [
     { badge: 'replaced', props: { stored: V2_VOICE, effective: EFFECTIVE_BY_REASON.voice_removed } },
     { badge: 'locked', props: { stored: TOBIAS, effective: own(TOBIAS, ['locked']), badgeContext: { minPlan: 'plus' } } },
     { badge: 'call_voice', props: { stored: V2_VOICE, effective: EFFECTIVE_BY_REASON.not_call_eligible } },
-    { badge: 'standard_fallback', props: { stored: V2_VOICE, effective: effectiveVoice({ substitution_reason: 'tier_fallback', badges: ['standard_fallback'] }) } },
     { badge: 'not_tested_language', props: { stored: ORRIN, effective: own(ORRIN, ['not_tested_language']), badgeContext: { language: 'es' } } },
-    { badge: 'expressive_only', props: { stored: V2_VOICE, effective: own(V2_VOICE, ['expressive_only']) } },
     { badge: 'house_voice', props: { stored: MAREN, effective: own(MAREN, ['house_voice']) } },
 ]
 

@@ -1,16 +1,17 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { manuscript, novel, storyChapter, storyScene } from '@/test/fixtures/story'
 import { apiService } from './index'
 import { matchesStoryWrite, verifyStory, verifyStoryScene } from './storyContract'
 
 const fetchMock=vi.fn()
 const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();localStorage.setItem('magic_worlds:token','test-token');setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestAccessToken('test-token');setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 
 describe('novel acknowledgement contracts',()=>{
@@ -65,8 +66,7 @@ it('rejects orphaned structure, duplicate identities, missing metadata and incon
     expect(verifyStoryScene({...valid.chapters[0].scenes[0],body:'Incorrect Markdown projection'})).toBe(false)
 })
 
-const smokeFixture=process.env.NOVEL_SMOKE_FIXTURE_INPUT
-it.skipIf(!smokeFixture)('accepts the actual provider-free MySQL smoke document through the frontend contract',()=>{
-    const value:unknown=JSON.parse(readFileSync(smokeFixture!,'utf8'))
+novelIntegration('accepts the actual provider-free MySQL smoke document through the frontend contract',()=>{
+    const value:unknown=readNovelResponse('novel-story.json')
     expect(verifyStory(value)).toBe(true)
 })
