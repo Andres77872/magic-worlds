@@ -13,6 +13,7 @@ import { useCallback, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { StoryGenerationCommand } from '@/shared'
+import { BEAT_TEXT_MAX } from '@/shared/storyDocument'
 import { editorSelection, type DocumentSelection } from '../documentSelection'
 import { popoverAnchor } from './useSuggestionMenu'
 import type { BeatLength } from '../types'
@@ -31,9 +32,10 @@ const LENGTH_INSTRUCTION: Record<BeatLength, string> = {
 /**
  * The longest instruction a beat takes, in UTF-16 code units. The beat block
  * keeps the instruction exactly as sent, and the saved document bounds it at
- * 20,000 — this leaves the length sentence plenty of room.
+ * BEAT_TEXT_MAX (the size its stored column holds): what the writer types may
+ * use all of that except the room the appended length sentence needs.
  */
-export const BEAT_PROMPT_MAX = 10_000
+export const BEAT_PROMPT_MAX = BEAT_TEXT_MAX - (Math.max(...Object.values(LENGTH_INSTRUCTION).map((sentence) => sentence.length)) + 2)
 
 /** Characters of preceding prose shown in the composer's context line. */
 const PRECEDING_CHARS = 56
@@ -139,7 +141,8 @@ export function useBeatComposer({ editorRef, containerRef, submit }: UseBeatComp
                 ...popoverAnchor(container, coords.left, coords.bottom, COMPOSER_WIDTH),
                 caretTop: coords.top - containerRect.top + container.scrollTop,
             }
-            setInstruction(prefill.slice(0, BEAT_PROMPT_MAX))
+            // The whole prefill is shown: text is never cut silently. One that is too long is refused when written.
+            setInstruction(prefill)
             setTarget(
                 to > from
                     ? {

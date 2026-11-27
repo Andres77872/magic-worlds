@@ -15,6 +15,9 @@ import { Chip, Field, Icon, Input } from '@/ui/primitives'
 export interface TriggersFieldProps {
     values: string[]
     onChange: (next: string[]) => void
+    /** Optionally keep partial input with the owning record until blur/Enter. */
+    draftValue?: string
+    onDraftChange?: (value: string) => void
     label?: string
     helper?: string
     placeholder?: string
@@ -25,6 +28,8 @@ export interface TriggersFieldProps {
 export function TriggersField({
     values,
     onChange,
+    draftValue,
+    onDraftChange,
     label,
     helper,
     placeholder,
@@ -35,7 +40,12 @@ export function TriggersField({
     const resolvedLabel = label ?? t('creation.common.triggers.label')
     const resolvedHelper = helper ?? t('creation.common.triggers.helper')
     const resolvedPlaceholder = placeholder ?? t('creation.common.triggers.placeholder')
-    const [draft, setDraft] = useState('')
+    const [localDraft, setLocalDraft] = useState('')
+    const draft = draftValue ?? localDraft
+    const setDraft = (value: string) => {
+        if (draftValue === undefined) setLocalDraft(value)
+        if (value !== draft) onDraftChange?.(value)
+    }
     const limitReached = typeof maxValues === 'number' && values.length >= maxValues
 
     const commit = (raw: string) => {

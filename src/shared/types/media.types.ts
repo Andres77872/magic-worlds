@@ -74,13 +74,30 @@ export interface ThemeSongAssetPublic {
 }
 
 /**
- * Music models a theme song can be composed with. Both run on fal.ai behind the
- * backend; the backend writes each model's own style text + lyrics with its LLM
- * writer, the client only picks the alias.
+ * A music model a theme song can be composed with. The server lists them
+ * (`GET /theme-songs/models`), so a model it adds needs no client release; the
+ * backend writes each model's own style text and lyrics, the client only picks
+ * the alias.
  */
-export type ThemeSongModelAlias = 'minimax_music_3' | 'ace_step'
+export type ThemeSongModelAlias = string
 
-export const THEME_SONG_MODEL_ALIASES: ThemeSongModelAlias[] = ['minimax_music_3', 'ace_step']
+export interface ThemeSongModel {
+    alias: ThemeSongModelAlias
+    /** The product's name, as the server gives it. */
+    name: string
+    /** One sentence on how its songs differ. */
+    description: string
+    /** False: the model always sings, and an instrumental request is refused. */
+    supports_instrumental: boolean
+}
+
+/** `GET /theme-songs/models` and the answer to `PUT /theme-songs/preferences`. */
+export interface ThemeSongModelList {
+    models: ThemeSongModel[]
+    default_alias: ThemeSongModelAlias
+    /** The caller's remembered model while it is still offered, else the default: what a job uses when it names none. */
+    selected_alias: ThemeSongModelAlias
+}
 
 /**
  * Where the sung text came from. `writer` = backend LLM writer, `user` =
@@ -150,7 +167,7 @@ export interface ThemeSongCreateRequest {
     description: string
     /** Optional final lyrics sung verbatim; mutually exclusive with `instrumental`. */
     lyrics?: string | null
-    /** Omitted selects the backend default. */
+    /** Omitted selects the caller's remembered model, else the backend default. */
     model_alias?: ThemeSongModelAlias
     /** Compose without vocals. */
     instrumental?: boolean

@@ -1,12 +1,12 @@
 /**
  * Content blocks for Guide sections. Every text node goes through
- * HighlightText so search matches are marked in place; WIP availability notes
+ * HighlightText so search matches are marked in place. Account-access notes
  * render apart from the instructions they qualify instead of prefixing them.
  */
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowUpRight, CirclePause, ShieldCheck } from 'lucide-react'
-import { Badge, Card, Icon, IconTile, Tag, cx } from '@/ui/primitives'
+import { Badge, Button, Card, Icon, IconTile, Tag, cx } from '@/ui/primitives'
 import { HighlightText } from '../HighlightText'
 import type { DocsTone, GuideItem } from '../docsContent'
 
@@ -54,17 +54,17 @@ export function StepList({ items }: { items: GuideItem[] }) {
     )
 }
 
-export function FeatureGrid({ items, tone, wide }: { items: GuideItem[]; tone: DocsTone; wide?: boolean }) {
+export function FeatureGrid({ items, tone, wide, sectionNote }: { items: GuideItem[]; tone: DocsTone; wide?: boolean; sectionNote?: string }) {
     return (
         <div className={cx('grid gap-x-8', wide ? 'lg:grid-cols-2' : 'md:grid-cols-2')}>
             {items.map((item) => (
-                <FeatureCard key={item.title} item={item} tone={item.tone ?? tone} />
+                <FeatureCard key={item.title} item={item} tone={item.tone ?? tone} note={item.note === sectionNote ? undefined : item.note} />
             ))}
         </div>
     )
 }
 
-function FeatureCard({ item, tone }: { item: GuideItem; tone: DocsTone }) {
+function FeatureCard({ item, tone, note }: { item: GuideItem; tone: DocsTone; note?: string }) {
     return (
         <article className="flex min-w-0 gap-4 border-t border-line-faint py-5">
             <IconTile icon={item.icon} tone={tone} size="sm" />
@@ -75,7 +75,7 @@ function FeatureCard({ item, tone }: { item: GuideItem; tone: DocsTone }) {
                     </h3>
                     {item.badge && <Badge tone={tone}>{item.badge}</Badge>}
                 </div>
-                {item.note && <AvailabilityNote note={item.note} className="mt-2" />}
+                {note && <AvailabilityNote note={note} className="mt-2" />}
                 <p className="m-0 mt-1.5 max-w-[68ch] font-ui text-body text-fg-muted">
                     <HighlightText text={item.body} />
                 </p>
@@ -97,14 +97,12 @@ export function MapPanel({
     icon,
     title,
     tone = 'ember',
-    tag,
     onOpen,
     children,
 }: {
     icon: LucideIcon
     title: string
     tone?: DocsTone
-    tag?: string
     onOpen: () => void
     children: string
 }) {
@@ -120,10 +118,9 @@ export function MapPanel({
         >
             <div className="mb-2 flex items-center gap-2.5">
                 <IconTile icon={icon} tone={tone} size="sm" glow />
-                <h3 className="m-0 min-w-0 flex-1 font-ui text-sm font-semibold text-parchment-50">
+                <h4 className="m-0 min-w-0 flex-1 font-ui text-sm font-semibold text-parchment-50">
                     <HighlightText text={title} />
-                </h3>
-                {tag && <Tag>{tag}</Tag>}
+                </h4>
                 <Icon
                     icon={ArrowUpRight}
                     size={16}
@@ -142,12 +139,14 @@ export function UtilityRow({
     title,
     tone = 'neutral',
     tag,
+    onOpen,
     children,
 }: {
     icon: LucideIcon
     title: string
     tone?: 'live' | 'arcane' | 'neutral'
     tag?: string
+    onOpen?: () => void
     children: string
 }) {
     const toneClass =
@@ -163,10 +162,15 @@ export function UtilityRow({
                 <Icon icon={icon} size={16} />
             </span>
             <div className="min-w-0">
-                <div className="mb-1 flex items-center gap-2">
-                    <h3 className="m-0 font-ui text-sm font-semibold text-parchment-50">
-                        <HighlightText text={title} />
-                    </h3>
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <h4 className="m-0 font-ui text-sm font-semibold text-parchment-50">
+                        {onOpen ? (
+                            <Button variant="ghost" size="xs" className="-ml-2" onClick={onOpen}
+                                iconRight={<Icon icon={ArrowUpRight} size={14} />}>
+                                <HighlightText text={title} />
+                            </Button>
+                        ) : <HighlightText text={title} />}
+                    </h4>
                     {tag && <Tag>{tag}</Tag>}
                 </div>
                 <p className="m-0 font-ui text-[13px] leading-relaxed text-parchment-300">

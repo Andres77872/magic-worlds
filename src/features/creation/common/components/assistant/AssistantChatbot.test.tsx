@@ -400,7 +400,7 @@ describe('AssistantChatbot (lorebook)', () => {
         settings: { ...DEFAULT_LOREBOOK_SETTINGS }, entries: [], attachments: [],
     }
 
-    it('uses the lorebook copy, starters, and conversation scope, and applies a saved lorebook', async () => {
+    it('renders a legacy lorebook receipt without loading its historical document', async () => {
         const saved = { ...draft, id: 'lb-1' }
         const conversation = assistantConversationFixture('lorebook', { title: 'Saltmarsh lore' })
         mocks.createAssistantConversation.mockResolvedValue({ conversation, messages: [], target: null, target_cas: null })
@@ -431,7 +431,8 @@ describe('AssistantChatbot (lorebook)', () => {
 
         sendMessage('Add a guild', /ask for a lorebook change/i)
 
-        await waitFor(() => expect(onTarget).toHaveBeenCalledWith(saved, { organizationWarnings: [] }))
+        expect(await screen.findByText('Lorebook saved')).toBeInTheDocument()
+        expect(onTarget).not.toHaveBeenCalled()
         expect(mocks.createAssistantConversation).toHaveBeenCalledWith({ kind: 'lorebook', title: 'Saltmarsh lore' }, expect.any(Object))
         expect(mocks.streamAssistantMessage.mock.calls[0][1]).toMatchObject({ kind: 'lorebook', message: 'Add a guild', current: { name: 'Saltmarsh lore' } })
         expect(screen.getByText('Lorebook saved')).toBeInTheDocument()

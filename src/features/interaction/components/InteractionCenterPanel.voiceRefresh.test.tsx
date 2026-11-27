@@ -1,6 +1,9 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +12,7 @@ import type { ChatSessionConfig } from '../chatSessionConfig'
 import { apiService } from '../../../infrastructure/api'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
 import { installVoiceNarrationCopy } from '@/test-utils/voiceNarrationCopy'
 import { InteractionCenterPanel } from './InteractionCenterPanel'
 
@@ -105,12 +108,11 @@ beforeAll(() => {
 
 beforeEach(() => {
     vi.restoreAllMocks()
-    localStorage.clear()
     mocks.refreshAdventureVoices.mockReset().mockResolvedValue(undefined)
     mocks.refreshCharacterChatVoice.mockReset().mockResolvedValue({})
     mocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
     vi.spyOn(apiService, 'listLorebookAttachments').mockResolvedValue([])
-    vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_EL_PLUS_BODY))
+    vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_R0_BODY))
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 })
 

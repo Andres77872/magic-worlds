@@ -3,6 +3,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { identifyDocument, documentText, documentMarkdown, isStoryDocument, normalizeEditorDocument } from '@/shared/storyDocument'
 import type { StoryDocumentNode } from '@/shared'
 import { capturePosition } from './manuscript'
@@ -92,7 +93,7 @@ describe('canonical block movement', () => {
         expect(isStoryDocument(document())).toBe(true)
         const moved = document(); editor.commands.undo(); const undone = document(); expect(undone).toEqual(before)
         editor.commands.redo(); const redone = document(); expect(redone).toEqual(moved)
-        if (process.env.NOVEL_BLOCK_MOVE_WIRE_OUT) writeFileSync('/tmp/novel-block-nested-wire.json', JSON.stringify({ before, moved, undone, redone }), { mode: 0o600 })
+        if (process.env.NOVEL_BLOCK_MOVE_WIRE_OUT) writeFileSync(join(dirname(process.env.NOVEL_BLOCK_MOVE_WIRE_OUT), 'novel-block-nested-wire.json'), JSON.stringify({ before, moved, undone, redone }), { mode: 0o600 })
     })
     it('reorders inner list items without promoting their outer item or changing the surrounding document', () => {
         const { editor, at, document } = setup([{ type: 'bulletList', attrs: { nodeId: 'outer' }, content: [
@@ -169,14 +170,11 @@ describe('canonical block movement', () => {
         const { editor, at, document } = setup(Array.from({ length: 1000 }, (_, index) => p(`Passage ${index} 🌒`, `large-${index}`)))
         editor.commands.setTextSelection({ from: at('large-500', 2), to: at('large-699', 3) })
         const before = document(), point = capturePosition(editor)
-        const started = performance.now()
         expect(applyBlockMove(captureBlockMove(editor)!, 'large-10', 'before', () => true)).toBe('moved')
-        const elapsedMs = performance.now() - started
         const expected = [...before.content.content!]
         const moved = expected.splice(500, 200); expected.splice(10, 0, ...moved)
         expect(document().content.content).toEqual(expected)
         expect(capturePosition(editor)).toEqual(point)
-        if (process.env.NOVEL_BLOCK_MOVE_WIRE_OUT) writeFileSync('/tmp/novel-block-move-size-check.json', JSON.stringify({ blocks: 1000, moved: 200, elapsedMs, identitiesPreserved: true }), { mode: 0o600 })
     })
     it('normalizes only the neutral native ordered-list default and refuses meaningful unsupported marker types', () => {
         const source = { type: 'doc', content: [{ type: 'orderedList', attrs: { nodeId: 'list', start: 5, type: null }, content: [{ type: 'listItem', attrs: { nodeId: 'item' }, content: [p('A', 'a')] }] }] }

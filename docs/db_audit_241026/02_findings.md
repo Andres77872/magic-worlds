@@ -10,7 +10,7 @@ The **Phase** column refers to the 2026-10-24 plan. The revised plan in [06_migr
 
 **Evidence sources:**
 - Paths are in `magic-worlds-api/src/` unless they start with `magic-worlds/`.
-- Live numbers are from 2026-10-24 ([01](01_live_inventory.md), [`evidence/`](evidence/)).
+- Live numbers are from 2026-10-24 ([live inventory](01_live_inventory.md)).
 - The `STO-*` findings are detailed in [03](03_story_studio.md).
 
 **Out of scope:** MySQL user accounts, privileges and TLS/SSL transport. The former OPS-01 is removed; the other IDs keep their numbers.
@@ -389,7 +389,7 @@ Two backend commits landed after the snapshot: `fceaead` and `c056d82`. Six doma
 
 ### INT-02 — Medium — references without foreign keys
 
-**Evidence:** 130 `*_id`/`*_key` columns with no FK ([`evidence/reference_columns_without_fk.tsv`](evidence/reference_columns_without_fk.tsv)). Most are deliberate (lineage, provider ids, idempotency keys). The ones that matter:
+**Evidence:** 130 `*_id`/`*_key` columns with no FK. Most are deliberate (lineage, provider ids, idempotency keys). The ones that matter:
 
 | Reference | Live state |
 |---|---|

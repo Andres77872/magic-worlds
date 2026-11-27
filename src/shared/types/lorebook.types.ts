@@ -127,6 +127,8 @@ export interface LorebookAttachment {
 
 export interface Lorebook {
     id: string
+    /** Conditional write token for this exact saved editor document. */
+    writeStamp?: string
     name: string
     description?: string | null
     tags: string[]
@@ -139,6 +141,23 @@ export interface Lorebook {
     organization?: RootOrganization
     createdAt?: string
     updatedAt?: string
+}
+
+export interface LorebookApplyReceipt {
+    book_id: string
+    write_stamp: string
+    review_hash: string
+}
+export interface LorebookProposal {
+    version: 1
+    request_id: string
+    book_id: string | null
+    draft_key: string | null
+    draft_version: number | null
+    base_stamp: string | null
+    review_hash: string
+    changes: { op?: 'add' | 'update' | 'delete'; id?: string; title?: string; field?: string; before: unknown; after: unknown }[]
+    receipt: LorebookApplyReceipt | null
 }
 
 export interface LorebookIssue {

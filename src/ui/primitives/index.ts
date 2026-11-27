@@ -41,6 +41,8 @@ export { Field, Input, Textarea, controlClass, controlBaseClass } from './Field'
 export { useFieldContext } from './fieldContext'
 export { Select, type SelectOption, type SelectSize } from './Select'
 export { SuggestInput, type SuggestInputProps } from './SuggestInput'
+export { Popover } from './Popover'
+export { Combobox, type ComboboxOption, type ComboboxGroup } from './Combobox'
 export { Switch, SwitchRow, type SwitchSize } from './Switch'
 export { useMediaQuery, useIsDesktop } from './useMediaQuery'
 export {

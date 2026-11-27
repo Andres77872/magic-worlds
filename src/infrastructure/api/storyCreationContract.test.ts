@@ -1,4 +1,4 @@
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { expect,it } from 'vitest'
 import { creationAck,creationWrite } from '@/test/fixtures/storyCreation'
 import { isStoryCreateWrite,verifyStoryCreationAcknowledgement } from './storyCreationContract'
@@ -18,8 +18,7 @@ it('binds every original request field before acknowledging a creation',()=>{
     expect(verifyStoryCreationAcknowledgement({...ack,write:{...write,chapters:[{title:'Another opening'}]}},write)).toBe(false)
     expect(verifyStoryCreationAcknowledgement({...ack,document:{}},write)).toBe(false)
 })
-const fixture='/tmp/novel-creation-smoke-receipt.json'
-it.skipIf(!existsSync(fixture))('accepts the actual isolated MySQL creation receipt',()=>{
-    const value=JSON.parse(readFileSync(fixture,'utf-8'))
+novelIntegration('accepts the actual isolated MySQL creation receipt',()=>{
+    const value=readNovelResponse('novel-creation-smoke-receipt.json')
     expect(verifyStoryCreationAcknowledgement(value,value.write)).toBe(true)
 })

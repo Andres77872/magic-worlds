@@ -7,7 +7,6 @@ const CODES = [
     ['voice_plan_locked', 'voices.errors.planLocked'],
     ['voice_invalid', 'voices.errors.invalid'],
     ['voice_reload_required', 'voices.errors.reloadRequired'],
-    ['voice_tier_unavailable', 'voices.errors.tierUnavailable'],
 ] as const
 
 function lookup(path: string): unknown {

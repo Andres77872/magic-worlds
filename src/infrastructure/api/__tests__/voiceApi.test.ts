@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from '../index'
@@ -39,8 +43,7 @@ function segmentBody(): VoiceSegmentUploadRequest {
 describe('voice API helpers', () => {
     beforeEach(() => {
         setTestFeatureFlags({ calls: true })
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'old-token')
+        setTestAccessToken('old-token')
     })
 
     afterEach(() => {

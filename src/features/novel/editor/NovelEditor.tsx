@@ -66,7 +66,7 @@ import { createBlockMovement } from './extensions/blockMovement'
 import { ManuscriptBlockMoveDialog } from './components/ManuscriptBlockMoveDialog'
 import { SlashCommandMenu } from './components/SlashCommandMenu'
 import { useAiActionRow } from './hooks/useAiActionRow'
-import { useBeatComposer } from './hooks/useBeatComposer'
+import { BEAT_PROMPT_MAX, useBeatComposer } from './hooks/useBeatComposer'
 import { useEditorChrome } from './hooks/useEditorChrome'
 import { useInlineAI } from './hooks/useInlineAI'
 import { useSuggestionMenu } from './hooks/useSuggestionMenu'
@@ -712,7 +712,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                             onToggleOptions={beat.toggleOptions}
                             onInstructionChange={beat.setInstruction}
                             onLengthChange={beat.setLength}
-                            submitDisabled={props.aiDisabled}
+                            // An instruction longer than its stored field holds cannot be written; the button shows that instead of doing nothing.
+                            submitDisabled={props.aiDisabled || beat.instruction.trim().length > BEAT_PROMPT_MAX}
                             onSubmit={() => { if (!propsRef.current.aiDisabled) beat.write() }}
                             onCancel={beat.cancel}
                         />

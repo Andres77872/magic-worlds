@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from './index'
@@ -7,10 +8,11 @@ const fetchMock = vi.fn()
 
 describe('Story chapter API', () => {
     beforeEach(() => {
+        localStorage.clear()
+
         vi.clearAllMocks()
         setTestFeatureFlags({ novels: true })
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 

@@ -2,7 +2,7 @@
  * Active adventures - full list of started adventure sessions.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CirclePlay, Search, Swords, X } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
@@ -32,9 +32,16 @@ export function ActiveAdventuresPage() {
         editInProgress,
         deleteInProgress,
         loadData,
+        hasMoreAdventures,
         loadingState,
     } = useData()
     const [query, setQuery] = useState('')
+    const searching = Boolean(query.trim())
+    const completeSearch = useEffectEvent(() => loadData({ silent: true, completePage: 'active-adventures' }))
+    useEffect(() => {
+        if (searching && hasMoreAdventures) void completeSearch()
+    }, [searching, hasMoreAdventures])
+
     const [pendingDelete, setPendingDelete] = useState<ResumeSession | null>(null)
     // An archived workspace's adventures stay readable; deleting one is new work there.
     const readOnly = useWorkspaceReadOnly()
@@ -205,6 +212,7 @@ export function ActiveAdventuresPage() {
                 </EmptyState>
             )}
 
+            {hasMoreAdventures && <Button variant="secondary" onClick={() => void loadData({ silent: true, nextPage: 'active-adventures' })}>{t('playPage.loadMore')}</Button>}
             <ConfirmDialog
                 visible={pendingDelete !== null}
                 title={t('interaction.adventures.deleteTitle')}

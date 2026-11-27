@@ -1,4 +1,4 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { act, fireEvent, render as baseRender, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Adventure, AdventureSnapshot, TurnEntry } from '@/shared'
@@ -10,7 +10,7 @@ import {
     WorkspaceTestProvider,
 } from '@/shared/hooks/testing/workspaceTestUtils'
 import { AdventureInteraction } from './AdventureInteraction'
-import { SessionNarrationTierToggle } from './SessionNarrationTierToggle'
+import { SessionSceneNarration } from './SceneNarrationPanel'
 
 const mocks = vi.hoisted(() => ({
     loadTurns: vi.fn(),
@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
         onSnapshotChange?: (snapshot: AdventureSnapshot) => Promise<void>
         narratorPickerOpen?: boolean
         onNarratorPickerOpenChange?: (open: boolean) => void
-        narrationTierSlot?: ReactNode
+        sceneNarrationSlot?: ReactNode
     } | null,
 }))
 
@@ -53,7 +53,7 @@ vi.mock('../chatSessionConfig', () => ({
         return { loadTurns: mocks.loadTurns, workspaceId: scope.workspaceId }
     },
 }))
-vi.mock('./SessionNarrationTierToggle', () => ({ SessionNarrationTierToggle: () => null }))
+vi.mock('./SceneNarrationPanel', () => ({ SessionSceneNarration: () => null }))
 vi.mock('./index', () => ({
     InteractionTopBar: () => null,
     SidePanelDrawer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -176,24 +176,23 @@ describe('AdventureInteraction narration voice wiring (ER-G1)', () => {
         adventure = { ...draft, id: '17', draft: undefined, status: 'in-progress', organization: { workspace_id: OTHER_WORKSPACE_ID } }
     })
 
-    function tierSlot(): ReactElement<{ api: unknown; basePath: string; sessionId: number; readOnly?: boolean }> {
-        const slot = mocks.leftPanel?.narrationTierSlot as ReactElement<{ children: ReactNode }>
-        return Children.toArray(slot.props.children).find(child => isValidElement(child) && child.type === SessionNarrationTierToggle) as ReactElement<{ api: unknown; basePath: string; sessionId: number; readOnly?: boolean }>
+    function sceneSlot(): ReactElement<{ api: unknown; basePath: string; sessionId: number; readOnly?: boolean }> {
+        return mocks.leftPanel?.sceneNarrationSlot as ReactElement<{ api: unknown; basePath: string; sessionId: number; readOnly?: boolean }>
     }
 
-    it('mounts the session tier toggle on the session workspace client', async () => {
+    it('mounts the scene narration on the session workspace client', async () => {
         render(<AdventureInteraction />)
-        await waitFor(() => expect(mocks.leftPanel?.narrationTierSlot).toBeTruthy())
-        expect(tierSlot().type).toBe(SessionNarrationTierToggle)
-        expect(tierSlot().props).toMatchObject({ basePath: 'adventure-sessions', sessionId: 17, readOnly: false })
-        expect(tierSlot().props.api).toEqual(expect.objectContaining({ workspaceScope: expect.objectContaining({ workspaceId: OTHER_WORKSPACE_ID }) }))
+        await waitFor(() => expect(mocks.leftPanel?.sceneNarrationSlot).toBeTruthy())
+        expect(sceneSlot().type).toBe(SessionSceneNarration)
+        expect(sceneSlot().props).toMatchObject({ basePath: 'adventure-sessions', sessionId: 17, readOnly: false })
+        expect(sceneSlot().props.api).toEqual(expect.objectContaining({ workspaceScope: expect.objectContaining({ workspaceId: OTHER_WORKSPACE_ID }) }))
     })
 
-    it('has no tier toggle for a draft', async () => {
+    it('has no scene narration for a draft', async () => {
         adventure = draft
         render(<AdventureInteraction />)
         await waitFor(() => expect(mocks.leftPanel).not.toBeNull())
-        expect(mocks.leftPanel?.narrationTierSlot ?? null).toBeNull()
+        expect(mocks.leftPanel?.sceneNarrationSlot ?? null).toBeNull()
     })
 
     it('opens the left panel narrator picker from the center panel and closes it through the panel', async () => {
@@ -215,7 +214,7 @@ describe('AdventureInteraction narration voice wiring (ER-G1)', () => {
         render(<AdventureInteraction />)
         await waitFor(() => expect(mocks.leftPanel?.readOnly).toBe(true))
         expect(screen.queryByRole('button', { name: 'Change narrator voice' })).not.toBeInTheDocument()
-        expect(tierSlot().props.readOnly).toBe(true)
+        expect(sceneSlot().props.readOnly).toBe(true)
         act(() => mocks.leftPanel?.onNarratorPickerOpenChange?.(true))
         expect(mocks.leftPanel?.narratorPickerOpen).toBe(false)
     })

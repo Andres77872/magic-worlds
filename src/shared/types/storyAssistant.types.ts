@@ -109,7 +109,7 @@ export interface StoryAssistantStyle {
 export interface StoryAssistantContext {
     schemaVersion:1;projection:'assistant_context';storyId:string;sourceVersion:string;request:StoryAssistantContextRequest;packet:StoryAssistantPacket
     messages:[{role:'system';content:string},{role:'user';content:string}];packetHash:string
-    trace:{estimator:'utf8-message-bytes-v1';inputEstimate:number;outputReserve:number;contextWindow:number;eligibleScenes:number;consideredScenes:number;includedScenes:number
+    trace:{estimator:'utf8-bytes-per-4-v2'|'utf8-message-bytes-v1';inputEstimate:number;outputReserve:number;contextWindow:number;eligibleScenes:number;consideredScenes:number;includedScenes:number
         excluded:Array<{sceneId:string;reason:StoryAssistantSourceExclusion}>;cardExclusions:Array<{referenceId:string;sceneId:string;reason:StoryAssistantCardExclusion}>;conflicts:StoryAssistantConflict[]
         factExclusions?:Array<{factId:string;reason:'limit'|'budget'}>
         /** Without room, the examples are left out first and then the whole style part. */

@@ -35,8 +35,8 @@ vi.mock('@/app/hooks', () => ({
     useFloatingWindows: () => ({ openWindow: vi.fn(), closeWindow: vi.fn(), closeAll: vi.fn(), focusWindow: vi.fn(), windows: [] }),
 }))
 // The model picker resolves profiles over the network; only its disabled flag matters here.
-vi.mock('@/features/llmProfiles/LlmFeatureControl', () => ({
-    LlmFeatureControl: ({ disabled }: { disabled?: boolean }) => <div data-testid="llm-feature-control" data-disabled={String(Boolean(disabled))} />,
+vi.mock('@/features/llmProfiles/ModelPicker', () => ({
+    ModelPicker: ({ disabled }: { disabled?: boolean }) => <div data-testid="model-picker" data-disabled={String(Boolean(disabled))} />,
 }))
 
 import type { ReactElement } from 'react'
@@ -132,7 +132,7 @@ describe('NovelStudio in an archived workspace', () => {
         // Generation: the beat shortcut opens nothing and the model picker is off.
         fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
         expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument()
-        expect(screen.getByTestId('llm-feature-control')).toHaveAttribute('data-disabled', 'true')
+        expect(screen.getByTestId('model-picker')).toHaveAttribute('data-disabled', 'true')
 
         // Codex: entries stay readable, nothing adds, removes or toggles.
         const codex = screen.getByTestId('codex-panel')

@@ -9,7 +9,7 @@ import { isSafeAssetUrl } from './chatImageStore'
  */
 export type ChatTtsFrame = Extract<ChatSocketServerMessage, { type: 'tts_job' | 'tts_complete' | 'tts_failed' }>
 
-export interface TtsJobHydration extends Pick<ChatTtsSegmentClip, 'tier' | 'gain_db' | 'substitution_reason' | 'voice_name' | 'original_voice_name'> {
+export interface TtsJobHydration extends Pick<ChatTtsSegmentClip, 'gain_db' | 'substitution_reason' | 'voice_name' | 'original_voice_name'> {
   job_id: string
   status: TtsLifecycleStatus
   status_url?: string | null
@@ -159,15 +159,14 @@ function clipFromJobResult(result: TtsJobHydration, index: number): ChatTtsSegme
   }
 }
 
-type ClipVoiceFields = Pick<ChatTtsSegmentClip, 'tier' | 'gain_db' | 'substitution_reason' | 'voice_name' | 'original_voice_name'>
+type ClipVoiceFields = Pick<ChatTtsSegmentClip, 'gain_db' | 'substitution_reason' | 'voice_name' | 'original_voice_name'>
 
 /**
- * The optional voice fields of a clip (D05, D16, D36), copied only when present
+ * The optional voice fields of a clip (D16, D36), copied only when present
  * so an older frame never erases them. `gain_db` is clamped to [-24, 0].
  */
 function clipVoiceFields(source: Partial<ClipVoiceFields>): ClipVoiceFields {
   const fields: ClipVoiceFields = {}
-  if (source.tier === 'standard' || source.tier === 'expressive') fields.tier = source.tier
   const gain = clipGainDb(source.gain_db)
   if (gain !== null) fields.gain_db = gain
   if (typeof source.substitution_reason === 'string') fields.substitution_reason = source.substitution_reason
@@ -199,7 +198,6 @@ function mergeClip(existing: ChatTtsSegmentClip | undefined, incoming: ChatTtsSe
     kind: incoming.kind ?? existing.kind,
     speaker_id: incoming.speaker_id ?? existing.speaker_id,
     speaker_name: incoming.speaker_name ?? existing.speaker_name,
-    tier: incoming.tier ?? existing.tier,
     gain_db: incoming.gain_db ?? existing.gain_db,
     substitution_reason: incoming.substitution_reason ?? existing.substitution_reason,
     voice_name: incoming.voice_name ?? existing.voice_name,
@@ -242,7 +240,6 @@ function sanitizeClip(clip: ChatTtsSegmentClip): ChatTtsSegmentClip {
   const rawUrl = clip.url ?? (typeof clip.audio_url === 'string' ? clip.audio_url : undefined)
   return {
     ...clip,
-    tier: voice.tier,
     gain_db: voice.gain_db,
     substitution_reason: voice.substitution_reason,
     voice_name: voice.voice_name,

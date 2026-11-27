@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VOICE_PROTOCOL_VERSION, VoiceSocket, configureVoiceSocketAuthRefresh, readClientMetricsVersion } from './voiceSocket'
 import type { VoiceSocketClientFrame, VoiceTurnClientMetricsFrame } from '@/shared/types/voice.types'
@@ -83,8 +84,8 @@ describe('VoiceSocket', () => {
         vi.useRealTimers()
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'old-token')
-        localStorage.setItem('magic_worlds:user', JSON.stringify({ username: 'nyra' }))
+        setTestAccessToken('old-token')
+
         MockWebSocket.instances = []
         vi.stubGlobal('WebSocket', MockWebSocket)
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -183,7 +184,7 @@ describe('VoiceSocket', () => {
 
     it('fails visibly on 4401 after ready instead of resuming an ended backend session', async () => {
         const refresh = vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         })
         configureVoiceSocketAuthRefresh(refresh)
@@ -389,7 +390,7 @@ describe('VoiceSocket', () => {
 
     it('refreshes the token once when the handshake fails before any frame', async () => {
         const refresh = vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         })
         configureVoiceSocketAuthRefresh(refresh)
@@ -408,7 +409,7 @@ describe('VoiceSocket', () => {
 
     it('lets the 4401 close recover a rejected token instead of surfacing the typed auth frame', async () => {
         const refresh = vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         })
         configureVoiceSocketAuthRefresh(refresh)
@@ -431,7 +432,7 @@ describe('VoiceSocket', () => {
     it('refreshes and resumes when the token expired during a network drop', async () => {
         vi.useFakeTimers()
         configureVoiceSocketAuthRefresh(vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         }))
         const onMessage = vi.fn()
@@ -537,7 +538,7 @@ describe('VoiceSocket', () => {
 
     it('does not log raw access tokens during auth recovery', async () => {
         configureVoiceSocketAuthRefresh(vi.fn().mockImplementation(async () => {
-            localStorage.setItem('magic_worlds:token', 'new-token')
+            setTestAccessToken('new-token')
             return 'new-token'
         }))
         const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage: vi.fn() })
@@ -555,7 +556,7 @@ describe('VoiceSocket', () => {
 describe('VoiceSocket R1 client frames (WS-C1, WS-C2)', () => {
     beforeEach(() => {
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'old-token')
+        setTestAccessToken('old-token')
         MockWebSocket.instances = []
         vi.stubGlobal('WebSocket', MockWebSocket)
     })
@@ -616,7 +617,7 @@ describe('VoiceSocket protocol v2', () => {
     beforeEach(() => {
         vi.useRealTimers()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'old-token')
+        setTestAccessToken('old-token')
         MockWebSocket.instances = []
         vi.stubGlobal('WebSocket', MockWebSocket)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)

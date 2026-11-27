@@ -11,7 +11,7 @@ import { storyOutlineSummary } from '@/shared/storyStudioState'
 import { searchResult } from '@/test/fixtures/storySearch'
 
 const session=vi.hoisted(()=>({userHash:'search-author',accountKey:'search-author:1',authEpoch:1,workspaceId:'desk',workspaceEpoch:1}))
-const api=vi.hoisted(()=>({getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),resolveStoryManuscriptSearch:vi.fn()}))
+const api=vi.hoisted(()=>({getPlayCounts:vi.fn().mockResolvedValue({ worlds:0,items:0,chats:0,adventures:0,novels:0,lorebooks:0 }),getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),resolveStoryManuscriptSearch:vi.fn()}))
 vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))

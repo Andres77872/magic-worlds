@@ -2,6 +2,8 @@ import type {
     AgentDetail, AgentSummary, AgentTestResponse, AgentVersionsResponse, CustomAgentDetail,
 } from '@/shared/types/agent.types'
 
+import { isLlmResolutionSource } from '@/shared/types/llm.types'
+
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown, max = 128): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
@@ -35,7 +37,7 @@ function summary(value: RecordValue): boolean {
 }
 function editable(value: unknown, outputMode: unknown, current = false): boolean {
     return record(value) && exact(value, current ? [...editableKeys, 'output_mode', 'schema_model', 'version_number', 'graph_version'] : editableKeys)
-        && text(value.system_message, 20_000) && text(value.prompt_template, 40_000)
+        && text(value.system_message, Infinity) && text(value.prompt_template, Infinity)
         && value.prompt_template.includes('{{handle_parser_input_0}}')
         && value.json_output === (outputMode !== 'markdown')
         && (!current || positive(value.version_number) && text(value.graph_version) && mode(value.output_mode)
@@ -76,7 +78,7 @@ export function verifyAgentTest(value: unknown): value is AgentTestResponse {
     const plan = value.llm_execution
     if (!exact(plan, ['execution_id', 'profile_id', 'revision_id', 'resolution_source', 'credential_mode', 'replayed'])
         || ![plan.execution_id, plan.profile_id, plan.revision_id].every(uuid)
-        || !['explicit', 'user_feature', 'user_default', 'system_feature', 'system_default'].includes(plan.resolution_source as string)
+        || !isLlmResolutionSource(plan.resolution_source)
         || !['platform', 'user_byok'].includes(plan.credential_mode as string) || typeof plan.replayed !== 'boolean') return false
     return value.output_mode === 'markdown'
         ? text(value.text_output, 512 * 1024) && (value.json_output === null || value.json_output === undefined)

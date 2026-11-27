@@ -1,11 +1,10 @@
 import { afterEach,expect,it,vi } from 'vitest'
-import { writeFileSync } from 'node:fs'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { EditorView } from '@tiptap/pm/view'
 import { manuscript } from '@/test/fixtures/story'
 import { captureDocument } from './manuscript'
-import { documentMarkdown,documentText,isStoryDocument } from '@/shared/storyDocument'
+import { documentText,isStoryDocument } from '@/shared/storyDocument'
 import { ManuscriptIdentity } from './extensions/manuscriptIdentity'
 import { createManuscriptLinks } from './extensions/manuscriptLinks'
 import { applyManuscriptLink,captureLinkTarget,isManuscriptLinkHref,preservePastedLinks } from './manuscriptLinks'
@@ -93,7 +92,6 @@ it('uses the actual paste pipeline to keep safe titles and unsupported URLs insi
     const links:unknown[]=[];saved.content.content?.forEach((block)=>block.content?.forEach((node)=>node.marks?.forEach((mark)=>{if(mark.type==='link')links.push(mark.attrs)})))
     expect(links).toEqual([expect.objectContaining({href:'https://example.com/source',title:'Original title'})])
     expect(onPasteAsText).toHaveBeenCalledWith(2)
-    if(process.env.NOVEL_EDITOR_LINK_WIRE_OUT)writeFileSync(process.env.NOVEL_EDITOR_LINK_WIRE_OUT,JSON.stringify({document:saved,plainText:documentText(saved),body:documentMarkdown(saved)}),{mode:0o600})
 })
 it('never stores an unsupported plain URL pasted onto a selected caption as a link',()=>{
     const editor=create();editor.commands.setTextSelection({from:5,to:14});editor.view.pasteText('ftp://example.com/archive',new Event('paste') as ClipboardEvent)

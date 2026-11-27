@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, apiService } from '../index'
 
@@ -25,8 +29,7 @@ describe('AI card API methods', () => {
         vi.useRealTimers()
         vi.clearAllMocks()
         fetchMock.mockReset()
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 
@@ -135,7 +138,7 @@ describe('AI card API methods', () => {
 })
 
 it('exposes a secret-free retry command only after an owned terminal status is read', async () => {
-    localStorage.setItem('magic_worlds:token', 'test-token')
+    setTestAccessToken('test-token')
     const parent = '44444444-4444-4444-8444-444444444444'
     const llm = { selection: { mode: 'profile' as const, profile_id: '22222222-2222-4222-8222-222222222222' },
         expected_revision_id: '33333333-3333-4333-8333-333333333333' }
@@ -151,7 +154,7 @@ it('exposes a secret-free retry command only after an owned terminal status is r
 })
 
 it('keeps an uncertain execution on its original request rather than suggesting a new attempt', async () => {
-    localStorage.setItem('magic_worlds:token', 'test-token')
+    setTestAccessToken('test-token')
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'Lost upstream response.' }, { status: 502 }))

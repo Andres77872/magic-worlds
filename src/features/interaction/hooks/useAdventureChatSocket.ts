@@ -7,12 +7,11 @@ import { authSession } from '@/infrastructure/api/authSession'
 import { notifyTaskHistoryChanged } from '@/infrastructure/api/resourceTaskEvents'
 import { prepareLlmDispatch } from '@/infrastructure/api/llmPreparation'
 import { isLlmRequestSpent, llmIntents } from '@/infrastructure/api/llmIntent'
-import type { LlmFeature, LlmRequest } from '@/shared/types/llm.types'
+import type { LlmFeature, LlmRequest, LlmSelection } from '@/shared/types/llm.types'
 import { generateUUID } from '@/utils/uuid'
 import { i18n } from '@/app/i18n'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
-import { credentialSession } from '@/features/llmProfiles/credentialSession'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { llmRecoveryCode, llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 
 function bindPreparedTarget(materialize: () => LlmRequest, target: NonNullable<AdventureChatSocketErrorDetail['llmRetry']>): LlmRequest {
@@ -113,11 +112,15 @@ export function useAdventureChatSocket(
     basePath: string = 'adventure-sessions',
     feature: LlmFeature = basePath === 'adventure-sessions' ? 'chat_adventure' : 'chat_character',
     sessionWorkspaceId?: string | null,
+    /** The text model this chat keeps for itself. A new turn names it; without one the turn follows the activity's model. */
+    chatSelection?: LlmSelection,
 ): AdventureChatSocketApi {
     useFeatureFlags()
     const handlersRef = useRef(handlers)
+    const chatSelectionRef = useRef(chatSelection)
     useEffect(() => {
         handlersRef.current = handlers
+        chatSelectionRef.current = chatSelection
     })
 
     const { selectedWorkspaceId } = useWorkspace()
@@ -148,7 +151,7 @@ export function useAdventureChatSocket(
                 ...(value.expected_revision_id ? { expected_revision_id: value.expected_revision_id } : {}),
                 ...(value.retry_of_execution_id ? { retry_of_execution_id: value.retry_of_execution_id } : {}) }
             turn.keyed = Boolean(value.credentials)
-            turn.rejectCredential = credentialSession.rejectionHandler(feature)
+            turn.rejectCredential = providerKeyVault.rejectionHandler(feature)
             return value
         }
         const choice = turn.image
@@ -389,10 +392,13 @@ export function useAdventureChatSocket(
         turnRef.current = turn
         // Reconnect/recovery keeps the frozen target and supplies BYOK credentials again.
         const frozen = llmIntents.retained(feature, intentKey(id)) ?? (previous?.requestId === id ? previous.target : undefined)
+        // A new turn runs on the chat's own model as it is now, named in the request so its key and revision
+        // travel with it. A turn that is retried, resumed or recovered keeps what it was first sent with.
+        const own = !frozen && !llmRetry && chatSelectionRef.current ? { ...chatSelectionRef.current } : undefined
         prepare(socket, id, async signal => {
             const retained = frozen ?? (resumeExisting || !llmRetry?.retry_of_execution_id ? llmRetry : undefined)
             const prepared = retained ? await prepareLlmDispatch(feature, signal, retained.selection, retained.retry_of_execution_id, id, workspaceId)
-                : await prepareLlmDispatch(feature, signal, llmRetry?.selection, llmRetry?.retry_of_execution_id, undefined, workspaceId)
+                : await prepareLlmDispatch(feature, signal, llmRetry?.selection ?? own, llmRetry?.retry_of_execution_id, undefined, workspaceId)
             const target = retained ?? llmRetry
             const materialize = target ? () => bindPreparedTarget(prepared, target) : prepared
             return () => { if (socket) dispatch(socket, turn, materialize) }
@@ -430,7 +436,7 @@ function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
 function imageRequest(choice: ChatImageChoice | undefined, capabilities: ChatSocketCapabilities | null): ChatImageRequest | undefined {
     if (!choice || capabilities?.chat_image_request !== true) return undefined
     if (!choice.generate) return { generate: false }
-    const credentials = choice.byok_provider ? imageCredentialSession.credentials(choice.byok_provider) : undefined
+    const credentials = choice.byok_provider ? providerKeyVault.credentials(imageKeyEndpoint(choice.byok_provider)) : undefined
     return {
         generate: true,
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),

@@ -1,10 +1,11 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { studioSceneRead } from '@/test/fixtures/storyStudio'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { novel,storyChapter,storyScene } from '@/test/fixtures/story'
 import type { StoryStudioIndex } from '@/shared/types/storyStudio.types'
 import { apiService } from './index'
@@ -20,7 +21,7 @@ function fixture():StoryStudioIndex {
 }
 const fetchMock=vi.fn()
 const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock);localStorage.setItem('magic_worlds:token','test-token')})
+beforeEach(()=>{vi.clearAllMocks();setTestFeatureFlags({ novels: true });vi.stubGlobal('fetch',fetchMock);setTestAccessToken('test-token')})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 
 it('accepts the separate index but never treats unloaded heads as editable empty documents',()=>{
@@ -70,8 +71,8 @@ it('rejects truncated or foreign index/scene responses without exposing editable
     await expect(apiService.getStoryStudioIndex(index.id)).rejects.toMatchObject({status:502,code:'story_studio_contract'})
     await expect(apiService.getStoryStudioScene(index,scene)).rejects.toMatchObject({status:502,code:'story_studio_contract'})
 })
-it.skipIf(!process.env.NOVEL_STUDIO_INDEX_PERSISTENCE)('verifies actual native index, selected-scene and prior full-scene wire shapes',()=>{
-    const fixture=JSON.parse(readFileSync(process.env.NOVEL_STUDIO_INDEX_PERSISTENCE!,'utf8'))
+novelIntegration('verifies actual native index, selected-scene and prior full-scene wire shapes',()=>{
+    const fixture=readNovelResponse('novel-studio-index-persistence.json')
     expect(verifyStoryStudioIndex(fixture.index,fixture.index.id)).toBe(true)
     const scene=fixture.index.chapters.flatMap((chapter:StoryStudioIndex['chapters'][number])=>chapter.scenes).find((item:{id:string})=>item.id===fixture.selected.scene.id)
     expect(verifyStoryStudioScene(fixture.selected,fixture.index,scene)).toBe(true)

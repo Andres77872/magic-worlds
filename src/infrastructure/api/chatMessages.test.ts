@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from './index'
 
@@ -16,8 +20,7 @@ function jsonResponse(body: unknown) {
 describe('chat message API methods', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'test-token')
+        setTestAccessToken('test-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 

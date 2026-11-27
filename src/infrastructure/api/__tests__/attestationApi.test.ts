@@ -1,6 +1,10 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService, ATTESTATION_REQUIRED_EVENT, AttestationRequiredError, isAttestationRequiredError } from '../index'
 
@@ -25,8 +29,7 @@ function requestOf(fetchMock: ReturnType<typeof vi.fn>, index = 0): { url: strin
 
 describe('attestation API (D26)', () => {
     beforeEach(() => {
-        localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'token-1')
+        setTestAccessToken('token-1')
     })
 
     afterEach(() => {

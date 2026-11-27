@@ -2,6 +2,9 @@
  * Reverie drawer — right-anchored sliding panel over a dim+blur scrim. Mirrors the
  * Modal's candlelit surface and header/footer bands, but slides in from the edge and
  * fills the viewport height. Closes on scrim click or Escape.
+ *
+ * `phoneSheet`: under 640px the same panel is a bottom sheet (it rises from the bottom
+ * edge and is at most 85% of the viewport tall), for a list a thumb has to reach.
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,6 +13,7 @@ import { X } from 'lucide-react'
 import { cx } from './cx'
 import { IconButton } from './IconButton'
 import { useDismissableLayer, useScrimDismiss } from './useDismissableLayer'
+import { useMediaQuery } from './useMediaQuery'
 
 export type DrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl'
 
@@ -25,6 +29,8 @@ interface DrawerProps {
     className?: string
     children: ReactNode
     bodyRef?:Ref<HTMLDivElement>
+    /** Under 640px, present as a bottom sheet instead of a full-height side panel. */
+    phoneSheet?: boolean
 }
 
 const WIDTH: Record<DrawerSize, string> = {
@@ -49,8 +55,11 @@ export function Drawer({
     className,
     children,
     bodyRef,
+    phoneSheet = false,
 }: DrawerProps) {
     const { t } = useTranslation()
+    const narrow = useMediaQuery('(max-width: 639px)')
+    const sheet = phoneSheet && narrow
     const titleId = useId()
     // Keep the panel mounted through the exit animation, then unmount.
     const [mounted, setMounted] = useState(open)
@@ -81,7 +90,7 @@ export function Drawer({
     // transform / backdrop-filter (e.g. the interaction left panel), which would
     // otherwise become its containing block and clip the drawer into a column.
     return createPortal(
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className={cx('fixed inset-0 z-50 flex', sheet ? 'items-end' : 'justify-end')}>
             <div
                 className={cx(
                     'absolute inset-0 bg-ink-900/60 backdrop-blur-sm transition-opacity duration-200',
@@ -95,10 +104,12 @@ export function Drawer({
                 aria-modal="true"
                 aria-labelledby={title ? titleId : undefined}
                 tabIndex={-1}
+                data-presentation={sheet ? 'sheet' : 'side'}
                 className={cx(
-                    'relative flex h-full w-full flex-col border-l border-parchment-50/10 bg-ink-700 shadow-xl outline-none transition-transform duration-200 ease-out',
-                    WIDTH[size],
-                    entered ? 'translate-x-0' : 'translate-x-full',
+                    'relative flex w-full flex-col border-parchment-50/10 bg-ink-700 shadow-xl outline-none transition-transform duration-200 ease-out',
+                    sheet
+                        ? cx('max-h-[85vh] rounded-t-xl border-t', entered ? 'translate-y-0' : 'translate-y-full')
+                        : cx('h-full border-l', WIDTH[size], entered ? 'translate-x-0' : 'translate-x-full'),
                     className,
                 )}
             >

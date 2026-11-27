@@ -7,7 +7,7 @@ Frontend y BFF implementan perfiles de sistema/personales, revisiones, selecció
 ## Requisitos que siguen vigentes
 
 - Root administra perfiles system y recomendaciones/defaults; cada usuario administra sus perfiles personales y selecciones autorizadas.
-- Resolución por asignación presente: feature del usuario → default personal → recomendación root → default global. Una selección inválida falla; no cambia silenciosamente proveedor/pagador.
+- Resolución por asignación presente: modelo nombrado en la solicitud → modelo propio del chat → feature del usuario → default personal → recomendación root → default global ([anexo 18](18_selector_y_modelo_de_lectura.md#orden-de-resolución)). Una selección inválida falla; no cambia silenciosamente proveedor/pagador.
 - Configuración personal persistible, clave personal transitoria separada; sin custodia BYOK durable, incluso cifrada, como requisito todavía pendiente end-to-end.
 - BYOK tiene cargo de plataforma cero; conserva límites de capacidad/abuso. El proveedor puede cobrar al usuario. Media tiene cobro y autorización independientes.
 - Grafos, herramientas, validaciones y límites permanecen bajo control del backend.
@@ -27,6 +27,7 @@ Writers de media/callbot no ofrecen selección personal donde el registro la des
 | [10 Aceptación](10_implementation_plan_and_acceptance.md) | Entregables y criterios aún aplicables |
 | [14 Runbook](14_operations_runbook.md) | Referencia operativa del transporte actual |
 | [16 Ledger](16_current_status_and_roadmap.md) | Estado, riesgos y trabajo restante mantenidos |
+| [18 Selector y modelo de lectura](18_selector_y_modelo_de_lectura.md) | Anexo 2026-11-25: el selector de modelo, `GET /llm/context`, el modelo por chat y lo que se quitó. Sustituye lo que 07 y 10 dicen de `GET /llm/features` y del chip |
 | Custom providers | Implementado; contrato en el BFF [`docs/custom_llm_profiles.md`](../../../../PycharmProjects/magic-worlds-api/docs/custom_llm_profiles.md) y trabajo restante en LLM-R8 de [16](16_current_status_and_roadmap.md) |
 
 Retirados el 2026-10-26 por estar implementados: la ADR 03 (perfiles en DB, orden de resolución y canal BYOK transitorio separado; recuperable con `git show 2d13abe2:docs/llm_profiles/03_architecture_and_approach.md`) y el plan 17 de custom providers (no estaba en git); sus pendientes viven en 16.

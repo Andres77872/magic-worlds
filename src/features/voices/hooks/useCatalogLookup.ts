@@ -1,42 +1,37 @@
 /**
- * Catalog context for voices a document or preset references (R1-FE-03):
- * `disable_at`, `replacement`, `locked` and `status`, for badges. One
- * `GET /voices/catalog?keys=` per ≤ 100 distinct keys (the API batches), only
- * while `enabled`. Latest wins; an error or 404 (catalog unavailable)
- * yields an empty map, so a lookup can never break the surface it decorates.
+ * Catalog entries of voices a card, a session or a saved voice refers to
+ * (R1-FE-03): `disable_at`, `replacement`, `locked` and `status`, for badges
+ * and owner prompts.
+ *
+ * Read from the shared voice data (`useVoiceContext`): the keys travel in the
+ * same `GET /voices/context` as everything else a page shows, a key already
+ * described is not asked for again, and a page that opens while the data is
+ * fresh reads nothing. Only while `enabled`. A key the catalog does not have,
+ * or a read that failed, is simply missing from the map, so a lookup never
+ * breaks the screen it decorates.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { apiService } from '@/infrastructure/api'
+import { useMemo } from 'react'
 import type { CatalogVoice } from '@/shared'
+import { useVoiceContext } from '@/shared/voice/voiceStore'
 
 const EMPTY: ReadonlyMap<string, CatalogVoice> = new Map()
 
 export function useCatalogLookup(keys: readonly (string | null | undefined)[], enabled = true): ReadonlyMap<string, CatalogVoice> {
-    // Order-insensitive identity, so a re-render with the same keys never refetches.
-    const wanted = useMemo(
-        () => [...new Set(keys.map((key) => (typeof key === 'string' ? key.trim() : '')).filter(Boolean))].sort(),
+    // Order-insensitive identity, so a render with the same keys in another order asks for nothing new.
+    const signature = useMemo(
+        () => [...new Set(keys.map((key) => (typeof key === 'string' ? key.trim() : '')).filter(Boolean))].sort().join(','),
         [keys],
     )
-    const signature = wanted.join(',')
-    const [result, setResult] = useState<{ signature: string; map: ReadonlyMap<string, CatalogVoice> }>({ signature: '', map: EMPTY })
-    const active = enabled && signature !== '' && typeof apiService.getVoiceCatalogByKeys === 'function'
+    const wanted = useMemo(() => (signature ? signature.split(',') : []), [signature])
+    const active = enabled && wanted.length > 0
+    const { voice } = useVoiceContext({ enabled: active, keys: wanted })
 
-    useEffect(() => {
-        if (!active) return
-        let cancelled = false
-        void Promise.resolve()
-            .then(() => apiService.getVoiceCatalogByKeys(signature.split(',')))
-            .then((items) => {
-                if (cancelled) return
-                setResult({ signature, map: new Map((items ?? []).map((item) => [item.voice_key, item])) })
-            })
-            .catch(() => {
-                if (!cancelled) setResult({ signature, map: EMPTY })
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [active, signature])
-
-    return active && result.signature === signature ? result.map : EMPTY
+    return useMemo(() => {
+        if (!active) return EMPTY
+        const found = wanted.flatMap((key) => {
+            const item = voice(key)
+            return item ? [[key, item] as const] : []
+        })
+        return found.length > 0 ? new Map(found) : EMPTY
+    }, [active, voice, wanted])
 }

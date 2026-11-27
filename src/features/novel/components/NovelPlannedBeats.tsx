@@ -30,7 +30,7 @@ export function NovelPlannedBeats({value,disabled=false,onChange}:Props){
         <legend className="px-1 text-label font-semibold">{copy('plannedBeats')}</legend>
         <p className="text-caption text-parchment-300">{copy('help')}</p>
         <div className="space-y-3">{state.rows.map((row,index)=><div key={row.key} data-planned-beat={row.key} className="space-y-2">
-            <Field label={copy('beat',{number:index+1})} error={!row.text.trim()||Array.from(row.text).length>2000?copy('invalidBeat'):undefined}>
+            <Field label={copy('beat',{number:index+1})} error={!row.text.trim()?copy('invalidBeat'):undefined}>
                 <Textarea rows={3} disabled={disabled} value={row.text} onChange={(event)=>change(state.rows.map((item)=>item.key===row.key?{...item,text:event.target.value}:item))}/>
             </Field>
             <div className="flex flex-wrap gap-2">

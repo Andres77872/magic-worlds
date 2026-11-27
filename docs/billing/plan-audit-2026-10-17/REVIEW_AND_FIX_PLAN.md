@@ -208,7 +208,7 @@ The implementation is not ready to ship merely because its unit tests pass. Unkn
 
 The original audit recorded **441 passing tests**, a production typecheck/build pass, three strict-XFAIL accounting probes, and the browser/API evidence. Those results are retained; they were not all rerun during this planning review.
 
-This review reran **97 frontend tests in 6 files** and **259 backend tests in 4 files**, all passing, plus the captured capacity-parser probe, which still confirms F5. See [review validation](review-validation.json) for exact commands and counts. No real provider, payment flow, live user mutation, migration, or new isolated-MySQL reproduction was run during this review. A build rerun is unnecessary for document-only changes; the implementation gates below still require it.
+This review reran **97 frontend tests in 6 files** and **259 backend tests in 4 files**, all passing, plus the captured capacity-parser probe, which still confirms F5. No real provider, payment flow, live user mutation, migration, or new isolated-MySQL reproduction was run during this review. A build rerun is unnecessary for document-only changes; the implementation gates below still require it.
 
 The passing baseline is evidence of existing behavior, not evidence that the eight findings are fixed. Existing tests exercise monthly reset filtering, split wallet debits, settlement priority/idempotency, and generic error recovery while missing the failing cross-path combinations.
 

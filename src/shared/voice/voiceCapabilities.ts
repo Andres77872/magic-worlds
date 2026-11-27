@@ -7,19 +7,18 @@
  *   new tomorrow) are ignored; emotion support is `supports_emotion`;
  * - ranges come from the DTO only, never from constants (D13); a range may be
  *   a `[min, max]` pair or a `{min, max}` object;
- * - the 09 §1.5 client switches, built by the BFF as 03 §5.16 I-32 describes:
- *   `tiers_allowed` (plan rank ∩ healthy models), `narration_tier` (the stored
- *   preference clamped by the server) and `status` (runtime switches, the
- *   spend circuit, and the caller's active restriction or revoked 18+
- *   attestation). Absent or malformed values read as null, empty, or the
- *   fail-open status (the server fails open on a guard read and still refuses
- *   what it must). `narration_tier` is clamped to `tiers_allowed` again when
- *   both are sent;
+ * - the 09 §1.5 client switch `status` (runtime switches, the spend circuit,
+ *   and the caller's active restriction or revoked 18+ attestation), built by
+ *   the BFF as 03 §5.16 I-32 describes. An absent or malformed value reads as
+ *   the fail-open status (the server fails open on a guard read and still
+ *   refuses what it must);
  * - the flat `provider_route` keeps its historical `elevenlabs` wire value;
  *   contract 3 adds provider-specific surfaces/models and can require `voice-v3`.
  *   Older bodies retain the `voice-v2` consent default;
- * - per tier, `steps` (D18: 0.05) and `user_editable` maps are read; `style`
- *   and `use_speaker_boost` stay non-editable whatever the map says.
+ * - per catalog model tier (`surfaces.narration.{standard,expressive}`,
+ *   `surfaces.preview.tiers.*`), `steps` (D18: 0.05) and `user_editable` maps
+ *   are read; `style` and `use_speaker_boost` stay non-editable whatever the
+ *   map says. No account or session picks a tier (D-7).
  */
 import type {
     NarrationTier,
@@ -90,10 +89,6 @@ function finite(value: unknown): number | undefined {
 function count(value: unknown): number | null {
     const n = finite(value)
     return n !== undefined && n >= 0 ? n : null
-}
-
-function isTier(value: unknown): value is NarrationTier {
-    return value === 'standard' || value === 'expressive'
 }
 
 function isControlKey(value: unknown): value is VoiceControlKey {
@@ -192,7 +187,6 @@ function providerEntries(raw: unknown): VoiceProviderCapabilities[] {
                 const caps = record(wire?.[surface])
                 return caps ? surfaceEntries(surface, caps, entry.provider === 'fish_audio') : []
             }),
-            tiers_allowed: Array.isArray(entry.tiers_allowed) ? entry.tiers_allowed.filter(isTier) : [],
             languages: Array.isArray(entry.languages) ? entry.languages.filter((v): v is string => typeof v === 'string') : [],
             output_format: typeof entry.output_format === 'string' ? entry.output_format : '',
             operations: Array.isArray(entry.operations) ? entry.operations.filter((v): v is string => typeof v === 'string') : [],
@@ -225,20 +219,12 @@ export function toVoiceCapabilities(raw: unknown): VoiceCapabilities | null {
         const wire = record(wireSurfaces[surface])
         return wire ? surfaceEntries(surface, wire) : []
     })
-    const tiersAllowed = Array.isArray(body.tiers_allowed) ? [...new Set(body.tiers_allowed.filter(isTier))] : []
-    const storedTier = isTier(body.narration_tier) ? body.narration_tier : null
-    // D05: a tier the plan does not allow reads as Standard (or the first allowed tier).
-    const narrationTier = storedTier && tiersAllowed.length > 0 && !tiersAllowed.includes(storedTier)
-        ? (tiersAllowed.includes('standard') ? 'standard' : tiersAllowed[0])
-        : storedTier
     // EP-11 is always sent; an older body without it keeps the key absent (all off on read).
     const companionSafeguards = safeguards(body.safeguards)
     return {
         surfaces,
         ...(body.contract_version === 3 ? { contract_version: 3 as const, providers: providerEntries(body.providers) } : {}),
         provider_route: 'elevenlabs',
-        tiers_allowed: tiersAllowed,
-        narration_tier: narrationTier,
         consent_version_required: body.contract_version === 3 && body.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
         status: status(body.status),
         ...(companionSafeguards ? { safeguards: companionSafeguards } : {}),
@@ -258,34 +244,4 @@ export function surfaceCapabilitiesFor(
             ?? entry?.surfaces.find((item) => item.surface === surface && item.tier === 'standard') ?? null
     }
     return capabilities?.surfaces.find((entry) => entry.surface === surface && entry.tier === tier) ?? null
-}
-
-/** Client cache lifetime: matches the server-side settings TTL (09 §7, D28). */
-export const VOICE_CAPABILITIES_TTL_MS = 60_000
-
-let capabilitiesCache: { key: string; expiresAt: number; value: Promise<VoiceCapabilities> } | null = null
-
-/**
- * One shared capabilities read per account key for {@link VOICE_CAPABILITIES_TTL_MS}.
- * A failed read is dropped from the cache so the next caller retries.
- */
-export function cachedVoiceCapabilities(
-    key: string,
-    load: () => Promise<VoiceCapabilities>,
-    options: { fresh?: boolean } = {},
-): Promise<VoiceCapabilities> {
-    const now = Date.now()
-    const current = capabilitiesCache
-    if (!options.fresh && current && current.key === key && current.expiresAt > now) return current.value
-    const entry = { key, expiresAt: now + VOICE_CAPABILITIES_TTL_MS, value: load() }
-    capabilitiesCache = entry
-    entry.value.catch(() => {
-        if (capabilitiesCache === entry) capabilitiesCache = null
-    })
-    return entry.value
-}
-
-/** Forget the cached capabilities (tests, sign-out). */
-export function clearVoiceCapabilitiesCache(): void {
-    capabilitiesCache = null
 }

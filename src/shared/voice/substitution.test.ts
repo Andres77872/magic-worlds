@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatTtsSegmentClip, VoiceSubstitutionReason } from '@/shared/types'
-import { NO_VOICE_NOTES, REPLACED_REASONS, isCallVoiceReason, isReplacedReason, isStandardFallback, turnVoiceNotes } from './substitution'
+import { NO_VOICE_NOTES, REPLACED_REASONS, isCallVoiceReason, isReplacedReason, turnVoiceNotes } from './substitution'
 
 const ALL_REASONS: VoiceSubstitutionReason[] = [
     'voice_removed',
@@ -17,16 +17,16 @@ const clip = (overrides: Partial<ChatTtsSegmentClip>): ChatTtsSegmentClip => ({ 
 
 describe('substitution reasons', () => {
     it('classifies all eight reasons', () => {
-        const table = Object.fromEntries(ALL_REASONS.map((reason) => [reason, [isReplacedReason(reason), isStandardFallback(reason), isCallVoiceReason(reason)]]))
+        const table = Object.fromEntries(ALL_REASONS.map((reason) => [reason, [isReplacedReason(reason), isCallVoiceReason(reason)]]))
         expect(table).toEqual({
-            voice_removed: [true, false, false],
-            voice_unavailable: [true, false, false],
-            voice_blocked: [true, false, false],
-            not_call_eligible: [false, false, true],
-            default_voice: [false, false, false],
-            distinct_voice: [false, false, false],
-            language_unsupported: [true, false, false],
-            tier_fallback: [false, true, false],
+            voice_removed: [true, false],
+            voice_unavailable: [true, false],
+            voice_blocked: [true, false],
+            not_call_eligible: [false, true],
+            default_voice: [false, false],
+            distinct_voice: [false, false],
+            language_unsupported: [true, false],
+            tier_fallback: [false, false],
         })
     })
 
@@ -37,7 +37,6 @@ describe('substitution reasons', () => {
     it('ignores unknown and non-string reasons (forward compatible)', () => {
         for (const value of ['voice_retired_2027', '', null, undefined, 3, {}]) {
             expect(isReplacedReason(value)).toBe(false)
-            expect(isStandardFallback(value)).toBe(false)
             expect(isCallVoiceReason(value)).toBe(false)
         }
     })
@@ -50,16 +49,13 @@ describe('turnVoiceNotes', () => {
         expect(turnVoiceNotes([])).toBe(NO_VOICE_NOTES)
     })
 
-    it('tier_fallback gives the standard note only', () => {
-        expect(turnVoiceNotes([clip({ substitution_reason: 'tier_fallback', voice_name: 'Ava' })])).toEqual({ standardFallback: true, replaced: [] })
-    })
-
-    it('distinct_voice, default_voice and not_call_eligible give no narration badge', () => {
+    it('distinct_voice, default_voice, not_call_eligible and tier_fallback give no narration badge', () => {
         expect(turnVoiceNotes([
             clip({ substitution_reason: 'distinct_voice' }),
             clip({ segment_index: 1, substitution_reason: 'default_voice' }),
             clip({ segment_index: 2, substitution_reason: 'not_call_eligible' }),
-            clip({ segment_index: 3, substitution_reason: 'mystery_reason' as VoiceSubstitutionReason }),
+            clip({ segment_index: 3, substitution_reason: 'tier_fallback' }),
+            clip({ segment_index: 4, substitution_reason: 'mystery_reason' as VoiceSubstitutionReason }),
         ])).toBe(NO_VOICE_NOTES)
     })
 
@@ -69,9 +65,7 @@ describe('turnVoiceNotes', () => {
             clip({ segment_index: 1, kind: 'speech', speaker_id: 'card-1', speaker_name: 'Rook', substitution_reason: 'voice_blocked', voice_name: 'Theo' }),
             clip({ segment_index: 2, kind: 'speech', speaker_id: 'card-1', speaker_name: 'Rook', substitution_reason: 'voice_blocked', voice_name: 'Theo' }),
             clip({ segment_index: 3, kind: 'narrator', substitution_reason: 'voice_removed', voice_name: 'Ava', original_voice_name: 'Mia' }),
-            clip({ segment_index: 4, kind: 'thought', speaker_id: 'card-2', speaker_name: 'Wren', substitution_reason: 'tier_fallback' }),
         ])
-        expect(notes.standardFallback).toBe(true)
         expect(notes.replaced).toEqual([
             { speaker: 'narrator', kind: 'narrator', cardId: null, speakerName: null, voiceName: 'Ava', originalVoiceName: 'Mia', reason: 'voice_removed' },
             { speaker: 'card-1', kind: 'speech', cardId: 'card-1', speakerName: 'Rook', voiceName: 'Theo', originalVoiceName: null, reason: 'voice_blocked' },

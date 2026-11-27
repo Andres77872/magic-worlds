@@ -1,5 +1,7 @@
 # Current state and evidence
 
+To verify the current Story Studio contracts, run `bash scripts/verify_release.sh --spa --only smokes` from the API checkout. This command creates and removes its own temporary files. Paths in the dated entries below refer to historical runs.
+
 **Source/lifecycle reconciliation, 2026-10-15:** the earlier documentation cleanup rechecked the chapter-based boundary and open save/acceptance/search mechanisms without rerunning its historical checks. A subsequent deep migration/cleanup review revalidated frontend/BFF storage and compatibility paths and ran the focused suites recorded below. Prior controlled reproductions and prototype measurements remain dated records; the HTML demo, provider and deployed state were not exercised. [14](14_status_and_roadmap.md) owns current delivery status.
 
 **Documentation review:** 2026-10-14; availability wording reconciled 2026-10-31. **Status:** WIP release acceptance on an implemented scene/assistant foundation. Access comes from the user’s `novels` plan grant, with root bypass; there is no example/local frontend feature-variable override. See [actual status and roadmap](14_status_and_roadmap.md) for current delivery and acceptance. Historical source/test observations below retain their recorded dates.

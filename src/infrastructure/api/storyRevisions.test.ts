@@ -1,15 +1,16 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { isSceneRestoreWrite,verifySceneRevisionPage,verifySceneRevision,verifySceneRestoreAck } from './storyRevisionContract'
 import { revisionHead,revisionPage,revisionSummary,sceneRevision,sceneRestoreAck,sceneRestoreWrite } from '@/test/fixtures/storyRevisions'
 
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','history-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('history-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('loads small filtered summaries and only the selected checkpoint in the owned workspace',async()=>{
     fetchMock.mockResolvedValueOnce(response(revisionPage())).mockResolvedValueOnce(response(sceneRevision()))
@@ -67,9 +68,9 @@ it('does not contact the backend when novels are disabled',async()=>{
     for(const call of [()=>apiService.getStoryRevisions('story-1','scene-1'),()=>apiService.getStoryRevision('story-1','scene-1',2),()=>apiService.restoreStoryRevision('story-1','scene-1',2,sceneRestoreWrite()),()=>apiService.getStoryRevisionRestoreResult('story-1','scene-1',2,sceneRestoreWrite())])await expect(call()).rejects.toBeDefined()
     expect(fetchMock).not.toHaveBeenCalled()
 })
-const paths=['page','detail','receipt'].map((name)=>'/tmp/novel-scene-history-smoke-'+name+'.json')
-it.skipIf(paths.some((path)=>!existsSync(path)))('accepts actual isolated MySQL summary, canonical checkpoint and receipt contracts',()=>{
-    const [page,detail,{storyId,sceneId,revision,write,ack}]=paths.map((path)=>JSON.parse(readFileSync(path,'utf-8')))
+const paths=['page','detail','receipt'].map((name)=>'novel-scene-history-smoke-'+name+'.json')
+novelIntegration('accepts actual isolated MySQL summary, canonical checkpoint and receipt contracts',()=>{
+    const [page,detail,{storyId,sceneId,revision,write,ack}]=paths.map(readNovelResponse)
     expect(verifySceneRevisionPage(page,page.storyId,page.sceneId)).toBe(true)
     expect(verifySceneRevision(detail,detail.storyId,detail.sceneId,detail.revision)).toBe(true)
     expect(verifySceneRestoreAck(ack,storyId,sceneId,revision,write)).toBe(true)

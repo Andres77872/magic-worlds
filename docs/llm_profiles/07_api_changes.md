@@ -54,7 +54,7 @@ La [ruta de perfiles](../../../../PycharmProjects/magic-worlds-api/src/routes/ll
 
 | Familia | Rutas presentes / propósito |
 |---|---|
-| Catálogo y selección | `GET /llm/features`, `/llm/models`, `/llm/profiles`, `/llm/profiles/{profile_id}`; effective-profile y `POST .../resolve` por feature |
+| Catálogo y selección | `GET /llm/context`, `/llm/models`, `/llm/profiles`, `/llm/profiles/{profile_id}`; `POST .../resolve` por feature. `GET /llm/features` y effective-profile se retiraron el 2026-11-25: ver el [anexo 18](18_selector_y_modelo_de_lectura.md) |
 | Ejecuciones propias | `GET /llm/features/{feature}/executions/{request_id}` y `/profile`; `GET .../retry-profiles/{execution_id}` |
 | Root | `/admin/llm/profiles`: crear, compatibility, detalle, draft, validate, test, publish, rollback y archive; policy, connections, catalog/sync y audit |
 | Usuario | `/user/llm/profiles`: crear, compatibility, detalle, editar, test y archive; preferences y quitar override por feature |

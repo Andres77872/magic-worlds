@@ -1,14 +1,12 @@
-import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * The Docs "Guide" view: an "On this page" nav beside data-driven sections.
  * Section order, tone and copy come from `docsContent.ts`; this file only maps
  * a section id to its block layout.
  */
-import { Compass, Server } from 'lucide-react'
+import { Compass, FolderOpen, Server } from 'lucide-react'
 import type { PageType } from '@/shared'
-import { isPageFeatureEnabled } from '@/shared/featureFlags'
 import { SectionHeader } from '@/ui/primitives'
-import { guideItemsFor, type DocsContent, type NavSection } from '../docsContent'
+import { DOC_MAP_GROUPS, guideItemsFor, type DocsContent, type NavSection } from '../docsContent'
 import type { RoadmapInitiativeId } from '../roadmapContent'
 import { GuideNav } from './GuideNav'
 import { GuideSection } from './GuideSection'
@@ -32,8 +30,10 @@ interface GuideViewProps {
     empty: { title: string; body: string }
 }
 
-/** Play modes and voice guides read better as wide two-up rows. */
+/** Longer workflow steps read better as wide two-up rows. */
 const WIDE_SECTIONS = new Set(['play'])
+
+const MAP_ICONS = { primaryWorkspaces: Compass, cardGalleries: FolderOpen }
 
 export function GuideView({
     docs,
@@ -49,7 +49,6 @@ export function GuideView({
     roadmapMatches,
     empty,
 }: GuideViewProps) {
-    useFeatureFlags()
     const noMatches = filtering && !docs.sections.some((section) => isMatch(section.id))
 
     const renderBody = (section: NavSection) => {
@@ -73,28 +72,29 @@ export function GuideView({
             case 'map':
                 return (
                     <>
-                        <SectionHeader icon={Compass} title={docs.mapHeadings.primaryWorkspaces} />
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                            {docs.mapItems
-                                .filter((item) => isPageFeatureEnabled(item.page))
-                                .map((item) => (
-                                    <MapPanel
-                                        key={item.title}
-                                        icon={item.icon}
-                                        title={item.title}
-                                        tone={item.tone}
-                                        tag={item.tag}
-                                        onOpen={() => onOpenPage(item.page, item.gated)}
-                                    >
-                                        {item.body}
-                                    </MapPanel>
-                                ))}
-                        </div>
-                        <SectionHeader icon={Server} title={docs.mapHeadings.utilityRail} />
+                        {DOC_MAP_GROUPS.map((key) => (
+                            <section key={key} className="flex min-w-0 flex-col gap-3">
+                                <SectionHeader as="h3" icon={MAP_ICONS[key]} title={docs.mapHeadings[key]} />
+                                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                    {docs.mapItems.filter((item) => item.group === key).map((item) => (
+                                        <MapPanel
+                                            key={item.page}
+                                            icon={item.icon}
+                                            title={item.title}
+                                            tone={item.tone}
+                                            onOpen={() => onOpenPage(item.page)}
+                                        >
+                                            {item.body}
+                                        </MapPanel>
+                                    ))}
+                                </div>
+                            </section>
+                        ))}
+                        <SectionHeader as="h3" icon={Server} title={docs.mapHeadings.utilityRail} />
                         <div className="grid gap-x-8 sm:grid-cols-2">
-                            {docs.utilityItems.map((item) => (
-                                <UtilityRow key={item.title} icon={item.icon} title={item.title} tone={item.tone} tag={item.tag}>
-                                    {item.body}
+                            {docs.utilityItems.map(({ page, body, ...item }) => (
+                                <UtilityRow key={item.title} {...item} onOpen={page ? () => onOpenPage(page, true) : undefined}>
+                                    {body}
                                 </UtilityRow>
                             ))}
                         </div>
@@ -103,7 +103,8 @@ export function GuideView({
             case 'best-practices':
                 return <PracticeList label={docs.callout.bestPracticesLabel} practices={docs.bestPractices} />
             default:
-                return <FeatureGrid items={guideItemsFor(docs, section.id)} tone={section.tone} wide={WIDE_SECTIONS.has(section.id)} />
+                return <FeatureGrid items={guideItemsFor(docs, section.id)} tone={section.tone}
+                    sectionNote={section.note} wide={WIDE_SECTIONS.has(section.id)} />
         }
     }
 

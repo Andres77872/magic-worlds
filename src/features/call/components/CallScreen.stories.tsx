@@ -1,8 +1,16 @@
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { StoredCharacterVoice } from '@/shared'
+import type { VoiceConsentStep } from '@/features/interaction/components/VoiceConsentModal'
+import { VoicePickerBody } from '@/features/voices/components/VoicePicker'
 import { EFFECTIVE_BY_REASON, effectiveVoice } from '@/features/voices/fixtures'
 import { V2_VOICE } from '@/features/voices/fixtures'
-import { LlmFeatureControlView } from '@/features/llmProfiles/LlmFeatureControlView'
-import { applicationEffective } from '@/features/llmProfiles/llmFeatureFixtures'
+import { VoiceStoryProviders } from '@/features/voices/storybook/VoiceStoryProviders'
+import { installVoiceStoryApi } from '@/features/voices/storybook/voiceStoryApi'
+import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
+import { LIST_CATALOG, LIST_SAVED, ORRIN_NARRATION_ONLY } from '@/features/voices/voiceListFixtures'
+import { StoryModelPicker } from '@/ui/components/ai/StoryModelPicker'
+import { storyContext, withNothingSet } from '@/ui/components/ai/modelPickerFixtures'
 import { callVoiceNote } from '../callVoiceNote'
 import type { LiveTranscriptLine } from '../liveTranscript'
 import { CallScreenView } from './CallScreen'
@@ -72,12 +80,9 @@ function setupFor(options: { voiceUnavailable?: boolean; model?: 'set' | 'missin
             characterVoice={V2_VOICE}
             pick={options.picked ? { ...V2_VOICE, voice_key: 'vk_gabriel', voice_name: 'Gabriel · Spanish narrator' } : null}
             onPick={noop}
+            onChooseVoice={noop}
             voiceUnavailable={options.voiceUnavailable}
-            model={
-                <LlmFeatureControlView variant="setting" feature="callbot" selection={{ mode: 'inherit' }} editable unassigned={missing}
-                    effective={missing ? null : { ...applicationEffective, roles: { primary: { ...applicationEffective.roles.primary, provider_model_id: 'anthropic/claude-haiku-5.5' } } }}
-                    onOpen={noop} onSelect={noop} onMore={noop} onRefresh={noop} onForget={noop} />
-            }
+            model={<StoryModelPicker variant="row" feature="callbot" context={missing ? withNothingSet(storyContext, 'callbot') : storyContext} />}
         />
     )
 }
@@ -87,9 +92,68 @@ export const ConsentWithSetup: Story = {
     args: { state: 'idle', consentOpen: true, elapsedSeconds: 0, inputLevel: 0, setup: setupFor() },
 }
 
+export const ConsentPlaysAs: Story = {
+    name: 'Start dialog: the call speaks with another voice',
+    args: {
+        state: 'idle', consentOpen: true, elapsedSeconds: 0, inputLevel: 0,
+        setup: (
+            <CallSetup name="Lyra Emberwick" characterVoice={{ ...V2_VOICE, voice_name: 'Orrin' }} pick={null} onPick={noop} onChooseVoice={noop} playsAs="Maren"
+                model={<StoryModelPicker variant="row" feature="callbot" context={storyContext} />} />
+        ),
+    },
+}
+
 export const ConsentWithPickedVoice: Story = {
     name: 'Start dialog with a voice picked for calls',
     args: { state: 'idle', consentOpen: true, elapsedSeconds: 0, inputLevel: 0, setup: setupFor({ picked: true }) },
+}
+
+/**
+ * The start dialog with its voice step: "Change voice" swaps the voice list in for the setup, in the same dialog.
+ * Picking a voice, "Back to call setup" and Escape return to the setup.
+ */
+function VoiceStepDemo(props: ComponentProps<typeof CallScreenView>) {
+    const [choosing, setChoosing] = useState(true)
+    const [pick, setPick] = useState<StoredCharacterVoice | null>(null)
+    const setup = (
+        <CallSetup
+            name="Lyra Emberwick"
+            characterVoice={STEP_CHARACTER_VOICE}
+            pick={pick}
+            onPick={setPick}
+            onChooseVoice={() => setChoosing(true)}
+            model={<StoryModelPicker variant="row" feature="callbot" context={storyContext} />}
+        />
+    )
+    const step: VoiceConsentStep | null = choosing ? {
+        title: 'Voice for Lyra Emberwick',
+        onBack: () => setChoosing(false),
+        body: (
+            <VoicePickerBody
+                active
+                surface="call"
+                memoryKey="story-call-step"
+                currentVoice={pick ?? STEP_CHARACTER_VOICE}
+                slotClassName="bg-ink-700"
+                slotInset="modal"
+                onPick={(voice) => {
+                    setPick(voice.voice_key === STEP_CHARACTER_VOICE.voice_key && !voice.preset_id ? null : voice)
+                    setChoosing(false)
+                }}
+            />
+        ),
+    } : null
+    return <CallScreenView {...props} setup={setup} setupStep={step} />
+}
+
+const STEP_CHARACTER_VOICE = voiceFromCatalog(ORRIN_NARRATION_ONLY)
+
+export const ConsentChoosingVoice: Story = {
+    name: 'Start dialog: choosing the call’s voice',
+    args: { state: 'idle', consentOpen: true, elapsedSeconds: 0, inputLevel: 0 },
+    render: (args) => <VoiceStepDemo {...args} />,
+    beforeEach: () => installVoiceStoryApi({ presets: LIST_SAVED, catalog: LIST_CATALOG }),
+    decorators: [(Story) => <VoiceStoryProviders><Story /></VoiceStoryProviders>],
 }
 
 export const SetupBlocksStart: Story = {

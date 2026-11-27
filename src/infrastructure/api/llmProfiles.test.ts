@@ -3,6 +3,7 @@ import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/t
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { apiService } from './index'
+import { MODEL_CONTEXT_CHANGED_EVENT } from './aiContext'
 import { authSession } from './authSession'
 
 vi.mock('./baseUrl', () => ({ API_BASE_URL: 'https://api.test.invalid' }))
@@ -14,21 +15,24 @@ afterEach(() => { vi.unstubAllGlobals(); authSession.continueSignedOut() })
 
 it('sends the complete preference replacement with a quoted version and no-store', async () => {
     const preferences = { default_profile_id: PROFILE, feature_profiles: { novel: PROFILE } }
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...preferences, row_version: 8, generation: 3 }), { status: 200 }))
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...preferences, row_version: 8 }), { status: 200 }))
     await apiService.saveLlmPreferences(preferences, 7)
     const [url, config] = fetchMock.mock.calls[0]
     expect(url).toContain('/user/llm/preferences'); expect(config.method).toBe('PUT'); expect(config.cache).toBe('no-store')
     expect(new Headers(config.headers).get('If-Match')).toBe('"7"'); expect(JSON.parse(config.body)).toEqual(preferences)
 })
-it('rejects a provider key echoed in a profile test even when it contains JSON escapes', async () => {
-    const key = 'FAKE_"KEY\\_CANARY'
-    const credentials = { api_key: key }
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ execution_id: '33333333-3333-4333-8333-333333333333', profile_id: PROFILE,
-        revision_id: REVISION, payer_mode: 'user_byok', replayed: false, output: key }), { status: 200 }))
-    await expect(apiService.testLlmProfile(PROFILE, { kind: 'published', revisionId: REVISION }, 'novel', 'test-intent-one', false, credentials)).rejects.toThrow('Invalid profile test response.')
+it('runs a published personal profile with the credential for this request', async () => {
+    const credentials = { api_key: 'test-personal-credential' }
+    const result = { execution_id: '33333333-3333-4333-8333-333333333333', profile_id: PROFILE,
+        revision_id: REVISION, feature: 'novel', target: 'published', roles: ['primary'],
+        payer_mode: 'user_byok', replayed: false, output: 'Ready' }
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(result), { status: 200 }))
+    await expect(apiService.testLlmProfile(PROFILE, { kind: 'published', revisionId: REVISION },
+        'novel', 'test-intent-one', false, credentials)).resolves.toEqual(result)
     const config = fetchMock.mock.calls[0][1]
     expect(JSON.parse(config.body).credentials).toEqual(credentials)
-    expect(JSON.stringify(localStorage)).not.toContain(key); expect(JSON.stringify(sessionStorage)).not.toContain(key)
+    expect(JSON.stringify(localStorage)).not.toContain(credentials.api_key)
+    expect(JSON.stringify(sessionStorage)).not.toContain(credentials.api_key)
 })
 it('reads own capacity usage without caching and rejects a malformed payer contract', async () => {
     const usage = { usage_day: '2026-06-10', month_start: '2026-06-01', operations: [{ operation: 'chat_interaction', features: ['chat_group'],
@@ -108,4 +112,30 @@ it('rejects a provider usage range the server did not answer, and an invalid req
     await expect(apiService.getLlmProviderUsage({ from: '2026-05-01', to: '2026-06-19' })).rejects.toThrow('Invalid LLM provider usage.')
     await expect(apiService.getLlmProviderUsage({ from: '2026-06-20', to: '2026-06-19' })).rejects.toThrow('Invalid provider usage range.')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it('tells the model controls to read again after a write that changes the models, and after a refusal that says their view is old', async () => {
+    const announced = vi.fn()
+    window.addEventListener(MODEL_CONTEXT_CHANGED_EVENT, announced)
+    try {
+        const preferences = { default_profile_id: PROFILE, feature_profiles: {} }
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...preferences, row_version: 8 }), { status: 200 }))
+        await apiService.saveLlmPreferences(preferences, 7)
+        expect(announced).toHaveBeenCalledTimes(1)
+
+        // A read changes nothing.
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...preferences, row_version: 8 }), { status: 200 }))
+        await apiService.getLlmPreferences()
+        expect(announced).toHaveBeenCalledTimes(1)
+
+        // A write that was refused changed nothing either.
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: { code: 'PROFILE_VERSION_CONFLICT' } }), { status: 409 }))
+        await expect(apiService.saveLlmPreferences(preferences, 7)).rejects.toMatchObject({ status: 409 })
+        expect(announced).toHaveBeenCalledTimes(1)
+
+        // The server no longer runs what this tab showed.
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: { code: 'PROFILE_REVISION_CHANGED' } }), { status: 409 }))
+        await expect(apiService.getLlmPreferences()).rejects.toMatchObject({ code: 'PROFILE_REVISION_CHANGED' })
+        expect(announced).toHaveBeenCalledTimes(2)
+    } finally { window.removeEventListener(MODEL_CONTEXT_CHANGED_EVENT, announced) }
 })

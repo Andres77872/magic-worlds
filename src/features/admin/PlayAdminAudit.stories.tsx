@@ -6,7 +6,7 @@ import { ChatroomPage } from '@/features/characterChat/components/ChatroomPage'
 import { CallsPage } from '@/features/call/components/CallsPage'
 import { CallTranscriptView } from '@/features/call/components/CallTranscriptView'
 import { VoiceStudioPage } from '@/features/voices/components/VoiceStudioPage'
-import { VoicePickerDialog } from '@/features/voices/components/VoicePickerDialog'
+import { VoicePicker as VoicePickerDrawer } from '@/features/voices/components/VoicePicker'
 import { AddCardModal } from '@/features/interaction/components/AddCardModal'
 import { AdventureCardDrawer } from '@/features/interaction/components/AdventureCardDrawer'
 import { AdminVoicesPage } from './voices/components/AdminVoicesPage'
@@ -25,7 +25,7 @@ function AuditScene({ scene, state }: { scene: Scene; state: AuditState }) {
         case 'calls': content = <CallsPage />; break
         case 'transcript': content = <CallTranscriptView call={auditCall} characters={characters} onBack={() => {}} />; break
         case 'voice-studio': content = <VoiceStudioPage />; break
-        case 'voice-picker': content = <VoicePickerDialog open currentVoice={null} onSelect={() => {}} onClose={() => {}} />; break
+        case 'voice-picker': content = <VoicePickerDrawer open currentVoice={null} onSelect={() => {}} onClose={() => {}} />; break
         case 'admin-voices': content = <AdminVoicesPage />; break
         case 'credit-codes': content = <AdminCreditCodesPage />; break
         case 'add-cast': content = <AddCardModal open title="Add characters" confirmKind="character" candidates={state === 'empty' ? [] : characters.map((character) => ({ id: character.id, name: character.name, badge: character.race, description: character.description }))} emptyHint="Every character is already in this adventure." onClose={() => {}} onConfirm={async () => {}} />; break

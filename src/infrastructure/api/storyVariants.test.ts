@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import wire from '@/test/fixtures/storyVariantsNative.json'
@@ -11,7 +12,7 @@ const write: StoryVariantCreate = { requestId: 'create-version-once', reviewedHa
 const fetchMock = vi.fn(), response = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const workspaceId = '11111111-1111-4111-8111-111111111111'
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); setTestFeatureFlags({ novels: true });
-    localStorage.setItem('magic_worlds:token', 'version-token'); vi.stubGlobal('fetch', fetchMock) })
+    setTestAccessToken('version-token'); vi.stubGlobal('fetch', fetchMock) })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 it('uses the owned workspace for preview, creation, bounded history and a fresh full version read', async () => {

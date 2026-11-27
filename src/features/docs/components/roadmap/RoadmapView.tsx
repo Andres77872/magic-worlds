@@ -146,7 +146,7 @@ export function RoadmapView({ roadmap, onJump }: RoadmapViewProps) {
                 </div>
                 <StageFilter roadmap={roadmap} counts={counts} total={searchedItems.length} value={stage} onChange={setStage} />
                 <p role="status" className="m-0 min-h-5 font-ui text-caption text-fg-subtle">
-                    {stage !== 'all' ? t('docs.roadmap.showing', { shown: matchingItems.length, total: roadmap.items.length }) : ''}
+                    {stage !== 'all' ? t('docs.roadmap.showing', { shown: matchingItems.length, total: searchedItems.length }) : ''}
                 </p>
                 {matchingItems.length === 0 && !nothing && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-faint bg-surface-raised px-4 py-3">

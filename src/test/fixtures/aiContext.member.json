@@ -1,0 +1,574 @@
+{
+  "version": "ctx-1909d7254cd38a3d3e2bd549f3e162f7",
+  "activities": [
+    {
+      "feature": "card_generation",
+      "name": "Card generation",
+      "group": "creation",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "card_assistant",
+      "name": "Card assistant",
+      "group": "creation",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "novel",
+      "name": "Story Studio",
+      "group": "writing",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "81d59ea8-6168-4768-9d5f-eafe43bdd1f3",
+      "effective": {
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "revision_id": "3819233c-b0ed-4eab-ab90-d081956f71b3",
+        "source": "user_default"
+      },
+      "problem": null
+    },
+    {
+      "feature": "chat_adventure",
+      "name": "Adventure chat",
+      "group": "roleplay",
+      "user_choice": "any",
+      "pick": {
+        "kind": "profile",
+        "profile_id": "1e8de5f3-f58c-4b01-9bc0-588196a32f07"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "1e8de5f3-f58c-4b01-9bc0-588196a32f07",
+        "revision_id": "8f0961aa-e6b3-4248-9d5b-d76e4950afe3",
+        "source": "user_feature"
+      },
+      "problem": null
+    },
+    {
+      "feature": "chat_character",
+      "name": "Character chat",
+      "group": "roleplay",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "metadata",
+        "missing": [
+          "tools"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "chat_group",
+      "name": "Group chat",
+      "group": "roleplay",
+      "user_choice": "any",
+      "pick": {
+        "kind": "profile",
+        "profile_id": "f7ab4702-baa7-4067-832f-0b18e4d26f84"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "f7ab4702-baa7-4067-832f-0b18e4d26f84",
+        "revision_id": "d99934a5-8717-4df2-b981-07132af6a44e",
+        "source": "user_feature"
+      },
+      "problem": null
+    },
+    {
+      "feature": "lorebook_assistant",
+      "name": "Lorebook assistant",
+      "group": "creation",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "novel_assistant",
+      "name": "Novel assistant",
+      "group": "writing",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "app_assistant",
+      "name": "App assistant",
+      "group": "assistant",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "revision_id": "3819233c-b0ed-4eab-ab90-d081956f71b3",
+        "source": "user_default"
+      },
+      "problem": null
+    },
+    {
+      "feature": "lorebook_extraction",
+      "name": "Lorebook extraction",
+      "group": "creation",
+      "user_choice": "any",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": null,
+      "problem": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json"
+        ],
+        "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+        "source": "user_default"
+      }
+    },
+    {
+      "feature": "image_prompt",
+      "name": "Image prompt writer",
+      "group": "media",
+      "user_choice": "none",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+        "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
+        "source": "system_default"
+      },
+      "problem": null
+    },
+    {
+      "feature": "theme_song_writer",
+      "name": "Theme song writer",
+      "group": "media",
+      "user_choice": "none",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+        "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
+        "source": "system_feature"
+      },
+      "problem": null
+    },
+    {
+      "feature": "callbot",
+      "name": "Voice conversation",
+      "group": "voice",
+      "user_choice": "app_models",
+      "pick": {
+        "kind": "profile",
+        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+        "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
+        "source": "user_feature"
+      },
+      "problem": null
+    },
+    {
+      "feature": "moderation",
+      "name": "Speech moderation",
+      "group": "internal",
+      "user_choice": "none",
+      "pick": {
+        "kind": "inherit"
+      },
+      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "effective": {
+        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+        "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
+        "source": "system_default"
+      },
+      "problem": null
+    }
+  ],
+  "models": [
+    {
+      "profile_id": "81d59ea8-6168-4768-9d5f-eafe43bdd1f3",
+      "revision_id": "cfb93130-f6e5-4f51-8321-227f43044ef8",
+      "scope": "system",
+      "name": "App novelist",
+      "description": "App novelist description",
+      "vendor": "Fixture Labs",
+      "main_model": "provider-novelist",
+      "context_tokens": 65536,
+      "credential_mode": "platform",
+      "supports_tools": true,
+      "key_endpoint": null
+    },
+    {
+      "profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+      "revision_id": "3819233c-b0ed-4eab-ab90-d081956f71b3",
+      "scope": "system",
+      "name": "App plain",
+      "description": "App plain description",
+      "vendor": "Fixture Labs",
+      "main_model": "provider-plain",
+      "context_tokens": 65536,
+      "credential_mode": "platform",
+      "supports_tools": false,
+      "key_endpoint": null
+    },
+    {
+      "profile_id": "197cbb2a-2244-4663-b9db-4be6b486b8e2",
+      "revision_id": "272a61d2-929a-49f8-89c4-0838fa8215cf",
+      "scope": "system",
+      "name": "App tiny",
+      "description": "App tiny description",
+      "vendor": "Fixture Labs",
+      "main_model": "provider-tiny",
+      "context_tokens": 700,
+      "credential_mode": "platform",
+      "supports_tools": true,
+      "key_endpoint": null
+    },
+    {
+      "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
+      "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
+      "scope": "system",
+      "name": "App writer",
+      "description": "App writer description",
+      "vendor": "Fixture Labs",
+      "main_model": "provider-writer",
+      "context_tokens": 65536,
+      "credential_mode": "platform",
+      "supports_tools": true,
+      "key_endpoint": null
+    },
+    {
+      "profile_id": "f7ab4702-baa7-4067-832f-0b18e4d26f84",
+      "revision_id": "d99934a5-8717-4df2-b981-07132af6a44e",
+      "scope": "user",
+      "name": "My endpoint",
+      "description": "",
+      "vendor": null,
+      "main_model": "house-model",
+      "context_tokens": null,
+      "credential_mode": "user_byok",
+      "supports_tools": true,
+      "key_endpoint": {
+        "provider_target_key": "custom:f7ab4702-baa7-4067-832f-0b18e4d26f84",
+        "routing": "custom.7faf817eda1cceed20c23c5d3630ab39f60e11328a7ab068",
+        "custom": true,
+        "label": "models.example.com"
+      }
+    },
+    {
+      "profile_id": "1e8de5f3-f58c-4b01-9bc0-588196a32f07",
+      "revision_id": "8f0961aa-e6b3-4248-9d5b-d76e4950afe3",
+      "scope": "user",
+      "name": "My writer",
+      "description": "My writer description",
+      "vendor": "Fixture Labs",
+      "main_model": "provider-writer",
+      "context_tokens": 65536,
+      "credential_mode": "user_byok",
+      "supports_tools": true,
+      "key_endpoint": {
+        "provider_target_key": "target-fixture",
+        "routing": "openai.191c6bac7502dc90307c0ad0cfffcc0764784704ecbe4690",
+        "custom": false,
+        "label": "target-fixture"
+      }
+    }
+  ],
+  "unfit": {
+    "81d59ea8-6168-4768-9d5f-eafe43bdd1f3": {
+      "card_generation": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "card_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "chat_adventure": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "chat_character": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "chat_group": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "lorebook_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "novel_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "app_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "lorebook_extraction": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "image_prompt": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "theme_song_writer": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "callbot": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      },
+      "moderation": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary"
+      }
+    },
+    "09a977bf-1aa6-4890-ae9c-471f6caf3160": {
+      "card_generation": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json"
+        ]
+      },
+      "card_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ]
+      },
+      "chat_adventure": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "metadata",
+        "missing": [
+          "tools"
+        ]
+      },
+      "chat_character": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "metadata",
+        "missing": [
+          "tools"
+        ]
+      },
+      "chat_group": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "metadata",
+        "missing": [
+          "tools"
+        ]
+      },
+      "lorebook_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ]
+      },
+      "novel_assistant": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "tools"
+        ]
+      },
+      "lorebook_extraction": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json"
+        ]
+      },
+      "image_prompt": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json",
+          "json_schema"
+        ]
+      },
+      "theme_song_writer": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json",
+          "json_schema"
+        ]
+      },
+      "moderation": {
+        "code": "PROFILE_INCOMPATIBLE",
+        "role": "primary",
+        "missing": [
+          "json",
+          "json_schema"
+        ]
+      }
+    },
+    "197cbb2a-2244-4663-b9db-4be6b486b8e2": {
+      "card_generation": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "card_assistant": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "novel": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "chat_adventure": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "chat_character": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "chat_group": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "lorebook_assistant": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "novel_assistant": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "app_assistant": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "lorebook_extraction": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "image_prompt": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "theme_song_writer": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "callbot": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      },
+      "moderation": {
+        "code": "MODEL_CONTEXT_INSUFFICIENT",
+        "role": "primary"
+      }
+    },
+    "f7ab4702-baa7-4067-832f-0b18e4d26f84": {
+      "image_prompt": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "theme_song_writer": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "callbot": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "moderation": {
+        "code": "FEATURE_BYOK_DISABLED"
+      }
+    },
+    "1e8de5f3-f58c-4b01-9bc0-588196a32f07": {
+      "image_prompt": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "theme_song_writer": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "callbot": {
+        "code": "FEATURE_BYOK_DISABLED"
+      },
+      "moderation": {
+        "code": "FEATURE_BYOK_DISABLED"
+      }
+    }
+  },
+  "preferences": {
+    "default_profile_id": "09a977bf-1aa6-4890-ae9c-471f6caf3160",
+    "row_version": 5
+  }
+}

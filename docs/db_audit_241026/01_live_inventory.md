@@ -1,6 +1,6 @@
 # 01 — Live inventory: `magic_worlds` on 192.168.1.90
 
-**Captured:** 2026-10-24, read-only (`SET SESSION TRANSACTION READ ONLY`), via `information_schema`, `performance_schema`, `sys` and the backend's own verifier. Raw outputs are in [`evidence/`](evidence/).
+**Captured:** 2026-10-24, read-only (`SET SESSION TRANSACTION READ ONLY`), via `information_schema`, `performance_schema`, `sys` and the backend's own verifier.
 
 ## 1. Server
 

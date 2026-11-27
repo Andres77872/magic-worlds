@@ -43,6 +43,7 @@ vi.mock('@/infrastructure', () => {
     return {
         ApiError,
         apiService: {
+            getPlayCounts: vi.fn().mockResolvedValue({ worlds: 0, items: 0, chats: 0, adventures: 0, novels: 0, lorebooks: 0 }),
             getCharacters: vi.fn().mockResolvedValue([]),
             getWorlds: vi.fn().mockResolvedValue([]),
             getItems: vi.fn().mockResolvedValue([]),
@@ -139,7 +140,7 @@ describe('DataProvider auth transitions', () => {
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
         authenticated = true
         view.rerender(<DataProvider><EntryOnMountProbe /></DataProvider>)
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(1))
         expect(screen.getByTestId('entry-ready')).toHaveTextContent('true')
     })
 
@@ -150,39 +151,39 @@ describe('DataProvider auth transitions', () => {
 
         pageFocused = true
         view.rerender(<DataProvider><Probe /></DataProvider>)
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(1))
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
 
         pageFocused = false
         view.rerender(<DataProvider><Probe /></DataProvider>)
         pageFocused = true
         view.rerender(<DataProvider><Probe /></DataProvider>)
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
     })
 
     it('uses the bootstrap result for one immediate page entry, then refreshes on later entry and manually', async () => {
         renderProvider()
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
 
         act(() => screen.getByRole('button', { name: 'Enter landing' }).click())
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
 
         act(() => screen.getByRole('button', { name: 'Enter landing' }).click())
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(2))
 
         act(() => screen.getByRole('button', { name: 'Reload data' }).click())
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(3))
+        await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(3))
     })
 
     it('refreshes on first page entry when bootstrap loaded a different page', async () => {
         window.history.replaceState(null, '', '#/gallery/characters')
         renderProvider()
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
 
         act(() => screen.getByRole('button', { name: 'Enter landing' }).click())
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(2))
     })
     it('does not preserve a bootstrap skip after navigating away during loading', async () => {
         let releaseCharacters!: () => void
@@ -192,7 +193,7 @@ describe('DataProvider auth transitions', () => {
             return []
         })
         const view = renderProvider()
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
 
         window.history.replaceState(null, '', '#/gallery/characters')
         view.rerender(<DataProvider><Probe /></DataProvider>)
@@ -202,7 +203,7 @@ describe('DataProvider auth transitions', () => {
         window.history.replaceState(null, '', '#/')
         view.rerender(<DataProvider><Probe /></DataProvider>)
         act(() => screen.getByRole('button', { name: 'Enter landing' }).click())
-        await waitFor(() => expect(apiService.getCharacters).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(vi.mocked(apiService.getWorlds).mock.calls).toEqual([[0, 24], [0, 100], [0, 24]]))
     })
 
     it('loads saved personas when persisted login becomes ready without advancing the auth epoch', async () => {
@@ -220,7 +221,7 @@ describe('DataProvider auth transitions', () => {
         view.rerender(<DataProvider><Probe /></DataProvider>)
 
         await waitFor(() => expect(screen.getByTestId('persona-names')).toHaveTextContent('{{user}}'))
-        expect(apiService.getCharacters).toHaveBeenCalledWith(0, 100)
+        expect(apiService.getCharacters).toHaveBeenCalledWith(0, 24, undefined, 'character')
         expect(screen.getByTestId('loading-log')).toHaveTextContent('stable')
     })
 
@@ -360,7 +361,7 @@ describe('DataProvider workspace gating (Workspace R1)', () => {
         workspaceMock.workspaceEpoch = 1
         view.rerender(<DataProvider><Probe /></DataProvider>)
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
-        expect(apiService.getCharacters).toHaveBeenCalledTimes(1)
+        expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
         expect(screen.getByTestId('stories-count')).toHaveTextContent('1')
     })
 

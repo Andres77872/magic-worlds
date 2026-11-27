@@ -11,7 +11,6 @@ import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnly
 import { formatApiDateTime } from '@/utils/time'
 import {
     LOREBOOK_RESOURCE_MAX_CHARS,
-    LOREBOOK_RESOURCE_MAX_TRIGGERS,
     invalidateLorebookResourceExtraction,
     lorebookResourceCompletedExtraction,
     lorebookResourceFileTypeFromName,
@@ -23,7 +22,7 @@ import {
 } from '../../markdownNewImport'
 import { ResourceContentView, type ContentView } from './ResourceContentView'
 import { ResourceExtractionMetadata } from './ResourceExtractionMetadata'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { Stat } from './Stat'
 import { resourceStatusKey, statusTone } from './resourceStatus'
 import { useResourceMetadataTask } from './useResourceMetadataTask'
@@ -91,7 +90,6 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
     }
 
     const overLimit = draft.content.length > LOREBOOK_RESOURCE_MAX_CHARS
-    const triggerOverLimit = draft.triggers.length > LOREBOOK_RESOURCE_MAX_TRIGGERS
     const isEdit = mode === 'edit'
 
     const startEdit = () => {
@@ -201,7 +199,7 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
                                         variant="primary"
                                         type="button"
                                         onClick={() => void save()}
-                                        disabled={saving || overLimit || triggerOverLimit || readOnly}
+                                        disabled={saving || overLimit || readOnly}
                                         iconLeft={saving ? <Icon icon={Loader2} className="animate-spin" size={16} /> : undefined}
                                     >
                                         {saving ? t('common.saving') : isCreate ? t('lorebookResourcesGallery.actions.create') : t('common.save')}
@@ -272,10 +270,8 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
                         values={draft.triggers}
                         onChange={(triggers) => patch({ triggers })}
                         label={t('lorebookResourcesGallery.editor.triggersLabel')}
-                        helper={t('lorebookResourcesGallery.editor.triggersHelper', { count: draft.triggers.length, max: LOREBOOK_RESOURCE_MAX_TRIGGERS })}
+                        helper={t('lorebookResourcesGallery.editor.triggersHelper', { count: draft.triggers.length })}
                         placeholder={t('lorebookResourcesGallery.editor.triggersPlaceholder')}
-                        maxValues={LOREBOOK_RESOURCE_MAX_TRIGGERS}
-                        limitReachedText={t('lorebookResourcesGallery.editor.triggersLimit', { max: LOREBOOK_RESOURCE_MAX_TRIGGERS })}
                     />
                     <Field label={t('lorebookResourcesGallery.editor.descriptionLabel')}>
                         <Textarea value={draft.description ?? ''} onChange={(event) => patch({ description: event.target.value })} className="min-h-[86px]" />
@@ -341,7 +337,7 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
                         disabled={saving}
                     />
                     {extractMetadata && (
-                        <LlmFeatureControl feature="lorebook_extraction" disabled={saving} />
+                        <ModelPicker feature="lorebook_extraction" disabled={saving} />
                     )}
                     {extractMetadata && (
                         <Callout tone="warning" role="note">

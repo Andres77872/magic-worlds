@@ -4,18 +4,26 @@ import type { AdminCatalogSummary, AdminCatalogVoice } from '@/shared'
 import { CATALOG_INDEX_PAGE_SIZE } from '../constants'
 import { useAbortableLoad } from './useAbortableLoad'
 
-/** Hard stop for the index walk: 20 × 100 voices is far above the launch catalog. */
-const MAX_INDEX_PAGES = 20
+/**
+ * The most pages one index walk reads. It bounds the time a console load spends
+ * on sequential requests and the rows it holds in memory (20 × 100 voices; the
+ * launch catalog is far smaller). A catalog that needs more is reported as
+ * `incomplete`, never shown as if it were whole.
+ */
+export const MAX_INDEX_PAGES = 20
 
 interface CatalogIndexData {
     voices: AdminCatalogVoice[]
     summary: AdminCatalogSummary | null
+    incomplete: boolean
 }
 
 export interface CatalogIndex {
     voices: AdminCatalogVoice[]
     byKey: Map<string, AdminCatalogVoice>
     summary: AdminCatalogSummary | null
+    /** The walk stopped at its page limit with voices left: checks built on the index do not see them. */
+    incomplete: boolean
     loading: boolean
     error: unknown
     reload: () => void
@@ -31,10 +39,11 @@ async function loadIndex(signal: AbortSignal): Promise<CatalogIndexData> {
         const result = await apiService.listAdminCatalog({ limit: CATALOG_INDEX_PAGE_SIZE, after }, signal)
         voices.push(...result.items)
         if (page === 0) summary = result.summary ?? null
-        if (!result.next_cursor) break
-        after = result.next_cursor
+        after = result.next_cursor ?? undefined
+        if (!after) break
     }
-    return { voices, summary }
+    // Still a cursor after the last page read: the catalog is larger than the walk.
+    return { voices, summary, incomplete: Boolean(after) }
 }
 
 /**
@@ -55,6 +64,7 @@ export function useCatalogIndex(enabled = true): CatalogIndex {
                 const exists = list.some((item) => item.voice_key === voice.voice_key)
                 return {
                     summary: previous?.summary ?? null,
+                    incomplete: previous?.incomplete ?? false,
                     voices: exists ? list.map((item) => (item.voice_key === voice.voice_key ? voice : item)) : [voice, ...list],
                 }
             })
@@ -66,6 +76,7 @@ export function useCatalogIndex(enabled = true): CatalogIndex {
         voices,
         byKey,
         summary: load.data?.summary ?? null,
+        incomplete: load.data?.incomplete ?? false,
         loading: load.loading,
         error: load.error,
         reload: load.reload,

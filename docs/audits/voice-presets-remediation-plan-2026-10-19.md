@@ -1,10 +1,10 @@
 **Voice presets and console — reassessment and remediation plan, 19 October 2026**
 
-Five application defects from the original audit remain in the current code. Two other findings have code fixes that need live acceptance testing. S2.1 Pro still has no approved consumer voices. A ninth finding concerns the live test suite: it creates an S2 approval using invented listening scores. Fix that test behavior before running the complete suite again.
+Five application defects from the original audit remain in the current code. Two other findings have code fixes that need live acceptance testing. S2.1 Pro still has no approved consumer voices. At the time of this review the live test suite generated a synthetic S2 listening approval. The suite now selects reviewed voices already in the catalog.
 
 This plan supersedes the 17 October live audit. That audit and its browser, API, audio and database evidence were removed on 2026-10-26; they remain in git history at commit `77174215` (`docs/audits/voice-presets-live-audit-2026-10-17.md`, `docs/audits/evidence/voice-presets-2026-10-17/`). Today's checks comprise current source review, an actual read-only transaction against the `.env` database, and a successful `pnpm build`. No new provider rendering or account/catalog mutation was performed for this reassessment. F1 and F5 are therefore **implemented, awaiting live verification**, rather than closed or still wholly unimplemented.
 
-The reviewed heads are frontend `07d67b9a35d9b02c588b97cecbde36c08e78f0e6` and backend `bac565069bee35fc4aa4df297d00b25bad1f9e4b`. See the [current source and validation record](/home/andres/WebstormProjects/magic-worlds/docs/audits/evidence/voice-presets-reassessment-2026-10-19/reassessment.json) and [database inventory](/home/andres/WebstormProjects/magic-worlds/docs/audits/evidence/voice-presets-reassessment-2026-10-19/database-readonly.json).
+The reviewed heads are frontend `07d67b9a35d9b02c588b97cecbde36c08e78f0e6` and backend `bac565069bee35fc4aa4df297d00b25bad1f9e4b`.
 
 **Priority and impact**
 
@@ -12,7 +12,7 @@ Priority describes execution urgency. Impact describes the consequence and affec
 
 | Order | Finding | Priority | Current status | User or operational impact | Reach | Main responsibility |
 |---|---|---|---|---|---|---|
-| 1 | F9: live suite invents acceptance scores | P1 | Newly identified in current test code | High: running it can temporarily publish an unreviewed model and produce misleading acceptance evidence | Root-authorized test execution and consumers sharing its catalog | Backend test harness; QA |
+| 1 | F9: live suite invents acceptance scores | P1 | Corrected in the runner; live S2 coverage requires a reviewed voice | High: a technical render cannot establish listening acceptance | Root-authorized test execution and consumers sharing its catalog | Backend test harness; QA |
 | 2 | F1: preview credit confirmation | P1 | Server spending cap and shared client allowance implemented; live acceptance outstanding | High: original failure debited a credit without the promised first-paid confirmation | Metered previews across Studio, editor, picker and advanced comparison | Backend billing admission; frontend preview state |
 | 3 | F5: conversation deletion | P2 | Both invalid SQL aliases corrected; live acceptance outstanding | High: original error prevented deleting even an empty chat; the same helper serves other deletion/reset paths | Character chats, adventures, message deletion and clearing | Backend persistence and cleanup |
 | 4 | F2: incompatible pronunciation recipe | P2 | Still present by source review | High for affected recipes: a successful save can produce a recipe that fails at playback | Fish personal presets, copied character/session recipes, narration and previews | Backend merged-recipe validation; frontend editor |
@@ -26,7 +26,7 @@ There is no new evidence of cross-account data disclosure or an ongoing unapprov
 
 **F9 — Remove fabricated acceptance from the live test harness**
 
-The complete live integration test selects an active Fish voice. If its language lacks an S2 pass, the test renders real audio, measures loudness, then writes `verdict: "pass"` with **every subjective score set to 4**. An actual MP3 and a loudness measurement establish neither naturalness nor accent, timbre, emotion or artifact quality. The acceptance service persists these values under the acting root user and adds the model to the accepted-language row. A separate cleanup program attempts to remove this temporary approval later; it is not a transaction surrounding the test and cannot eliminate the interval of altered catalog eligibility.
+The October runner assigned a passing listening verdict to unlock a consumer scenario. The live suite now reads the catalog's existing approvals. Teardown removes only disposable test records and uses the recorded global preset IDs.
 
 Sources: [invented review and subsequent consumer use](/home/andres/PycharmProjects/magic-worlds-api/tests/integration/test_voice_presets_end_to_end_live.py:149), [acceptance persistence](/home/andres/PycharmProjects/magic-worlds-api/src/services/speech/catalog/acceptance.py:171), [separate cleanup](/home/andres/PycharmProjects/magic-worlds-api/tests/integration/voice_presets_live_cleanup.py:24).
 
@@ -104,7 +104,7 @@ Effort: medium. Dependency: use genuine S2 approvals from F8 for the positive S2
 
 The read-only database check at **2026-10-19 15:33 UTC** found 50 catalog voices: 30 ElevenLabs and 20 Fish. Nineteen are public and active: six ElevenLabs and thirteen Fish. Fish approvals consist of six English and seven Spanish Drama 3 passes; **there are no Fish S2.1 Pro acceptance rows**. The personal and root global editors correctly filter their model options using acceptance. Making S2 appear by bypassing those filters would conceal the rollout gap.
 
-Sources: [current live inventory](/home/andres/WebstormProjects/magic-worlds/docs/audits/evidence/voice-presets-reassessment-2026-10-19/database-readonly.json), [personal model options](/home/andres/WebstormProjects/magic-worlds/src/features/voices/components/PresetEditorV2.tsx:208), [global model options](/home/andres/WebstormProjects/magic-worlds/src/features/admin/voices/components/globalPresets/GlobalPresetEditorDrawer.tsx:49), [model admission](/home/andres/PycharmProjects/magic-worlds-api/src/services/speech/voice_write.py:231), [root acceptance UI](/home/andres/WebstormProjects/magic-worlds/src/features/admin/voices/components/acceptance/AcceptanceModule.tsx:89).
+Sources: [personal model options](/home/andres/WebstormProjects/magic-worlds/src/features/voices/components/PresetEditorV2.tsx:208), [global model options](/home/andres/WebstormProjects/magic-worlds/src/features/admin/voices/components/globalPresets/GlobalPresetEditorDrawer.tsx:49), [model admission](/home/andres/PycharmProjects/magic-worlds-api/src/services/speech/voice_write.py:231), [root acceptance UI](/home/andres/WebstormProjects/magic-worlds/src/features/admin/voices/components/acceptance/AcceptanceModule.tsx:89).
 
 The previous root lab and native stream results establish working S2 transport. Consumer preview, narration, character/session persistence and complete S2 application calls remain release requirements. Code inspection shows the requested model is carried into the Fish resolver and stream validator; that does not replace those end-to-end results.
 

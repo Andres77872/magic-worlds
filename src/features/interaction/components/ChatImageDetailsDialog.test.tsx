@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import type { ChatImageGeneration } from '@/shared'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
+import { providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { ChatImageDetailsDialog, type ChatImageDetailsDialogProps } from './ChatImageDetailsDialog'
 
 vi.mock('@/infrastructure/api/useAuthenticatedMediaUrl', () => ({
@@ -76,21 +76,23 @@ describe('ChatImageDetailsDialog', () => {
         expect(handlers.onRegenerate).toHaveBeenCalledWith({ prompt: 'A storm breaks over the harbor.', imageProfileId: gptProfile.profile_id })
     })
 
-    it('refuses links and over-long scenes before sending', () => {
+    it('refuses links before sending, and accepts a long scene', () => {
         const handlers = renderDialog()
         const prompt = screen.getByRole('textbox', { name: 'Scene prompt' })
         fireEvent.change(prompt, { target: { value: 'See https://example.com/ref.png' } })
         expect(screen.getByText('Describe the scene in plain words, without links.')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /^Regenerate/ })).toBeDisabled()
-
-        fireEvent.change(prompt, { target: { value: 'x'.repeat(2001) } })
-        expect(screen.getByText('Keep the scene under 2000 characters.')).toBeInTheDocument()
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
+
+        // No length limit: the prompt sent to the image model is fitted to that model's budget.
+        fireEvent.change(prompt, { target: { value: 'x'.repeat(5000) } })
+        expect(screen.queryByText(/under 2000 characters/)).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^Regenerate/ })).toBeEnabled()
     })
 
     it('asks for the key before regenerating on a personal profile', async () => {
-        vi.spyOn(imageCredentialSession, 'has').mockReturnValue(false)
-        vi.spyOn(imageCredentialSession, 'remember').mockImplementation(() => {})
+        vi.spyOn(providerKeyVault, 'has').mockReturnValue(false)
+        vi.spyOn(providerKeyVault, 'remember').mockImplementation(() => {})
         const handlers = renderDialog({ generation: { ...generation, image_profile_id: personalProfile.profile_id, credential_mode: 'user_byok', credit_cost: 0 } })
 
         fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))

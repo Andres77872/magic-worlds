@@ -2,6 +2,7 @@ import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'r
 import { useTranslation } from 'react-i18next'
 import { Bookmark,StickyNote } from 'lucide-react'
 import { ApiError } from '@/infrastructure/api'
+import { STORY_NOTE_MAX_CHARS } from '@/infrastructure/api/storyAnnotationContract'
 import type { StoryAnnotation,StoryAnnotationOperation,StoryAnnotationPage,StoryAnnotationQuery,StoryAnnotationSelection } from '@/shared'
 import { documentText } from '@/shared/storyDocument'
 import { annotationContext,resolveAnnotationRange } from '@/shared/storyAnnotationAnchors'
@@ -31,7 +32,7 @@ export function NovelAnnotationDrawer(props:Props){
 function AnnotationDrawer({open,onClose,annotations,source,readOnly,activeSceneId,captureSelection,beforeWrite,onOpenScene,onOpenAnchor,kind='note',onKindChange,initialDraft}:Props&{source:AnnotationSource}){
     const {t}=useTranslation(),copy=(key:string,values?:Record<string,unknown>)=>t('novelEditor.'+(kind==='bookmark'?'bookmarks':'annotations')+'.'+key,values)
     const {drafts,mutations,confirmation}=annotations
-    const ownDrafts=drafts.items.filter((record)=>(record.write.kind??'note')===kind),limit=kind==='bookmark'?255:8000
+    const ownDrafts=drafts.items.filter((record)=>(record.write.kind??'note')===kind),limit=kind==='bookmark'?255:STORY_NOTE_MAX_CHARS
     const [filters,setFilters]=useState<Omit<StoryAnnotationQuery,'sceneId'|'before'>>({state:'open'}),[sceneOnly,setSceneOnly]=useState(false)
     const query=useMemo<StoryAnnotationQuery>(()=>({...filters,...(kind==='bookmark'?{kind}:{}),...(sceneOnly&&activeSceneId?{sceneId:activeSceneId}:{})}),[filters,kind,sceneOnly,activeSceneId])
     const [search,setSearch]=useState(''),[refresh,setRefresh]=useState(0)
@@ -256,7 +257,7 @@ function AnnotationDrawer({open,onClose,annotations,source,readOnly,activeSceneI
                     <blockquote className="whitespace-pre-wrap font-narrative text-body">{(form?.write.selection?.quote??note?.lastAnchor.quote)||copy('cursorPoint')}</blockquote>
                     {note&&canonicalJson(note.origin)!==canonicalJson(note.lastAnchor)&&<details><summary>{copy('originalPassage')}</summary><blockquote className="whitespace-pre-wrap font-narrative">{note.origin.quote||copy('cursorPoint')}</blockquote></details>}
                     {savedDraft&&<Callout role="status"><p>{copy('recovery')}</p><div className="mt-2 flex flex-wrap gap-2"><Button size="sm" disabled={working||pending} onClick={()=>void resume(savedDraft)}>{copy('resume')}</Button><Button size="sm" variant="secondary" disabled={pending} onClick={useAccount}>{copy('useAccount')}</Button></div></Callout>}
-                    <Field label={copy('noteBody')} helper={copy('characters',{count})}><Textarea value={body} readOnly={locked||Boolean(savedDraft)} onChange={(event)=>edit(event.target.value)} rows={6}/></Field>
+                    <Field label={copy('noteBody')} helper={copy('characters',{count,max:limit.toLocaleString()})}><Textarea value={body} readOnly={locked||Boolean(savedDraft)} onChange={(event)=>edit(event.target.value)} rows={6}/></Field>
                     {form&&<p role="status" className="text-caption text-parchment-300">{copy(form.storageFailed?'storageFailed':'draftSaved')}</p>}
                     {conflict&&form&&<section aria-label={copy('conflictTitle')} className="space-y-3"><h4>{copy('conflictTitle')}</h4><p>{copy('rebaseHelp')}</p>
                         <Field label={copy('device')}><Textarea value={form.write.body} readOnly rows={4}/></Field><Field label={copy('account')}><Textarea value={conflict.body} readOnly rows={4}/></Field>

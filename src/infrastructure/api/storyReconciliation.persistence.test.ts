@@ -1,12 +1,11 @@
-import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
+import { expect } from 'vitest'
 import { verifyStoryScene, matchesStoryWrite } from './storyContract'
 import { verifyWorkspace } from './workspaceContract'
 import { reviewSceneReconciliation, resolveSceneReconciliation } from '@/features/novel/persistence/sceneReconciliation'
 
-const path = process.env.NOVEL_RECONCILIATION_PERSISTENCE
-it.runIf(Boolean(path))('accepts native merge/history/replay reads and reproduces the reviewed candidate', () => {
-    const wire = JSON.parse(readFileSync(path!, 'utf8'))
+novelIntegration('accepts native merge/history/replay reads and reproduces the reviewed candidate', () => {
+    const wire = readNovelResponse('novel-offline-persistence.json')
     const storyId = wire.reopened.storyId, sceneId = wire.reopened.id
     for (const name of ['baseSaved', 'accountSaved', 'mergedSaved', 'reopened', 'later', 'archived']) {
         expect(verifyStoryScene(wire[name], storyId, sceneId)).toBe(true)

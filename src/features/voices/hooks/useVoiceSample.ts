@@ -1,9 +1,13 @@
 /**
- * Plays one catalog voice's free sample on demand (D18, 05 §6.1): the voice is
- * the host's `voiceKey`, else what `resolveKey` finds when pressed. One
- * `GET /voices/catalog?keys=` names the voice and picks the sample in
- * `language` (else the voice's primary one); the blob is fetched authed
- * (`useCatalogSample`). Unmetered and read-only, so a host may offer it where
+ * Plays one voice's free sample on demand (D18, 05 §6.1): the voice is the
+ * host's `voiceKey`, else what `resolveKey` finds when pressed.
+ *
+ * The voice's catalog entry comes from the shared voice data (one
+ * `GET /voices/context`, none when the voice is already described); the
+ * sample is `voiceSample`'s choice, the rule every voice row uses: the one in
+ * `language`, else the voice's primary one, else its first. The audio comes
+ * from the shared clip cache (`useSamplePlayer`), so a second play starts
+ * without a download. Unmetered and read-only, so a host may offer it where
  * the record is read-only (an archived app workspace, 05 §7.9).
  *
  * `heard` names the voice and the sample's language once resolved, for the
@@ -13,9 +17,9 @@
  */
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { apiService } from '@/infrastructure/api'
-import { catalogSampleUrl } from '../catalogBadges'
-import { useCatalogSample } from '../useCatalogSample'
+import { voiceStore } from '@/shared/voice/voiceStore'
+import { voiceSample } from '../previewPlan'
+import { useSamplePlayer } from '../useSamplePlayer'
 
 /** The catalog voice a sample resolved to, and the language of that sample. */
 export interface HeardVoice {
@@ -34,47 +38,47 @@ interface VoiceSampleOptions {
 
 export function useVoiceSample({ voiceKey = null, language = null, resolveKey, scope = '' }: VoiceSampleOptions = {}) {
     const { t } = useTranslation()
-    const sample = useCatalogSample()
+    const player = useSamplePlayer()
     const [resolving, setResolving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [heard, setHeard] = useState<(HeardVoice & { tag: string }) | null>(null)
     const seq = useRef(0)
-    const stopSample = sample.stop
-    const playSample = sample.play
+    const { play, stop: stopPlayer } = player
     const tag = JSON.stringify([scope, voiceKey, language])
 
     const stop = useCallback(() => {
         seq.current += 1
         setResolving(false)
-        stopSample()
-    }, [stopSample])
+        stopPlayer()
+    }, [stopPlayer])
 
     const listen = useCallback(async () => {
         const mine = ++seq.current
-        stopSample()
+        stopPlayer()
         setResolving(true)
         setError(null)
         try {
             const key = voiceKey || (resolveKey ? await resolveKey() : null)
-            const [item] = key ? await apiService.getVoiceCatalogByKeys([key]) : []
-            const url = item ? catalogSampleUrl(item, language) : null
+            if (key) await voiceStore.load(null, [key])
+            const item = key ? voiceStore.context(null).voice(key) : null
+            const sample = voiceSample(item, language)
             if (mine !== seq.current) return
-            if (!item || !url) throw new Error('No sample for this voice.')
-            setHeard({ name: item.display_name, language: item.languages.find((entry) => entry.sample_url === url)?.language ?? null, tag })
+            if (!item || !sample) throw new Error('No sample for this voice.')
+            setHeard({ name: item.display_name, language: sample.language, tag })
             setResolving(false)
-            await playSample(url, null)
+            await play(sample.url, { title: item.display_name })
         } catch {
             if (mine === seq.current) setError(t('voices.preview.unavailable'))
         } finally {
             if (mine === seq.current) setResolving(false)
         }
-    }, [language, playSample, resolveKey, stopSample, t, tag, voiceKey])
+    }, [language, play, resolveKey, stopPlayer, t, tag, voiceKey])
 
     return {
-        clip: sample.clip,
-        loading: resolving || sample.loading,
-        playing: Boolean(sample.clip),
-        error: error ?? sample.error,
+        clip: player.clip,
+        loading: resolving || player.loading,
+        playing: Boolean(player.clip),
+        error: error ?? player.error,
         heard: heard && heard.tag === tag ? { name: heard.name, language: heard.language } : null,
         listen,
         stop,

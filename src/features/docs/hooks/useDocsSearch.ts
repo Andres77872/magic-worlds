@@ -5,11 +5,12 @@
  * clear of WCAG 2.1.4 (character key shortcuts) and of typing in other fields.
  */
 import { useEffect, useState, type RefObject } from 'react'
+import { foldDocsText } from '../components/docsQuery'
 
 const ANNOUNCE_DELAY_MS = 450
 
 export function normalizeQuery(query: string): string {
-    return query.trim().toLowerCase()
+    return foldDocsText(query.trim())
 }
 
 export function useDocsSearch(inputRef: RefObject<HTMLInputElement | null>) {

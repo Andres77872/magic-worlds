@@ -29,7 +29,7 @@ vi.mock('../../../app/hooks', () => ({
     useFloatingWindows: () => ({ openWindow: vi.fn(), closeWindow: vi.fn(), closeAll: vi.fn(), focusWindow: vi.fn(), windows: [] }),
 }))
 
-vi.mock('../../voices/components/VoicePickerDialog', () => ({ VoicePickerDialog: () => null }))
+vi.mock('../../voices/components/VoicePicker', () => ({ VoicePicker: () => null }))
 vi.mock('@/features/lorebook', () => ({ SessionLorebookPanel: () => null }))
 
 const KEY_A = `vk_${'a'.repeat(32)}`

@@ -1,3 +1,4 @@
+import { useModelChoice } from '@/shared/ai/useModelChoice'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * AppAssistantPage — the `#/assistant` route ("Assistant" in the sidebar, next
@@ -14,8 +15,9 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Clicking a record link (or a card's View) previews it over the thread; a
  * card's Open, and every other link in a reply, opens in a new browser tab.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LorebookProposals } from '@/features/lorebook/components/LorebookProposals'
 import { useAuth, useData, useFloatingWindows, useLanguage, useNavigation } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
@@ -26,7 +28,10 @@ import { buildCardEditHash, buildLinkedEditorHash, pageHash } from '@/features/g
 import { useOriginNavigation } from '@/features/workspaces/originNavigation'
 import { CardPreviewModal, useCardPreviewModal } from '@/features/cards'
 import { lorebookWindow } from '@/features/floatingWindows'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { KeyBar } from '@/features/llmProfiles/KeyBar'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { useKeyGate } from '@/shared/ai/keyGate'
+import { useResolvedProfile } from '@/shared/ai/resolvedProfile'
 import { useAssistant } from '@/features/creation/common/components/assistant/useAssistant'
 import { withAssistantConversation } from '@/features/creation/common/components/assistant/assistantHandoff'
 import { AssistantLinkContext } from '@/features/creation/common/components/assistant/assistantLinkContext'
@@ -82,8 +87,13 @@ export function AppAssistantPage() {
     const [originPage] = useState<PageType | null>(() => (previousPage && previousPage !== 'assistant' ? previousPage : null))
     const [initialConversationId] = useState(() => conversationIdFromHash(currentHash))
 
-    const knowledge = useAssistantKnowledge(originPage)
+    // The knowledge is fitted to the selected profile's input budget, never to a fixed size.
+    // A server that does not offer the assistant lists no such activity, and nothing is read.
+    const inputTokens = useResolvedProfile('app_assistant', undefined, isAuthenticated)?.roles.primary?.settings.max_input_tokens ?? null
+    const knowledge = useAssistantKnowledge(originPage, inputTokens)
     const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
+    const latestTools = useRef(toolSettings)
+    useLayoutEffect(() => { latestTools.current = toolSettings }, [toolSettings])
     const [toolProgress, setToolProgress] = useState('')
     const tools = useMemo<AppAssistantTools>(() => {
         const base = toolSettings.policy
@@ -96,6 +106,7 @@ export function AppAssistantPage() {
             ...(target && !canEdit ? { mode: 'ask' as const, target: null } : {}),
             focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
     }, [toolSettings.policy, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
+    const toolModel = useModelChoice('app_assistant', undefined, tools.enabled)
     useEffect(() => {
         if (!toolSettings.busy && toolSettings.policy.target && !tools.target)
             toolSettings.change({ ...toolSettings.policy, mode: 'ask', target: null })
@@ -299,8 +310,9 @@ export function AppAssistantPage() {
     // The picker resolves the `app_assistant` profile, which only exists on servers that
     // offer the assistant: wait for the history to confirm it instead of showing an error.
     const modelControl = assistant.ready && !assistant.unavailable
-        ? <LlmFeatureControl feature="app_assistant" disabled={assistant.status === 'streaming'} />
+        ? <ModelPicker feature="app_assistant" requiresTools={tools.enabled} disabled={assistant.status === 'streaming'} />
         : undefined
+    const keyGate = useKeyGate('app_assistant')
 
     return (
         <HoverCardsProvider
@@ -342,12 +354,30 @@ export function AppAssistantPage() {
                         loading: knowledge.resourcesLoading,
                     }}
                     modelControl={modelControl}
-                    sendDisabled={toolSettings.busy || tools.enabled && tools.mode === 'edit' && !tools.target}
+                    keyBar={<KeyBar features="app_assistant" className="mb-2" />}
+                    sendGate={keyGate.ensure}
+                    sendDisabled={toolSettings.busy || (tools.enabled && toolModel.problem?.missing?.includes('tools')) || tools.enabled && tools.mode === 'edit' && !tools.target}
                     activity={tools.enabled ? t('appAssistantTools.' + (toolProgress === 'mw_prepare_edit' ? 'target' : 'steps')) : null}
-                    toolControl={<AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
+                    toolControl={<><AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
                         policy={tools} capabilities={toolSettings.capabilities} loading={toolSettings.busy} failed={toolSettings.failed}
                         disabled={assistant.status === 'streaming' || readOnly} onChange={toolSettings.change}
-                        onSearch={searchTargets} onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />}
+                        onSearch={searchTargets} onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />
+                        {assistant.activeConversation?.kind === 'app' && tools.enabled && toolSettings.capabilities?.lorebooks_edit &&
+                          <LorebookProposals key={`${accountKey}:${selectedWorkspaceId}:${assistant.activeConversation.conversation_id}`}
+                            conversationId={assistant.activeConversation.conversation_id} workspaceId={selectedWorkspaceId}
+                            revision={`${assistant.activeConversation.conversation_version}:${assistant.status}:${assistant.turns.length}`}
+                            disabled={readOnly || assistant.status !== 'idle'}
+                            canApply={p => tools.mode === 'edit' && tools.target?.kind === 'lorebook' && (tools.target.id ?? null) === p.book_id}
+                            onApplied={(book, _generation, proposal) => {
+                                const refreshOwner = capture()
+                                if (!proposal.book_id && latestTools.current.policy.target?.kind === 'lorebook' && !latestTools.current.policy.target.id)
+                                    latestTools.current.change({ ...latestTools.current.policy, target: { kind: 'lorebook', id: book.id } })
+                                if (selectedWorkspaceId) invalidateRemotePreview({ kind: 'lorebook', id: book.id }, selectedWorkspaceId)
+                                void loadData({ silent: true }).catch(() => {
+                                    if (isCurrent(refreshOwner)) setLinkNotice(t('appAssistantTools.searchFailed'))
+                                })
+                            }} />}
+                     </>}
                     readOnly={readOnly}
                     onSend={(text) => {
                         if (!readOnly && !toolSettings.busy && !(tools.enabled && tools.mode === 'edit' && !tools.target)) void assistant.send(text)

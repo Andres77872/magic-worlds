@@ -11,7 +11,6 @@ import type { LlmFeature } from '@/shared/types/llm.types'
 import type { SelectOption } from '@/ui/primitives'
 import type {
     LlmCatalogModel,
-    LlmFeatureView,
     LlmPreferences,
     LlmProfileConfig,
     LlmProfileRole,
@@ -23,11 +22,32 @@ export const ROLE_ORDER: readonly LlmRole[] = ['primary', 'preflight', 'metadata
 /** Roles that only roleplay chats and voice call use. */
 export const HELPER_ROLES: readonly Exclude<LlmRole, 'primary'>[] = ['preflight', 'metadata']
 
-/** Default role settings for a catalog model (unchanged from the original console). */
+/** The server's limits on a model's name and description (the profile request's `name` and `description`). */
+export const PROFILE_NAME_MAX = 160
+export const PROFILE_DESCRIPTION_MAX = 2000
+/** The server's limit on a provider's model ID (`provider_model_id`). */
+export const MODEL_ID_MAX = 256
+/** The server's limit on a custom provider's base URL. */
+export const BASE_URL_MAX = 2048
+
+/** The room the server keeps free between a role's budgets and the model's context window (its CONTEXT_MARGIN). */
+const CONTEXT_MARGIN = 256
+/** The widest conversation window a profile may request (the server's MAX_MESSAGES). */
+const MAX_MESSAGES = 1000
+
+/**
+ * Default role settings for a catalog model. These numbers are the profile's own
+ * limits on reply length and history, so a new profile starts at what the model
+ * itself allows: its whole output limit (never more than half its context
+ * window, so the conversation keeps at least as much room as the reply), all
+ * the context that leaves, and the widest message window. The author lowers
+ * them to spend less; nothing smaller is chosen for them.
+ */
 export function roleFor(model: LlmCatalogModel): LlmProfileRole {
+    const output = Math.max(1, Math.min(model.max_output_tokens, Math.floor(model.context_window / 2)))
     return { catalog_model_key: model.catalog_model_key, endpoint: model.compatible_endpoints[0],
-        settings: { max_input_tokens: Math.max(1, Math.min(32768, model.context_window - Math.min(4096, model.max_output_tokens) - 1024)),
-            max_output_tokens: Math.min(4096, model.max_output_tokens), max_messages: 100, timeout_seconds: 120, truncation_strategy: 'token_budget' } }
+        settings: { max_input_tokens: Math.max(1, model.context_window - output - CONTEXT_MARGIN),
+            max_output_tokens: output, max_messages: MAX_MESSAGES, timeout_seconds: 120, truncation_strategy: 'token_budget' } }
 }
 
 /** A model a new profile can start from. */
@@ -35,9 +55,14 @@ export function usableModels(models: LlmCatalogModel[]): LlmCatalogModel[] {
     return models.filter(model => model.status === 'active' && model.compatible_endpoints.length > 0)
 }
 
+/**
+ * A custom provider's model has no catalog metadata, so its real limits are
+ * unknown here: the token numbers are only a starting guess shown in the form
+ * for the author to replace with the model's own.
+ */
 export function customRole(modelId = '', endpoint: LlmProfileRole['endpoint'] = 'chat_completions'): LlmProfileRole {
     return { catalog_model_key: 'custom/manual', provider_model_id: modelId, endpoint,
-        settings: { max_input_tokens: 32768, max_output_tokens: 4096, max_messages: 100,
+        settings: { max_input_tokens: 32768, max_output_tokens: 4096, max_messages: MAX_MESSAGES,
             timeout_seconds: 120, truncation_strategy: 'token_budget' } }
 }
 
@@ -50,29 +75,9 @@ export function customProfileReady(config: LlmProfileConfig): boolean {
     return !config.custom_provider || isCustomProviderBaseUrl(config.custom_provider.base_url)
         && Object.values(config.roles).every(role => {
             const id = role?.provider_model_id
-            return typeof id === 'string' && id.length > 0 && id.length <= 256 && id === id.trim()
+            return typeof id === 'string' && id.length > 0 && id.length <= MODEL_ID_MAX && id === id.trim()
                 && !/[\x00-\x1f\x7f]|\{\{|\}\}/.test(id)
         })
-}
-
-export type FeatureGroupKey = 'roleplay' | 'voice' | 'creation' | 'writing' | 'media' | 'other'
-
-const GROUPS: { key: Exclude<FeatureGroupKey, 'other'>; features: LlmFeature[] }[] = [
-    { key: 'roleplay', features: ['chat_adventure', 'chat_character', 'chat_group'] },
-    { key: 'voice', features: ['callbot', 'moderation'] },
-    { key: 'creation', features: ['card_generation', 'card_assistant', 'lorebook_assistant', 'lorebook_extraction'] },
-    { key: 'writing', features: ['novel','novel_assistant'] },
-    { key: 'media', features: ['image_prompt', 'theme_song_writer'] },
-]
-
-/** Features in reading order, grouped by what they do. Unknown future features land in `other`. */
-export function groupFeatures(features: LlmFeatureView[]): { key: FeatureGroupKey; features: LlmFeatureView[] }[] {
-    const byKey = new Map(features.filter(feature => isLlmFeatureEnabled(feature.feature_key)).map(feature => [feature.feature_key, feature]))
-    const known = new Set(GROUPS.flatMap(group => group.features))
-    const groups: { key: FeatureGroupKey; features: LlmFeatureView[] }[] = GROUPS
-        .map(group => ({ key: group.key, features: group.features.flatMap(key => byKey.get(key) ?? []) }))
-    groups.push({ key: 'other', features: features.filter(feature => isLlmFeatureEnabled(feature.feature_key) && !known.has(feature.feature_key)) })
-    return groups.filter(group => group.features.length > 0)
 }
 
 /** The extra roles (beyond the response model) a feature contract uses, in display order. */

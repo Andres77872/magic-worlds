@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import fixture from '@/test/fixtures/storyOutlinePreview.json'
@@ -7,7 +8,7 @@ import { isStoryOutlinePlan, selectOutlineChapters, verifyStoryOutlinePreview } 
 
 const preview = () => structuredClone(fixture.preview) as StoryOutlinePreview
 const fetchMock = vi.fn()
-beforeEach(() => { setTestFeatureFlags({ novels: true }); localStorage.setItem('magic_worlds:token', 'outline-token'); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+beforeEach(() => { setTestFeatureFlags({ novels: true }); setTestAccessToken('outline-token'); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); localStorage.clear() })
 
 it('accepts the actual Python preview and refuses changed counts, levels, notes and plan shapes', () => {
@@ -23,7 +24,7 @@ it('accepts the actual Python preview and refuses changed counts, levels, notes 
         (value) => { value.outline.chapters[0].title = ' Untrimmed' },
         (value) => { value.outline.chapters[0].scenes = [] },
         (value) => { value.outline.chapters[0].scenes[0].beats = [''] },
-        (value) => { value.outline.parts[0].synopsis = 'x'.repeat(20_001) },
+        (value) => { value.outline.parts[0].synopsis = 'x'.repeat(500_001) },
         (value) => { (value as unknown as Record<string, unknown>).extra = true },
     ]
     for (const corrupt of corruptions) {

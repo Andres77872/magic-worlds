@@ -2,12 +2,12 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ImageProfileList } from '@/shared/types/imageProfile.types'
 import { ImageProfilesView } from './ImageProfilesView'
-import { emptyRootConsole, rootConsole, userConsole } from './imageProfileFixtures'
+import { emptyRootConsole, rootConsole } from './imageProfileFixtures'
 import { draftFrom, emptyDraft, withModel } from './imageProfileModel'
 import type { ImageProfilesConsole } from './useImageProfilesConsole'
 
 /** Just enough local state to open the editor, confirm an archive and move the defaults. */
-function PageDemo({ state: initial, root }: { state: ImageProfilesConsole; root?: boolean }) {
+function PageDemo({ state: initial }: { state: ImageProfilesConsole }) {
     const [editor, setEditor] = useState(initial.editor)
     const [confirm, setConfirm] = useState(initial.confirm)
     const [list, setList] = useState<ImageProfileList | null>(initial.list)
@@ -28,7 +28,7 @@ function PageDemo({ state: initial, root }: { state: ImageProfilesConsole; root?
                 effective_default_profile_id: profileId ?? before.system_default_profile_id }),
         },
     }
-    return <ImageProfilesView state={state} onManageAppProfiles={root ? () => {} : undefined} />
+    return <ImageProfilesView state={state} />
 }
 
 const meta = {
@@ -37,7 +37,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: {
         layout: 'fullscreen',
-        docs: { description: { component: 'Both image profile pages. Root manages the app profiles, their prices and the global default; every user picks a default image model and may keep personal profiles on their own fal.ai or OpenRouter key.' } },
+        docs: { description: { component: 'Root’s console of app image models: the profiles everyone can generate with, their prices and the global default. A player’s own image models live in AI settings (Images tab).' } },
     },
     args: { state: rootConsole },
     argTypes: { state: { control: false } },
@@ -50,9 +50,5 @@ type Story = StoryObj<typeof meta>
 export const RootConsole: Story = {}
 /** A fresh server: no profile and no default yet. */
 export const RootEmpty: Story = { args: { state: emptyRootConsole } }
-/** The user page with a personal default, as root sees it (link to the root console). */
-export const UserPage: Story = { args: { state: userConsole, root: true } }
-/** The user page with a fal key entered in this tab. */
-export const UserWithKey: Story = { args: { state: { ...userConsole, heldKeys: ['fal'] } } }
 /** A failed load. */
-export const LoadFailed: Story = { args: { state: { ...userConsole, list: null, error: 'The operation could not be completed.' } } }
+export const LoadFailed: Story = { args: { state: { ...rootConsole, list: null, error: 'The operation could not be completed.' } } }

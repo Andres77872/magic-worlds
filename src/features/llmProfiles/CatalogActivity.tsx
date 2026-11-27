@@ -12,29 +12,37 @@ const KNOWN_EVENTS = new Set(['profile_created', 'draft_updated', 'draft_tested'
     'profile_saved', 'system_policy_changed', 'system_catalog_synced', 'user_preferences_changed'])
 
 interface CatalogActivityProps {
-    modelCount: number
+    /** Null until the panel has been opened and read. */
+    modelCount: number | null
     audit: LlmAuditEvent[]
     profiles: LlmProfileSummary[]
+    loading?: boolean
+    error?: string
     busy?: boolean
     onSync: () => void
+    /** The panel was opened: what it shows is read now, not with the page. */
+    onShow?: () => void
     defaultOpen?: boolean
 }
 
-export function CatalogActivity({ modelCount, audit, profiles, busy = false, onSync, defaultOpen = false }: CatalogActivityProps) {
+export function CatalogActivity({ modelCount, audit, profiles, loading = false, error = '', busy = false, onSync, onShow, defaultOpen = false }: CatalogActivityProps) {
     const { t, i18n } = useTranslation()
     const profileName = (id: string | null) => id ? profiles.find(profile => profile.profile_id === id)?.name ?? id.slice(0, 8) : '—'
-    return <Disclosure as="h2" title={t('llmProfiles.activity.title')} hint={t('llmProfiles.activity.hint')} defaultOpen={defaultOpen}>
+    return <Disclosure as="h2" title={t('llmProfiles.activity.title')} hint={t('llmProfiles.activity.hint')} defaultOpen={defaultOpen}
+        onToggle={open => { if (open) onShow?.() }}>
+        {error && <p role="alert" className="font-ui text-label text-blood-300">{error}</p>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-0.5">
                 <h3 className="font-ui text-label font-semibold text-parchment-50">{t('llmProfiles.activity.catalog')}</h3>
-                <p className="font-ui text-caption text-parchment-300">{t('llmProfiles.activity.catalogCount', { n: modelCount })}</p>
+                <p className="font-ui text-caption text-parchment-300">{modelCount === null ? t('llmProfiles.loading') : t('llmProfiles.activity.catalogCount', { n: modelCount })}</p>
             </div>
             <Button variant="secondary" size="sm" disabled={busy} onClick={onSync}
                 iconLeft={<Icon icon={RefreshCw} size={14} className={busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.sync')}</Button>
         </div>
         <div className="flex flex-col gap-2">
             <h3 className="font-ui text-label font-semibold text-parchment-50">{t('llmProfiles.activity.recent')}</h3>
-            {audit.length === 0 ? <p className="font-ui text-caption text-parchment-300">{t('llmProfiles.activity.empty')}</p>
+            {loading && audit.length === 0 ? <p role="status" className="font-ui text-caption text-parchment-300">{t('llmProfiles.loading')}</p>
+                : audit.length === 0 ? <p className="font-ui text-caption text-parchment-300">{t('llmProfiles.activity.empty')}</p>
                 : <ul className="flex flex-col divide-y divide-line-faint">
                     {audit.map(event => <li key={event.event_id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                         <span className="min-w-0 font-ui text-label text-parchment-100">

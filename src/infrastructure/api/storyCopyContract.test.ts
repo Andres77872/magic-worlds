@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { copyAck,copyPreview,copyProvenance,copyWrite } from '@/test/fixtures/storyCopy'
 import { isStoryCopyWrite,verifyStoryCopyAcknowledgement,verifyStoryCopyPreview,verifyStoryCopyProvenance } from './storyCopyContract'
 import { verifyStory } from './storyContract'
@@ -52,17 +52,15 @@ it('checks independent note identity maps in frozen copy provenance',()=>{
     expect(verifyStoryCopyProvenance({...value,annotations:{...value.annotations,identityMap:{'source-note':'copy-scene'}}},'story-copy')).toBe(false)
 })
 
-const annotatedWire='/tmp/novel-annotations-smoke-novel-copy.json'
-it.skipIf(!existsSync(annotatedWire))('accepts actual HTTP/MySQL annotated copy preview, receipt and provenance',()=>{
-    const {storyId,write,ack,preview,provenance}=JSON.parse(readFileSync(annotatedWire,'utf-8'))
+novelIntegration('accepts actual HTTP/MySQL annotated copy preview, receipt and provenance',()=>{
+    const {storyId,write,ack,preview,provenance}=readNovelResponse('novel-annotations-smoke-novel-copy.json')
     expect(verifyStoryCopyPreview(preview,storyId)).toBe(true)
     expect(verifyStoryCopyAcknowledgement(ack,storyId,write)).toBe(true)
     expect(verifyStoryCopyProvenance(provenance,ack.storyId)).toBe(true)
 })
 
-const smokeStory='/tmp/novel-copy-smoke-story.json',smokeProvenance='/tmp/novel-copy-smoke-provenance.json'
-it.skipIf(!existsSync(smokeStory)||!existsSync(smokeProvenance))('accepts the actual isolated MySQL/API copy and frozen manifest',()=>{
-    const story=JSON.parse(readFileSync(smokeStory,'utf-8')),provenance=JSON.parse(readFileSync(smokeProvenance,'utf-8'))
+novelIntegration('accepts the actual isolated MySQL/API copy and frozen manifest',()=>{
+    const story=readNovelResponse('novel-copy-smoke-story.json'),provenance=readNovelResponse('novel-copy-smoke-provenance.json')
     expect(verifyStory(story)).toBe(true)
     expect(verifyStoryCopyProvenance(provenance,story.id)).toBe(true)
     expect(story.copiedFrom).toBe(provenance.sourceId)

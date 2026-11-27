@@ -16,7 +16,7 @@ export function isStoryNovelDetails(value:unknown):value is StoryNovelDetails {
         else if(key==='dailyWordGoal'){if(item!==null&&!(Number.isSafeInteger(item)&&Number(item)>=1&&Number(item)<=1_000_000))return false}
         else if(key==='tags'){
             if(!Array.isArray(item)||item.length>100||!item.every((tag)=>typeof tag==='string'&&Array.from(tag).length>0&&Array.from(tag).length<=255))return false
-        }else if(!strings.includes(key)||item!==null&&(typeof item!=='string'||Array.from(item).length>(key==='coverAlt'?2000:20_000)))return false
+        }else if(!strings.includes(key)||item!==null&&(typeof item!=='string'||key==='coverAlt'&&Array.from(item).length>2000))return false
     }
     try{return new TextEncoder().encode(JSON.stringify(value)).length<=250_000}catch{return false}
 }

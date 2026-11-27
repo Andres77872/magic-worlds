@@ -46,18 +46,18 @@ export interface DashboardModel {
     railItems: Item[]
     railLorebooks: Lorebook[]
     counts: {
-        adventures: number
-        chats: number
-        novels: number
-        worlds: number
-        items: number
-        lorebooks: number
+        adventures: number | undefined
+        chats: number | undefined
+        novels: number | undefined
+        worlds: number | undefined
+        items: number | undefined
+        lorebooks: number | undefined
     }
 }
 
 export function useDashboardModel(): DashboardModel {
     const featureFlagGeneration = useFeatureFlags().generation
-    const { characters, worlds, items, inProgressAdventures, characterChats, stories, lorebooks } = useData()
+    const { playCounts, characters, worlds, items, inProgressAdventures, characterChats, stories, lorebooks } = useData()
     const visibleChats = useMemo(
         () => isGroupChatsFeatureEnabled() ? characterChats : characterChats.filter((chat) => chat.kind !== 'character_group'),
         [characterChats, featureFlagGeneration],
@@ -118,6 +118,8 @@ export function useDashboardModel(): DashboardModel {
         railWorlds,
         railItems,
         railLorebooks,
-        counts,
+        counts: playCounts === null
+            ? { adventures: undefined, chats: undefined, novels: undefined, worlds: undefined, items: undefined, lorebooks: undefined }
+            : playCounts ?? counts,
     }
 }

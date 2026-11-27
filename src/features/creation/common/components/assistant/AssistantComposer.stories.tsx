@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The assistant input band. Enter sends, Shift+Enter breaks the line, and a character counter appears near the 4000-char limit. While a reply streams, the ember Send square swaps for a blood-tinted **Stop**. Deliberately not a `<form>` — swapping Stop back to a `type=submit` button mid-click fires a phantom submit under React 19\'s synchronous discrete-event commits.',
+          'The assistant input band. Enter sends and Shift+Enter breaks the line. There is no character limit. While a reply streams, the ember Send square swaps for a blood-tinted **Stop**. Deliberately not a `<form>` — swapping Stop back to a `type=submit` button mid-click fires a phantom submit under React 19\'s synchronous discrete-event commits.',
       },
     },
   },

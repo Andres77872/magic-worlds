@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminGlobalPresetInput } from '@/shared'
@@ -48,9 +49,10 @@ const ROW = {
 
 describe('admin global presets API (EP-5)', () => {
     beforeEach(() => {
-        setTestFeatureFlags({ voices: true })
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'root-token')
+
+        setTestFeatureFlags({ voices: true })
+        setTestAccessToken('root-token')
         fetchMock.mockReset()
         fetchMock.mockImplementation(async () => response(ROW))
         vi.stubGlobal('fetch', fetchMock)

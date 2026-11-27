@@ -15,6 +15,9 @@ import {
 } from '@/shared/hooks/testing/workspaceTestUtils'
 import { CallScreen } from './CallScreen'
 
+/** The voice context with nothing in it: these tests are about the workspace and the calls switch. */
+const NO_VOICE_CONTEXT = { version: 'none', capabilities: null, saved: [], voices: [], previewTexts: {}, allowance: null, preferredLanguage: null }
+
 const controller = vi.hoisted(() => ({
     state: 'idle' as VoiceCallState,
     startCall: vi.fn(async () => true),
@@ -48,9 +51,10 @@ vi.mock('@/app/hooks', () => ({
     useData: () => ({ refreshCharacterChatVoice: vi.fn() }),
 }))
 
-vi.mock('@/features/llmProfiles/LlmFeatureControl', () => ({
-    LlmFeatureControl: () => null,
+vi.mock('@/features/llmProfiles/ModelPicker', () => ({
+    ModelPicker: () => null,
 }))
+vi.mock('@/shared/ai/useModelChoice', () => ({ useModelChoice: () => ({ status: 'ready', current: { profile_id: 'call-model', name: 'Haiku' } }) }))
 
 vi.mock('@/shared/voiceFeatureFlag', () => ({
     isFrontendVoiceModeEnabled: () => true,
@@ -77,6 +81,8 @@ describe('CallScreen (Workspace R1)', () => {
         controller.startCall.mockClear()
         // Call availability reads the capabilities; offline reads fail open.
         vi.spyOn(apiService, 'getVoiceCapabilities').mockRejectedValue(new Error('offline'))
+        // The start dialog reads the voice context; nothing here depends on it.
+        vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue(NO_VOICE_CONTEXT)
     })
 
     it('explains an archived chat workspace up front instead of opening the call', () => {
@@ -114,6 +120,7 @@ describe('CallScreen call availability (09 §7)', () => {
         vi.restoreAllMocks()
         controller.state = 'idle'
         controller.startCall.mockClear()
+        vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue(NO_VOICE_CONTEXT)
     })
 
     function capabilities(status?: Record<string, boolean>) {

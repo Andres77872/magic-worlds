@@ -1,18 +1,16 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
-import { useState, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import { DataContext } from '@/app/providers/DataProvider'
 import { FloatingWindowsProvider } from '@/app/providers/FloatingWindowsProvider'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import { createWorkspaceTestState } from '@/shared/hooks/testing/workspaceTestUtils'
 import { adventures, characters, worlds } from '@/ui/components/lists/fixtures'
 import type { Adventure, EffectiveVoice, StoredCharacterVoice } from '@/shared'
-import type { SessionVoiceSettings } from '@/shared/types/sessionVoice.types'
 import { effectiveVoice, V2_VOICE, VOICE_KEY_MAREN, VOICE_KEY_SELA } from '@/features/voices/fixtures'
 import { VoiceStoryProviders } from '@/features/voices/storybook/VoiceStoryProviders'
 import { installVoiceStoryApi } from '@/features/voices/storybook/voiceStoryApi'
 import { libraryCardToSnapshotCard } from '../utils/adventureSnapshot'
 import { InteractionLeftPanel } from './InteractionLeftPanel'
-import { SessionNarrationTierView } from './SessionNarrationTierToggle'
 
 type DataValue = NonNullable<ComponentProps<typeof DataContext.Provider>['value']>
 const previewData = { characters, worlds, lorebooks: [], setLorebooks: () => {} } as unknown as DataValue
@@ -39,7 +37,7 @@ const meta = {
   argTypes: {
     adventure: { control: false },
     onBack: { control: false },
-    narrationTierSlot: { control: false },
+    sceneNarrationSlot: { control: false },
   },
   // Empty session ID keeps the isolated lorebook panel offline.
   args: {
@@ -84,26 +82,6 @@ const withSignedInReader: Decorator = function WithSignedInReader(Story) {
   )
 }
 
-/** The session narration tier control in the narrator section; a choice applies locally. */
-function SessionTierDemo() {
-  const [settings, setSettings] = useState<SessionVoiceSettings>({
-    session_id: 7,
-    tier_override: null,
-    effective_tier: 'standard',
-    tier_fallback_reason: null,
-    tiers_allowed: ['standard', 'expressive'],
-    provider_route: 'elevenlabs',
-    updated_at: null,
-  })
-  return (
-    <SessionNarrationTierView
-      settings={settings}
-      accountTier="standard"
-      onChange={(tier) => setSettings((previous) => ({ ...previous, tier_override: tier, effective_tier: tier ?? 'standard' }))}
-    />
-  )
-}
-
 /** Sela stored as a new-engine voice; her catalog entry is leaving on Dec 1, 2026. */
 const SELA_VOICE = { ...V2_VOICE, voice_key: VOICE_KEY_SELA, voice_name: 'Sela' }
 
@@ -139,9 +117,8 @@ const NEEDS_VOICES_FLAG = 'The narrator section renders only in a build with `VI
 
 /**
  * On the new voices (R1): the narrator's stored voice (Eldrin) was removed,
- * so Maren plays instead ("Plays as Maren", replaced), the session tier toggle
- * sits under the narrator voice, and the first cast member's voice is leaving
- * on its catalog date. Needs `VITE_FEATURE_VOICES_ENABLED=true`; the picker runs on fakes.
+ * so Maren plays instead ("Plays as Maren", replaced), and the first cast
+ * member's voice is leaving on its catalog date. Needs `VITE_FEATURE_VOICES_ENABLED=true`; the picker runs on fakes.
  */
 export const NarratorOnNewVoices: Story = {
   beforeEach: () => installVoiceStoryApi(),
@@ -149,7 +126,6 @@ export const NarratorOnNewVoices: Story = {
   parameters: { docs: { description: { story: `The narrator voice is replaced and a cast voice is leaving. ${NEEDS_VOICES_FLAG}` } } },
   args: {
     onSnapshotChange: async () => {},
-    narrationTierSlot: <SessionTierDemo />,
     adventure: withNarrator(
       V2_VOICE,
       effectiveVoice({ voice_key: VOICE_KEY_MAREN, display_name: 'Maren', substitution_reason: 'voice_removed', badges: ['replaced'] }),
@@ -169,7 +145,6 @@ export const NarratorLeaving: Story = {
   parameters: { docs: { description: { story: `The narrator voice is leaving on its catalog date. ${NEEDS_VOICES_FLAG}` } } },
   args: {
     onSnapshotChange: async () => {},
-    narrationTierSlot: <SessionTierDemo />,
     adventure: withNarrator(SELA_VOICE, selaLeaving()),
   },
 }

@@ -283,7 +283,7 @@ describe('ResourceDetailView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Import Markdown' }))
 
         await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled())
-        expect(screen.getByText(/is over 80000 characters/)).toBeInTheDocument()
+        expect(screen.getByText(new RegExp(`is over ${LOREBOOK_RESOURCE_MAX_CHARS} characters`))).toBeInTheDocument()
     })
 
     it('preserves stale extraction and saves edited content without metadata sync by default', () => {
@@ -337,7 +337,7 @@ describe('ResourceDetailView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
         fireEvent.click(screen.getByRole('switch', { name: 'Sync AI metadata on save' }))
 
-        expect(screen.getByText('Saving first preserves the source. Metadata sync uses your active LLM profile and its usage limits.')).toBeInTheDocument()
+        expect(screen.getByText('Saving first preserves the source. Metadata sync uses the model chosen for extraction and its usage limits.')).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 

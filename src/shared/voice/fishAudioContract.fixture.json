@@ -61,9 +61,6 @@
             }
           }
         },
-        "tiers_allowed": [
-          "standard"
-        ],
         "languages": [
           "en",
           "es"
@@ -75,10 +72,6 @@
         ]
       }
     ],
-    "tiers_allowed": [
-      "standard"
-    ],
-    "narration_tier": "standard",
     "provider_route": "elevenlabs",
     "consent_version_required": "voice-v2"
   }

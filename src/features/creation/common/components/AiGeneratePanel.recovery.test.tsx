@@ -25,7 +25,7 @@ it('keeps the request ID while the outcome is unknown and explains how to recove
 
 it('starts a new request once a changed intent spends the old one', async () => {
     const [first, second] = await generateTwice(new ApiError(409, 'LLM_EXECUTION_INTENT_CHANGED', { code: 'LLM_EXECUTION_INTENT_CHANGED' }), async () => {
-        expect(await screen.findByText(/The profile or the input changed since this request started/)).toBeInTheDocument()
+        expect(await screen.findByText(/The model or the input changed since this request started/)).toBeInTheDocument()
     })
     expect(second).not.toBe(first)
 })

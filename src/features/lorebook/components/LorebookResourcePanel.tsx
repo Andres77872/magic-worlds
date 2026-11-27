@@ -5,7 +5,7 @@ import type { LorebookResource } from '@/shared'
 import { Badge, Button, Callout, Field, Icon, IconButton, Input, SwitchRow, Tag, Textarea, cx } from '@/ui/primitives'
 import { TriggersField } from '@/features/creation/common/components'
 import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnlyFieldset'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { authSession } from '@/infrastructure/api/authSession'
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
@@ -13,8 +13,8 @@ import { ARCHIVED_WORKSPACE_MESSAGE_KEY } from '@/shared/hooks/useWorkspaceReadO
 import {
     LOREBOOK_RESOURCE_ACCEPT,
     LOREBOOK_RESOURCE_MAX_CHARS,
-    LOREBOOK_RESOURCE_MAX_RESOURCES,
-    LOREBOOK_RESOURCE_MAX_TRIGGERS,
+    LOREBOOK_RESOURCES_MAX_TOTAL_CHARS,
+    lorebookResourcesTotalChars,
     invalidateLorebookResourceExtraction,
     isAllowedResourceFile,
     lorebookResourceCompletedExtraction,
@@ -71,7 +71,6 @@ export function LorebookResourcePanel({
     const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
     const allResources = useMemo(() => [...linkedResources, ...resources], [linkedResources, resources])
     const stats = useMemo(() => lorebookResourceStats(allResources), [allResources])
-    const canAdd = allResources.length < LOREBOOK_RESOURCE_MAX_RESOURCES
     const currentResources = useRef({ resources, linkedResources })
     const mounted = useRef(false)
 
@@ -137,10 +136,6 @@ export function LorebookResourcePanel({
     const addManualResource = (fileType: 'md' | 'txt') => {
         if (blocked()) return
         setError(null)
-        if (!canAdd) {
-            setError(t('lorebookStudio.resources.errors.count', { count: LOREBOOK_RESOURCE_MAX_RESOURCES }))
-            return
-        }
         const fileName = nextLorebookResourceFileName(resources, fileType)
         const resource = newLorebookResource(fileName, '')
         onChange([...resources, resource])
@@ -160,11 +155,6 @@ export function LorebookResourcePanel({
         const next: LorebookResource[] = []
         try {
             for (const file of Array.from(files)) {
-                const current = currentResources.current
-                if (current.resources.length + current.linkedResources.length + next.length >= LOREBOOK_RESOURCE_MAX_RESOURCES) {
-                    setError(t('lorebookStudio.resources.errors.count', { count: LOREBOOK_RESOURCE_MAX_RESOURCES }))
-                    break
-                }
                 if (!isAllowedResourceFile(file)) {
                     setError(t('lorebookResourcesGallery.errors.uploadFileType', { name: file.name }))
                     continue
@@ -174,6 +164,12 @@ export function LorebookResourcePanel({
                     if (!stillCurrent()) return
                     if (resource.content.length > LOREBOOK_RESOURCE_MAX_CHARS) {
                         setError(t('lorebookStudio.resources.errors.size', { name: file.name, count: LOREBOOK_RESOURCE_MAX_CHARS }))
+                        continue
+                    }
+                    // A book carries its resources whole: a file that does not fit beside the others is refused by name, never dropped quietly.
+                    const current = currentResources.current
+                    if (lorebookResourcesTotalChars([...current.linkedResources, ...current.resources, ...next, resource]) > LOREBOOK_RESOURCES_MAX_TOTAL_CHARS) {
+                        setError(t('lorebookStudio.resources.errors.totalFile', { name: file.name, count: LOREBOOK_RESOURCES_MAX_TOTAL_CHARS }))
                         continue
                     }
                     next.push(resource)
@@ -186,9 +182,7 @@ export function LorebookResourcePanel({
             }
             if (next.length > 0) {
                 const current = currentResources.current
-                const available = Math.max(0, LOREBOOK_RESOURCE_MAX_RESOURCES - current.resources.length - current.linkedResources.length)
-                const added = next.slice(0, available)
-                if (added.length < next.length) setError(t('lorebookStudio.resources.errors.count', { count: LOREBOOK_RESOURCE_MAX_RESOURCES }))
+                const added = next
                 onChange([...current.resources, ...added])
                 setExpandedIds((current) => {
                     const expanded = new Set(current)
@@ -214,7 +208,7 @@ export function LorebookResourcePanel({
                         <h3 className="font-display text-xl font-semibold text-parchment-50">{t('lorebookStudio.resources.heading')}</h3>
                     </div>
                     <p className="font-ui text-xs text-parchment-300">
-                        {t('lorebookStudio.resources.subtitle', { count: allResources.length, max: LOREBOOK_RESOURCE_MAX_RESOURCES })}
+                        {t('lorebookStudio.resources.subtitle', { count: allResources.length })}
                     </p>
                 </div>
                 <ReadOnlyFieldset disabled={readOnly} className="flex flex-wrap gap-2">
@@ -227,20 +221,20 @@ export function LorebookResourcePanel({
                         aria-label={t('lorebookStudio.resources.uploadAria')}
                         data-testid="lorebook-resource-upload"
                         onChange={(event) => void addFiles(event.target.files)}
-                        disabled={busy || !canAdd}
+                        disabled={busy}
                     />
                     {onAddFromLibrary && (
-                        <Button variant="secondary" size="sm" iconLeft={<Icon icon={Library} size={15} />} onClick={onAddFromLibrary} disabled={busy || !canAdd}>
+                        <Button variant="secondary" size="sm" iconLeft={<Icon icon={Library} size={15} />} onClick={onAddFromLibrary} disabled={busy}>
                             {t('lorebookStudio.resources.addFromLibrary')}
                         </Button>
                     )}
-                    <Button variant="secondary" size="sm" iconLeft={<Icon icon={FilePlus2} size={15} />} onClick={() => addManualResource('txt')} disabled={busy || !canAdd} data-testid="lorebook-resource-new-txt">
+                    <Button variant="secondary" size="sm" iconLeft={<Icon icon={FilePlus2} size={15} />} onClick={() => addManualResource('txt')} disabled={busy} data-testid="lorebook-resource-new-txt">
                         {t('lorebookStudio.resources.newText')}
                     </Button>
-                    <Button variant="secondary" size="sm" iconLeft={<Icon icon={FilePlus2} size={15} />} onClick={() => addManualResource('md')} disabled={busy || !canAdd}>
+                    <Button variant="secondary" size="sm" iconLeft={<Icon icon={FilePlus2} size={15} />} onClick={() => addManualResource('md')} disabled={busy}>
                         {t('lorebookStudio.resources.newMarkdown')}
                     </Button>
-                    <Button variant="primary" size="sm" iconLeft={<Icon icon={Upload} size={15} />} onClick={() => inputRef.current?.click()} disabled={busy || !canAdd}>
+                    <Button variant="primary" size="sm" iconLeft={<Icon icon={Upload} size={15} />} onClick={() => inputRef.current?.click()} disabled={busy}>
                         {t('lorebookStudio.resources.upload')}
                     </Button>
                 </ReadOnlyFieldset>
@@ -264,7 +258,7 @@ export function LorebookResourcePanel({
                         disabled={busy}
                     />
                     {extractMetadataOnSave && (
-                        <LlmFeatureControl feature="lorebook_extraction" disabled={busy} />
+                        <ModelPicker feature="lorebook_extraction" disabled={busy} />
                     )}
                     {extractMetadataOnSave && (
                         <Callout tone="warning" role="note">
@@ -347,8 +341,7 @@ export function LorebookResourcePanel({
                     </div>
                     {resources.map((resource) => {
                         const overLimit = resource.content.length > LOREBOOK_RESOURCE_MAX_CHARS
-                        const triggerOverLimit = resource.triggers.length > LOREBOOK_RESOURCE_MAX_TRIGGERS
-                        const invalid = overLimit || triggerOverLimit
+                        const invalid = overLimit
                         const expanded = expandedIds.has(resource.id) || resource.extractionStatus !== 'completed' || resource.metadataOutdated || invalid
                         const extraction = lorebookResourceCompletedExtraction(resource)
                         const snippets = extraction?.snippets ?? []
@@ -426,10 +419,8 @@ export function LorebookResourcePanel({
                                                 values={resource.triggers}
                                                 onChange={(triggers) => updateResource(resource.id, { triggers })}
                                                 label={t('lorebookStudio.resources.fields.triggers.label')}
-                                                helper={t('lorebookStudio.resources.fields.triggers.helper', { count: resource.triggers.length, max: LOREBOOK_RESOURCE_MAX_TRIGGERS })}
+                                                helper={t('lorebookStudio.resources.fields.triggers.helper', { count: resource.triggers.length })}
                                                 placeholder={t('lorebookStudio.resources.fields.triggers.placeholder')}
-                                                maxValues={LOREBOOK_RESOURCE_MAX_TRIGGERS}
-                                                limitReachedText={t('lorebookStudio.resources.fields.triggers.limit', { max: LOREBOOK_RESOURCE_MAX_TRIGGERS })}
                                             />
                                         </div>
 
@@ -456,12 +447,6 @@ export function LorebookResourcePanel({
                                                 data-testid="lorebook-resource-content"
                                             />
                                         </Field>
-
-                                        {triggerOverLimit && (
-                                            <Callout tone="danger" role="alert">
-                                                {t('lorebookStudio.resources.errors.triggers', { name: resource.fileName, count: LOREBOOK_RESOURCE_MAX_TRIGGERS })}
-                                            </Callout>
-                                        )}
 
                                         {resource.extractionStatus === 'completed' && resource.extraction && (
                                             <ResourceExtractionPreview resource={resource} expanded />

@@ -29,8 +29,8 @@ vi.mock('@/infrastructure/api', async (importOriginal) => {
 // A second shipped version, so a bump between two known documents can be exercised.
 vi.mock('../documents/termsDocuments', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../documents/termsDocuments')>()
-    const v2 = { ...actual.TERMS_DOCUMENTS['tos-v1'], id: 'tos-v2' }
-    const registry = { ...actual.TERMS_DOCUMENTS, 'tos-v2': v2 }
+    const { publishedTerms } = await import('@/test/fixtures/publishedTerms')
+    const registry = { 'tos-v1': publishedTerms('tos-v1'), 'tos-v2': publishedTerms('tos-v2') }
     return {
         ...actual,
         TERMS_DOCUMENTS: registry,

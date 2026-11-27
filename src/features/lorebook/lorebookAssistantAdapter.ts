@@ -4,11 +4,16 @@ import {
     ASSISTANT_UNSAVED_TARGET,
     type AssistantAdapter,
 } from '@/features/creation/common/components/assistant/assistantModel'
-import { lorebookToApiPayload, normalizeLorebook } from './lorebookTransforms'
+import { DEFAULT_LOREBOOK_SETTINGS, lorebookToApiPayload, normalizeLorebook } from './lorebookTransforms'
 
+// lorebook.name and lorebook_entry.title are varchar(255) columns; the server
+// rejects a longer one, so an unsaved draft's advice copy keeps what fits.
 const TEXT_MAX = 255
-const SCAN_DEPTH = [1, 64] as const
-const TOKEN_BUDGET = [100, 200_000] as const
+// Scan depth and token budget are the author's choice: only what the INT
+// columns store (and the server accepts) is enforced.
+const INT_MAX = 2_147_483_647
+const SCAN_DEPTH = [1, INT_MAX] as const
+const TOKEN_BUDGET = [1, INT_MAX] as const
 
 type Document = Record<string, unknown>
 
@@ -31,10 +36,8 @@ function entryTitle(entry: Document): string {
 }
 
 /**
- * The draft as a document the server can save: the assistant merges its edit
- * into this body and commits the result, so it follows the same rules as a
- * manual save (trimmed non-empty name and titles, no blank keys or tags,
- * settings within range). A half-typed draft would otherwise fail every turn.
+ * A read-only projection for advice about a half-typed draft. This can trim
+ * or summarize incomplete fields, so it must never be a proposed write base.
  * `keepId` decides which entries are known to the server by their id.
  */
 function savableDocument(lorebook: Lorebook, fallbackName: string, keepId: (id: string) => boolean): Document {
@@ -78,7 +81,9 @@ function savableDocument(lorebook: Lorebook, fallbackName: string, keepId: (id: 
 
 /** Nothing authored yet: the assistant starts the book from the conversation alone. */
 function isPristine(lorebook: Lorebook): boolean {
-    return !trimmed(lorebook.name) && !trimmed(lorebook.description) && !texts(lorebook.tags).length
+    return lorebook.enabled && (Object.keys(DEFAULT_LOREBOOK_SETTINGS) as (keyof Lorebook['settings'])[])
+        .every(key => lorebook.settings[key] === DEFAULT_LOREBOOK_SETTINGS[key])
+        && !trimmed(lorebook.name) && !trimmed(lorebook.description) && !texts(lorebook.tags).length
         && (lorebook.entries as Array<LorebookEntry & Document>).every(isBlankEntry)
 }
 
@@ -106,11 +111,31 @@ export const lorebookAssistantAdapter: AssistantAdapter<'lorebook'> = {
     title: (binding) => binding.title,
     turnBody: (binding, message, bound) => {
         if (!bound) {
+            let current: Document | null
+            if (binding.mode === 'propose') {
+                const body = lorebookToApiPayload(binding.current)
+                const resources = (body.metadata as { resources: unknown[] }).resources
+                if (resources.length) throw new ApiError(409, 'Save the draft and its source files before proposing changes.', {
+                    code: ASSISTANT_UNSAVED_TARGET, retryable: true,
+                })
+                const empty = isPristine(binding.current) && !binding.current.entries.length
+                    && !binding.current.name && !binding.current.description && !binding.current.tags.length
+                // Preserve partial rows, whitespace, keys and settings. The
+                // server must review or reject them rather than silently tidy them.
+                current = empty ? null : {
+                    name: body.name || binding.title, description: body.description, tags: body.tags,
+                    enabled: body.enabled, settings: body.settings, entries: body.entries,
+                }
+            } else current = isPristine(binding.current) ? null : savableDocument(binding.current, binding.title, () => false)
             return {
                 kind: 'lorebook',
                 message,
-                current: isPristine(binding.current) ? null : savableDocument(binding.current, binding.title, () => false),
+                ...(binding.mode ? { mode: binding.mode, draft_key: binding.draftKey, draft_version: binding.draftVersion } : {}),
+                current,
             }
+        }
+        if (binding.mode && (!binding.current.writeStamp || binding.current.writeStamp !== bound.target?.writeStamp)) {
+            throw new ApiError(409, 'Reload the latest saved lorebook before continuing.', { code: 'ASSISTANT_TARGET_SNAPSHOT_STALE' })
         }
         if (bound.target && contentKey(binding.current) !== contentKey(normalizeLorebook(bound.target))) {
             throw new ApiError(409, 'Save the lorebook before asking the assistant to edit it.', {
@@ -120,6 +145,7 @@ export const lorebookAssistantAdapter: AssistantAdapter<'lorebook'> = {
         return {
             kind: 'lorebook',
             message,
+            ...(binding.mode ? { mode: binding.mode, write_stamp: binding.current.writeStamp } : {}),
             expected_revision: bound.cas.revision,
             expected_content_hash: bound.cas.content_hash,
         }

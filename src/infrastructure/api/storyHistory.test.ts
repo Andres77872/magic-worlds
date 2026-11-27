@@ -1,15 +1,16 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyStoryStructureAcknowledgement } from './storyContract'
 import { verifyStoryStructureHistory,verifyStoryStructureRevision } from './storyHistoryContract'
 import { historyDetail,historyPage } from '@/test/fixtures/storyHistory'
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','history-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('history-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('reads paginated filtered history and one checkpoint through the owned workspace',async()=>{
     fetchMock.mockResolvedValueOnce(response(historyPage())).mockResolvedValueOnce(response(historyDetail()))
@@ -39,12 +40,10 @@ it('requires the exact undo/redo request receipt before accepting success or rec
     expect(verifyStoryStructureAcknowledgement({...ack,history:{...ack.history,operation:{...write.operation,revision:2}}},3,{storyId:'story-1',write})).toBe(false)
     expect(verifyStoryStructureAcknowledgement({structureRevision:4,selectedId:'scene-1'},3,{storyId:'story-1',write})).toBe(false)
 })
-const pagePath='/tmp/novel-history-smoke-page.json',detailPath='/tmp/novel-history-smoke-detail.json'
-const receiptPath='/tmp/novel-history-smoke-receipt.json'
-it.skipIf(!existsSync(pagePath)||!existsSync(detailPath)||!existsSync(receiptPath))('accepts the actual isolated MySQL history page, detail and exact receipt',()=>{
-    const page=JSON.parse(readFileSync(pagePath,'utf-8')),detail=JSON.parse(readFileSync(detailPath,'utf-8'))
+novelIntegration('accepts the actual isolated MySQL history page, detail and exact receipt',()=>{
+    const page=readNovelResponse('novel-history-smoke-page.json'),detail=readNovelResponse('novel-history-smoke-detail.json')
     expect(verifyStoryStructureHistory(page,page.storyId)).toBe(true)
     expect(verifyStoryStructureRevision(detail,detail.storyId,detail.revision)).toBe(true)
-    const {storyId,write,ack}=JSON.parse(readFileSync(receiptPath,'utf-8'))
+    const {storyId,write,ack}=readNovelResponse('novel-history-smoke-receipt.json')
     expect(verifyStoryStructureAcknowledgement(ack,write.expectedStructureRevision,{storyId,write})).toBe(true)
 })

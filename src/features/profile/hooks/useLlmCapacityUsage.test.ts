@@ -31,7 +31,7 @@ describe('useLlmCapacityUsage', () => {
     })
 
     it('reads a rejected or disabled request as unavailable and reloads on a new token', async () => {
-        getLlmCapacityUsage.mockRejectedValueOnce(new Error('LLM_PROFILES_DISABLED')).mockResolvedValueOnce(emptyCapacityUsage)
+        getLlmCapacityUsage.mockRejectedValueOnce(new Error('LLM_EXECUTION_UNAVAILABLE')).mockResolvedValueOnce(emptyCapacityUsage)
         const { result, rerender } = renderHook(({ token }) => useLlmCapacityUsage('alice', true, token), { initialProps: { token: 1 } })
         await waitFor(() => expect(result.current).toEqual({ status: 'unavailable', usage: null }))
         rerender({ token: 2 })

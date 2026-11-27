@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyStoryStructureAcknowledgement } from './storyContract'
@@ -13,7 +14,7 @@ import { annotatedSnapshot,snapshotNoteReaders,snapshotNoteIndex } from '@/test/
 import { snapshotOperation,snapshotManifest } from '@/test/fixtures/storySnapshots'
 
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','snapshot-note-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('snapshot-note-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('reads metadata and a captured note through the captured account/workspace scope',async()=>{
     const snapshot=annotatedSnapshot(),index=snapshotNoteIndex(),query={state:'resolved' as const}
@@ -72,9 +73,8 @@ it('uses binary Unicode ID ordering and rejects future collection event pointers
     expect(verifySnapshotAnnotationCollection({revision:6,notes:[...notes].reverse()},scenes)).toBe(false)
     expect(verifySnapshotAnnotationCollection({revision:6,notes:[{...index,anchorEvent:7}]},scenes)).toBe(false)
 })
-const file='/tmp/novel-snapshot-annotations-wire.json'
-it.skipIf(!existsSync(file))('accepts actual MySQL frozen manifests, small pages and reconstructed note wire records',()=>{
-    const {snapshot,page,detail}=JSON.parse(readFileSync(file,'utf8'))
+novelIntegration('accepts actual MySQL frozen manifests, small pages and reconstructed note wire records',()=>{
+    const {snapshot,page,detail}=readNovelResponse('novel-snapshot-annotations-wire.json')
     expect(verifySnapshotDetail(snapshot,snapshot.storyId,snapshot.id)).toBe(true)
     expect(verifySnapshotAnnotationPage(page,snapshot)).toBe(true)
     const index=snapshot.manifest.annotations.notes.find((item:{id:string})=>item.id===detail.note.id)

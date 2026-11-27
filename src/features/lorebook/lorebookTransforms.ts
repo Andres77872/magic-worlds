@@ -1,3 +1,4 @@
+import { estimateTokens as approximateTokens } from '@/shared/tokenEstimate'
 import type {
     LoreActivationPreviewResponse,
     LoreActivationResult,
@@ -16,8 +17,7 @@ import type {
 import { readRootOrganization } from '@/infrastructure/api/workspaceContract'
 import {
     LOREBOOK_RESOURCE_MAX_CHARS,
-    LOREBOOK_RESOURCE_MAX_RESOURCES,
-    LOREBOOK_RESOURCE_MAX_TRIGGERS,
+    LOREBOOK_RESOURCES_MAX_TOTAL_CHARS,
     findInvalidLorebookResource,
     lorebookHasResourceContent,
     lorebookResourceActivationEntries,
@@ -174,6 +174,7 @@ export function normalizeLorebook(raw: unknown): Lorebook {
     const organization = readRootOrganization(item.organization)
     return {
         id,
+        ...(typeof item.writeStamp === 'string' && /^[a-f0-9]{64}$/.test(item.writeStamp) ? { writeStamp: item.writeStamp } : {}),
         name: stringValue(item.name, 'Untitled lorebook'),
         description: maybeString(item.description),
         tags: stringArray(item.tags),
@@ -201,6 +202,16 @@ export function normalizeLorebookList(raw: unknown): Lorebook[] {
     return []
 }
 
+/** Authoring must not invent a book or an entry ID from a malformed readback. */
+export function readSavedLorebook(raw: unknown, expectedId?: string): Lorebook {
+    if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || expectedId && raw.id !== expectedId
+        || typeof raw.writeStamp !== 'string' || !/^[a-f0-9]{64}$/.test(raw.writeStamp)
+        || typeof raw.name !== 'string' || !isRecord(raw.settings) || !isRecord(raw.metadata)
+        || !Array.isArray(raw.entries) || !raw.entries.every(e => isRecord(e) && typeof e.id === 'string' && e.id))
+        throw new Error('Invalid saved lorebook')
+    return normalizeLorebook(raw)
+}
+
 export function lorebookToApiPayload(lorebook: Lorebook | LorebookDraft | Partial<LorebookDraft>): Record<string, unknown> {
     return serializeLorebookDraft(lorebook as (Lorebook | LorebookDraft) & Record<string, unknown>)
 }
@@ -213,8 +224,9 @@ export function attachmentToApiPayload(attachment: Partial<LorebookAttachment>):
     return serializeLorebookAttachment(attachment as Partial<LorebookAttachment> & Record<string, unknown>)
 }
 
+/** The app's one approximate measure; an entry always counts for at least one token against a budget (as on the server). */
 export function estimateTokens(text: string): number {
-    return Math.max(1, Math.ceil(text.trim().split(/\s+/).filter(Boolean).length * 1.35))
+    return Math.max(1, approximateTokens(text))
 }
 
 type MatchOptions = {
@@ -325,26 +337,20 @@ export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): Lor
     if (lorebook.settings.scanDepth < 1) {
         issues.push({ severity: 'error', code: 'scan_depth_invalid', message: 'Scan depth must be at least 1.' })
     }
-    if (lorebook.settings.tokenBudget < 100) {
-        issues.push({ severity: 'error', code: 'token_budget_invalid', message: 'Token budget must be at least 100.' })
+    if (lorebook.settings.tokenBudget < 1) {
+        issues.push({ severity: 'error', code: 'token_budget_invalid', message: 'Token budget must be at least 1.' })
     }
     if (entries.length === 0 && !lorebookHasResourceContent(lorebook)) {
         issues.push({ severity: 'warning', code: 'empty_book', message: 'Add at least one entry so the book can activate.' })
     }
     const invalidResource = findInvalidLorebookResource(resources)
-    if (invalidResource?.type === 'count') {
-        issues.push({ severity: 'error', code: 'resource_count_invalid', message: `Lorebooks can include up to ${LOREBOOK_RESOURCE_MAX_RESOURCES} resources.` })
+    if (invalidResource?.type === 'total') {
+        issues.push({ severity: 'error', code: 'resource_total_invalid', message: `This lorebook's resources hold more than ${LOREBOOK_RESOURCES_MAX_TOTAL_CHARS} characters together.` })
     } else if (invalidResource?.type === 'size') {
         issues.push({
             severity: 'error',
             code: 'resource_size_invalid',
             message: `${invalidResource.resource.fileName} is over ${LOREBOOK_RESOURCE_MAX_CHARS} characters.`,
-        })
-    } else if (invalidResource?.type === 'triggers') {
-        issues.push({
-            severity: 'error',
-            code: 'resource_triggers_invalid',
-            message: `${invalidResource.resource.fileName} has more than ${LOREBOOK_RESOURCE_MAX_TRIGGERS} resource triggers.`,
         })
     } else if (invalidResource?.type === 'fileType') {
         issues.push({

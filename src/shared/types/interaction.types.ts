@@ -235,9 +235,6 @@ export interface ChatTtsError {
     action?: 'attest' | 'crisis_resources'
 }
 
-/** Narration quality tier of a clip (D05). Tier names, never provider model ids. */
-export type TtsNarrationTier = 'standard' | 'expressive'
-
 /**
  * Display-only segment states: a daily or per-turn cap kept the segment from
  * being enqueued. Never a job status (`TtsLifecycleStatus` is unchanged), but
@@ -247,9 +244,8 @@ export type TtsSegmentDisplayState = 'daily_limit_reached' | 'not_narrated'
 
 export type ChatTtsSegmentStatus = TtsLifecycleStatus | TtsSegmentDisplayState
 
-/** Optional per-clip voice fields (D05, D16, D36); absent on clips stored before WN-1. */
+/** Optional per-clip voice fields (D16, D36); absent on clips stored before WN-1. */
 interface ChatTtsClipVoiceFields {
-    tier?: TtsNarrationTier
     /** Per-voice loudness gain in dB, attenuation only; clamped to [-24, 0] on read (D16). */
     gain_db?: number | null
     substitution_reason?: VoiceSubstitutionReason | null
@@ -368,7 +364,7 @@ export interface ChatExecutionAttempt {
 
 /** Durable state of one chat request (`GET /<basePath>/<id>/turns/<request_id>`); reading it never runs the turn. */
 export interface ChatTurnReconciliation {
-    status: 'admitted' | 'running' | 'completed' | 'failed' | 'cancelled' | 'awaiting_credential'
+    status: 'admitted' | 'running' | 'completed' | 'failed' | 'cancelled'
     request_id: string
     execution_id: string
     /** The original executor is gone: resending the same request recovers it without a second run. */

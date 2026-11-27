@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService, ChatImagesUnsupportedError } from '../index'
 
@@ -20,7 +21,7 @@ const generation = { job_id: 'img-2', status: 'pending', assets: [], trigger: 'r
 describe('chat message images API', () => {
     beforeEach(() => {
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'token-1')
+        setTestAccessToken('token-1')
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     })

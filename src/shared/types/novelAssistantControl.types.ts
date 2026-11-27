@@ -20,7 +20,7 @@ export interface NovelAssistantCompletedSummary {
     execution_id: string
 }
 export type NovelAssistantTurnState = NovelAssistantTerminalState | {
-    status: 'admitted' | 'running' | 'awaiting_credential' | 'failed' | 'cancelled'
+    status: 'admitted' | 'running' | 'failed' | 'cancelled'
     request_id: string
     execution_id: string
     recovery_required: boolean

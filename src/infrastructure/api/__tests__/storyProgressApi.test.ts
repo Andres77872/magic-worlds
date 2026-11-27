@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError, apiService } from '../index'
@@ -8,7 +9,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.setItem('magic_worlds:token', 'token-1')
+    setTestAccessToken('token-1')
     vi.stubGlobal('fetch', fetchMock)
     setTestFeatureFlags({ novels: true })
 })

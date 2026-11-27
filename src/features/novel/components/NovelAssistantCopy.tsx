@@ -9,8 +9,9 @@ export type NovelCopyOutcome = 'saved' | 'changed' | 'unavailable' | 'failed'
 /** Saves reviewed book copy as the novel's description or synopsis, refused when the novel's details moved past `reviewedRevision`. */
 export type NovelCopyWriter = (field: NovelCopyField, text: string, reviewedRevision: number) => Promise<NovelCopyOutcome>
 
-// The limits the novel's details accept: the description in UTF-8 bytes, the synopsis in characters.
-const fits = (field: NovelCopyField, text: string) => field === 'description' ? new TextEncoder().encode(text).length <= 60_000 : [...text].length <= 20_000
+// The description is bounded by its stored column, in UTF-8 bytes. The synopsis has no size of its own:
+// the novel's details are bounded as a whole when they are saved.
+const fits = (field: NovelCopyField, text: string) => field !== 'description' || new TextEncoder().encode(text).length <= 60_000
 
 /**
  * A book-copy reply (A26) offered as the novel's description (a blurb) or synopsis (a submission synopsis). The author

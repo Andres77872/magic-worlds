@@ -4,14 +4,16 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 # Overlays
 
-Three surfaces float above the page, each for a different weight of moment. All
-share the candlelit treatment — a dim+blur scrim, an `ink-700` panel, hairline
-borders — and differ in **where they sit and how much they ask of you**.
+Four surfaces float above the page, each for a different weight of moment. All
+share the candlelit treatment — an `ink` panel and hairline borders, with a
+dim+blur scrim under the ones that take over the page — and differ in **where
+they sit and how much they ask of you**.
 
 ## When to use which
 
 - **Modal** — a focused decision or short form that must be resolved before continuing: confirm a deletion, name a new scene, sign in. Centered, scrim-dimmed, holds focus. Use sparingly; a modal interrupts.
 - **Drawer** — a side surface for editing or browsing *alongside* the scene: character details, settings, a side panel. Right-anchored, slides in, fills viewport height, and can hold a lot without feeling like a hard stop.
+- **Popover** — a short choice that belongs to one control: which model writes this chat, which voice reads it. It hangs from the control that opened it, has no scrim on a desktop, and closes on a pick. Under 640px the same content is a bottom sheet. Use it where a `Select` is too small for the rows (a second line, a group heading, a reason a row is off).
 - **Toast** — fire-and-forget feedback after an action: "Saved", "Couldn't reach the server". Never holds focus, never blocks, auto-dismisses. Use it instead of a modal for anything the user doesn't need to acknowledge.
 
 > Rule of thumb: if the user must *act*, use a Modal or Drawer. If you're merely
@@ -28,7 +30,7 @@ above it, and a Toast is never buried. From the page up:
 | `z-[45]` | PlaylistDock (the floating audio dock, bottom-right only) |
 | `z-50` | **Modal** and **Drawer** (and the mobile nav drawer) |
 | `z-[60]` | ImageLightbox (full-bleed media, above a Modal that launched it) |
-| `z-[100]` | popovers — `Select` / `SuggestInput` listboxes, card action menus |
+| `z-[100]` | popovers — `Popover` panels, `Select` / `SuggestInput` listboxes, card action menus |
 | `z-[110]` | **Toast** — always on top |
 
 The two key ideas: **popovers sit above dialogs** (so a `Select` inside a Drawer
@@ -55,10 +57,12 @@ for errors — so it announces without stealing focus.
 ## Dismiss triggers
 
 - **Modal & Drawer** close on **scrim click** and **Escape** (the Esc handler lives in `useDismissableLayer`). A nested `Select` swallows its own Esc so closing the popup doesn't also close the dialog around it. Both also offer an explicit close button in the header (`showClose`, on by default).
+- **Popover** closes on a click outside it and on **Escape**. It runs the same `useDismissableLayer`, so Escape closes only the frontmost layer: a popover opened inside a Drawer closes and the Drawer stays. Focus moves into the panel and returns to the control that opened it.
 - **Toast** closes on its dismiss button, or automatically after `autoCloseMs` (set it to `false` to require manual dismissal — reserve that for errors worth reading).
 
 ## Sizes
 
 - **Modal** — `sm` / `md` / `lg` (`max-w-sm` → `max-w-lg`); `md` is the default. Header (serif title + optional icon + close) and footer (right-aligned actions) bands are optional.
 - **Drawer** — `sm` / `md` / `lg` / `xl` / `2xl` (`max-w-sm` → `max-w-3xl`); fills viewport height, body scrolls, optional eyebrow above the title. Slides over a ~220ms transition and stays mounted through its exit.
+- **Popover** — `width` in px (360 by default) on a desktop, the full width as a bottom sheet under 640px. It opens above or below its control, picks the side once and keeps it while open; its content scrolls inside it.
 - **Toast** — one size; clamps to `min(100vw − 2rem, 24rem)`, bottom-center on mobile and bottom-right on larger screens.

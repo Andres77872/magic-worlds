@@ -1,4 +1,4 @@
-import { decorateStory } from '@/shared/storyCache'
+import { decorateStory } from './decorateStoryFixture'
 import { novel, storyChapter, storyScene, storyTrace } from '@/test/fixtures/story'
 /** In-memory Storybook fixtures. No authenticated API operation leaves these stories. */
 import { useMemo, type ComponentProps, type ReactNode } from 'react'

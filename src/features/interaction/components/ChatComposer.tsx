@@ -7,7 +7,6 @@ import { Eraser, Send, Square, Volume2 } from 'lucide-react'
 import { Button, cx, IconButton } from '@/ui/primitives'
 import { HighlightedTextarea, matcherIsEmpty, type TriggerMatcher } from '@/features/lorebook'
 
-const MAX_LENGTH = 4000
 
 interface ChatComposerProps {
     /** Controlled value — owned by the parent so forward-option chips can write to it. */
@@ -31,6 +30,8 @@ interface ChatComposerProps {
     imageControl?: ReactNode
     /** Compact control shown in the toolbar after the icon buttons (e.g. the model chip). */
     accessory?: ReactNode
+    /** Shown above the input, inside the composer's column (the entry of a missing key). */
+    notice?: ReactNode
     /** Lets suggested replies focus the same composer after inserting their draft. */
     inputRef?: RefObject<HTMLTextAreaElement | null>
     /** When set, underline session-lore triggers as the player types (Ctrl/Cmd-click opens). */
@@ -66,6 +67,7 @@ export const ChatComposer = memo(function ChatComposer({
     canReset,
     imageControl,
     accessory,
+    notice,
     placeholder,
     inputRef,
     loreMatcher,
@@ -111,10 +113,9 @@ export const ChatComposer = memo(function ChatComposer({
         }
     }
 
-    const nearLimit = value.length >= MAX_LENGTH - 500
-
     return (
         <div className="mx-auto w-full max-w-[760px] px-4 py-3 md:px-6">
+            {notice}
             <div
                 className={cx(
                     'rounded-xl border border-parchment-50/[.13] bg-ink-700 transition-all',
@@ -130,7 +131,6 @@ export const ChatComposer = memo(function ChatComposer({
                         onInput={autoGrow}
                         onKeyDown={handleKeyDown}
                         rows={1}
-                        maxLength={MAX_LENGTH}
                         placeholder={placeholder}
                         ariaLabel={t('interaction.composer.messageLabel')}
                     />
@@ -142,7 +142,6 @@ export const ChatComposer = memo(function ChatComposer({
                         onInput={autoGrow}
                         onKeyDown={handleKeyDown}
                         rows={1}
-                        maxLength={MAX_LENGTH}
                         placeholder={placeholder}
                         aria-label={t('interaction.composer.messageLabel')}
                         className={cx(
@@ -180,11 +179,6 @@ export const ChatComposer = memo(function ChatComposer({
                             <Eraser size={16} strokeWidth={1.75} />
                         </IconButton>
                         {accessory && <div className="ml-1 flex min-w-0 items-center">{accessory}</div>}
-                        {nearLimit && (
-                            <span className="ml-1 font-mono text-caption text-parchment-400">
-                                {value.length}/{MAX_LENGTH}
-                            </span>
-                        )}
                     </div>
 
                     {isLoading ? (

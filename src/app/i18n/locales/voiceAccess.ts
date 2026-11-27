@@ -18,6 +18,7 @@ export const attestationEn = {
     submitting: 'Saving…',
     notNow: 'Not now',
     signOut: 'Sign out',
+    signupAgeMissing: 'Confirm you are 18 or older to create an account.',
     signupMissing: 'Confirm you are 18 or older and accept the Terms of Service to create an account.',
     saveFailed: 'Your confirmation could not be saved. Try again in a moment.',
     callRequired: 'Confirm your age and accept the terms, then start the call again.',
@@ -37,6 +38,7 @@ export const attestationEs = {
     submitting: 'Guardando…',
     notNow: 'Ahora no',
     signOut: 'Cerrar sesión',
+    signupAgeMissing: 'Confirma que tienes 18 años o más para crear una cuenta.',
     signupMissing: 'Confirma que tienes 18 años o más y acepta los Términos del servicio para crear una cuenta.',
     saveFailed: 'No se pudo guardar tu confirmación. Inténtalo de nuevo en un momento.',
     callRequired: 'Confirma tu edad y acepta los términos; después vuelve a iniciar la llamada.',
@@ -158,8 +160,6 @@ export const voiceErrorsEn = {
     rateLimited: 'You’re going a bit fast. Try again in a moment.',
     budgetUnavailable: 'Voice is unavailable right now. Text keeps working.',
     freeNotEligible: 'Voice on the Free plan needs a verified email and an account at least 24 hours old.',
-    /** `voice_tier_unavailable`: the plan allows Expressive but the Expressive model is not available right now (I-32). */
-    tierUnavailable: 'Expressive narration isn’t available for your account yet. Standard narration keeps working.',
     // Voice write refusals (I-36), mapped by `voiceWriteErrorKey` in `@/shared/voice/voiceWriteErrors`.
     // `voice_not_eligible` maps to `voices.picker.eligibilityError` (05 §9.3, voiceCatalog.ts).
     /** `voice_plan_locked`. */
@@ -180,7 +180,6 @@ export const voiceErrorsEs = {
     rateLimited: 'Vas un poco rápido. Inténtalo de nuevo en un momento.',
     budgetUnavailable: 'La voz no está disponible ahora mismo. El texto sigue funcionando.',
     freeNotEligible: 'La voz en el plan gratuito requiere un correo verificado y una cuenta con al menos 24 horas de antigüedad.',
-    tierUnavailable: 'La narración expresiva aún no está disponible para tu cuenta. La narración estándar sigue funcionando.',
     planLocked: 'Tu plan no incluye esta opción de voz.',
     invalid: 'Esta elección de voz no es válida. Vuelve a elegir la voz.',
     reloadRequired: 'Las voces cambiaron desde que se cargó esta página. Recarga para continuar.',

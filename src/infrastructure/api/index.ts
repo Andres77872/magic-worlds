@@ -58,26 +58,29 @@ import type { StorySceneRevisionQuery,StorySceneRevisionPage,StorySceneRestoreWr
 import { AvailableLibraryPages } from './availableLibraryPage'
 import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
-import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
+import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
-import { isAppToolCapabilities, isAppContentHit, isAppContentMap, isAppToolPreferences } from './appAssistantToolsContract'
-import type { AppAssistantTools, AppContentHit, AppContentMap, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
+import { isAppToolCapabilities, isAppContentHit, isAppToolPreferences } from './appAssistantToolsContract'
+import type { AppAssistantTools, AppContentHit, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
 import type { NovelAssistantTurnState } from '@/shared/types/novelAssistantControl.types'
 import { trackResourceTaskRequest } from './resourceTaskEvents'
 import { assertPublicLlmData, assertEffectiveLlmProfile, assertLlmCapacityUsage, assertLlmProfileCompatibility, assertLlmProviderUsage } from './llmProfileContract'
 import { prepareLlmRequest, prepareRetainedLlmRequest } from './llmPreparation'
-import { credentialSession } from '@/features/llmProfiles/credentialSession'
+import { parseAiContext, announceModelContextChange, noteModelRefusal } from './aiContext'
+import type { AiContext } from '@/shared/types/aiContext.types'
+import { providerKeyVault } from './providerKeyVault'
 import { isLlmRequestSpent, llmIntents } from './llmIntent'
-import type { LlmFeature, LlmRequest, LlmSelection } from '@/shared/types/llm.types'
+import { isLlmResolutionSource, type ChatModelChoices, type LlmFeature, type LlmRequest, type LlmSelection } from '@/shared/types/llm.types'
+import { parseChatModelChoices, readChatModelChoices } from './chatModelsContract'
 import type { ImageCatalog, ImageProfile, ImageProfileList, ImageProfileMutation } from '@/shared/types/imageProfile.types'
 import type {
-    LlmPage, LlmProfileSummary, LlmProfileDetail, LlmProfileMutation, LlmPreferences,
-    LlmPreferencesView, LlmFeatureView, LlmCatalogModel, LlmConnection,
+    LlmPage, LlmModelPage, LlmProfileSummary, LlmProfileDetail, LlmProfileMutation, LlmPreferences,
+    LlmPreferencesView, LlmConnection,
     EffectiveLlmProfile, LlmAuditEvent, LlmProfileTestResult, LlmProfileTestTarget, LlmCapacityUsage, LlmProfileCompatibility,
     LlmProviderUsage, LlmExecutionState,
 } from '@/shared/types/llmProfile.types'
-import { verifyThemeSongJob, verifyThemeSongList, verifyUserThemeSongList } from './themeSongContract'
+import { verifyThemeSongJob, verifyThemeSongList, verifyThemeSongModelList, verifyUserThemeSongList } from './themeSongContract'
 import { verifyCardGeneration } from './cardContract'
 import {
     canonicalInitialCollectionIds,
@@ -121,6 +124,8 @@ import type {
     WorkspaceUpdate,
 } from '@/shared/types/workspace.types'
 import { verifyLorebookExtraction, verifyLorebookExtractionStatus, matchesLorebookExtractionProfile, extractionContainsCredential } from './lorebookExtractionContract'
+import type { LorebookApplyReceipt, LorebookProposal } from '@/shared/types/lorebook.types'
+import { isLorebookProposal, isLorebookReceipt } from './lorebookReviewContract'
 import type { LorebookExtractionCommand, LorebookExtractionOptions, LorebookExtractionResult, LorebookExtractionStatus } from '@/shared/types/lorebookExtraction.types'
 import { verifyAgentList, verifyAgentDetail, verifyCustomAgentDetail, verifyAgentVersions, verifyAgentTest } from './workflowContract'
 import type { TextGenerationEvent, TextGenerationOptions } from '@/shared/types/textGeneration.types'
@@ -169,7 +174,6 @@ import type {
     AdminLabModel,
 } from '../../shared/types/adminVoiceCatalog.types'
 import type {
-    PreviewTextsResponse,
     VoicePresetPreviewRequestV2,
     VoicePresetPreviewResponse,
     VoicePreset,
@@ -178,12 +182,10 @@ import type {
 import type {
     CatalogPage,
     CatalogQuery,
-    CatalogVoice,
-    EffectiveVoiceRefType,
-    EffectiveVoiceResponse,
     VoiceCapabilities,
 } from '../../shared/types/voiceCatalog.types'
-import type { SessionVoiceSettings, VoiceSessionBasePath } from '../../shared/types/sessionVoice.types'
+import type { VoiceContext, VoiceContextQuery } from '../../shared/types/voiceContext.types'
+import type { VoiceSessionBasePath } from '../../shared/types/sessionVoice.types'
 import type {
     MinorReportAccepted,
     MinorReportAdminItem,
@@ -192,8 +194,8 @@ import type {
     MinorReportOutcome,
     MinorReportStatus,
 } from '../../shared/types/minorReport.types'
-import { VOICE_CAPABILITIES_TTL_MS, cachedVoiceCapabilities, toVoiceCapabilities } from '../../shared/voice/voiceCapabilities'
-import { catalogKeyBatches, catalogQueryString, toCatalogItems, toCatalogPage } from '../../shared/voice/voiceCatalog'
+import { catalogQueryString, toCatalogPage } from '../../shared/voice/voiceCatalog'
+import { toVoiceContext, voiceContextQueryString } from '../../shared/voice/voiceContextWire'
 import { stripVoiceProjections } from '../../shared/voice/stripVoiceProjections'
 import type {
     AttestationMethod,
@@ -222,12 +224,10 @@ import type {
     LoginResponse,
     RegisterData,
     RegisterResponse,
-    NarrationTier,
     UserPreferences,
     UserPreferencesUpdate,
     UserProfile,
 } from '../../shared/types/auth.types'
-import { DEFAULT_NARRATION_TIER } from '../../shared/types/auth.types'
 import type {
     BillingCheckoutSessionResponse,
     BillingPlanCatalogResponse,
@@ -277,6 +277,7 @@ import {
     serializeActivationPreview,
     serializeLorebookAttachment,
     serializeLorebookDraft,
+    serializeLorebookUpdate,
     serializeLorebookResource,
 } from './lorebookWire'
 import type { StoredConversationMessage, ChatTurnReconciliation, ChatImageAsset, ChatImageError, ChatImageGenerateBody, ChatImageGeneration, ChatTtsAsset, ChatTtsError, ImageLifecycleStatus, TtsLifecycleStatus } from '../../shared/types/interaction.types'
@@ -335,6 +336,7 @@ import type {
     ThemeSongJobPublic,
     ThemeSongJobStatus,
     ThemeSongListResponse,
+    ThemeSongModelList,
     UserThemeSongListResponse,
 } from '../../shared/types/media.types'
 import type {
@@ -368,12 +370,16 @@ export interface AdventureSessionMessagesResponse {
     adventure_id: number
     version: number
     messages: StoredConversationMessage[]
+    /** The models this chat keeps for itself. Absent when the server did not say: what is held then stays as it is. */
+    model_choices?: ChatModelChoices
 }
 
 export interface CharacterChatMessagesResponse {
     chat_id: number
     version: number
     messages: StoredConversationMessage[]
+    /** The models this chat keeps for itself. Absent when the server did not say: what is held then stays as it is. */
+    model_choices?: ChatModelChoices
 }
 
 export interface ImageJobPublicResponse {
@@ -448,33 +454,9 @@ export interface VoiceEndResponse {
 export type CardExportType = 'character' | 'world' | 'adventure_template' | 'item'
 export type CardShareType = ShareableCardType
 
-const TOKEN_STORAGE_KEY = 'magic_worlds:token'
-const USER_STORAGE_KEY = 'magic_worlds:user'
-
 type AuthRefreshedDetail = BrowserAuthResponse & { token: string }
 
-let refreshInFlight: Promise<string> | null = null
-
-/**
- * The last settled capabilities read per account key, for a synchronous peek
- * (`peekVoiceCapabilities`). Set once per read (not per cache hit), so it never
- * outlives that read by more than the request time; a failed read clears it.
- */
-let voiceCapabilitiesLatestRead: Promise<VoiceCapabilities> | null = null
-let voiceCapabilitiesSnapshot: { key: string; value: VoiceCapabilities; expiresAt: number } | null = null
-
-function rememberVoiceCapabilities(key: string, read: Promise<VoiceCapabilities>): void {
-    if (read === voiceCapabilitiesLatestRead) return
-    voiceCapabilitiesLatestRead = read
-    read.then(
-        (value) => {
-            if (voiceCapabilitiesLatestRead === read) voiceCapabilitiesSnapshot = { key, value, expiresAt: Date.now() + VOICE_CAPABILITIES_TTL_MS }
-        },
-        () => {
-            if (voiceCapabilitiesLatestRead === read) voiceCapabilitiesSnapshot = null
-        },
-    )
-}
+let refreshInFlight: { owner: AuthRequestOwner; operation: Promise<string> } | null = null
 
 /**
  * Error thrown for non-2xx HTTP responses, carrying the status code so callers
@@ -670,15 +652,6 @@ export function normalizeApiErrorBody(
     }
 }
 
-/** `/user/preferences` as served: a server before R0 sends no `narration_tier`. */
-type UserPreferencesWire = Omit<UserPreferences, 'narration_tier'> & { narration_tier?: unknown }
-
-/** A server before R0 sends no `narration_tier`: it reads as the D05 default, `standard`. */
-function withNarrationTier(preferences: UserPreferencesWire): UserPreferences {
-    const tier = preferences?.narration_tier
-    return { ...preferences, narration_tier: tier === 'standard' || tier === 'expressive' ? tier : DEFAULT_NARRATION_TIER }
-}
-
 type ApiRequestOptions = RequestInit & {
     timeoutMs?: number
     rejectAccepted?: boolean
@@ -686,6 +659,8 @@ type ApiRequestOptions = RequestInit & {
     omitWorkspaceScope?: boolean
     /** Observe the final response (after any auth replay) for its status and headers. */
     onResponse?: (response: Response) => void
+    /** A conditional read: 304 is an answer ("what you hold is current"), not an error. The call resolves with undefined. */
+    notModified?: boolean
 }
 
 type HeaderRecord = Record<string, string>
@@ -712,6 +687,16 @@ export class ChatImagesUnsupportedError extends ApiError {
 /** `If-Match` naming the card body the editor loaded (its `draft_stamp`); none when the editor holds no stamp yet. */
 function editorStampHeader(stamp?: string): Record<string, string> {
     return stamp ? { 'If-Match': `"${stamp}"` } : {}
+}
+
+/**
+ * A messages response with its `model_choices` block read: kept when it says what the chat holds, left out
+ * when the server did not send one (or sent something else), so "not known" never reads as "no model".
+ */
+function withChatModelChoices<T extends { model_choices?: unknown }>(response: T): Omit<T, 'model_choices'> & { model_choices?: ChatModelChoices } {
+    const { model_choices, ...rest } = response
+    const choices = readChatModelChoices(model_choices)
+    return choices ? { ...rest, model_choices: choices } : rest
 }
 
 function chatMessageImagesPath(basePath: ChatImageBasePath, sessionId: number, messageId: number): string {
@@ -791,6 +776,7 @@ class ApiService {
         if (parsed.code === 'WORKSPACE_REQUIRED' && typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent(WORKSPACE_REQUIRED_EVENT))
         }
+        noteModelRefusal(parsed.code)
         if (status === 428 || parsed.code === 'attestation_required') {
             if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ATTESTATION_REQUIRED_EVENT))
             return new AttestationRequiredError(status, parsed.message, parsed)
@@ -812,12 +798,15 @@ class ApiService {
         return result
     }
 
-    async getLlmFeatures(): Promise<{ features: LlmFeatureView[] }> {
-        const result = await this.profileRequest<{ features: LlmFeatureView[] }>('/llm/features')
-        return { ...result, features: result.features.filter(feature => isLlmFeatureEnabled(feature.feature_key)) }
+    /** A write that changes which models exist or who uses them: every model control reads again. */
+    private async changesModels<T>(write: Promise<T>): Promise<T> {
+        const result = await write
+        announceModelContextChange()
+        return result
     }
 
-    getLlmModels(params: { feature?: LlmFeature; provider_target?: string; role?: string; credential_mode?: string; limit?: number; offset?: number } = {}): Promise<LlmPage<LlmCatalogModel>> {
+    /** `q`: words that must all appear in a model's name, id or vendor (the server searches the whole catalog). */
+    getLlmModels(params: { feature?: LlmFeature; provider_target?: string; role?: string; credential_mode?: string; q?: string; limit?: number; offset?: number } = {}): Promise<LlmModelPage> {
         if (params.feature) assertLlmFeatureEnabled(params.feature)
         const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]))
         return this.profileRequest(`/llm/models?${query}`)
@@ -833,12 +822,12 @@ class ApiService {
 
     saveLlmProfile(payload: LlmProfileMutation, systemAdmin: boolean, existing?: { id: string; version: number }): Promise<LlmProfileDetail> {
         const base = systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'
-        return this.profileRequest(existing ? `${base}/${encodeURIComponent(existing.id)}${systemAdmin ? '/draft' : ''}` : base,
-            existing ? 'PATCH' : 'POST', payload, existing?.version)
+        return this.changesModels(this.profileRequest(existing ? `${base}/${encodeURIComponent(existing.id)}${systemAdmin ? '/draft' : ''}` : base,
+            existing ? 'PATCH' : 'POST', payload, existing?.version))
     }
 
     archiveLlmProfile(id: string, version: number, systemAdmin = false): Promise<{ profile_id: string; status: 'archived'; row_version: number }> {
-        return this.profileRequest(`${systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'}/${encodeURIComponent(id)}/archive`, 'POST', {}, version)
+        return this.changesModels(this.profileRequest(`${systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'}/${encodeURIComponent(id)}/archive`, 'POST', {}, version))
     }
 
     getLlmPreferences(systemAdmin = false): Promise<LlmPreferencesView> {
@@ -846,7 +835,58 @@ class ApiService {
     }
 
     saveLlmPreferences(payload: LlmPreferences, version: number, systemAdmin = false): Promise<LlmPreferencesView> {
-        return this.profileRequest(systemAdmin ? '/admin/llm/policy' : '/user/llm/preferences', 'PUT', payload, version)
+        return this.changesModels(this.profileRequest(systemAdmin ? '/admin/llm/policy' : '/user/llm/preferences', 'PUT', payload, version))
+    }
+
+    /**
+     * The caller's model context: what they can choose for each activity and
+     * what they are on. With `held` (the document this account already has),
+     * the server answers 304 while it is unchanged and `held` comes back as is.
+     */
+    async getAiContext(held?: AiContext, signal?: AbortSignal): Promise<AiContext> {
+        const result = await this.authenticatedRequest<unknown>('/llm/context', this.getStoredToken(), {
+            method: 'GET', cache: 'no-store', signal, notModified: held !== undefined,
+            headers: held ? { 'If-None-Match': `"${held.version}"` } : {},
+        })
+        return result === undefined && held ? held : parseAiContext(result)
+    }
+
+    /** Store one activity's model, or return it to the caller's default (`null`). Answers with the new context. */
+    async pickAiModel(feature: LlmFeature, profileId: string | null): Promise<AiContext> {
+        assertLlmFeatureEnabled(feature)
+        const path = `/user/llm/preferences/features/${encodeURIComponent(feature)}`
+        return parseAiContext(await this.authenticatedRequest<unknown>(path, this.getStoredToken(), profileId === null
+            ? { method: 'DELETE', cache: 'no-store' }
+            : { method: 'PUT', cache: 'no-store', body: { profile_id: profileId } as unknown as BodyInit }))
+    }
+
+    /** The same model for several activities in one write: all of them are stored, or none. */
+    async pickAiModelFor(features: readonly LlmFeature[], profileId: string | null): Promise<AiContext> {
+        features.forEach(assertLlmFeatureEnabled)
+        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/features', this.getStoredToken(), {
+            method: 'PUT', cache: 'no-store', body: { features: [...features], profile_id: profileId } as unknown as BodyInit,
+        }))
+    }
+
+    /**
+     * These activities use the app's choice, whatever the caller's default is. One write: all are stored, or
+     * none. For an activity that never follows a default the server stores nothing, which means the same.
+     */
+    async pickAiRecommended(features: readonly LlmFeature[]): Promise<AiContext> {
+        features.forEach(assertLlmFeatureEnabled)
+        const one = features.length === 1
+        return parseAiContext(await this.authenticatedRequest<unknown>(one
+            ? `/user/llm/preferences/features/${encodeURIComponent(features[0])}` : '/user/llm/preferences/features', this.getStoredToken(), {
+            method: 'PUT', cache: 'no-store',
+            body: (one ? { choice: 'recommended' } : { features: [...features], choice: 'recommended' }) as unknown as BodyInit,
+        }))
+    }
+
+    /** The model every activity follows unless it has its own; `null` clears it. */
+    async pickAiDefault(profileId: string | null): Promise<AiContext> {
+        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/default', this.getStoredToken(), {
+            method: 'PUT', cache: 'no-store', body: { profile_id: profileId } as unknown as BodyInit,
+        }))
     }
 
     async resolveLlmProfile(feature: LlmFeature, selection: LlmSelection = { mode: 'inherit' }): Promise<EffectiveLlmProfile> {
@@ -876,11 +916,11 @@ class ApiService {
     }
 
     publishLlmProfile(id: string, version: number): Promise<LlmProfileDetail> {
-        return this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/publish`, 'POST', {}, version)
+        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/publish`, 'POST', {}, version))
     }
 
     rollbackLlmProfile(id: string, revisionId: string, version: number): Promise<LlmProfileDetail> {
-        return this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/rollback`, 'POST', { revision_id: revisionId }, version)
+        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/rollback`, 'POST', { revision_id: revisionId }, version))
     }
 
     getLlmConnections(): Promise<{ connections: LlmConnection[] }> {
@@ -888,7 +928,7 @@ class ApiService {
     }
 
     syncLlmCatalog(): Promise<{ model_count: number; connection_count: number; catalog_revisions: string[] }> {
-        return this.profileRequest('/admin/llm/catalog/sync', 'POST', {})
+        return this.changesModels(this.profileRequest('/admin/llm/catalog/sync', 'POST', {}))
     }
 
     /** Per-feature compatibility of a configuration as the server would resolve it; nothing is saved. */
@@ -941,7 +981,7 @@ class ApiService {
             if (Object.keys(result).sort().join(',') !== 'execution_id,feature,output,payer_mode,profile_id,replayed,revision_id,roles,target'
                 || !uuid.test(result.execution_id) || !uuid.test(result.revision_id)
                 || typeof result.replayed !== 'boolean' || result.payer_mode !== (systemAdmin ? 'platform' : 'user_byok')
-                || typeof result.output !== 'string' || !result.output.trim() || result.output.length > 4096
+                || typeof result.output !== 'string' || !result.output.trim()
                 || result.profile_id !== id || result.feature !== feature || result.target !== target.kind
                 || target.kind === 'published' && result.revision_id !== target.revisionId
                 || !Array.isArray(result.roles) || result.roles[0] !== 'primary' || new Set(result.roles).size !== result.roles.length
@@ -964,7 +1004,7 @@ class ApiService {
         if (!value || Object.keys(value).sort().join(',') !== 'execution_id,recovery_required,request_id,status'
             || value.request_id !== requestId || typeof value.execution_id !== 'string' || !uuid.test(value.execution_id)
             || typeof value.recovery_required !== 'boolean'
-            || !['admitted', 'running', 'completed', 'failed', 'cancelled', 'awaiting_credential'].includes(String(value.status))
+            || !['admitted', 'running', 'completed', 'failed', 'cancelled'].includes(String(value.status))
             || value.status === 'completed' && value.recovery_required) {
             throw new ApiError(502, 'Execution reconciliation returned an invalid state.', { code: 'llm_execution_state_contract', retryable: false })
         }
@@ -1039,7 +1079,7 @@ class ApiService {
         isAuthEndpoint: boolean = false
     ): Promise<T> {
         const url = `${this.baseUrl}${endpoint}`
-        const { timeoutMs, rejectAccepted, omitWorkspaceScope, onResponse, ...fetchOptions } = options
+        const { timeoutMs, rejectAccepted, omitWorkspaceScope, onResponse, notModified, ...fetchOptions } = options
         const changesContent = !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
         if (changesContent) this.libraryPages.clear()
         if (workspaceWritesBlocked && !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
@@ -1081,7 +1121,6 @@ class ApiService {
         const headers: HeaderRecord = {
             ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
             'Accept': 'application/json',
-            'X-MW-Voice-Contract': '5',
             ...this.toHeaderRecord(fetchOptions.headers),
             ...(omitWorkspaceScope ? {} : this.workspaceHeaders()),
         }
@@ -1094,18 +1133,17 @@ class ApiService {
         }
         const skipAuthRecovery = isAuthEndpoint || this.isAuthLifecycleEndpoint(endpoint)
         const initiatingToken = this.authorizationToken(config.headers)
-        const owner = initiatingToken && !skipAuthRecovery
-            ? { ...authSession.getSnapshot(), token: initiatingToken }
-            : null
+        const owner = initiatingToken && !skipAuthRecovery ? authSession.getSnapshot() : null
 
         try {
+            if (owner && owner.token !== initiatingToken) throw new ApiError(401, 'The authentication session changed.', { code: 'auth_epoch_changed' })
             let response = await fetch(url, config)
             this.assertCurrentOwner(owner)
 
             // Session-expiry handling applies ONLY to already-authenticated
             // requests — never to login/register, whose 401/400/422 responses
             // must surface to the user as the real error message.
-            if (response.status === 401 && !skipAuthRecovery) {
+            if (response.status === 401 && owner) {
                 const rotatedToken = this.getStoredToken()
                 if (rotatedToken && rotatedToken !== initiatingToken) {
                     this.assertCurrentOwner(owner)
@@ -1136,6 +1174,11 @@ class ApiService {
             }
 
             onResponse?.(response)
+
+            if (notModified && response.status === 304) {
+                this.assertCurrentOwner(owner)
+                return undefined as T
+            }
 
             if (rejectAccepted && response.status === 202) {
                 throw new ApiError(502, 'AI card generation returned an unsupported async response.', {
@@ -1300,7 +1343,6 @@ class ApiService {
 
     private expireAuth(): void {
         authSession.expire()
-        localStorage.removeItem(USER_STORAGE_KEY)
         window.dispatchEvent(new CustomEvent('auth:expired'))
     }
 
@@ -1323,8 +1365,8 @@ class ApiService {
         return status === 403 && /origin not allowed/i.test(message)
     }
 
-    private async performRefresh(oldToken: string = this.getStoredToken()): Promise<string> {
-        const owner = { ...authSession.getSnapshot(), token: oldToken }
+    private async performRefresh(owner: AuthRequestOwner): Promise<string> {
+        const oldToken = owner.token
         const headers: HeaderRecord = {
             'Accept': 'application/json',
         }
@@ -1340,6 +1382,9 @@ class ApiService {
 
         if (!response.ok) {
             const parsed = await this.extractError(response)
+            this.assertCurrentOwner(owner)
+            const currentToken = this.getStoredToken()
+            if (currentToken && currentToken !== oldToken) return currentToken
             const error = new ApiError(response.status, parsed.message, parsed)
             if ((response.status === 401 || response.status === 403) && !this.isForbiddenOriginError(response.status, parsed.message)) {
                 this.expireAuth()
@@ -1348,6 +1393,9 @@ class ApiService {
         }
 
         const body = await response.json() as BrowserAuthResponse & Record<string, unknown>
+        this.assertCurrentOwner(owner)
+        const currentToken = this.getStoredToken()
+        if (currentToken && currentToken !== oldToken) return currentToken
         const nextToken = this.selectAccessToken(body)
         if (!nextToken) {
             throw new ApiError(503, 'Authentication service returned no access token', {
@@ -1357,25 +1405,22 @@ class ApiService {
             })
         }
 
-        this.assertCurrentOwner(owner)
-        authSession.rotateToken(nextToken, body.user?.user_hash)
-        if (body.user) {
-            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(body.user))
-        }
+        authSession.rotateToken(nextToken, body.user?.user_hash, body.user, body.accessible_projects)
         const detail = this.sanitizeAuthResponse(body, nextToken)
         window.dispatchEvent(new CustomEvent<AuthRefreshedDetail>('auth:refreshed', { detail }))
         return nextToken
     }
 
     async refreshAccessToken(oldToken: string = this.getStoredToken()): Promise<string> {
-        const rotatedToken = this.getStoredToken()
-        if (rotatedToken && oldToken && rotatedToken !== oldToken) return rotatedToken
-        if (!refreshInFlight) {
-            refreshInFlight = this.performRefresh(oldToken).finally(() => {
-                refreshInFlight = null
-            })
-        }
-        return refreshInFlight
+        const owner = authSession.getSnapshot()
+        if (owner.sessionPhase !== 'authenticated' || !owner.token) return this.terminalAuthResult()
+        if (oldToken && owner.token !== oldToken) throw new ApiError(401, 'The authentication session changed.', { code: 'auth_epoch_changed' })
+        if (refreshInFlight && authSession.isCurrent(refreshInFlight.owner)) return refreshInFlight.operation
+        const operation = this.performRefresh(owner).finally(() => {
+            if (refreshInFlight?.operation === operation) refreshInFlight = null
+        })
+        refreshInFlight = { owner, operation }
+        return operation
     }
 
     /**
@@ -1491,11 +1536,12 @@ class ApiService {
      */
     async logout(): Promise<{ success?: boolean; message?: string }> {
         const token = this.getStoredToken()
-        const refresh = refreshInFlight
-        authSession.beginLogout()
+        const refresh = refreshInFlight?.operation
+        const owner = authSession.beginLogout()
         const operation = (async () => {
             try {
                 if (refresh) await refresh.catch(() => undefined)
+                if (!authSession.isCurrent(owner) || !token) return { success: true }
                 return await this.request<{ success?: boolean; message?: string }>('/auth/logout', {
                     method: 'POST',
                     credentials: 'include',
@@ -1648,15 +1694,8 @@ class ApiService {
         )
     }
 
-    /**
-     * Get the stored token from localStorage
-     */
     private getStoredToken(): string {
-        const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-        if (!token) {
-            return ''
-        }
-        return token.replace(/"/g, '') // Remove quotes from token
+        return authSession.getSnapshot().token
     }
 
     private createClientId(prefix: string): string {
@@ -1738,7 +1777,7 @@ class ApiService {
                 ? prepareRetainedLlmRequest(feature, supplied, signal, undefined, origin)
                 : prepareLlmRequest(feature, supplied, signal, undefined, origin))
         this.assertCurrentOwner(owner)
-        let rejectCredential = credentialSession.rejectionHandler(feature)
+        let rejectCredential = providerKeyVault.rejectionHandler(feature)
         llmIntents.retain(feature, requestId, llm)
         try {
             let value: T
@@ -1753,7 +1792,7 @@ class ApiService {
                     throw new ApiError(409, 'The profile changed since this request started.', { code: 'LLM_EXECUTION_INTENT_CHANGED', requestId, retryable: false })
                 }
                 this.assertCurrentOwner(owner)
-                rejectCredential = credentialSession.rejectionHandler(feature)
+                rejectCredential = providerKeyVault.rejectionHandler(feature)
                 value = await send(llm)
             }
             if (finished(value)) llmIntents.settle(feature, requestId)
@@ -2036,6 +2075,10 @@ class ApiService {
     }
 
     /** Mixed-type library page (`creation_at DESC, card_id DESC`); refresh from offset 0 after list-changing commands. */
+    async getPlayCounts(workspaceId: string): Promise<Record<'worlds' | 'items' | 'lorebooks' | 'novels' | 'adventures' | 'chats', number>> {
+        return this.authenticatedRequest('/workspaces/' + encodeURIComponent(workspaceId) + '/play-counts', this.getStoredToken(), { method: 'GET' })
+    }
+
     async listLibraryCards(workspaceId: string, query: LibraryQuery = {}, options: { signal?: AbortSignal } = {}): Promise<LibraryPage> {
         if (query.collection_id !== undefined && query.uncollected) throw new Error('Collection and uncollected filters are exclusive.')
         if (query.character_role !== undefined && query.card_type !== 'character') throw new Error('A character role needs the character card type.')
@@ -2161,18 +2204,18 @@ class ApiService {
 
     async getUserPreferences(): Promise<UserPreferences> {
         const token = this.getStoredToken()
-        return withNarrationTier(await this.authenticatedRequest<UserPreferencesWire>('/user/preferences', token, {
+        return this.authenticatedRequest<UserPreferences>('/user/preferences', token, {
             method: 'GET',
-        }))
+        })
     }
 
-    /** Partial update (08 §5.2): only the fields present are sent and written. */
-    async updateUserPreferences(body: UserPreferencesUpdate): Promise<UserPreferences> {
+    /** `PATCH /user/preferences` (08 §5.2): the body is exactly `{preferred_language}`. */
+    async updateUserPreferences({ preferred_language }: UserPreferencesUpdate): Promise<UserPreferences> {
         const token = this.getStoredToken()
-        return withNarrationTier(await this.authenticatedRequest<UserPreferencesWire>('/user/preferences', token, {
+        return this.authenticatedRequest<UserPreferences>('/user/preferences', token, {
             method: 'PATCH',
-            body: body as unknown as BodyInit,
-        }))
+            body: { preferred_language } as unknown as BodyInit,
+        })
     }
 
     /**
@@ -2213,86 +2256,72 @@ class ApiService {
     // Account scope: no workspace selector, except `recommended_for` an owned card,
     // which the caller sends through that card's workspace client (08 §5.1).
 
-    /**
-     * Controls, ranges, defaults, text limits and health per surface and tier
-     * (`GET /voices/capabilities`), mapped to the 09 §1.5 view model by
-     * `toVoiceCapabilities`. Shared for 60 s per account (09 §7); `fresh` skips
-     * the cache. A body that is not a capabilities object rejects.
-     */
+    /** The account capability document from the shared, versioned voice context. */
     async getVoiceCapabilities(options: { fresh?: boolean } = {}): Promise<VoiceCapabilities> {
         this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        const read = cachedVoiceCapabilities(`voice-v3:${token}`, async () => {
-            const raw = await this.authenticatedRequest<unknown>('/voices/capabilities', token, {
-                method: 'GET',
-                omitWorkspaceScope: true,
-            })
-            const capabilities = toVoiceCapabilities(raw)
-            if (!capabilities) throw new ApiError(502, 'The voice capabilities response was not recognised.')
-            return capabilities
-        }, options)
-        rememberVoiceCapabilities(token, read)
-        return read
+        const owner = authSession.getSnapshot()
+        // The store owns the API client. Resolve it on use to avoid constructing
+        // the singleton before the API module has finished initialization.
+        const { voiceStore } = await import('@/shared/voice/voiceStore')
+        this.assertCurrentOwner(owner)
+        await (options.fresh ? voiceStore.refresh() : voiceStore.load())
+        this.assertCurrentOwner(owner)
+        const state = voiceStore.context(null)
+        if (state.failed || !state.context?.capabilities) throw new ApiError(503, 'Voice capabilities are unavailable.')
+        return state.context.capabilities
     }
 
     /**
-     * This account's last capabilities read, synchronously, while it is within the
-     * 60 s cache lifetime; otherwise null (never a request). Lets a voice surface
-     * render its settled state on its first frame when the cache is warm.
+     * What the voice picker and Voice Studio need, in one read (`GET /voices/context`): capabilities, every saved
+     * voice with its catalog entry and whether it can be used, the voices named in `keys`, the preview lines and
+     * the previews left. Pass the context already held to revalidate it: a 304 answers with that one.
+     *
+     * Account scope, except with `callSessionId` (the chat a call would start in), which is read through that
+     * chat's `withWorkspace(id)` client.
      */
-    peekVoiceCapabilities(): VoiceCapabilities | null {
-        const snapshot = voiceCapabilitiesSnapshot
-        if (!snapshot || snapshot.key !== this.getStoredToken() || snapshot.expiresAt <= Date.now()) return null
-        return snapshot.value
-    }
-
-    /** One page of the user catalog (`GET /voices/catalog`); `cursor` is the previous page's `next_cursor`. */
-    async listVoiceCatalog(filters: CatalogQuery = {}, cursor?: string | null, options: { signal?: AbortSignal } = {}): Promise<CatalogPage> {
+    async getVoiceContext(held?: VoiceContext, query: VoiceContextQuery = {}, options: { signal?: AbortSignal } = {}): Promise<VoiceContext> {
         this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        const raw = await this.authenticatedRequest<unknown>(`/voices/catalog${catalogQueryString(filters, cursor)}`, token, {
+        const raw = await this.authenticatedRequest<unknown>(`/voices/context${voiceContextQueryString(query)}`, this.getStoredToken(), {
             method: 'GET',
-            omitWorkspaceScope: !filters.recommended_for?.trim(),
+            cache: 'no-store',
+            notModified: held !== undefined,
+            headers: held ? { 'If-None-Match': `"${held.version}"` } : {},
+            omitWorkspaceScope: query.callSessionId == null,
             ...(options.signal ? { signal: options.signal } : {}),
         })
+        if (raw === undefined && held) return held
+        const context = toVoiceContext(raw)
+        if (!context) throw new ApiError(502, 'The voice context response was not recognised.')
+        return context
+    }
+
+    /**
+     * One page of the catalog (`GET /voices/catalog`); `cursor` is the previous page's `next_cursor`.
+     * `callSessionId` names the chat a call would start in, so each row's `usable.call` uses that chat's language;
+     * it is read through the chat's `withWorkspace(id)` client. `held` revalidates a first page already shown:
+     * a 304 answers with it.
+     */
+    async listVoiceCatalog(
+        filters: CatalogQuery = {},
+        cursor?: string | null,
+        options: { signal?: AbortSignal; callSessionId?: number | null; held?: CatalogPage } = {},
+    ): Promise<CatalogPage> {
+        this.assertVoicesEnabled()
+        const token = this.getStoredToken()
+        const held = options.held?.version ? options.held : undefined
+        const raw = await this.authenticatedRequest<unknown>(`/voices/catalog${catalogQueryString(filters, cursor, options.callSessionId)}`, token, {
+            method: 'GET',
+            cache: 'no-store',
+            notModified: held !== undefined,
+            headers: held ? { 'If-None-Match': `"${held.version}"` } : {},
+            omitWorkspaceScope: !filters.recommended_for?.trim() && options.callSessionId == null,
+            ...(options.signal ? { signal: options.signal } : {}),
+        })
+        if (raw === undefined && held) return held
         return toCatalogPage(raw)
     }
 
-    /**
-     * Batch lookup for badges (`GET /voices/catalog?keys=`, ≤ 100 per request):
-     * includes non-public voices the caller references. Blank and repeated keys
-     * are dropped; more than 100 keys go out in several requests.
-     */
-    async getVoiceCatalogByKeys(keys: readonly string[]): Promise<CatalogVoice[]> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        const items: CatalogVoice[] = []
-        for (const batch of catalogKeyBatches(keys)) {
-            const query = new URLSearchParams({ keys: batch.join(',') })
-            const raw = await this.authenticatedRequest<unknown>(`/voices/catalog?${query.toString()}`, token, {
-                method: 'GET',
-                omitWorkspaceScope: true,
-            })
-            items.push(...toCatalogItems(raw))
-        }
-        return items
-    }
 
-    /**
-     * What the caller hears for each voice path of one document (`GET
-     * /voices/effective`, D35). A `preset` ref is account level; every other
-     * ref must be called on the document's `withWorkspace(id)` client (422
-     * without the selector, 404 elsewhere).
-     */
-    async getEffectiveVoice(refType: EffectiveVoiceRefType, refId: string): Promise<EffectiveVoiceResponse> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        const query = new URLSearchParams({ ref_type: refType, ref_id: refId })
-        return this.authenticatedRequest<EffectiveVoiceResponse>(`/voices/effective?${query.toString()}`, token, {
-            method: 'GET',
-            omitWorkspaceScope: refType === 'preset',
-        })
-    }
 
     // --- Minor reports (R2-BE-02, EP-10) -------------------------------------
     // Account scope. While the feature is closed, the status reads `enabled:
@@ -2889,20 +2918,6 @@ class ApiService {
 
     // --- Voice presets (user-facing) ---------------------------------------
 
-    /** The caller's presets plus the globals the BFF shows them (EP-4), never filtered here (R-15). */
-    async listVoicePresets(q?: string): Promise<VoicePreset[]> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        const rows: VoicePreset[] = []
-        for (let skip = 0; ; skip += 100) {
-            const params = new URLSearchParams({ skip: String(skip), limit: '100' })
-            if (q?.trim()) params.set('q', q.trim())
-            const page = await this.authenticatedRequest<VoicePreset[]>(`/voice-presets?${params}`, token, { method: 'GET' })
-            rows.push(...page)
-            if (page.length < 100) return [...new Map(rows.map(row => [row.preset_id, row])).values()]
-        }
-    }
-
     /** EP-3: a V2 body. */
     async createVoicePreset(body: VoicePresetV2Write): Promise<VoicePreset> {
         this.assertVoicesEnabled()
@@ -2971,48 +2986,6 @@ class ApiService {
     async previewVoicePerformance(body: import('@/shared').AuthoredVoicePreview, signal?: AbortSignal): Promise<VoicePresetPreviewResponse> {
         this.assertVoicesEnabled()
         return this.authenticatedRequest('/voice-performance/preview', this.getStoredToken(), { method: 'POST', body: body as unknown as BodyInit, signal, omitWorkspaceScope: true })
-    }
-
-    /**
-     * The fixed recipe-preview texts for a language (`GET /voices/preview-texts`,
-     * 08 §5.1, 03 §5.16 I-4). Account scope. A 404 means an older server: the
-     * caller falls back to its built-in copies of the same texts.
-     */
-    async getPreviewTexts(language: string, options: { signal?: AbortSignal } = {}): Promise<PreviewTextsResponse> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<PreviewTextsResponse>(`/voices/preview-texts?language=${encodeURIComponent(language)}`, token, {
-            method: 'GET',
-            signal: options.signal,
-            omitWorkspaceScope: true,
-        })
-    }
-
-    // --- Session voice settings and voice refresh (EP-1, EP-2) ---------------
-    // Session documents: call these on the session's `withWorkspace(id)` client so
-    // X-Workspace-Id is sent and 409 WORKSPACE_ARCHIVED follows the workspace path.
-
-    /** `GET /{basePath}/{id}/voice-settings`: the session's narration tier override and effective tier. */
-    async getSessionVoiceSettings(basePath: VoiceSessionBasePath, sessionId: number): Promise<SessionVoiceSettings> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<SessionVoiceSettings>(`/${basePath}/${sessionId}/voice-settings`, token, {
-            method: 'GET',
-        })
-    }
-
-    /** `PUT /{basePath}/{id}/voice-settings` with `{tier_override}`; null clears the override. */
-    async setSessionNarrationTier(
-        basePath: VoiceSessionBasePath,
-        sessionId: number,
-        tierOverride: NarrationTier | null,
-    ): Promise<SessionVoiceSettings> {
-        this.assertVoicesEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<SessionVoiceSettings>(`/${basePath}/${sessionId}/voice-settings`, token, {
-            method: 'PUT',
-            body: { tier_override: tierOverride } as unknown as BodyInit,
-        })
     }
 
     /** `POST /character-chats/{id}/voice/refresh` with `{}`: the raw chat DTO (normalise and strip before any echo). */
@@ -3594,23 +3567,29 @@ class ApiService {
         })
     }
 
-    async createLorebook(lorebook: LorebookDraft | Record<string, unknown>): Promise<unknown> {
+    async getLorebookByDraft(draftKey: string): Promise<unknown> {
+        this.assertLorebooksEnabled()
+        return this.authenticatedRequest(`/lorebooks/by-draft/${encodeURIComponent(draftKey)}`, this.getStoredToken(), { method: 'GET' })
+    }
+
+    async createLorebook(lorebook: LorebookDraft | Record<string, unknown>, draftKey?: string): Promise<unknown> {
         this.assertLorebooksEnabled()
         const token = this.getStoredToken()
         return this.authenticatedRequest('/lorebooks', token, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(draftKey ? { 'X-Lorebook-Draft-Id': draftKey } : {}) },
             body: serializeLorebookDraft(lorebook as LorebookDraft & Record<string, unknown>) as unknown as BodyInit,
         })
     }
 
-    async updateLorebook(lorebookId: string, lorebook: Partial<LorebookDraft> | Record<string, unknown>): Promise<unknown> {
+    async updateLorebook(lorebookId: string, lorebook: Partial<LorebookDraft> | Record<string, unknown>, writeStamp?: string): Promise<unknown> {
         this.assertLorebooksEnabled()
+        if (!writeStamp) throw new ApiError(428, 'Reload the lorebook before saving.', { code: 'LOREBOOK_WRITE_STAMP_REQUIRED' })
         const token = this.getStoredToken()
         return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}`, token, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: serializeLorebookDraft(lorebook as LorebookDraft & Record<string, unknown>) as unknown as BodyInit,
+            headers: { 'Content-Type': 'application/json', 'If-Match': `"${writeStamp}"` },
+            body: JSON.stringify(serializeLorebookUpdate(lorebook as LorebookDraft & Record<string, unknown>)),
         })
     }
 
@@ -3763,14 +3742,6 @@ class ApiService {
         this.assertLorebookResourcesEnabled()
         const token = this.getStoredToken()
         return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/resources/${encodeURIComponent(resourceId)}`, token, {
-            method: 'DELETE',
-        })
-    }
-
-    async deleteLorebookEntry(lorebookId: string, entryId: string): Promise<void> {
-        this.assertLorebooksEnabled()
-        const token = this.getStoredToken()
-        await this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/entries/${encodeURIComponent(entryId)}`, token, {
             method: 'DELETE',
         })
     }
@@ -4511,7 +4482,7 @@ class ApiService {
         if (!plan || typeof plan !== 'object' || Array.isArray(plan)
             || Object.keys(plan).some((key) => !keys.includes(key))
             || ![plan.execution_id, plan.profile_id, plan.revision_id].every((value) => typeof value === 'string' && value.length > 0)
-            || !['user_feature', 'user_default', 'system_feature', 'system_default', 'explicit'].includes(plan.resolution_source)
+            || !isLlmResolutionSource(plan.resolution_source)
             || !['platform', 'user_byok'].includes(plan.credential_mode) || typeof plan.replayed !== 'boolean'
             || generation?.id !== plan.execution_id || generation.requestId !== requestId
             || generation.sceneId !== sceneId || result.scene?.id !== sceneId
@@ -4736,11 +4707,11 @@ class ApiService {
     /**
      * Get adventure sessions list
      */
-    async getAdventureSessions(): Promise<any> {
+    async getAdventureSessions(skip = 0, limit?: number): Promise<any> {
         assertFeatureEnabled('adventures')
         const token = this.getStoredToken()
         try {
-            return await this.authenticatedRequest('/adventure-sessions/', token, {
+            return await this.authenticatedRequest(`/adventure-sessions/${limit === undefined ? '' : '?skip=' + skip + '&limit=' + limit}`, token, {
                 method: 'GET'
             })
         } catch (error) {
@@ -4777,6 +4748,23 @@ class ApiService {
     }
 
     // --- Assistants (/assistant/conversations) ---------------------------------
+    async listLorebookProposals(conversationId: number, signal?: AbortSignal): Promise<LorebookProposal[]> {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/lorebook-proposals`, this.getStoredToken(), { method: 'GET', signal })
+        if (!Array.isArray(result) || !result.every(isLorebookProposal)) throw new ApiError(502, 'Invalid lorebook proposals.')
+        return result
+    }
+
+    async applyLorebookProposal(conversationId: number, proposal: LorebookProposal, confirmDeletions: boolean): Promise<LorebookApplyReceipt> {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/lorebook-proposals/${encodeURIComponent(proposal.request_id)}/apply`, this.getStoredToken(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ review_hash: proposal.review_hash, confirm_deletions: confirmDeletions }),
+        })
+        if (!isLorebookReceipt(result) || result.review_hash !== proposal.review_hash || proposal.book_id && result.book_id !== proposal.book_id)
+            throw new ApiError(502, 'Invalid lorebook apply receipt.')
+        return result
+    }
     async getAppAssistantTools(signal?: AbortSignal): Promise<AppToolCapabilities> {
         this.assertAssistantKindEnabled('app')
         const value = await this.authenticatedRequest<unknown>('/assistant/tools', this.getStoredToken(), { signal })
@@ -4812,12 +4800,6 @@ class ApiService {
         if (!value || typeof value !== 'object' || !('items' in value) || !Array.isArray(value.items) || !value.items.every(isAppContentHit))
             throw new ApiError(502, 'Invalid assistant search results.', { code: 'assistant_tools_contract', retryable: false })
         return value.items
-    }
-
-    async mapAssistantContent(ref: AppContentHit['ref'], policy: AppAssistantTools, signal?: AbortSignal): Promise<AppContentMap> {
-        const value = await this.inspectAssistantContent('mw_map_content', { ref }, policy, signal)
-        if (!isAppContentMap(value)) throw new ApiError(502, 'Invalid assistant map.', { code: 'assistant_tools_contract', retryable: false })
-        return value
     }
 
     async stopAppAssistantTurn(conversationId: number, requestId: string): Promise<void> {
@@ -5141,6 +5123,10 @@ class ApiService {
      * Delete all of the current user's data (cards, adventures, generated media).
      * The account itself — username, role and credits — stays active.
      */
+    async getUserDataCleanup(): Promise<{ pending: number }> {
+        return this.authenticatedRequest('/user/data/cleanup', this.getStoredToken(), { method: 'GET', omitWorkspaceScope: true })
+    }
+
     async deleteAllUserData(): Promise<{ message: string; deleted: Record<string, number> }> {
         const token = this.getStoredToken()
         return this.authenticatedRequest('/user/data', token, {
@@ -5181,7 +5167,33 @@ class ApiService {
             if (typeof nextBefore !== 'number' || nextBefore < 1 || nextBefore >= (beforeSequence ?? Number.POSITIVE_INFINITY)) break
             beforeSequence = nextBefore
         }
-        return { ...(response as AdventureSessionMessagesResponse), messages }
+        return withChatModelChoices({ ...(response as AdventureSessionMessagesResponse), messages })
+    }
+
+    /**
+     * Store the text model this chat keeps for itself, or give it up (`null`: the chat follows the activity's
+     * model again). Answers with what the chat keeps now. Called on the chat's `withWorkspace(id)` client.
+     */
+    async setChatLlmSelection(basePath: ChatImageBasePath, sessionId: number, profileId: string | null): Promise<ChatModelChoices> {
+        return this.setChatSelection(basePath, sessionId, 'llm-selection', profileId)
+    }
+
+    /** The same for the chat's scene images: `null` returns it to the account's image default. */
+    async setChatImageSelection(basePath: ChatImageBasePath, sessionId: number, profileId: string | null): Promise<ChatModelChoices> {
+        return this.setChatSelection(basePath, sessionId, 'image-selection', profileId)
+    }
+
+    private async setChatSelection(basePath: ChatImageBasePath, sessionId: number, route: 'llm-selection' | 'image-selection',
+        profileId: string | null): Promise<ChatModelChoices> {
+        if (basePath === 'adventure-sessions') assertFeatureEnabled('adventures')
+        const result = await this.authenticatedRequest<unknown>(`/${basePath}/${sessionId}/${route}`, this.getStoredToken(), {
+            method: 'PUT', cache: 'no-store', body: { profile_id: profileId } as unknown as BodyInit,
+        })
+        try {
+            return parseChatModelChoices(result)
+        } catch {
+            throw new ApiError(502, 'The chat model choice returned an invalid answer.')
+        }
     }
 
     /** Durable state of a chat request, read without running it; the completed turn itself comes from the history. */
@@ -5193,7 +5205,7 @@ class ApiService {
         if ((keys !== 'dispatch,execution_id,recovery_required,request_id,status' && !(status === 'completed' && keys === 'execution_id,recovery_required,request_id,status,turn'))
             || result.request_id !== requestId || typeof result.recovery_required !== 'boolean'
             || typeof result.execution_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(result.execution_id)
-            || !['admitted', 'running', 'completed', 'failed', 'cancelled', 'awaiting_credential'].includes(status as string)
+            || !['admitted', 'running', 'completed', 'failed', 'cancelled'].includes(status as string)
             || (status === 'completed' && result.recovery_required)) {
             throw new ApiError(502, 'Chat reconciliation returned an invalid state.')
         }
@@ -5204,7 +5216,7 @@ class ApiService {
             const selection = llm?.selection as Record<string, unknown> | undefined
             const uuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
             if (!value || Object.keys(value).sort().join(',') !== 'content,existing_user_message_id,llm'
-                || typeof value.content !== 'string' || !value.content.trim() || value.content.length > 32000
+                || typeof value.content !== 'string' || !value.content.trim()
                 || value.existing_user_message_id !== null && (!Number.isSafeInteger(value.existing_user_message_id) || Number(value.existing_user_message_id) < 1)
                 || !llm || Object.keys(llm).some(key => !['selection', 'expected_revision_id', 'retry_of_execution_id'].includes(key))
                 || !selection || (selection.mode === 'inherit' ? Object.keys(selection).join(',') !== 'mode'
@@ -5616,9 +5628,21 @@ class ApiService {
         return this.profileRequest('/images/catalog')
     }
 
-    /** Active app profiles plus the caller's own, with the defaults. */
-    getImageProfiles(): Promise<ImageProfileList> {
-        return this.profileRequest('/images/profiles')
+    /**
+     * Active app profiles plus the caller's own, with the defaults. With `held`, the server is asked whether
+     * that version is still current and `held` is returned as it is when so (a 304 with no body).
+     */
+    async getImageProfiles(held?: ImageProfileList): Promise<ImageProfileList> {
+        const result = await this.authenticatedRequest<ImageProfileList | undefined>('/images/profiles', this.getStoredToken(), {
+            method: 'GET', cache: 'no-store', notModified: held !== undefined,
+            headers: held?.version ? { 'If-None-Match': `"${held.version}"` } : {},
+        })
+        if (result === undefined) {
+            if (held) return held
+            throw new Error('The image profile list came back empty.')
+        }
+        assertPublicLlmData(result)
+        return result
     }
 
     /** Pick a personal default image profile; null falls back to the app default. */
@@ -5737,6 +5761,24 @@ class ApiService {
             && value.target.type === body.target_type && value.target.id === body.target_id
             && value.instrumental === (body.instrumental ?? false)
             && (body.model_alias === undefined || value.model_alias === body.model_alias)))
+    }
+
+    /** The music models this server offers, its default, and the caller's remembered choice (account-level). */
+    async getThemeSongModels(): Promise<ThemeSongModelList> {
+        const token = this.getStoredToken()
+        return this.authenticatedRequest<unknown>('/theme-songs/models', token, { method: 'GET', cache: 'no-store' })
+            .then((value) => this.workflowResult(value, verifyThemeSongModelList))
+    }
+
+    /** Remembers the caller's music model; null follows the default again. The answer is the new list. */
+    async setThemeSongPreference(modelAlias: string | null): Promise<ThemeSongModelList> {
+        const token = this.getStoredToken()
+        return this.authenticatedRequest<unknown>('/theme-songs/preferences', token, {
+            method: 'PUT',
+            cache: 'no-store',
+            body: { model_alias: modelAlias } as unknown as BodyInit,
+        }).then((value) => this.workflowResult(value, (value): value is ThemeSongModelList => verifyThemeSongModelList(value)
+            && (modelAlias === null ? value.selected_alias === value.default_alias : value.selected_alias === modelAlias)))
     }
 
     /** List the theme songs attached to a given card (most recent first). */
@@ -5918,18 +5960,18 @@ class ApiService {
     }
 
     /** List the user's 1:1 character chats (most recent state per chat). */
-    async getCharacterChats(): Promise<any> {
+    async getCharacterChats(skip = 0, limit?: number): Promise<any> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest('/character-chats/', token, {
+        return this.authenticatedRequest(`/character-chats/${limit === undefined ? '' : '?skip=' + skip + '&limit=' + limit}`, token, {
             method: 'GET'
         })
     }
 
     /** Fetch character-chat session metadata. Conversation rows live under `/messages`. */
-    async getCharacterChat(chatId: number): Promise<any> {
+    async getCharacterChat(chatId: number, signal?: AbortSignal): Promise<any> {
         const token = this.getStoredToken()
         return this.authenticatedRequest(`/character-chats/${chatId}`, token, {
-            method: 'GET'
+            method: 'GET', signal
         })
     }
 
@@ -5954,7 +5996,7 @@ class ApiService {
             if (typeof nextBefore !== 'number' || nextBefore < 1 || nextBefore >= (beforeSequence ?? Number.POSITIVE_INFINITY)) break
             beforeSequence = nextBefore
         }
-        return { ...(response as CharacterChatMessagesResponse), messages }
+        return withChatModelChoices({ ...(response as CharacterChatMessagesResponse), messages })
     }
 
     /** Recent voice calls across all of the user's character chats (call-history feed). */

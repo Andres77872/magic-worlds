@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Mic, ShieldCheck, Waves } from 'lucide-react'
+import { ArrowLeft, Bot, Mic, ShieldCheck, Waves } from 'lucide-react'
 import { IN_APP_COPY_DRAFTS, consentCopyFor, legalLanguage, releasedInAppCopy, type ConsentVersion } from '@/features/legal/documents'
 import { Badge, Button, Icon, Modal } from '@/ui/primitives'
 
@@ -13,8 +13,20 @@ export interface VoiceConsentModalProps {
     setup?: ReactNode
     /** The setup is not ready (no usable voice or model yet): the start waits for it. */
     startDisabled?: boolean
+    /**
+     * A step of the setup shown in place of the dialog's content (choosing the call's voice):
+     * the same dialog, never a second overlay on top of it. Closing the dialog while a step
+     * shows goes back to the setup.
+     */
+    step?: VoiceConsentStep | null
     onAccept: () => void | Promise<void>
     onDecline: () => void
+}
+
+export interface VoiceConsentStep {
+    title: string
+    body: ReactNode
+    onBack: () => void
 }
 
 /**
@@ -24,8 +36,29 @@ export interface VoiceConsentModalProps {
  */
 const DISCLOSURES = ['aiInteraction', 'micAccess', 'processing', 'transcripts', 'noRecordings', 'endAnytime'] as const
 
-export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleConsent = false, isAccepting = false, setup, startDisabled = false, onAccept, onDecline }: VoiceConsentModalProps) {
+export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleConsent = false, isAccepting = false, setup, startDisabled = false, step = null, onAccept, onDecline }: VoiceConsentModalProps) {
     const { t, i18n } = useTranslation()
+    const stepRef = useRef<HTMLDivElement>(null)
+    const setupRef = useRef<HTMLDivElement>(null)
+    // Focus follows the content: into the step when it opens, back to the control that opened it after.
+    const stepShowing = step !== null
+    const stepWasShowing = useRef(false)
+    useEffect(() => {
+        if (!open) {
+            stepWasShowing.current = false
+            return
+        }
+        if (stepShowing) {
+            // The step starts at its top. Focusing a block taller than the dialog would scroll it past the body's
+            // padding, and the body may have been left scrolled by the setup.
+            stepRef.current?.focus({ preventScroll: true })
+            const body = stepRef.current?.parentElement
+            if (body) body.scrollTop = 0
+        }
+        // The control that opened the step is in the setup, which is shown again in this commit.
+        else if (stepWasShowing.current) setupRef.current?.querySelector<HTMLElement>('[data-step-return]')?.focus()
+        stepWasShowing.current = stepShowing
+    }, [open, stepShowing])
     const copy = consentCopyFor(consentVersion)
     const language = legalLanguage(i18n.language)
     // R2-FE-01 (13 §5.8 "With voice-v2"): the scoped retention line, once its draft is final (voice-v2 is, I-71).
@@ -39,11 +72,15 @@ export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleCons
     return (
         <Modal
             open={open}
-            onClose={onDecline}
-            title={staleConsent ? t('interaction.voiceConsent.titleReview') : t('interaction.voiceConsent.titleStart')}
+            onClose={step ? step.onBack : onDecline}
+            title={step ? step.title : staleConsent ? t('interaction.voiceConsent.titleReview') : t('interaction.voiceConsent.titleStart')}
             icon={<Icon icon={Mic} size={22} className="text-ember-400" />}
             size="lg"
-            footer={
+            footer={step ? (
+                <Button variant="ghost" onClick={step.onBack} iconLeft={<Icon icon={ArrowLeft} size={16} />}>
+                    {t('interaction.voiceConsent.backToSetup')}
+                </Button>
+            ) : (
                 <>
                     <Button variant="ghost" onClick={onDecline} disabled={isAccepting}>
                         {t('interaction.voiceConsent.notNow')}
@@ -57,9 +94,15 @@ export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleCons
                         {isAccepting ? t('interaction.voiceConsent.starting') : t('interaction.voiceConsent.consentStart')}
                     </Button>
                 </>
-            }
+            )}
         >
-            <div className="flex flex-col gap-5 text-body text-parchment-200">
+            {/* The step is a focus target of its own, so focus has somewhere to land when the two swap. The setup
+                stays mounted under a step (`hidden`, out of the tab order and the accessibility tree), so what was
+                set in it is still there when the step goes back. */}
+            <div ref={stepRef} tabIndex={-1} hidden={!step} className="focus-visible:shadow-none" data-testid="voice-consent-step">
+                {step?.body}
+            </div>
+            <div ref={setupRef} hidden={Boolean(step)} className="flex flex-col gap-5 text-body text-parchment-200" data-testid="voice-consent-setup">
                 {setup}
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="ember" icon={<Icon icon={Waves} size={12} />}>{t('interaction.voiceConsent.badgeMicrophone')}</Badge>

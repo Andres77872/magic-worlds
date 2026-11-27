@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyStoryStructureAcknowledgement } from './storyContract'
@@ -12,7 +13,7 @@ import { snapshotRestoreOptions,snapshotRestorePreview } from '@/test/fixtures/s
 import type { StorySnapshotRestoreOperation } from '@/shared'
 
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','restore-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('restore-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 const operation=():StorySnapshotRestoreOperation=>({op:'restore_snapshot',snapshotId:3,manifestHash:'d'.repeat(64),expectedSourceVersion:'c'.repeat(64),sourceStructureRevision:5,options:snapshotRestoreOptions()})
 it('binds a read-only restore preview to the owned snapshot and exact selected options',async()=>{
@@ -51,9 +52,9 @@ it('keeps restore review behind the novels flag',async()=>{
     await expect(apiService.previewStorySnapshotRestore('story-1',3,snapshotRestoreOptions())).rejects.toThrow('Novels are disabled.')
     expect(fetchMock).not.toHaveBeenCalled()
 })
-const files=['preview','receipt','history'].map((name)=>'/tmp/novel-restore-smoke-'+name+'.json')
-it.skipIf(files.some((path)=>!existsSync(path)))('verifies actual isolated MySQL restore review, receipt and retained history',()=>{
-    const [preview,receipt,history]=files.map((path)=>JSON.parse(readFileSync(path,'utf-8')))
+const files=['preview','receipt','history'].map((name)=>'novel-restore-smoke-'+name+'.json')
+novelIntegration('verifies actual isolated MySQL restore review, receipt and retained history',()=>{
+    const [preview,receipt,history]=files.map(readNovelResponse)
     expect(verifySnapshotRestorePreview(preview,receipt.storyId,receipt.write.operation.snapshotId,receipt.write.operation.options)).toBe(true)
     expect(verifyStoryStructureAcknowledgement(receipt.ack,receipt.write.expectedStructureRevision,{storyId:receipt.storyId,write:receipt.write})).toBe(true)
     expect(verifyStoryStructureRevision(history,receipt.storyId,receipt.ack.structureRevision)).toBe(true)

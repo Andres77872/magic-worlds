@@ -160,6 +160,10 @@ export const adminVoicesEn = {
         body: 'A provider key was rejected. This is a configuration issue, not a problem with any voice. Check the key and its scopes in the API server environment.',
         dismiss: 'Dismiss',
     },
+    indexIncomplete: {
+        title: 'The voice index is incomplete',
+        body: 'Only the first {{count}} voices were loaded. Pickers, readiness checks and replacement checks in this console do not see the rest. The catalog manager list is not affected.',
+    },
     toasts: {
         saved: 'Changes saved',
         published: 'Voice published',
@@ -1311,6 +1315,10 @@ export const adminVoicesEs: typeof adminVoicesEn = {
         title: 'Problema de configuración del proveedor de voz',
         body: 'Se rechazó una clave del proveedor. Es un problema de configuración, no de ninguna voz. Revisa la clave y sus permisos en el entorno del servidor de la API.',
         dismiss: 'Descartar',
+    },
+    indexIncomplete: {
+        title: 'El índice de voces está incompleto',
+        body: 'Solo se cargaron las primeras {{count}} voces. Los selectores y las comprobaciones de preparación y de reemplazo de esta consola no ven las demás. La lista del gestor del catálogo no se ve afectada.',
     },
     toasts: {
         saved: 'Cambios guardados',

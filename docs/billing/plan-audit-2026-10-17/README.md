@@ -22,7 +22,7 @@ The follow-up [focused review and fix plan](REVIEW_AND_FIX_PLAN.md) maps every f
 | Voice quantity caps | Narration 0 characters; calls 0 seconds |
 | Test content | Private character `Mira Audit`, persona `E2E Audit Traveler`, chat `74` |
 
-The account, plan, and synthetic content remain available for inspection. Credentials stay outside the repository in a restricted temporary file. No default plan or existing customer account was edited. Product source was left unchanged; this folder contains the audit and reproductions.
+The account, plan, and synthetic content remain available for inspection. Credentials stay outside the repository in a restricted temporary file. No default plan or existing customer account was edited. Product source was left unchanged; this folder contains the findings and accounting probes.
 
 ## Live flow results
 
@@ -30,20 +30,18 @@ The account, plan, and synthetic content remain available for inspection. Creden
 | --- | --- |
 | Register a consumer through the browser | Passed, including password confirmation and the approved age and terms checkboxes. No email was needed. |
 | Root creates the custom plan | Passed with all nine operation rows, explicit narration/call quantities, and copied Free defaults for the other limits. |
-| Root finds and assigns the new consumer | Passed. The consumer saw the custom name, 12 initial credits, and custom limits. [Assignment screenshot](evidence/root-assignment.jpg), [initial profile](evidence/consumer-assigned-profile.json). |
-| Consumer cannot manage plans | All seven live root API attempts returned 403: list/get/create/update plans, list members, read overview, and assign a plan. [Authorization results](evidence/consumer-api-authorization.json). |
-| AI card generation and custom pricing | Passed. The first generation cost exactly 2 credits and consumed one request. The character was saved and published in the private library. [Profile after AI](evidence/consumer-after-ai.json). |
-| AI allowance exhaustion | Passed enforcement. A second complete request returned 402 `PLATFORM_CREDITS_EXHAUSTED` with 7 included credits still available, and made no further debit. The error semantics are finding 6. [Response and counters](evidence/ai-limit-rejection.json). |
+| Root finds and assigns the new consumer | Passed. The consumer saw the custom name, 12 initial credits, and custom limits. |
+| Consumer cannot manage plans | All seven live root API attempts returned 403: list/get/create/update plans, list members, read overview, and assign a plan. |
+| AI card generation and custom pricing | Passed. The first generation cost exactly 2 credits and consumed one request. The character was saved and published in the private library. |
+| AI allowance exhaustion | Passed enforcement. A second complete request returned 402 `PLATFORM_CREDITS_EXHAUSTED` with 7 included credits still available, and made no further debit. The error semantics are finding 6. |
 | First chat with no persona | Failed. The picker offered the AI character as a persona; the backend returned 422. A manual persona was created to continue the audit. See finding 2. |
 | Two live chat replies | Passed after selecting a valid persona. Each cost 3 credits; cumulative usage was 8 including the AI card. Chat history survived reopening the conversation and signing into the production preview. |
-| Third chat at the two-request cap | Correctly rejected, with usage unchanged at 8 and 4 credits remaining. The browser showed a generic failure. [Counters](evidence/consumer-after-chat-rejection.json), [UI](evidence/chat-quota-rejection.jpg). |
-| Deactivate an occupied plan | Correctly rejected. Root received a message that the one member must be moved first. [Guard screenshot](evidence/occupied-plan-guard.jpg). |
+| Third chat at the two-request cap | Correctly rejected, with usage unchanged at 8 and 4 credits remaining. The browser showed a generic failure. |
+| Deactivate an occupied plan | Correctly rejected. Root received a message that the one member must be moved first. |
 | Root raises allowances and consumer retries | Passed. Root changed 12 credits to 18 and two chat requests to three. Existing consumption stayed at 8. The failed turn's Retry action then succeeded and charged 3, yielding 11 used and 7 remaining. |
-| Root and consumer final totals | Agreed at 11 included credits used this day and month, wallet 0. [Root](evidence/root-final-member.jpg), [consumer](evidence/consumer-final-usage.jpg), [final API profile](evidence/consumer-final-profile.json). |
-| Narration at zero characters | Passed live enforcement. Play narration answered “Daily voice limit reached. Narration resumes tomorrow.” No narration request or credit debit was recorded. [Screenshot](evidence/narration-zero-cap.jpg). |
+| Root and consumer final totals | Agreed at 11 included credits used this day and month, wallet 0. |
+| Narration at zero characters | Passed live enforcement. Play narration answered “Daily voice limit reached. Narration resumes tomorrow.” No narration request or credit debit was recorded. |
 | Call setup | Opened and cancelled before microphone access. Call seconds and credit reservations were validated in isolated database tests; an actual microphone/provider call was not part of this audit. |
-
-![Root confirms the final test membership](evidence/root-final-member.jpg)
 
 ## Findings
 
@@ -53,7 +51,7 @@ The account, plan, and synthetic content remain available for inspection. Creden
 
 `refund_credit_ledger` subtracts the old charge from the current day's counters without checking whether a reset has already removed that charge. See [models.py](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/models.py:3525). Track a reset epoch or a ledger boundary and compensate only counters that still include the refunded charge.
 
-[Exact counters](evidence/defect-reset-refund.json), reproduction `test_refund_before_daily_reset_preserves_new_usage` in [the accounting probes](test_accounting_findings.py).
+The first case in [the accounting probes](test_accounting_findings.py) reproduces the refund after a daily reset.
 
 ### 2 A new consumer can choose an invalid persona and cannot start chat
 
@@ -61,15 +59,13 @@ The account, plan, and synthetic content remain available for inspection. Creden
 
 [personaCandidates](/home/andres/WebstormProjects/magic-worlds/src/utils/characterRoles.ts:30) appends AI characters to valid personas, while [the backend](/home/andres/PycharmProjects/magic-worlds-api/src/routes/user/route_character_chat.py:584) requires role `persona`. Restrict this picker to persona cards and offer an explicit create-persona path when none exist. Validate before entering a conversation that cannot start.
 
-[API response](evidence/chat-start-api.json), [browser failure](evidence/chat-start-failure.jpg).
-
 ### 3 Monthly resets give consumers and root different monthly totals
 
 **P2, reproduced against real isolated MySQL; also tracked under MEMBER-01.** After 5 credits of usage and a per-user monthly reset, `/user/me` reports 0 monthly credits. Root's member list and overview continue reporting 5.
 
 The consumer projection filters the ledger using the latest monthly reset. Root's [member and overview queries](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/membership_admin_models.py:914) use the calendar ledger without that boundary. Decide whether root needs calendar spend, consumption since reset, or both, and label and test those values consistently. Preserve the original ledger for historical spend.
 
-[Observed totals](evidence/defect-monthly-reset.json), reproduction `test_monthly_reset_has_consistent_root_and_consumer_totals`.
+The accounting probe `test_monthly_reset_has_consistent_root_and_consumer_totals` covers this case.
 
 ### 4 One action paid from both PAYG buckets is counted twice
 
@@ -77,7 +73,7 @@ The consumer projection filters the ledger using the latest monthly reset. Root'
 
 Both [consumer monthly usage](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/models.py:4138) and [root monthly usage](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/membership_admin_models.py:932) count ledger rows as actions. A single operation may have two rows. Count a stable operation/reservation identity separately from credit-source entries.
 
-[Observed counts](evidence/defect-split-payg-count.json), reproduction `test_split_payg_payment_counts_one_operation`. This fixture seeds wallet balances only in a disposable database; it performs no purchase.
+The accounting probe `test_split_payg_payment_counts_one_operation` covers this case. This fixture seeds wallet balances only in a disposable database; it performs no purchase.
 
 ### 5 The consumer BYOK meter rejects a valid backend response
 
@@ -85,15 +81,13 @@ Both [consumer monthly usage](/home/andres/PycharmProjects/magic-worlds-api/src/
 
 Passing the captured response to the parser fails; removing only `novel_assistant` succeeds. Use one maintained feature contract and include current features in its tests.
 
-[Captured response](evidence/capacity-result.json), [paired parser result](evidence/capacity-contract-probe.json), [repeatable parser probe](check_capacity_contract.mjs).
-
 ### 6 Quota exhaustion is presented as an unexplained execution failure
 
 **P2, reproduced live.** A consumer with 4 credits remaining and two chat requests used receives “Chat execution failed.” The UI offers Retry, which remains unsuccessful until the allowance changes. Separately, the exhausted AI request allowance is reported as `PLATFORM_CREDITS_EXHAUSTED` while 7 included credits remain.
 
 The [charge path](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/llm_execution_admission.py:574) combines request allowance and credit availability before returning one insufficient-wallet error. The [WebSocket handler](/home/andres/PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py:2728) emits a generic message for quota failures. Return enough information to distinguish operation allowance, included credit budget, PAYG availability, and concurrency. Explain the next available action in the consumer UI.
 
-[AI response](evidence/ai-limit-rejection.json), [chat failure UI](evidence/chat-quota-rejection.jpg). Raising the plan and retrying successfully verified that enforcement, rather than a model failure, caused the rejection.
+Raising the plan and retrying successfully verified that enforcement, rather than a model failure, caused the rejection.
 
 ### 7 Manual assignment has no durable history contract
 
@@ -124,7 +118,7 @@ The nine operation rows are complete, strict API validation rejects incomplete m
 | Production typecheck and build | Passed |
 | Additional expected-behavior accounting probes | 3 xfailed with strict expectations; each confirms findings 1, 3, or 4 |
 
-The 441 passing tests establish the tested existing behavior. They do not override the three demonstrated accounting failures or the live UI failures. Full outputs are in [evidence](evidence/).
+The 441 passing tests establish the tested existing behavior. They do not override the three demonstrated accounting failures or the live UI failures.
 
 The database runs used MySQL 8.4.11 in a temporary container with networking disabled and memory-backed data. Each test created and dropped a random database through its explicit test socket. Root/consumer identities were supplied by test dependency overrides; plan routes, SQL persistence, quotas, and ledgers were real. No auth, payment, or generation provider was called by those database tests. Live browser generation and chat used the configured real services.
 
@@ -134,7 +128,6 @@ From the frontend repository:
 pnpm exec vitest run --exclude '**/.claude/**' --exclude '**/.codex/**' \
   src/features/admin/membership src/features/profile
 pnpm build
-node --experimental-strip-types docs/billing/plan-audit-2026-10-17/check_capacity_contract.mjs
 ```
 
 From the backend repository, with an explicitly isolated MySQL socket:
@@ -148,7 +141,6 @@ LLM_PROFILE_TEST_MYSQL_SOCKET=/path/to/isolated/mysql.sock \
   tests/integration/test_turn_charge_workspace_database.py
 
 PYTHONPATH="$PWD" \
-MEMBERSHIP_AUDIT_EVIDENCE_DIR=/tmp/membership-audit-reproduction \
 LLM_PROFILE_TEST_MYSQL_SOCKET=/path/to/isolated/mysql.sock \
   .venv/bin/python -m pytest -q -s \
   /home/andres/WebstormProjects/magic-worlds/docs/billing/plan-audit-2026-10-17/test_accounting_findings.py

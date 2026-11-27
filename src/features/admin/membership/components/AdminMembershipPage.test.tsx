@@ -264,7 +264,7 @@ describe('AdminMembershipPage', () => {
 
         expect(await screen.findByRole('heading', { name: 'Usage by plan' })).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: 'Operations this month' })).toBeInTheDocument()
-        const capacity = screen.getByRole('region', { name: 'Profile requests by payer' })
+        const capacity = screen.getByRole('region', { name: 'Model requests by payer' })
         expect(within(capacity).getByText('BYOK · zero app credits')).toBeInTheDocument()
         expect(within(capacity).getByText('17 requests · 2 accounts')).toBeInTheDocument()
         expect(within(capacity).getByText('Historical · payer unknown')).toBeInTheDocument()

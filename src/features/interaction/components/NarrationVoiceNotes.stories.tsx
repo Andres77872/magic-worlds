@@ -14,7 +14,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'Voice notes next to the always-present "AI voice" label of a narrated turn (R1): "Standard voice" when Expressive was not available, and "Voice replaced" per speaker whose chosen voice could not play, with a menu to use the card’s current voice (or change the narrator voice). Turns stored without substitution fields render nothing.',
+                    'Voice notes next to the always-present "AI voice" label of a narrated turn (R1): "Voice replaced" per speaker whose chosen voice could not play, with a menu to use the card’s current voice (or change the narrator voice). Turns stored without substitution fields render nothing.',
             },
         },
     },
@@ -34,10 +34,6 @@ type Story = StoryObj<typeof meta>
 
 export const Replaced: Story = {}
 
-export const StandardFallback: Story = {
-    args: { clips: [clip(0, { kind: 'narrator', substitution_reason: 'tier_fallback' })] },
-}
-
 export const ReplacedNarrator: Story = {
     args: { clips: [clip(0, { kind: 'narrator', substitution_reason: 'voice_unavailable', voice_name: 'Theo' })] },
 }
@@ -45,7 +41,7 @@ export const ReplacedNarrator: Story = {
 export const SeveralSpeakers: Story = {
     args: {
         clips: [
-            clip(0, { kind: 'narrator', substitution_reason: 'tier_fallback' }),
+            clip(0, { kind: 'narrator', substitution_reason: 'voice_unavailable', voice_name: 'Theo' }),
             clip(1, { kind: 'speech', speaker_id: 'c1', speaker_name: 'Rook', substitution_reason: 'voice_removed', voice_name: 'Ava', original_voice_name: 'Mia' }),
             clip(2, { kind: 'speech', speaker_id: 'c2', speaker_name: 'Wren', substitution_reason: 'voice_blocked' }),
         ],

@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { FAIL_OPEN_VOICE_STATUS } from '@/shared/voice'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
 import { FAIL_OPEN_VOICE_AVAILABILITY, useVoiceAvailability } from './useVoiceAvailability'
 
 const off = toVoiceCapabilities({ surfaces: {}, status: { narration_available: false, calls_available: false, auto_narration_paused: true } })!
@@ -58,12 +58,10 @@ describe('useVoiceAvailability', () => {
         expect(FAIL_OPEN_VOICE_AVAILABILITY).not.toHaveProperty('providerRoute')
     })
 
-    it('always reports the voice-v2 consent version, whatever the plan (I-68)', async () => {
-        for (const body of [BFF_R0_BODY, BFF_EL_PLUS_BODY]) {
-            const api = { getVoiceCapabilities: vi.fn(async () => toVoiceCapabilities(body)!) }
-            const { result } = renderHook(() => useVoiceAvailability(api, true))
-            await waitFor(() => expect(api.getVoiceCapabilities).toHaveBeenCalled())
-            expect(result.current).toEqual({ ...FAIL_OPEN_VOICE_STATUS, consentVersion: 'voice-v2' })
-        }
+    it('always reports the voice-v2 consent version (I-68)', async () => {
+        const api = { getVoiceCapabilities: vi.fn(async () => toVoiceCapabilities(BFF_R0_BODY)!) }
+        const { result } = renderHook(() => useVoiceAvailability(api, true))
+        await waitFor(() => expect(api.getVoiceCapabilities).toHaveBeenCalled())
+        expect(result.current).toEqual({ ...FAIL_OPEN_VOICE_STATUS, consentVersion: 'voice-v2' })
     })
 })

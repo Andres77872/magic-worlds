@@ -282,8 +282,6 @@ describe('GalleryPage', () => {
         vi.mocked(apiService.getVoiceCapabilities).mockResolvedValue({
             surfaces: [],
             provider_route: 'elevenlabs',
-            tiers_allowed: ['standard'],
-            narration_tier: 'standard',
             consent_version_required: 'voice-v2',
             status: { narration_available: true, calls_available: false, auto_narration_paused: false },
         })

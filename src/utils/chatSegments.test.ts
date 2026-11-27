@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TFunction } from 'i18next'
 import type { ChatSpeakerRosterEntry } from '@/shared'
-import { ChatJsonPreview, finalizeResponseSegments, resolveSegmentIdentity, safeResponseSegments, segmentsToPlainText } from './chatSegments'
+import { ChatJsonPreview, finalizeResponseSegments, resolveSegmentIdentity, segmentsToPlainText } from './chatSegments'
 
 const roster = new Map<string, ChatSpeakerRosterEntry>([
     ['aria', { speaker_id: 'aria', name: 'Aria', image_url: '/images/aria.webp' }],
@@ -80,10 +80,16 @@ describe('ChatJsonPreview', () => {
         expect(() => new ChatJsonPreview(roster).feed(text)).toThrow()
     })
 
-    it('applies decoded point and entry budgets', () => {
-        expect(() => new ChatJsonPreview(roster).feed(JSON.stringify({ segments: [{ kind: 'narrator', content: 'x'.repeat(4_001) }] }))).toThrow()
-        expect(() => new ChatJsonPreview(roster).feed(JSON.stringify({ segments: Array.from({ length: 33 }, () => ({ kind: 'narrator', content: 'x' })) }))).toThrow()
+    it('never rejects a reply for its length or its number of segments', () => {
+        const long = new ChatJsonPreview(roster).feed(JSON.stringify({ segments: [{ kind: 'narrator', content: 'x'.repeat(60_000) }] }))
+        expect(long[0].content).toHaveLength(60_000)
+        const many = new ChatJsonPreview(roster).feed(JSON.stringify({ segments: Array.from({ length: 200 }, () => ({ kind: 'narrator', content: 'x'.repeat(2_000) })) }))
+        expect(many).toHaveLength(200)
         expect(new ChatJsonPreview(roster).feed(JSON.stringify({ segments: [{ kind: 'narrator', content: '😀'.repeat(3_000) }] }))[0].content).toHaveLength(6_000)
+    })
+
+    it('treats an overlong identifier as a malformed reply', () => {
+        expect(() => new ChatJsonPreview(roster).feed(JSON.stringify({ segments: [{ kind: 'speech', speaker_id: 's'.repeat(161), content: 'x' }] }))).toThrow()
     })
 })
 
@@ -104,6 +110,5 @@ describe('readable chat projections', () => {
 
     it('removes streaming only and preserves complete Unicode content', () => {
         expect(finalizeResponseSegments([{ kind: 'narrator', content: 'Hi', streaming: true }])).toEqual([{ kind: 'narrator', content: 'Hi' }])
-        expect(safeResponseSegments([{ kind: 'narrator', content: '😀'.repeat(4_001) }])[0].content).toBe('😀'.repeat(4_000))
     })
 })

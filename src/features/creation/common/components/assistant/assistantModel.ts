@@ -61,6 +61,9 @@ export interface AssistantBindings {
         targetId: string | null
         title: string
         current: Lorebook
+        mode?: 'ask' | 'propose'
+        draftKey?: string
+        draftVersion?: number
     }
     app: {
         /** Markdown knowledge sent with each question (see appKnowledge.ts). */

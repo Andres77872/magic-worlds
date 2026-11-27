@@ -6,7 +6,7 @@ import { Badge, cx } from '@/ui/primitives'
 interface VoiceUsageStripProps {
     /** Today's D24 usage (narration characters, call seconds) from the profile; null hides those items. */
     usage: VoiceUsageView | null
-    /** Recipe previews left today, kept current by each preview answer; null hides the item. */
+    /** Voice previews left today, kept current by each preview answer; null hides the item. */
     previewsLeft: number | null
     /** One item per line, without separators (a narrow side panel). */
     stacked?: boolean

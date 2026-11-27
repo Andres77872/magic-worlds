@@ -46,6 +46,7 @@ vi.mock('@/app/hooks', () => ({
         inProgressAdventures,
         editInProgress,
         deleteInProgress,
+        ensurePlayCatalog: vi.fn().mockResolvedValue(undefined),
         loadData,
         loadingState: { isLoading: false },
     }),

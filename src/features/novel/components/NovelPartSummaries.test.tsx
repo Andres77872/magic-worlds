@@ -62,6 +62,6 @@ it('plans a book summary from current part, chapter and scene summaries exactly 
     expect(bookFromSummaries(story())).toEqual({ anchorSceneId: 'scene-2', uncovered: 0 })
     // A stale Part One leaves the Prologue to its chapter summary and The Gate's scene uncovered.
     expect(bookFromSummaries(story((value) => { value.chapters[1].scenes[0].revision = 2 }))).toEqual({ anchorSceneId: null, uncovered: 1 })
-    // Over the 4,000-character limit a summary is not sent, so it covers nothing.
-    expect(bookFromSummaries(story((value) => { value.parts[0].details.summary = 'x'.repeat(4001) }))).toEqual({ anchorSceneId: null, uncovered: 1 })
+    // A long summary is still sent (only the token budget can leave it out), so it covers its part.
+    expect(bookFromSummaries(story((value) => { value.parts[0].details.summary = 'x'.repeat(4001) }))).toEqual({ anchorSceneId: 'scene-2', uncovered: 0 })
 })

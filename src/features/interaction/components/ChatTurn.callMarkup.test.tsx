@@ -39,10 +39,6 @@ function renderTurn(entry: TurnEntry) {
     return render(<ChatTurn turn={entry} onForwardOptionClick={vi.fn()} showImage={false} showForwardOptions={false} aiSpeaker={{ id: 'c1', name: 'Lyra' }} />)
 }
 
-function messageHtml(container: HTMLElement): string {
-    return container.querySelector('article')?.innerHTML ?? ''
-}
-
 const spy = vi.mocked(ChatMessage)
 
 describe('ChatTurn: speech markup in call replies (R1-FE-05)', () => {
@@ -80,16 +76,16 @@ describe('ChatTurn: speech markup in call replies (R1-FE-05)', () => {
         const { container, unmount } = renderTurn(entry)
         expect(container.textContent).toContain('<#0.4#>')
         expect(container.textContent).toContain('(sighs)')
-        // The renderer gets the stored string and the stored segment array itself.
+        // Attributed segments carry their speaker in the plain-text projection.
         const props = spy.mock.lastCall?.[0]
-        expect(props?.content).toBe(entry.content)
+        expect(props?.content).toBe(entry.segments?.length ? `Lyra: ${entry.content}` : entry.content)
         expect(props?.segments).toBe(entry.segments)
-        const html = messageHtml(container)
         unmount()
 
-        // Byte-identical to the same turn with no call metadata at all (today's path).
-        const { container: plain } = renderTurn({ ...entry, metadata: undefined })
-        expect(messageHtml(plain)).toBe(html)
+        // The call badge can differ. The message and its segments match ordinary chat.
+        renderTurn({ ...entry, metadata: undefined })
+        expect(spy.mock.lastCall?.[0].content).toBe(props?.content)
+        expect(spy.mock.lastCall?.[0].segments).toBe(props?.segments)
     })
 })
 
@@ -118,7 +114,7 @@ describe('ChatTurn: Copy copies what the bubble shows (D23)', () => {
     ])('%s copies its text without pauses or interjections', async (_label, overrides: Partial<TurnEntry>) => {
         const entry = turn(overrides)
         renderTurn(entry)
-        expect(await copied()).toBe(SHOWN)
+        expect(await copied()).toBe(entry.segments?.length ? `Lyra: ${SHOWN}` : SHOWN)
         // Display only: the stored turn keeps what was spoken.
         expect(entry.content).toBe(SPOKEN)
     })
@@ -128,12 +124,12 @@ describe('ChatTurn: Copy copies what the bubble shows (D23)', () => {
         ['the player\'s call turn', { type: 'user' as const, metadata: callMetadata() }],
     ])('%s copies its stored content, as it shows', async (_label, overrides: Partial<TurnEntry>) => {
         renderTurn(turn(overrides))
-        expect(await copied()).toBe(SPOKEN)
+        expect(await copied()).toBe(overrides.segments?.length ? `Lyra: ${SPOKEN}` : SPOKEN)
     })
 
-    it('editing a call reply still starts from the stored text', () => {
+    it('keeps recorded call replies read-only', () => {
         render(<ChatTurn turn={turn({ metadata: callMetadata() })} onForwardOptionClick={vi.fn()} onEditClick={vi.fn()} showImage={false} showForwardOptions={false} aiSpeaker={{ id: 'c1', name: 'Lyra' }} />)
-        fireEvent.click(screen.getByRole('button', { name: 'Edit message' }))
-        expect(screen.getByRole('textbox')).toHaveValue(SPOKEN)
+        expect(screen.queryByRole('button', { name: 'Edit message' })).toBeNull()
+        expect(screen.queryByRole('textbox')).toBeNull()
     })
 })

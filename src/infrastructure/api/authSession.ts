@@ -1,14 +1,15 @@
-/**
- * Process-wide authentication ownership coordinator.
- *
- * React owns presentation state, but requests, blobs, streams, and WebSockets
- * can outlive a provider render. This coordinator gives every transport a
- * synchronous epoch/account snapshot so work started by one session can never
- * complete or recover under another.
- */
+/** Account ownership shared by the UI, REST, streams and sockets. */
+import type { Project, User } from '@/shared/types/auth.types'
+import { generateUUID } from '@/utils/uuid'
 
-const TOKEN_STORAGE_KEY = 'magic_worlds:token'
-const USER_STORAGE_KEY = 'magic_worlds:user'
+export const AUTH_STORAGE_KEY = 'magic_worlds:token'
+
+interface StoredSession {
+    loginId: string
+    userHash: string
+    token: string
+    user: User | null
+}
 
 export type AuthSessionPhase = 'authenticated' | 'expired' | 'signed_out' | 'logging_out'
 
@@ -20,56 +21,103 @@ export interface AuthSessionSnapshot {
     token: string
 }
 
-type Listener = (snapshot: AuthSessionSnapshot) => void
+type SessionView = AuthSessionSnapshot & { user: User | null; projects: Project[] }
+type Listener = (snapshot: SessionView) => void
 
-function storedToken(): string {
-    const value = localStorage.getItem(TOKEN_STORAGE_KEY)
-    return value ? value.replace(/"/g, '') : ''
-}
-
-function storedUserHash(): string | null {
-    const value = localStorage.getItem(USER_STORAGE_KEY)
-    if (!value) return null
+function readSession(raw: string | null): StoredSession | null {
+    if (!raw) return null
     try {
-        const user = JSON.parse(value) as { user_hash?: unknown }
-        return typeof user.user_hash === 'string' && user.user_hash ? user.user_hash : null
-    } catch {
-        return null
-    }
+        const session = JSON.parse(raw)
+        if (typeof session?.loginId === 'string' && session.loginId
+            && typeof session.token === 'string' && session.token
+            && typeof session.userHash === 'string' && session.userHash
+            && (session.user === null || session.user?.user_hash === session.userHash)) return session
+    } catch { /* An unbound credential requires a new sign-in. */ }
+    return null
 }
 
-let sessionPhase: AuthSessionPhase = storedToken() ? 'authenticated' : 'signed_out'
+let stored = localStorage.getItem(AUTH_STORAGE_KEY)
+let credential = readSession(stored)
+let sessionPhase: AuthSessionPhase = credential ? 'authenticated' : 'signed_out'
 let authEpoch = 0
 let accountSequence = 0
-let userHash = storedUserHash()
-let accountKey = userHash ? `user:${userHash}:${accountSequence}` : `signed-out:${accountSequence}`
+let userHash = credential?.userHash ?? null
+let accountKey = userHash ? `user:${userHash}:0` : 'signed-out:0'
 let logoutInFlight: Promise<void> | null = null
 const listeners = new Set<Listener>()
 
-function snapshot(): AuthSessionSnapshot {
-    return {
-        sessionPhase,
-        authEpoch,
-        accountKey,
-        userHash,
-        token: storedToken(),
+let projects: Project[] = []
+function buildView(): SessionView {
+    return { sessionPhase, authEpoch, accountKey, userHash, token: credential?.token ?? '', user: credential?.user ?? null, projects }
+}
+let view = buildView()
+
+function notify() {
+    for (const listener of listeners) listener(view)
+}
+
+function publish(): SessionView {
+    view = buildView()
+    notify()
+    return view
+}
+
+function changeOwner(owner: string | null) {
+    accountSequence += 1
+    userHash = owner
+    accountKey = owner ? `user:${owner}:${accountSequence}` : `signed-out:${accountSequence}`
+}
+
+/** A storage event can arrive after a click or retry. Check synchronously before every credential read.
+ * A mounted tab can follow rotations of its own login. A different login retires that tab's UI and requests.
+ */
+function synchronize() {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+    if (raw === stored) return
+    stored = raw
+    const next = readSession(raw)
+    if (credential && next?.loginId === credential.loginId && next.userHash === credential.userHash) {
+        credential = next
+    } else if (credential || sessionPhase === 'expired' || sessionPhase === 'logging_out') {
+        credential = null
+        projects = []
+        sessionPhase = 'signed_out'
+        authEpoch += 1
+        changeOwner(null)
+    } else {
+        return
+    }
+    // A render may have observed the storage change. Notify with the latest state after this stack.
+    view = buildView()
+    queueMicrotask(notify)
+}
+
+window.addEventListener('storage', event => {
+    if (event.key === null || event.key === AUTH_STORAGE_KEY) synchronize()
+})
+
+function persist(next: StoredSession) {
+    const raw = JSON.stringify(next)
+    localStorage.setItem(AUTH_STORAGE_KEY, raw)
+    stored = raw
+    credential = next
+}
+
+/** Only this tab's current login may remove the shared credential. */
+function clearCredential() {
+    synchronize()
+    projects = []
+    if (credential) {
+        localStorage.removeItem(AUTH_STORAGE_KEY)
+        stored = null
+        credential = null
     }
 }
 
-function publish(): AuthSessionSnapshot {
-    const next = snapshot()
-    for (const listener of listeners) listener(next)
-    return next
-}
-
-function nextAccountKey(nextUserHash: string | null): string {
-    accountSequence += 1
-    return nextUserHash ? `user:${nextUserHash}:${accountSequence}` : `signed-out:${accountSequence}`
-}
-
 export const authSession = {
-    getSnapshot(): AuthSessionSnapshot {
-        return snapshot()
+    getSnapshot(): SessionView {
+        synchronize()
+        return view
     },
 
     subscribe(listener: Listener): () => void {
@@ -77,76 +125,73 @@ export const authSession = {
         return () => listeners.delete(listener)
     },
 
-    /**
-     * Establish an interactive login. Reauthenticating the same expired user
-     * preserves accountKey (and therefore the mounted Story Studio), while an
-     * explicit logout or different user always receives a fresh owner key.
-     */
-    authenticate(nextUserHash: string, nextToken: string): AuthSessionSnapshot {
-        const sameExpiredOwner = sessionPhase === 'expired' && userHash === nextUserHash
-        if (!sameExpiredOwner && userHash !== nextUserHash) {
-            accountKey = nextAccountKey(nextUserHash)
-        }
-        userHash = nextUserHash
+    authenticate(nextUserHash: string, token: string, user: User | null = null, accessibleProjects: Project[] = []): SessionView {
+        if (!nextUserHash || !token || (user && user.user_hash !== nextUserHash)) throw new Error('Invalid login identity.')
+        synchronize()
+        const sameOwner = userHash === nextUserHash
+        persist({ loginId: generateUUID(), userHash: nextUserHash, token, user })
+        localStorage.removeItem('magic_worlds:user')
+        projects = accessibleProjects
+        if (!sameOwner) changeOwner(nextUserHash)
         sessionPhase = 'authenticated'
         authEpoch += 1
-        localStorage.setItem(TOKEN_STORAGE_KEY, nextToken)
         return publish()
     },
 
-    /** A token rotation is not an ownership transition and must keep the epoch. */
-    rotateToken(nextToken: string, nextUserHash?: string | null): AuthSessionSnapshot {
-        if (nextUserHash && userHash && nextUserHash !== userHash) {
+    rotateToken(token: string, nextUserHash?: string | null, user?: User, accessibleProjects?: Project[]): SessionView {
+        synchronize()
+        if (!credential || !token || (nextUserHash && nextUserHash !== userHash) || (user && user.user_hash !== userHash)) {
             throw new Error('Authentication refresh changed account ownership.')
         }
-        localStorage.setItem(TOKEN_STORAGE_KEY, nextToken)
+        const previous = credential.user
+        const updated = user ? { ...user, display_name: user.display_name ?? previous?.display_name ?? null,
+            avatar_url: user.avatar_url ?? previous?.avatar_url ?? null } : previous
+        persist({ ...credential, token, user: updated })
+        if (accessibleProjects) projects = accessibleProjects
         return publish()
     },
 
-    expire(): AuthSessionSnapshot {
-        if (sessionPhase !== 'expired') authEpoch += 1
+    updateUser(owner: AuthSessionSnapshot, patch: Partial<User>): void {
+        if (!this.isCurrent(owner) || !credential?.user) return
+        persist({ ...credential, user: { ...credential.user, ...patch, user_hash: credential.userHash } })
+        publish()
+    },
+
+    expire(): SessionView {
+        synchronize()
+        if (!credential) return view
+        clearCredential()
         sessionPhase = 'expired'
-        localStorage.removeItem(TOKEN_STORAGE_KEY)
+        authEpoch += 1
         return publish()
     },
 
-    /**
-     * Invalidate synchronously before the logout request waits on refresh. The
-     * previous user hash is deliberately forgotten so even a quick same-user
-     * login after explicit logout gets a new accountKey.
-     */
-    beginLogout(): AuthSessionSnapshot {
+    beginLogout(): SessionView {
+        clearCredential()
         sessionPhase = 'logging_out'
         authEpoch += 1
-        userHash = null
-        accountKey = nextAccountKey(null)
-        localStorage.removeItem(TOKEN_STORAGE_KEY)
-        localStorage.removeItem(USER_STORAGE_KEY)
+        changeOwner(null)
         return publish()
     },
 
-    finishLogout(): AuthSessionSnapshot {
-        if (sessionPhase !== 'signed_out') authEpoch += 1
-        sessionPhase = 'signed_out'
-        return publish()
-    },
-
-    continueSignedOut(): AuthSessionSnapshot {
+    finishLogout(): SessionView {
+        synchronize()
+        if (sessionPhase !== 'logging_out') return view
         sessionPhase = 'signed_out'
         authEpoch += 1
-        userHash = null
-        accountKey = nextAccountKey(null)
-        localStorage.removeItem(TOKEN_STORAGE_KEY)
-        localStorage.removeItem(USER_STORAGE_KEY)
+        return publish()
+    },
+
+    continueSignedOut(): SessionView {
+        clearCredential()
+        sessionPhase = 'signed_out'
+        authEpoch += 1
+        changeOwner(null)
         return publish()
     },
 
     retainLogout<T>(promise: Promise<T>): Promise<T> {
-        let tracked: Promise<void>
-        tracked = promise.then(
-            () => undefined,
-            () => undefined,
-        ).finally(() => {
+        const tracked = promise.then(() => undefined, () => undefined).finally(() => {
             if (logoutInFlight === tracked) logoutInFlight = null
         })
         logoutInFlight = tracked
@@ -158,9 +203,7 @@ export const authSession = {
     },
 
     isCurrent(initiating: Pick<AuthSessionSnapshot, 'authEpoch' | 'accountKey' | 'userHash'>): boolean {
-        const current = snapshot()
-        return current.authEpoch === initiating.authEpoch
-            && current.accountKey === initiating.accountKey
-            && current.userHash === initiating.userHash
+        synchronize()
+        return authEpoch === initiating.authEpoch && accountKey === initiating.accountKey && userHash === initiating.userHash
     },
 }

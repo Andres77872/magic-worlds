@@ -12,6 +12,9 @@ import { CardPreviewModal } from './CardPreviewModal'
 
 vi.mock('@/infrastructure/api', () => ({
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
+    // The shared voice data (`voiceStore`) is built over the api, and reads only for a signed-in account:
+    // no one signs in here, so it never asks.
+    apiService: { getVoiceContext: vi.fn() },
 }))
 
 vi.mock('@/ui/components/lists/Card', () => ({

@@ -1,7 +1,7 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { frameBatch } from '@/utils/frameBatch'
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {Fragment, useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import type {ChatNarratorIdentity, ChatResponseSegment, ChatSpeakerRosterEntry, ForwardOption, TurnEntry} from '../../../shared'
 import {ApiError, type TtsJobPublicResponse} from '../../../infrastructure/api'
@@ -20,14 +20,14 @@ import {useSessionLorebookEntries} from '@/features/lorebook'
 import {generateUUID} from '../../../utils/uuid'
 import type {ChatSessionConfig} from '../chatSessionConfig'
 import {useAdventureChatSocket, type AdventureChatSocketErrorDetail, type ChatImageChoice} from '../hooks/useAdventureChatSocket'
-import {useChatImages} from '../hooks/useChatImages'
+import {isChatImageBasePath, useChatImages} from '../hooks/useChatImages'
 import {ChatImageActionsContext, type ChatImageActions, type ChatImageKeyRequest} from './chatImageActions'
 import {ChatImageControl} from './ChatImageControl'
 import {ChatImageDetailsDialog} from './ChatImageDetailsDialog'
 import {chatImageChoice, useChatImageSettings} from '../hooks/useChatImageSettings'
 import {useChatImageProfiles} from '../hooks/useChatImageProfiles'
 import {ImageKeyDialog} from '@/features/imageProfiles/ImageKeyDialog'
-import {imageCredentialSession} from '@/features/imageProfiles/imageCredentialSession'
+import {imageKeyEndpoint, providerKeyVault} from '@/infrastructure/api/providerKeyVault'
 import { authSession } from '@/infrastructure/api/authSession'
 import {hasNonTerminalTtsJob, mergeHydratedTtsTurns, nonTerminalTtsJobIds, upsertChatTtsFrame, upsertTtsJobResult} from '../utils/chatTtsTurnState'
 import {mergeHydratedChatTurns} from '../utils/chatTurnMerge'
@@ -37,8 +37,12 @@ import {buildCallTranscriptHash} from '@/features/call/callLinks'
 import {ChatJsonPreview, finalizeResponseSegments, resolveSegmentIdentity, segmentsToPlainText} from '@/utils/chatSegments'
 import { scrollBehavior } from '@/utils/motion'
 import { isSessionPersonaError } from '@/utils/characterRoles'
-import type { LlmFeature } from '@/shared/types/llm.types'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import type { LlmFeature, LlmSelection } from '@/shared/types/llm.types'
+import { chatModels, useChatModels, type ChatRef } from '@/shared/ai/chatModels'
+import { useRefusalReason } from '@/ui/components/ai/refusalReason'
+import { KeyBar } from '@/features/llmProfiles/KeyBar'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { useKeyGate } from '@/shared/ai/keyGate'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { isLlmRequestSpent } from '@/infrastructure/api/llmIntent'
 import { chatWorkspaceErrorMessage } from '../utils/chatWorkspaceErrors'
@@ -191,6 +195,22 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         config.workspaceId,
     )
     const [input, setInput] = useState('')
+    /** The activity this chat's replies run on. */
+    const chatFeature: LlmFeature = llmFeature ?? (config.kind === 'adventure' ? 'chat_adventure' : 'chat_character')
+    // The models this chat keeps for itself (the shared `chatModels` store). A draft has no server id yet: what
+    // is picked for it is held under the draft's own key and becomes the chat's when the chat exists.
+    const draftKey = useId()
+    const hasSession = Number.isSafeInteger(sessionId) && sessionId > 0
+    const chatRef = useMemo((): ChatRef | null => isChatImageBasePath(config.basePath)
+        ? { basePath: config.basePath, sessionId: hasSession ? sessionId : null, draftKey, workspaceId: config.workspaceId } : null,
+    [config.basePath, config.workspaceId, draftKey, hasSession, sessionId])
+    const chatKept = useChatModels(chatRef)
+    const chatLlmProfileId = chatKept.llmProfileId
+    /** The chat's own text model, when it keeps one: new turns name it; without one they follow the activity's. */
+    const chatSelection = useMemo((): LlmSelection | undefined => chatLlmProfileId
+        ? { mode: 'profile', profile_id: chatLlmProfileId } : undefined, [chatLlmProfileId])
+    const keyGate = useKeyGate(chatFeature, chatSelection)
+    const refusalReason = useRefusalReason()
     const [isLoading, setIsLoading] = useState(false)
     const { isAuthenticated, openLoginModal, token } = useAuth()
     const pageFocused = usePageFocus()
@@ -223,8 +243,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const chatImages = useChatImages({ api: config.api, basePath: config.basePath, sessionId, active: sessionActive, enabled: config.showImages })
     const { adoptHydrated: adoptHydratedImages, applyFrame: applyImageFrame, markScheduled: markImageScheduled, regenerate: regenerateImage, select: selectImage } = chatImages
     // The composer's image choice for this chat (kept in this browser) and the profiles it can pick.
-    const imageSettings = useChatImageSettings(config.kind, Number.isInteger(sessionId) && sessionId > 0 ? String(sessionId) : null)
-    const imageProfiles = useChatImageProfiles(config.api, config.showImages && isAuthenticated && !readOnly)
+    const imageSettings = useChatImageSettings(config.kind, hasSession ? String(sessionId) : null, chatRef)
+    const imageProfiles = useChatImageProfiles(config.showImages && isAuthenticated && !readOnly)
     const composerImageChoice = config.showImages ? chatImageChoice(imageSettings, imageProfiles.loaded ? imageProfiles.profiles : null) : undefined
     // Images on with the account default is what the server does without the field, so the frame leaves it out.
     const imageRequest = imageRequestOverride
@@ -270,6 +290,25 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const retryLookupRef = useRef<AbortController | null>(null)
     const mountedRef = useRef(true)
     useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; retryLookupRef.current?.abort() } }, [])
+    // A draft became a chat: the models picked for the draft are written to it. The first turn already names the
+    // text model, so a write that fails changes nothing about that turn; it is said, because later turns follow
+    // the choice for every chat of this kind again.
+    const adoptDraftModels = useCallback((draft: ChatRef, id: number) => {
+        void chatModels.adopt(draft, { ...draft, sessionId: id }).catch((error: unknown) => {
+            if (!mountedRef.current) return
+            const code = error instanceof ApiError ? error.code : undefined
+            setError(code ? t('aiModels.scope.notSaved', { reason: refusalReason({ code }) }) : t('aiModels.scope.notSavedOffline'))
+        })
+    }, [refusalReason, setError, t])
+    // The same when the chat was created somewhere else (a call started from the draft) and only its id arrives.
+    const draftRef = useRef<ChatRef | null>(null)
+    useEffect(() => {
+        const draft = draftRef.current
+        draftRef.current = chatRef && chatRef.sessionId === null ? chatRef : null
+        if (draft && chatRef && chatRef.sessionId !== null) adoptDraftModels(draft, chatRef.sessionId)
+    }, [adoptDraftModels, chatRef])
+    // A draft that is left without becoming a chat takes its picks with it.
+    useEffect(() => () => { if (draftRef.current) chatModels.forget(draftRef.current) }, [])
     const deltaBatchRef = useRef<ReturnType<typeof frameBatch<string>> | null>(null)
     // Speaker roster + narrator identity (seeded from the session cast, refreshed by
     // the `speakers` frame). Read inside the long-lived socket callbacks to resolve
@@ -736,6 +775,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         config.basePath,
         llmFeature,
         config.workspaceId,
+        chatSelection,
     )
 
     // Surface the connection state once a real connection has existed — the
@@ -1224,7 +1264,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const imageActions = useMemo<ChatImageActions>(() => ({
         canGenerate: canGenerateImages,
         regenerate: (messageId, options) => {
-            if (options?.provider && !imageCredentialSession.has(options.provider)) {
+            if (options?.provider && !providerKeyVault.has(imageKeyEndpoint(options.provider))) {
                 setImageKeyPrompt({ messageId, provider: options.provider, imageProfileId: options.imageProfileId })
                 return
             }
@@ -1232,7 +1272,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         },
         select: selectImage,
         addKeyAndGenerate: (messageId, request) => {
-            if (imageCredentialSession.has(request.provider)) {
+            if (providerKeyVault.has(imageKeyEndpoint(request.provider))) {
                 void regenerateImage(messageId, { imageProfileId: request.imageProfileId ?? undefined, provider: request.provider })
                 return
             }
@@ -1243,25 +1283,39 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // The composer's toggle and model chip: hidden where new turns cannot carry an image choice.
     const showImageControl = config.showImages && isAuthenticated && !readOnly && !imageProfiles.unavailable
         && socketCapabilities?.chat_images !== false && socketCapabilities?.chat_image_request !== false
-    const { enabled: imagesEnabled, profileId: imageProfileId, setEnabled: setImagesEnabled, setProfileId: setImageProfileId } = imageSettings
+    const { enabled: imagesEnabled, profileId: imageProfileId, saving: imageModelSaving, setEnabled: setImagesEnabled, setProfileId: storeImageProfileId } = imageSettings
+    // The chat's image model is stored with the chat. A refusal is said here; the control already shows the previous model again.
+    const setImageProfileId = (profileId: string | null) => {
+        storeImageProfileId(profileId).catch((error: unknown) => {
+            if (!mountedRef.current) return
+            const code = error instanceof ApiError ? error.code : undefined
+            setError(code ? t('aiModels.image.notSaved', { reason: t(`aiModels.image.reason.${code}`, { defaultValue: t('aiModels.image.reason.other') }) })
+                : t('aiModels.image.notSavedOffline'))
+        })
+    }
     const imageControl = useMemo(() => (showImageControl ? (
         <ChatImageControl
             enabled={imagesEnabled}
             profileId={imageProfileId}
             profiles={imageProfiles.profiles}
+            known={imageProfiles.known}
             defaultId={imageProfiles.defaultId}
+            follows={imageProfiles.follows}
+            problem={imageProfiles.problem}
             loading={imageProfiles.loading}
             failed={imageProfiles.failed}
+            saving={imageModelSaving}
             onToggle={() => setImagesEnabled(!imagesEnabled)}
             onSelectProfile={setImageProfileId}
             onRetry={imageProfiles.reload}
         />
-    ) : undefined), [showImageControl, imagesEnabled, imageProfileId, imageProfiles.profiles, imageProfiles.defaultId, imageProfiles.loading, imageProfiles.failed, imageProfiles.reload, setImagesEnabled, setImageProfileId])
+    ) : undefined), [showImageControl, imagesEnabled, imageProfileId, imageModelSaving, imageProfiles.profiles, imageProfiles.known, imageProfiles.defaultId,
+        imageProfiles.follows, imageProfiles.problem, imageProfiles.loading, imageProfiles.failed, imageProfiles.reload, setImagesEnabled, setImageProfileId])
     const submitImageKey = (key: string) => {
         const prompt = imageKeyPrompt
         if (!prompt) return
         // Throws the session's key errors back to the dialog, which shows them.
-        imageCredentialSession.remember(prompt.provider, key)
+        providerKeyVault.remember(imageKeyEndpoint(prompt.provider), key)
         setImageKeyPrompt(null)
         void regenerateImage(prompt.messageId, { imageProfileId: prompt.imageProfileId ?? undefined, provider: prompt.provider })
     }
@@ -1341,7 +1395,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 return true
             }
             if (state.status === 'failed' || state.status === 'cancelled') return false
-            if (!state.recovery_required && state.status !== 'awaiting_credential') {
+            if (!state.recovery_required) {
                 recoveryRef.current = { requestId, until: Date.now() + 30_000 }
                 setError(t('llmProfiles.recovery.LLM_EXECUTION_IN_PROGRESS'), true)
                 void hydrateTurnsFromApi()
@@ -1442,9 +1496,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         submitMessageRef.current(content)
     }, [createdSessionId, sessionId])
 
-    const handleSubmit = () => {
+    const sendTyped = () => {
         if (!input.trim() || isLoading || isMutatingTurns || creatingSessionRef.current) return
-        if (!isAuthenticated) { openLoginModal(); return }
         const content = input.trim()
         if (!Number.isNaN(sessionId)) { submitMessage(content); return }
         if (!ensureSession) { setError(t('interaction.center.invalidSession')); return }
@@ -1456,6 +1509,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             if (!mountedRef.current || fence.stopped) return
             if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid session id')
             firstMessageRef.current = content
+            // Before the chat's first render: the first turn then already runs on the model picked for the draft.
+            if (chatRef && chatRef.sessionId === null) adoptDraftModels(chatRef, id)
             setCreatedSessionId(id)
         }).catch((error: unknown) => {
             if (mountedRef.current && !fence.stopped) {
@@ -1465,6 +1520,18 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         }).finally(() => {
             if (creatingSessionRef.current === fence) creatingSessionRef.current = null
         })
+    }
+    const sendTypedRef = useRef(sendTyped)
+    useEffect(() => { sendTypedRef.current = sendTyped })
+
+    const handleSubmit = () => {
+        if (!input.trim() || isLoading || isMutatingTurns || creatingSessionRef.current || keyGate.waiting) return
+        if (!isAuthenticated) { openLoginModal(); return }
+        // A model on the player's own key whose key is not held: it is asked in the bar above the composer
+        // first, and the message stays typed until it is entered.
+        const ready = keyGate.ensure()
+        if (ready === true) { sendTyped(); return }
+        void ready.then(go => { if (go && mountedRef.current) sendTypedRef.current() })
     }
 
     const handleStop = () => {
@@ -1680,8 +1747,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                     onReset={handleReset}
                     canReset={turns.length > 0}
                     imageControl={imageControl}
-                    accessory={<LlmFeatureControl feature={llmFeature ?? (config.kind === 'adventure' ? 'chat_adventure' : 'chat_character')}
-                        disabled={isLoading || isMutatingTurns} />}
+                    accessory={<ModelPicker feature={chatFeature} chat={chatRef ?? undefined} disabled={isLoading || isMutatingTurns} />}
+                    notice={<KeyBar features={chatFeature} className="mb-2" />}
                     placeholder={config.copy.placeholder}
                     loreMatcher={loreMatcher}
                 />

@@ -1,13 +1,17 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { creationAck,creationWrite } from '@/test/fixtures/storyCreation'
 const fetchMock=vi.fn()
 const response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });localStorage.clear();localStorage.setItem('magic_worlds:token','creation-test-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });setTestAccessToken('creation-test-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()})
 it('sends the original creation and recovers its bound receipt by a scoped GET',async()=>{
     const write=creationWrite(),ack=creationAck(write),api=apiService.withWorkspace('11111111-1111-4111-8111-111111111111')

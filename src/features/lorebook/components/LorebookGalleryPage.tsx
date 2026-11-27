@@ -1,4 +1,5 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
+import { newLorebookDraftHash } from '../lorebookDraftJournal'
 import { useState } from 'react'
 import { BookOpen, Library, Pencil, Plus, Search, Trash2, X, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -75,7 +76,7 @@ export function LorebookGalleryPage() {
         if (blockedByArchive()) return
         requireAuth(() => {
             setEditingLorebook(null)
-            setPage('lorebook')
+            setPage('lorebook', { hash: newLorebookDraftHash() })
         })
     }
 

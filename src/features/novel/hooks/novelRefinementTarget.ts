@@ -48,7 +48,7 @@ export async function readGenerationRefinement({api,storyId,isCurrent}:{api:Read
                 startOffset:g.inputRange.startOffset,endOffset:g.inputRange.endOffset,quote:g.inputRange.text}
         }
     }
-    if(selection&&(!isAnnotationSelection(selection)||selection.quote.length>20_000))throw changed()
+    if(selection&&(!isAnnotationSelection(selection)||selection.quote.length>2_000_000))throw changed()
     fence()
     return {refinement:structuredClone(value),selection}
 }

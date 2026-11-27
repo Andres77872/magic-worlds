@@ -1,25 +1,36 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
+import { authSession } from '@/infrastructure/api/authSession'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { ChatImageControl, type ChatImageControlProps } from './ChatImageControl'
 
+// A provider key only travels over HTTPS.
+vi.mock('@/infrastructure/api/baseUrl', () => ({ API_BASE_URL: 'https://api.test.invalid' }))
+
 const profiles = [gptProfile, kreaProfile, personalProfile]
+const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
+
+/** The control with the pick kept by its host, as the chat does. */
+function Hosted({ onSelectProfile, profileId, ...props }: ChatImageControlProps) {
+    const [picked, setPicked] = useState(profileId)
+    return <ChatImageControl {...props} profileId={picked} onSelectProfile={next => { setPicked(next); onSelectProfile(next) }} />
+}
 
 function renderControl(props: Partial<ChatImageControlProps> = {}) {
     const handlers = { onToggle: vi.fn(), onSelectProfile: vi.fn(), onRetry: vi.fn() }
-    render(<ChatImageControl enabled profileId={null} profiles={profiles} defaultId={kreaProfile.profile_id} {...handlers} {...props} />)
+    render(<Hosted enabled profileId={null} profiles={profiles} defaultId={kreaProfile.profile_id} {...handlers} {...props} />)
     return handlers
 }
 
-async function chooseProfile(name: string) {
-    fireEvent.click(screen.getByRole('combobox'))
-    fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
-}
-
-beforeEach(async () => { await i18n.changeLanguage('en') })
-afterEach(() => vi.restoreAllMocks())
+beforeEach(async () => {
+    await i18n.changeLanguage('en')
+    authSession.continueSignedOut()
+    authSession.authenticate('alice', token)
+})
+afterEach(() => { providerKeyVault.clear(); authSession.continueSignedOut() })
 
 describe('ChatImageControl', () => {
     it('toggles scene images and hides the model chip while they are off', () => {
@@ -32,54 +43,76 @@ describe('ChatImageControl', () => {
         expect(handlers.onToggle).toHaveBeenCalledTimes(1)
     })
 
-    it('names the default model on the chip and lists every chat profile with its price', async () => {
+    it('names the model in force on the chip and lists every chat model with its price', () => {
         renderControl()
-        const chip = screen.getByRole('button', { name: 'Scene image model: Default · Krea 2 Turbo' })
-        fireEvent.click(chip)
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo, recommended' }))
 
-        const popover = screen.getByRole('dialog', { name: 'Scene image model' })
-        expect(within(popover).getByText('Krea 2 Turbo · 1 credit')).toBeInTheDocument()
-        fireEvent.click(within(popover).getByRole('combobox'))
-        expect(await screen.findByRole('option', { name: /Use my default \(Krea 2 Turbo\)/ })).toBeInTheDocument()
-        expect(screen.getByRole('option', { name: /GPT Image 2.5 Flare.*3 credits/ })).toBeInTheDocument()
-        expect(screen.getByRole('option', { name: /My Sana.*Your key/ })).toBeInTheDocument()
+        const panel = screen.getByRole('dialog', { name: 'Scene image model' })
+        expect(within(panel).getByRole('option', { name: /Krea 2 Turbo.*The app's choice.*1 credit an image/ })).toHaveAttribute('aria-selected', 'true')
+        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*3 credits an image/ })).toBeInTheDocument()
+        expect(within(panel).getByRole('option', { name: /My Sana.*your key, no app credits.*needs your key/ })).toBeInTheDocument()
+        // The model the first row leads to is not listed twice.
+        expect(within(panel).getAllByRole('option', { name: /Krea 2 Turbo/ })).toHaveLength(1)
+        expect(within(panel).getByText('This choice is for this chat.')).toBeInTheDocument()
     })
 
-    it('picks an app profile, and goes back to the default', async () => {
-        const handlers = renderControl({ defaultOpen: true })
-        await chooseProfile('GPT Image 2.5 Flare')
-        expect(handlers.onSelectProfile).toHaveBeenLastCalledWith(gptProfile.profile_id)
+    it('says when the default in force is the player’s own', () => {
+        renderControl({ follows: 'default' })
+        expect(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo, your default' })).toBeInTheDocument()
+    })
 
-        await chooseProfile('Use my default')
+    it('picks an app model, and goes back to the default', () => {
+        const handlers = renderControl({ defaultOpen: true })
+        fireEvent.click(screen.getByRole('option', { name: /GPT Image 2.5 Flare/ }))
+        expect(handlers.onSelectProfile).toHaveBeenLastCalledWith(gptProfile.profile_id)
+        // The pick closed the panel.
+        expect(screen.queryByRole('dialog', { name: 'Scene image model' })).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
+        fireEvent.click(screen.getByRole('option', { name: /The app's choice/ }))
         expect(handlers.onSelectProfile).toHaveBeenLastCalledWith(null)
     })
 
-    it('asks for the provider key before a personal profile is picked', async () => {
-        vi.spyOn(imageCredentialSession, 'has').mockReturnValue(false)
-        const remember = vi.spyOn(imageCredentialSession, 'remember').mockImplementation(() => {})
+    it('picks a model of the player’s own at once, and takes its key in the same panel', async () => {
         const handlers = renderControl({ defaultOpen: true })
+        fireEvent.click(screen.getByRole('option', { name: /My Sana/ }))
 
-        await chooseProfile('My Sana')
-
-        expect(handlers.onSelectProfile).not.toHaveBeenCalled()
-        const dialog = await screen.findByRole('dialog', { name: /fal/i })
-        const input = dialog.querySelector('input[type="password"]') as HTMLInputElement
-        fireEvent.change(input, { target: { value: 'fal-user-key' } })
-        fireEvent.click(within(dialog).getByRole('button', { name: /use/i }))
-
-        expect(remember).toHaveBeenCalledWith('fal', 'fal-user-key')
+        // Nothing stands between the pick and the model: no dialog, and the panel stays for the key.
         expect(handlers.onSelectProfile).toHaveBeenCalledWith(personalProfile.profile_id)
+        expect(screen.getByRole('button', { name: 'Scene image model: My Sana, needs your key' })).toBeInTheDocument()
+        const panel = screen.getByRole('dialog', { name: 'Scene image model' })
+        expect(within(panel).getByText('This model uses your own fal.ai key. Enter it here, or when you generate.')).toBeInTheDocument()
+
+        fireEvent.change(within(panel).getByLabelText('Your fal.ai key'), { target: { value: 'FAKE_FAL_KEY_CANARY' } })
+        fireEvent.click(within(panel).getByRole('button', { name: 'Use key' }))
+
+        expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(true)
+        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana' })).toBeInTheDocument()
+        expect(within(panel).getByText('Your fal.ai key is kept in this tab until you close or reload it.')).toBeInTheDocument()
+
+        fireEvent.click(within(panel).getByRole('button', { name: 'Forget key' }))
+        expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(false)
+        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana, needs your key' })).toBeInTheDocument()
     })
 
-    it('warns on the chip when the chosen personal profile has no key in this tab', () => {
+    it('says why a key that cannot be kept was refused', () => {
         renderControl({ profileId: personalProfile.profile_id, defaultOpen: true })
-        expect(screen.getByText(/runs on your own fal\.ai key|runs on your own .* key/i)).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Add key' })).toBeInTheDocument()
+        fireEvent.change(screen.getByLabelText('Your fal.ai key'), { target: { value: ' padded' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Use key' }))
+
+        expect(screen.getByRole('alert')).toHaveTextContent('That doesn\'t look like a key.')
+        expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(false)
     })
 
     it('offers a retry when the models could not be loaded', () => {
         const handlers = renderControl({ profiles: [], failed: true, defaultOpen: true })
+        expect(screen.getByRole('button', { name: 'Scene image model: Model, could not be loaded' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
         expect(handlers.onRetry).toHaveBeenCalledTimes(1)
+    })
+
+    it('holds the chip’s place while the models load', () => {
+        renderControl({ profiles: [], defaultId: null, loading: true })
+        expect(screen.getByRole('status', { name: 'Loading image model' })).toBeInTheDocument()
     })
 })

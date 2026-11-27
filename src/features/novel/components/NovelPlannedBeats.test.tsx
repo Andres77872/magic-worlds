@@ -12,9 +12,10 @@ it('moves whole multiline beats, keeps duplicate row identities and permits imme
     fireEvent.click(screen.getByRole('button',{name:'Remove beat 1'}));expect(screen.getAllByRole('textbox')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button',{name:'Undo removal'}));expect(screen.getByRole('textbox',{name:'Beat 1'})).toHaveValue('Repeated')
     fireEvent.click(screen.getByRole('button',{name:'Add beat'}));expect(screen.getByRole('textbox',{name:'Beat 4'})).toHaveValue('')
+    // A long beat is the author's prose: it is kept whole and is not an error.
     fireEvent.change(screen.getByRole('textbox',{name:'Beat 4'}),{target:{value:'🙂'.repeat(2001)}})
     expect(screen.getByRole('textbox',{name:'Beat 4'})).toHaveValue('🙂'.repeat(2001))
-    expect(screen.getByRole('textbox',{name:'Beat 4'})).toHaveAttribute('aria-invalid','true')
+    expect(screen.getByRole('textbox',{name:'Beat 4'})).not.toHaveAttribute('aria-invalid','true')
     expect(screen.queryByRole('button',{name:'Undo removal'})).not.toBeInTheDocument()
 })
 it('blocks reader changes and resets row state when an external value replaces the form',()=>{

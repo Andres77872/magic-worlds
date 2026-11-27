@@ -21,7 +21,7 @@ export const chatImagesEn = {
         loadFailed: 'Image models could not be loaded.',
         retry: 'Retry',
         none: 'No image model can draw chat scenes yet.',
-        sessionNote: 'Kept for this chat in this browser.',
+        sessionNote: 'Kept for this chat.',
         close: 'Close',
     },
     details: {
@@ -92,7 +92,7 @@ export const chatImagesEs: typeof chatImagesEn = {
         loadFailed: 'No se pudieron cargar los modelos de imagen.',
         retry: 'Reintentar',
         none: 'Todavía ningún modelo de imagen puede dibujar escenas del chat.',
-        sessionNote: 'Se guarda para este chat en este navegador.',
+        sessionNote: 'Se guarda para este chat.',
         close: 'Cerrar',
     },
     details: {

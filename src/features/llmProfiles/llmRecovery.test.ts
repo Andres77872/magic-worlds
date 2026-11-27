@@ -2,7 +2,7 @@ import i18next from 'i18next'
 import { llmProfilesEn, llmProfilesEs } from '@/app/i18n/locales/llmProfiles'
 import { expect, it } from 'vitest'
 import { ApiError } from '@/infrastructure/api'
-import { llmRecoveryCode, llmRecoveryMessage } from './llmRecovery'
+import { LLM_RECOVERY_CODES, llmRecoveryCode, llmRecoveryMessage } from './llmRecovery'
 
 it('explains a request refused for lack of credits instead of a generic failure', () => {
     const t = i18next.t.bind(i18next)
@@ -18,4 +18,27 @@ it('explains blocked key transport in EN/ES without exposing arbitrary error det
     expect(llmProfilesEs.recovery.LLM_CREDENTIAL_HTTPS_REQUIRED).toContain('HTTPS')
     expect(llmProfilesEs.recovery.LLM_CREDENTIAL_HTTPS_REQUIRED).toContain('localhost')
     expect(llmRecoveryMessage(new Error('PRIVATE_ERROR_CANARY'), i18next.t.bind(i18next))).toBeNull()
+})
+
+it('has copy in every language for each code, so no known failure falls back to a generic message', () => {
+    const en = llmProfilesEn.recovery as Record<string, string>, es = llmProfilesEs.recovery as Record<string, string>
+    expect(new Set(LLM_RECOVERY_CODES).size).toBe(LLM_RECOVERY_CODES.length)
+    for (const code of LLM_RECOVERY_CODES) {
+        expect(en[code], code).toBeTruthy()
+        expect(es[code], code).toBeTruthy()
+        expect(es[code], code).not.toBe(en[code])
+    }
+    expect(Object.keys(en).sort()).toEqual([...LLM_RECOVERY_CODES].sort())
+    expect(Object.keys(es).sort()).toEqual([...LLM_RECOVERY_CODES].sort())
+})
+
+it('tells the user what to change when a request passes a size or time limit', () => {
+    const t = i18next.t.bind(i18next)
+    const message = (code: string, status: number) => llmRecoveryMessage(new ApiError(status, code, { code, retryable: false }), t)
+    // The profile's own input budget, as the executor counted it: raise it or send less.
+    expect(message('EXECUTION_INPUT_LIMIT_EXCEEDED', 413)).toContain('max input tokens')
+    expect(message('EXECUTION_MESSAGE_LIMIT_EXCEEDED', 413)).toContain('max messages')
+    expect(message('PROVIDER_CONTEXT_EXCEEDED', 413)).toContain('larger than the model accepts')
+    expect(message('PROVIDER_TIMEOUT', 504)).toContain('time limit')
+    expect(message('LLM_EXECUTION_UPSTREAM_REJECTED', 422)).toBe(llmProfilesEn.recovery.LLM_EXECUTION_UPSTREAM_REJECTED)
 })

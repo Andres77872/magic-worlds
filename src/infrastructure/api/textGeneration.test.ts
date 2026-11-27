@@ -1,3 +1,4 @@
+import { storedTestToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
@@ -151,7 +152,7 @@ describe('saved generation streaming', () => {
         controller.abort()
         await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
         resolveRefresh(json({ success: true, message: 'Refreshed', access_token: 'new-token' }))
-        await vi.waitFor(() => expect(localStorage.getItem('magic_worlds:token')).toBe('new-token'))
+        await vi.waitFor(() => expect(storedTestToken()).toBe('new-token'))
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 })

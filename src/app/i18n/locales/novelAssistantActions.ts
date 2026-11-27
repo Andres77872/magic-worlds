@@ -35,7 +35,7 @@ export const novelAssistantActions={
             changed:'The novel’s details changed since you opened this. Nothing was saved; check the current text and save again.',
             unavailable:'This novel can no longer be changed here. Nothing was saved.',failed:'The text could not be saved. Try again.',
             description:{title:'Use as the novel’s description',help:'Saving replaces the description in the novel’s details.',current:'Current description',empty:'The novel has no description yet.',save:'Save as description',saved:'Saved as the novel’s description.',tooLong:'The description can hold up to 60,000 bytes. Shorten the text.'},
-            synopsis:{title:'Use as the novel’s synopsis',help:'Saving replaces the synopsis in the novel’s details; EPUB exports carry it as the book’s description.',current:'Current synopsis',empty:'The novel has no synopsis yet.',save:'Save as synopsis',saved:'Saved as the novel’s synopsis.',tooLong:'The synopsis can hold up to 20,000 characters. Shorten the text.'},
+            synopsis:{title:'Use as the novel’s synopsis',help:'Saving replaces the synopsis in the novel’s details; EPUB exports carry it as the book’s description.',current:'Current synopsis',empty:'The novel has no synopsis yet.',save:'Save as synopsis',saved:'Saved as the novel’s synopsis.',tooLong:'The synopsis is too long to save. Shorten the text.'},
         },
         messages:{
             transformBoth:'Rewrite this in {{pov}}, {{tense}} tense.',transformPov:'Rewrite this in {{pov}}.',transformTense:'Rewrite this in the {{tense}} tense.',transformNone:'Rewrite this in another point of view or tense.',
@@ -86,7 +86,7 @@ export const novelAssistantActions={
             changed:'Los datos de la novela cambiaron desde que abriste esto. No se guardó nada; revisa el texto actual y vuelve a guardar.',
             unavailable:'Esta novela ya no se puede cambiar aquí. No se guardó nada.',failed:'No se pudo guardar el texto. Inténtalo de nuevo.',
             description:{title:'Usar como descripción de la novela',help:'Al guardar se reemplaza la descripción de los datos de la novela.',current:'Descripción actual',empty:'La novela aún no tiene descripción.',save:'Guardar como descripción',saved:'Guardado como descripción de la novela.',tooLong:'La descripción admite hasta 60.000 bytes. Acorta el texto.'},
-            synopsis:{title:'Usar como sinopsis de la novela',help:'Al guardar se reemplaza la sinopsis de los datos de la novela; las exportaciones EPUB la incluyen como descripción del libro.',current:'Sinopsis actual',empty:'La novela aún no tiene sinopsis.',save:'Guardar como sinopsis',saved:'Guardado como sinopsis de la novela.',tooLong:'La sinopsis admite hasta 20.000 caracteres. Acorta el texto.'},
+            synopsis:{title:'Usar como sinopsis de la novela',help:'Al guardar se reemplaza la sinopsis de los datos de la novela; las exportaciones EPUB la incluyen como descripción del libro.',current:'Sinopsis actual',empty:'La novela aún no tiene sinopsis.',save:'Guardar como sinopsis',saved:'Guardado como sinopsis de la novela.',tooLong:'La sinopsis es demasiado larga para guardarla. Acorta el texto.'},
         },
         messages:{
             transformBoth:'Reescribe esto en {{pov}}, en {{tense}}.',transformPov:'Reescribe esto en {{pov}}.',transformTense:'Reescribe esto en {{tense}}.',transformNone:'Reescribe esto en otro punto de vista o tiempo verbal.',

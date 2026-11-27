@@ -15,6 +15,8 @@ import type {
 } from '../../shared'
 import { segmentsToPlainText } from '@/utils/chatSegments'
 import type { ApiService } from '../../infrastructure/api'
+import { chatModels, type ChatRef } from '@/shared/ai/chatModels'
+import type { ChatModelChoices } from '@/shared/types/llm.types'
 import { legacyGenerationFromMetadata, parseGenerations } from './utils/chatImageStore'
 
 export type SessionKind = 'adventure' | 'character'
@@ -137,6 +139,23 @@ export function storedMessagesToTurns(messages: StoredConversationMessage[]): Tu
         })
 }
 
+/**
+ * Reads a chat's messages and hands the models the chat keeps for itself (`model_choices`) to the shared store,
+ * which every model control of that chat reads. A read that fails, or an answer without the block, leaves what
+ * the store holds as it is.
+ */
+async function readHistory<T extends { model_choices?: ChatModelChoices }>(chat: ChatRef, read: () => Promise<T>): Promise<T> {
+    const done = chatModels.reading(chat)
+    try {
+        const history = await read()
+        done(history.model_choices)
+        return history
+    } catch (error) {
+        done()
+        throw error
+    }
+}
+
 export function adventureChatConfig({ workspaceId, api }: ChatSessionScope): ChatSessionConfig {
     return {
         workspaceId,
@@ -144,27 +163,27 @@ export function adventureChatConfig({ workspaceId, api }: ChatSessionScope): Cha
         kind: 'adventure',
         basePath: 'adventure-sessions',
         loadTurns: async (sessionId) => {
-            const history = await api.getAdventureSessionMessages(sessionId)
+            const history = await readHistory({ basePath: 'adventure-sessions', sessionId, workspaceId }, () => api.getAdventureSessionMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         updateMessage: async (sessionId, messageId, content) => {
             await api.updateAdventureSessionMessage(sessionId, messageId, content)
-            const history = await api.getAdventureSessionMessages(sessionId)
+            const history = await readHistory({ basePath: 'adventure-sessions', sessionId, workspaceId }, () => api.getAdventureSessionMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         deleteMessage: async (sessionId, messageId) => {
             await api.deleteAdventureSessionMessage(sessionId, messageId)
-            const history = await api.getAdventureSessionMessages(sessionId)
+            const history = await readHistory({ basePath: 'adventure-sessions', sessionId, workspaceId }, () => api.getAdventureSessionMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         selectReply: async (sessionId, messageId) => {
             await api.activateAdventureSessionMessage(sessionId, messageId)
-            const history = await api.getAdventureSessionMessages(sessionId)
+            const history = await readHistory({ basePath: 'adventure-sessions', sessionId, workspaceId }, () => api.getAdventureSessionMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         clearMessages: async (sessionId) => {
             await api.clearAdventureSessionMessages(sessionId)
-            const history = await api.getAdventureSessionMessages(sessionId)
+            const history = await readHistory({ basePath: 'adventure-sessions', sessionId, workspaceId }, () => api.getAdventureSessionMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         aiLabel: 'Game Master',
@@ -193,27 +212,27 @@ export function characterChatConfig({ workspaceId, api }: ChatSessionScope, char
         kind: 'character',
         basePath: 'character-chats',
         loadTurns: async (sessionId) => {
-            const history = await api.getCharacterChatMessages(sessionId)
+            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         updateMessage: async (sessionId, messageId, content) => {
             await api.updateCharacterChatMessage(sessionId, messageId, content)
-            const history = await api.getCharacterChatMessages(sessionId)
+            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         deleteMessage: async (sessionId, messageId) => {
             await api.deleteCharacterChatMessage(sessionId, messageId)
-            const history = await api.getCharacterChatMessages(sessionId)
+            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         selectReply: async (sessionId, messageId) => {
             await api.activateCharacterChatMessage(sessionId, messageId)
-            const history = await api.getCharacterChatMessages(sessionId)
+            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         clearMessages: async (sessionId) => {
             await api.clearCharacterChatMessages(sessionId)
-            const history = await api.getCharacterChatMessages(sessionId)
+            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
             return storedMessagesToTurns(history.messages)
         },
         aiLabel: name,

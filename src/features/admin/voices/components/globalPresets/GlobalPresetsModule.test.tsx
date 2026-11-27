@@ -68,10 +68,13 @@ describe('GlobalPresetsModule (R1-FE-06, 05 §8.12)', () => {
         fireEvent.click(within(drawer).getByRole('button', { name: 'Create preset' }))
         await waitFor(() =>
             expect(mock().createAdminGlobalPreset).toHaveBeenCalledWith({
+                provider: 'elevenlabs',
+                schema_version: 2,
                 name: 'Bright guide',
                 description: null,
                 voice_key: replacementVoice.voice_key,
-                settings: replacementVoice.default_settings,
+                // The voice's own stability and similarity; its speed is not a setting of a saved voice.
+                settings: { stability: 0.5, similarity_boost: 0.75 },
                 emotion: 'happy',
                 language_code: 'en',
             }),
@@ -104,10 +107,12 @@ describe('GlobalPresetsModule (R1-FE-06, 05 §8.12)', () => {
         fireEvent.click(within(drawer).getByRole('button', { name: 'Save preset' }))
         expect(await within(drawer).findByRole('alert')).toHaveTextContent('This voice cannot back a global preset')
         expect(mock().updateAdminGlobalPreset).toHaveBeenCalledWith('gp-1', {
+            provider: 'elevenlabs',
+            schema_version: 2,
             name: 'Calm narrator II',
             description: 'Unhurried English narration.',
             voice_key: readyVoice.voice_key,
-            settings: { stability: 0.55, similarity_boost: 0.75, speed: 1 },
+            settings: { stability: 0.55, similarity_boost: 0.75 },
             emotion: 'calm',
             language_code: 'en',
         })

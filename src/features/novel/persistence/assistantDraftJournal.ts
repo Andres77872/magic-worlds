@@ -69,8 +69,14 @@ export function withoutAction(settings: AssistantSourceSettings): AssistantSourc
     delete next.action
     return next
 }
-// The server bounds (AssistantContextLimits) and the profile default output limit (16,384).
-const MAX_CONTEXT_WINDOW = 262_144, MAX_RESERVED_OUTPUT = 65_536
+// The server bounds (AssistantContextLimits): the same a profile's own budgets accept
+// (input 2,000,000 + output 131,072), so any profile can be fitted.
+const MAX_CONTEXT_WINDOW = 2_131_072, MAX_RESERVED_OUTPUT = 131_072
+/**
+ * A new draft's settings. The window and the reserved output are only placeholders until the selected profile's
+ * budgets are known: the assistant drawer then adopts them (profileAssistantLimits), so a reply and its context are
+ * bounded by the profile, never by these two numbers.
+ */
 export function initialAssistantSettings(anchorSceneId: string, selection: StoryAnnotationSelection | null): AssistantSourceSettings {
     return { anchorSceneId, selection, scope: selection ? 'selection' : 'scene', sceneIds: [], task: 'ask', revealPolicy: 'through_anchor', includeArchived: false, includeCodex: true,
         limits: { contextWindow: '200000', outputTokens: '16384', maxSources: '6', maxPassages: '24' } }
@@ -81,6 +87,16 @@ export function profileAssistantLimits(settings: { max_input_tokens: number; max
     if (!Number.isSafeInteger(output) || output < 1 || output > MAX_RESERVED_OUTPUT) return null
     const window = Math.min(MAX_CONTEXT_WINDOW, output + Math.max(1024, settings.max_input_tokens))
     return window > output ? { contextWindow: String(window), outputTokens: String(output) } : null
+}
+/**
+ * The settings a draft takes once the selected profile's budgets are known, or null when it already reserves enough.
+ * A reserve below the profile's output limit can only be refused by the server, so the draft adopts both of the
+ * profile's budgets instead of waiting for the author to notice.
+ */
+export function withProfileLimits(settings: AssistantSourceSettings, profile: { max_input_tokens: number; max_output_tokens: number }): AssistantSourceSettings | null {
+    const fitted = profileAssistantLimits(profile)
+    if (!fitted || Number(settings.limits.outputTokens) >= Number(fitted.outputTokens)) return null
+    return { ...settings, limits: { ...settings.limits, ...fitted } }
 }
 export function newAssistantDraft(storyId: string, anchorSceneId: string, selection: StoryAnnotationSelection | null): NovelAssistantDraft {
     return { storyId, id: makeRequestId('novel-draft'), sequence: 0, conversationId: null, title: '', message: '',
@@ -99,7 +115,7 @@ export function isAssistantSourceSettings(v: unknown): v is AssistantSourceSetti
     if (!isRecord(v) || !exact(v, ['anchorSceneId', 'scope', 'sceneIds', 'selection', 'task', 'revealPolicy', 'includeArchived', 'includeCodex', 'limits', ...('action' in v ? ['action'] : [])])
         || !isRecord(v.limits) || !exact(v.limits, ['contextWindow', 'outputTokens', 'maxSources', 'maxPassages'])
         || !Object.values(v.limits).every(value => typeof value === 'string' && /^\d{0,7}$/.test(value))
-        || v.selection !== null && (!isAnnotationSelection(v.selection) || v.selection.sceneId !== v.anchorSceneId || v.selection.quote.length > 20000)) return false
+        || v.selection !== null && (!isAnnotationSelection(v.selection) || v.selection.sceneId !== v.anchorSceneId || v.selection.quote.length > 2_000_000)) return false
     if ('action' in v && !isRecoverableAction(v.action, v.task)) return false
     // Invalid or half-typed budget fields and action choices remain recoverable, but cannot be prepared.
     const rest: Record<string, unknown> = { ...v }
@@ -125,7 +141,7 @@ export function isNovelAssistantPending(v: unknown): v is NovelAssistantPendingT
 export function isNovelAssistantDraft(v: unknown): v is NovelAssistantDraft {
     return isRecord(v) && exact(v, ['storyId', 'id', 'sequence', 'conversationId', 'title', 'message', 'settings', 'selection', 'creation', 'pending',...['refinement','preset','outcome'].filter(k=>k in v)])
         && id(v.storyId) && id(v.id) && Number.isSafeInteger(v.sequence) && Number(v.sequence) >= 0
-        && (v.conversationId === null || positiveId(v.conversationId)) && title(v.title) && typeof v.message === 'string' && v.message.length <= 4000
+        && (v.conversationId === null || positiveId(v.conversationId)) && title(v.title) && typeof v.message === 'string'
         && isAssistantSourceSettings(v.settings) && isAssistantProfileSelection(v.selection)
         &&(!('refinement'in v)||v.refinement===null||verifyNovelRefinementSource(v.refinement,String(v.storyId)))
         &&(!('preset'in v)||v.preset===null||isPresetSnapshotRecord(v.preset))

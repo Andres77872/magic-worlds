@@ -1,6 +1,9 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { useContext } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -110,7 +113,6 @@ function renderProvider() {
 describe('BackgroundTasksProvider', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        localStorage.clear()
         vi.useFakeTimers()
         phase = 1
         archived = false

@@ -1,12 +1,16 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { novel } from '@/test/fixtures/story'
 const fetchMock=vi.fn(),workspace='11111111-1111-4111-8111-111111111111'
-beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });localStorage.clear();localStorage.setItem('magic_worlds:token','library-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.resetAllMocks();setTestFeatureFlags({ novels: true });setTestAccessToken('library-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()})
 it('keeps search, filters, Trash and pagination in an owned read without fetching manuscripts',async()=>{
     const summaries=[novel({summary:true,chapters:[],chapterCount:2,sceneCount:4})]

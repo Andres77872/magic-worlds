@@ -8,7 +8,9 @@ import { AssistantBanner } from '@/features/creation/common/components/assistant
 import { AssistantComposer } from '@/features/creation/common/components/assistant/AssistantComposer'
 import { AssistantMessageList } from '@/features/creation/common/components/assistant/AssistantMessageList'
 import { ConversationMenu } from '@/features/creation/common/components/assistant/ConversationMenu'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { KeyBar } from '@/features/llmProfiles/KeyBar'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { useResolvedProfile } from '@/shared/ai/resolvedProfile'
 import { Badge, Button, Callout, Card, Drawer, Field, Icon, Input } from '@/ui/primitives'
 import { downloadBlob, safeFilename } from '@/utils/download'
 import { useNovelAssistant } from '../hooks/useNovelAssistant'
@@ -22,8 +24,7 @@ import { NovelPresetProvenance } from './NovelPresetProvenance'
 import { NovelAssistantTurnReview } from './NovelAssistantTurnReview'
 import { NovelAssistantEvidence } from './NovelAssistantEvidence'
 import { NovelRefinementSummary } from './NovelRefinementSummary'
-import {activeAssistantPreset, initialAssistantSettings, canRetireAssistantDraft, profileAssistantLimits} from '../persistence/assistantDraftJournal'
-import type { EffectiveLlmProfile } from '@/shared/types/llmProfile.types'
+import {activeAssistantPreset, initialAssistantSettings, canRetireAssistantDraft, profileAssistantLimits, withProfileLimits} from '../persistence/assistantDraftJournal'
 import { NovelAssistantRequestState } from './NovelAssistantRequestState'
 import type {StoryGeneration} from '@/shared'
 import type {StoryVariantRecord} from '@/shared/types/storyVariant.types'
@@ -109,10 +110,20 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
     },[focusComposer,focusRevision,scope,source,open,readOnly])
     const { assistant, draft } = model
     const preset = activeAssistantPreset(draft)
-    const [effective, setEffective] = useState<EffectiveLlmProfile | null>(null)
+    // The budgets of the model this draft runs on. A caller that supplies its own control (a story) reads nothing.
+    const effective = useResolvedProfile('novel_assistant', draft.selection, !profileControl)
     const fitted = effective ? profileAssistantLimits(effective.roles.primary.settings) : null
     // The server rejects a reserve below the profile's output limit; offer the fitted budget instead.
     const reserveShort = Boolean(fitted && Number(draft.settings.limits.outputTokens) < Number(fitted.outputTokens))
+    // A reserve below the profile's output limit can only fail, so the draft takes the profile's own budgets as soon as
+    // they are known. The notice below stays for a draft that cannot change right now (a prepared request, read-only).
+    const profileSettings = effective?.roles.primary.settings
+    const adoptProfileLimits = reserveShort && !model.busy && !readOnly && !draft.pending
+    const { save, draft: { settings: draftSettings } } = model
+    useEffect(() => {
+        const adopted = adoptProfileLimits && profileSettings ? withProfileLimits(draftSettings, profileSettings) : null
+        if (adopted) save({ settings: adopted })
+    }, [adoptProfileLimits, profileSettings, save, draftSettings])
     const streaming = assistant.status === 'streaming'
     const retained = model.journals.items.filter(record => record.storageKey !== model.record.storageKey && (record.write.message.length || record.write.pending || record.write.creation && !record.write.conversationId))
     const download = () => downloadBlob(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }), safeFilename(draft.title || 'assistant-draft') + '.json')
@@ -129,7 +140,7 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
                 <div className="flex items-center gap-2"><Button variant="secondary" size="sm" disabled={model.busy} onClick={model.newDraft}>{text('newDraft')}</Button><ConversationMenu conversations={assistant.conversations} activeId={assistant.activeConversation?.conversation_id ?? null} disabled={model.busy} onSelect={id => void model.selectConversation(id)} onNew={model.newDraft} onDelete={readOnly || draft.pending ? undefined : id => void model.deleteConversation(id)} /></div>
             </div>
             {!draft.conversationId && <Field label={text('draftTitle')} helper={text('draftTitleHelp')}><Input maxLength={255} value={draft.creation?.title ?? draft.title} disabled={Boolean(draft.creation) || readOnly} onChange={event => model.save({ title: event.target.value })} /></Field>}
-            {profileControl ?? <LlmFeatureControl feature="novel_assistant" disabled={model.busy || readOnly || Boolean(draft.pending)} selection={draft.selection} onSelectionChange={selection => model.save({ selection })} onEffectiveChange={setEffective} />}
+            {profileControl ?? <ModelPicker feature="novel_assistant" disabled={model.busy || readOnly || Boolean(draft.pending)} selection={draft.selection} onSelectionChange={selection => model.save({ selection })} />}
             {reserveShort && fitted && <Callout tone="warning" role="status"><span>{t('novelEditor.assistant.reserveShort', { tokens: Number(fitted.outputTokens).toLocaleString() })}</span>
                 <Button variant="secondary" size="sm" className="mt-2" disabled={model.busy || readOnly || Boolean(draft.pending)}
                     onClick={() => model.save({ settings: { ...draft.settings, limits: { ...draft.settings.limits, ...fitted } } })}>{text('useProfileLimits')}</Button></Callout>}
@@ -139,7 +150,7 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
             {model.notice && <Callout tone="info" role="status">{model.notice}</Callout>}
             {draft.refinement&&<NovelRefinementSummary value={draft.refinement} disabled={model.busy||Boolean(draft.pending)||readOnly} onClear={()=>{model.save({refinement:null});focusDraft()}} />}
             {!draft.refinement && <NovelAssistantActions value={draft.settings} message={draft.message} disabled={model.busy || readOnly || assistant.unavailable || Boolean(draft.pending)} onChange={(settings, message) => model.save({ settings, message })} />}
-            <div ref={composer}><AssistantComposer value={draft.message} onValueChange={message => model.save({ message })} clearOnSubmit={false} submitLabel={text('review')} submitIcon={<Eye size={18} strokeWidth={1.75} />} streaming={streaming} disabled={model.busy || readOnly || assistant.unavailable || Boolean(draft.pending)} placeholder={text('question')} onSend={() => void model.prepare()} onStop={() => void model.stop()} /></div>
+            <div ref={composer}><AssistantComposer value={draft.message} onValueChange={message => model.save({ message })} clearOnSubmit={false} submitLabel={text('review')} submitIcon={<Eye size={18} strokeWidth={1.75} />} streaming={streaming} disabled={model.busy || readOnly || assistant.unavailable || Boolean(draft.pending)} placeholder={text('question')} onSend={() => void model.prepare()} onStop={() => void model.stop()} notice={<KeyBar features="novel_assistant" className="mb-2" />} /></div>
             {preset ? <NovelPresetProvenance value={preset} /> : draft.preset && <p className="text-caption text-parchment-400">{t('novelEditor.assistantPresets.edited', { name: draft.preset.name })}</p>}
             <p className="text-caption text-parchment-300" role="status">{text(model.record.storageFailed ? 'storageFailed' : 'draftSaved')}</p>
             {model.record.storageFailed && <div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" onClick={download}>{text('downloadDraft')}</Button><Button variant="secondary" size="sm" onClick={()=>model.preserve()}>{text('retryStorage')}</Button></div>}

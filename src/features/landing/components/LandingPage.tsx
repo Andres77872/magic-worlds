@@ -13,7 +13,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * (lorebooks, worlds, items). A global search sweeps across everything they own.
  */
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BookOpenText, Feather, Gem, Globe, MessageCircle, Swords, Users, Wand2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
@@ -25,6 +25,7 @@ import { NovelPendingCreations } from '@/features/novel/components/NovelPendingC
 import { PersonaPickerDialog } from '@/ui/components'
 import { CallStartErrorToast, useStartCall } from '@/features/call'
 import { buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import { newLorebookDraftHash } from '@/features/lorebook/lorebookDraftJournal'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
 import { isAdventuresFeatureEnabled, isLorebooksFeatureEnabled, isNovelsFeatureEnabled } from '@/shared/featureFlags'
 import { chatDisplayTitle } from '@/utils/chatTitle'
@@ -119,6 +120,7 @@ export function LandingPage() {
         setEditingLorebook,
         deleteLorebook,
         loadData,
+        ensurePlayCatalog,
     } = useData()
 
     const {
@@ -191,6 +193,12 @@ export function LandingPage() {
         action()
     })
 
+    const loadCatalog = useEffectEvent((only?: 'characters') => ensurePlayCatalog(only))
+    useEffect(() => {
+        if (novelModalOpen) void loadCatalog()
+        else if (personaPick || callControls.personaPickOpen) void loadCatalog('characters')
+    }, [personaPick, callControls.personaPickOpen, novelModalOpen])
+
     const handleTemplateStart = (t: Adventure) => requireWritable(() => {
         if (!adventuresEnabled) return
         setPersonaPickError(null)
@@ -261,7 +269,7 @@ export function LandingPage() {
     const createLorebook = () => requireWritable(() => {
         if (!lorebooksEnabled) return
         setEditingLorebook(null)
-        setPage('lorebook')
+        setPage('lorebook', { hash: newLorebookDraftHash() })
     })
     const openNovelCreate = () => requireWritable(() => {
         if (novelsEnabled) setNovelModalOpen(true)
@@ -360,6 +368,10 @@ export function LandingPage() {
     // Defer the search recompute + result render off the keystroke so typing in
     // a content-heavy account stays responsive (the input value stays live).
     const deferredQuery = useDeferredValue(query)
+    useEffect(() => {
+        if (deferredQuery.trim()) void loadCatalog()
+    }, [deferredQuery])
+
     const search = useMemo(
         () =>
             searchDashboard(deferredQuery, {
@@ -527,7 +539,7 @@ export function LandingPage() {
             }
           : null
 
-    const hasDiscreteShelf = counts.lorebooks > 0 || counts.worlds > 0 || counts.items > 0
+    const hasDiscreteShelf = railLorebooks.length > 0 || railWorlds.length > 0 || railItems.length > 0
 
     return (
         <div className="flex w-full flex-col">
@@ -677,7 +689,7 @@ export function LandingPage() {
                             {lorebooksEnabled && (
                                 <LorebookRail
                                     lorebooks={railLorebooks}
-                                    total={counts.lorebooks}
+                                    total={counts.lorebooks ?? null}
                                     onOpen={handleLorebookOpen}
                                     onDelete={readOnly ? undefined : (lorebook) => deleteLorebook(lorebook.id)}
                                     onViewAll={() => setPage('gallery-lorebooks')}
@@ -688,7 +700,7 @@ export function LandingPage() {
                                 icon={Globe}
                                 tone="ember"
                                 items={railWorlds}
-                                total={counts.worlds}
+                                total={counts.worlds ?? null}
                                 cardType="world"
                                 deleteTitle={t('landing.rail.deleteWorldTitle')}
                                 toCard={worldCardProps}
@@ -702,7 +714,7 @@ export function LandingPage() {
                                 icon={Gem}
                                 tone="ember"
                                 items={railItems}
-                                total={counts.items}
+                                total={counts.items ?? null}
                                 cardType="item"
                                 deleteTitle={t('landing.rail.deleteItemTitle')}
                                 toCard={itemCardProps}

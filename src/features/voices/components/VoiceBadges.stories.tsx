@@ -4,7 +4,7 @@ import { VoiceBadges, type VoiceBadgeContext } from './VoiceBadges'
 
 const ALL_BADGES: VoiceBadgeKey[] = [
     'needs_reselect', 'leaving', 'retired', 'replaced', 'locked',
-    'call_voice', 'standard_fallback', 'not_tested_language', 'expressive_only', 'house_voice',
+    'call_voice', 'not_tested_language', 'house_voice',
 ]
 
 const CONTEXT: VoiceBadgeContext = {

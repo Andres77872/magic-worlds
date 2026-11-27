@@ -97,10 +97,14 @@ export function useDismissableLayer<T extends HTMLElement>({
         document.addEventListener('keydown', onKeyDown)
         if (shouldLockScroll) lockScroll()
 
-        // Move focus into the panel (first focusable, else the panel itself).
+        // Move focus into the panel: the control marked `data-autofocus` (a search field or a list that
+        // sits below a close button), else the first focusable, else the panel itself.
         const panel = panelRef.current
-        const firstFocusable = panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
-        ;(initialFocus === 'panel' ? panel : firstFocusable ?? panel)?.focus({ preventScroll: initialFocus === 'panel' })
+        const marked = initialFocus === 'panel' ? null : panel?.querySelector<HTMLElement>('[data-autofocus]')
+        const firstFocusable = marked ?? panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
+        // A marked control decides what it reveals: focusing a list taller than its scroll area must not
+        // scroll what stands above it (a notice) out of sight.
+        ;(initialFocus === 'panel' ? panel : firstFocusable ?? panel)?.focus({ preventScroll: initialFocus === 'panel' || !!marked })
 
         return () => {
             document.removeEventListener('keydown', onKeyDown)

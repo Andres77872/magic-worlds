@@ -1,14 +1,11 @@
 /**
  * Voice notes of one narrated turn (R1-FE-04, 06 §9.7), shown next to the
- * always-present "AI voice" label:
- * - "Standard voice" when a clip played Standard because Expressive was not
- *   available (`tier_fallback`);
- * - "Voice replaced" once per replaced speaker (R-7 reasons), with the
- *   original and the voice heard as a tooltip (or the generic line). When an
- *   action applies it opens a small menu: "Use the card’s current voice"
- *   (`onRefreshVoice` with the clip's kind and `speaker_id`, R-30) for a cast
- *   speaker, or "Change narrator voice" (`onEditNarratorVoice`) for the
- *   narrator.
+ * always-present "AI voice" label: "Voice replaced" once per replaced
+ * speaker (R-7 reasons), with the original and the voice heard as a tooltip
+ * (or the generic line). When an action applies it opens a small menu: "Use
+ * the card’s current voice" (`onRefreshVoice` with the clip's kind and
+ * `speaker_id`, R-30) for a cast speaker, or "Change narrator voice"
+ * (`onEditNarratorVoice`) for the narrator.
  *
  * Turns stored without the substitution fields (before WN-1) render nothing
  * here (G-1).
@@ -39,23 +36,14 @@ export interface NarrationVoiceNotesProps {
 }
 
 export function NarrationVoiceNotes({ clips, onRefreshVoice, onEditNarratorVoice, refreshDisabled = false }: NarrationVoiceNotesProps) {
-    const { t, i18n } = useTranslation()
     const notes = useMemo(() => turnVoiceNotes(clips), [clips])
     const refresh = useVoiceRefresh()
-    if (!notes.standardFallback && notes.replaced.length === 0) return null
+    if (notes.replaced.length === 0) return null
 
-    const fallback = voiceBadgeCopy('standard_fallback', {}, t, i18n.language)
     const showSpeaker = notes.replaced.length > 1
 
     return (
         <span className="inline-flex flex-wrap items-center gap-1.5" data-testid="narration-voice-notes">
-            {notes.standardFallback && (
-                <Tooltip label={fallback.hint ?? ''} wrapperClassName="inline-flex">
-                    <Badge tone={BADGE_TONES.standard_fallback} title={fallback.hint ?? undefined} tabIndex={0} data-badge="standard_fallback">
-                        {fallback.text}
-                    </Badge>
-                </Tooltip>
-            )}
             {notes.replaced.map((note) => (
                 <ReplacedNote
                     key={note.speaker ?? 'unnamed'}

@@ -1,7 +1,7 @@
 /**
  * Storybook fixtures for the LLM profile pages: a small approved catalog, app
- * and personal profiles (summary + detail), the server feature contracts, a
- * policy, user preferences and an audit trail. Builds on llmFeatureFixtures,
+ * and personal profiles (summary + detail), a policy, user preferences and an
+ * audit trail. Builds on llmFeatureFixtures,
  * llmCompatibilityFixtures and llmCapacityFixtures. No credentials anywhere.
  */
 import type {
@@ -9,23 +9,21 @@ import type {
     LlmCatalogMetadata,
     LlmCatalogModel,
     LlmConnection,
-    LlmFeatureView,
     LlmPreferencesView,
     LlmProfileConfig,
     LlmProfileDetail,
     LlmProfileSummary,
 } from '@/shared/types/llmProfile.types'
-import type { LlmFeature } from '@/shared/types/llm.types'
-import { personalCapacityUsage } from './llmCapacityFixtures'
 import { mixedCompatibility } from './llmCompatibilityFixtures'
 import { applicationProfile, personalProfile } from './llmFeatureFixtures'
 import { roleFor } from './llmProfileModel'
-import type { LlmProfilesConsole, LlmProfilesConsoleActions, LlmProfilesEditorState } from './useLlmProfilesConsole'
+import type { CatalogSearch } from './catalogSearch'
+import type { ConsoleActivity } from './useConsoleActivity'
+import type { ProfileEditorState } from './useProfileEditor'
+import type { ProfileList } from './useProfileList'
+import type { ProfileTest } from './useProfileTest'
 
-const metadata: LlmCatalogMetadata = {
-    provenance: { source: 'curated', source_ref: null, last_checked_at: '2026-10-01T00:00:00Z', confidence: 'reviewed' },
-    tags: [], pricing: null, parameters: {}, evaluations: [], deprecated_at: null, retirement_at: null,
-}
+const metadata: LlmCatalogMetadata = { parameters: {}, evaluations: [] }
 const model = (key: string, name: string, extra: Partial<LlmCatalogModel> = {}): LlmCatalogModel => ({
     catalog_model_key: key, provider_target_key: 'fixture-router', catalog_revision: 'fixture-catalog', provider_model_id: key,
     display_name: name, vendor_name: 'Fixture Labs', metadata, status: 'active', context_window: 200_000, max_output_tokens: 32_000,
@@ -59,9 +57,13 @@ const swiftConfig: LlmProfileConfig = {
 }
 
 export const appStoryteller: LlmProfileSummary = { ...applicationProfile, name: 'Application storyteller',
-    description: 'Rich prose for roleplay, with a fast model planning and tracking each turn.', row_version: 6 }
+    description: 'Rich prose for roleplay, with a fast model planning and tracking each turn.', row_version: 6,
+    revision_number: 3, main_model: 'Storyteller Large', provider_target_key: 'fixture-router', credential_mode: 'platform',
+    helper_roles: ['preflight', 'metadata'], provider_option_count: 2, draft_ahead: true }
 export const appWriterDraft: LlmProfileSummary = { ...applicationProfile, profile_id: '55555555-5555-4555-8555-555555555555',
-    revision_id: null, name: 'Quick card writer', description: 'Draft: a cheaper model for card generation.', status: 'draft', row_version: 2 }
+    revision_id: null, name: 'Quick card writer', description: 'Draft: a cheaper model for card generation.', status: 'draft', row_version: 2,
+    revision_number: null, main_model: 'Swift Small', provider_target_key: 'fixture-router', credential_mode: 'platform',
+    helper_roles: [], provider_option_count: 0, draft_ahead: false }
 export const appArchived: LlmProfileSummary = { ...applicationProfile, profile_id: '66666666-6666-4666-8666-666666666666',
     revision_id: null, name: 'Retired narrator', description: '', status: 'archived', row_version: 9 }
 export const personalStoryteller: LlmProfileSummary = { ...personalProfile, description: 'My own key, tuned for long scenes.' }
@@ -93,34 +95,13 @@ export const appStorytellerPublicDetail: LlmProfileDetail = {
     ...appStoryteller, created_at: appStorytellerDetail.created_at, current: appStorytellerDetail.current, revisions: [],
 }
 
-const requirement = (capabilities: string[], output = 65_536) => ({ capabilities: ['chat', ...capabilities], max_input_tokens: 262_144,
-    max_output_tokens: output, max_messages: 1000, timeout_seconds: 120 })
-const chatRoles = { primary: requirement(['streaming']), metadata: requirement(['tools'], 16_384), preflight: requirement(['tools'], 16_384) }
-const contract = (feature: LlmFeature, roles: LlmFeatureView['roles'], requirements: LlmFeatureView['requirements'], selectable = true): LlmFeatureView =>
-    ({ feature_key: feature, name: feature, operation: 'fixture', contract_revision: 'llm_features_v2', roles,
-        user_selection_enabled: selectable, byok_enabled: selectable, requirements })
-/** Mirrors the server's feature contracts (roles, selectability, capabilities). */
-export const featureContracts: LlmFeatureView[] = [
-    contract('card_generation', ['primary'], { primary: requirement(['json']) }),
-    contract('card_assistant', ['primary'], { primary: requirement(['tools', 'streaming']) }),
-    contract('novel', ['primary'], { primary: requirement(['streaming']) }),
-    contract('chat_adventure', ['primary', 'metadata', 'preflight'], chatRoles),
-    contract('chat_character', ['primary', 'metadata', 'preflight'], chatRoles),
-    contract('chat_group', ['primary', 'metadata', 'preflight'], chatRoles),
-    contract('lorebook_assistant', ['primary'], { primary: requirement(['tools', 'streaming']) }),
-    contract('lorebook_extraction', ['primary'], { primary: requirement(['json']) }),
-    contract('image_prompt', ['primary'], { primary: requirement(['json']) }, false),
-    contract('theme_song_writer', ['primary'], { primary: requirement(['json']) }, false),
-    contract('callbot', ['primary', 'metadata'], { primary: requirement(['streaming']), metadata: requirement(['tools'], 16_384) }, false),
-]
-
 export const appPolicy: LlmPreferencesView = {
     default_profile_id: appStoryteller.profile_id,
     feature_profiles: { chat_adventure: appStoryteller.profile_id, chat_character: appStoryteller.profile_id, chat_group: appStoryteller.profile_id },
-    row_version: 12, generation: 12,
+    row_version: 12,
 }
 export const userPreferences: LlmPreferencesView = {
-    default_profile_id: null, feature_profiles: { chat_adventure: personalStoryteller.profile_id }, row_version: 3, generation: 3,
+    default_profile_id: null, feature_profiles: { chat_adventure: personalStoryteller.profile_id }, row_version: 3,
 }
 
 export const auditTrail: LlmAuditEvent[] = [
@@ -135,58 +116,42 @@ export const auditTrail: LlmAuditEvent[] = [
 ]
 
 const noop = () => {}
-const noActions: LlmProfilesConsoleActions = {
-    refresh: noop, setOffset: noop, create: noop, open: noop, closeEditor: noop, updateDraft: noop, chooseModel: noop, setPropsValidity: noop,
-    setTestFeature: noop, save: noop, validate: noop, test: noop, rollback: noop, loadMoreModels: noop, copyPersonal: noop,
-    requestPublish: noop, requestArchive: noop, cancelConfirm: noop, confirm: noop, setAssignments: noop, saveAssignments: noop,
-    setAppDefault: noop, syncCatalog: noop, forgetKeys: noop, clearNotice: noop,
+
+/** A catalog search that already answered, with no server behind it. */
+export function fixtureSearch(items: LlmCatalogModel[] = catalogModels, total = items.length): CatalogSearch {
+    return { status: 'ready', items, total, providers: ['fixture-router'], seen: new Map(items.map(model => [model.catalog_model_key, model])), search: noop, reload: noop }
 }
 
-/** Editor state for a saved profile, as the page would open it. */
-export function editorFor(detail: LlmProfileDetail, systemAdmin: boolean): LlmProfilesEditorState {
-    const view = !systemAdmin && detail.scope === 'system'
-    const config = systemAdmin ? detail.draft_config! : detail.current!.config
-    return {
-        mode: view ? 'view' : 'edit', draft: { name: detail.name, description: detail.description, config: structuredClone(config) },
-        editing: detail, dirty: false, draftUnsaved: false, compatibility: view ? null : { status: 'ready', report: mixedCompatibility },
-        propsKey: 0, propsInvalid: false, testFeatures: featureContracts.filter(item => systemAdmin || item.user_selection_enabled && item.byok_enabled),
-        testFeature: 'chat_adventure', testResult: null,
-    }
+const noEditorActions: ProfileEditorState['actions'] = {
+    create: noop, open: noop, close: noop, update: noop, chooseModel: noop, setPropsValidity: noop, showHelpers: noop, save: noop, validate: noop,
+    rollback: noop, requestPublish: noop, requestArchive: noop, cancelConfirm: noop, confirm: noop, clearNotice: noop,
 }
 
-/** A new profile starting from the first catalog model. */
-export function newEditor(systemAdmin: boolean): LlmProfilesEditorState {
+/** The editor as it opens on a saved app model (`null`: a new one, started from the first catalog model). */
+export function editorState(detail: LlmProfileDetail | null, overrides: Partial<ProfileEditorState> = {}): ProfileEditorState {
     const first = catalogModels[0]
     return {
-        mode: 'create', editing: null, dirty: true, draftUnsaved: false, compatibility: { status: 'checking', report: null },
-        draft: { name: '', description: '', config: { provider_target_key: first.provider_target_key, catalog_revision: first.catalog_revision,
-            platform_connection_key: systemAdmin ? fixtureConnections[0].connection_key : null, roles: { primary: roleFor(first) } } },
-        propsKey: 0, propsInvalid: false, testFeatures: [], testFeature: undefined, testResult: null,
+        open: true, editing: detail, busy: false, error: '', notice: '', unsaved: detail === null,
+        draft: detail ? { name: detail.name, description: detail.description, config: structuredClone(detail.draft_config!) }
+            : { name: '', description: '', config: { provider_target_key: first.provider_target_key, catalog_revision: first.catalog_revision,
+                platform_connection_key: fixtureConnections[0].connection_key, roles: { primary: roleFor(first) } } },
+        compatibility: { status: 'ready', report: mixedCompatibility }, propsKey: 0, propsInvalid: false,
+        mainSearch: fixtureSearch(), helperSearch: fixtureSearch(), connections: fixtureConnections,
+        modelOf: key => catalogModels.find(model => model.catalog_model_key === key),
+        confirm: null, actions: noEditorActions, ...overrides,
     }
 }
+export const closedEditor: ProfileEditorState = editorState(null, { open: false, draft: null })
 
-const rootProfiles = [appStoryteller, appWriterDraft, appArchived]
-const userProfiles = [personalStoryteller, appStoryteller]
+export const idleTest: ProfileTest = { busy: false, error: '', result: null, run: noop, reset: noop }
 
-/** Everything the root "LLM profiles" page renders, with no-op actions. */
-export function rootConsole(overrides: Partial<LlmProfilesConsole> = {}): LlmProfilesConsole {
-    return {
-        systemAdmin: true, loading: false, busy: false, error: '', notice: '', profiles: rootProfiles,
-        details: { [appStoryteller.profile_id]: appStorytellerDetail, [appWriterDraft.profile_id]: appWriterDraftDetail, [appArchived.profile_id]: appArchivedDetail },
-        models: catalogModels, modelsTotal: catalogModels.length, hasUsableModels: true, connections: fixtureConnections, features: featureContracts,
-        preferences: appPolicy, assignments: { default_profile_id: appPolicy.default_profile_id, feature_profiles: { ...appPolicy.feature_profiles } },
-        assignmentsDirty: false, assignmentIssues: null, defaultGaps: ['image_prompt'], audit: auditTrail, capacityUsage: null, capacityError: '',
-        page: { offset: 0, total: rootProfiles.length, size: 25 }, editor: null, confirm: null, actions: noActions, ...overrides,
-    }
+export const rootProfiles = [appStoryteller, appWriterDraft, appArchived]
+export function listState(overrides: Partial<ProfileList> = {}): ProfileList {
+    return { profiles: rootProfiles, page: { offset: 0, total: rootProfiles.length, size: 25 }, loading: false, error: '',
+        setOffset: noop, reload: () => Promise.resolve(), ...overrides }
 }
 
-/** Everything the user "Models and profiles" page renders, with no-op actions. */
-export function userConsole(overrides: Partial<LlmProfilesConsole> = {}): LlmProfilesConsole {
-    return {
-        ...rootConsole(), systemAdmin: false, profiles: userProfiles,
-        details: { [personalStoryteller.profile_id]: personalStorytellerDetail, [appStoryteller.profile_id]: appStorytellerPublicDetail },
-        connections: [], preferences: userPreferences,
-        assignments: { default_profile_id: userPreferences.default_profile_id, feature_profiles: { ...userPreferences.feature_profiles } },
-        defaultGaps: [], audit: [], capacityUsage: personalCapacityUsage, page: { offset: 0, total: userProfiles.length, size: 25 }, ...overrides,
-    }
+export function activityState(overrides: Partial<ConsoleActivity> = {}): ConsoleActivity {
+    return { modelCount: catalogModels.length, audit: auditTrail, loading: false, syncing: false, error: '', notice: '',
+        show: noop, sync: noop, clearNotice: noop, ...overrides }
 }

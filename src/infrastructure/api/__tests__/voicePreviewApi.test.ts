@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService, isProtectedMediaUrl } from '../index'
@@ -36,7 +37,7 @@ describe('recipe preview API (D18)', () => {
     beforeEach(() => {
         setTestFeatureFlags({ voices: true })
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'token-1')
+        setTestAccessToken('token-1')
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     })
@@ -56,7 +57,7 @@ describe('recipe preview API (D18)', () => {
         vi.stubGlobal('fetch', fetchMock)
         const preview = (cap: 0 | 1) => kind === 'recipe'
             ? apiService.withWorkspace(WORKSPACE).previewVoice({ voice_key: 'vk_0123456789abcdef0123456789abcdef',
-                settings: null, emotion: null, text_id: 'narration', language: 'en', tier: 'standard', max_credit_cost: cap })
+                settings: null, emotion: null, text_id: 'narration', language: 'en', max_credit_cost: cap })
             : apiService.withWorkspace(WORKSPACE).previewVoicePerformance({ voice_key: 'vk_0123456789abcdef0123456789abcdef',
                 text: 'Stay close.', language: 'en', kind: 'narration', performance: { version: 1, offset_unit: 'unicode_code_points', dictionary_refs: [], spans: [], events: [] }, max_credit_cost: cap })
         await expect(preview(0)).rejects.toMatchObject({ status: 409, code: detail.code, details: detail })
@@ -77,7 +78,6 @@ describe('recipe preview API (D18)', () => {
             emotion: null,
             text_id: 'dialogue' as const,
             language: 'es',
-            tier: 'standard' as const,
         }
 
         // Even through a workspace client, previews never carry the selector.
@@ -95,40 +95,22 @@ describe('recipe preview API (D18)', () => {
 
     it('surfaces a 422 (a refused body) with its status', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: [{ loc: ['body', 'settings', 'style'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] }, 422)))
-        const body = { voice_key: 'vk_1', settings: {}, emotion: null, text_id: 'narration' as const, language: 'en', tier: 'standard' as const }
+        const body = { voice_key: 'vk_1', settings: {}, emotion: null, text_id: 'narration' as const, language: 'en' }
         await expect(apiService.previewVoice(body)).rejects.toMatchObject({ status: 422 })
-    })
-
-    it('reads the preview texts for a language without a workspace selector', async () => {
-        const texts = { items: [{ text_id: 'narration', kind: 'narration', text: 'A line.' }] }
-        const fetchMock = vi.fn(async () => jsonResponse(texts))
-        vi.stubGlobal('fetch', fetchMock)
-
-        await expect(apiService.withWorkspace(WORKSPACE).getPreviewTexts('es')).resolves.toEqual(texts)
-
-        const { url, init } = requestOf(fetchMock)
-        expect(url).toMatch(/\/voices\/preview-texts\?language=es$/)
-        expect(init.method).toBe('GET')
-        expect((init.headers as Record<string, string>)['X-Workspace-Id']).toBeUndefined()
-    })
-
-    it('surfaces a 404 from an older server with its status', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Not Found' }, 404)))
-        await expect(apiService.getPreviewTexts('en')).rejects.toMatchObject({ status: 404 })
     })
 
     it('surfaces 429 and 503 moderation_unavailable with status and code', async () => {
         vi.stubGlobal('fetch', vi.fn()
             .mockResolvedValueOnce(jsonResponse({ detail: 'Daily preview limit reached.' }, 429))
             .mockResolvedValueOnce(jsonResponse({ detail: { code: 'moderation_unavailable', message: 'Unavailable' } }, 503)))
-        const body = { voice_key: 'vk_1', settings: {}, emotion: null, text_id: 'narration' as const, language: 'en', tier: 'standard' as const }
+        const body = { voice_key: 'vk_1', settings: {}, emotion: null, text_id: 'narration' as const, language: 'en' }
 
         await expect(apiService.previewVoice(body)).rejects.toMatchObject({ status: 429 })
         await expect(apiService.previewVoice(body)).rejects.toMatchObject({ status: 503, code: 'moderation_unavailable' })
     })
 
-    it('posts the V2 body (EP-6) verbatim, account scoped, and returns tier_used', async () => {
-        const response = { cache_key: 'v2', previews_left: 4, tier_used: 'standard', source: 'render' }
+    it('posts the V2 body (EP-6) verbatim, account scoped, and returns the response', async () => {
+        const response = { cache_key: 'v2', previews_left: 4, source: 'render' }
         const fetchMock = vi.fn(async () => jsonResponse(response))
         vi.stubGlobal('fetch', fetchMock)
         const body = {
@@ -137,7 +119,6 @@ describe('recipe preview API (D18)', () => {
             emotion: null,
             text_id: 'thought' as const,
             language: 'en',
-            tier: 'expressive' as const,
         }
 
         await expect(apiService.withWorkspace(WORKSPACE).previewVoice(body)).resolves.toEqual(response)

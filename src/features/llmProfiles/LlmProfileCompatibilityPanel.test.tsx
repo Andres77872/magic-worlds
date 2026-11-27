@@ -8,20 +8,20 @@ import { invalidConfiguration, mixedCompatibility } from './llmCompatibilityFixt
 
 it('lists every contract as working or not, with the roles and the role that blocks it', () => {
     render(<LlmProfileCompatibilityPanel state={{ status: 'ready', report: mixedCompatibility }} />)
-    const panel = screen.getByRole('group', { name: 'Compatibility by feature' })
+    const panel = screen.getByRole('group', { name: 'What it can be used for' })
     expect(within(panel).getAllByRole('listitem')).toHaveLength(4)
     const works = within(panel).getByRole('list', { name: 'Works for' })
     expect(within(works).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Novel writing', 'Card generation'])
     const blocked = within(panel).getByRole('list', { name: 'Not available for' })
     const rows = within(blocked).getAllByRole('listitem')
     expect(within(rows[0]).getByText('Adventure chat')).toBeInTheDocument()
-    expect(within(rows[0]).getByText('Response model · Metadata model · Preflight model')).toBeInTheDocument()
-    expect(within(rows[0]).getByText('Metadata model is not verified for this feature or lacks a required capability.')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Response model has too little context for this feature’s output budget.')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Main model · Helper: after the reply · Helper: before the reply')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('The helper that runs after the reply is not verified for this activity or lacks a capability it needs.')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('The main model has too little context for this activity’s output budget.')).toBeInTheDocument()
 })
 it('reports an unusable configuration instead of per-feature rows', () => {
     render(<LlmProfileCompatibilityPanel state={{ status: 'ready', report: invalidConfiguration }} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('This configuration cannot be used: Response model is not available in the approved catalog for this payer.')
+    expect(screen.getByRole('alert')).toHaveTextContent('This configuration cannot be used: The main model is not available in the approved catalog for this payer.')
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
 })
 it('shows an unknown reason only as its fixed code', () => {

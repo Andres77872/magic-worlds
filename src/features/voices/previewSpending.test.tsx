@@ -5,18 +5,19 @@ import type { VoicePresetPreviewResponse } from '@/shared'
 import { Button } from '@/ui/primitives'
 import { PreviewAllowanceProvider } from './PreviewAllowanceProvider'
 import { PREVIEW_ALLOWANCE_CHANNEL } from './usePreviewAllowance'
-import { useRecipePreview, type RecipePreviewInput } from './useRecipePreview'
+import { useVoicePreview, type VoicePreviewInput } from './useVoicePreview'
 import { resetPreviewCreditConfirmation } from './usePreviewCreditConfirm'
 import { PreviewCreditDialog } from './components/PreviewCreditDialog'
-import { PresetEditorV2 } from './components/PresetEditorV2'
+import { PresetEditor } from './components/PresetEditor'
 import { CAPABILITIES_FISH, CATALOG_FISH, PRESET_FISH } from './fishFixtures'
 import { PERFORMANCE_CAPABILITIES } from './performanceFixtures'
-import { clearPreferredLanguageCache } from './hooks/usePreferredLanguage'
-import { clearPreviewTextsCache } from './usePreviewTexts'
+import { voiceContext } from './fixtures'
+import { authSession } from '@/infrastructure/api/authSession'
+import { audioClips } from '@/shared/voice/audioClipCache'
 
 const api = vi.hoisted(() => ({ getUserProfile: vi.fn(), previewVoice: vi.fn(), previewVoicePerformance: vi.fn(),
-    fetchProtectedMediaBlob: vi.fn(), getVoiceCatalogByKeys: vi.fn(), listVoiceCatalog: vi.fn(),
-    getVoicePerformanceCapabilities: vi.fn(), listPronunciationDictionaries: vi.fn(), getUserPreferences: vi.fn(), getPreviewTexts: vi.fn() }))
+    fetchProtectedMediaBlob: vi.fn(), getVoiceContext: vi.fn(), listVoiceCatalog: vi.fn(),
+    getVoicePerformanceCapabilities: vi.fn(), listPronunciationDictionaries: vi.fn() }))
 vi.mock('@/infrastructure/api', () => ({ apiService: api, isProtectedMediaUrl: () => false }))
 vi.mock('@/app/hooks/usePlaylist', () => ({ usePlaylist: () => ({}) }))
 
@@ -33,8 +34,8 @@ class Channel {
     close() { Channel.instances.delete(this) }
 }
 
-const input: RecipePreviewInput = { voiceKey: CATALOG_FISH.voice_key, provider: 'fish_audio', settings: null,
-    emotion: 'calm', language: 'en', textId: 'narration', tier: 'standard' }
+const input: VoicePreviewInput = { voiceKey: CATALOG_FISH.voice_key, provider: 'fish_audio', settings: null,
+    emotion: 'calm', language: 'en', textId: 'narration' }
 let used: number
 let credits: number
 let block: { promise: Promise<void>; release: () => void } | null
@@ -61,8 +62,10 @@ async function preview(kind: string, body: Record<string, unknown>): Promise<Voi
 beforeEach(() => {
     vi.clearAllMocks()
     resetPreviewCreditConfirmation()
-    clearPreferredLanguageCache()
-    clearPreviewTextsCache()
+    // A fresh account: the shared voice data and the clip cache are its own.
+    authSession.continueSignedOut()
+    authSession.authenticate('user-a', `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`)
+    audioClips.forget()
     used = 2; credits = 0; block = null; cache.clear()
     vi.stubGlobal('BroadcastChannel', Channel)
     vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() })
@@ -71,28 +74,26 @@ beforeEach(() => {
     api.previewVoicePerformance.mockImplementation(body => preview('authored', body))
     api.fetchProtectedMediaBlob.mockResolvedValue(new Blob(['audio']))
     const voice = { ...CATALOG_FISH, languages: CATALOG_FISH.languages.map(language => ({ ...language, model_ids: ['drama-3'] })) }
-    api.getVoiceCatalogByKeys.mockResolvedValue([voice])
+    api.getVoiceContext.mockResolvedValue(voiceContext({ capabilities: CAPABILITIES_FISH, catalog: [voice], voices: [voice], previewTexts: {} }))
     api.listVoiceCatalog.mockResolvedValue({ items: [voice], next_cursor: null })
     api.getVoicePerformanceCapabilities.mockResolvedValue(PERFORMANCE_CAPABILITIES)
     api.listPronunciationDictionaries.mockResolvedValue({ items: [] })
-    api.getUserPreferences.mockResolvedValue({ preferred_language: 'en', has_preference: true })
-    api.getPreviewTexts.mockRejectedValue(Object.assign(new Error('older server'), { status: 404 }))
 })
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); authSession.continueSignedOut() })
 
 const wrapper = ({ children }: { children: ReactNode }) => <PreviewAllowanceProvider userHash="user-a">{children}</PreviewAllowanceProvider>
 
 it('seeds one shared allowance in the app’s StrictMode lifecycle', async () => {
     const strict = ({ children }: { children: ReactNode }) => <StrictMode>{wrapper({ children })}</StrictMode>
-    const { result } = renderHook(() => ({ first: useRecipePreview(), second: useRecipePreview() }), { wrapper: strict })
+    const { result } = renderHook(() => ({ first: useVoicePreview(), second: useVoicePreview() }), { wrapper: strict })
     await waitFor(() => expect(result.current.first.previewsLeft).toBe(8))
     expect(result.current.second.previewsLeft).toBe(8)
     expect(api.getUserProfile).toHaveBeenCalledTimes(1)
 })
 
 function Surface({ name, authored = false }: { name: string; authored?: boolean }) {
-    const preview = useRecipePreview()
+    const preview = useVoicePreview()
     return <section aria-label={name}>
         <Button onClick={() => void preview.run({ ...input, ...(authored ? { authoredText: name } : {}) })}>{name}{preview.nextCostsCredit ? ' · 1 credit' : ''}</Button>
         <output>{preview.previewsLeft ?? 'unknown'}</output>
@@ -104,7 +105,7 @@ it('shares the last-free response between the real editor and advanced panel, th
     const capabilities = { ...CAPABILITIES_FISH, providers: CAPABILITIES_FISH.providers?.map(provider => ({ ...provider,
         models: [{ model_id: 'drama-3' as const, label: 'Drama 3', settings: [], surfaces: ['preview', 'narration'],
             supports_emotion: true, supports_direction: true, supports_pronunciation: true, supports_scoped_delivery: true }] })) }
-    render(<PresetEditorV2 open mode="edit" source={PRESET_FISH} capabilities={capabilities} userHash="user-a"
+    render(<PresetEditor open mode="edit" source={PRESET_FISH} capabilities={capabilities} userHash="user-a"
         onClose={vi.fn()} onSaved={vi.fn()} notify={vi.fn()} />, { wrapper })
     await screen.findByText('Advanced performance')
     await waitFor(() => expect(screen.getAllByText('8 previews left today')).toHaveLength(2))
@@ -138,7 +139,7 @@ it('shares the last-free response between the real editor and advanced panel, th
 })
 
 it('also shares the transition from the main preview to an authored comparison', async () => {
-    const { result } = renderHook(() => ({ main: useRecipePreview(), advanced: useRecipePreview() }), { wrapper })
+    const { result } = renderHook(() => ({ main: useVoicePreview(), advanced: useVoicePreview() }), { wrapper })
     await waitFor(() => expect(result.current.main.previewsLeft).toBe(8))
     await act(() => result.current.main.run(input))
     expect(result.current.advanced.previewsLeft).toBe(7)
@@ -169,7 +170,7 @@ it('reconciles another tab through invalidation, but the server cap also protect
 })
 
 it.each(['late response', 'aborted fetch'])('a stopped last-free render with %s cannot authorize another debit', async mode => {
-    const { result } = renderHook(() => ({ first: useRecipePreview(), second: useRecipePreview() }), { wrapper })
+    const { result } = renderHook(() => ({ first: useVoicePreview(), second: useVoicePreview() }), { wrapper })
     await waitFor(() => expect(result.current.first.previewsLeft).toBe(8))
     let release!: () => void
     block = { promise: new Promise<void>(resolve => { release = resolve }), release: () => release() }
@@ -197,12 +198,12 @@ it.each(['late response', 'aborted fetch'])('a stopped last-free render with %s 
 })
 
 it('unknown allowance cannot authorize a paid miss, while an unconfirmed cached replay stays free', async () => {
-    const first = renderHook(() => useRecipePreview(), { wrapper })
+    const first = renderHook(() => useVoicePreview(), { wrapper })
     await act(() => first.result.current.run(input)) // Last free render is cached.
     first.unmount()
     resetPreviewCreditConfirmation()
     api.getUserProfile.mockRejectedValue(new Error('offline profile'))
-    const next = renderHook(() => useRecipePreview(), { wrapper })
+    const next = renderHook(() => useVoicePreview(), { wrapper })
     expect(next.result.current.freePreviewsLeft).toBeNull()
     await act(() => next.result.current.run(input))
     expect(next.result.current.clip?.cached).toBe(true)
@@ -230,7 +231,7 @@ it('account changes clear allowance and cannot run another account’s pending a
 
 it('an older response from another surface cannot restore free renders after a newer response', async () => {
     used = 1
-    const { result } = renderHook(() => ({ main: useRecipePreview(), advanced: useRecipePreview() }), { wrapper })
+    const { result } = renderHook(() => ({ main: useVoicePreview(), advanced: useVoicePreview() }), { wrapper })
     await waitFor(() => expect(result.current.main.previewsLeft).toBe(9))
     let release!: () => void
     block = { promise: new Promise<void>(resolve => { release = resolve }), release: () => release() }
@@ -248,7 +249,7 @@ it('an older response from another surface cannot restore free renders after a n
 
 it('reconciles same-account storage notifications when BroadcastChannel is unavailable', async () => {
     vi.stubGlobal('BroadcastChannel', undefined)
-    const { result } = renderHook(() => useRecipePreview(), { wrapper })
+    const { result } = renderHook(() => useVoicePreview(), { wrapper })
     await waitFor(() => expect(result.current.previewsLeft).toBe(8))
     used = 3
     act(() => window.dispatchEvent(new StorageEvent('storage', { key: PREVIEW_ALLOWANCE_CHANNEL, newValue: JSON.stringify({ userHash: 'user-b' }) })))

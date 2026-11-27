@@ -2,8 +2,6 @@
  * Narration and call voice copy owned by R1-FE-04/05 (block H):
  * - `voices.refresh.*`: the "Voice replaced" refresh action, its states and errors
  *   (09 §5.1, 07 §5.1; U-10 for the busy conflict);
- * - `voices.sessionTier.*`: the per-session narration tier toggle (EP-1). The
- *   Standard and Expressive option labels reuse `voices.tier.*`;
  * - `voices.call.*`: the call header voice notes and the unsupported-audio
  *   fallback (07 §5.2).
  * Spread into en.ts and es.ts by the locale owner. es drafts await LOC review.
@@ -59,18 +57,6 @@ export const voiceRefreshEs = {
     castApply_one: 'Actualizar {{count}} voz',
     castApply_other: 'Actualizar {{count}} voces',
     castRegionLabel: 'Voces del reparto',
-}
-
-export const voiceSessionTierEn = {
-    label: 'Narration for this session',
-    default: 'Default ({{tier}})',
-    hint: 'Applies from the next reply.',
-}
-
-export const voiceSessionTierEs = {
-    label: 'Narración de esta sesión',
-    default: 'Predeterminada ({{tier}})',
-    hint: 'Se aplica desde la próxima respuesta.',
 }
 
 export const voiceCallNoteEn = {

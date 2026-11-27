@@ -92,7 +92,7 @@ describe('LanguageProvider', () => {
 
     it('applies an existing account preference after sign-in', async () => {
         setAuthState({ isAuthenticated: true, token: 'token-1', user })
-        vi.spyOn(apiService, 'getUserPreferences').mockResolvedValue({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+        vi.spyOn(apiService, 'getUserPreferences').mockResolvedValue({ preferred_language: 'es', has_preference: true })
         const updateSpy = vi.spyOn(apiService, 'updateUserPreferences')
 
         renderLanguageProvider()
@@ -107,10 +107,10 @@ describe('LanguageProvider', () => {
         localStorage.setItem(LANGUAGE_STORAGE_KEY, 'es')
         await i18n.changeLanguage('es')
         setAuthState({ isAuthenticated: true, token: 'token-1', user })
-        vi.spyOn(apiService, 'getUserPreferences').mockResolvedValue({ preferred_language: 'en', has_preference: false, narration_tier: 'standard' })
+        vi.spyOn(apiService, 'getUserPreferences').mockResolvedValue({ preferred_language: 'en', has_preference: false })
         const updateSpy = vi
             .spyOn(apiService, 'updateUserPreferences')
-            .mockResolvedValue({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+            .mockResolvedValue({ preferred_language: 'es', has_preference: true })
 
         renderLanguageProvider()
 
@@ -123,9 +123,9 @@ describe('LanguageProvider', () => {
         const getSpy = vi
             .spyOn(apiService, 'getUserPreferences')
             .mockRejectedValueOnce(new Error('temporarily unavailable'))
-            .mockResolvedValueOnce({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+            .mockResolvedValueOnce({ preferred_language: 'es', has_preference: true })
         vi.spyOn(apiService, 'updateUserPreferences')
-            .mockResolvedValue({ preferred_language: 'es', has_preference: true, narration_tier: 'standard' })
+            .mockResolvedValue({ preferred_language: 'es', has_preference: true })
         vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
         const first = renderLanguageProvider()

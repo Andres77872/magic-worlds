@@ -1,15 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
     FAIL_OPEN_VOICE_STATUS,
     SAFEGUARDS_OFF,
-    VOICE_CAPABILITIES_TTL_MS,
-    cachedVoiceCapabilities,
-    clearVoiceCapabilitiesCache,
     readSafeguards,
     surfaceCapabilitiesFor,
     toVoiceCapabilities,
 } from './voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from './voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from './voiceCapabilities.fixtures'
 
 function tier(overrides: Record<string, unknown> = {}) {
     return {
@@ -65,8 +62,6 @@ describe('toVoiceCapabilities', () => {
     it('parses the exact response of the purged BFF (09 §1.5 switches, steps, user_editable, safeguards)', () => {
         const capabilities = toVoiceCapabilities(BFF_R0_BODY)!
         expect(capabilities.provider_route).toBe('elevenlabs')
-        expect(capabilities.tiers_allowed).toEqual(['standard'])
-        expect(capabilities.narration_tier).toBe('standard')
         expect(capabilities.consent_version_required).toBe('voice-v2')
         expect(capabilities.status).toEqual({ narration_available: true, calls_available: true, auto_narration_paused: false })
         expect(capabilities.safeguards).toEqual(SAFEGUARDS_OFF)
@@ -119,26 +114,9 @@ describe('toVoiceCapabilities', () => {
         ])
     })
 
-    it('clamps narration_tier to tiers_allowed (D05)', () => {
-        expect(toVoiceCapabilities({ ...BFF_R0_BODY, narration_tier: 'expressive' })!.narration_tier).toBe('standard')
-        expect(toVoiceCapabilities({ ...BFF_R0_BODY, tiers_allowed: ['standard', 'expressive'], narration_tier: 'expressive' })!.narration_tier).toBe('expressive')
-        // No tiers reported: the stored tier is kept as sent.
-        expect(toVoiceCapabilities({ surfaces: {}, narration_tier: 'expressive' })!.narration_tier).toBe('expressive')
-    })
-
-    it('reads the Plus body: both tiers, Expressive chosen (tiers by plan, no route term)', () => {
-        const capabilities = toVoiceCapabilities(BFF_EL_PLUS_BODY)!
-        expect(capabilities.tiers_allowed).toEqual(['standard', 'expressive'])
-        expect(capabilities.narration_tier).toBe('expressive')
-        expect(capabilities.provider_route).toBe('elevenlabs')
-        expect(capabilities.consent_version_required).toBe('voice-v2')
-    })
-
     it('tolerates the absence of the 09 §1.5 client switches, pinning the route and consent version', () => {
         const capabilities = toVoiceCapabilities(BFF_BODY)!
         expect(capabilities.provider_route).toBe('elevenlabs')
-        expect(capabilities.tiers_allowed).toEqual([])
-        expect(capabilities.narration_tier).toBeNull()
         expect(capabilities.consent_version_required).toBe('voice-v2')
         expect(capabilities.status).toEqual(FAIL_OPEN_VOICE_STATUS)
         expect(capabilities).not.toHaveProperty('safeguards')
@@ -148,15 +126,11 @@ describe('toVoiceCapabilities', () => {
         const capabilities = toVoiceCapabilities({
             ...BFF_BODY,
             provider_route: 'someday',
-            tiers_allowed: ['standard', 'turbo', 'expressive', 'standard'],
-            narration_tier: 'expressive',
             consent_version_required: 'voice-v9',
             status: { narration_available: false, auto_narration_paused: true, calls_available: 'no' },
         })!
         // No code branches on the route or the version: both are pinned to the only values left (I-68).
         expect(capabilities.provider_route).toBe('elevenlabs')
-        expect(capabilities.tiers_allowed).toEqual(['standard', 'expressive'])
-        expect(capabilities.narration_tier).toBe('expressive')
         expect(capabilities.consent_version_required).toBe('voice-v2')
         expect(capabilities.status).toEqual({ narration_available: false, calls_available: true, auto_narration_paused: true })
     })
@@ -223,37 +197,5 @@ describe('readSafeguards (EP-11)', () => {
         // Not an object: no key in the view model at all.
         expect(toVoiceCapabilities({ ...BFF_R0_BODY, safeguards: ['on'] })).not.toHaveProperty('safeguards')
         expect(toVoiceCapabilities({ ...BFF_R0_BODY, safeguards: null })).not.toHaveProperty('safeguards')
-    })
-})
-
-describe('cachedVoiceCapabilities', () => {
-    afterEach(() => {
-        vi.useRealTimers()
-        clearVoiceCapabilitiesCache()
-    })
-
-    it('shares one read per account for the TTL and retries after a failure', async () => {
-        vi.useFakeTimers()
-        const value = toVoiceCapabilities(BFF_BODY)!
-        const load = vi.fn(async () => value)
-
-        await cachedVoiceCapabilities('token-a', load)
-        await cachedVoiceCapabilities('token-a', load)
-        expect(load).toHaveBeenCalledTimes(1)
-
-        await cachedVoiceCapabilities('token-b', load)
-        expect(load).toHaveBeenCalledTimes(2)
-
-        vi.advanceTimersByTime(VOICE_CAPABILITIES_TTL_MS + 1)
-        await cachedVoiceCapabilities('token-b', load)
-        expect(load).toHaveBeenCalledTimes(3)
-
-        await cachedVoiceCapabilities('token-b', load, { fresh: true })
-        expect(load).toHaveBeenCalledTimes(4)
-
-        const failing = vi.fn(async () => { throw new Error('503') })
-        await expect(cachedVoiceCapabilities('token-c', failing)).rejects.toThrow('503')
-        await expect(cachedVoiceCapabilities('token-c', failing)).rejects.toThrow('503')
-        expect(failing).toHaveBeenCalledTimes(2)
     })
 })

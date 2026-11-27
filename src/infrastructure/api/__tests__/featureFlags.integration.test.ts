@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
@@ -12,7 +13,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 
 beforeEach(() => {
     setAllTestFeatureFlags(true)
-    localStorage.setItem('magic_worlds:token', 'feature-flags-test-token')
+    setTestAccessToken('feature-flags-test-token')
     fetchMock.mockReset().mockResolvedValue(json({}))
     vi.stubGlobal('fetch', fetchMock)
 })
@@ -73,7 +74,7 @@ describe('frontend dispatch with disabled product features', () => {
         await expect(api.fetchTtsAudioBlob('/tts/assets/audio.mp3')).rejects.toThrow('Voices are disabled.')
         await expect(api.getRecentVoiceCalls()).rejects.toThrow('Calls are disabled.')
         await expect(api.saveVoiceConsent(1)).rejects.toThrow('Calls are disabled.')
-        await expect(api.getSessionVoiceSettings('character-chats', 1)).rejects.toThrow()
+        await expect(api.refreshChatVoice(1)).rejects.toThrow()
         await expect(api.testLlmProfile('profile', { kind: 'published', revisionId: 'rev' }, 'callbot', 'request', false)).rejects.toThrow()
         expect(fetchMock).not.toHaveBeenCalled()
     })
@@ -104,13 +105,6 @@ describe('frontend dispatch with disabled product features', () => {
         fetchMock.mockResolvedValueOnce(json({ items: [] }))
         await apiService.listCollections(WORKSPACE)
         expect(fetchMock).toHaveBeenCalledTimes(3)
-    })
-
-    it('filters disabled LLM contracts from a server catalog', async () => {
-        setTestFeatureFlags({ voices: false })
-        setTestFeatureFlags({ novels: false })
-        fetchMock.mockResolvedValueOnce(json({ features: ['callbot', 'moderation', 'novel', 'chat_character'].map(feature_key => ({ feature_key })) }))
-        expect((await apiService.getLlmFeatures()).features.map(feature => feature.feature_key)).toEqual(['moderation', 'chat_character'])
     })
 
     it('hides disabled tasks without discarding the raw pagination cursor', async () => {

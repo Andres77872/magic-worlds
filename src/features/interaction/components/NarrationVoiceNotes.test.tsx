@@ -22,15 +22,9 @@ describe('NarrationVoiceNotes', () => {
         expect(container).toBeEmptyDOMElement()
     })
 
-    it.each(['default_voice', 'distinct_voice', 'not_call_eligible'] as const)('renders nothing for %s', (reason) => {
+    it.each(['default_voice', 'distinct_voice', 'not_call_eligible', 'tier_fallback'] as const)('renders nothing for %s', (reason) => {
         const { container } = render(<NarrationVoiceNotes clips={[clip(0, { substitution_reason: reason })]} />)
         expect(container).toBeEmptyDOMElement()
-    })
-
-    it('shows "Standard voice" with its tooltip for a tier fallback', () => {
-        render(<NarrationVoiceNotes clips={[clip(0, { substitution_reason: 'tier_fallback' })]} />)
-        const badge = screen.getByText('Standard voice')
-        expect(badge).toHaveAttribute('title', 'Expressive wasn’t available for this reply')
     })
 
     it('shows "Voice replaced" with the named tooltip, or the generic one', () => {

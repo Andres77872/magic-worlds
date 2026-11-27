@@ -45,7 +45,7 @@ import {
 } from '@/ui/primitives'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { EmptyState } from '@/ui/components/common/EmptyState'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import {
     INPUT_TOKEN,
@@ -673,7 +673,6 @@ function AgentEditor(props: EditorProps) {
                     <Textarea
                         value={e.system_message}
                         onChange={(event) => onPatch({ system_message: event.target.value })}
-                        maxLength={20000}
                         disabled={readOnly}
                         rows={4}
                         placeholder="You generate Magic Worlds content cards..."
@@ -808,7 +807,6 @@ function PromptTemplateField({
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
                 disabled={disabled}
-                maxLength={40000}
                 rows={8}
                 aria-invalid={error ? true : undefined}
                 className={cx(controlClass, 'min-h-[120px] resize-y')}
@@ -920,7 +918,7 @@ function AgentTestPanel({
                     tone="ember"
                     right={<Badge tone="ember">Not saved as a card</Badge>}
                 />
-                <LlmFeatureControl feature={outputMode === 'markdown' ? 'novel' : 'card_generation'} disabled={running} />
+                <ModelPicker feature={outputMode === 'markdown' ? 'novel' : 'card_generation'} disabled={running} />
                 <Field label="Sample input" helper={t('admin.agents.testExecution')}>
                     <Textarea
                         value={input}

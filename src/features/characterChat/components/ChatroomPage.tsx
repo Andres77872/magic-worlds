@@ -3,7 +3,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Chatroom — start a conversation or return to a saved character chat.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { MessageCircle, MessageCirclePlus, Search, Users, X } from 'lucide-react'
@@ -48,10 +48,17 @@ export function ChatroomPage() {
         resumeCharacterChat,
         deleteCharacterChat,
         loadData,
+        ensurePlayCatalog, hasMoreChats,
         loadingState,
         setEditingCharacter,
     } = useData()
     const [query, setQuery] = useState('')
+    const searching = Boolean(query.trim())
+    const completeSearch = useEffectEvent(() => loadData({ silent: true, completePage: 'chatroom' }))
+    useEffect(() => {
+        if (searching && hasMoreChats) void completeSearch()
+    }, [searching, hasMoreChats])
+
     const [newChatOpen, setNewChatOpen] = useState(false)
     const [refreshing, setRefreshing] = useState(isAuthenticated)
     const [pendingDelete, setPendingDelete] = useState<CharacterChatSession | null>(null)
@@ -90,7 +97,7 @@ export function ChatroomPage() {
     const refreshLibrary = async () => {
         setRefreshing(true)
         try {
-            await loadData({ silent: true })
+            await loadData({ silent: true, entryPage: 'chatroom' })
         } finally {
             setRefreshing(false)
         }
@@ -140,7 +147,7 @@ export function ChatroomPage() {
         requireAuth(() => setPage('gallery-characters', { hash: buildGalleryModeHash('character', 'group-chat') }))
     }
 
-    const openNewChat = () => requireAuth(() => setNewChatOpen(true))
+    const openNewChat = () => requireAuth(() => { void ensurePlayCatalog('characters'); setNewChatOpen(true) })
 
     const startNewChat = async (character: Character, persona: Character) => {
         await startCharacterChat(character, persona)
@@ -305,7 +312,7 @@ export function ChatroomPage() {
                     // Other library endpoints can fail independently. Keep usable
                     // character cards available when their cached list is populated.
                     loadError={characters.length === 0 ? loadingState.error : undefined}
-                    onRetry={() => void refreshLibrary()}
+                    onRetry={() => void ensurePlayCatalog('characters')}
                     onStart={startNewChat}
                     onClose={() => setNewChatOpen(false)}
                     onCreatePersona={() => {
@@ -320,6 +327,7 @@ export function ChatroomPage() {
                 />
             )}
 
+            {hasMoreChats && <Button variant="secondary" onClick={() => void loadData({ silent: true, nextPage: 'chatroom' })}>{t('playPage.loadMore')}</Button>}
             <ConfirmDialog
                 visible={pendingDelete !== null}
                 title={t('characterChat.room.deleteTitle')}

@@ -46,9 +46,8 @@ const PAGE_TO_HASH: Record<PageType, string> = {
     assistant: '#/assistant',
     'shared-card': '#/shared',
     profile: '#/profile',
-    'llm-profiles': '#/models',
+    'ai-settings': '#/ai-settings',
     'admin-llm-profiles': '#/admin/llm-profiles',
-    'image-profiles': '#/image-models',
     'admin-image-profiles': '#/admin/image-profiles',
     billing: '#/billing',
     'voice-studio': '#/voices',
@@ -85,6 +84,9 @@ const HASH_TO_PAGE = Object.entries(PAGE_TO_HASH).reduce<Record<string, PageType
 
 // Legacy deep link: the membership console used to live on the credit-codes page.
 HASH_TO_PAGE['#/admin/membership-management'] = 'admin-membership'
+// The two pages AI settings replaced: their links open it, on the tab that took their place (`aiSettingsTabFromHash`).
+HASH_TO_PAGE['#/models'] = 'ai-settings'
+HASH_TO_PAGE['#/image-models'] = 'ai-settings'
 
 export interface GalleryHashTarget {
     type: GalleryType
@@ -300,7 +302,7 @@ export function parseAuthToken(
 // workspace UI is enabled, e.g. `#/character?workspace=<uuid>&card=<id>`. Global
 // auth/profile/billing/admin/community/share routes keep their hashes.
 
-function splitAppHash(hash: string): { path: string; params: URLSearchParams } {
+export function splitAppHash(hash: string): { path: string; params: URLSearchParams } {
     const withoutHash = hash.startsWith('#') ? hash.slice(1) : hash
     const queryIndex = withoutHash.indexOf('?')
     return {
@@ -330,6 +332,17 @@ export function withHashWorkspace(hash: string, workspaceId: string): string {
     return joinAppHash(path, next)
 }
 
+/** Address a saved conversation inside its owning workspace. Drafts have no server ID. */
+export function characterChatHash(workspaceId: string, sessionId: string): string {
+    return withHashWorkspace('#/character-chat?session=' + encodeURIComponent(sessionId), workspaceId)
+}
+
+export function characterChatIdFromHash(hash: string): string | null {
+    const { path, params } = splitAppHash(hash)
+    const id = params.get('session')
+    return path === '/character-chat' && id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null
+}
+
 /** An owned type-gallery hash the Library replaces (flag on); public/group-chat views stay galleries. */
 export interface LegacyGalleryTarget {
     typeFilter: GalleryType
@@ -357,6 +370,10 @@ export function legacyContentRef(page: PageType, hash: string): ContentResolveQu
             return card ? { kind: 'card', id: card, card_type: page } : null
         case 'adventure':
             return card ? { kind: 'card', id: card, card_type: 'adventure_template' } : null
+        case 'character-chat': {
+            const id = characterChatIdFromHash(hash)
+            return id ? { kind: 'session', id } : null
+        }
         case 'lorebook': {
             const id = params.get('lorebook')
             return id ? { kind: 'lorebook', id } : null

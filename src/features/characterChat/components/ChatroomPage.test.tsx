@@ -68,6 +68,7 @@ vi.mock('@/app/hooks', () => ({
         startCharacterChat,
         resumeCharacterChat,
         deleteCharacterChat,
+        ensurePlayCatalog: vi.fn().mockResolvedValue(undefined),
         loadData,
         loadingState: { isLoading: false, error: null },
         setEditingCharacter,

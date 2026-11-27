@@ -47,7 +47,7 @@ export const kreaProfile: ImageProfile = {
     profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e01', scope: 'system', status: 'active', name: 'Krea 2 Turbo',
     description: 'The house look: painterly portraits in seconds.', provider: 'fal', model_id: 'fal-ai/krea-2/turbo',
     model_display_name: 'Krea 2 Turbo', family: 'krea2', settings: {}, provider_options: {}, credit_cost: 1,
-    credential_mode: 'platform', available: true, row_version: 3, ...stamp,
+    credential_mode: 'platform', key_endpoint: null, available: true, row_version: 3, ...stamp,
 }
 
 export const gptProfile: ImageProfile = {
@@ -72,17 +72,31 @@ export const personalProfile: ImageProfile = {
     ...kreaProfile, profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e05', scope: 'user', name: 'My Sana', description: 'Moody, cinematic covers on my fal key.',
     model_id: 'fal-ai/sana', model_display_name: 'Sana', family: 'sana', settings: { num_inference_steps: 24 }, credit_cost: 0,
     credential_mode: 'user_byok', row_version: 2,
+    key_endpoint: { provider_target_key: 'fal', routing: 'image', custom: false, label: 'fal.ai' },
 }
 
 export const rootList: ImageProfileList = {
-    items: [kreaProfile, gptProfile, geminiProfile, archivedProfile],
+    version: 'img-root-1', items: [kreaProfile, gptProfile, geminiProfile, archivedProfile],
     system_default_profile_id: kreaProfile.profile_id, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id,
+    default_problem: null,
 }
 
 export const userList: ImageProfileList = {
-    items: [kreaProfile, gptProfile, geminiProfile, personalProfile],
+    version: 'img-user-1', items: [kreaProfile, gptProfile, geminiProfile, personalProfile],
     system_default_profile_id: kreaProfile.profile_id, user_default_profile_id: personalProfile.profile_id,
-    effective_default_profile_id: personalProfile.profile_id,
+    effective_default_profile_id: personalProfile.profile_id, default_problem: null,
+}
+
+/** A project where nothing is set up yet. */
+export const emptyList: ImageProfileList = {
+    version: 'img-empty', items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null,
+    default_problem: { code: 'IMAGE_PROFILE_NOT_CONFIGURED', profile_id: null, source: 'system_default' },
+}
+
+/** The user's default can no longer run, so the app's is used instead: a different payer. */
+export const passedOverList: ImageProfileList = {
+    ...userList, version: 'img-user-2', user_default_profile_id: geminiProfile.profile_id, effective_default_profile_id: kreaProfile.profile_id,
+    default_problem: { code: 'IMAGE_PROVIDER_UNAVAILABLE', profile_id: geminiProfile.profile_id, source: 'user_default' },
 }
 
 const noop = () => {}
@@ -100,8 +114,7 @@ function consoleState(systemAdmin: boolean, list: ImageProfileList | null): Imag
 }
 
 export const rootConsole = consoleState(true, rootList)
-export const userConsole = consoleState(false, userList)
-export const emptyRootConsole = consoleState(true, { items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })
+export const emptyRootConsole = consoleState(true, emptyList)
 
 export const newSystemDraft = emptyDraft(imageCatalog, true)
 export const gptDraft = draftFrom(gptProfile, true)

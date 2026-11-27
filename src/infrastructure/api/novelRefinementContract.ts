@@ -24,7 +24,7 @@ export function verifyNovelRefinement(v:unknown,storyId:string,sceneId?:string):
     return exact(p,['id','storyId','chapterId','sceneId','baseRevision','command','range','output','instruction','parentGenerationId'])
         &&id(p.id)&&p.storyId===storyId&&id(p.chapterId)&&id(p.sceneId)&&(sceneId===undefined||p.sceneId===sceneId)&&integer(p.baseRevision,1)
         &&['continue','rewrite','expand','condense','describe','custom'].includes(String(p.command))
-        &&scalar(p.output,128000)&&Boolean(p.output.trim())&&(p.instruction===null||scalar(p.instruction,65535))
+        &&scalar(p.output,Infinity)&&Boolean(p.output.trim())&&(p.instruction===null||scalar(p.instruction,65535))
         &&(p.parentGenerationId===null||id(p.parentGenerationId)&&p.parentGenerationId!==p.id)
         &&(r===null||isRecord(r)&&exact(r,['startOffset','endOffset','textHash'])&&integer(r.startOffset,0)&&integer(r.endOffset,Number(r.startOffset))&&hash(r.textHash))
 }

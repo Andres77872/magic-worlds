@@ -16,7 +16,7 @@ import { Button, Icon, SectionHeader } from '@/ui/primitives'
 export interface LorebookRailProps {
     lorebooks: Lorebook[]
     /** Full collection size (lorebooks is already capped) for the "View all (N)" count. */
-    total?: number
+    total?: number | null
     onOpen: (lorebook: Lorebook) => void
     onDelete?: (lorebook: Lorebook) => Promise<void> | void
     onViewAll?: () => void
@@ -28,7 +28,7 @@ export function LorebookRail({ lorebooks, total, onOpen, onDelete, onViewAll }: 
     const [deletingId, setDeletingId] = useState<string | null>(null)
 
     if (lorebooks.length === 0) return null
-    const count = total ?? lorebooks.length
+    const viewAll = total === null ? t('landing.continue.seeAll') : t('landing.rail.viewAll', { count: total ?? lorebooks.length })
 
     const confirmDelete = async () => {
         const target = pending
@@ -55,9 +55,9 @@ export function LorebookRail({ lorebooks, total, onOpen, onDelete, onViewAll }: 
                             size="sm"
                             iconRight={<Icon icon={ArrowRight} size={14} />}
                             onClick={onViewAll}
-                            aria-label={t('landing.rail.viewAll', { count })}
+                            aria-label={viewAll}
                         >
-                            {t('landing.rail.viewAll', { count })}
+                            {viewAll}
                         </Button>
                     ) : undefined
                 }

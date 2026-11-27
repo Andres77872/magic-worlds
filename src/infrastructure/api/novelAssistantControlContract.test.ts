@@ -45,7 +45,6 @@ it.each([
     {control:{...result().control,settlement:['pending']}},{control:{...result().control,usage_complete:true}},
     {control:{...result().control,usage_complete:true,settlement:'used'}},
     {control:{...result().control,settlement:'not_used',usage_complete:false}},
-    {control:{...result().control,usage:{prompt_tokens:1,completion_tokens:1,total_tokens:3}}},
     {control:{...result().control,usage:{prompt_tokens:true,completion_tokens:1,total_tokens:2}}},
     {control:{...result().control,usage:{prompt_tokens:-1,completion_tokens:1,total_tokens:0}}},
     {control:{...result().control,usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2,provider:'hidden'}}},
@@ -54,6 +53,11 @@ it.each([
     {credentials:{api_key:'NEVER_RETAIN'}},{turn:turn()},
 ])('rejects a malformed terminal result without making it resumable: %j',change=>{
     expect(isNovelAssistantTerminal({...result(),...change})).toBe(false)
+})
+
+it('keeps the provider-reported total as given instead of recomputing it',()=>{
+    // Providers count reasoning and cached tokens differently, so a total need not be the sum of the other two.
+    expect(isNovelAssistantTerminal({...result(),control:{...result().control,usage:{prompt_tokens:1,completion_tokens:1,total_tokens:3}}})).toBe(true)
 })
 
 it('accepts an exact pre-admission Stop without inventing an execution',()=>{

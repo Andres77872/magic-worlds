@@ -58,7 +58,7 @@ describe('PlanEditorDialog independent root administration', () => {
 })
 
 // Image operations carry a stored plan credit cost that billing ignores (images
-// are priced per image profile); give them a distinct value to prove it rides
+// are priced per image model); give them a distinct value to prove it rides
 // along untouched.
 const customPlan: MembershipPlan = {
     ...freePlan,
@@ -138,15 +138,15 @@ describe('PlanEditorDialog image pricing', () => {
         expect(body.limits?.voice_call).toEqual(customPlan.limits.voice_call)
     })
 
-    it('does not offer a plan credit cost for image operations and points to image profiles', () => {
+    it('does not offer a plan credit cost for image operations and points to the app image models', () => {
         const { dialog } = renderEditor()
 
         expect(within(dialog).getByRole('spinbutton', { name: 'Chat · Credit cost' })).toHaveValue(2)
         expect(within(dialog).queryByRole('spinbutton', { name: 'Chat/adventure images · Credit cost' })).toBeNull()
         expect(within(dialog).queryByRole('spinbutton', { name: 'Card images · Credit cost' })).toBeNull()
         expect(within(dialog).getByRole('spinbutton', { name: 'Card images · Daily limit' })).toHaveValue(300)
-        expect(within(dialog).getAllByText('Per profile')).toHaveLength(2)
-        expect(within(dialog).getByText(/Images are priced per image profile/)).toHaveTextContent('Image profiles console')
+        expect(within(dialog).getAllByText('Per model')).toHaveLength(2)
+        expect(within(dialog).getByText(/Images are priced per image model/)).toHaveTextContent('App image models console')
     })
 
     it('saves image limits with their stored credit cost untouched', () => {

@@ -10,13 +10,11 @@ import { useTranslation } from 'react-i18next'
 import { Check, Copy, Images, RefreshCw, RotateCcw } from 'lucide-react'
 import type { ChatImageGeneration, ImageProfile } from '@/shared'
 import { ImageKeyDialog } from '@/features/imageProfiles/ImageKeyDialog'
-import { imageCredentialSession } from '@/features/imageProfiles/imageCredentialSession'
+import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { AuthenticatedImage, Button, Field, Icon, Modal, Select, Textarea } from '@/ui/primitives'
 import { formatApiDateTime } from '@/utils/time'
 import type { ChatImageRegenerateOptions } from '../hooks/useChatImages'
 
-/** The server's limit for an edited scene prompt. */
-export const CHAT_SCENE_PROMPT_MAX = 2000
 // The server refuses links and inline data in a scene prompt.
 const REFUSED_PROMPT = /(https?:\/\/|data:)/i
 
@@ -60,8 +58,8 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
     const prompt = current.prompt
     const chosen = profiles.find(profile => profile.profile_id === current.profileId)
     const runsOn = chosen ?? profiles.find(profile => profile.profile_id === defaultId)
-    const promptIssue = prompt.length > CHAT_SCENE_PROMPT_MAX ? t('chatImages.details.promptTooLong', { count: CHAT_SCENE_PROMPT_MAX })
-        : REFUSED_PROMPT.test(prompt) ? t('chatImages.details.promptLinks') : null
+    // A scene description has no length limit: the prompt sent to the image model is fitted to that model's own budget.
+    const promptIssue = REFUSED_PROMPT.test(prompt) ? t('chatImages.details.promptLinks') : null
     const asset = generation.assets[0]
     const providerName = generation.provider ? t(`imageProfiles.providers.${generation.provider}`) : null
     const price = (profile: ImageProfile) => profile.credential_mode === 'user_byok'
@@ -110,7 +108,7 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
     const regenerate = () => {
         if (promptIssue) return
         // A personal profile runs on the player's key: ask for it first when none is held.
-        if (chosen?.credential_mode === 'user_byok' && !imageCredentialSession.has(chosen.provider)) {
+        if (chosen?.credential_mode === 'user_byok' && !providerKeyVault.has(imageKeyEndpoint(chosen.provider))) {
             setKeyNeeded(chosen)
             return
         }
@@ -119,7 +117,7 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
 
     const submitKey = (key: string) => {
         if (!keyNeeded) return
-        imageCredentialSession.remember(keyNeeded.provider, key)
+        providerKeyVault.remember(imageKeyEndpoint(keyNeeded.provider), key)
         setKeyNeeded(null)
         run()
     }
@@ -155,7 +153,7 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
 
                 <Field label={t('chatImages.details.prompt')} error={promptIssue ?? undefined}
                     helper={promptIssue ? undefined : t(original ? 'chatImages.details.promptHelper' : 'chatImages.details.promptMissing')}>
-                    <Textarea rows={4} value={prompt} maxLength={CHAT_SCENE_PROMPT_MAX + 200} readOnly={!canGenerate}
+                    <Textarea rows={4} value={prompt} readOnly={!canGenerate}
                         className="font-narrative" onChange={event => setPrompt(event.target.value)} />
                 </Field>
                 <div className="-mt-2 flex flex-wrap gap-2">

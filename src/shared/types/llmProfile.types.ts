@@ -45,6 +45,15 @@ export interface LlmProfileSummary {
     updated_at: string
     revision_id?: string | null
     publication_generation?: number | null
+    /** What a card shows, sent with the list so no card asks for its detail. Null or absent when it cannot be read. */
+    revision_number?: number | null
+    main_model?: string | null
+    provider_target_key?: string | null
+    credential_mode?: 'platform' | 'user_byok' | null
+    helper_roles?: Exclude<LlmRole, 'primary'>[]
+    provider_option_count?: number
+    /** Root's list only: the saved draft differs from what is published. */
+    draft_ahead?: boolean | null
 }
 export interface LlmProfileDetail extends LlmProfileSummary {
     created_at: string
@@ -54,43 +63,15 @@ export interface LlmProfileDetail extends LlmProfileSummary {
     impact?: { system_defaults: number; system_features: number; user_defaults: number; user_features: number; affected_features: LlmFeature[] }
 }
 export interface LlmPage<T> { items: T[]; total: number; limit: number; offset: number }
+/** A page of the model catalog. `providers`: every provider with a model for the payer and activity asked for, whatever was searched. */
+export interface LlmModelPage extends LlmPage<LlmCatalogModel> { providers?: string[] }
 export interface LlmPreferences {
     default_profile_id: string | null
     feature_profiles: Partial<Record<LlmFeature, string>>
 }
-export interface LlmPreferencesView extends LlmPreferences { row_version: number; generation: number }
-export interface LlmFeatureView {
-    feature_key: LlmFeature
-    name: string
-    operation: string
-    contract_revision: string
-    roles: LlmRole[]
-    user_selection_enabled: boolean
-    /** Allows a choice for new requests without changing saved feature defaults. */
-    request_selection_enabled?: boolean
-    byok_enabled: boolean
-    requirements: Partial<Record<LlmRole, { capabilities: string[]; max_input_tokens: number; max_output_tokens: number; max_messages: number; timeout_seconds: number }>>
-}
-export interface LlmPriceQuote {
-    pricing_revision: string
-    currency: string
-    unit: 'per_million_tokens'
-    source_ref: string
-    checked_at: string
-    input_rate: string
-    output_rate: string
-    cached_read_rate: string | null
-    cached_write_rate: string | null
-}
+export interface LlmPreferencesView extends LlmPreferences { row_version: number }
+/** What the app knows about a catalog model beyond its listing: the settings it takes and the activities it was checked for. */
 export interface LlmCatalogMetadata {
-    provenance: {
-        source: 'official_documentation' | 'adapter_evaluation' | 'curated' | 'unknown'
-        source_ref: string | null
-        last_checked_at: string | null
-        confidence: 'verified' | 'reviewed' | 'unverified'
-    }
-    tags: string[]
-    pricing: LlmPriceQuote | null
     parameters: Partial<Record<'temperature' | 'top_p' | 'reasoning_effort', {
         minimum: number | null
         maximum: number | null
@@ -105,8 +86,6 @@ export interface LlmCatalogMetadata {
         checked_at: string
         reason_codes: string[]
     }[]
-    deprecated_at: string | null
-    retirement_at: string | null
 }
 export interface LlmCatalogModel {
     catalog_model_key: string
@@ -138,14 +117,14 @@ export interface EffectiveLlmProfile {
     catalog_revision: string
     policy_revision: string
     custom_provider?: LlmProfileConfig['custom_provider']
-    roles: Partial<Record<LlmRole, LlmProfileRole & { provider_model_id: string; price_quote: LlmPriceQuote | null }>> & { primary: LlmProfileRole & { provider_model_id: string; price_quote: LlmPriceQuote | null } }
+    roles: Partial<Record<LlmRole, LlmProfileRole & { provider_model_id: string }>> & { primary: LlmProfileRole & { provider_model_id: string } }
 }
 /** A published revision, or (root only) the exact saved draft version of a system profile. */
 export type LlmProfileTestTarget = { kind: 'published'; revisionId: string } | { kind: 'draft'; draftVersion: number }
 export interface LlmExecutionState {
     execution_id: string
     request_id: string
-    status: 'admitted' | 'running' | 'completed' | 'failed' | 'cancelled' | 'awaiting_credential'
+    status: 'admitted' | 'running' | 'completed' | 'failed' | 'cancelled'
     recovery_required: boolean
 }
 export interface LlmProfileTestResult {

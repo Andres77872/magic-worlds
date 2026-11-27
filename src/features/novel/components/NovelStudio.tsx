@@ -126,7 +126,7 @@ import { StudioStatusStrip } from './StudioStatusStrip'
 import { NovelSceneConflictModal } from './NovelSceneConflictModal'
 import {NovelGenerationApplicationNotice} from './NovelGenerationApplicationNotice'
 import { NovelRetainedSceneDrafts } from './NovelRetainedSceneDrafts'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { isLlmRequestSpent } from '@/infrastructure/api/llmIntent'
 import { makeRequestId } from '@/utils/uuid'
 
@@ -708,7 +708,7 @@ export function NovelStudio() {
     const showCodex=!studio.focusMode&&Boolean(studio.codexOpen)&&inspectorDocked&&surface==='write'
     const codexScopeControl={value:codexScope,onChange:setCodexScope,chapter:Boolean(activeChapter),scene:Boolean(activeScene)}
     // The model that writes here, beside the bindings that summon it (the status strip).
-    const modelControl=<LlmFeatureControl feature="novel" disabled={suggestionActive || readOnly || draft.online === false} />
+    const modelControl=<ModelPicker feature="novel" disabled={suggestionActive || readOnly || draft.online === false} />
 
     return (
         <div ref={containerRef} className="novel-reading-room flex min-h-0 w-full min-w-0 flex-1 flex-col" {...readingAttributes(reading.preferences)}>

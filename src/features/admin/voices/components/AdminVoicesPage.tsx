@@ -67,7 +67,7 @@ export function AdminVoicesPage() {
 
 function VoiceConsole({ initialVoiceKey, onOpenStudio }: { initialVoiceKey: string | null; onOpenStudio?: () => void }) {
     const { t } = useTranslation()
-    const { module, setModule, labHandoff, acceptanceHandoff, configIssue, dismissConfigIssue } = useVoiceConsole()
+    const { module, setModule, labHandoff, acceptanceHandoff, configIssue, dismissConfigIssue, catalog } = useVoiceConsole()
     const [referenceOpen, setReferenceOpen] = useState(false)
     const [visited, setVisited] = useState<ReadonlySet<ConsoleModule>>(() => new Set([module]))
     if (!visited.has(module)) setVisited(new Set([...visited, module]))
@@ -128,6 +128,13 @@ function VoiceConsole({ initialVoiceKey, onOpenStudio }: { initialVoiceKey: stri
                 >
                     <p className="font-semibold text-fg">{t('admin.voices.configBanner.title')}</p>
                     <p>{configIssue}</p>
+                </Callout>
+            )}
+
+            {catalog.incomplete && (
+                <Callout tone="warning" role="status">
+                    <p className="font-semibold text-fg">{t('admin.voices.indexIncomplete.title')}</p>
+                    <p>{t('admin.voices.indexIncomplete.body', { count: catalog.voices.length })}</p>
                 </Callout>
             )}
 

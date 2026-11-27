@@ -89,7 +89,7 @@ export function NovelAssistantPresets({ api, disabled = false, useDisabled = fal
             ...(selection.mode === 'profile' ? [{ value: 'current', label: text('profileCurrent') }] : []), ...(saved ? [{ value: 'saved', label: text('profileSaved') }] : [])]
         return <section aria-label={text(value.preset ? 'editLabel' : 'newLabel')} className="space-y-3 rounded-lg border border-line p-3">
             <Field label={text('name')}><Input value={form.name} maxLength={PRESET_LIMITS.name} disabled={working} onChange={(event) => patch({ name: event.target.value })} /></Field>
-            <Field label={text('instruction')} helper={text('instructionHelp', { count: presetLength(form.instruction), max: PRESET_LIMITS.instruction, example: '{{detail}}' })}>
+            <Field label={text('instruction')} helper={text('instructionHelp', { count: presetLength(form.instruction), example: '{{detail}}' })}>
                 <Textarea rows={4} value={form.instruction} disabled={working} onChange={(event) => patch({ instruction: event.target.value })} /></Field>
             <fieldset className="space-y-3">
                 <legend className="mb-1 text-label text-parchment-200">{text('inputs')}</legend>
@@ -97,14 +97,14 @@ export function NovelAssistantPresets({ api, disabled = false, useDisabled = fal
                 {form.inputs.map((input, index) => <div key={index} role="group" aria-label={text('inputLabel', { key: input.key || index + 1 })} className="space-y-3 rounded-md border border-parchment-50/10 bg-ink-800/60 p-3">
                     <div className="grid gap-3 sm:grid-cols-3">
                         <Field label={text('key')} helper={text('keyHelp')}><Input value={input.key} maxLength={32} disabled={working} onChange={(event) => patchInput(index, { key: event.target.value })} /></Field>
-                        <Field label={text('label')}><Input value={input.label} maxLength={PRESET_LIMITS.label} disabled={working} onChange={(event) => patchInput(index, { label: event.target.value })} /></Field>
+                        <Field label={text('label')}><Input value={input.label} disabled={working} onChange={(event) => patchInput(index, { label: event.target.value })} /></Field>
                         <Field label={text('kind')}><Select value={input.kind} disabled={working} onChange={(kind) => patchInput(index, { kind: kind as PresetInputForm['kind'] })}
                             options={[{ value: 'text', label: text('kinds.text') }, { value: 'choice', label: text('kinds.choice') }]} /></Field>
                     </div>
                     {input.kind === 'text'
-                        ? <Field label={text('maxLength')} helper={text('maxLengthHelp', { max: PRESET_LIMITS.textInput })}><Input inputMode="numeric" value={input.maxLength} disabled={working}
-                            onChange={(event) => patchInput(index, { maxLength: event.target.value.replace(/\D/g, '').slice(0, 3) })} /></Field>
-                        : <Field label={text('options')} helper={text('optionsHelp', { max: PRESET_LIMITS.options })}><Textarea rows={3} value={input.options} disabled={working}
+                        ? <Field label={text('maxLength')} helper={text('maxLengthHelp')}><Input inputMode="numeric" value={input.maxLength} disabled={working}
+                            onChange={(event) => patchInput(index, { maxLength: event.target.value.replace(/\D/g, '') })} /></Field>
+                        : <Field label={text('options')} helper={text('optionsHelp')}><Textarea rows={3} value={input.options} disabled={working}
                             onChange={(event) => patchInput(index, { options: event.target.value })} /></Field>}
                     <SwitchRow label={text('required')} checked={input.required} disabled={working} onChange={(required) => patchInput(index, { required })} />
                     <div className="flex flex-wrap gap-2">
@@ -113,7 +113,7 @@ export function NovelAssistantPresets({ api, disabled = false, useDisabled = fal
                         <Button size="sm" variant="ghost" disabled={working} onClick={() => patch({ inputs: form.inputs.filter((_, n) => n !== index) })}>{text('removeInput')}</Button>
                     </div>
                 </div>)}
-                <Button size="sm" variant="secondary" disabled={working || form.inputs.length >= PRESET_LIMITS.inputs}
+                <Button size="sm" variant="secondary" disabled={working}
                     onClick={() => patch({ inputs: [...form.inputs, { key: nextInputKey(form.inputs), label: '', kind: 'text', required: true, maxLength: '200', options: '' }] })}>{text('addInput')}</Button>
             </fieldset>
             <NovelAssistantActions value={form.settings} message={form.instruction} disabled={working} onChange={(next, instruction) => patch({ settings: next, instruction })} />
@@ -127,7 +127,7 @@ export function NovelAssistantPresets({ api, disabled = false, useDisabled = fal
                     options={[{ value: '', label: text('keepChoice') }, ...(['through_anchor', 'author_analysis'] as const).map((policy) => ({ value: policy, label: t('novelEditor.assistantContext.' + policy) }))]} /></Field>
             </div>
             <Field label={text('profile')} helper={text('profileHelp')}><Select value={form.profile} disabled={working} onChange={(profile) => patch({ profile: profile as PresetForm['profile'] })} options={profiles} /></Field>
-            {value.tried && issues.length > 0 && <Callout tone="warning" role="alert"><ul className="list-disc space-y-1 pl-4">{issues.map((issue) => <li key={issue}>{text('issues.' + issue, { max: PRESET_LIMITS.inputs, example: '{{detail}}' })}</li>)}</ul></Callout>}
+            {value.tried && issues.length > 0 && <Callout tone="warning" role="alert"><ul className="list-disc space-y-1 pl-4">{issues.map((issue) => <li key={issue}>{text('issues.' + issue, { example: '{{detail}}' })}</li>)}</ul></Callout>}
             {value.preset && <p className="text-caption text-parchment-400">{text('nextVersion', { version: value.preset.revision + 1 })}</p>}
             <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={working} onClick={save}>{text(working ? 'saving' : 'save')}</Button>

@@ -58,6 +58,8 @@ type TranslationValueShape<T> = T extends string
 type TranslationResource = TranslationValueShape<EnShape>
 
 import { llmProfilesEs } from './llmProfiles'
+import { aiModelsEs } from './aiModels'
+import { aiSettingsEs } from './aiSettings'
 import { imageProfilesEs } from './imageProfiles'
 import { adminVoicesEs } from './adminVoices'
 import { workspacesEs } from './workspaces'
@@ -68,12 +70,13 @@ import { workspaceContentEs } from './workspaceContent'
 import { attestationEs, termsPageEs, voiceErrorsEs, voiceUsageEs } from './voiceAccess'
 import { voicePreviewEs } from './voicePreview'
 import { voiceBadgesEs, voiceNoticesEs, voicePromptEs } from './voiceBadges'
-import { voiceCatalogEs, voicePickerCatalogEs } from './voiceCatalog'
-import { voiceRecipeV2Es, voiceStudioV2Es, voiceTierEs, voiceUsageStripEs } from './voiceStudio'
-import { voiceCallNoteEs, voiceRefreshEs, voiceSessionTierEs } from './voiceNarration'
+import { voiceCatalogEs, voicePickerEs } from './voiceCatalog'
+import { voiceControlsEs, voiceStudioPageEs, voiceUsageStripEs } from './voiceStudio'
+import { voiceCallNoteEs, voiceRefreshEs } from './voiceNarration'
 import { voiceSafetyEs } from './voiceSafety'
 import { minorReportsEs } from './minorReports'
 export const es = {
+    playPage: { loadMore: 'Cargar más' },
     appAssistantTools: appAssistantTools.es,
     featureFlags: {
         labels: { communityCards: 'Compartir tarjetas', lorebooks: 'Lorebooks', lorebookResources: 'Recursos de lorebook',
@@ -86,6 +89,8 @@ export const es = {
     attestation: attestationEs,
     workspaceContent: workspaceContentEs,
     llmProfiles: llmProfilesEs,
+    aiModels: aiModelsEs,
+    aiSettings: aiSettingsEs,
     imageProfiles: imageProfilesEs,
     workspaces: workspacesEs,
     library: libraryEs,
@@ -379,7 +384,7 @@ export const es = {
                     delete: {
                         title: 'Eliminar entrada',
                         message: '¿Eliminar "{{title}}"? {{tail}}',
-                        tailSaved: 'Esto la elimina del lorebook guardado.',
+                        tailSaved: 'Se eliminará del borrador. Guarda para cambiar el lorebook de la biblioteca.',
                         tailUnsaved: 'Esto no se puede deshacer.',
                         untitledEntry: 'Entrada sin título',
                         keep: 'Conservar',
@@ -460,8 +465,8 @@ export const es = {
                 },
                 resources: {
                     heading: 'Recursos',
-                    subtitle_one: '{{count}}/{{max}} fuente lista para extraer lore',
-                    subtitle_other: '{{count}}/{{max}} fuentes listas para extraer lore',
+                    subtitle_one: '{{count}} fuente lista para extraer lore',
+                    subtitle_other: '{{count}} fuentes listas para extraer lore',
                     upload: 'Subir fuente',
                     uploadAria: 'Subir recursos de lorebook',
                     newText: 'Nuevo texto',
@@ -479,8 +484,8 @@ export const es = {
                     extractOnSave: {
                         label: 'Sincronizar metadatos con IA al guardar',
                         description: 'Guardar con esto desactivado es gratis. Activalo para actualizar recursos embebidos pendientes o desactualizados.',
-                        warning_one: 'La extracción ejecuta {{count}} solicitud con tu perfil LLM activo y sus límites de uso.',
-                        warning_other: 'La extracción ejecuta {{count}} solicitudes con tu perfil LLM activo y sus límites de uso.',
+                        warning_one: 'La extracción ejecuta {{count}} solicitud con el modelo elegido para la extracción y sus límites de uso.',
+                        warning_other: 'La extracción ejecuta {{count}} solicitudes con el modelo elegido para la extracción y sus límites de uso.',
                         noPending: 'No hay recursos embebidos pendientes o desactualizados que necesiten sincronización.',
                     },
                     delete: 'Quitar {{title}}',
@@ -517,9 +522,8 @@ export const es = {
                         },
                         triggers: {
                             label: 'Disparadores del recurso',
-                            helper: '{{count}} / {{max}} frases generales que deberian activar esta fuente.',
+                            helper: 'Frases generales que deberian activar esta fuente ({{count}} por ahora).',
                             placeholder: 'mercado de cristal, corte del espejo',
-                            limit: 'Los disparadores del recurso tienen un limite de {{max}} frases.',
                         },
                         content: {
                             label: 'Contenido en texto plano',
@@ -527,10 +531,10 @@ export const es = {
                         },
                     },
                     errors: {
-                        count: 'Los lorebooks pueden incluir hasta {{count}} recursos.',
+                        total: 'Los recursos de este lorebook suman mas de {{count}} caracteres. Quita o acorta alguno.',
+                        totalFile: '{{name}} no cabe: los recursos de un lorebook pueden sumar hasta {{count}} caracteres.',
                         fileType: '{{name}} debe ser un archivo .md o .txt.',
                         size: '{{name}} supera {{count}} caracteres.',
-                        triggers: '{{name}} tiene mas de {{count}} disparadores de recurso.',
                         detachFailed: 'No se pudo desvincular el recurso.',
                         extractionAfterSave: 'Lorebook guardado. Algunos metadatos siguen pendientes. Guarda con sincronización de metadatos para consultar las solicitudes existentes.',
                     },
@@ -674,8 +678,28 @@ export const es = {
                     close: 'Cerrar asistente de lorebook',
                     snapshotLabel: 'lorebook',
                     emptyTitle: 'Da forma a este lorebook con palabras',
-                    emptyDescription: 'Describe el contexto que necesitas y el asistente redactará, organizará y guardará las entradas por ti.',
+                    emptyDescription: 'Pregunta sobre este lorebook o pide cambios para revisarlos antes de guardar.',
                     composerPlaceholder: 'Pide un cambio en el lorebook...',
+                },
+                review: {
+                    propose: 'Proponer cambios', modeHelp: 'Desactivado: preguntar sin editar. Activado: revisar cada propuesta antes de aplicarla.',
+                    reviewButton_one: 'Revisar {{field}} · {{count}} cambio', reviewButton_other: 'Revisar {{field}} · {{count}} cambios',
+                    receiptButton_one: 'Aplicado: {{field}} · {{count}} cambio', receiptButton_other: 'Aplicado: {{field}} · {{count}} cambios',
+                    applied: 'Cambios aplicados al lorebook',
+                    readAfterApply: 'Los cambios se aplicaron. No se pudo cargar el lorebook guardado.',
+                    readHead: 'Cargar el lorebook guardado',
+                    title: 'Revisar cambios del lorebook', apply: 'Aplicar cambios revisados', before: 'Antes', after: 'Después',
+                    add: 'Añadir entrada:', update: 'Actualizar entrada:', delete: 'Eliminar entrada:', confirmDeletes: 'Confirmar las eliminaciones indicadas',
+                    mismatch: 'La propuesta no coincide con el editor actual o hay una solicitud en curso.',
+                    conflict: 'El lorebook guardado ha cambiado. Compara la última versión antes de continuar.',
+                    loadFailed: 'No se pudo cargar la última versión. Inténtalo de nuevo.', applyFailed: 'No se pudo confirmar el resultado. Reintenta para comprobar el mismo cambio.',
+                    keptDraft: 'Hay una versión guardada disponible. Se conservaron tus cambios locales.',
+                    savedWithEdits: 'Guardado. Los cambios más recientes siguen en el borrador.',
+                    invalidAcknowledgement: 'No se pudieron confirmar las entradas guardadas. Tu borrador sigue intacto.',
+                    storageFailed: 'No se pudo conservar el borrador para recuperarlo. Revisa el almacenamiento del navegador antes de crear el lorebook.',
+                    compare: 'Comparar la última versión guardada', compareHelp: 'Tu borrador no ha cambiado. Copia lo que quieras conservar antes de reemplazarlo.',
+                    local: 'Tu borrador local', saved: 'Último lorebook guardado', useLatest: 'Reemplazar el borrador con el lorebook guardado',
+                    merge: 'Conservar cambios sin conflicto en el borrador',
                 },
                 issues: {
                     empty: 'No se encontraron problemas de validación.',
@@ -1114,6 +1138,8 @@ export const es = {
                     entryCount_other: '{{count}} entradas',
                     moreEntries_one: '…y {{count}} entrada más',
                     moreEntries_other: '…y {{count}} entradas más',
+                    moreChapters_one: '…y {{count}} capítulo más',
+                    moreChapters_other: '…y {{count}} capítulos más',
                     chapterCount_one: '{{count}} capítulo',
                     chapterCount_other: '{{count}} capítulos',
                     chars_one: '{{count}} carácter de texto',
@@ -1213,7 +1239,10 @@ export const es = {
             },
             docs: {
                 availability: {
-                    disabled: 'WIP — Funciones desactivadas en esta versión: {{features}}. Las instrucciones se aplican cuando estén disponibles.',
+                    disabled: 'Tu plan no incluye {{features}}.',
+                    signIn: 'Inicia sesión para comprobar si tu plan incluye {{features}}.',
+                    checking: 'Estamos comprobando si tu plan incluye {{features}}.',
+                    unavailable: 'No se pudo comprobar si tu plan incluye {{features}}.',
                     features: {
                         communityCards: 'Comunidad y cartas compartidas',
                         lorebooks: 'Lorebooks',
@@ -1222,12 +1251,13 @@ export const es = {
                         calls: 'Llamadas de voz',
                         novels: 'Novelas',
                         adventures: 'Aventuras',
+                        appAssistant: 'Asistente',
                     },
                 },
                 page: {
                     eyebrow: 'Guía del producto',
                     title: 'Documentación de Magic Worlds',
-                    subtitle: 'Aprende la app desde dentro: por dónde empezar, para qué sirve cada espacio de trabajo y cómo convertir cartas en aventuras, chats, historias, lore, medios y mundos reutilizables.',
+                    subtitle: 'Encuentra lo que necesitas en Magic Worlds, crea y comparte cartas, configura tus modelos de IA y convierte tus ideas en chats, aventuras y novelas.',
                 },
                 nav: {
                     ariaLabel: 'Secciones de documentación',
@@ -1240,7 +1270,7 @@ export const es = {
                     roadmap: 'Hoja de ruta',
                 },
                 search: {
-                    label: 'Buscar en la guía',
+                    label: 'Buscar en la documentación',
                     placeholder: 'Busca en la guía…',
                     placeholderRoadmap: 'Busca en la hoja de ruta…',
                     clear: 'Limpiar búsqueda',
@@ -1269,31 +1299,31 @@ export const es = {
                         label: 'Estado y hoja de ruta',
                         eyebrow: 'Trabajo en curso',
                         title: 'Estado y hoja de ruta',
-                        intro: 'Consulta qué existe hoy, qué está disponible en esta versión y qué falta por hacer. Las funciones desactivadas siguen siendo WIP aunque su base esté implementada.',
+                        intro: 'Consulta qué está implementado, qué incluye tu plan y qué falta por hacer.',
                     },
                     start: {
                         label: 'Primeros pasos',
                         eyebrow: 'Por dónde empezar',
-                        title: 'Una primera ruta práctica',
-                        intro: 'Magic Worlds funciona mejor cuando construyes una base pequeña y útil, y luego la expandes desde el juego real.',
+                        title: 'Empieza con tu primer personaje',
+                        intro: 'Crea un personaje para conversar y una persona para interpretar. Puedes iniciar un chat o añadir un escenario y una aventura.',
                     },
                     map: {
                         label: 'Mapa de la app',
                         eyebrow: 'Navegación',
-                        title: 'Para qué sirve cada elemento de la barra',
-                        intro: 'La barra izquierda separa bibliotecas y utilidades, y se contrae cuando necesitas más espacio. Las bibliotecas abren galerías con búsqueda; los creadores se abren desde el botón Nuevo de cada galería o desde el panel principal. El grupo inferior reúne estado, documentación, tareas, código y cuenta.',
+                        title: 'Dónde encontrar cada función',
+                        intro: 'Usa la barra lateral para abrir Biblioteca, retomar una conversación o elegir Voces para abrir el Estudio de voz. Cambia de espacio de trabajo para ver otro contenido. El menú de cuenta abre Tu perfil, Ajustes de IA y Docs.',
                     },
                     library: {
                         label: 'Encuentra tu trabajo',
                         eyebrow: 'Bibliotecas',
                         title: 'Encuentra tu trabajo',
-                        intro: 'Todo lo que creas termina en una galería. La búsqueda, los enlaces directos y el barrido del panel principal mantienen incluso una biblioteca grande a un paso.',
+                        intro: 'La Biblioteca reúne las cartas y colecciones del espacio de trabajo seleccionado. En Explorar puedes encontrar sesiones y novelas recientes junto con tus cartas.',
                     },
                     cards: {
                         label: 'Cartas',
                         eyebrow: 'Creación de cartas',
                         title: 'Crea cartas que el resto de la app pueda reutilizar',
-                        intro: 'Personajes, mundos, objetos y aventuras comparten el mismo ritmo de creación: edita a la izquierda, revisa una vista previa viva a la derecha, pide ayuda al asistente, agrega medios y guarda.',
+                        intro: 'Edita los detalles de un personaje, mundo, objeto o aventura. Comprueba la vista previa, añade medios y guarda. Usa el asistente de cartas cuando necesites ayuda.',
                     },
                     play: {
                         label: 'Modos de juego',
@@ -1301,11 +1331,23 @@ export const es = {
                         title: 'Usa el modo correcto para la escena',
                         intro: 'El modo aventura es para sesiones guiadas por Game Master. El chat de personaje es para conversaciones directas uno a uno. Ambos usan la misma superficie de conversación, pero cargan contexto distinto.',
                     },
+                    aiSettings: {
+                        label: 'Ajustes de IA',
+                        eyebrow: 'Modelos y claves de proveedor',
+                        title: 'Elige los modelos que usas',
+                        intro: 'Abre Ajustes de IA desde el menú de cuenta. Configura allí los modelos predeterminados y usa el selector de un chat o creador para elegir otro modelo cuando lo necesites.',
+                    },
+                    assistant: {
+                        label: 'Asistente',
+                        eyebrow: 'Preguntas y cambios',
+                        title: 'Usa el Asistente de la app',
+                        intro: 'Abre Asistente en la barra lateral para preguntar sobre la app o sobre el contenido del espacio de trabajo actual. Antes de enviar la solicitud, elige las fuentes que puede consultar.',
+                    },
                     voicePresets: {
-                        label: 'Presets de voz',
-                        eyebrow: 'Presets de voz',
-                        title: 'Define voces de narración para personajes',
-                        intro: 'Los presets de voz son recetas guardadas para definir cómo debe sonar la narración de un personaje. Créala y asígnala por separado de las llamadas de voz en vivo.',
+                        label: 'Voces guardadas',
+                        eyebrow: 'Estudio de voz',
+                        title: 'Guarda y reutiliza una voz',
+                        intro: 'Escucha las voces disponibles, guarda tus ajustes de interpretación y asigna una voz a un personaje. Cada voz indica si admite narración, llamadas o ambas.',
                     },
                     voice: {
                         label: 'Llamadas de voz',
@@ -1317,19 +1359,19 @@ export const es = {
                         label: 'Escritura',
                         eyebrow: 'Lore y prosa',
                         title: 'Pasa del juego interactivo a escritura reutilizable',
-                        intro: 'Los lorebooks ayudan al asistente a recuperar hechos duraderos. Las novelas convierten cartas en prosa de autor con capítulos, controles de contexto y generación basada en candidatos.',
+                        intro: 'Usa lorebooks para reutilizar información durante el juego. Abre una novela en Story Studio para escribir escenas, planificar el manuscrito y revisar tu trabajo.',
                     },
                     resources: {
                         label: 'Recursos',
                         eyebrow: 'Fuentes de texto',
                         title: 'Convierte archivos de texto y PDF en lore compartido',
-                        intro: 'Los recursos son fuentes reutilizables de texto o Markdown que puedes crear una vez, buscar, previsualizar y adjuntar a varios lorebooks.',
+                        intro: 'Crea, sube o importa una fuente una sola vez. Puedes previsualizarla y adjuntarla a los lorebooks que la necesiten.',
                     },
                     media: {
                         label: 'Medios y tareas',
                         eyebrow: 'Recursos',
                         title: 'Genera, sigue y reutiliza medios',
-                        intro: 'Retratos, portadas y temas musicales se adjuntan a cartas y se reúnen en la biblioteca de medios. Los trabajos de audio largos continúan en segundo plano, y el dock musical reproduce resultados en cualquier lugar de la app.',
+                        intro: 'Genera o sube imágenes para cartas, crea temas musicales en segundo plano y reutiliza archivos desde Media.',
                     },
                     bestPractices: {
                         label: 'Buenas prácticas',
@@ -1340,32 +1382,32 @@ export const es = {
                 },
                 roadmap: {
                     title: 'Hoja de ruta',
-                    intro: 'Lo que puedes usar hoy, lo que se está terminando y lo que viene después, con las iniciativas más grandes divididas en fases.',
-                    reviewed: 'Revisado el 15 de octubre de 2026',
-                    note: 'No se prometen fechas: las fases muestran el orden del trabajo, no plazos. La disponibilidad corresponde a esta versión, y una función activada puede tener alcance o validación pendientes.',
+                    intro: 'Consulta qué está implementado, qué incluye tu plan y qué trabajo sigue pendiente.',
+                    reviewed: 'Revisada el {{date, datetime}}',
+                    note: 'Las fases indican el orden del trabajo. El acceso depende de tu plan. Algunas funciones también dependen de la configuración del servicio o de un modelo compatible.',
                     labels: {
-                        current: 'Estado actual',
+                        current: 'Qué existe',
                         next: 'Próximo trabajo',
                         decision: 'Decisión pendiente',
                         build: 'Construcción',
-                        today: 'Disponible hoy',
-                        coming: 'Lo que viene',
+                        today: 'Qué está implementado',
+                        coming: 'Fases y trabajo pendiente',
                         scope: 'Alcance',
                         viewPhases: 'Ver fases',
                         nextUp: 'Siguiente',
                         jump: 'En esta página',
                         areas: 'Todas las áreas',
-                        areasIntro: 'Cada área del producto con un solo estado para esta versión. Elige un estado para acotar la lista.',
+                        areasIntro: 'Cada área indica qué está implementado, cómo acceder y qué falta.',
                         filter: 'Filtrar áreas por estado',
                         all: 'Todas las áreas',
-                        allDescription: 'Cada área, agrupada según su estado en esta versión.',
+                        allDescription: 'Consulta todas las áreas del producto.',
                         emptyTitle: 'Nada en la hoja de ruta coincide',
                         emptyBody: 'Prueba otro término o limpia la búsqueda para ver toda la hoja de ruta.',
                         noAreas: 'Ningún área coincide con este estado y esta búsqueda.',
                         showAll: 'Mostrar todos los estados',
-                        builtSoFar: 'Construido hasta ahora — desactivado en esta versión',
+                        builtSoFar: 'Implementado hasta ahora · fuera de tu plan',
                         done: 'Completado recientemente',
-                        doneIntro: 'Trabajo terminado y confirmado en la última revisión. Que una pieza esté terminada no significa que toda su área lo esté: cada área conserva su propio estado más arriba.',
+                        doneIntro: 'Cambios verificados en el código actual. Tu plan y la configuración del servicio determinan cuáles puedes usar.',
                         doneArea: 'Área',
                     },
                     showing: 'Mostrando {{shown}} de {{total}} áreas',
@@ -1386,60 +1428,63 @@ export const es = {
                     },
                     stages: {
                         available: {
-                            label: 'Disponible',
-                            description: 'Construida y activada en esta versión. La verificación y el pulido pueden continuar.',
+                            label: 'Implementado',
+                            description: 'El flujo principal está implementado. Consulta el acceso en cada área.',
                         },
                         progress: {
                             label: 'En curso',
-                            description: 'Activada en esta versión, pero solo existe parte del alcance previsto.',
+                            description: 'Ya se implementó parte del trabajo previsto.',
                         },
                         off: {
-                            label: 'Desactivada en esta versión',
-                            description: 'Construida al menos en parte, pero desactivada aquí mientras se termina. Marcada como WIP.',
+                            label: 'Fuera de tu plan',
+                            description: 'La función está implementada al menos en parte. Tu plan actual no incluye acceso.',
                         },
                         planned: {
                             label: 'Prevista',
-                            description: 'Aún no disponible. El trabajo se ordena según sus dependencias.',
+                            description: 'El flujo está previsto. Las fases indican de qué depende.',
                         },
                     },
                     phaseStatus: {
                         done: 'Completada',
                         current: 'En curso',
+                        partial: 'Implementada en parte',
                         planned: 'Prevista',
                         considering: 'En estudio',
                     },
                     initiatives: {
                         novels: {
                             title: 'Estudio de novelas',
-                            tagline: 'Un espacio completo para escribir novelas con un asistente que conoce la historia: planifica, escribe, revisa y entrega un libro en un solo lugar, con una edición que sigue siendo útil sin IA.',
-                            scope: 'Pensado para una sola persona autora que escribe con IA. No está prevista la coedición en tiempo real, las invitaciones ni la revisión compartida.',
+                            tagline: 'Escribe escenas, planifica el manuscrito, revisa cambios y exporta un libro desde un solo lugar. El asistente puede ayudarte con la prosa y la continuidad.',
+                            scope: 'Story Studio está pensado para una sola persona autora. Incluye herramientas de escritura y edición que puedes usar sin IA.',
                             today: {
                                 gallery: 'Una galería de novelas con búsqueda, para empezar desde una página en blanco o desde tus cartas',
-                                editor: 'Capítulos que puedes añadir, renombrar y eliminar, con guardado automático, formato, buscar y reemplazar, modos de concentración y máquina de escribir, y una meta de palabras por capítulo',
+                                editor: 'Partes, capítulos y escenas con guardado automático, recuperación de borradores, formato, búsqueda y reemplazo, y modo de concentración',
                                 codex: 'Un Códice con copias de tus cartas propias de la historia, con interruptores y menciones',
                                 inline: 'IA en línea para continuar, reescribir, ampliar, condensar o describir texto o seguir tu propia instrucción, además de notas de oficio sobre un capítulo; cada sugerencia es tuya para conservarla, descartarla o reintentarla',
                                 history: 'Un historial de generación que conserva cada resultado de la IA para copiarlo',
+                                planning: 'Vistas Escribir, Planificar y Revisar, con tablero, línea temporal, matriz, hechos y tareas de revisión',
+                                delivery: 'Importación de manuscritos, exportación a Word, EPUB, PDF, Markdown y texto, paquetes de proyecto y metas de escritura',
                             },
                             phases: {
                                 reliable: {
                                     title: 'Escritura y guardado fiables',
-                                    body: 'Guardados que nunca sobrescriben texto más reciente, borradores recuperables tras un cierre o una recarga, deshacer para reescrituras aceptadas, selecciones correctas en cualquier idioma y una vista fiel del contexto de la historia que usó la IA.',
+                                    body: 'Ya puedes guardar con comprobación de revisiones, recuperar borradores del dispositivo y deshacer cambios de IA aceptados. Quedan por comprobar la edición con teclado y en distintos idiomas.',
                                 },
                                 structure: {
                                     title: 'Capítulos, escenas y estructura',
-                                    body: 'Escenas dentro de capítulos, reordenación segura, duplicar, dividir y unir, una papelera recuperable y un historial de revisiones del manuscrito.',
+                                    body: 'Ya están disponibles las partes, capítulos, escenas, reordenación, copias, papelera e instantáneas de escena. Quedan mejoras en la reordenación y la revisión al unir escenas.',
                                 },
                                 assistant: {
                                     title: 'Un asistente que conoce la historia',
-                                    body: 'Un asistente que entiende el pasaje y el estado de la historia, muestra el contexto que usó y propone cambios que comparas y aceptas uno a uno.',
+                                    body: 'El asistente responde con el contexto de la historia y propone cambios para revisar, con fuentes y opciones de recuperación. Quedan pendientes las comparaciones más precisas y un flujo de revisión común para la IA en línea.',
                                 },
                                 planning: {
                                     title: 'Planificación y continuidad',
-                                    body: 'Vistas de tablero, línea temporal y matriz sobre una sola estructura, tramas, notas y tareas personales, y revisiones de continuidad enlazadas al pasaje de origen.',
+                                    body: 'El tablero, la línea temporal y la matriz comparten el esquema. Ya hay hechos, notas, tareas de revisión y comprobaciones de continuidad. Quedan por definir reglas más precisas para el tiempo narrativo y el punto de vista.',
                                 },
                                 delivery: {
                                     title: 'Importación, exportación y metas',
-                                    body: 'Importa archivos Markdown, de texto y de Word con una vista previa de lo que se convierte, exporta el manuscrito completo y sigue metas de toda la novela y estadísticas de escritura.',
+                                    body: 'Ya puedes importar manuscritos con vista previa, exportar el libro completo, crear paquetes de proyecto y fijar metas de escritura. Queda por validar la compatibilidad con Word y lectores electrónicos y la recuperación de exportaciones.',
                                 },
                                 series: {
                                     title: 'Series y extensiones',
@@ -1450,7 +1495,7 @@ export const es = {
                         charaStudio: {
                             title: 'Chara Studio',
                             tagline: 'Edita imágenes de personajes y conserva un conjunto reutilizable de referencias, para que cada personaje se vea igual en retratos, atuendos y escenas.',
-                            scope: 'Previsto para los modelos GPT Image que la app ya ofrece. Las nuevas ediciones y variantes no reemplazarán tu retrato de portada a menos que las elijas como portada.',
+                            scope: 'La edición usará modelos de imagen compatibles. La portada cambia cuando eliges una edición o variante como portada.',
                             today: {
                                 portraits: 'Generación de retratos a partir de la carta y tu dirección artística',
                                 uploads: 'Subir, reemplazar o quitar un retrato',
@@ -1482,34 +1527,35 @@ export const es = {
                         },
                         appAssistant: {
                             title: 'Herramientas del asistente',
-                            tagline: 'Que la página del asistente encuentre lo que necesitas y edite la carta o el lorebook que elijas, con las mismas herramientas que ya usan los editores.',
-                            scope: 'Una carta o un lorebook por solicitud en el primer lanzamiento. Los manuscritos de novelas, la publicación, los ajustes de cuenta y la generación de medios no forman parte de este plan; el asistente de novelas pertenece a Novel Studio.',
+                            tagline: 'Encuentra respuestas en la Guía y en tu espacio de trabajo, o pide un cambio en una carta o lorebook que elijas.',
+                            scope: 'Las herramientas requieren un modelo compatible y permiten trabajar con una carta o un lorebook por solicitud. Las novelas y los recursos son de solo lectura en Asistente. Usa Story Studio para editar novelas.',
                             today: {
                                 answers: 'Preguntas sobre la app, tu biblioteca, lorebooks, recursos y novelas, con respuestas que enlazan a lo que mencionan',
                                 sources: 'Elegir qué sabe el asistente y fijar hasta seis registros en los que centrarse',
                                 editors: 'Los editores de cartas y de lorebooks tienen sus propios asistentes que pueden cambiar lo que tienes abierto',
                                 controls: 'Detener, reintentar, copiar y elegir el modelo de cada respuesta',
+                                tools: 'Herramientas opcionales de búsqueda y edición, con fuentes citadas y propuestas de lorebook que puedes revisar y aplicar',
                             },
                             phases: {
                                 shared: {
                                     title: 'Un solo conjunto de herramientas de edición',
-                                    body: 'Los editores de cartas y lorebooks y la página del asistente comparten las mismas herramientas de edición y salvaguardas, así que un cambio hecho desde cualquiera de ellos sigue las mismas reglas. Los editores siguen funcionando exactamente como hoy.',
+                                    body: 'El Asistente y los editores aplican las mismas reglas y comprobaciones a los cambios en cartas y lorebooks.',
                                 },
                                 edit: {
                                     title: 'Editar desde la página del asistente una carta o un lorebook elegido',
-                                    body: 'Elige una carta o un lorebook y pide un cambio, o pide uno nuevo; el asistente lo guarda con las comprobaciones existentes y muestra qué cambió. Unos interruptores activan o desactivan las herramientas del asistente por grupos sin afectar a los asistentes de los editores.',
+                                    body: 'En Editar selección, elige una carta o lorebook existente o un tipo que quieras crear. Los cambios de una carta se pueden guardar durante el turno. Los de un lorebook se presentan como propuestas que revisas y aplicas.',
                                 },
                                 search: {
                                     title: 'Encontrar y leer lo que necesita',
-                                    body: 'El asistente busca en la guía y en tu contenido, lee los detalles que necesita una pregunta y muestra de dónde sale su respuesta, con límites en cuánto lee por solicitud.',
+                                    body: 'Con Herramientas activadas, el Asistente busca en la Guía y en las fuentes que autorizas, lee registros de tu espacio y enlaza a las fuentes en la app.',
                                 },
                                 rollout: {
                                     title: 'Lanzamiento gradual y probado',
-                                    body: 'Primero las preguntas, luego ediciones pequeñas en algunos tipos de carta, después todos los tipos de carta y lorebook y, al final, la creación de nuevos; cada paso solo cuando pasan sus pruebas.',
+                                    body: 'Confirmar el acceso según el plan, la compatibilidad con modelos que admiten herramientas y la recuperación cuando un turno se detiene o falla.',
                                 },
                                 extensions: {
                                     title: 'Más herramientas',
-                                    body: 'Editar entradas sueltas de un lorebook, búsqueda por significado, cambios en varios documentos a la vez y herramientas de medios. Cada una se añade solo si el uso real demuestra que hace falta.',
+                                    body: 'Valorar una búsqueda semántica más amplia, cambios coordinados entre documentos y herramientas de medios según el uso.',
                                 },
                             },
                         },
@@ -1528,8 +1574,8 @@ export const es = {
                                     body: 'La app tendrá su propia verificación de seguridad capaz de revisar texto, imágenes y audio, independiente de los modelos de IA que escriben respuestas o crean imágenes.',
                                 },
                                 profiles: {
-                                    title: 'Un interruptor de moderación en cada perfil',
-                                    body: 'Cada perfil de IA y de imagen tendrá un ajuste de moderación que empieza activado, incluidos los perfiles que ya tienes. Desactivarlo siempre es una elección explícita; una caída del servicio nunca lo desactiva.',
+                                    title: 'Un interruptor de moderación en cada modelo',
+                                    body: 'Cada modelo de texto y de imagen tendrá un ajuste de moderación que empieza activado, incluidos los modelos que ya tienes. Desactivarlo siempre es una elección explícita; una caída del servicio nunca lo desactiva.',
                                 },
                                 guards: {
                                     title: 'Verificaciones antes y después de generar',
@@ -1548,14 +1594,18 @@ export const es = {
                     },
                     statuses: {
                         implemented: 'Base implementada',
-                        partial: 'WIP — parcial',
-                        planned: 'WIP — previsto',
+                        partial: 'Implementado en parte',
+                        planned: 'Previsto',
                     },
                     availability: {
-                        enabled: 'Activado en esta versión',
-                        disabled: 'WIP — desactivado en esta versión',
+                        enabled: 'Disponible para tu cuenta',
+                        disabled: 'Fuera de tu plan',
+                        signIn: 'Inicia sesión para comprobar el acceso',
+                        checking: 'Comprobando el acceso del plan',
+                        unavailable: 'No se pudo comprobar el acceso del plan',
                         ungated: 'Función principal',
-                        planned: 'Aún no disponible',
+                        checkout: 'Las compras dependen de la disponibilidad del servicio de pagos',
+                        planned: 'Previsto para una actualización futura',
                     },
                     items: {
                         core: {
@@ -1566,15 +1616,15 @@ export const es = {
                         },
                         models: {
                             title: 'Modelos de IA y tu propia clave',
-                            current: 'Elige el modelo de IA que usa cada función, crea tus propios perfiles de modelo y usa las funciones de texto con tu propia clave de proveedor, que el navegador conserva solo en la pestaña abierta.',
-                            next: 'Asegurar que las claves personales nunca se conserven en los registros del servidor y probar los modelos recomendados para cada función antes de que pasen a ser predeterminados.',
-                            decision: 'TBD: si las imágenes, la voz y otros medios aceptarán claves personales, y cuánto tiempo se conservan los registros de solicitudes.',
+                            current: 'Ajustes de IA reúne los modelos predeterminados de texto e imagen, los modelos personalizados, las claves de proveedor y el modelo de música. Cada chat puede guardar sus propios modelos de texto e imagen de escena. Los modelos personalizados de texto e imagen usan claves de la pestaña abierta.',
+                            next: 'Validar los modelos recomendados por actividad y los mensajes que se muestran cuando un modelo, una clave o el saldo de créditos impide una solicitud.',
+                            decision: 'Decidir si se admitirán claves personales para voz y música y cuánto tiempo se conservarán los registros de solicitudes.',
                         },
                         novels: {
                             title: 'Novelas / Story Studio',
-                            current: 'Puedes escribir capítulos con guardado automático, conservar copias de tus cartas propias de la historia como contexto, revisar las sugerencias de la IA antes de conservarlas y copiar resultados anteriores desde el historial.',
-                            next: 'Hacer fiables el guardado, deshacer una reescritura aceptada y la recuperación de borradores; después añadir escenas, historial de revisiones, un asistente que conoce la historia e importación y exportación de manuscritos.',
-                            decision: 'TBD: cómo se almacenan los manuscritos para el historial de revisiones, cuánto tiempo se conservan borradores e historial, qué formatos de importación y exportación llegan primero y cuándo se activa Novelas.',
+                            current: 'Story Studio ofrece partes, capítulos y escenas, guardado automático y recuperación de borradores, un asistente que conoce la historia, vistas de planificación y revisión, e importación y exportación de manuscritos.',
+                            next: 'Completar las comprobaciones de edición y recuperación en más dispositivos, mejorar la comparación de cambios y verificar las exportaciones en Word y lectores EPUB.',
+                            decision: 'Decidir cuánto tiempo conservar los borradores y el historial de revisiones, y cómo compartirán el canon los libros de una serie.',
                         },
                         charaStudio: {
                             title: 'Chara Studio',
@@ -1584,7 +1634,7 @@ export const es = {
                         },
                         lorebooks: {
                             title: 'Lorebooks',
-                            current: 'Están implementados la edición de entradas, los adjuntos, las vistas previas de activación y el asistente de lorebooks. Las entradas cuyas palabras clave aparecen en tu último mensaje se añaden a las respuestas de aventuras, chats y llamadas.',
+                            current: 'Edita y adjunta lorebooks, previsualiza la activación y revisa propuestas del asistente. Las respuestas de aventuras, chats y llamadas pueden usar las entradas que coincidan con el último mensaje según los ajustes y el presupuesto de tokens.',
                             next: 'Verificar qué entradas llegan a cada respuesta, los presupuestos de contexto y las reglas de adjuntos. La importación y exportación de lorebooks y la búsqueda por significado aún no están disponibles.',
                             decision: 'TBD: formatos de importación y exportación, alcance de la recuperación avanzada y aceptación para el lanzamiento.',
                         },
@@ -1620,7 +1670,7 @@ export const es = {
                         },
                         voices: {
                             title: 'Voces y narración',
-                            current: 'Da voz a tus personajes desde un catálogo seleccionado, guarda y escucha presets de voz, y haz que las respuestas del chat se lean en voz alta.',
+                            current: 'Explora un catálogo común, guarda voces, escúchalas y reproduce las respuestas del chat en voz alta. Cada voz indica los usos que admite.',
                             next: 'Activar las verificaciones de seguridad completas para las líneas habladas, revisar la calidad de las voces y terminar de probar los límites diarios y la recuperación cuando falla la narración.',
                             decision: 'TBD: políticas de voz aprobadas, si se añadirán más voces o idiomas, y aceptación para el lanzamiento.',
                         },
@@ -1638,20 +1688,20 @@ export const es = {
                         },
                         appAssistant: {
                             title: 'Asistente de la app',
-                            current: 'Una página de asistente responde preguntas sobre la app y tu propio contenido, cuando esas funciones están disponibles, y enlaza a él, pero no puede cambiar nada. Los editores de cartas, y el editor de lorebooks cuando los lorebooks están activados, tienen sus propios asistentes que pueden editar lo que tienes abierto.',
-                            next: 'Comprobar qué muestra el asistente cuando está desactivado, qué sabe de tu contenido, que las ediciones sean seguras y que las respuestas interrumpidas se recuperen sin cambios duplicados. Después, dar a la página del asistente las herramientas de edición y búsqueda descritas en sus fases.',
-                            decision: 'TBD: aceptación para el lanzamiento y cuánto tiempo se conserva el contenido enviado con cada pregunta; un asistente de novelas pertenece a la hoja de ruta de Novelas.',
+                            current: 'El Asistente responde preguntas y enlaza al contenido de tu espacio de trabajo. Las herramientas opcionales permiten buscar en las fuentes, crear o editar una carta seleccionada o preparar una propuesta de lorebook para revisión.',
+                            next: 'Verificar la disponibilidad según el plan y el modelo, y la recuperación de turnos interrumpidos sin duplicar cambios.',
+                            decision: 'Decidir cuánto tiempo se conserva el contenido enviado con cada pregunta. La edición de novelas se hace en Story Studio.',
                         },
                         contentSafety: {
                             title: 'Seguridad del contenido',
                             current: 'Hoy solo el texto que está a punto de pronunciarse (narración, respuestas en llamadas y vistas previas de voz) pasa por una verificación de seguridad, y su rigor depende de cómo esté configurada esta versión. Los chats, las cartas, las historias, las imágenes, los archivos subidos y la música aún no los revisa la propia app.',
-                            next: 'Añadir una sola verificación de seguridad que revise texto, imágenes y audio antes de mostrarlos o reproducirlos, y un ajuste de moderación en cada perfil de IA y de imagen que empiece activado.',
+                            next: 'Añadir una sola verificación de seguridad que revise texto, imágenes y audio antes de mostrarlos o reproducirlos, y un ajuste de moderación en cada modelo de texto y de imagen que empiece activado.',
                             decision: 'TBD: reglas de contenido y su rigor para cada tipo de contenido, el retraso adicional aceptable y cuándo se activa la nueva verificación.',
                         },
                         billing: {
                             title: 'Planes y compras',
-                            current: 'Están implementados la compra de planes, el portal de cuenta y la contabilidad de créditos; las compras requieren validación para el lanzamiento.',
-                            next: 'Verificar pagos, retornos, cancelaciones, reembolsos y conciliación de membresías antes de activar las compras.',
+                            current: 'Puedes consultar la membresía y los créditos en tu perfil. Planes y créditos ofrece el pago y el portal de cuenta cuando está habilitado el servicio de facturación.',
+                            next: 'Verificar pagos, retornos, cancelaciones, reembolsos y conciliación de membresías en el entorno habilitado.',
                             decision: 'TBD: disponibilidad de compras, qué ocurre con los créditos de una compra reembolsada y ampliación del catálogo de planes.',
                         },
                         patreon: {
@@ -1662,6 +1712,26 @@ export const es = {
                         },
                     },
                     done: {
+                        chatModels: {
+                            title: 'Elige modelos para un chat',
+                            body: 'Una aventura o conversación puede guardar sus propios modelos de texto y de imagen de escena. Al quitar la selección vuelve a usar los modelos predeterminados de la cuenta.',
+                        },
+                        aiSettings: {
+                            title: 'Ajustes de IA en un solo lugar',
+                            body: 'Elige modelos de texto e imagen, añade modelos personalizados, gestiona claves en la pestaña y selecciona el modelo de música desde el menú de cuenta.',
+                        },
+                        sharedVoicePicker: {
+                            title: 'Un selector para voces guardadas y del catálogo',
+                            body: 'Comprueba qué voces admiten narración y llamadas, escucha muestras grabadas y elige la voz donde la usarás.',
+                        },
+                        assistantTools: {
+                            title: 'Busca y haz cambios puntuales desde Asistente',
+                            body: 'Las herramientas opcionales buscan en la Guía y en el espacio de trabajo, editan una carta seleccionada o preparan una propuesta de lorebook para revisión.',
+                        },
+                        novelWorkspace: {
+                            title: 'Planifica, escribe y revisa en Story Studio',
+                            body: 'Organiza escenas, usa las vistas de planificación y el asistente, e importa o exporta un manuscrito.',
+                        },
                         callChatReplay: {
                             title: 'Reproducir respuestas de llamada directamente en el chat',
                             body: 'Los turnos completados de llamadas de voz ahora reproducen su audio grabado en la vista de conversación, enlazan de ida y vuelta con la transcripción de la llamada, bloquean la edición o re-narración de líneas de llamada y limpian el audio guardado al eliminar o borrar mensajes.',
@@ -1691,28 +1761,57 @@ export const es = {
                 quickStart: {
                     beginExplore: {
                         title: 'Empieza en Explorar',
-                        body: 'Explorar es la puerta de entrada. Las personas invitadas ven un recorrido guiado con mundos de ejemplo y acciones de creación. Con sesión iniciada, se convierte en tu panel principal: saludo con búsqueda global, un héroe para continuar tu última sesión, sesiones recientes, aventuras destacadas con filtros de género, una fila de elenco para chat uno a uno y tus estantes de biblioteca.',
+                        body: 'Explorar muestra un recorrido cuando estás sin sesión o empiezas con un espacio vacío. A medida que añades cartas y sesiones, se convierte en un panel para buscar y retomar tu trabajo.',
                     },
                     smallCast: {
                         title: 'Crea un elenco pequeño y una persona',
-                        body: 'Crea un personaje de IA para conocer y una persona para interpretar; las personas son los personajes que te representan en una sesión. Agrega un mundo si la historia necesita un lugar. Una base pequeña y sólida es mejor que una biblioteca grande y vacía.',
+                        body: 'En Biblioteca, elige Nuevo para crear un personaje y una persona. Tu persona es quien interpretas en la conversación. Añade un mundo cuando necesites un escenario.',
                     },
                     cardsIntoPlay: {
                         title: 'Convierte cartas en juego',
-                        body: 'Crea una plantilla de aventura desde un escenario y elenco, luego presiona Comenzar desde Explorar o desde la galería de Aventuras. El selector de persona pregunta a quién interpretarás, y la sesión empieza con su propia copia de tus cartas.',
+                        body: 'Crea una plantilla de aventura con una premisa y un elenco. Elige Comenzar desde Explorar o la galería de Aventuras y selecciona una persona. La sesión conserva sus propias copias de las cartas.',
                     },
                     backgroundWork: {
                         title: 'Deja el trabajo largo en segundo plano',
-                        body: 'Los temas musicales se componen como trabajos en segundo plano. El cajón de Tareas sigue el trabajo activo, completado y fallido, y los temas terminados quedan listos en el dock musical; puedes seguir construyendo mientras se ejecutan.',
+                        body: 'Abre Tareas para ver el progreso o averiguar por qué falló un trabajo. Puedes seguir trabajando mientras se genera un tema y luego reproducirlo desde la carta o Media.',
                     },
                 },
                 map: {
-                    primaryWorkspaces: 'Espacios principales',
-                    utilityRail: 'Utilidades',
+                    primaryWorkspaces: 'Barra lateral',
+                    cardGalleries: 'Galerías de cartas',
+                    utilityRail: 'Cuenta y utilidades',
                     items: {
                         explore: {
                             title: 'Explorar',
-                            body: 'Inicio para visitantes y tu panel principal al iniciar sesión: búsqueda global, continuación de tu última sesión, sesiones recientes, aventuras destacadas, chat uno a uno y estantes de biblioteca.',
+                            body: 'Empieza aquí. Busca en el espacio de trabajo seleccionado o retoma una aventura, un chat o una novela reciente.',
+                        },
+                        library: {
+                            title: 'Biblioteca',
+                            body: 'Explora todas las cartas del espacio de trabajo seleccionado. Filtra por tipo, organiza colecciones o usa Nuevo para crear o importar una carta.',
+                        },
+                        community: {
+                            title: 'Comunidad',
+                            body: 'Explora las cartas que comparten otros miembros e importa una copia a tu espacio de trabajo. Inicia sesión con un plan que incluya Comunidad.',
+                        },
+                        assistant: {
+                            title: 'Asistente',
+                            body: 'Pregunta sobre Magic Worlds o tu espacio de trabajo. Activa Herramientas cuando necesites buscar en las fuentes o hacer un cambio puntual.',
+                        },
+                        chatroom: {
+                            title: 'Chatroom',
+                            body: 'Inicia o retoma una conversación con un personaje. Tu plan determina si puedes iniciar chats de grupo.',
+                        },
+                        activeAdventures: {
+                            title: 'Aventuras iniciadas',
+                            body: 'Retoma sesiones de aventura guardadas. En Biblioteca encontrarás las plantillas para iniciar nuevas sesiones.',
+                        },
+                        notifications: {
+                            title: 'Notificaciones',
+                            body: 'Lee las novedades que llegan a tu cuenta.',
+                        },
+                        calls: {
+                            title: 'Llamadas',
+                            body: 'Inicia una llamada de voz uno a uno, consulta la transcripción de una llamada anterior o vuelve a llamar al mismo personaje.',
                         },
                         characters: {
                             title: 'Personajes',
@@ -1740,20 +1839,19 @@ export const es = {
                         },
                         novels: {
                             title: 'Novelas',
-                            body: 'Proyectos de prosa por capítulos. Empieza en blanco o desde cartas, luego escribe con contexto de cartas y herramientas de generación basada en candidatos.',
+                            body: 'Crea una novela, importa un manuscrito o abre Story Studio para escribir, planificar y revisar.',
                         },
                         media: {
-                            title: 'Medios',
+                            title: 'Media',
                             body: 'Cada imagen generada y tema musical en un solo archivo. Filtra por tipo de medio, tipo de carta o una carta específica.',
                         },
                         voiceStudio: {
-                            title: 'Estudio de voz',
-                            body: 'Tu espacio de presets de voz. Crea recetas de narración con nombre, previsualízalas, duplica valores predeterminados y deja voces reutilizables listas para cartas de personaje.',
+                            title: 'Voces',
+                            body: 'Abre el Estudio de voz para explorar voces, escuchar muestras y gestionar las voces guardadas o recomendadas.',
                         },
                         personas: {
                             title: 'Personas',
-                            body: 'Las personas son los personajes que interpretas. Su galería no aparece en la barra; accede desde el estante de biblioteca del panel principal, la búsqueda global, el selector de persona o aquí mismo.',
-                            tag: 'No está en la barra',
+                            body: 'Explora los personajes que interpretas. Puedes encontrarlos aquí, en Biblioteca o en el selector de persona al iniciar una sesión.',
                         },
                     },
                     utility: {
@@ -1762,45 +1860,54 @@ export const es = {
                             body: 'La luz de estado muestra si el servicio está comprobando, en línea o sin conexión. Haz clic para ver cada dependencia y cuándo se revisó por última vez. Sin conexión, guardar puede fallar hasta que el servicio vuelva.',
                         },
                         docs: {
-                            title: 'Documentación',
-                            body: 'El icono de guía abre esta página. Está disponible tanto si iniciaste sesión como si navegas como visitante.',
+                            title: 'Docs',
+                            body: 'Abre Docs desde el menú de cuenta para consultar la Guía y la Hoja de ruta.',
                         },
                         tasks: {
                             title: 'Tareas',
-                            body: 'La insignia cuenta trabajos activos en segundo plano. El cajón mantiene visibles los trabajos activos, completados y fallidos, para que los procesos largos no te bloqueen.',
+                            body: 'Abre Tareas para ver los trabajos activos, completados y fallidos. El contador muestra los que están en curso.',
                             tag: 'Con sesión',
                         },
                         source: {
                             title: 'Ver código',
-                            body: 'Abre el repositorio del proyecto en GitHub. Es útil para seguir el desarrollo; no hace falta para usar la app normalmente.',
+                            body: 'Abre el repositorio del proyecto en GitHub desde el menú de cuenta.',
                         },
                         profile: {
-                            title: 'Perfil',
-                            body: 'Tu avatar abre la página de perfil: membresía, uso diario, detalles de cuenta y el control para eliminar todos los datos.',
+                            title: 'Tu perfil',
+                            body: 'Abre el menú de cuenta para consultar tu membresía, créditos, uso y ajustes de cuenta. El diálogo de eliminación indica qué datos elimina y cuáles conserva.',
+                        },
+                        aiSettings: {
+                            title: 'Ajustes de IA',
+                            body: 'Configura los modelos predeterminados, añade modelos personalizados y consulta tus claves y uso desde el menú de cuenta.',
+                            tag: 'Con sesión',
                         },
                         auth: {
                             title: 'Iniciar / cerrar sesión',
-                            body: 'Las personas invitadas ven Iniciar sesión; crear y guardar requiere una cuenta. Con sesión iniciada, el botón para cerrar sesión está bajo tu avatar y primero pide confirmación.',
+                            body: 'Inicia sesión para guardar tu trabajo y consultar las funciones de tu plan. Si ya iniciaste sesión, encontrarás Cerrar sesión en el menú de cuenta.',
                         },
                     },
                 },
                 guides: {
                     library: {
                         searchable: {
-                            title: 'Las galerías son bibliotecas con búsqueda',
-                            body: 'Cada elemento de la barra abre una galería. Escribe en el campo de búsqueda para filtrar por nombre o activadores; se cargan más resultados al desplazarte, así las bibliotecas grandes siguen siendo rápidas.',
+                            title: 'Busca en Biblioteca por tipo de carta',
+                            body: 'Abre Biblioteca y usa el filtro de tipo o busca por nombre y activadores. Puedes abrir una carta desde los resultados o elegir Nuevo para añadir otra.',
+                        },
+                        workspaces: {
+                            title: 'Cambia de espacio y organiza colecciones',
+                            body: 'Usa el selector de la barra lateral para elegir o administrar un espacio de trabajo. Biblioteca muestra sus cartas y colecciones. Agrupa cartas relacionadas en colecciones o copia una carta a otro espacio cuando necesites una copia independiente.',
                         },
                         actionMenu: {
-                            title: 'Cada carta tiene un menú de acciones',
-                            body: 'El menú de cada carta cubre toda su vida: editar, comenzar una aventura o iniciar un chat, descargar la carta en PNG, copiar un enlace compartible o eliminar con confirmación.',
+                            title: 'Usa el menú de la carta',
+                            body: 'Abre el menú de la carta para editarla, descargar un PNG o eliminarla. Según el tipo de carta y tu plan, también puedes iniciar un chat o aventura, escribir una novela o compartir la carta.',
                         },
                         links: {
-                            title: 'Enlaces y vistas previas',
-                            body: 'Un enlace de carta copiado vuelve a abrir su galería desplazada hasta esa carta. En otros lugares, como el dock musical, abrir una carta muestra una vista previa en línea sin salir de la página.',
+                            title: 'Comparte una carta o abre su vista previa',
+                            body: 'Copiar enlace no listado te da un enlace a una página de carta compartida. Quienes hayan iniciado sesión y tengan acceso a Comunidad pueden importar una copia a su espacio. Desde el reproductor musical puedes abrir la vista previa sin salir de la página.',
                         },
                         dashboardSearch: {
-                            title: 'La búsqueda del panel cubre todo',
-                            body: 'El campo de búsqueda de Explorar revisa sesiones, aventuras, elenco, personas, mundos, objetos y novelas a la vez, agrupados por tipo. Úsalo cuando recuerdas el nombre pero no el estante.',
+                            title: 'Busca tu trabajo en Explorar',
+                            body: 'Busca en Explorar sesiones guardadas, plantillas de aventura, cartas o novelas del espacio actual. Los resultados se agrupan por tipo.',
                         },
                     },
                     cards: {
@@ -1818,7 +1925,7 @@ export const es = {
                         },
                         triggers: {
                             title: 'Los activadores conectan cartas con contexto',
-                            body: 'Los activadores son palabras clave. Nombres cortos, lugares, facciones y frases llevan una carta a escenas y contexto de escritura, y también funcionan como términos de búsqueda en cada galería.',
+                            body: 'Añade nombres, lugares o frases distintivas como activadores. Ayudan a encontrar cartas relevantes durante el juego y facilitan buscarlas en Biblioteca.',
                         },
                         assistant: {
                             title: 'Pide ayuda al asistente de cartas',
@@ -1852,7 +1959,7 @@ export const es = {
                         },
                         narration: {
                             title: 'La narración es opcional',
-                            body: 'Usa Narrar en cualquier turno del Game Master para solicitar audio, o activa la autonarración para pedirlo en turnos nuevos. La reproducción sigue las reglas de audio del navegador, así que el primer sonido quizá necesite un clic.',
+                            body: 'Usa Narrar en una respuesta compatible o activa la narración automática para las nuevas. Se aplica el límite de narración de tu plan. Es posible que el navegador necesite un primer clic para reproducir sonido.',
                         },
                         oneOnOne: {
                             title: 'El chat uno a uno usa el mismo motor',
@@ -1860,47 +1967,90 @@ export const es = {
                             badge: 'Chat de personaje',
                         },
                     },
+                    aiSettings: {
+                        defaults: {
+                            title: 'Elige un modelo de texto general o por actividad',
+                            body: 'En Ajustes de IA → Texto, elige un modelo predeterminado o uno para una actividad. Los cambios se guardan al elegir y puedes usar Deshacer. Elige Añadir un modelo personalizado para usar tu clave de proveedor. La app asigna los modelos que escriben las indicaciones de imagen y las letras.',
+                        },
+                        chats: {
+                            title: 'Elige los modelos de esta conversación',
+                            body: 'Abre el selector de modelo en un chat de personaje o una aventura. Este chat guarda la elección de texto con la conversación. Cambia a todos los chats de ese tipo para ajustar su valor predeterminado. Las imágenes de escena tienen su propio selector cuando están habilitadas.',
+                        },
+                        images: {
+                            title: 'Elige un modelo de imagen o añade uno personalizado',
+                            body: 'Abre Ajustes de IA → Imágenes para elegir el modelo predeterminado o añadir uno personalizado. Los modelos personalizados usan tu clave de proveedor. Puedes elegir otro modelo en el creador o en la conversación cuando aparezca el selector.',
+                        },
+                        keys: {
+                            title: 'Gestiona claves de proveedor y consulta el uso',
+                            body: 'Abre Claves y uso para introducir, reemplazar u olvidar una clave y consultar el uso. La clave queda en la memoria de la pestaña y se envía cuando una solicitud la necesita. Vuelve a introducirla después de recargar.',
+                        },
+                        audio: {
+                            title: 'Encuentra las voces guardadas y el modelo de música',
+                            body: 'La pestaña Voz enlaza a las voces guardadas y te permite elegir el modelo de temas musicales. Elige la voz al editar el personaje, configurar la narración o preparar una llamada.',
+                        },
+                    },
+                    assistant: {
+                        ask: {
+                            title: 'Pregunta por la app o por tu espacio de trabajo',
+                            body: 'Elige las fuentes que el Asistente puede consultar. Fija un registro para centrar la pregunta y sigue los enlaces de la respuesta para consultar las fuentes originales.',
+                        },
+                        tools: {
+                            title: 'Activa Herramientas para buscar y leer',
+                            body: 'Con un modelo compatible, activa Herramientas y los grupos de fuentes que quieras usar. El Asistente puede buscar en la Guía y en tu contenido y citar los registros que leyó.',
+                        },
+                        edit: {
+                            title: 'Elige una carta o lorebook que quieras cambiar',
+                            body: 'Activa las herramientas de lectura y edición correspondientes, elige Editar selección y selecciona un registro existente o un tipo que quieras crear. Las cartas se pueden guardar durante el turno. Revisa y aplica una propuesta de lorebook para guardar sus cambios.',
+                        },
+                        scope: {
+                            title: 'Abre Story Studio para editar una novela',
+                            body: 'El Asistente puede leer contenido guardado de novelas y recursos cuando sus fuentes están activadas y permiten el acceso. Usa el asistente de la novela en Story Studio para revisar sugerencias para el manuscrito.',
+                        },
+                    },
                     voicePresets: {
                         reusable: {
-                            title: 'Los presets son recetas de voz reutilizables',
-                            body: 'Un preset de voz es una receta de narración guardada: nombre, descripción opcional, voz base y ajustes. Define cómo suenan los turnos de personaje cuando se leen en voz alta.',
-                            badge: 'Definición',
+                            title: 'Una voz guardada conserva sus ajustes',
+                            body: 'Guarda una voz con un nombre y sus ajustes de interpretación. Úsala en la narración o en llamadas según los usos que admita.',
                         },
                         studio: {
-                            title: 'Créalos en el Estudio de voz',
-                            body: 'Abre Estudio de voz desde la barra lateral y usa Nuevo preset. Primero inicia sesión, porque los presets viven en tu cuenta y pueden asignarse en toda tu biblioteca de personajes.',
+                            title: 'Crea una voz guardada en el Estudio de voz',
+                            body: 'Elige Voces en la barra lateral para abrir el Estudio de voz. Ve a Voces guardadas y elige Nueva voz guardada, o parte de una voz de la pestaña Voces.',
                         },
                         baseVoice: {
                             title: 'Elige una voz base',
-                            body: 'El campo Voz base elige la voz inicial de la receta. Busca, filtra y pagina por el catálogo disponible, luego selecciona la voz más cercana al personaje.',
+                            body: 'Busca o filtra en Voces, reproduce una muestra grabada y comprueba si la voz admite narración, llamadas o ambas. Elige la voz que quieras configurar.',
                         },
                         tune: {
                             title: 'Ajusta la interpretación',
-                            body: 'Usa estabilidad y similitud, más velocidad cuando la voz seleccionada la admita. Los cambios pequeños son más fáciles de reutilizar que ajustes extremos, sobre todo en conversaciones largas.',
+                            body: 'Ajusta los controles que ofrece la voz elegida. Algunas voces ofrecen estabilidad y similitud. Otras permiten indicar cómo debe interpretarse una línea.',
                         },
                         preview: {
                             title: 'Previsualiza antes de guardar',
-                            body: 'Elige una línea de narración, diálogo o pensamiento, presiona Previsualizar voz, escucha y ajusta la receta antes de crear el preset. Las vistas previas tienen un límite diario.',
+                            body: 'Usa Escuchar para probar tus ajustes antes de guardar. Las muestras grabadas son gratuitas. Las vistas previas generadas pueden costar un crédito después de agotar las gratuitas. La app muestra el precio y te pide confirmar la primera vista previa de pago.',
                             badge: 'Vista previa',
                         },
                         manage: {
                             title: 'Gestiona tu lista',
-                            body: 'Los presets predeterminados pueden duplicarse en una versión propia. Tus presets pueden editarse o eliminarse; las cartas de personaje que ya usan uno conservan la receta copiada que se les asignó.',
+                            body: 'Copia una voz recomendada para hacer tu propia versión. Puedes editar o eliminar tus voces guardadas. Las cartas de personaje conservan los ajustes de voz que les asignaste.',
                         },
                         assign: {
-                            title: 'Asigna un preset a un personaje',
-                            body: 'En el creador de personajes, busca Voz de narración y elige una voz. Usa Mis presets, previsualiza las opciones y presiona Usar. Limpiar voz devuelve el personaje a la voz de narración predeterminada.',
+                            title: 'Asigna una voz a un personaje',
+                            body: 'En el creador de personajes, abre Voz de narración y elige una voz en Guardadas o Todas las voces. Selecciónala con Usar. Quitar voz devuelve al personaje a la voz predeterminada.',
                         },
                         separate: {
-                            title: 'Mantén presets separados de llamadas',
-                            body: 'Un preset define cómo puede sonar un personaje. Una llamada de voz es la conversación en vivo con micrófono. Crea y asigna primero la voz, luego inicia una llamada cuando quieras hablar.',
+                            title: 'Elige qué voz se escucha en una llamada',
+                            body: 'La configuración de la llamada muestra qué voz hablará. Puedes usar la voz del personaje o elegir otra que admita llamadas.',
                         },
                     },
                     voice: {
                         start: {
-                            title: 'Empieza desde un chat de personaje',
-                            body: 'Cuando la voz está disponible, abre Conversaciones de personaje y usa Iniciar llamada de voz en un chat guardado. La llamada abre el mismo hilo, así puedes moverte entre conversación hablada y texto sin empezar de nuevo.',
+                            title: 'Empieza desde Llamadas o desde un chat',
+                            body: 'En Llamadas, elige un personaje o vuelve a llamar desde una transcripción anterior. En un chat uno a uno guardado, usa Iniciar llamada de voz para seguir la misma conversación por voz.',
                             badge: 'Chat de personaje',
+                        },
+                        setup: {
+                            title: 'Comprueba la voz y el modelo antes de llamar',
+                            body: 'La configuración de la llamada muestra qué voz hablará y qué modelo responderá. Usa Cambiar para elegir una voz compatible. El selector de modelo determina qué modelo responde en las llamadas.',
                         },
                         consent: {
                             title: 'Revisa el consentimiento antes de activar el micrófono',
@@ -1912,7 +2062,7 @@ export const es = {
                         },
                         controls: {
                             title: 'Usa los controles en vivo',
-                            body: 'Silenciar micrófono pausa la captura local sin terminar la llamada. Interrumpir detiene la respuesta hablada actual cuando el personaje está hablando. Finalizar llamada detiene la captura del micrófono y la reproducción de voz.',
+                            body: 'Usa Silenciar micrófono para pausar tu audio, Interrumpir para detener la respuesta hablada o Finalizar llamada para volver al texto.',
                             badge: 'Controles',
                         },
                         record: {
@@ -1927,27 +2077,31 @@ export const es = {
                             title: 'Vuelve a texto cuando quieras',
                             body: 'Terminar una llamada devuelve el compositor normal de texto. Usa texto cuando quieras redactar con cuidado, acciones más largas, ediciones, imágenes o una forma más silenciosa de continuar la misma escena.',
                         },
-                        interrupt: {
-                            title: 'Interrumpe sin perder la escena',
-                            body: 'Usa Interrumpir cuando la respuesta hablada va en una dirección equivocada o quieres responder de inmediato. El chat conserva los turnos de transcripción completados que llegan a la conversación.',
-                        },
                     },
                     writing: {
                         lorebooks: {
                             title: 'Los lorebooks son memoria reutilizable',
-                            body: 'Crea entradas con claves de activación, ajusta la coincidencia, adjunta el libro donde corresponda y usa validación con vista previa de activación antes de depender de él en juego.',
+                            body: 'Crea entradas con claves de activación, adjunta el libro donde corresponda y usa la vista previa para comprobar coincidencias y presupuestos de tokens. Revisa las propuestas del asistente antes de aplicarlas.',
                         },
                         novels: {
-                            title: 'Las novelas son proyectos por capítulos',
-                            body: 'Empieza con una novela en blanco o crea desde cartas. Agrega capítulos, redacta prosa, guarda con frecuencia y usa modo foco cuando solo quieres la superficie de escritura. El historial de generación permite copiar resultados individuales de la IA.',
+                            title: 'Escribe escenas en Story Studio',
+                            body: 'Crea una novela desde cero o desde cartas. Organízala en partes, capítulos y escenas. Escribir guarda la prosa automáticamente y ofrece un modo de concentración. Si se recupera un borrador del dispositivo, revísalo antes de restaurarlo.',
                         },
                         codex: {
-                            title: 'El Codex de cartas controla el contexto de historia',
-                            body: 'En el escritor de novelas, agrega personajes, mundos o aventuras al contexto activo. La detección de menciones ayuda a mostrar nombres de cartas y activadores encontrados en el cuerpo del capítulo.',
+                            title: 'El Códice controla el contexto de la historia',
+                            body: 'Añade referencias a cartas y lorebooks al Códice de la novela. Consulta qué entradas se incluyen en el contexto de la IA y revisa los cambios de la biblioteca antes de incorporarlos a la historia.',
                         },
                         generation: {
-                            title: 'La generación se basa en candidatos',
-                            body: 'Continúa, reescribe, expande, condensa o critica. Acepta, descarta o regenera un candidato de prosa. La crítica se muestra como comentarios aparte.',
+                            title: 'Revisa las sugerencias de la IA',
+                            body: 'Usa la IA en línea para continuar o revisar un pasaje, o abre el asistente de la novela para hacer preguntas y pedir sugerencias. Revisa los cambios antes de aceptarlos. El historial de generación permite volver a resultados anteriores.',
+                        },
+                        planning: {
+                            title: 'Planifica y revisa junto a tu borrador',
+                            body: 'Usa Planificar para consultar el tablero, la línea temporal, la matriz, los hechos y los resúmenes. Usa Revisar para ver tareas de revisión y material que apartaste mientras escribías.',
+                        },
+                        delivery: {
+                            title: 'Importa, exporta y sigue tu progreso',
+                            body: 'Importa un manuscrito desde Novelas y revisa la conversión. Exporta la prosa guardada a Word, EPUB, PDF, Markdown o texto plano, o usa un paquete de proyecto para transferir la novela editable. Consulta tus metas en Progreso de escritura.',
                         },
                     },
                     resources: {
@@ -1958,7 +2112,7 @@ export const es = {
                         },
                         createUpload: {
                             title: 'Crea o sube desde la galería Recursos',
-                            body: 'Usa Nuevo texto para un borrador .txt, Nuevo Markdown para un borrador .md o Subir para agregar uno o más archivos .md/.txt/.pdf. Los PDF se convierten en recursos Markdown. El nombre de archivo controla el tipo de recurso.',
+                            body: 'Elige Nuevo texto o Nuevo Markdown para crear un recurso. Subir admite archivos .md, .txt y .pdf. La conversión de PDF aparece en Tareas y produce un recurso Markdown editable.',
                         },
                         urlImport: {
                             title: 'Importa páginas web como Markdown',
@@ -1998,11 +2152,11 @@ export const es = {
                         },
                         gallery: {
                             title: 'La galería de medios es el archivo',
-                            body: 'Abre Medios para encontrar imágenes y temas generados por tipo o carta de origen. Úsala cuando quieras reutilizar un recurso en vez de generarlo otra vez.',
+                            body: 'Abre Media para encontrar imágenes y temas generados por tipo o carta de origen. Puedes reutilizar los archivos desde allí.',
                         },
                         profile: {
-                            title: 'El uso vive en Perfil',
-                            body: 'Perfil muestra créditos, membresía, uso por operación, identidad de cuenta, cierre de sesión y el control de eliminación de datos.',
+                            title: 'Consulta el uso y la eliminación de datos en tu perfil',
+                            body: 'Tu perfil muestra la membresía, los créditos y el uso por operación. Al borrar tus datos se eliminan tus creaciones guardadas y los ajustes de modelos propios. La pestaña Seguridad muestra el progreso del borrado de archivos.',
                         },
                     },
                 },
@@ -2697,7 +2851,7 @@ export const es = {
                     pdfInvalid: 'No se pudo leer este PDF. Sube un PDF válido y sin contraseña.',
                     pdfProcessingFailed: 'El procesamiento del PDF falló en el servidor. Prueba con un PDF más pequeño o vuelve a intentarlo.',
                     pdfNoText: 'Este PDF no contiene texto extraíble.',
-                    pdfTextTooLarge: 'El texto extraído del PDF supera 80 000 caracteres. Divide el documento en archivos más pequeños.',
+                    pdfTextTooLarge: 'El texto extraído de este PDF es mayor de lo que cabe en un recurso. Divide el documento en archivos más pequeños.',
                     pdfTooManyPages: 'Este PDF supera el límite de páginas del servidor.',
                     pdfOcrRequired: 'Este PDF contiene páginas sin texto seleccionable. Usa un PDF con texto o activa el OCR local en el servidor.',
                     pdfOcrUnavailable: 'El OCR local de PDF no está disponible en este servidor.',
@@ -2740,9 +2894,8 @@ export const es = {
                     titleLabel: 'Titulo',
                     fileNameLabel: 'Nombre de archivo',
                     triggersLabel: 'Disparadores del recurso',
-                    triggersHelper: '{{count}} / {{max}} frases generales que deberian activar esta fuente.',
+                    triggersHelper: 'Frases generales que deberian activar esta fuente ({{count}} por ahora).',
                     triggersPlaceholder: 'mercado de cristal, corte del espejo',
-                    triggersLimit: 'Los disparadores del recurso tienen un limite de {{max}} frases.',
                     descriptionLabel: 'Descripcion',
                     contentLabel: 'Contenido en texto plano',
                     contentHelper: '{{count}} / {{max}} caracteres',
@@ -2786,8 +2939,8 @@ export const es = {
                     outdated: 'Estos metadatos se extrajeron de contenido anterior. Sincroniza metadatos para actualizarlos.',
                     syncOnSaveLabel: 'Sincronizar metadatos con IA al guardar',
                     syncOnSaveDescription: 'Guardar con esto desactivado es gratis. Activalo para actualizar los metadatos de este recurso.',
-                    saveUsageWarning: 'Guardar primero conserva la fuente. La sincronización usa tu perfil LLM activo y sus límites de uso.',
-                    syncUsageWarning: 'La sincronización usa tu perfil LLM activo. Una solicitud interrumpida se consulta antes de otra extracción.',
+                    saveUsageWarning: 'Guardar primero conserva la fuente. La sincronización usa el modelo elegido para la extracción y sus límites de uso.',
+                    syncUsageWarning: 'La sincronización usa el modelo elegido para la extracción. Una solicitud interrumpida se consulta antes de otra extracción.',
                     updated: 'Actualizado {{date}}',
                     shortSummary: 'Resumen corto',
                     longSummary: 'Resumen largo',
@@ -3146,10 +3299,13 @@ export const es = {
                 danger: {
                     title: 'Zona de riesgo',
                     deleteAllTitle: 'Eliminar todos mis datos',
-                    deleteAllBody: 'WIP — En desarrollo: la eliminación es incompleta. Elimina personajes, mundos, objetos, aventuras, chats, historias, libros de conocimiento y registros de medios. Los archivos de imagen/audio generados, los perfiles personales de IA y los datos almacenados de solicitudes/resultados de IA permanecen. Tu cuenta sigue activa; se conservan la membresía, los créditos y el historial de facturación.',
+                    deleteAllBody: 'Elimina tus creaciones, conversaciones, ajustes de modelos propios y medios generados. Se conservan tu cuenta, el registro de uso y las constancias legales.',
                     deleteAllAction: 'Eliminar todos los datos',
                     dialogTitle: 'Eliminar todos mis datos',
-                    dialogBody: 'WIP — En desarrollo: la eliminación es incompleta. Esto elimina tus personajes, mundos, objetos, aventuras, chats, historias, libros de conocimiento y registros de medios. Los archivos de imagen/audio generados, los perfiles personales de IA y los datos almacenados de solicitudes/resultados de IA permanecen. Tu cuenta sigue activa; se conservan la membresía, los créditos y el historial de facturación.',
+                    dialogBody: 'Primero se elimina el contenido guardado. Los archivos generados se borran en segundo plano y se reintentan las eliminaciones fallidas. Las entradas y respuestas de IA se borran de los registros de ejecución conservados.',
+                    cleanupChecking: 'Se eliminó el contenido guardado. Consultando el estado de los archivos.',
+                    cleanupPending: 'Operaciones de limpieza pendientes: {{count}}',
+                    cleanupComplete: 'La limpieza de archivos y uso ha terminado.',
                     irreversible: 'Esto no se puede deshacer.',
                     typeToConfirm: 'Escribe {{username}} para confirmar',
                     inputLabel: 'Escribe tu usuario para confirmar la eliminación',
@@ -3269,7 +3425,6 @@ export const es = {
                 perDay: '/día',
                 inFlight: '{{count}} en curso',
                 availableCredits: 'Créditos disponibles',
-                legacyBody: 'Los detalles de membresía aparecerán aquí cuando la API de perfil los incluya.',
                 operations: {
                     chat_interaction: 'Chat',
                     ai_card_generation: 'Cartas con IA',
@@ -3798,6 +3953,7 @@ export const es = {
                         stopWaiting: 'Dejar de esperar',
                         generating: 'Generando…',
                         starting: 'Iniciando…',
+                        composing: 'Componiendo…',
                         stages: {
                             pending: 'En cola…',
                             in_progress: 'Generando…',
@@ -3811,19 +3967,9 @@ export const es = {
                         songDirectionLabel: 'Dirección de la canción (opcional)',
                         songDirectionHelper: 'Describe la vibra — tempo, instrumentos, emoción. Los detalles de la tarjeta se incluyen automáticamente.',
                         songDirectionPlaceholder: 'ej. orquestal sombrío, crescendo lento, chelo solitario…',
-                        modelLabel: 'Modelo de música',
-                        models: {
-                            minimax_music_3: {
-                                label: 'MiniMax Music 3',
-                                hint: 'Canción completa con voces y producción rica. Más lento; la letra se escribe por ti.',
-                            },
-                            ace_step: {
-                                label: 'ACE-Step',
-                                hint: 'Versión rápida y ligera. Ideal para motivos e instrumentales; la letra se escribe por ti.',
-                            },
-                        },
                         instrumentalLabel: 'Instrumental',
                         instrumentalHint: 'Sin voces — la melodía la llevan los instrumentos.',
+                        instrumentalUnsupported: '{{name}} siempre canta, así que no puede componer un instrumental.',
                         regenerateImage: 'Regenerar {{label}}',
                         generateImage: 'Generar {{label}}',
                         regeneratePortrait: 'Regenerar retrato',
@@ -3963,12 +4109,12 @@ export const es = {
                             invalid: 'El asistente no pudo convertir eso en un cambio válido, así que no se guardó nada. Inténtalo de nuevo o reformula la solicitud.',
                             requestInvalid: 'El asistente no pudo aceptar esta solicitud tal como se envió. Revisa lo que está abierto en el editor y vuelve a intentarlo.',
                             targetMismatch: 'Esta conversación ya no coincide con lo que está abierto en el editor. Revisa la conversación o inicia una nueva.',
-                            reviewStale: 'La novela, esta conversación o el perfil cambiaron después de revisar el mensaje, así que no se envió. Prepara el mensaje de nuevo.',
+                            reviewStale: 'La novela, esta conversación o el modelo cambiaron después de revisar el mensaje, así que no se envió. Prepara el mensaje de nuevo.',
                             readOnly: 'Esta novela es de solo lectura, así que el asistente no puede trabajar en ella.',
                             conversationDeleted: 'Esa conversación fue eliminada. Inicia una nueva para continuar.',
                             toolsChanged: 'Cambió la configuración de acceso del asistente a tu biblioteca. Revísala y vuelve a preguntar.',
                             contentMissing: 'Algo a lo que apunta esta pregunta ya no está en tu biblioteca. Quítalo del foco de la pregunta y vuelve a preguntar.',
-                            contextTooLarge: 'El perfil elegido no puede abarcar tanto contenido de la biblioteca en una respuesta. Acota la pregunta o su foco, o elige un perfil con más contexto.',
+                            contextTooLarge: 'El modelo elegido no puede abarcar tanto contenido de la biblioteca en una respuesta. Acota la pregunta o su foco, o elige un modelo con más contexto.',
                         },
                     },
                     suggestions: {
@@ -5396,7 +5542,7 @@ export const es = {
                     chooseVoice: 'Elegir voz',
                     narrateThoughts: 'Narrar pensamientos internos',
                     narrateThoughtsDesc: 'Da voz a los pensamientos internos visibles de los personajes durante la narración.',
-                    narrateThoughtsHelp: 'Los pensamientos usan la voz del personaje, un poco más bajo (en susurro con Expresiva).',
+                    narrateThoughtsHelp: 'Los pensamientos usan la voz del personaje, un poco más bajo.',
                     narratorVoice: 'Voz del narrador',
                     title: 'Narración',
                     usesDefault: 'Usa la voz predeterminada',
@@ -5409,6 +5555,7 @@ export const es = {
                     title: 'Escenario',
                 },
                 voiceConsent: {
+                    backToSetup: 'Volver a la configuración de la llamada',
                     badgeAiVoice: 'Voz de IA',
                     badgeMicrophone: 'Micrófono',
                     badgeSavedWithChat: 'Transcripción y respuestas de IA guardadas',
@@ -5473,8 +5620,8 @@ export const es = {
                         asOf: 'Uso del {{date}}',
                     },
                     imagePricing: {
-                        perProfile: 'Por perfil',
-                        note: 'Las imágenes se cobran según el perfil de imagen, no según el plan. Define su costo en créditos en la consola Perfiles de imagen.',
+                        perProfile: 'Por modelo',
+                        note: 'Las imágenes se cobran según el modelo de imagen, no según el plan. Define su costo en créditos en la consola Modelos de imagen de la app.',
                     },
                     plans: {
                         title: 'Catálogo de planes',
@@ -5498,7 +5645,7 @@ export const es = {
                         featureOn: 'Activa',
                         featureOff: 'Apagada',
                         limitRow: '{{limit}}/día · {{inFlight}} en curso · {{cost}} cr',
-                        limitRowProfilePriced: '{{limit}}/día · {{inFlight}} en curso · por perfil',
+                        limitRowProfilePriced: '{{limit}}/día · {{inFlight}} en curso · por modelo',
                         edit: 'Editar',
                         viewMembers: 'Miembros',
                         codeLabel: 'Código',
@@ -5541,7 +5688,7 @@ export const es = {
                             seconds: 's',
                         },
                         quantityNotApplicable: 'No se usa',
-                        quantityHelper: 'La cantidad diaria es un tope estricto obligatorio: caracteres de narración para TTS (Expresiva cuenta el doble) y segundos de llamada para el modo llamada. Con 0 no se permite ninguno.',
+                        quantityHelper: 'La cantidad diaria es un tope estricto obligatorio: caracteres de narración para TTS y segundos de llamada para el modo llamada. Con 0 no se permite ninguno.',
                         limitsError: 'Los límites diarios deben ser 0 o más; en curso y costo deben ser al menos 1; TTS y el modo llamada necesitan una cantidad diaria de 0 o más.',
                         create: 'Crear plan',
                         save: 'Guardar cambios',
@@ -5609,7 +5756,7 @@ export const es = {
                             split: 'Incluidos / PAYG',
                         },
                         operationsTitle: 'Operaciones este mes',
-                        capacityTitle: 'Solicitudes de perfiles por pagador',
+                        capacityTitle: 'Solicitudes de modelos por pagador',
                         capacityDescription: 'Solicitudes contabilizadas para los cupos de este proyecto y grupo. BYOK usa cero créditos de la app; el proveedor cobra por separado. Las solicitudes históricas conservan su pagador desconocido.',
                         payers: { platform: 'Plataforma', user_byok: 'BYOK · cero créditos de la app', unattributed: 'Histórico · pagador desconocido' },
                         payerFilter: 'Filtrar solicitudes por pagador',
@@ -5833,10 +5980,10 @@ export const es = {
                     },
                 },
                 agents: {
-                    profileSettings: "El modelo, los límites de contexto y los parámetros vienen del perfil de ejecución.",
+                    profileSettings: "El modelo, los límites de contexto y los parámetros vienen del modelo asignado a la actividad.",
                     testDraft: "Probar draft guardado",
                     testCurrent: "Probar workflow actual",
-                    testExecution: "Usa el perfil efectivo de esta función. Las pruebas platform consumen créditos; se conserva el resultado de la ejecución.",
+                    testExecution: "Usa el modelo vigente para esta actividad. Las pruebas platform consumen créditos; se conserva el resultado de la ejecución.",
 
                     validation: {
                         nameRequired: 'Escribe un nombre visible.',
@@ -5846,9 +5993,7 @@ export const es = {
                         sourceRequired: 'Selecciona un agente para copiar.',
                         strictSchemaCustom: 'El esquema estricto de carta requiere una fuente con esquema de carta.',
                         systemMessageRequired: 'Escribe un mensaje de sistema.',
-                        systemMessageTooLong: 'El mensaje de sistema debe tener 20,000 caracteres o menos.',
                         inputTokenRequired: 'La plantilla del prompt debe incluir {{token}}.',
-                        promptTooLong: 'La plantilla del prompt debe tener 40,000 caracteres o menos.',
                     },
                 },
                 voices: adminVoicesEs,
@@ -6310,22 +6455,20 @@ export const es = {
                     filter: 'Proveedor de voz', all: 'Todos los proveedores',
                     fishInfo: 'Fish Audio · Disponible para los modelos de voz compatibles',
                     unavailable: 'Esta voz no se puede usar ahora mismo. Inténtalo más tarde o elige otra voz.',
-                    changed: 'Cambiar de proveedor usa una receta compatible. Tu preset guardado cambia solo al guardar.',
+                    changed: 'Al cambiar de proveedor se conservan los ajustes que puede usar. Tu voz guardada cambia solo al guardar.',
                 },
                 errors: voiceErrorsEs,
                 badge: voiceBadgesEs,
                 notice: voiceNoticesEs,
                 prompt: voicePromptEs,
                 catalog: voiceCatalogEs,
-                tier: voiceTierEs,
                 usage: voiceUsageStripEs,
                 refresh: voiceRefreshEs,
-                sessionTier: voiceSessionTierEs,
                 call: voiceCallNoteEs,
                 editor: {
-                    eyebrow: 'Ajustes de voz',
-                    newTitle: 'Guardar ajustes de voz',
-                    nameLabel: 'Nombre para estos ajustes',
+                    eyebrow: 'Voz guardada',
+                    newTitle: 'Guardar una voz',
+                    nameLabel: 'Nombre de esta voz',
                     namePlaceholder: 'p. ej. Capitán brusco',
                     descriptionLabel: 'Descripción',
                     descriptionHelper: 'Una nota breve para recordar para qué sirve esta voz.',
@@ -6338,54 +6481,40 @@ export const es = {
                 recipe: {
                     speed: 'Velocidad',
                     emotion: 'Emoción',
-                    ...voiceRecipeV2Es,
+                    ...voiceControlsEs,
                 },
-                picker: {
-                    eyebrow: 'Voz',
-                    title: 'Elige una voz',
-                    clearVoice: 'Quitar voz',
-                    sourceLabel: 'Origen de la voz',
-                    defaultBadge: 'Predeterminada',
-                    currentlyUsing: 'Voz actual',
-                    preview: 'Previsualizar',
-                    previewTitle: 'Vista previa de {{name}}',
-                    use: 'Usar',
-                    loadingPresets: 'Cargando presets…',
-                    noPresets: 'Aún no hay presets.',
-                    selected: 'Seleccionada',
-                    ...voicePickerCatalogEs,
-                },
+                picker: voicePickerEs,
                 preview: voicePreviewEs,
                 display: {
                     // Shown when a stored voice carries no display name; never a raw voice id (D35).
                     fallbackName: 'Voz',
+                    appliedFrom: 'Aplicada desde «{{name}}»',
                 },
                 studio: {
                     eyebrow: 'Estudio de voz',
                     title: 'Voces',
-                    subtitle: 'Escucha voces, elige una para tus personajes y guarda sus ajustes.',
+                    subtitle: 'Escucha voces, elige una para tus personajes y guárdala con sus ajustes.',
                     signInMessage: 'Inicia sesión para explorar voces',
                     signInHelper: 'Guarda tus elecciones de voz en tu cuenta.',
                     login: 'Iniciar sesión',
                     refresh: 'Actualizar',
-                    newPreset: 'Nuevo ajuste de voz',
+                    newPreset: 'Nueva voz guardada',
                     dismiss: 'Descartar',
-                    loadError: 'No se pudieron cargar tus ajustes de voz.',
-                    emptyMessage: 'Aún no hay ajustes de voz guardados',
-                    emptyHelper: 'Elige una voz en Explorar voces y guarda sus ajustes para tus personajes.',
-                    defaultBadge: 'Predeterminado',
+                    loadError: 'No se pudieron cargar tus voces guardadas.',
+                    emptyMessage: 'Aún no hay voces guardadas',
+                    emptyHelper: 'Elige una voz en Explorar voces y guárdala para tus personajes.',
                     chipSpeed: 'Velocidad {{value}}×',
                     previewTitle: 'Vista previa de {{name}}',
                     duplicateLabel: 'Duplicar {{name}}',
                     editLabel: 'Editar {{name}}',
                     deleteLabel: 'Eliminar {{name}}',
-                    deleteTitle: 'Eliminar ajustes de voz',
+                    deleteTitle: 'Eliminar voz guardada',
                     deleteMessage: '¿Eliminar «{{name}}»? Esta acción no se puede deshacer.',
                     delete: 'Eliminar',
-                    deleteError: 'No se pudieron eliminar estos ajustes de voz.',
-                    toastDeleted: 'Ajustes de voz eliminados',
-                    toastDeleteFailed: 'No se pudieron eliminar los ajustes de voz',
-                    v2: voiceStudioV2Es,
+                    deleteError: 'No se pudo eliminar esta voz guardada.',
+                    toastDeleted: 'Voz guardada eliminada',
+                    toastDeleteFailed: 'No se pudo eliminar la voz guardada',
+                    v2: voiceStudioPageEs,
                 },
             },
             voiceSafety: voiceSafetyEs,

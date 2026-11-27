@@ -2,10 +2,12 @@
  * Test fixture (never imported by the application): the exact
  * `GET /voices/capabilities` body of the purged BFF (I-68), generated offline from
  * `VoiceCapabilityRegistry().public_capabilities()` with no caller: the
- * `provider_route` constant `elevenlabs`, Standard only, consent `voice-v2`, the
- * fail-open status, the always-present (all-off) safeguards, and per tier the D18
- * `steps` and the `user_editable` map (which also lists the `emotion` key the
- * adapter ignores). There is no `admin_lab` surface in the DTO.
+ * `provider_route` constant `elevenlabs`, consent `voice-v2`, the fail-open
+ * status, the always-present (all-off) safeguards, and per catalog model tier
+ * the D18 `steps` and the `user_editable` map (which also lists the `emotion`
+ * key the adapter ignores). There is no `admin_lab` surface in the DTO. The
+ * body no longer depends on the caller's plan: no account picks a narration
+ * tier (D-7).
  */
 export const BFF_R0_BODY = {
     "surfaces": {
@@ -220,10 +222,6 @@ export const BFF_R0_BODY = {
         }
     },
     "provider_route": "elevenlabs",
-    "tiers_allowed": [
-        "standard"
-    ],
-    "narration_tier": "standard",
     "consent_version_required": "voice-v2",
     "status": {
         "narration_available": true,
@@ -236,22 +234,4 @@ export const BFF_R0_BODY = {
         "break_nudge_minutes": null,
         "paused_until": null
     }
-}
-
-/**
- * The same body for a Free account (Standard only; byte-identical to the no-caller
- * body) and a Plus account (both tiers, Expressive chosen), generated the same way
- * with `CallerVoiceState(plan_rank=0)` and `CallerVoiceState(plan_rank=1,
- * narration_tier='expressive')`.
- */
-export const BFF_EL_FREE_BODY = {
-    ...BFF_R0_BODY,
-    tiers_allowed: ['standard'],
-    narration_tier: 'standard',
-}
-
-export const BFF_EL_PLUS_BODY = {
-    ...BFF_EL_FREE_BODY,
-    tiers_allowed: ['standard', 'expressive'],
-    narration_tier: 'expressive',
 }

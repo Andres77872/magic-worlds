@@ -24,7 +24,7 @@ async function capture(context:Capture,bookmark:boolean):Promise<StoryAnnotation
     if(!token)return null
     const document=editor.getDocument(),selection=editor.getSelection()
     const rawCursor=!selection&&bookmark?editor.getSplitCursor?.():null,cursor=rawCursor?{...rawCursor}:null
-    if(!document||(!selection&&!cursor)||selection&&(!bookmark&&!selection.text.trim()||Array.from(selection.text).length>20_000))return null
+    if(!document||(!selection&&!cursor)||selection&&(!bookmark&&!selection.text.trim()||Array.from(selection.text).length>2_000_000))return null
     const signature=documentSignature(document)
     if(!await context.beforeWrite()||!context.isCurrent()||context.readOnly())return null
     const saved=await context.savedScene(sceneId)

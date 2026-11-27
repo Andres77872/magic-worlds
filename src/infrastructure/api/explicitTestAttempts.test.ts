@@ -45,18 +45,19 @@ it('confirms the owned Studio parent, then prepares a fresh key for a new linked
     expect(JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + JSON.stringify(error.llmRetry)).not.toMatch(/FAKE_EXPLICIT_(FIRST|FRESH)_CANARY/)
 })
 
-it('keeps an uncertain Studio request and replays it without preparing or sending its old key', async () => {
+it('prepares the retained Studio target before replay and never resends its old key', async () => {
     fetchMock.mockResolvedValueOnce(response({ detail: { code: 'LLM_EXECUTION_FINISHED' } }, 409)).mockResolvedValueOnce(response(state('running', false)))
     const body = { input_text: 'Original input', source: 'current' as const,
         llm: { selection, expected_revision_id: REVISION, credentials: { api_key: FIRST } } }
     const error = await apiService.testAgent('story_writer', body, 'original', 'novel').catch(error => error)
     expect(error.llmRetry).toBeUndefined()
-    const prepare = vi.fn(async () => () => ({ selection, expected_revision_id: REVISION }))
+    const prepare = vi.fn(async () => () => ({ selection, expected_revision_id: REVISION, credentials: { api_key: FRESH } }))
     clearPreparation = configureLlmPreparation(prepare)
     fetchMock.mockResolvedValueOnce(response(studioResult))
     await apiService.testAgent('story_writer', { input_text: body.input_text, source: body.source }, 'original', 'novel')
-    expect(prepare).not.toHaveBeenCalled()
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).llm).toEqual({ selection, expected_revision_id: REVISION })
+    expect(prepare).toHaveBeenCalledWith('novel', undefined, selection, undefined, 'original')
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).llm).toEqual({ selection, expected_revision_id: REVISION, credentials: { api_key: FRESH } })
+    expect(fetchMock.mock.calls[2][1].body).not.toContain(FIRST)
     expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-Request-Id')).toBe('original')
 })
 
@@ -104,10 +105,10 @@ it('recovers inherited BYOK with the same original selection after a newer revis
     const original = { input_text: 'Original input', source: 'current' as const,
         llm: { selection: { mode: 'inherit' as const }, expected_revision_id: REVISION, credentials: { api_key: FIRST } } }
     await expect(apiService.testAgent('story_writer', original, 'original', 'novel')).rejects.toMatchObject({ code: 'LLM_EXECUTION_RECOVERY_REQUIRED' })
-    fetchMock.mockResolvedValueOnce(response({ detail: { code: 'BYOK_CREDENTIAL_REQUIRED' } }, 409)).mockResolvedValueOnce(response(studioResult))
+    fetchMock.mockResolvedValueOnce(response(studioResult))
     await apiService.testAgent('story_writer', { input_text: original.input_text, source: original.source }, 'original', 'novel')
     expect(prepare).toHaveBeenCalledWith('novel', undefined, original.llm.selection, undefined, 'original')
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).llm).toEqual({
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).llm).toEqual({
         selection: { mode: 'inherit' }, expected_revision_id: REVISION, credentials: { api_key: FRESH },
     })
 })

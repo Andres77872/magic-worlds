@@ -1,16 +1,28 @@
-import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
-import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Character, CharacterVoiceV2, CharacterVoiceV3, StoredCharacterVoice, VoiceCapabilities } from '@/shared/types'
+import type { CatalogPage, Character, CharacterVoiceV2, CharacterVoiceV3, StoredCharacterVoice, VoiceCapabilities, VoiceContext } from '@/shared/types'
 import type { VoiceCallState } from '@/shared/types/voice.types'
 import { apiService } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
+import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, testWorkspace, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { installVoiceNarrationCopy } from '@/test-utils/voiceNarrationCopy'
+import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
+import { voiceFromPreset } from '@/features/voices/voiceFromPreset'
+import {
+    ELDRIN,
+    LIST_KEYS,
+    MAREN,
+    ORRIN_NARRATION_ONLY,
+    SAVED_HARBOUR,
+    SAVED_LIGHTHOUSE,
+    listContext,
+    listVoice,
+    refusedEverywhere,
+} from '@/features/voices/voiceListFixtures'
+import { clearVoiceListMemory } from '@/features/voices/voiceListMemory'
 import { readCallVoicePick } from '../callVoicePick'
 import { CallScreen } from './CallScreen'
 
@@ -21,7 +33,6 @@ const controller = vi.hoisted(() => ({
     options: null as null | { callVoice?: unknown },
 }))
 const model = vi.hoisted(() => ({ unassigned: false, disabled: false }))
-const picker = vi.hoisted(() => ({ onSelect: null as null | ((voice: StoredCharacterVoice | null) => void) }))
 
 vi.mock('@/features/interaction/hooks/useVoiceCallController', () => ({
     useVoiceCallController: (options: { callVoice?: unknown }) => {
@@ -42,19 +53,14 @@ vi.mock('@/app/hooks', () => ({
     useData: () => ({ refreshCharacterChatVoice: vi.fn() }),
 }))
 
-// The callbot control reports whether a conversation model is assigned.
-vi.mock('@/features/llmProfiles/LlmFeatureControl', () => ({
-    LlmFeatureControl: ({ onUnassignedChange, disabled = false }: { onUnassignedChange?: (unassigned: boolean) => void; disabled?: boolean }) => {
-        model.disabled = disabled
-        useEffect(() => onUnassignedChange?.(model.unassigned), [onUnassignedChange])
-        return <span>{model.unassigned ? 'No model' : 'Haiku'}</span>
-    },
+// The shared model choice says whether anything can run the conversation; the picker itself is a stand-in.
+vi.mock('@/shared/ai/useModelChoice', () => ({
+    useModelChoice: () => ({ status: 'ready', current: model.unassigned ? null : { profile_id: 'call-model', name: 'Haiku' } }),
 }))
-
-vi.mock('@/features/voices/components/VoicePickerDialog', () => ({
-    VoicePickerDialog: ({ open, onSelect }: { open: boolean; onSelect: (voice: StoredCharacterVoice | null) => void }) => {
-        picker.onSelect = onSelect
-        return open ? <div role="dialog" aria-label="Voice picker" /> : null
+vi.mock('@/features/llmProfiles/ModelPicker', () => ({
+    ModelPicker: ({ disabled = false }: { disabled?: boolean }) => {
+        model.disabled = disabled
+        return <span>{model.unassigned ? 'No model' : 'Haiku'}</span>
     },
 }))
 
@@ -62,31 +68,50 @@ vi.mock('@/shared/voiceFeatureFlag', () => ({
     isFrontendVoiceModeEnabled: () => true,
 }))
 
+/** The chat's own voice: a Fish voice while Fish has no call runtime. */
 const FISH: CharacterVoiceV3 = {
-    schema_version: 3, provider: 'fish_audio', voice_key: 'vk_fish', voice_name: 'Marisol',
+    schema_version: 3, provider: 'fish_audio', voice_key: LIST_KEYS.wren, voice_name: 'Marisol',
     settings: null, language_code: 'es', preset_id: null, preset_name: null,
 }
-const ELEVEN: CharacterVoiceV2 = {
-    schema_version: 2, provider: 'elevenlabs', voice_key: 'vk_eleven', voice_name: 'Rowan',
-    settings: null, emotion: null, language_code: null, preset_id: null, preset_name: null,
-}
+const FISH_ENTRY = listVoice({ voice_key: LIST_KEYS.wren, display_name: 'Marisol', provider: 'fish_audio', usable: refusedEverywhere('provider_unavailable') })
+const ELEVEN: CharacterVoiceV2 = voiceFromCatalog(MAREN) as CharacterVoiceV2
 
-function renderCall(voice: StoredCharacterVoice | null) {
+const catalogPage = (): CatalogPage => ({ items: [ELDRIN, MAREN], next_cursor: null, version: 'cat-call' })
+const callContext = (extra: Partial<VoiceContext> = {}) => listContext({ saved: [SAVED_HARBOUR, SAVED_LIGHTHOUSE], voices: [FISH_ENTRY, MAREN, ORRIN_NARRATION_ONLY], ...extra })
+
+let account = 0
+let getVoiceContext: ReturnType<typeof vi.spyOn>
+let listVoiceCatalog: ReturnType<typeof vi.spyOn>
+
+function renderCall(voice: StoredCharacterVoice | null, onSwitchToText = vi.fn()) {
     const character = { id: 'char-1', name: 'Lyra', role: 'character', image_url: null, voice } as unknown as Character
-    return render(
-        <WorkspaceTestProvider state={createWorkspaceTestState({ workspaces: [testWorkspace(TEST_WORKSPACE_ID, 'Main library')] })}>
-            <CallScreen character={character} sessionId={7} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={vi.fn()} />
-        </WorkspaceTestProvider>,
+    const workspace = createWorkspaceTestState({ workspaces: [testWorkspace(TEST_WORKSPACE_ID, 'Main library')] })
+    const element = () => (
+        <WorkspaceTestProvider state={workspace}>
+            <CallScreen character={character} sessionId={7} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={onSwitchToText} />
+        </WorkspaceTestProvider>
     )
+    const view = render(element())
+    return { ...view, rerenderCall: () => view.rerender(element()) }
 }
 
 const startButton = () => screen.getByRole('button', { name: 'I consent and start call' })
+const startDialog = () => screen.getByRole('dialog', { name: 'Start a voice call' })
 
 beforeAll(() => installVoiceNarrationCopy())
 
 beforeEach(() => {
-    // ElevenLabs calls are on; Fish has no call surface in this reading (fail closed).
-    vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(toVoiceCapabilities(BFF_EL_PLUS_BODY) as VoiceCapabilities)
+    // A new account per test (the shared voice store and list memory start empty), with every feature granted.
+    authSession.authenticate(`usr-call-setup-${++account}`, 'call-setup-token')
+    setAllTestFeatureFlags(true)
+    clearVoiceListMemory()
+    vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(toVoiceCapabilities(BFF_R0_BODY) as VoiceCapabilities)
+    getVoiceContext = vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue(callContext())
+    listVoiceCatalog = vi.spyOn(apiService, 'listVoiceCatalog').mockResolvedValue(catalogPage())
+    vi.spyOn(apiService, 'fetchProtectedMediaBlob').mockResolvedValue(new Blob(['audio'], { type: 'audio/mpeg' }))
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:sample'), revokeObjectURL: vi.fn() })
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+    vi.spyOn(window.HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
     Object.assign(controller, { state: 'idle', error: null, options: null })
     controller.startCall.mockClear()
     model.unassigned = false
@@ -99,34 +124,140 @@ afterEach(() => {
 })
 
 describe('CallScreen call setup', () => {
-    it('holds a call whose voice cannot take calls until another voice is picked, then sends and remembers it', async () => {
+    it('holds a call the server says cannot start on its voice, until another voice is picked in the same dialog', async () => {
         renderCall(FISH)
 
-        const dialog = screen.getByRole('dialog', { name: /voice call/i })
-        expect(within(dialog).getByTestId('call-setup-voice')).toHaveTextContent('Marisol')
-        expect(await within(dialog).findByTestId('call-setup-voice-unavailable')).toBeInTheDocument()
+        expect(within(startDialog()).getByTestId('call-setup-voice')).toHaveTextContent('Marisol')
+        expect(await within(startDialog()).findByTestId('call-setup-voice-unavailable')).toBeInTheDocument()
         expect(startButton()).toBeDisabled()
+        // Read in the scope of the chat the call would start in, naming its voice.
+        expect(getVoiceContext.mock.calls[0][1]).toMatchObject({ callSessionId: 7, keys: [LIST_KEYS.wren] })
 
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Change voice' }))
-        act(() => picker.onSelect!(ELEVEN))
+        fireEvent.click(within(startDialog()).getByRole('button', { name: 'Change voice' }))
 
+        // The voice list is a step of the start dialog: still one dialog, now titled for whose voice it is.
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+        const step = screen.getByRole('dialog', { name: 'Voice for Lyra' })
+        expect(within(step).getByTestId('voice-list')).toBeInTheDocument()
+        expect(within(step).getByTestId('voice-picker')).toHaveAttribute('data-surface', 'call')
+        expect(screen.getByTestId('voice-consent-step')).toHaveFocus()
+
+        // Only voices that work in calls, judged for this chat.
+        const rows = await within(step).findAllByTestId('voice-row')
+        expect(rows).toHaveLength(2)
+        expect(listVoiceCatalog.mock.calls[0][0]).toMatchObject({ works_in_calls: true })
+        expect(listVoiceCatalog.mock.calls[0][2]).toMatchObject({ callSessionId: 7 })
+
+        fireEvent.click(within(step).getByRole('button', { name: 'Use Eldrin' }))
+
+        // Back on the setup, with that voice.
+        const dialog = startDialog()
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+        expect(within(dialog).getByTestId('call-setup-voice')).toHaveTextContent('Eldrin')
+        expect(within(dialog).getByText('Calls only')).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Change voice' })).toHaveFocus()
         await waitFor(() => expect(startButton()).toBeEnabled())
-        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Rowan')
-        expect(controller.options?.callVoice).toEqual(ELEVEN)
-        expect(readCallVoicePick('user-a', 'char-1')).toEqual(ELEVEN)
+        expect(controller.options?.callVoice).toEqual(voiceFromCatalog(ELDRIN))
+        expect(readCallVoicePick('user-a', 'char-1')).toEqual(voiceFromCatalog(ELDRIN))
 
         fireEvent.click(startButton())
         await waitFor(() => expect(controller.startCall).toHaveBeenCalledTimes(1))
     })
 
+    it('“Back to call setup” and Escape return to the setup unchanged', async () => {
+        const onSwitchToText = vi.fn()
+        renderCall(ELEVEN, onSwitchToText)
+        await waitFor(() => expect(startButton()).toBeEnabled())
+
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        expect(screen.getByRole('dialog', { name: 'Voice for Lyra' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Back to call setup' }))
+        expect(startDialog()).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Change voice' })).toHaveFocus()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+        expect(startDialog()).toBeInTheDocument()
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Maren')
+        expect(screen.queryByText('Calls only')).not.toBeInTheDocument()
+        // Escape left the step, not the call.
+        expect(onSwitchToText).not.toHaveBeenCalled()
+        expect(readCallVoicePick('user-a', 'char-1')).toBeNull()
+    })
+
+    it('a saved voice the server refuses for calls cannot be picked in the step, and says why', async () => {
+        renderCall(ELEVEN)
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        const step = screen.getByRole('dialog', { name: 'Voice for Lyra' })
+        fireEvent.click(within(step).getByRole('button', { name: 'Saved' }))
+        const lighthouse = (await within(step).findAllByTestId('saved-voice-row')).find(row => row.dataset.rowKey === 'saved-lighthouse')!
+        expect(within(lighthouse).getByTestId('voice-row-reason')).toHaveTextContent('Not for calls · Plays as Maren')
+        const use = within(lighthouse).getByRole('button', { name: 'Use Lighthouse keeper' })
+        expect(use).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.click(use)
+        // Still choosing.
+        expect(screen.getByRole('dialog', { name: 'Voice for Lyra' })).toBeInTheDocument()
+        expect(readCallVoicePick('user-a', 'char-1')).toBeNull()
+
+        // A saved voice that can take calls is picked with its settings.
+        fireEvent.click(within(step).getByRole('button', { name: 'Use Harbour master' }))
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Eldrin')
+        expect(controller.options?.callVoice).toEqual(voiceFromPreset(SAVED_HARBOUR))
+    })
+
+    it('stops a sample when the step goes back to the setup', async () => {
+        renderCall(ELEVEN)
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        const step = screen.getByRole('dialog', { name: 'Voice for Lyra' })
+        const rows = await within(step).findAllByTestId('voice-row')
+        fireEvent.click(within(rows[0]).getByRole('button', { name: /Play sample of Eldrin/ }))
+        expect(await screen.findByTestId('voice-clip-player')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back to call setup' }))
+        expect(screen.queryByTestId('voice-clip-player')).not.toBeInTheDocument()
+    })
+
+    it('picking the character’s own voice goes back to following the chat; a saved voice on it stays a pick', async () => {
+        const own = voiceFromCatalog(ELDRIN)
+        renderCall(own)
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        const step = screen.getByRole('dialog', { name: 'Voice for Lyra' })
+        // A catalog voice in use opens all voices.
+        expect(within(step).getByTestId('voice-list')).toHaveAttribute('data-side', 'all')
+        fireEvent.click(within(step).getByRole('button', { name: 'Saved' }))
+        fireEvent.click(await within(step).findByRole('button', { name: 'Use Harbour master' }))
+        // The same voice with its saved settings is a different voice to call with.
+        expect(screen.getByText('Calls only')).toBeInTheDocument()
+        expect(controller.options?.callVoice).toEqual(voiceFromPreset(SAVED_HARBOUR))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        const again = screen.getByRole('dialog', { name: 'Voice for Lyra' })
+        fireEvent.click(within(again).getByRole('button', { name: 'All voices' }))
+        const eldrin = (await within(again).findAllByTestId('voice-row')).find(row => row.dataset.rowKey === LIST_KEYS.eldrin)!
+        fireEvent.click(within(eldrin).getByRole('button', { name: /^(Use|Selected:) Eldrin$/ }))
+        expect(screen.queryByText('Calls only')).not.toBeInTheDocument()
+        expect(controller.options?.callVoice).toBeNull()
+        expect(readCallVoicePick('user-a', 'char-1')).toBeNull()
+    })
+
+    it('names the voice a call starts with when the chat’s own voice cannot take calls', async () => {
+        renderCall(voiceFromCatalog(ORRIN_NARRATION_ONLY))
+        expect(await screen.findByTestId('call-setup-plays-as')).toHaveTextContent('Plays as Maren')
+        expect(screen.queryByTestId('call-setup-voice-unavailable')).not.toBeInTheDocument()
+        expect(startButton()).toBeEnabled()
+    })
+
     it('starts the next call with the remembered pick', async () => {
         const first = renderCall(FISH)
-        act(() => picker.onSelect!(ELEVEN))
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Use Maren' }))
         first.unmount()
 
         renderCall(FISH)
-        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Rowan')
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Maren')
         expect(controller.options?.callVoice).toEqual(ELEVEN)
+        await waitFor(() => expect(startButton()).toBeEnabled())
     })
 
     it('waits for a conversation model before the call can start', async () => {
@@ -142,6 +273,7 @@ describe('CallScreen call setup', () => {
         let finish!: (started: boolean) => void
         controller.startCall.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve }))
         renderCall(ELEVEN)
+        await waitFor(() => expect(startButton()).toBeEnabled())
         expect(model.disabled).toBe(false)
         fireEvent.click(startButton())
         await waitFor(() => expect(model.disabled).toBe(true))
@@ -150,25 +282,17 @@ describe('CallScreen call setup', () => {
 
     it('reopens the setup from the end panel after a refusal it can fix, and "Not now" stays on the call screen', async () => {
         const onSwitchToText = vi.fn()
-        const character = { id: 'char-1', name: 'Lyra', role: 'character', image_url: null, voice: ELEVEN } as unknown as Character
-        const workspace = createWorkspaceTestState({ workspaces: [testWorkspace(TEST_WORKSPACE_ID, 'Main library')] })
-        const view = render(
-            <WorkspaceTestProvider state={workspace}>
-                <CallScreen character={character} sessionId={7} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={onSwitchToText} />
-            </WorkspaceTestProvider>,
-        )
+        const view = renderCall(ELEVEN, onSwitchToText)
+        await waitFor(() => expect(startButton()).toBeEnabled())
         fireEvent.click(startButton())
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
         Object.assign(controller, { state: 'error', error: { category: 'provider_submission', code: 'call_model_unavailable', message: 'raw', fatal: true } })
-        view.rerender(
-            <WorkspaceTestProvider state={workspace}>
-                <CallScreen character={character} sessionId={7} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={onSwitchToText} />
-            </WorkspaceTestProvider>,
-        )
+        view.rerenderCall()
         expect(screen.queryByRole('button', { name: 'Call again' })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Call settings' }))
-        expect(within(screen.getByRole('dialog', { name: /voice call/i })).getByTestId('call-setup')).toBeInTheDocument()
+        expect(within(startDialog()).getByTestId('call-setup')).toBeInTheDocument()
+        expect(screen.queryByTestId('voice-list')).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

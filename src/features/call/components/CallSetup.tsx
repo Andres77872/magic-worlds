@@ -4,21 +4,21 @@
  *
  * Voice: the chat's own voice unless the user picked one for calls with this
  * character. The pick is sent with each call (`voice_start.voice`) and
- * remembered per character; the card and the chat are never changed. The
- * picker's catalog lists only voices that work in calls. When the character's
- * voice cannot take calls right now (`voiceUnavailable`), the row says so and
- * "Change voice" becomes the main action.
+ * remembered per character; the card and the chat are never changed.
+ * "Change voice" asks the host for the voice list (`onChooseVoice`), which the
+ * start dialog shows in place of this setup, never as a second overlay. When
+ * the voice the call would use cannot start one (`voiceUnavailable`, the
+ * server's answer), the row says so and "Change voice" becomes the main
+ * action; when it starts as another voice, the row names it (`playsAs`).
  *
  * Model: the callbot feature control, passed in as `model` (it reads the
  * profile context). The caller can choose a compatible app profile for new
  * calls in this tab. With nothing assigned, root can set the app default.
  */
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, Undo2, Volume2, type LucideIcon } from 'lucide-react'
 import type { StoredCharacterVoice } from '@/shared/types'
-import { VoicePickerDialog } from '@/features/voices/components/VoicePickerDialog'
-import type { CatalogRecommendationTarget } from '@/features/voices/hooks/useCatalogBrowser'
 import { Badge, Button, Eyebrow, Icon, cx } from '@/ui/primitives'
 
 export interface CallSetupProps {
@@ -29,12 +29,13 @@ export interface CallSetupProps {
     /** The voice picked for calls with this character, or null. */
     pick: StoredCharacterVoice | null
     onPick: (voice: StoredCharacterVoice | null) => void
-    /** The voice the call would use cannot take calls right now. */
+    /** Show the voice list (the host swaps it in for this setup). */
+    onChooseVoice: () => void
+    /** The voice the call would use cannot start one: the start waits for another voice. */
     voiceUnavailable?: boolean
-    /** Card language for the picker's catalog filter and samples. */
-    language?: string | null
-    recommendedFor?: CatalogRecommendationTarget | null
-    /** The conversation-model control (callbot), as a setting row (`LlmFeatureControl variant="setting"`). */
+    /** The voice the call starts with instead, when the one above cannot take calls. */
+    playsAs?: string | null
+    /** The conversation-model control (callbot), as a setting row (`ModelPicker variant="row"`). */
     model?: ReactNode
     disabled?: boolean
     className?: string
@@ -45,15 +46,14 @@ export function CallSetup({
     characterVoice,
     pick,
     onPick,
+    onChooseVoice,
     voiceUnavailable = false,
-    language = null,
-    recommendedFor = null,
+    playsAs = null,
     model,
     disabled = false,
     className,
 }: CallSetupProps) {
     const { t } = useTranslation()
-    const [pickerOpen, setPickerOpen] = useState(false)
     const voice = pick ?? characterVoice
     const voiceName = voice?.voice_name?.trim() || t('call.setup.defaultVoice')
 
@@ -72,7 +72,8 @@ export function CallSetup({
                             <span className="min-w-0 break-words" data-testid="call-setup-voice">{voiceName}</span>
                             {pick && <Badge tone="neutral">{t('call.setup.forCalls')}</Badge>}
                         </p>
-                        <Button variant={voiceUnavailable ? 'primary' : 'secondary'} size="sm" onClick={() => setPickerOpen(true)} disabled={disabled}>
+                        {/* `data-step-return`: where focus goes back to when the voice list closes. */}
+                        <Button variant={voiceUnavailable ? 'primary' : 'secondary'} size="sm" onClick={onChooseVoice} disabled={disabled} data-step-return>
                             {t('call.setup.change')}
                         </Button>
                     </div>
@@ -81,6 +82,8 @@ export function CallSetup({
                             <Icon icon={AlertTriangle} size={13} className="mt-0.5 shrink-0" />
                             <span>{t('call.setup.voiceUnavailable')}</span>
                         </p>
+                    ) : playsAs ? (
+                        <p role="status" className="mt-1 text-caption text-parchment-300" data-testid="call-setup-plays-as">{t('voices.notice.substituted', { name: playsAs })}</p>
                     ) : pick ? (
                         <p className="mt-1 text-caption text-parchment-400">{t('call.setup.pickHint', { name })}</p>
                     ) : null}
@@ -97,20 +100,6 @@ export function CallSetup({
                     </SetupRow>
                 )}
             </div>
-
-            <VoicePickerDialog
-                open={pickerOpen}
-                currentVoice={voice}
-                language={language}
-                recommendedFor={recommendedFor}
-                worksInCalls
-                onSelect={(selected) => {
-                    // "No voice" in the picker means: back to the character's own voice.
-                    onPick(selected && selected.voice_key !== characterVoice?.voice_key ? selected : null)
-                    setPickerOpen(false)
-                }}
-                onClose={() => setPickerOpen(false)}
-            />
         </section>
     )
 }

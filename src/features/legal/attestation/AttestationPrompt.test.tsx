@@ -12,7 +12,7 @@ function renderPrompt(props: Partial<AttestationPromptProps> = {}) {
     const onDecline = vi.fn()
     render(
         <I18nextProvider i18n={i18n.cloneInstance({ lng: 'en' })}>
-            <AttestationPrompt mode="login" kinds={BOTH} onConfirm={onConfirm} onDecline={onDecline} {...props} />
+            <AttestationPrompt mode="login" termsVersion="tos-v1" kinds={BOTH} onConfirm={onConfirm} onDecline={onDecline} {...props} />
         </I18nextProvider>,
     )
     return { onConfirm, onDecline }
@@ -75,9 +75,16 @@ describe('AttestationPrompt (R2-FE-01)', () => {
         expect(screen.getByRole('status')).toHaveTextContent('The Terms of Service were updated.')
     })
 
-    it('keeps the R0 prompt when no version is known', () => {
-        renderPrompt()
+    it('requires an effective version before accepting terms', () => {
+        renderPrompt({ termsVersion: null })
         expect(screen.queryByTestId('attestation-terms-version')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('attestation-terms-unavailable')).not.toBeInTheDocument()
+        expect(screen.getByTestId('attestation-terms-unavailable')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
     })
+})
+
+vi.mock('../documents/termsDocuments', async original => {
+    const actual = await original<typeof import('../documents/termsDocuments')>()
+    const { publishedTerms } = await import('@/test/fixtures/publishedTerms')
+    return { ...actual, termsDocumentFor: (version: string) => actual.termsDocumentFor(version, { 'tos-v1': publishedTerms('tos-v1') }) }
 })

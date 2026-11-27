@@ -116,6 +116,21 @@ export function serializeLorebookSnapshot(lorebook: Lorebook): RecordLike {
     }
 }
 
+/** A partial editor write must not turn omitted fields or entry arrays into defaults. */
+export function serializeLorebookUpdate(input: LorebookLike): RecordLike {
+    const provided = (wire: RecordLike, source: RecordLike) =>
+        Object.fromEntries(Object.entries(wire).filter(([key]) => source[key] !== undefined))
+    const update = provided(serializeLorebookDraft(input), input)
+    if (isRecord(input.settings)) update.settings = provided(update.settings as RecordLike, input.settings)
+    if (isRecord(input.metadata) && !('resources' in input.metadata)) delete update.metadata
+    if (Array.isArray(input.entries)) update.entries = input.entries.map(entry => {
+        const row = entry as EntryLike
+        return { ...provided(serializeLorebookEntry(row, { includeIdentity: true }), row),
+            ...(typeof row.newEntryId === 'string' ? { newEntryId: row.newEntryId } : {}) }
+    })
+    return update
+}
+
 export function serializeLorebookAttachment(
     attachment: Partial<LorebookAttachment> & RecordLike,
 ): RecordLike {

@@ -89,6 +89,8 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     resumeNewest?: boolean
     /** Reports the active conversation, e.g. so a page can mirror it into the URL. */
     onActiveConversationChange?: (id: number | null) => void
+    /** Unbound conversations may still belong to a different local draft. */
+    canContinueConversation?: (conversationId: number) => boolean
     timeoutMs?: number
 }
 
@@ -255,6 +257,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     initialConversationId = null,
     resumeNewest = true,
     onActiveConversationChange,
+    canContinueConversation,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     workspaceId: requestedWorkspaceId,
     initialCollectionIds,
@@ -298,6 +301,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         onAppRunRef.current?.(run)
     }, [])
     const onActiveChangeRef = useRef(onActiveConversationChange)
+    const canContinueRef = useRef(canContinueConversation)
     const onRefusedRef = useRef(onRefused)
     const tRef = useRef<TFunction>(t)
     const workspaceRef = useRef(workspaceId)
@@ -306,6 +310,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         bindingRef.current = binding
         onTargetRef.current = onTarget
         onActiveChangeRef.current = onActiveConversationChange
+        canContinueRef.current = canContinueConversation
         onRefusedRef.current = onRefused
         tRef.current = t
         initialCollectionsRef.current = initialCollectionIds ?? []
@@ -418,7 +423,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setConversations(withActive(loaded, activeConversationRef.current))
                 const requested = initialIdRef.current
                 initialIdRef.current = null
-                const id = requested ?? (lifecycle === 'panel' && resumeNewest ? conversationKey(loaded[0]) : null)
+                const id = requested ?? (lifecycle === 'panel' && resumeNewest
+                    ? conversationKey(loaded.find(c => canContinueRef.current?.(c.conversation_id) !== false)) : null)
                 if (!id || userIsChatting()) return
                 const listedKind = loaded.find((item) => conversationKey(item) === id)?.kind ?? kind
                 const detail = await client.getAssistantConversation(listedKind, id, { timeoutMs: META_TIMEOUT_MS })
@@ -564,7 +570,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     : null)
                 return false
             }
-            if (current.kind === 'novel' && (detail.conversation.conversation_version ?? 0) < (activeConversationRef.current?.conversation_version ?? 0)) {
+            if ((current.kind === 'novel' || current.kind === 'lorebook') &&
+                (detail.conversation.conversation_version ?? 0) < (activeConversationRef.current?.conversation_version ?? 0)) {
                 // A terminal snapshot is historical. Never replace a known newer
                 // conversation/head with that request's older frozen history.
                 detail = await workspaceClient(workspace).getAssistantConversation(current.kind, id, { timeoutMs: META_TIMEOUT_MS })
@@ -576,11 +583,11 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setInterruptedIds(new Set())
             setNotice(null)
             if (options.applyTarget && lastAssistant) reportAppRun(lastAssistant, requestId ?? undefined, workspace)
-            // A dropped stream's own result is applied; a manual reload waits for Apply.
-            // A turn that changed nothing still carries the saved target: it is left alone.
+            // Cards may restore the saved target. Lorebook receipts are
+            // historical, including a replay from before a proposal's Apply.
             const unchanged = Boolean(turn) && !parseAppliedActions(appliedActionsOf(detail)).length
                 && conversationTargetId(current) === conversationTargetId(detail.conversation)
-            const target = detail.conversation.kind === kind && !unchanged ? targetOf(detail) as T | null : null
+            const target = kind !== 'lorebook' && detail.conversation.kind === kind && !unchanged ? targetOf(detail) as T | null : null
             if (target) {
                 if (options.applyTarget) {
                     onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(detail) })
@@ -613,6 +620,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         const scopeNow = adapter.scope(bindingRef.current)
         const openNow = activeConversationRef.current
         const reusable = openNow && openNow.kind === kind && conversationTargetId(openNow) === scopeTargetId(scopeNow)
+            && canContinueRef.current?.(openNow.conversation_id) !== false
             ? conversationKey(openNow) : null
         // A retained request belongs to the conversation it was built for: once the editor
         // moved on (a draft form was saved meanwhile), the turn is asked again from scratch.
@@ -688,7 +696,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             // Reuse the open conversation only while it is this kind's and bound to the current target.
             const scope = adapter.scope(bindingRef.current)
             const existing = activeConversationRef.current
-            const conversation = existing && existing.kind === kind && conversationTargetId(existing) === scopeTargetId(scope)
+            const conversation = existing && existing.conversation_id === reusable
                 ? existing
                 : await createConversation(client, scope, adapter.title(bindingRef.current, text), controller.signal)
             controller.signal.throwIfAborted()
@@ -766,7 +774,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         // A target the turn just created is always the form's new document.
                         const created = !conversationTargetId(conversation) && Boolean(conversationTargetId(event.conversation))
                         // The target belongs to the conversation's workspace; never hand it to another one's form.
-                        if (target && (summaries.length || created) && workspaceRef.current === workspace) {
+                        if (kind !== 'lorebook' && target && (summaries.length || created) && workspaceRef.current === workspace) {
                             onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
                         }
                         if (workspaceRef.current === workspace) reportAppRun(event.assistant_message, requestId, workspace)
@@ -1000,7 +1008,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setInterruptedIds(new Set())
             // Never silently overwrite the editor: surface the snapshot and let
             // the reader choose to apply it. Another assistant's target is not ours.
-            setPendingTarget(detail.conversation.kind === kind ? targetOf(detail) as T | null : null)
+            setPendingTarget(kind !== 'lorebook' && detail.conversation.kind === kind ? targetOf(detail) as T | null : null)
         } catch (err) {
             if (activeRequestRef.current !== selectionId) return
             reportError(err)

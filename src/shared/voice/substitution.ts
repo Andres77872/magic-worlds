@@ -5,9 +5,8 @@
  * - "Voice replaced" covers the reasons the BFF resolver substitutes a voice
  *   for (`REPLACED_REASONS`, resolver.py; R-7). `default_voice` (no voice was
  *   ever chosen) and `distinct_voice` (a same-voice collision in a group) are
- *   not replacements and show nothing.
- * - "Standard voice" is `tier_fallback`: Expressive was asked for, Standard
- *   played. A voice reason wins over it on the wire (R-12).
+ *   not replacements and show nothing. Neither does `tier_fallback`: no
+ *   account or session picks a narration tier (D-7).
  * - `not_call_eligible` is call-only: the call speaks with a call voice.
  *
  * Every helper takes `unknown`: an unknown or future reason shows nothing.
@@ -26,10 +25,6 @@ export const REPLACED_REASONS: ReadonlySet<VoiceSubstitutionReason> = new Set<Vo
 
 export function isReplacedReason(reason: unknown): reason is VoiceSubstitutionReason {
     return typeof reason === 'string' && REPLACED_REASONS.has(reason as VoiceSubstitutionReason)
-}
-
-export function isStandardFallback(reason: unknown): boolean {
-    return reason === 'tier_fallback'
 }
 
 export function isCallVoiceReason(reason: unknown): boolean {
@@ -52,14 +47,12 @@ export interface ReplacedVoiceNote {
 }
 
 export interface TurnVoiceNotes {
-    /** At least one clip played Standard because Expressive was unavailable (N-09). */
-    standardFallback: boolean
     /** One entry per replaced speaker, in clip order. */
     replaced: readonly ReplacedVoiceNote[]
 }
 
 /** No note: every turn that played as chosen, and every clip stored without the fields. */
-export const NO_VOICE_NOTES: TurnVoiceNotes = Object.freeze({ standardFallback: false, replaced: Object.freeze([]) })
+export const NO_VOICE_NOTES: TurnVoiceNotes = Object.freeze({ replaced: Object.freeze([]) })
 
 type NoteClip = Pick<ChatTtsSegmentClip, 'kind' | 'speaker_id' | 'speaker_name' | 'substitution_reason' | 'voice_name' | 'original_voice_name'>
 
@@ -75,15 +68,10 @@ function speakerKey(clip: NoteClip): string | null {
 /** The notes of one narrated turn, deduplicated by speaker (the first clip of a speaker wins). */
 export function turnVoiceNotes(clips: readonly NoteClip[] | null | undefined): TurnVoiceNotes {
     if (!clips || clips.length === 0) return NO_VOICE_NOTES
-    let standardFallback = false
     const replaced: ReplacedVoiceNote[] = []
     const seen = new Set<string | null>()
     for (const clip of clips) {
         const reason = clip.substitution_reason
-        if (isStandardFallback(reason)) {
-            standardFallback = true
-            continue
-        }
         if (!isReplacedReason(reason)) continue
         const speaker = speakerKey(clip)
         if (seen.has(speaker)) continue
@@ -99,6 +87,6 @@ export function turnVoiceNotes(clips: readonly NoteClip[] | null | undefined): T
             reason,
         })
     }
-    if (!standardFallback && replaced.length === 0) return NO_VOICE_NOTES
-    return { standardFallback, replaced }
+    if (replaced.length === 0) return NO_VOICE_NOTES
+    return { replaced }
 }

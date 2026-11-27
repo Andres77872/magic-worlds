@@ -1,9 +1,14 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef } from '@/shared/types/appAssistantTools.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-/** Lengths are code points, as the server counts them: an emoji is one character, not two. */
-const text = (v: unknown, max = 20000): v is string => typeof v === 'string'
+/**
+ * A server-built field (title, id, page of evidence) with the size the server gives it.
+ * Lengths are code points, as the server counts them: an emoji is one character, not two.
+ */
+const text = (v: unknown, max: number): v is string => typeof v === 'string'
     && (v.length <= max || v.length <= max * 2 && Array.from(v).length <= max)
+/** What the model wrote (an answer, a step's reply): no length limit. */
+const prose = (v: unknown): v is string => typeof v === 'string'
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v)
 const kinds = ['character','persona','world','item','adventure_template','lorebook','novel','resource']
@@ -58,15 +63,16 @@ export function isAppActionReceipt(v: unknown): v is AppActionReceipt {
 export function isAppAssistantRun(v: unknown, requestId?: string, answer?: string): v is AppAssistantRun {
     return object(v) && Object.keys(v).sort().join(',') === 'actions,answer,coverage,evidence,maps,request_id,schema_version,sources,steps'
         && v.schema_version === 1 && text(v.request_id, 64) && (requestId === undefined || requestId === v.request_id)
-        && text(v.answer) && (answer === undefined || answer === v.answer)
+        && prose(v.answer) && (answer === undefined || answer === v.answer)
         && Array.isArray(v.sources) && v.sources.length <= 5 && v.sources.every(s => sources.includes(String(s)))
         && new Set(v.sources).size === v.sources.length
         && Array.isArray(v.evidence) && v.evidence.length <= 80 && v.evidence.every(isAppEvidence)
         && new Set(v.evidence.map(e => e.id)).size === v.evidence.length
         && Array.isArray(v.maps) && v.maps.length <= 8 && v.maps.every(isAppContentMap)
         && Array.isArray(v.actions) && v.actions.length <= 1 && v.actions.every(isAppActionReceipt)
-        && Array.isArray(v.steps) && v.steps.length <= 10 && v.steps.every(s => object(s) && keys(s,['tool','response']) && text(s.tool, 64) && text(s.response))
-        && object(v.coverage) && keys(v.coverage,['complete']) && typeof v.coverage.complete === 'boolean'
+        && Array.isArray(v.steps) && v.steps.length <= 10 && v.steps.every(s => object(s) && keys(s,['tool','response']) && text(s.tool, 64) && prose(s.response))
+        && object(v.coverage) && Object.keys(v.coverage).every(key => key === 'complete' || key === 'history_omitted')
+        && typeof v.coverage.complete === 'boolean' && (v.coverage.history_omitted === undefined || count(v.coverage.history_omitted))
 }
 export function isAppContentHit(v: unknown): v is AppContentHit {
     return object(v) && keys(v,['ref','title','description','revision','href','match']) && isAssistantContentRef(v.ref) && text(v.title, 255)

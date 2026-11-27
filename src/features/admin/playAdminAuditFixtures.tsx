@@ -8,10 +8,11 @@ import { BackgroundTasksContext, type BackgroundTasksContextValue } from '@/app/
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import { createWorkspaceTestState } from '@/shared/hooks/testing/workspaceTestUtils'
 import { ApiError, apiService, ChatSocket } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
 import { adventures, characters, characterChats, worlds } from '@/ui/components/lists/fixtures'
 import { libraryCardToSnapshotCard } from '@/features/interaction/utils/adventureSnapshot'
-import type { Adventure, CallSummary, CatalogQuery, PreviewTextsResponse, VoicePresetV2 } from '@/shared'
-import { CAPABILITIES_EL_PLUS, CATALOG_ELDRIN, CATALOG_MAREN_HOUSE, CATALOG_PAGE } from '@/features/voices/fixtures'
+import type { Adventure, CallSummary, CatalogQuery, PreviewTextItem, VoiceContextQuery, VoicePresetV2 } from '@/shared'
+import { CAPABILITIES_EL_PLUS, CATALOG_ELDRIN, CATALOG_MAREN_HOUSE, CATALOG_PAGE, voiceContext } from '@/features/voices/fixtures'
 import * as voiceConsole from './voices/fixtures'
 
 export type AuditState = 'populated' | 'empty' | 'loading' | 'error' | 'signed-out' | 'restricted'
@@ -32,11 +33,11 @@ export const auditPresets: VoicePresetV2[] = [
     { preset_id: '1', name: 'The patient storyteller', description: 'Warm, unhurried narration for long scenes.', voice_key: CATALOG_MAREN_HOUSE.voice_key, voice_name: CATALOG_MAREN_HOUSE.display_name, settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.9 }, emotion: 'calm', language_code: 'en', is_global: true, schema_version: 2, provider: 'elevenlabs' },
     { preset_id: '2', name: 'My courier', description: 'A brisk, curious voice.', voice_key: CATALOG_ELDRIN.voice_key, voice_name: CATALOG_ELDRIN.display_name, settings: { speed: 1.1 }, emotion: null, language_code: null, is_global: false, schema_version: 2, provider: 'elevenlabs' },
 ]
-const auditPreviewTexts: PreviewTextsResponse = { items: [
+const auditPreviewTexts: PreviewTextItem[] = [
     { text_id: 'narration', kind: 'narration', text: 'Rain taps the leaded glass as the courier waits for an answer.' },
     { text_id: 'dialogue', kind: 'dialogue', text: '"Read it twice. The ink fades by morning."' },
     { text_id: 'thought', kind: 'thought', text: 'Whoever sealed this letter knew my name.' },
-] }
+]
 export const auditCall: CallSummary = { voice_session_id: 'preview-call', chat_id: 90002, character_card_id: characters[0].id, character_name: characters[0].name, duration_seconds: 192, segment_count: 2, started_at: '2026-09-18T18:00:00Z', status: 'ended' }
 const codeGrant = { code_id: 1, label: 'Storyteller welcome', credits: 250, status: 'active' as const, expires_at: null, claimed_by_user_id: null, claimed_at: null, created_by_user_id: 9, reason: 'Preview grant', created_at: '2026-09-01T00:00:00Z', updated_at: null }
 const emailGrant = { ...codeGrant, grant_id: 2, email: 'reader@example.com', email_delivery_status: 'sent' }
@@ -67,22 +68,23 @@ export function installPlayAdminAuditApi(state: AuditState = 'populated') {
         // Workspace-scoped clients answer from the same offline fakes.
         withWorkspace: () => apiService,
         getVoiceCapabilities: () => load(CAPABILITIES_EL_PLUS),
-        // Synchronous like the real cache peek: the async catch-all would hand useVoiceCapabilities a Promise.
-        peekVoiceCapabilities: () => null,
+        // The shared voice data (the voice picker, Voice Studio): one read of everything a voice screen shows.
+        getVoiceContext: (_held?: unknown, query: VoiceContextQuery = {}) => load(voiceContext({
+            saved: empty ? [] : auditPresets,
+            voices: CATALOG_PAGE.filter((voice) => (query.keys ?? []).includes(voice.voice_key)),
+            previewTexts: { en: auditPreviewTexts },
+        })),
         listVoiceCatalog: (filters: CatalogQuery = {}) => {
             const q = (filters.q ?? '').trim().toLowerCase()
             const items = empty ? [] : CATALOG_PAGE.filter((voice) => !q || voice.display_name.toLowerCase().includes(q))
             return load({ items, next_cursor: null })
         },
-        getVoiceCatalogByKeys: (keys: readonly string[]) => load(CATALOG_PAGE.filter((voice) => keys.includes(voice.voice_key))),
-        getPreviewTexts: () => load(auditPreviewTexts),
         listAdminCatalog: () => load({ items: empty ? [] : voiceConsole.auditCatalogVoices, next_cursor: null, summary: null }),
         getVoiceLimits: () => load(voiceConsole.auditLimits),
         getRuntimeSettings: () => load({ items: [] }),
         listAdminGlobalPresets: () => load(empty ? { items: [] } : voiceConsole.auditGlobalPresets),
         // A4 does not exist yet: the synth lab falls back to the R0 model list.
         listAdminLabModels: async () => Promise.reject(new ApiError(404, 'Not Found')),
-        listVoicePresets: () => load(empty ? [] : auditPresets),
         getRecentVoiceCalls: () => load({ items: empty ? [] : [auditCall] }),
         getVoiceCallTranscript: () => load({ call: auditCall, segments: empty ? [] : [
             { segment_id: '1', seq: 1, role: 'user', text: 'What happened after the gate closed?' },
@@ -103,7 +105,11 @@ export function installPlayAdminAuditApi(state: AuditState = 'populated') {
         socket.handlers.onStatusChange?.('open')
     }
     ChatSocket.prototype.close = noop
+    // The shared voice data reads only for a signed-in account, and keeps what it read per account: a fresh one.
+    authSession.continueSignedOut()
+    if (state !== 'signed-out') authSession.authenticate('preview', `preview.${btoa(JSON.stringify({ project_hash: 'preview' }))}.token`)
     return () => {
+        authSession.continueSignedOut()
         for (const [key, original] of originals) {
             if (original) Object.defineProperty(apiService, key, original)
             else delete target[key]

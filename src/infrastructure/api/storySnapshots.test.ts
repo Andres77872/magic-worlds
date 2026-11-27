@@ -1,8 +1,9 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { existsSync,readFileSync } from 'node:fs'
+import { novelIntegration, readNovelResponse } from '@/test/novelSmoke'
 import { afterEach,beforeEach,expect,it,vi } from 'vitest'
 import { apiService } from './index'
 import { verifyStoryStructureAcknowledgement } from './storyContract'
@@ -10,7 +11,7 @@ import { verifySnapshotComparison,verifySnapshotDetail,verifySnapshotManifest,ve
 import { snapshotComparison,snapshotManifest,snapshotOperation,snapshotPage,snapshotPreview,snapshotView } from '@/test/fixtures/storySnapshots'
 
 const fetchMock=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}})
-beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });localStorage.setItem('magic_worlds:token','snapshot-token');vi.stubGlobal('fetch',fetchMock)})
+beforeEach(()=>{vi.clearAllMocks();localStorage.clear();setTestFeatureFlags({ novels: true });setTestAccessToken('snapshot-token');vi.stubGlobal('fetch',fetchMock)})
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it('reads owned snapshot previews, small pages, manifests and the exact frozen scene',async()=>{
     const comparison=snapshotComparison(),{current:_,...detail}=comparison
@@ -51,9 +52,9 @@ it('keeps snapshot methods behind the existing novels feature flag',async()=>{
     await expect(apiService.getStorySnapshots('story-1')).rejects.toThrow('Novels are disabled.')
     expect(fetchMock).not.toHaveBeenCalled()
 })
-const files=['detail','comparison','scene','page','receipt'].map((name)=>'/tmp/novel-snapshot-smoke-'+name+'.json')
-it.skipIf(files.some((path)=>!existsSync(path)))('verifies actual isolated MySQL manifest, scene and exact receipt payloads',()=>{
-    const [detail,comparison,view,page,receipt]=files.map((path)=>JSON.parse(readFileSync(path,'utf-8')))
+const files=['detail','comparison','scene','page','receipt'].map((name)=>'novel-snapshot-smoke-'+name+'.json')
+novelIntegration('verifies actual isolated MySQL manifest, scene and exact receipt payloads',()=>{
+    const [detail,comparison,view,page,receipt]=files.map(readNovelResponse)
     expect(verifySnapshotDetail(detail,detail.storyId,detail.id)).toBe(true)
     expect(verifySnapshotComparison(comparison,detail.storyId,detail.id)).toBe(true)
     expect(verifySnapshotPage(page,detail.storyId)).toBe(true)

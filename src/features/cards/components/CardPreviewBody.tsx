@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { resolveMediaUrl } from '@/infrastructure/api'
 import type { VersionableCardType } from '@/shared'
 import { useCardUsage } from '@/shared/hooks/useCardUsage'
-import { isElevenLabsProjection } from '@/shared/voice'
+import { isEffectiveVoice } from '@/shared/voice'
 import { EffectiveVoiceLabel } from '@/features/voices/components/EffectiveVoiceLabel'
 import { useLeavingVoice } from '@/features/voices/hooks/useLeavingVoice'
 import { Card as DomainCard } from '@/ui/components/lists/Card'
@@ -139,7 +139,7 @@ export function CardPreviewBody({
                         {card.description && (
                             <p className="font-narrative text-sm leading-relaxed text-parchment-400">{card.description}</p>
                         )}
-                        {isVoicesFeatureEnabled() && card.type === 'character' && card.voice && isElevenLabsProjection(card.voice.effective) && (
+                        {isVoicesFeatureEnabled() && card.type === 'character' && card.voice && isEffectiveVoice(card.voice.effective) && (
                             <CardVoiceLine voice={card.voice} />
                         )}
                         <CardMetadata card={card} showUsage={showUsage} />

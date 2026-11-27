@@ -1,25 +1,27 @@
 /**
- * The image profiles a chat's scene images can run on, loaded once per API
- * (workspace) while images are available: the pickable fal profiles and the
- * one a turn uses when none is chosen. A `503` means image generation is off
- * on this server; the composer then hides its image model choice.
+ * The image models a chat's scene images can run on: the pickable fal ones and
+ * the one a turn uses when none is chosen. Read from the shared image model
+ * list, so the chat adds no request of its own. `unavailable` means image
+ * generation is off on this server; the composer then hides its image model
+ * choice.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ImageProfile, ImageProfileList } from '@/shared'
-import type { ApiService } from '@/infrastructure/api'
-import { ApiError } from '@/infrastructure/api'
+import { useMemo } from 'react'
+import type { ImageDefaultProblem, ImageProfile } from '@/shared'
+import { imageModels, useImageModels, type ImageModelsStore } from '@/shared/ai/imageModels'
 import { chatDefaultProfileId, chatPickableProfiles } from '@/features/imageProfiles/imageProfileModel'
-
-type LoadResult =
-    | { phase: 'loaded'; list: ImageProfileList }
-    | { phase: 'failed' | 'unavailable' }
 
 export interface ChatImageProfiles {
     profiles: ImageProfile[]
+    /** Every profile the list names, to name a default that was passed over. */
+    known: ImageProfile[]
     /** The list has been read (the profiles above are the server's). */
     loaded: boolean
     /** The profile a turn runs on when none is chosen; null when no chat profile qualifies. */
     defaultId: string | null
+    /** Whether that default is the player's own or the app's choice. */
+    follows: 'default' | 'recommended'
+    /** A stored default that was passed over, or the absence of any. */
+    problem: ImageDefaultProblem | null
     loading: boolean
     failed: boolean
     /** The server has image generation turned off. */
@@ -29,35 +31,20 @@ export interface ChatImageProfiles {
 
 const NO_PROFILES: ImageProfile[] = []
 
-export function useChatImageProfiles(api: Pick<ApiService, 'getImageProfiles'>, active: boolean): ChatImageProfiles {
-    // The answer is kept with the request it answers, so a reload or another workspace reads as loading.
-    const [settled, setSettled] = useState<{ api: Pick<ApiService, 'getImageProfiles'>; attempt: number; result: LoadResult } | null>(null)
-    const [attempt, setAttempt] = useState(0)
-
-    useEffect(() => {
-        if (!active) return
-        let current = true
-        api.getImageProfiles().then(
-            list => { if (current) setSettled({ api, attempt, result: { phase: 'loaded', list } }) },
-            (error: unknown) => {
-                if (current) setSettled({ api, attempt, result: { phase: error instanceof ApiError && error.status === 503 ? 'unavailable' : 'failed' } })
-            },
-        )
-        return () => { current = false }
-    }, [api, active, attempt])
-
-    const reload = useCallback(() => setAttempt(value => value + 1), [])
-    const result = settled && settled.api === api && settled.attempt === attempt ? settled.result : null
-    const list = result?.phase === 'loaded' ? result.list : null
+export function useChatImageProfiles(active: boolean, store: ImageModelsStore = imageModels): ChatImageProfiles {
+    const { list, status, reload } = useImageModels(active, store)
     const profiles = useMemo(() => (list ? chatPickableProfiles(list.items) : NO_PROFILES), [list])
-
+    const defaultId = chatDefaultProfileId(list)
     return {
         profiles,
+        known: list?.items ?? NO_PROFILES,
         loaded: list !== null,
-        defaultId: chatDefaultProfileId(list),
-        loading: active && result === null,
-        failed: result?.phase === 'failed',
-        unavailable: result?.phase === 'unavailable',
+        defaultId,
+        follows: defaultId !== null && defaultId === list?.user_default_profile_id ? 'default' : 'recommended',
+        problem: list?.default_problem ?? null,
+        loading: active && !list && (status === 'idle' || status === 'loading'),
+        failed: !list && status === 'failed',
+        unavailable: !list && status === 'unavailable',
         reload,
     }
 }

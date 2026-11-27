@@ -11,6 +11,7 @@ const session = vi.hoisted(() => ({
 }))
 const clients = vi.hoisted(() => {
     const client = () => ({
+        getPlayCounts: vi.fn().mockResolvedValue({ worlds: 0, items: 0, chats: 0, adventures: 0, novels: 0, lorebooks: 0 }),
         getCharacters: vi.fn(), getWorlds: vi.fn(), getItems: vi.fn(), getAdventureTemplates: vi.fn(),
         getAdventureSessions: vi.fn(), getCharacterChats: vi.fn(), getLorebooks: vi.fn(), getStories: vi.fn(),
         getCharacterChat: vi.fn(), createCharacterChat: vi.fn(), createCharacterGroupChat: vi.fn(),
@@ -99,6 +100,25 @@ it('preserves the server organization on loaded rooms', async () => {
     const view = mount()
     await ready(view, '9')
     expect(view.result.current.characterChats[0].organization).toEqual({ workspace_id: WS_A })
+})
+
+it('pages a large chatroom without fetching other collections or duplicating an in-flight page', async () => {
+    const first = Array.from({ length: 24 }, (_, index) => chatRow(30 - index, WS_A))
+    const next = deferred<ReturnType<typeof chatRow>[]>()
+    clients.a.getCharacterChats.mockResolvedValueOnce(first).mockReturnValueOnce(next.promise)
+    const view = mount()
+    await waitFor(() => expect(view.result.current.hasMoreChats).toBe(true))
+    expect(clients.a.getCharacters).not.toHaveBeenCalled()
+    expect(clients.a.getAdventureSessions).not.toHaveBeenCalled()
+    await act(async () => {
+        const firstClick = view.result.current.loadData({ silent: true, nextPage: 'chatroom' })
+        const secondClick = view.result.current.loadData({ silent: true, nextPage: 'chatroom' })
+        next.resolve([chatRow(6, WS_A)])
+        await Promise.all([firstClick, secondClick])
+    })
+    expect(clients.a.getCharacterChats.mock.calls).toEqual([[0, 24], [24, 24]])
+    expect(view.result.current.characterChats).toHaveLength(25)
+    expect(view.result.current.hasMoreChats).toBe(false)
 })
 
 it.each(['character', 'character_group'] as const)('preserves organization when a %s draft is persisted', async (kind) => {
@@ -192,7 +212,7 @@ describe('openCharacterChatById workspace ownership', () => {
         await act(async () => { expect(await view.result.current.openCharacterChatById('9')).toBe(true) })
         expect(view.result.current.activeCharacterChat).toEqual(view.result.current.characterChats[0])
         expect(clients.a.getCharacterChat).not.toHaveBeenCalled()
-        expect(setPage).toHaveBeenCalledWith('character-chat')
+        expect(setPage).toHaveBeenCalledWith('character-chat', { hash: expect.stringContaining('session=') })
     })
 
     it('preserves organization and selects the fetched room while its owner is current', async () => {
@@ -202,7 +222,7 @@ describe('openCharacterChatById workspace ownership', () => {
         await act(async () => { expect(await view.result.current.openCharacterChatById('77', { mode: 'voice' })).toBe(true) })
         expect(view.result.current.activeCharacterChat).toMatchObject({ id: '77', organization: { workspace_id: WS_A } })
         expect(view.result.current.activeCharacterChatMode).toBe('voice')
-        expect(setPage).toHaveBeenCalledWith('character-chat')
+        expect(setPage).toHaveBeenCalledWith('character-chat', { hash: expect.stringContaining('session=') })
     })
 
     it.each([false, true])('does not select or navigate after switching (return to A: %s)', async (returnToA) => {

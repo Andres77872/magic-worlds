@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, X } from 'lucide-react'
 import { useNavigation } from '@/app/hooks'
-import { Button, IconButton } from '@/ui/primitives'
+import { Button, IconButton, SwitchRow } from '@/ui/primitives'
+import { LorebookProposals, type LorebookReviewControls } from '@/features/lorebook/components/LorebookProposals'
 import type { AssistantDocumentKind, AssistantTargetOf } from '@/shared/types/assistant.types'
-import { LlmFeatureControl } from '@/features/llmProfiles/LlmFeatureControl'
+import { KeyBar } from '@/features/llmProfiles/KeyBar'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { useKeyGate } from '@/shared/ai/keyGate'
 import { AssistantBanner } from './AssistantBanner'
 import { AssistantComposer } from './AssistantComposer'
 import { AssistantHeader } from './AssistantHeader'
@@ -19,8 +22,8 @@ import { useAssistant, type AssistantTargetMeta } from './useAssistant'
 export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extends AssistantTargetOf<K> = AssistantTargetOf<K>> {
     adapter: AssistantAdapter<K>
     binding: AssistantBindings[K]
-    /** Applies a target the assistant saved, or a staged snapshot the reader chose to apply. */
-    onTarget: (target: T, meta: AssistantTargetMeta) => void
+    /** Card editors may adopt a saved target; reviewed lorebooks use onApplied instead. */
+    onTarget?: (target: T, meta: AssistantTargetMeta) => void
     isAuthenticated: boolean
     onAuthRequired: () => void
     timeoutMs?: number
@@ -33,6 +36,7 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     initialCollectionIds?: readonly string[]
     /** Archived workspace: past conversations stay readable; nothing new can be sent. */
     readOnly?: boolean
+    lorebookReview?: LorebookReviewControls
 }
 
 interface ChatbotConfig<K extends AssistantDocumentKind> {
@@ -120,7 +124,10 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
     useEffect(() => {
         if (handoff) replaceHash(handoff.hash)
     }, [handoff, replaceHash])
-    const assistant = useAssistant<K, T>({ ...props, initialConversationId: handoff?.conversationId ?? null })
+    const assistant = useAssistant<K, T>({ ...props, initialConversationId: handoff?.conversationId ?? null,
+        onActiveConversationChange: props.lorebookReview?.onConversation,
+        canContinueConversation: props.lorebookReview?.canContinueConversation,
+    })
     const { kind } = props.adapter
     const config: ChatbotConfig<K> = CHATBOT_CONFIG[kind]
     const { copy } = config
@@ -130,6 +137,8 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
     const send = (text: string) => {
         if (!readOnly) void assistant.send(text)
     }
+    const feature = `${kind}_assistant` as const
+    const keyGate = useKeyGate(feature)
 
     return (
         <AssistantShell
@@ -158,7 +167,23 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 )}
             />
 
-            <div className="p-3"><LlmFeatureControl feature={`${kind}_assistant`} disabled={busy} /></div>
+            <div className="p-3"><ModelPicker feature={feature} disabled={busy} /></div>
+            {props.lorebookReview && <div className="px-3">
+                <SwitchRow label={t('lorebookStudio.review.propose')} description={t('lorebookStudio.review.modeHelp')}
+                    disabled={busy || readOnly} checked={props.lorebookReview.mode === 'propose'}
+                    onChange={enabled => props.lorebookReview?.setMode(enabled ? 'propose' : 'ask')} />
+                {assistant.activeConversation && <LorebookProposals
+                    key={`${props.workspaceId}:${assistant.activeConversation.conversation_id}`}
+                    conversationId={assistant.activeConversation.conversation_id} workspaceId={props.workspaceId}
+                    revision={`${assistant.activeConversation.conversation_version}:${assistant.status}:${assistant.turns.length}`}
+                    disabled={busy || readOnly} canApply={props.lorebookReview.canApply}
+                    startApply={props.lorebookReview.startApply}
+                    onApplyingChange={props.lorebookReview.onApplyingChange}
+                    onApplied={(book, generation, proposal) => {
+                        props.lorebookReview?.onApplied(book, generation, proposal)
+                        if (!assistant.activeConversation?.lorebook_id) void assistant.reloadConversation({ currentHead: true })
+                    }} />}
+            </div>}
             {assistant.pendingTarget && (
                 <AssistantPendingTargetBanner
                     snapshotLabel={t(copy.snapshotLabel)}
@@ -195,6 +220,8 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 placeholder={t(copy.composerPlaceholder)}
                 onSend={send}
                 onStop={assistant.stop}
+                gate={keyGate.ensure}
+                notice={<KeyBar features={feature} className="mb-2" />}
             />
         </AssistantShell>
     )

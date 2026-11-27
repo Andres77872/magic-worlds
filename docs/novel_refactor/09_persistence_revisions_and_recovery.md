@@ -25,7 +25,7 @@ Server writes compare an expected revision and return a new revision/hash. A rep
 
 A chapter title/goal update has its own validated metadata patch. Do not mark an omitted invalid title as saved while leaving a mismatching visible value. Reconcile successful server values and report field errors separately from prose saving.
 
-D1 implements backend revision/checkpoint/receipt storage and a serialized frontend queue. The timestamp-based `DataProvider.mergeFreshChapters` writer has been removed; [revision-aware merging](../../src/shared/storyCache.ts) keeps document, metadata, structure and context authorities independent so stale responses cannot replace later writing. Preserve workspace/account ownership guards. [15](15_database_migration_and_legacy_cleanup.md#required-storage-changes-by-phase) defines current storage and scoped schema changes that retain existing content.
+D1 implements backend revision/checkpoint/receipt storage and a serialized frontend queue. The timestamp-based `DataProvider.mergeFreshChapters` writer has been removed; [revision-aware merging](../../src/shared/storyStudioState.ts) keeps document, metadata, structure and context authorities independent so stale responses cannot replace later writing. Preserve workspace/account ownership guards. [15](15_database_migration_and_legacy_cleanup.md#required-storage-changes-by-phase) defines current storage and scoped schema changes that retain existing content.
 
 ## Local draft journal
 

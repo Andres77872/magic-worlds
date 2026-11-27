@@ -24,13 +24,18 @@ it('preserves approved material as reference text and requires a fresh review af
     expect(create.mock.calls[1][0].approvedMaterials[0].text).toBe(text)
     expect(create.mock.calls[1][0].chapters).toEqual([{title:'Chapter 1',status:null}])
 })
-it('keeps an oversized pasted source intact while blocking review and creation',()=>{
+it('keeps a long pasted source intact and lets it be reviewed',()=>{
     const api={previewStoryCreationSources:vi.fn()},create=vi.fn()
     render(<NovelCreateModal open creating={false} sourceApi={api} onClose={()=>{}} onCreate={create}/>)
     fireEvent.click(screen.getByRole('button',{name:'Add approved adventure material'}))
+    // A passage has no size of its own: a long one is not an error.
     const text='🙂'.repeat(20_001)
     fireEvent.change(screen.getByRole('textbox',{name:'Approved reference text'}),{target:{value:text}})
     expect(screen.getByRole('textbox',{name:'Approved reference text'})).toHaveValue(text)
+    expect(screen.getByRole('button',{name:'Review sources'})).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // Blank text is still refused, and nothing is sent.
+    fireEvent.change(screen.getByRole('textbox',{name:'Approved reference text'}),{target:{value:' '}})
     expect(screen.getByRole('button',{name:'Review sources'})).toBeDisabled();expect(screen.getByRole('button',{name:'Create novel'})).toBeDisabled()
     expect(api.previewStoryCreationSources).not.toHaveBeenCalled();expect(create).not.toHaveBeenCalled()
 })

@@ -1,6 +1,9 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
-beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
+beforeEachGrantedFeatures(() => {
+    localStorage.clear()
+    grantFixtureFeatures(true)
+})
 /**
  * R2-BE-01 in the chat (13 §2.7): the break nudge counts narration play time
  * reported by the turns, with the interval from
@@ -17,7 +20,9 @@ import type { ChatSessionConfig } from '../chatSessionConfig'
 import { apiService } from '../../../infrastructure/api'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, testWorkspace, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
-import { BFF_EL_PLUS_BODY, BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { memberContext } from '@/test/aiContextServer'
+import { rootList } from '@/features/imageProfiles/imageProfileFixtures'
 import { InteractionCenterPanel } from './InteractionCenterPanel'
 
 const mocks = vi.hoisted(() => ({ useAdventureChatSocket: vi.fn() }))
@@ -60,7 +65,7 @@ function makeConfig(): ChatSessionConfig {
         basePath: 'adventure-sessions',
         workspaceId: TEST_WORKSPACE_ID,
         api: apiService,
-        loadTurns: vi.fn(async () => []),
+        loadTurns: vi.fn(async () => TURNS),
         updateMessage: vi.fn(async () => []),
         deleteMessage: vi.fn(async () => []),
         selectReply: vi.fn(async () => []),
@@ -82,32 +87,35 @@ function makeConfig(): ChatSessionConfig {
     }
 }
 
-function renderPanel({ archived = false }: { archived?: boolean } = {}) {
+async function renderPanel({ archived = false }: { archived?: boolean } = {}) {
+    const config = makeConfig()
     function Harness() {
         const [current, setCurrent] = useState<TurnEntry[]>(TURNS)
-        return <InteractionCenterPanel sessionId={7} turns={current} setTurns={setCurrent} config={makeConfig()} />
+        return <InteractionCenterPanel sessionId={7} turns={current} setTurns={setCurrent} config={config} />
     }
     // An archived session workspace makes the chat read-only (Workspace R1).
     const workspaces = archived ? [testWorkspace(TEST_WORKSPACE_ID, 'Main library', { archived_at: '2026-10-02T00:00:00Z' })] : undefined
-    return render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: apiService, workspaces })}><Harness /></WorkspaceTestProvider>)
+    await act(async () => {
+        render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: apiService, workspaces })}><Harness /></WorkspaceTestProvider>)
+    })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
 }
 
 const caps = (body: unknown) => toVoiceCapabilities(body) as VoiceCapabilities
-const withInterval = (minutes: number | null) => caps({ ...BFF_EL_PLUS_BODY, safeguards: { ...BFF_EL_PLUS_BODY.safeguards, break_nudge_minutes: minutes } })
+const withInterval = (minutes: number | null) => caps({ ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: minutes } })
 
-async function settle(ms = 0) {
-    await act(async () => {
-        await vi.advanceTimersByTimeAsync(ms)
-    })
+function advancePlayback(ms: number) {
+    act(() => { vi.advanceTimersByTime(ms) })
 }
 
 const nudge = () => screen.queryByTestId('break-nudge')
 
 beforeEach(() => {
-    vi.useFakeTimers()
-    localStorage.clear()
     mocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
     vi.spyOn(apiService, 'listLorebookAttachments').mockResolvedValue([])
+    vi.spyOn(apiService, 'getAiContext').mockResolvedValue(memberContext())
+    vi.spyOn(apiService, 'getImageProfiles').mockResolvedValue(rootList)
+    vi.spyOn(apiService, 'resolveLlmProfile').mockRejectedValue(new Error('No model selected in this narration fixture'))
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 })
 
@@ -119,12 +127,11 @@ afterEach(() => {
 describe('InteractionCenterPanel break nudge (R2-BE-01)', () => {
     it('nudges after break_nudge_minutes of narration play, and a dismissal leaves playback alone', async () => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(withInterval(30))
-        renderPanel()
-        await settle()
+        await renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'play 101' }))
-        await settle(29 * MINUTE)
+        advancePlayback(29 * MINUTE)
         expect(nudge()).toBeNull()
-        await settle(MINUTE)
+        advancePlayback(MINUTE)
         expect(nudge()).toHaveTextContent('Time for a break?')
         const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause')
         fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
@@ -132,31 +139,29 @@ describe('InteractionCenterPanel break nudge (R2-BE-01)', () => {
         expect(pause).not.toHaveBeenCalled()
         // Nothing reported a stop, and the dismissal stopped nothing: the panel
         // still counts the same narration, and nudges again after a fresh interval only.
-        await settle(29 * MINUTE)
+        advancePlayback(29 * MINUTE)
         expect(nudge()).toBeNull()
-        await settle(MINUTE)
+        advancePlayback(MINUTE)
         expect(nudge()).toHaveTextContent('Time for a break?')
         expect(pause).not.toHaveBeenCalled()
     })
 
     it('never nudges in a read-only (archived) session, though stored clips still play', async () => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(withInterval(30))
-        renderPanel({ archived: true })
-        await settle()
+        await renderPanel({ archived: true })
         expect(screen.getByTestId('chat-read-only')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'play 101' }))
-        await settle(8 * 60 * MINUTE)
+        advancePlayback(8 * 60 * MINUTE)
         expect(nudge()).toBeNull()
     })
 
     it('counts play time only: nothing playing, no nudge', async () => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(withInterval(30))
-        renderPanel()
-        await settle()
+        await renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'play 101' }))
-        await settle(10 * MINUTE)
+        advancePlayback(10 * MINUTE)
         fireEvent.click(screen.getByRole('button', { name: 'stop 101' }))
-        await settle(60 * MINUTE)
+        advancePlayback(60 * MINUTE)
         expect(nudge()).toBeNull()
     })
 
@@ -168,10 +173,9 @@ describe('InteractionCenterPanel break nudge (R2-BE-01)', () => {
         ['safeguards with no interval', withInterval(null)],
     ] as const)('never nudges for %s', async (_name, capabilities) => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(capabilities)
-        renderPanel()
-        await settle()
+        await renderPanel()
         fireEvent.click(screen.getByRole('button', { name: 'play 101' }))
-        await settle(8 * 60 * MINUTE)
+        advancePlayback(8 * 60 * MINUTE)
         expect(nudge()).toBeNull()
     })
 })

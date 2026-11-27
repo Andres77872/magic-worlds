@@ -1,15 +1,19 @@
 import { useRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { authSession } from '@/infrastructure/api/authSession'
 import type { EffectiveVoice, StoredCharacterVoice } from '@/shared'
-import { CATALOG_SELA_LEAVING, V2_VOICE, VOICE_KEY_MAREN, VOICE_KEY_SELA, effectiveVoice } from '../fixtures'
+import { CATALOG_SELA_LEAVING, V2_VOICE, VOICE_KEY_MAREN, VOICE_KEY_SELA, effectiveVoice, voiceContext } from '../fixtures'
 import { CardVoiceOwnerPrompts } from './CardVoiceOwnerPrompts'
 
-const getVoiceCatalogByKeys = vi.fn()
+/** `GET /voices/context`: the catalog entries of the keys asked for come with the shared voice data. */
+const getVoiceContext = vi.fn()
 
 vi.mock('@/infrastructure/api', () => ({
-    apiService: { getVoiceCatalogByKeys: (...args: unknown[]) => getVoiceCatalogByKeys(...args) },
+    apiService: { getVoiceContext: (...args: unknown[]) => getVoiceContext(...args) },
 }))
+
+const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
 
 const SELA_VOICE = { ...V2_VOICE, voice_key: VOICE_KEY_SELA, voice_name: 'Sela', emotion: 'calm' as const, preset_id: 'user-v2', preset_name: 'Night ferry' }
 const SELA_LEAVING = effectiveVoice({ voice_key: VOICE_KEY_SELA, display_name: 'Sela', badges: ['leaving'] })
@@ -41,8 +45,13 @@ function EditorHost({ stored, effective, leavingItem }: { stored: StoredCharacte
 
 describe('CardVoiceOwnerPrompts (05 §7.7 character editor, §7.8)', () => {
     beforeEach(() => {
-        getVoiceCatalogByKeys.mockReset().mockResolvedValue([CATALOG_SELA_LEAVING])
+        // The shared voice data reads for a signed-in account only, and keeps what it read per account: a fresh one each time.
+        authSession.continueSignedOut()
+        authSession.authenticate('owner', token)
+        getVoiceContext.mockReset().mockResolvedValue(voiceContext({ voices: [CATALOG_SELA_LEAVING] }))
     })
+
+    afterEach(() => authSession.continueSignedOut())
 
     it('switches a leaving card voice to its replacement, keeping the recipe', async () => {
         const onSwitch = vi.fn()
@@ -55,7 +64,7 @@ describe('CardVoiceOwnerPrompts (05 §7.7 character editor, §7.8)', () => {
             />,
         )
         fireEvent.click(await screen.findByRole('button', { name: 'Switch to Maren' }))
-        expect(getVoiceCatalogByKeys).toHaveBeenCalledWith([VOICE_KEY_SELA])
+        expect(getVoiceContext.mock.calls[0][1]).toMatchObject({ keys: [VOICE_KEY_SELA] })
         expect(onSwitch).toHaveBeenCalledWith({
             ...SELA_VOICE,
             voice_key: VOICE_KEY_MAREN,
@@ -78,7 +87,7 @@ describe('CardVoiceOwnerPrompts (05 §7.7 character editor, §7.8)', () => {
         render(<CardVoiceOwnerPrompts stored={V2_VOICE} effective={effectiveVoice({ badges: ['retired'] })} onSwitch={vi.fn()} onChoose={onChoose} />)
         fireEvent.click(screen.getByRole('button', { name: 'Pick another' }))
         expect(onChoose).toHaveBeenCalledTimes(2)
-        expect(getVoiceCatalogByKeys).not.toHaveBeenCalled()
+        expect(getVoiceContext).not.toHaveBeenCalled()
     })
 
     it('uses the leaving entry the host looked up instead of reading the catalog again', () => {
@@ -94,7 +103,7 @@ describe('CardVoiceOwnerPrompts (05 §7.7 character editor, §7.8)', () => {
         // A slot without a stored voice: its leaving projection is matched by the voice it plays.
         render(<CardVoiceOwnerPrompts stored={null} effective={SELA_LEAVING} leavingItem={CATALOG_SELA_LEAVING} onSwitch={vi.fn()} onChoose={vi.fn()} />)
         expect(screen.getByRole('button', { name: 'Switch to Maren' })).toBeInTheDocument()
-        expect(getVoiceCatalogByKeys).not.toHaveBeenCalled()
+        expect(getVoiceContext).not.toHaveBeenCalled()
     })
 
     it('returns focus to the host once "Keep for now" or "Switch to" unmounts under it (05 §10)', async () => {
@@ -133,9 +142,9 @@ describe('CardVoiceOwnerPrompts (05 §7.7 character editor, §7.8)', () => {
         rerender(<CardVoiceOwnerPrompts stored={V2_VOICE} effective={effectiveVoice({ badges: ['replaced'] })} onSwitch={vi.fn()} onChoose={vi.fn()} />)
         expect(container).toBeEmptyDOMElement()
         // A leaving voice without a catalog replacement offers no switch.
-        getVoiceCatalogByKeys.mockResolvedValue([{ ...CATALOG_SELA_LEAVING, replacement: null }])
+        getVoiceContext.mockResolvedValue(voiceContext({ voices: [{ ...CATALOG_SELA_LEAVING, replacement: null }] }))
         rerender(<CardVoiceOwnerPrompts stored={SELA_VOICE} effective={effectiveVoice({ voice_key: VOICE_KEY_SELA, badges: ['leaving'] })} onSwitch={vi.fn()} onChoose={vi.fn()} />)
-        await waitFor(() => expect(getVoiceCatalogByKeys).toHaveBeenCalled())
+        await waitFor(() => expect(getVoiceContext).toHaveBeenCalled())
         expect(container).toBeEmptyDOMElement()
     })
 })

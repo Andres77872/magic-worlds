@@ -4,13 +4,12 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * frozen AI cast plus the user's persona.
  */
 
-import { useId, useMemo, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ArrowLeft, MessageCircle, Pencil, Phone, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Character, CharacterChatCodexCard } from '../../../shared'
 import type { CodexLibraryCardSelection } from '@/features/codex'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
-import { SessionNarrationTierToggle } from '@/features/interaction/components/SessionNarrationTierToggle'
 import { ChatVoiceIndicator } from '@/features/interaction/components/voice/ChatVoiceIndicator'
 import { SessionLorebookPanel } from '@/features/lorebook'
 import { isLorebooksFeatureEnabled, isVoicesFeatureEnabled, isCallsFeatureEnabled } from '@/shared/featureFlags'
@@ -76,18 +75,6 @@ export function CharacterChatSidebar({
     const callOffered = !isGroup && Boolean(lead) && voiceEnabled && isCallsFeatureEnabled() && Boolean(onSetMode) && mode !== 'voice'
     const callsUnavailable = !useVoiceAvailability(apiService, callOffered, 0, lead?.voice?.provider ?? 'elevenlabs').calls_available
     const callsUnavailableId = useId()
-    // R1-FE-04: the chat's narration tier override rides the chat's own workspace
-    // client (EP-1); the toggle renders nothing when its reads fail.
-    const sessionApi = useMemo(() => {
-        if (!sessionWorkspaceId) return null
-        try {
-            return apiService.withWorkspace(sessionWorkspaceId)
-        } catch {
-            return null
-        }
-    }, [sessionWorkspaceId])
-    const chatId = sessionId ? Number(sessionId) : Number.NaN
-    const narrationTierOffered = isVoicesFeatureEnabled() && Boolean(sessionApi) && Number.isInteger(chatId) && chatId > 0
 
     return (
         <div className="flex h-full flex-col bg-ink-900">
@@ -156,9 +143,6 @@ export function CharacterChatSidebar({
                         </div>
                     )}
 
-                    {narrationTierOffered && sessionApi && (
-                        <SessionNarrationTierToggle api={sessionApi} basePath="character-chats" sessionId={chatId} readOnly={readOnly} />
-                    )}
                     {sceneNarration}
 
                     {isGroup ? (

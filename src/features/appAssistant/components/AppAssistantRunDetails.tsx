@@ -14,6 +14,7 @@ export function AppAssistantRunDetails({ run }: { run: AppAssistantRun }) {
                 <AssistantReplyLink href={action.href}>{action.title}</AssistantReplyLink>
             </p>
         </Card>)}
+        {Boolean(run.coverage.history_omitted) && <p>{t('appAssistantTools.historyOmitted', { count: run.coverage.history_omitted })}</p>}
         {!run.coverage.complete && <Badge tone="arcane">{copy('partial')}</Badge>}
         {run.evidence.length > 0 && <details className="rounded-lg border border-parchment-50/10 p-3">
             <summary className="cursor-pointer font-ui text-label text-parchment-200">{copy('sources')} · {run.evidence.length}</summary>

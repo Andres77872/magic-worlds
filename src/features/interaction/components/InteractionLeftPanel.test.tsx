@@ -14,8 +14,8 @@ vi.mock('../../../app/hooks', () => ({
 const picker = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }))
 
 // The narrator picker is a stub here: its own tests cover it; these check what the panel passes and receives.
-vi.mock('../../voices/components/VoicePickerDialog', () => ({
-    VoicePickerDialog: (props: Record<string, unknown>) => {
+vi.mock('../../voices/components/VoicePicker', () => ({
+    VoicePicker: (props: Record<string, unknown>) => {
         picker.props = props
         return null
     },

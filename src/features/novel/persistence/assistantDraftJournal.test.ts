@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import { novelMutationKey, retireNovelMutation, writeNovelMutation } from '@/shared/novelMutationJournal'
-import { ASSISTANT_DRAFT_DOMAIN, assistantSourceOptions, isNovelAssistantDraft, listAssistantDrafts, newAssistantDraft, profileAssistantLimits } from './assistantDraftJournal'
+import { ASSISTANT_DRAFT_DOMAIN, assistantSourceOptions, isNovelAssistantDraft, listAssistantDrafts, newAssistantDraft, profileAssistantLimits, withProfileLimits } from './assistantDraftJournal'
 import { isAssistantContextRequest } from '@/infrastructure/api/storyAssistantContextContract'
 import refined from '@/test/fixtures/novelAssistantRefinement.json'
 
@@ -86,12 +86,26 @@ it('defaults to a budget that reserves the default profile output and fits the s
 
 it('fits the reserve to the profile output limit and keeps the window within server bounds', () => {
     expect(profileAssistantLimits({ max_input_tokens: 200_000, max_output_tokens: 16_384 })).toEqual({ contextWindow: '216384', outputTokens: '16384' })
-    expect(profileAssistantLimits({ max_input_tokens: 1_000_000, max_output_tokens: 32_768 })).toEqual({ contextWindow: '262144', outputTokens: '32768' })
+    // A wide profile is fitted whole: the feature adds no lower ceiling of its own.
+    expect(profileAssistantLimits({ max_input_tokens: 1_000_000, max_output_tokens: 32_768 })).toEqual({ contextWindow: '1032768', outputTokens: '32768' })
     expect(profileAssistantLimits({ max_input_tokens: 0, max_output_tokens: 512 })).toEqual({ contextWindow: '1536', outputTokens: '512' })
-    // An output limit the server cannot reserve has no fitted budget.
-    expect(profileAssistantLimits({ max_input_tokens: 200_000, max_output_tokens: 131_072 })).toBeNull()
+    expect(profileAssistantLimits({ max_input_tokens: 200_000, max_output_tokens: 131_072 })).toEqual({ contextWindow: '331072', outputTokens: '131072' })
+    // An output limit beyond what any profile may hold has no fitted budget.
+    expect(profileAssistantLimits({ max_input_tokens: 200_000, max_output_tokens: 131_073 })).toBeNull()
     expect(profileAssistantLimits({ max_input_tokens: 200_000, max_output_tokens: 0 })).toBeNull()
     const fitted = profileAssistantLimits({ max_input_tokens: 1_000_000, max_output_tokens: 65_536 })!
     const draft = newAssistantDraft('book', 'scene', null)
     expect(isAssistantContextRequest({ ...assistantSourceOptions({ ...draft.settings, limits: { ...draft.settings.limits, ...fitted } }, 'Q'), sourceVersion: '0'.repeat(64) })).toBe(true)
+})
+
+it('adopts the profile budgets when a draft reserves less than the profile can write', () => {
+    const draft = newAssistantDraft('book', 'scene', null)
+    // A profile at its model's own limits (1,000,000 context, 128,000 output): the placeholder reserve can only be refused.
+    const adopted = withProfileLimits(draft.settings, { max_input_tokens: 871_744, max_output_tokens: 128_000 })
+    expect(adopted?.limits).toEqual({ ...draft.settings.limits, contextWindow: '999744', outputTokens: '128000' })
+    expect(adopted && isAssistantContextRequest({ ...assistantSourceOptions(adopted, 'Who wrote the letter?'), sourceVersion: '0'.repeat(64) })).toBe(true)
+    // Nothing changes once the reserve covers the profile, or for a profile that cannot be fitted.
+    expect(adopted && withProfileLimits(adopted, { max_input_tokens: 871_744, max_output_tokens: 128_000 })).toBeNull()
+    expect(withProfileLimits(draft.settings, { max_input_tokens: 32_768, max_output_tokens: 4_096 })).toBeNull()
+    expect(withProfileLimits(draft.settings, { max_input_tokens: 1, max_output_tokens: 0 })).toBeNull()
 })

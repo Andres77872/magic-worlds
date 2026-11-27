@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService, ApiError } from './index'
 
@@ -24,7 +25,7 @@ describe('apiService.updateDisplayName', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'dn-token')
+        setTestAccessToken('dn-token')
         vi.stubGlobal('fetch', fetchMock)
     })
 

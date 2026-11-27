@@ -5,7 +5,12 @@ import type { NovelPresetReference, NovelPresetSnapshot, StoryAssistantAction, S
 import { canonicalJson } from '@/utils/json'
 import { ASSISTANT_ACTION_TASKS, isAssistantAction } from './storyAssistantContextContract'
 
-export const PRESET_LIMITS = { presets: 50, name: 120, instruction: 4000, inputs: 8, label: 80, options: 12, option: 80, textInput: 500 } as const
+/**
+ * The account's preset quota and the name's column size (varchar(120)), as the BFF has them.
+ * An instruction, its inputs, labels and options have no size or count limit of their own.
+ */
+export const PRESET_LIMITS = { presets: 50, name: 120 } as const
+const ANY = Infinity
 export const PRESET_KEY = /^[a-z][a-z0-9_]{0,31}$/
 export const PRESET_SCOPES = ['selection', 'scene', 'chapter', 'novel'] as const
 const PLACEHOLDER = /\{\{([a-z][a-z0-9_]{0,31})\}\}/g
@@ -23,14 +28,13 @@ export function presetPlaceholders(instruction: string): string[] | null {
     return [...new Set(Array.from(instruction.matchAll(PLACEHOLDER), (match) => match[1]))]
 }
 
-export type PresetIssue = 'name' | 'instruction' | 'braces' | 'unused' | 'undeclared' | 'key' | 'duplicateKey' | 'label' | 'options' | 'maxLength' | 'action' | 'tooManyInputs'
+export type PresetIssue = 'name' | 'instruction' | 'braces' | 'unused' | 'undeclared' | 'key' | 'duplicateKey' | 'label' | 'options' | 'maxLength' | 'action'
 
 /** Why a definition would be refused, for the editor; empty when it is valid. */
 export function presetIssues(name: string, definition: StoryAssistantPresetDefinition): PresetIssue[] {
     const issues = new Set<PresetIssue>()
     if (!text(name, PRESET_LIMITS.name) || /[\r\n]/.test(name)) issues.add('name')
-    if (!text(definition.instruction, PRESET_LIMITS.instruction)) issues.add('instruction')
-    if (definition.inputs.length > PRESET_LIMITS.inputs) issues.add('tooManyInputs')
+    if (!text(definition.instruction, ANY)) issues.add('instruction')
     const keys = definition.inputs.map((input) => input.key), named = presetPlaceholders(definition.instruction)
     if (named === null) issues.add('braces')
     else {
@@ -40,24 +44,24 @@ export function presetIssues(name: string, definition: StoryAssistantPresetDefin
     if (keys.some((key) => !PRESET_KEY.test(key))) issues.add('key')
     if (new Set(keys).size !== keys.length) issues.add('duplicateKey')
     for (const input of definition.inputs) {
-        if (!text(input.label, PRESET_LIMITS.label)) issues.add('label')
-        if (input.kind === 'text' && !(Number.isSafeInteger(input.maxLength) && input.maxLength >= 1 && input.maxLength <= PRESET_LIMITS.textInput)) issues.add('maxLength')
-        if (input.kind === 'choice' && (input.options.length < 2 || input.options.length > PRESET_LIMITS.options || new Set(input.options).size !== input.options.length
-            || !input.options.every((option) => text(option, PRESET_LIMITS.option)))) issues.add('options')
+        if (!text(input.label, ANY)) issues.add('label')
+        if (input.kind === 'text' && !(Number.isSafeInteger(input.maxLength) && input.maxLength >= 1)) issues.add('maxLength')
+        if (input.kind === 'choice' && (input.options.length < 2 || new Set(input.options).size !== input.options.length
+            || !input.options.every((option) => text(option, ANY)))) issues.add('options')
     }
     if (definition.action !== null && (!isAssistantAction(definition.action) || ASSISTANT_ACTION_TASKS[definition.action.kind] !== definition.task)) issues.add('action')
     return [...issues]
 }
 
 function isInput(v: unknown): v is StoryAssistantPresetInput {
-    if (!isRecord(v) || !text(v.key, 32) || !PRESET_KEY.test(v.key) || typeof v.required !== 'boolean' || !text(v.label, PRESET_LIMITS.label)) return false
-    if (v.kind === 'text') return exact(v, ['key', 'label', 'kind', 'required', 'maxLength']) && Number.isSafeInteger(v.maxLength) && Number(v.maxLength) >= 1 && Number(v.maxLength) <= PRESET_LIMITS.textInput
-    return v.kind === 'choice' && exact(v, ['key', 'label', 'kind', 'required', 'options']) && Array.isArray(v.options) && v.options.length >= 2 && v.options.length <= PRESET_LIMITS.options
-        && v.options.every((option) => text(option, PRESET_LIMITS.option)) && new Set(v.options).size === v.options.length
+    if (!isRecord(v) || !text(v.key, 32) || !PRESET_KEY.test(v.key) || typeof v.required !== 'boolean' || !text(v.label, ANY)) return false
+    if (v.kind === 'text') return exact(v, ['key', 'label', 'kind', 'required', 'maxLength']) && Number.isSafeInteger(v.maxLength) && Number(v.maxLength) >= 1
+    return v.kind === 'choice' && exact(v, ['key', 'label', 'kind', 'required', 'options']) && Array.isArray(v.options) && v.options.length >= 2
+        && v.options.every((option) => text(option, ANY)) && new Set(v.options).size === v.options.length
 }
 
 export function isPresetDefinition(v: unknown): v is StoryAssistantPresetDefinition {
-    if (!isRecord(v) || !exact(v, DEFINITION) || !text(v.instruction, PRESET_LIMITS.instruction) || !Array.isArray(v.inputs) || v.inputs.length > PRESET_LIMITS.inputs
+    if (!isRecord(v) || !exact(v, DEFINITION) || !text(v.instruction, ANY) || !Array.isArray(v.inputs)
         || !v.inputs.every(isInput) || (v.task !== 'ask' && v.task !== 'suggest')) return false
     const keys = v.inputs.map((input) => input.key), named = presetPlaceholders(v.instruction)
     if (new Set(keys).size !== keys.length || named === null || named.length !== keys.length || !named.every((key) => keys.includes(key))) return false
@@ -80,7 +84,7 @@ export function renderPreset(definition: StoryAssistantPresetDefinition, values:
     const rows = new Map(definition.inputs.map((input) => [input.key, input]))
     if (!isRecord(values) || Object.keys(values).length !== rows.size || ![...rows.keys()].every((key) => typeof values[key] === 'string' && presetValueValid(rows.get(key)!, values[key]))) return null
     const message = definition.instruction.replace(PLACEHOLDER, (_match, key: string) => values[key]).trim()
-    return message && presetLength(message) <= PRESET_LIMITS.instruction ? message : null
+    return message || null
 }
 
 const name = (v: unknown): v is string => text(v, PRESET_LIMITS.name) && !/[\r\n]/.test(v)
@@ -114,8 +118,8 @@ export function isPresetSnapshotRecord(v: unknown): v is NovelPresetSnapshot {
 
 export function isPresetReference(v: unknown): v is NovelPresetReference {
     return isRecord(v) && exact(v, ['id', 'revision', 'inputs']) && typeof v.id === 'string' && UUID.test(v.id) && Number.isSafeInteger(v.revision) && Number(v.revision) >= 1
-        && isRecord(v.inputs) && Object.keys(v.inputs).length <= PRESET_LIMITS.inputs
-        && Object.entries(v.inputs).every(([key, value]) => PRESET_KEY.test(key) && typeof value === 'string' && presetLength(value) <= PRESET_LIMITS.textInput)
+        && isRecord(v.inputs)
+        && Object.entries(v.inputs).every(([key, value]) => PRESET_KEY.test(key) && typeof value === 'string')
 }
 
 export const presetReference = (snapshot: NovelPresetSnapshot): NovelPresetReference => ({ id: snapshot.id, revision: snapshot.revision, inputs: structuredClone(snapshot.inputs) })

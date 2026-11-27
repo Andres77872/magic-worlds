@@ -85,6 +85,7 @@ export function ProfileView({
         onTabChange?.(next)
     }
     const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false)
+    const [cleanupVersion, setCleanupVersion] = useState(0)
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
     const confirmLogout = () => {
@@ -152,7 +153,7 @@ export function ProfileView({
 
                     <TabPanel value="security" idBase="profile" active={tab} className="flex flex-col gap-8">
                         <AccountSecuritySection />
-                        <DangerZone onRequestDelete={() => setConfirmDeleteOpen(true)} />
+                        <DangerZone key={profile.user_hash} cleanupVersion={cleanupVersion} onRequestDelete={() => setConfirmDeleteOpen(true)} />
                     </TabPanel>
                 </div>
             </div>
@@ -168,7 +169,7 @@ export function ProfileView({
                 open={confirmDeleteOpen}
                 username={profile.username}
                 onClose={() => setConfirmDeleteOpen(false)}
-                onConfirm={onDeleteAllData}
+                onConfirm={async () => { await onDeleteAllData(); setCleanupVersion(version => version + 1) }}
             />
         </div>
     )

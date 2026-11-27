@@ -1,3 +1,4 @@
+import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, apiService } from '../index'
@@ -22,9 +23,10 @@ describe('root voice metrics API (R0-OPS-07)', () => {
     let fetchMock: ReturnType<typeof vi.fn>
 
     beforeEach(() => {
-        setTestFeatureFlags({ voices: true })
         localStorage.clear()
-        localStorage.setItem('magic_worlds:token', 'root-token')
+
+        setTestFeatureFlags({ voices: true })
+        setTestAccessToken('root-token')
         fetchMock = vi.fn(async () => jsonResponse({ surface: 'narration' }))
         vi.stubGlobal('fetch', fetchMock)
     })

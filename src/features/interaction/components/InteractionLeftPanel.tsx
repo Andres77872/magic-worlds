@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, AudioLines, Check, Globe, Info, Pencil, Plus, UserCircle, Users, Volume2, X } from 'lucide-react'
 import type { Adventure, AdventureSnapshot, Character, EffectiveVoice, StoredCharacterVoice, World } from '../../../shared'
 import { readWorldPlaceType, worldPlaceTypeLabel } from '../../../shared'
-import { hasAssignedVoice, isElevenLabsProjection, voiceDisplayName } from '../../../shared/voice'
+import { hasAssignedVoice, isEffectiveVoice, voiceDisplayName } from '../../../shared/voice'
 import { isLorebooksFeatureEnabled, isVoicesFeatureEnabled } from '../../../shared/featureFlags'
 import { Avatar, Button, Icon, IconButton, SectionHeader, SwitchRow, Textarea, ThemeSongButton } from '@/ui/primitives'
 import { ReferenceRow } from '@/ui/components'
-import { VoicePickerDialog } from '../../voices/components/VoicePickerDialog'
+import { VoicePicker } from '../../voices/components/VoicePicker'
 import { EffectiveVoiceLabel } from '../../voices/components/EffectiveVoiceLabel'
 import { VoiceBadges } from '../../voices/components/VoiceBadges'
 import { isLeaving, leavingVoiceKey, useLeavingVoice } from '../../voices/hooks/useLeavingVoice'
@@ -54,8 +54,8 @@ interface InteractionLeftPanelProps {
     onSnapshotChange?: (snapshot: AdventureSnapshot) => Promise<void>
     /** Workspace R1: the session's workspace is archived; narration settings are read-only. */
     readOnly?: boolean
-    /** Rendered in the narration section under the narrator voice row (the session narration tier control). */
-    narrationTierSlot?: ReactNode
+    /** Rendered in the narration section under the narrator voice row (the session's scene narration). */
+    sceneNarrationSlot?: ReactNode
     /** Controlled narrator voice picker; uncontrolled when omitted. */
     narratorPickerOpen?: boolean
     onNarratorPickerOpenChange?: (open: boolean) => void
@@ -68,7 +68,7 @@ export function InteractionLeftPanel({
     onBack,
     onSnapshotChange,
     readOnly = false,
-    narrationTierSlot,
+    sceneNarrationSlot,
     narratorPickerOpen,
     onNarratorPickerOpenChange,
     language,
@@ -211,7 +211,7 @@ export function InteractionLeftPanel({
                     onVoiceChange={(narrator_voice) => onSnapshotChange?.(setSnapshotNarratorVoice(snapshot, narrator_voice))}
                     onNarrateThoughtsChange={(narrate_thoughts) => onSnapshotChange?.({ ...snapshot, narrate_thoughts })}
                     disabled={readOnly}
-                    tierSlot={narrationTierSlot}
+                    sceneNarrationSlot={sceneNarrationSlot}
                     pickerOpen={narratorPickerOpen}
                     onPickerOpenChange={onNarratorPickerOpenChange}
                 />
@@ -269,7 +269,7 @@ function NarrationSection({
     onVoiceChange,
     onNarrateThoughtsChange,
     disabled = false,
-    tierSlot,
+    sceneNarrationSlot,
     pickerOpen: controlledPickerOpen,
     onPickerOpenChange,
 }: {
@@ -281,7 +281,7 @@ function NarrationSection({
     onVoiceChange: (voice: StoredCharacterVoice | null) => void
     onNarrateThoughtsChange: (value: boolean) => void
     disabled?: boolean
-    tierSlot?: ReactNode
+    sceneNarrationSlot?: ReactNode
     pickerOpen?: boolean
     onPickerOpenChange?: (open: boolean) => void
 }) {
@@ -304,7 +304,7 @@ function NarrationSection({
             <div className="flex flex-wrap items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
                     <p className="font-ui text-sm font-semibold text-parchment-50">{t('interaction.narration.narratorVoice')}</p>
-                    {hasAssignedVoice(voice) && isElevenLabsProjection(effective) ? (
+                    {hasAssignedVoice(voice) && isEffectiveVoice(effective) ? (
                         <EffectiveVoiceLabel
                             stored={voice}
                             effective={effective}
@@ -327,7 +327,7 @@ function NarrationSection({
                     {hasAssignedVoice(voice) ? t('interaction.narration.change') : t('interaction.narration.chooseVoice')}
                 </Button>
             </div>
-            {tierSlot}
+            {sceneNarrationSlot}
             <SwitchRow
                 variant="plain"
                 label={t('interaction.narration.narrateThoughts')}
@@ -336,8 +336,10 @@ function NarrationSection({
                 onChange={onNarrateThoughtsChange}
                 disabled={disabled}
             />
-            <VoicePickerDialog
+            <VoicePicker
                 open={pickerOpen && !disabled}
+                title={t('interaction.narration.narratorVoice')}
+                memoryKey="narrator"
                 currentVoice={voice}
                 currentEffectiveVoice={effective}
                 language={language}
@@ -411,7 +413,7 @@ function CompactCard({ entry, onPreview, castVoice, leavingDate = null }: { entr
     const description = [badge, newer ? t('cardVersions.newer.badge') : undefined].filter(Boolean).join(' · ')
     const themeSongUrl = resolveMediaUrl(card.theme_song_url)
     // Cast voices show their state only when the server sent a projection.
-    const projection = ref.kind === 'character' && isElevenLabsProjection(card.effective_voice) ? card.effective_voice : null
+    const projection = ref.kind === 'character' && isEffectiveVoice(card.effective_voice) ? card.effective_voice : null
     const row = (
         <ReferenceRow
             leading={<Avatar name={title} src={resolveMediaUrl(card.image_url)} size={36} ring={ref.kind === 'persona' ? 'ember' : 'none'} />}

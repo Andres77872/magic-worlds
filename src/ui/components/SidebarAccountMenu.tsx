@@ -21,6 +21,7 @@ import {
     Crown,
     Globe,
     ImageIcon,
+    Sparkles,
     Info,
     Loader2,
     LogIn,
@@ -304,10 +305,9 @@ export function SidebarAccountMenu({
                                 onClick={() => navigate('profile')}
                             />
                         )}
-                        {isAuthenticated && <AccountMenuRow icon={Bot} label={t('llmProfiles.title')}
-                            current={currentPage === 'llm-profiles'} onClick={() => navigate('llm-profiles')} />}
-                        {isAuthenticated && <AccountMenuRow icon={ImageIcon} label={t('imageProfiles.title')}
-                            current={currentPage === 'image-profiles'} onClick={() => navigate('image-profiles')} />}
+                        {/* One entry for every model setting: text, images, keys and usage. */}
+                        {isAuthenticated && <AccountMenuRow icon={Sparkles} label={t('aiSettings.title')}
+                            current={currentPage === 'ai-settings'} onClick={() => navigate('ai-settings')} />}
                         <AccountMenuRow
                             icon={Info}
                             label={t('sidebar.docs')}
