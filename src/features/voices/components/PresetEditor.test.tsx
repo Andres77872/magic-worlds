@@ -448,7 +448,10 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
 
         const noEmotion: VoiceCapabilities = {
             ...CAPABILITIES_EL_PLUS,
-            surfaces: CAPABILITIES_EL_PLUS.surfaces.map((surface) => ({ ...surface, supports_emotion: false })),
+            providers: CAPABILITIES_EL_PLUS.providers.map((provider) => ({
+                ...provider,
+                surfaces: provider.surfaces.map((surface) => ({ ...surface, supports_emotion: false })),
+            })),
         }
         render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={noEmotion} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument()

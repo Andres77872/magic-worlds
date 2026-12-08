@@ -56,12 +56,17 @@ describe('native authored-version contract', () => {
         for (const value of [{ ...accepted, appliedRevision: null }, { ...accepted, appliedRevision: 4 },
             { ...wire.creationReceipt, appliedRevision: 3 }, { ...accepted, status: 'unknown' },
             { ...accepted, createdAt: 'not a timestamp' }]) expect(verifyStoryVariantRecord(value, storyId)).toBe(false)
-        const record = wire.records.find(row => row.status === 'stashed')!, reference = { id: record.variant.id, variantHash: record.variant.variantHash }
-        const decision = { requestId: 'stash-native-version', reference, expectedStatus: 'candidate' as const, decision: 'stash' as const }
+        const record = wire.records.find(row => row.status === 'rejected')!, reference = { id: record.variant.id, variantHash: record.variant.variantHash }
+        const decision = { requestId: 'reject-native-version', reference, expectedStatus: 'candidate' as const, decision: 'reject' as const }
         expect(isStoryVariantDecision(decision)).toBe(true)
         expect(verifyStoryVariantDecision(record, storyId, decision)).toBe(true)
-        expect(verifyStoryVariantDecision(record, storyId, { ...decision, decision: 'reject' })).toBe(false)
+        expect(verifyStoryVariantDecision(wire.records.find(row => row.status === 'candidate'), storyId, decision)).toBe(false)
         expect(verifyStoryVariantDecision(record, storyId, { ...decision, reference: { ...reference, variantHash: 'b'.repeat(64) } })).toBe(false)
+        // Saving a version for reuse is a stash write, never a decision; reads carry stash membership, receipts do not.
+        for (const value of [{ ...decision, decision: 'stash' }, { ...decision, expectedStatus: 'stashed' }]) expect(isStoryVariantDecision(value)).toBe(false)
+        expect(verifyStoryVariantRecord({ ...record, saved: true }, storyId)).toBe(true)
+        expect(verifyStoryVariantRecord({ ...record, saved: 'yes' }, storyId)).toBe(false)
+        expect(verifyStoryVariantRecord({ ...record, status: 'stashed' }, storyId)).toBe(false)
     })
     it('rejects foreign filters, duplicate/body-bearing rows and invented pagination cursors', () => {
         const page = wire.page

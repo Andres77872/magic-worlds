@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
-import { isAppAssistantRun, isAppContentHit, isAppToolCapabilities, isAppToolPreferences } from './appAssistantToolsContract'
+import { isAppAssistantRun, isAppContentHit, isAppEvidence, isAppToolCapabilities, isAppToolPreferences } from './appAssistantToolsContract'
 import { toolCapabilities, enabledTools } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 describe('app tool wire contracts', () => {
@@ -26,6 +26,12 @@ describe('app tool wire contracts', () => {
         expect(isAppAssistantRun(map)).toBe(false)
         expect(isAppAssistantRun({ ...savedRun, evidence: [...savedRun.evidence, ...savedRun.evidence] })).toBe(false)
     })
+    it('accepts only saved-card receipts: a run never saves a lorebook', () => {
+        const action = savedRun.actions[0]
+        const lorebook = { ...action, type: 'patch_lorebook', ref: { kind: 'lorebook', id: 'book-1' } }
+        expect(isAppAssistantRun({ ...savedRun, actions: [lorebook] })).toBe(false)
+        expect(isAppAssistantRun({ ...savedRun, actions: [{ ...action, ref: { kind: 'lorebook', id: 'book-1' } }] })).toBe(false)
+    })
     it('rejects untyped extra payload and external evidence links', () => {
         expect(isAppAssistantRun({ ...savedRun, provider_key: 'private' })).toBe(false)
         const run = structuredClone(savedRun)
@@ -37,5 +43,29 @@ describe('app tool wire contracts', () => {
         expect(isAppToolCapabilities({ ...toolCapabilities, novels_edit: true })).toBe(false)
         expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: enabledTools.toolsets })).toBe(true)
         expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: { ...enabledTools.toolsets, novel_edit: true } })).toBe(false)
+        expect(isAppToolCapabilities({ ...toolCapabilities, sources: toolCapabilities.sources.filter(source => source !== 'conversations') })).toBe(true)
+        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: { ...enabledTools.toolsets, conversations_read: true } })).toBe(true)
+        // The server always sends every toolset, conversation reads included.
+        const withoutConversations = Object.fromEntries(Object.entries(enabledTools.toolsets).filter(([name]) => name !== 'conversations_read'))
+        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: withoutConversations })).toBe(false)
+    })
+    it('requires the role, message and sequence for a conversation citation', () => {
+        const original = savedRun.evidence[0]
+        const message = { ...original, start: 0, end: original.text.length, ref: { kind: 'assistant_chat', id: '7' }, section: '34',
+            message_role: 'user', sequence: 2, href: '#/assistant?conversation=7' }
+        const run = { ...savedRun, sources: [...savedRun.sources, 'conversations'], evidence: [message] }
+        expect(isAppAssistantRun(run)).toBe(true)
+        expect(isAppAssistantRun({ ...run, evidence: [{ ...message, sequence: undefined }] })).toBe(false)
+        expect(isAppAssistantRun({ ...run, evidence: [{ ...message, message_role: 'assistant' }] })).toBe(false)
+        expect(isAppAssistantRun({ ...run, evidence: [{ ...message, ref: { kind: 'novel', id: 'draft' } }] })).toBe(false)
+    })
+    it('accepts saved chat details without attributing them to a message', () => {
+        const citation = { id: 'a'.repeat(64), ref: { kind: 'group_chat', id: '9' }, title: 'Night watch',
+            text: 'Kai', revision: '1', href: '#/character-chat?session=9&mode=group-chat', basis: 'conversation_participant' }
+        expect(isAppEvidence(citation)).toBe(true)
+        expect(isAppEvidence({ ...citation, basis: 'conversation_title', text: citation.title })).toBe(true)
+        expect(isAppEvidence({ ...citation, sequence: 1 })).toBe(false)
+        expect(isAppEvidence({ ...citation, ref: { kind: 'novel', id: 'draft' } })).toBe(false)
+        expect(isAppEvidence({ ...citation, ref: { kind: 'assistant_chat', id: '9' } })).toBe(false)
     })
 })

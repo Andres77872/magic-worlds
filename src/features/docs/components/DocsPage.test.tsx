@@ -133,7 +133,8 @@ describe('DocsPage', () => {
         const pageText = document.getElementById('voice')!.textContent ?? ''
 
         for (const text of [
-            'Start voice call',
+            'Call button',
+            'Change voice',
             'I consent and start call',
             'Mute microphone',
             'Interrupt',
@@ -300,7 +301,8 @@ describe('DocsPage', () => {
             'From URL',
             'authenticated importer',
             'Attach shared sources to lorebooks',
-            'metadata sync',
+            'Generate metadata',
+            'Sync AI metadata on save',
         ]) {
             expect(pageText).toContain(text)
         }
@@ -407,14 +409,14 @@ describe('DocsPage', () => {
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
-    it('lets guests open App map gallery panels', () => {
+    it('opens the Library on one card type from the App map, for guests too', () => {
         const t = i18n.getFixedT('en')
         authed = false
         render(<DocsPage />)
 
         fireEvent.click(screen.getByRole('button', { name: t('docs.map.items.characters.title') }))
 
-        expect(setPage).toHaveBeenCalledWith('gallery-characters')
+        expect(setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=character&character_role=character' })
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
@@ -540,9 +542,50 @@ describe('DocsPage', () => {
         const savedVoices = document.getElementById('voice-presets')!
         expect(savedVoices).toBeVisible()
         expect(savedVoices.querySelector('mark')).toHaveTextContent(/narración/i)
-        expect(splitMatches('narracio\u0301n y voz', 'narracion')).toEqual([
+        expect(splitMatches('narracio\u0301n y voz', ['narracion'])).toEqual([
             { text: 'narracio\u0301n', match: true }, { text: ' y voz', match: false },
         ])
+    })
+
+    it('finds a card by its words when no card holds them as a phrase', () => {
+        const content = getDocsContent(i18n.getFixedT('en'))
+        const writing = content.sections.find((section) => section.id === 'writing')!
+        render(<DocsPage />)
+
+        fireEvent.change(screen.getByRole('searchbox', { name: content.search.label }), { target: { value: 'pdf export' } })
+
+        expect(screen.getByRole('heading', { name: writing.title })).toBeTruthy()
+        expect(screen.queryByRole('heading', { name: content.sections[0].title })).toBeNull()
+        const marked = new Set([...document.querySelectorAll('#writing mark')].map((mark) => mark.textContent!.toLowerCase()))
+        expect(marked).toEqual(new Set(['pdf', 'export']))
+        expect(splitMatches('Voice calls', ['call', 'calls', 'voice'])).toEqual([
+            { text: 'Voice', match: true }, { text: ' ', match: false }, { text: 'calls', match: true },
+        ])
+    })
+
+    it('keeps looking for the whole phrase while a card contains it', () => {
+        render(<DocsPage />)
+
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Chara Studio' } })
+
+        // "chara" + "studio" are both in the Saved voices heading ("character", "Voice Studio").
+        expect(document.getElementById('roadmap')).toBeVisible()
+        expect(document.getElementById('voice-presets')).not.toBeVisible()
+        const marks = [...document.querySelectorAll('mark')]
+        expect(marks.length).toBeGreaterThan(0)
+        expect(marks.every((mark) => mark.textContent!.toLowerCase() === 'chara studio')).toBe(true)
+    })
+
+    it.each([
+        ['api key', 'ai-settings'],
+        ['delete account', 'media'],
+        ['import card', 'map'],
+    ])('answers the search "%s" in the %s section', (query, sectionId) => {
+        render(<DocsPage />)
+
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+
+        expect(document.getElementById(sectionId)).toBeVisible()
     })
 
     it('omits hidden App map destinations from Guide search', () => {
@@ -681,6 +724,19 @@ describe('DocsPage', () => {
             expect(roadmapPanel().querySelector('[data-roadmap-item="patreon"] details')).toHaveAttribute('open')
             const search = screen.getByRole('searchbox', { name: t('docs.search.label') })
             expect(document.getElementById(search.getAttribute('aria-describedby')!)!.textContent).toBe(t('docs.search.roadmapResults', { count: 1 }))
+        })
+
+        it('finds a roadmap area by its words in any order', () => {
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+            openRoadmapTab()
+
+            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'linking patreon' } })
+
+            const shown = [...roadmapPanel().querySelectorAll('[data-roadmap-item]')].map((item) => item.getAttribute('data-roadmap-item'))
+            expect(shown).toEqual(['patreon'])
+            expect(roadmapPanel().querySelector('[data-roadmap-item="patreon"] details')).toHaveAttribute('open')
+            expect(document.getElementById('roadmap-done')).toHaveAttribute('hidden')
         })
 
         it('keeps legend counts in step with the search and offers a reset when a status hides every match', () => {

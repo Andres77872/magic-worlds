@@ -20,16 +20,19 @@ function urlAt(index: number): URL {
 }
 
 const CAPABILITIES = {
-    surfaces: {
-        narration: {
-            standard: {
+    providers: [{
+        provider: 'elevenlabs', profile_id: 'elevenlabs', label: 'ElevenLabs',
+        surfaces: {
+            narration: {
                 controls: ['stability', 'similarity_boost', 'speed', 'emotion'],
                 ranges: { stability: [0, 1], similarity_boost: [0, 1], speed: [0.7, 1.2] },
                 defaults: { stability: 0.5, similarity_boost: 0.75, speed: 1 },
                 supports_emotion: true, supports_speed: true, max_chars: 40000, max_turn_chars: 2500, healthy: false,
             },
         },
-    },
+        languages: [], output_format: 'mp3_44100_128', operations: ['narration'], models: [],
+    }],
+    consent_version_required: 'voice-v2',
 }
 
 describe('voice catalog and capabilities API (08 §5.1)', () => {
@@ -67,8 +70,10 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(urlAt(0).pathname).toMatch(/\/voices\/context$/)
         expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
-        expect(capabilities.surfaces[0].controls.map((control) => control.key)).toEqual(['stability', 'similarity_boost', 'speed'])
-        expect(capabilities.surfaces[0].healthy).toBe(false)
+        const narration = capabilities.providers[0].surfaces[0]
+        expect(narration.surface).toBe('narration')
+        expect(narration.controls.map((control) => control.key)).toEqual(['stability', 'similarity_boost', 'speed'])
+        expect(narration.healthy).toBe(false)
         expect(capabilities.status.auto_narration_paused).toBe(false)
 
         await apiService.getVoiceCapabilities({ fresh: true })
@@ -80,7 +85,7 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
         await expect(apiService.getVoiceCapabilities()).rejects.toMatchObject({ status: 503 })
 
         fetchMock.mockImplementationOnce(async () => jsonResponse({ version: 'vctx-4a4d72f879cdb975ceebba72af4131b0', capabilities: CAPABILITIES }))
-        await expect(apiService.getVoiceCapabilities()).resolves.toMatchObject({ provider_route: 'elevenlabs', consent_version_required: 'voice-v2' })
+        await expect(apiService.getVoiceCapabilities()).resolves.toMatchObject({ consent_version_required: 'voice-v2' })
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 

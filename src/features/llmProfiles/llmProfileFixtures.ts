@@ -25,7 +25,7 @@ import type { ProfileTest } from './useProfileTest'
 
 const metadata: LlmCatalogMetadata = { parameters: {}, evaluations: [] }
 const model = (key: string, name: string, extra: Partial<LlmCatalogModel> = {}): LlmCatalogModel => ({
-    catalog_model_key: key, provider_target_key: 'fixture-router', catalog_revision: 'fixture-catalog', provider_model_id: key,
+    catalog_model_key: key, provider_target_key: 'fixture-router', routing_revision: 'fixture-catalog', provider_model_id: key,
     display_name: name, vendor_name: 'Fixture Labs', metadata, status: 'active', context_window: 200_000, max_output_tokens: 32_000,
     supported_parameters: ['temperature', 'top_p'], compatible_endpoints: ['chat_completions'],
     capabilities: ['chat', 'streaming', 'tools', 'json'], verified_features: [], credential_modes: ['platform', 'user_byok'], ...extra,
@@ -43,7 +43,7 @@ export const fixtureConnections: LlmConnection[] = [{ connection_key: 'fixture-p
 
 const settings = { max_input_tokens: 32_768, max_output_tokens: 4_096, max_messages: 100, timeout_seconds: 120, truncation_strategy: 'token_budget' as const }
 export const storytellerConfig: LlmProfileConfig = {
-    provider_target_key: 'fixture-router', catalog_revision: 'fixture-catalog', platform_connection_key: 'fixture-platform',
+    provider_target_key: 'fixture-router', routing_revision: 'fixture-catalog', platform_connection_key: 'fixture-platform',
     roles: {
         primary: { catalog_model_key: 'fixture-storyteller', endpoint: 'chat_completions', settings: { ...settings, temperature: 0.9 } },
         preflight: { catalog_model_key: 'fixture-swift', endpoint: 'chat_completions', settings: { ...settings, max_output_tokens: 1_024, timeout_seconds: 30 } },
@@ -52,7 +52,7 @@ export const storytellerConfig: LlmProfileConfig = {
     provider_options: { provider_routing: { order: ['fast', 'cheap'] }, transforms: ['middle-out'] },
 }
 const swiftConfig: LlmProfileConfig = {
-    provider_target_key: 'fixture-router', catalog_revision: 'fixture-catalog', platform_connection_key: 'fixture-platform',
+    provider_target_key: 'fixture-router', routing_revision: 'fixture-catalog', platform_connection_key: 'fixture-platform',
     roles: { primary: { catalog_model_key: 'fixture-swift', endpoint: 'chat_completions', settings } },
 }
 
@@ -133,7 +133,7 @@ export function editorState(detail: LlmProfileDetail | null, overrides: Partial<
     return {
         open: true, editing: detail, busy: false, error: '', notice: '', unsaved: detail === null,
         draft: detail ? { name: detail.name, description: detail.description, config: structuredClone(detail.draft_config!) }
-            : { name: '', description: '', config: { provider_target_key: first.provider_target_key, catalog_revision: first.catalog_revision,
+            : { name: '', description: '', config: { provider_target_key: first.provider_target_key, routing_revision: first.routing_revision,
                 platform_connection_key: fixtureConnections[0].connection_key, roles: { primary: roleFor(first) } } },
         compatibility: { status: 'ready', report: mixedCompatibility }, propsKey: 0, propsInvalid: false,
         mainSearch: fixtureSearch(), helperSearch: fixtureSearch(), connections: fixtureConnections,

@@ -2,6 +2,8 @@
 
 **Date:** 2026-10-20. **Roadmap:** R01-R08 in [17](../17_recommendations_and_roadmap.md) §5.
 
+> **Status 2026-12-07:** the per-turn record (02), the `voice_turn_client_metrics` frame and the version handshake (01 §2.1, §3) were removed from both repos because nothing read them; see [12](../12_observability_evaluation_and_testing.md) §5.2. The tolerant socket rules of 01 §2.2 remain. These documents are the original design.
+
 Phase 0 makes every call turn measurable from the user's stop to first heard audio. It records:
 - where the time goes;
 - what each stage costs in provider units;

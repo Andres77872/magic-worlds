@@ -8,7 +8,7 @@ import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
 import { FAIL_OPEN_VOICE_AVAILABILITY, useVoiceAvailability } from './useVoiceAvailability'
 
-const off = toVoiceCapabilities({ surfaces: {}, status: { narration_available: false, calls_available: false, auto_narration_paused: true } })!
+const off = toVoiceCapabilities({ providers: [], status: { narration_available: false, calls_available: false, auto_narration_paused: true } })!
 
 describe('useVoiceAvailability', () => {
     it('keeps Fish calls off when their provider capability is missing', async () => {

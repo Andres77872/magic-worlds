@@ -1,4 +1,4 @@
-/** Planning items: passage-linked revision tasks, time-scoped story facts and a cut/take stash. */
+/** Planning items: passage-linked revision tasks, time-scoped story facts and the novel's one cut/take stash. */
 
 export type StoryPlanKind = 'task' | 'fact' | 'stash'
 export type StoryTaskState = 'open' | 'done' | 'dismissed' | 'trashed'
@@ -41,14 +41,31 @@ export interface StoryFactData {
 }
 export type StoryFactCodexField = 'name' | 'alias' | 'race' | 'type' | 'description'
 export type StoryFactCodexCreation = 'reference' | 'character' | 'world' | 'item' | 'lorebook_entry'
+/** Where kept text came from: a passage the author selected, an assistant suggestion or an author version. */
+export type StoryStashSource =
+    | { type: 'passage' }
+    | { type: 'generation'; generationId: string }
+    /** A saved version also names its parent suggestion. */
+    | { type: 'variant'; variantId: string; variantHash: string; generationId: string }
+/** The source a write names. A suggestion or version is named only by its identity; the server copies its text. */
+export type StoryStashSourceRef =
+    | { type: 'passage' }
+    | { type: 'generation'; generationId: string }
+    | { type: 'variant'; variantId: string; variantHash: string }
 export interface StoryStashData {
     kind: 'cut' | 'take'
     title: string
     text: string
     sceneId?: string
     sourceRevision?: number
+    source: StoryStashSource
 }
+/** A stash write: a passage carries its text; a suggestion or version only its label and identity. */
+export type StoryStashWrite =
+    | { kind: 'cut' | 'take'; title: string; text: string; sceneId?: string; sourceRevision?: number; source: { type: 'passage' } }
+    | { kind: 'take'; title: string; source: Exclude<StoryStashSourceRef, { type: 'passage' }> }
 export interface StoryPlanDataMap { task: StoryTaskData; fact: StoryFactData; stash: StoryStashData }
+export interface StoryPlanWriteDataMap { task: StoryTaskData; fact: StoryFactData; stash: StoryStashWrite }
 export interface StoryPlanStateMap { task: StoryTaskState; fact: StoryFactState; stash: StoryStashState }
 
 export interface StoryPlanItem<K extends StoryPlanKind = StoryPlanKind> {
@@ -75,8 +92,8 @@ export interface StoryPlanQuery {
     includeTrashed?: boolean
 }
 export type StoryPlanOperation<K extends StoryPlanKind = StoryPlanKind> =
-    | { op: 'create'; id: string; kind: K; state?: StoryPlanStateMap[K]; data: StoryPlanDataMap[K] }
-    | { op: 'update'; id: string; kind: K; expectedRevision: number; state?: StoryPlanStateMap[K]; data?: StoryPlanDataMap[K] }
+    | { op: 'create'; id: string; kind: K; state?: StoryPlanStateMap[K]; data: StoryPlanWriteDataMap[K] }
+    | { op: 'update'; id: string; kind: K; expectedRevision: number; state?: StoryPlanStateMap[K]; data?: StoryPlanWriteDataMap[K] }
 export interface StoryPlanWrite<K extends StoryPlanKind = StoryPlanKind> {
     requestId: string
     operation: StoryPlanOperation<K>

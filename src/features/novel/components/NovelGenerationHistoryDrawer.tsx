@@ -7,7 +7,7 @@ import type { HistoryGeneration,HistoryGenerationRow } from '../hooks/useGenerat
 import type { NovelRefinementSource,NovelRefinementReference } from '@/shared/types/storyAssistant.types'
 import { NovelRefinementSummary } from './NovelRefinementSummary'
 
-const STATUS_TONE:Record<StoryGenerationStatus,'ember'|'arcane'|'glass'>={candidate:'arcane',accepted:'ember',rejected:'glass',stashed:'glass'}
+const STATUS_TONE:Record<StoryGenerationStatus,'ember'|'arcane'|'glass'>={candidate:'arcane',accepted:'ember',rejected:'glass'}
 interface Props {
     open:boolean;generations:HistoryGenerationRow[];onClose:()=>void;scopeKey?:string
     loading?:boolean;error?:boolean;hasNext?:boolean;hasPrevious?:boolean
@@ -87,7 +87,7 @@ export function NovelGenerationHistoryDrawer({open,generations,onClose,scopeKey=
                     const full='output' in generation,prompt=full?generation.prompt||generation.instruction||generation.promptSummary:generation.instructionPreview
                     const output=full?generation.output:generation.outputPreview
                     return <li key={generation.id} className="rounded-md border border-parchment-50/10 bg-ink-700/60 p-3" data-testid="generation-history-item">
-                        <div className="mb-1.5 flex flex-wrap items-center gap-2"><Badge tone={STATUS_TONE[generation.status]}>{t('novelEditor.history.status.'+generation.status)}</Badge><Tag>{generation.command}</Tag>
+                        <div className="mb-1.5 flex flex-wrap items-center gap-2"><Badge tone={STATUS_TONE[generation.status]}>{t('novelEditor.history.status.'+generation.status)}</Badge><Tag>{generation.command}</Tag>{generation.saved&&<Badge tone="neutral">{t('novelEditor.history.saved')}</Badge>}
                             {!full&&generation.location!=='active'&&<Tag>{copyText(generation.location==='trashed'?'historyTrash':'historyArchived')}</Tag>}
                             <span className="min-w-0 flex-1 truncate font-ui text-xs text-parchment-400">{generation.chapterTitle}{!full?' · '+generation.sceneTitle:''}</span>
                             <IconButton label={t('novelEditor.history.copy')} size="sm" aria-busy={working===generation.id} onClick={()=>void read(generation,true)}><Icon icon={copiedId===generation.id?Check:Clipboard} size={14}/></IconButton></div>
@@ -102,10 +102,11 @@ export function NovelGenerationHistoryDrawer({open,generations,onClose,scopeKey=
             {failed==='source'&&<Callout tone="warning" role="alert">{t('novelEditor.assistant.refineSourceReadFailed')}</Callout>}
             <div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" size="sm" disabled={Boolean(working)} onClick={()=>void read(selected,true)}>{t('novelEditor.history.copy')}</Button>
                 {onAuthorVersions&&selected.command!=='critique'&&<Button variant="secondary" size="sm" disabled={Boolean(working)} onClick={()=>{onAuthorVersions({...selected,status:selectedStatus!},false);closeDetail();onClose()}}>{t('novelEditor.variants.versions')}</Button>}
-                {onAuthorVersions&&!readOnly&&!inactive&&selected.command!=='critique'&&['candidate','stashed'].includes(selectedStatus??'')&&<Button variant="secondary" size="sm" disabled={Boolean(working)||refineDisabled} onClick={()=>{onAuthorVersions({...selected,status:selectedStatus!},true);closeDetail();onClose()}}>{t('novelEditor.variants.open')}</Button>}
+                {onAuthorVersions&&!readOnly&&!inactive&&selected.command!=='critique'&&selectedStatus==='candidate'&&<Button variant="secondary" size="sm" disabled={Boolean(working)||refineDisabled} onClick={()=>{onAuthorVersions({...selected,status:selectedStatus!},true);closeDetail();onClose()}}>{t('novelEditor.variants.open')}</Button>}
                 {onRefine&&!readOnly&&!inactive&&selected.command!=='critique'&&<Button size="sm" disabled={Boolean(working)||refineDisabled} onClick={()=>void refine()}>{t('novelEditor.assistant.refineSuggestion')}</Button>}
             </div></div>:undefined}>
             {selected&&<div className="space-y-4"><p className="text-caption text-parchment-300">{selected.chapterTitle}</p>
+                {(selected.saved??selectedRow?.saved)&&<Badge tone="neutral">{t('novelEditor.history.saved')}</Badge>}
                 {selected.refinementSource&&<section className="space-y-3">
                     <p className="text-label">{t('novelEditor.assistant.'+(selected.refinementSource.variant?'refineVersionLineage':'refineGenerationLineage'))}</p>
                     {onReadRefinementSource&&<Button variant="secondary" size="sm" disabled={Boolean(working)} onClick={()=>void readSource()}>{t('novelEditor.assistant.readRefinementSource')}</Button>}

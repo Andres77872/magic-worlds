@@ -142,7 +142,7 @@
       "credential_mode": "user_byok",
       "provider_target_key": "fixture-target",
       "platform_connection_key": null,
-      "catalog_revision": "fixture-revision",
+      "routing_revision": "fixture-revision",
       "policy_revision": "p1.u1.r1",
       "provider_options": {},
       "roles": {

@@ -4,6 +4,7 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { useEffect, useRef, useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildOwnedCardsHash } from '@/features/gallery/galleryLinks'
 import { NavigationProvider } from './NavigationProvider'
 import { useNavigation } from '../hooks/useNavigation'
 
@@ -16,7 +17,7 @@ function Probe() {
             <span data-testid="previous">{previousPage ?? 'none'}</span>
             <span data-testid="card-edit">{cardEdit ? `${cardEdit.cardType}:${cardEdit.cardId}:${cardEdit.version ?? 'default'}` : 'none'}</span>
             <span data-testid="resource-edit">{resourceEdit ? `${resourceEdit.resourceId}:${resourceEdit.createType ?? 'none'}` : 'none'}</span>
-            <button type="button" onClick={() => setPage('gallery-characters')}>
+            <button type="button" onClick={() => setPage('library', { hash: buildOwnedCardsHash('character') })}>
                 Open gallery
             </button>
             <button
@@ -27,7 +28,8 @@ function Probe() {
             </button>
             <button
                 type="button"
-                onClick={() => setPage('gallery-characters', { hash: '#/gallery/characters?card=c99' })}
+                // A link written before owned cards moved to the Library.
+                onClick={() => setPage('library', { hash: '#/gallery/characters?card=c99' })}
             >
                 Open linked gallery
             </button>
@@ -64,15 +66,13 @@ function renderNavigation() {
 describe('NavigationProvider origin stack', () => {
     beforeEach(() => {
         window.history.replaceState(null, '', '#/')
-        // Legacy type galleries normalize to the globally available Library.
-
     })
 
     afterEach(() => {
         vi.unstubAllEnvs()
     })
 
-    it('returns to the origin gallery with its hash state intact', () => {
+    it('opens an old type-gallery link in the Library and returns to it with its hash intact', () => {
         renderNavigation()
 
         fireEvent.click(screen.getByRole('button', { name: /open linked gallery/i }))
@@ -177,7 +177,7 @@ function GuardedProbe() {
     return (
         <div>
             <span data-testid="page">{currentPage}</span>
-            <button type="button" onClick={() => setPage('gallery-characters')}>navigate</button>
+            <button type="button" onClick={() => setPage('library', { hash: buildOwnedCardsHash('character') })}>navigate</button>
             <button type="button" onClick={() => goBack('landing')}>back</button>
             <button type="button" onClick={() => proceedRef.current?.()}>proceed</button>
             <button type="button" onClick={() => setGuarding(false)}>disarm</button>
@@ -188,8 +188,6 @@ function GuardedProbe() {
 describe('NavigationProvider interceptors', () => {
     beforeEach(() => {
         window.history.replaceState(null, '', '#/')
-        // Legacy type galleries normalize to the globally available Library.
-
     })
 
     afterEach(() => {

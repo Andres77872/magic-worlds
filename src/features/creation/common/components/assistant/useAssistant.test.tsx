@@ -86,16 +86,21 @@ const PUBLISHED_REVISION = {
     draft_updated_at: null, draft_based_on_version_number: null,
 }
 const TARGET_CAS = { revision: '2026-09-19T00:43:33', content_hash: 'a'.repeat(64) }
+const WRITE_STAMP = 'b'.repeat(64)
+const DRAFT_KEY = '00000000-0000-4000-8000-000000000001'
 
 /** The saved document a bound conversation of each kind edits. */
 const SAVED: Record<'card' | 'lorebook', Target> = {
     card: { id: 'x-1', name: 'Saved Glass', ...PUBLISHED_REVISION } as unknown as AssistantCardDocument,
-    lorebook: { ...LOREBOOK, id: 'x-1', name: 'Saved lore' },
+    lorebook: { ...LOREBOOK, id: 'x-1', name: 'Saved lore', writeStamp: WRITE_STAMP },
 }
 
 function binding(kind: Kind, targetId: string | null = null): AssistantBindings[Kind] {
     if (kind === 'card') return { cardType: 'world', targetId, title: 'Untitled World', current: { name: 'Glass' } }
-    if (kind === 'lorebook') return { targetId, title: 'Lore', current: targetId ? { ...LOREBOOK, id: targetId, name: 'Saved lore' } : LOREBOOK }
+    if (kind === 'lorebook') return {
+        targetId, title: 'Lore', mode: 'ask', draftKey: DRAFT_KEY, draftVersion: 0,
+        current: targetId ? { ...LOREBOOK, id: targetId, name: 'Saved lore', writeStamp: WRITE_STAMP } : LOREBOOK,
+    }
     return { context: '## Library cards\n- Mira', locale: 'en', page: '#/gallery/lorebooks' }
 }
 
@@ -1126,7 +1131,7 @@ describe('turns the server would refuse', () => {
         act(() => result.current.retry())
         await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
         expect(streamCalls()[0][1]).toEqual({
-            kind: 'lorebook', message: 'Add a guild',
+            kind: 'lorebook', message: 'Add a guild', mode: 'ask', write_stamp: WRITE_STAMP,
             expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
         })
     })

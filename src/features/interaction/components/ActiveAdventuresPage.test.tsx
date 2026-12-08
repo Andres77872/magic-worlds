@@ -10,6 +10,7 @@ const editInProgress = vi.fn()
 const deleteInProgress = vi.fn().mockResolvedValue(undefined)
 const loadData = vi.fn().mockResolvedValue(undefined)
 let authed = true
+let currentHash = '#/active-adventures'
 let inProgressAdventures: Adventure[] = []
 
 const PERSONA = { id: 'p1', name: 'Aria', stats: {}, role: 'persona' } as Character
@@ -41,7 +42,7 @@ const ADVENTURES: Adventure[] = [
 
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: authed, openLoginModal }),
-    useNavigation: () => ({ setPage }),
+    useNavigation: () => ({ currentHash, setPage }),
     useData: () => ({
         inProgressAdventures,
         editInProgress,
@@ -54,6 +55,7 @@ vi.mock('@/app/hooks', () => ({
 
 beforeEach(() => {
     authed = true
+    currentHash = '#/active-adventures'
     inProgressAdventures = ADVENTURES
 })
 
@@ -74,6 +76,15 @@ describe('ActiveAdventuresPage', () => {
 
         expect(editInProgress).toHaveBeenCalledWith(ADVENTURES[0])
         expect(setPage).toHaveBeenCalledWith('interaction')
+    })
+
+    it('opens the exact saved adventure linked in an assistant citation', () => {
+        const linkedAdventure = { ...ADVENTURES[1], id: '42' }
+        inProgressAdventures = [ADVENTURES[0], linkedAdventure]
+        currentHash = `#/active-adventures?workspace=${TEST_WORKSPACE_ID}&session=42`
+        render(<ActiveAdventuresPage />)
+        expect(editInProgress).toHaveBeenCalledExactlyOnceWith(linkedAdventure)
+        expect(setPage).toHaveBeenCalledWith('interaction', { replace: true })
     })
 
     it('filters adventures by query and clears the search', () => {
@@ -103,7 +114,7 @@ describe('ActiveAdventuresPage', () => {
         expect(deleteInProgress).toHaveBeenCalledWith(1)
     })
 
-    it('opens the adventure gallery from the empty state', () => {
+    it('opens the Library on adventures from the empty state', () => {
         inProgressAdventures = []
 
         render(<ActiveAdventuresPage />)
@@ -112,7 +123,7 @@ describe('ActiveAdventuresPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Browse adventures' }))
 
-        expect(setPage).toHaveBeenCalledWith('gallery-adventures')
+        expect(setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=adventure_template' })
     })
 
     it('renders signed-out visitors and keeps browse navigation open', () => {
@@ -126,7 +137,7 @@ describe('ActiveAdventuresPage', () => {
         expect(setPage).not.toHaveBeenCalledWith('landing')
 
         fireEvent.click(screen.getByRole('button', { name: 'Browse adventures' }))
-        expect(setPage).toHaveBeenCalledWith('gallery-adventures')
+        expect(setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=adventure_template' })
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 })

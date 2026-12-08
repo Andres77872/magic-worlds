@@ -81,12 +81,11 @@ export interface ChatImageChoice {
 
 export interface AdventureChatSocketApi {
     status: ChatSocketStatus
-    /** What the server named on its last `ready` frame; null until then, or on an older server. */
+    /** What the server named on its last `ready` frame; null until then. */
     capabilities: ChatSocketCapabilities | null
     /**
      * Sending a request ID again resumes that turn with the target it first froze.
-     * `image` is sent only when the server accepts it (`capabilities.chat_image_request`);
-     * a resend that leaves it out keeps the turn's first choice.
+     * A resend that leaves `image` out keeps the turn's first choice.
      */
     sendChat: (content: string, requestId?: string, existingUserMessageId?: number, llmRetry?: AdventureChatSocketErrorDetail['llmRetry'], resumeExisting?: boolean, image?: ChatImageChoice) => void
     sendTts: (assistantMessageId: number, turnId: string, requestId?: string) => void
@@ -155,7 +154,7 @@ export function useAdventureChatSocket(
             return value
         }
         const choice = turn.image
-        if (choice) socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm, () => imageRequest(choice, capabilitiesRef.current))
+        if (choice) socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm, () => imageRequest(choice))
         else socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm)
     }
 
@@ -420,7 +419,7 @@ export function useAdventureChatSocket(
 function readCapabilities(value: unknown): ChatSocketCapabilities | null {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
-    return { chat_image_request: raw.chat_image_request === true, chat_images: raw.chat_images === true }
+    return { chat_images: raw.chat_images === true }
 }
 
 /** The stored copy of a choice: only the known fields, never a key. */
@@ -432,9 +431,9 @@ function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
     }
 }
 
-/** The frame's `image` field, built as it leaves; none for a server that does not accept it. */
-function imageRequest(choice: ChatImageChoice | undefined, capabilities: ChatSocketCapabilities | null): ChatImageRequest | undefined {
-    if (!choice || capabilities?.chat_image_request !== true) return undefined
+/** The frame's `image` field, built as it leaves. */
+function imageRequest(choice: ChatImageChoice | undefined): ChatImageRequest | undefined {
+    if (!choice) return undefined
     if (!choice.generate) return { generate: false }
     const credentials = choice.byok_provider ? providerKeyVault.credentials(imageKeyEndpoint(choice.byok_provider)) : undefined
     return {

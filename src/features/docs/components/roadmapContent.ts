@@ -128,7 +128,7 @@ export interface DocsRoadmap {
     done: RoadmapDoneEntry[]
 }
 
-export const ROADMAP_REVIEWED_DATE = '2026-11-25'
+export const ROADMAP_REVIEWED_DATE = '2026-12-07'
 
 const ROADMAP_SOURCES: readonly {
     key: string
@@ -158,6 +158,7 @@ const ROADMAP_SOURCES: readonly {
 
 /** Finished, bounded work confirmed against source in the latest review (newest first). */
 const DONE_SOURCES: readonly { id: string; area: string }[] = [
+    { id: 'assistantConversations', area: 'appAssistant' },
     { id: 'chatModels', area: 'models' },
     { id: 'aiSettings', area: 'models' },
     { id: 'sharedVoicePicker', area: 'voices' },
@@ -394,4 +395,13 @@ export function initiativeSearchText(initiative: RoadmapInitiative): string {
         ...initiative.today,
         ...initiative.phases.flatMap((phase) => [phase.title, phase.body, phase.statusLabel]),
     ].join(' '))
+}
+
+/** Every searchable roadmap entry (areas, initiatives, completed work), one folded block each. */
+export function roadmapSearchBlocks(roadmap: DocsRoadmap): string[] {
+    return [
+        ...roadmap.items.map(roadmapItemSearchText),
+        ...roadmap.initiatives.map(initiativeSearchText),
+        ...roadmap.done.map(roadmapDoneSearchText),
+    ]
 }

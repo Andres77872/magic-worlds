@@ -1,5 +1,5 @@
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
-import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { setAllTestFeatureFlags as grantFixtureFeatures, setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -30,6 +30,7 @@ vi.mock('@/features/call/activeVoiceCall', () => ({
     endActiveVoiceCall: mocks.endActiveVoiceCall,
 }))
 
+import { ApiError } from '@/infrastructure/api'
 import { WorkspaceContext } from './workspaceContext'
 import {
     NavigationCoordinatorContext,
@@ -38,17 +39,19 @@ import {
     type NavigationCoordinatorValue,
 } from './NavigationProvider'
 import { useNavigation } from '../hooks/useNavigation'
+import { buildOwnedCardsHash } from '@/features/gallery/galleryLinks'
 
 const main = testWorkspace(TEST_WORKSPACE_ID, 'Main library')
 const novel = testWorkspace(OTHER_WORKSPACE_ID, 'Novel A')
 const MAIN_LIBRARY = `#/library?workspace=${TEST_WORKSPACE_ID}`
 const NOVEL_LIBRARY = `#/library?workspace=${OTHER_WORKSPACE_ID}`
 
-/** A workspace context whose commit really switches (like WorkspaceProvider). */
-function WorkspaceHarness({ children }: { children: ReactNode }) {
+/** A workspace context whose commit really switches (like WorkspaceProvider). `loading` is the handshake still running. */
+function WorkspaceHarness({ children, loading = false }: { children: ReactNode; loading?: boolean }) {
     const [selected, setSelected] = useState(TEST_WORKSPACE_ID)
     const [epoch, setEpoch] = useState(1)
-    const base = createWorkspaceTestState({ workspaces: [main, novel] }).value()
+    const base = createWorkspaceTestState({ workspaces: [main, novel], selectedWorkspaceId: loading ? null : TEST_WORKSPACE_ID }).value()
+    if (loading) return <WorkspaceContext.Provider value={base}>{children}</WorkspaceContext.Provider>
     const value = {
         ...base,
         selectedWorkspaceId: selected,
@@ -97,9 +100,9 @@ function Probe({ guard }: { guard?: 'cancel' | 'hold' }) {
     )
 }
 
-function renderCoordinator(guard?: 'cancel' | 'hold') {
+function renderCoordinator(guard?: 'cancel' | 'hold', loading = false) {
     return render(
-        <WorkspaceHarness>
+        <WorkspaceHarness loading={loading}>
             <NavigationProvider>
                 <Probe guard={guard} />
             </NavigationProvider>
@@ -249,12 +252,6 @@ describe('NavigationProvider workspace switch coordinator', () => {
         expect(window.location.hash).toBe(`${NOVEL_LIBRARY}&q=dragon`)
     })
 
-    it('maps a legacy type-gallery hash to the Library', () => {
-        renderCoordinator()
-        act(() => navigation!.setPage('gallery-worlds'))
-        expect(screen.getByTestId('page')).toHaveTextContent('library')
-        expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&card_type=world`)
-    })
 })
 
 describe('NavigationProvider with globally available workspaces', () => {
@@ -280,11 +277,184 @@ describe('NavigationProvider with globally available workspaces', () => {
         expect(mocks.commit).toHaveBeenCalledWith(OTHER_WORKSPACE_ID)
         expect(mocks.getWorkspace).toHaveBeenCalled()
     })
+})
 
-    it('normalizes a legacy gallery into the global Library', () => {
-        renderCoordinator()
-        act(() => navigation!.setPage('gallery-worlds'))
+/** Old `#/gallery/<type>` links and the Library, Community and Chatroom routes that replaced them. */
+describe('NavigationProvider card browsing routes', () => {
+    const LYRA = `card_type=character&character_role=character&reveal=character%3Ac99`
+
+    function openAt(hash: string, guard?: 'cancel' | 'hold', loading = false) {
+        window.history.replaceState(null, '', hash)
+        return renderCoordinator(guard, loading)
+    }
+
+    /** A link followed from outside the app while it is open (typed, pasted, a bookmark). */
+    async function follow(hash: string) {
+        await act(async () => {
+            window.location.hash = hash
+            window.dispatchEvent(new HashChangeEvent('hashchange'))
+        })
+    }
+
+    beforeEach(() => {
+        mocks.getWorkspace.mockReset().mockResolvedValue(novel)
+        mocks.resolveContent.mockReset()
+        mocks.hasActiveVoiceCall.mockReset().mockReturnValue(false)
+        mocks.commit.mockReset()
+        mocks.order.length = 0
+        coordinator = null
+        navigation = null
+    })
+
+    it('opens an old type link as the Library filtered to that type, in the open workspace', async () => {
+        openAt('#/gallery/worlds')
         expect(screen.getByTestId('page')).toHaveTextContent('library')
-        expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&card_type=world`)
+        await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&card_type=world`))
+        expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
+        expect(mocks.resolveContent).not.toHaveBeenCalled()
+        expect(mocks.commit).not.toHaveBeenCalled()
+    })
+
+    it('finds the workspace that owns an old unstamped card link before the Library may load', async () => {
+        const owner = deferred<{ workspace_id: string }>()
+        mocks.resolveContent.mockReturnValue(owner.promise)
+        openAt('#/gallery/characters?card=c99')
+
+        await waitFor(() => expect(mocks.resolveContent).toHaveBeenCalledWith({ kind: 'card', id: 'c99', card_type: 'character' }))
+        // Until the owner is known the route is held: the router shows a spinner, not the open workspace's Library.
+        expect(screen.getByTestId('page')).toHaveTextContent('library')
+        expect(screen.getByTestId('route-status')).toHaveTextContent('resolving')
+        expect(screen.getByTestId('workspace')).toHaveTextContent(TEST_WORKSPACE_ID)
+        expect(mocks.commit).not.toHaveBeenCalled()
+
+        await act(async () => owner.resolve({ workspace_id: OTHER_WORKSPACE_ID }))
+        await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(OTHER_WORKSPACE_ID))
+        expect(window.location.hash).toBe(`#/library?workspace=${OTHER_WORKSPACE_ID}&${LYRA}`)
+        expect(screen.getByTestId('workspace')).toHaveTextContent(OTHER_WORKSPACE_ID)
+        await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('ready'))
+    })
+
+    it('stays in the open workspace when it owns the linked card, or when the card is gone', async () => {
+        mocks.resolveContent.mockResolvedValueOnce({ workspace_id: TEST_WORKSPACE_ID })
+        const first = openAt('#/gallery/characters?card=c99')
+        await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&${LYRA}`))
+        expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
+        first.unmount()
+
+        // Missing or not this account's: the Library reports it where the user already is.
+        mocks.resolveContent.mockRejectedValueOnce(new Error('not found'))
+        openAt('#/gallery/characters?card=c99')
+        await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&${LYRA}`))
+        await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('ready'))
+        expect(mocks.commit).not.toHaveBeenCalled()
+    })
+
+    it('keeps the workspace an old link already named, without looking the card up', async () => {
+        openAt(`#/gallery/items?workspace=${OTHER_WORKSPACE_ID}&card=i1`)
+        await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(OTHER_WORKSPACE_ID))
+        expect(window.location.hash).toBe(`#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=item&reveal=item%3Ai1`)
+        expect(mocks.resolveContent).not.toHaveBeenCalled()
+    })
+
+    it('shows the unavailable state for an old link into a workspace this account cannot open', async () => {
+        const stranger = '9f8e7d6c-5b4a-4321-8fed-cba987654321'
+        mocks.getWorkspace.mockRejectedValue(new ApiError(404, 'Workspace not found'))
+        openAt(`#/gallery/worlds?workspace=${stranger}&card=w1`)
+        await waitFor(() => expect(mocks.getWorkspace).toHaveBeenCalledWith(stranger))
+        await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('unavailable'))
+        expect(mocks.commit).not.toHaveBeenCalled()
+        expect(screen.getByTestId('workspace')).toHaveTextContent(TEST_WORKSPACE_ID)
+        // The link is kept as the Library route it names; nothing of the open workspace is shown for it.
+        expect(window.location.hash).toBe(`#/library?workspace=${stranger}&card_type=world&reveal=world%3Aw1`)
+    })
+
+    it('opens an old public link in Community while the workspace handshake is still running', () => {
+        openAt('#/gallery/worlds?view=public&card=w1', undefined, true)
+        expect(screen.getByTestId('page')).toHaveTextContent('community')
+        expect(window.location.hash).toBe('#/community?card_type=world&card=world%3Aw1')
+        expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
+        expect(mocks.resolveContent).not.toHaveBeenCalled()
+        expect(mocks.getWorkspace).not.toHaveBeenCalled()
+    })
+
+    it('never stamps a workspace on a public link, even one that carried it', () => {
+        openAt(`#/gallery/characters?workspace=${OTHER_WORKSPACE_ID}&view=public&mode=group-chat`)
+        // Public wins over the group mode, and public cards belong to no workspace.
+        expect(screen.getByTestId('page')).toHaveTextContent('community')
+        expect(window.location.hash).toBe('#/community?card_type=character&character_role=character')
+        expect(mocks.commit).not.toHaveBeenCalled()
+        expect(mocks.getWorkspace).not.toHaveBeenCalled()
+    })
+
+    it('opens the old group mode as the Chatroom chooser of the open workspace', async () => {
+        openAt('#/gallery/characters?mode=group-chat')
+        expect(screen.getByTestId('page')).toHaveTextContent('chatroom')
+        await waitFor(() => expect(window.location.hash).toBe(`#/chatroom?workspace=${TEST_WORKSPACE_ID}&mode=group-chat`))
+        expect(mocks.resolveContent).not.toHaveBeenCalled()
+    })
+
+    it('does not look up a card the plan cannot open', async () => {
+        setTestFeatureFlags({ adventures: false })
+        openAt('#/gallery/adventures?card=t1')
+        // The route is named (so the router can show its gate) and nothing is asked of the server.
+        expect(screen.getByTestId('page')).toHaveTextContent('library')
+        expect(screen.getByTestId('hash')).toHaveTextContent('reveal=adventure_template%3At1')
+        await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('ready'))
+        expect(mocks.resolveContent).not.toHaveBeenCalled()
+        expect(mocks.commit).not.toHaveBeenCalled()
+    })
+
+    it('resolves the owner of an in-app card link before leaving the current page', async () => {
+        const owner = deferred<{ workspace_id: string }>()
+        mocks.resolveContent.mockReturnValue(owner.promise)
+        openAt(MAIN_LIBRARY)
+        act(() => navigation!.setPage('library', { hash: buildOwnedCardsHash('character', { cardId: 'c99' }) }))
+
+        await waitFor(() => expect(mocks.resolveContent).toHaveBeenCalledWith({ kind: 'card', id: 'c99', card_type: 'character' }))
+        expect(window.location.hash).toBe(MAIN_LIBRARY)
+
+        await act(async () => owner.resolve({ workspace_id: OTHER_WORKSPACE_ID }))
+        await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(OTHER_WORKSPACE_ID))
+        expect(window.location.hash).toBe(`#/library?workspace=${OTHER_WORKSPACE_ID}&${LYRA}`)
+        // A switch clears the back stack: nothing of the source workspace is "back".
+        expect(navigation!.previousPage).toBeUndefined()
+    })
+
+    it('reveals an in-app card link in place when the open workspace owns the card', async () => {
+        mocks.resolveContent.mockResolvedValue({ workspace_id: TEST_WORKSPACE_ID })
+        openAt('#/chatroom')
+        await waitFor(() => expect(window.location.hash).toBe(`#/chatroom?workspace=${TEST_WORKSPACE_ID}`))
+        act(() => navigation!.setPage('library', { hash: buildOwnedCardsHash('character', { cardId: 'c99' }) }))
+
+        await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&${LYRA}`))
+        expect(mocks.commit).not.toHaveBeenCalled()
+        expect(navigation!.previousPage).toBe('chatroom')
+    })
+
+    it('keeps the source workspace and URL when the switch an old link needs is declined', async () => {
+        openAt(MAIN_LIBRARY, 'cancel')
+        await follow(`#/gallery/characters?workspace=${OTHER_WORKSPACE_ID}&card=c99`)
+
+        await waitFor(() => expect(window.location.hash).toBe(MAIN_LIBRARY))
+        expect(mocks.commit).not.toHaveBeenCalled()
+        expect(screen.getByTestId('workspace')).toHaveTextContent(TEST_WORKSPACE_ID)
+        expect(screen.getByTestId('page')).toHaveTextContent('library')
+        expect(screen.getByTestId('hash')).toHaveTextContent(MAIN_LIBRARY)
+    })
+
+    it('rewrites an old link in place, so Back and Forward never land on the retired hash', async () => {
+        openAt(MAIN_LIBRARY)
+        await follow('#/gallery/characters?mode=group-chat')
+        const chooser = `#/chatroom?workspace=${TEST_WORKSPACE_ID}&mode=group-chat`
+        await waitFor(() => expect(window.location.hash).toBe(chooser))
+        expect(screen.getByTestId('page')).toHaveTextContent('chatroom')
+
+        act(() => window.history.back())
+        await waitFor(() => expect(screen.getByTestId('page')).toHaveTextContent('library'))
+        expect(window.location.hash).toBe(MAIN_LIBRARY)
+
+        act(() => window.history.forward())
+        await waitFor(() => expect(screen.getByTestId('page')).toHaveTextContent('chatroom'))
+        expect(window.location.hash).toBe(chooser)
     })
 })

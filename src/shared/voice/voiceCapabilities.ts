@@ -1,43 +1,49 @@
 /**
- * The one adapter from the `GET /voices/capabilities` wire shape (08 §5.6) to
+ * The one adapter from the `capabilities` of `GET /voices/context` wire shape (08 §5.6) to
  * the client view model (09 §1.5), so a wire rename touches this file only.
+ *
+ * The document describes every provider, ElevenLabs included, by its own entry in
+ * `providers`; each entry lists the surfaces it offers. {@link providerSurface} is the
+ * one lookup: a surface an entry does not list is not offered.
  *
  * Tolerant by design:
  * - control keys outside {@link VoiceControlKey} (`emotion` today, anything
  *   new tomorrow) are ignored; emotion support is `supports_emotion`;
  * - ranges come from the DTO only, never from constants (D13); a range may be
  *   a `[min, max]` pair or a `{min, max}` object;
+ * - `steps` (D18: 0.05) and `user_editable` maps are read; `style` and
+ *   `use_speaker_boost` stay non-editable whatever the map says;
+ * - a surface is healthy only when the server says so;
  * - the 09 §1.5 client switch `status` (runtime switches, the spend circuit,
  *   and the caller's active restriction or revoked 18+ attestation), built by
  *   the BFF as 03 §5.16 I-32 describes. An absent or malformed value reads as
  *   the fail-open status (the server fails open on a guard read and still
- *   refuses what it must);
- * - the flat `provider_route` keeps its historical `elevenlabs` wire value;
- *   contract 3 adds provider-specific surfaces/models and can require `voice-v3`.
- *   Older bodies retain the `voice-v2` consent default;
- * - per catalog model tier (`surfaces.narration.{standard,expressive}`,
- *   `surfaces.preview.tiers.*`), `steps` (D18: 0.05) and `user_editable` maps
- *   are read; `style` and `use_speaker_boost` stay non-editable whatever the
- *   map says. No account or session picks a tier (D-7).
+ *   refuses what it must).
  */
 import type {
-    NarrationTier,
     VoiceCapabilities,
     VoiceCapabilitySafeguards,
     VoiceCapabilityStatus,
     VoiceControlKey,
     VoiceControlSpec,
-    VoiceSurface,
-    VoiceSurfaceCapabilities,
+    VoiceModelCapabilities,
     VoiceProvider,
     VoiceProviderCapabilities,
+    VoiceSurface,
+    VoiceSurfaceCapabilities,
 } from '@/shared/types'
 
 const CONTROL_KEYS: readonly VoiceControlKey[] = ['stability', 'similarity_boost', 'style', 'use_speaker_boost', 'speed']
 const SURFACES: readonly VoiceSurface[] = ['narration', 'call', 'preview', 'admin_lab']
-const TIERS: readonly NarrationTier[] = ['standard', 'expressive']
 /** D13: these two ride along at their defaults and are never offered to users. */
 const NOT_USER_EDITABLE: ReadonlySet<VoiceControlKey> = new Set<VoiceControlKey>(['style', 'use_speaker_boost'])
+/** The playback models each provider may name; anything else is not offered. */
+const PROVIDER_MODELS: Readonly<Record<VoiceProvider, readonly VoiceModelCapabilities['model_id'][]>> = {
+    elevenlabs: ['eleven_v4', 'eleven_v4_turbo'],
+    fish_audio: ['drama-3', 's2.1-pro'],
+}
+/** The only Fish profile the client renders recipes for. */
+const FISH_PROFILE_ID = 'fish_drama_3'
 
 /** Status when the server does not report one: nothing is paused or off. */
 export const FAIL_OPEN_VOICE_STATUS: VoiceCapabilityStatus = Object.freeze({
@@ -46,7 +52,7 @@ export const FAIL_OPEN_VOICE_STATUS: VoiceCapabilityStatus = Object.freeze({
     auto_narration_paused: false,
 })
 
-/** EP-11 safeguards when the server does not send them (an older BFF build): all off. */
+/** EP-11 safeguards when there is no capabilities read: all off. */
 export const SAFEGUARDS_OFF: VoiceCapabilitySafeguards = Object.freeze({
     retention_guard: false,
     self_harm_pause: false,
@@ -91,6 +97,10 @@ function count(value: unknown): number | null {
     return n !== undefined && n >= 0 ? n : null
 }
 
+function strings(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
 function isControlKey(value: unknown): value is VoiceControlKey {
     return typeof value === 'string' && (CONTROL_KEYS as readonly string[]).includes(value)
 }
@@ -102,14 +112,14 @@ function range(value: unknown): { min?: number; max?: number } {
 }
 
 /** One control from the wire lists; null when the DTO gives it no usable default. */
-function controlSpec(key: VoiceControlKey, tier: WireRecord): VoiceControlSpec | null {
+function controlSpec(key: VoiceControlKey, wire: WireRecord): VoiceControlSpec | null {
     // No hard-coded fallback (09 §1.5): a control without a default cannot be rendered.
-    const raw = record(tier.defaults)?.[key]
+    const raw = record(wire.defaults)?.[key]
     if (typeof raw !== 'boolean' && finite(raw) === undefined) return null
     const value = raw as number | boolean
-    const { min, max } = range(record(tier.ranges)?.[key])
-    const step = finite(record(tier.steps)?.[key])
-    const editable = record(tier.user_editable)?.[key]
+    const { min, max } = range(record(wire.ranges)?.[key])
+    const step = finite(record(wire.steps)?.[key])
+    const editable = record(wire.user_editable)?.[key]
     return {
         key,
         ...(min !== undefined ? { min } : {}),
@@ -120,41 +130,39 @@ function controlSpec(key: VoiceControlKey, tier: WireRecord): VoiceControlSpec |
     }
 }
 
-function surfaceCapabilities(surface: VoiceSurface, tier: NarrationTier | null, wire: WireRecord, failClosed = false): VoiceSurfaceCapabilities {
+function surfaceCapabilities(surface: VoiceSurface, wire: WireRecord): VoiceSurfaceCapabilities {
     const keys = Array.isArray(wire.controls) ? wire.controls.filter(isControlKey) : []
     const controls = [...new Set(keys)]
         .map((key) => controlSpec(key, wire))
         .filter((spec): spec is VoiceControlSpec => spec !== null)
-    const speedListed = controls.some((spec) => spec.key === 'speed')
     return {
         surface,
-        tier,
         controls,
-        supports_emotion: typeof wire.supports_emotion === 'boolean'
-            ? wire.supports_emotion
-            : Array.isArray(wire.controls) && wire.controls.includes('emotion'),
-        supports_speed: typeof wire.supports_speed === 'boolean' ? wire.supports_speed : speedListed,
+        supports_emotion: wire.supports_emotion === true,
+        supports_speed: wire.supports_speed === true,
         max_chars: count(wire.max_chars),
         max_turn_chars: count(wire.max_turn_chars),
-        healthy: failClosed ? wire.healthy === true : wire.healthy !== false,
+        healthy: wire.healthy === true,
     }
 }
 
-/** A surface is either `{tier: caps}` or, for `preview`, an envelope that may nest `tiers`. */
-function surfaceEntries(surface: VoiceSurface, wire: WireRecord, failClosed = false): VoiceSurfaceCapabilities[] {
-    const nested = record(wire.tiers)
-    const byTier = nested ?? wire
-    // An envelope's own text limit (preview: the fixed-text length, 08 §5.6) wins over the tier's.
-    const envelopeMax = nested ? count(wire.max_chars) : null
-    const tiers = TIERS.flatMap((tier) => {
-        const caps = record(byTier[tier])
-        if (!caps) return []
-        const entry = surfaceCapabilities(surface, tier, caps, failClosed)
-        return [envelopeMax !== null ? { ...entry, max_chars: envelopeMax } : entry]
+function models(provider: VoiceProvider, raw: unknown): VoiceModelCapabilities[] {
+    if (!Array.isArray(raw)) return []
+    return raw.flatMap((item) => {
+        const model = record(item)
+        const id = model?.model_id
+        if (!model || typeof id !== 'string' || !(PROVIDER_MODELS[provider] as readonly string[]).includes(id)) return []
+        return [{
+            model_id: id as VoiceModelCapabilities['model_id'],
+            label: typeof model.label === 'string' ? model.label : id,
+            settings: strings(model.settings),
+            surfaces: strings(model.surfaces),
+            supports_emotion: model.supports_emotion === true,
+            supports_direction: model.supports_direction === true,
+            supports_pronunciation: model.supports_pronunciation === true,
+            supports_scoped_delivery: model.supports_scoped_delivery === true,
+        }]
     })
-    if (tiers.length > 0) return tiers
-    // No tiers on the wire (08's preview sketch): one tierless entry with its text limit.
-    return 'controls' in wire || 'max_chars' in wire ? [surfaceCapabilities(surface, null, wire, failClosed)] : []
 }
 
 function providerEntries(raw: unknown): VoiceProviderCapabilities[] {
@@ -163,33 +171,21 @@ function providerEntries(raw: unknown): VoiceProviderCapabilities[] {
         const entry = record(item)
         if (!entry || (entry.provider !== 'elevenlabs' && entry.provider !== 'fish_audio')) return []
         if (typeof entry.profile_id !== 'string' || !entry.profile_id) return []
-        if (entry.provider === 'fish_audio' && entry.profile_id !== 'fish_drama_3') return []
+        if (entry.provider === 'fish_audio' && entry.profile_id !== FISH_PROFILE_ID) return []
+        const provider: VoiceProvider = entry.provider
         const wire = record(entry.surfaces)
         return [{
-            models: Array.isArray(entry.models) ? entry.models.flatMap((raw) => {
-                const model = record(raw)
-                const allowed = entry.provider === 'fish_audio' ? ['drama-3', 's2.1-pro'] : ['eleven_v4', 'eleven_v4_turbo']
-                if (!model || typeof model.model_id !== 'string' || !allowed.includes(model.model_id)) return []
-                return [{ model_id: model.model_id as 'eleven_v4' | 'eleven_v4_turbo' | 'drama-3' | 's2.1-pro',
-                    label: typeof model.label === 'string' ? model.label : model.model_id,
-                    settings: Array.isArray(model.settings) ? model.settings.filter((v): v is string => typeof v === 'string') : [],
-                    surfaces: Array.isArray(model.surfaces) ? model.surfaces.filter((v): v is string => typeof v === 'string') : [],
-                    supports_emotion: model.supports_emotion === true, supports_direction: model.supports_direction === true,
-                    supports_pronunciation: model.supports_pronunciation === true, supports_scoped_delivery: model.supports_scoped_delivery === true,
-                }]
-            }) : [],
-            provider: entry.provider,
+            provider,
             profile_id: entry.profile_id,
-            label: typeof entry.label === 'string' ? entry.label : entry.provider,
+            label: typeof entry.label === 'string' ? entry.label : provider,
             surfaces: SURFACES.flatMap((surface) => {
-                if (entry.provider === 'fish_audio' && surface === 'call'
-                    && (!Array.isArray(entry.operations) || !entry.operations.includes('call'))) return []
                 const caps = record(wire?.[surface])
-                return caps ? surfaceEntries(surface, caps, entry.provider === 'fish_audio') : []
+                return caps ? [surfaceCapabilities(surface, caps)] : []
             }),
-            languages: Array.isArray(entry.languages) ? entry.languages.filter((v): v is string => typeof v === 'string') : [],
+            languages: strings(entry.languages),
             output_format: typeof entry.output_format === 'string' ? entry.output_format : '',
-            operations: Array.isArray(entry.operations) ? entry.operations.filter((v): v is string => typeof v === 'string') : [],
+            operations: strings(entry.operations),
+            models: models(provider, entry.models),
         }]
     })
 }
@@ -207,41 +203,27 @@ function status(value: unknown): VoiceCapabilityStatus {
 }
 
 /**
- * Maps a `GET /voices/capabilities` body to the view model. Returns null when
- * the body is not a capabilities object at all (no `surfaces` record), which
- * callers treat as a failed read.
+ * Maps the `capabilities` of a `GET /voices/context` body to the view model. Returns null
+ * when it is not an object at all, which callers treat as a failed read.
  */
 export function toVoiceCapabilities(raw: unknown): VoiceCapabilities | null {
     const body = record(raw)
-    const wireSurfaces = record(body?.surfaces)
-    if (!body || !wireSurfaces) return null
-    const surfaces = SURFACES.flatMap((surface) => {
-        const wire = record(wireSurfaces[surface])
-        return wire ? surfaceEntries(surface, wire) : []
-    })
-    // EP-11 is always sent; an older body without it keeps the key absent (all off on read).
+    if (!body) return null
     const companionSafeguards = safeguards(body.safeguards)
     return {
-        surfaces,
-        ...(body.contract_version === 3 ? { contract_version: 3 as const, providers: providerEntries(body.providers) } : {}),
-        provider_route: 'elevenlabs',
-        consent_version_required: body.contract_version === 3 && body.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
+        providers: providerEntries(body.providers),
+        consent_version_required: body.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
         status: status(body.status),
         ...(companionSafeguards ? { safeguards: companionSafeguards } : {}),
     }
 }
 
-/** The capabilities of one surface and tier, if the server listed them. */
-export function surfaceCapabilitiesFor(
+/** What `provider` offers on `surface`, or null when its entry does not list that surface. */
+export function providerSurface(
     capabilities: VoiceCapabilities | null | undefined,
+    provider: VoiceProvider,
     surface: VoiceSurface,
-    tier: NarrationTier | null = null,
-    provider: VoiceProvider = 'elevenlabs',
 ): VoiceSurfaceCapabilities | null {
-    if (provider !== 'elevenlabs') {
-        const entry = capabilities?.providers?.find((item) => item.provider === provider)
-        return entry?.surfaces.find((item) => item.surface === surface && item.tier === tier)
-            ?? entry?.surfaces.find((item) => item.surface === surface && item.tier === 'standard') ?? null
-    }
-    return capabilities?.surfaces.find((entry) => entry.surface === surface && entry.tier === tier) ?? null
+    const entry = capabilities?.providers.find((item) => item.provider === provider)
+    return entry?.surfaces.find((item) => item.surface === surface) ?? null
 }

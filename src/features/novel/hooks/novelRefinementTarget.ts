@@ -20,13 +20,13 @@ export async function readGenerationRefinement({api,storyId,isCurrent}:{api:Read
     const changed=()=>new ApiError(409,'The retained writing or target changed.',{code:'NOVEL_REFINEMENT_PARENT_CHANGED',retryable:false})
     const fence=()=>{signal.throwIfAborted();if(!isCurrent())throw new Error('Novel refinement scope changed')}
     fence()
-    if(generation.storyId!==storyId||generation.command==='critique'||!['candidate','stashed','accepted','rejected'].includes(generation.status))throw changed()
+    if(generation.storyId!==storyId||generation.command==='critique'||!['candidate','accepted','rejected'].includes(generation.status))throw changed()
     const [value,detail]=await Promise.all([api.getStoryRefinementParent(storyId,generation.id,{signal}),
         api.getStoryGenerationHistoryDetail(storyId,generation.id,{signal})])
     fence()
     if(!verifyNovelRefinement(value,storyId,generation.sceneId))throw changed()
     const p=value.parent,g=detail.generation
-    if(detail.storyId!==storyId||detail.location!=='active'||!['candidate','stashed','accepted','rejected'].includes(g.status)
+    if(detail.storyId!==storyId||detail.location!=='active'||!['candidate','accepted','rejected'].includes(g.status)
         ||g.id!==generation.id||g.storyId!==storyId||g.sceneId!==generation.sceneId||g.chapterId!==generation.chapterId
         ||g.command!==generation.command||g.baseRevision!==generation.baseRevision||g.output!==generation.output
         ||(g.instruction??null)!==(generation.instruction??null)||canonicalJson(g.inputRange)!==canonicalJson(generation.inputRange)
@@ -72,7 +72,7 @@ export async function readVariantRefinement({api,storyId,isCurrent}:{api:Reader&
     const g=detail.generation
     if(!verifyStoryVariantRecord(saved,storyId,storyVariantReference(record.variant))
         ||canonicalJson(saved.variant)!==canonicalJson(record.variant)||canonicalJson(parent)!==canonicalJson(record.variant.parent)
-        ||detail.storyId!==storyId||detail.location!=='active'||!['candidate','stashed','accepted','rejected'].includes(g.status)
+        ||detail.storyId!==storyId||detail.location!=='active'||!['candidate','accepted','rejected'].includes(g.status)
         ||g.id!==original.id||g.storyId!==storyId||g.sceneId!==original.sceneId||g.chapterId!==original.chapterId
         ||g.baseRevision!==original.baseRevision||g.command!==original.command||g.output!==original.output||g.instruction!==original.instruction
         ||(g.inputRange===null)!==(original.range===null)||g.inputRange&&original.range

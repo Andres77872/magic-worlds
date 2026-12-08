@@ -226,7 +226,8 @@ export interface StoryContextTrace {
 }
 
 export type StoryGenerationCommand = 'continue' | 'rewrite' | 'expand' | 'condense' | 'describe' | 'critique' | 'custom'
-export type StoryGenerationStatus = 'candidate' | 'accepted' | 'rejected' | 'stashed'
+/** Saving a suggestion for reuse is a stash item, not a status; history reads report it as `saved`. */
+export type StoryGenerationStatus = 'candidate' | 'accepted' | 'rejected'
 
 export interface StorySelection {
     startOffset: number

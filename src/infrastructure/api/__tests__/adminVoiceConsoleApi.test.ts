@@ -262,7 +262,7 @@ describe('root voice console API (08 §5.3)', () => {
     })
 
     it('reads the lab model list (A4) and lets a missing route fail through to the caller', async () => {
-        const model = { model_alias: 'el_v4', label: 'v4', tier: 'expressive', available: true, unavailable_reason: null, max_chars: 3000, output_formats: ['mp3_44100_128'], text_normalization: ['auto'], supports_language_code: true, supports_seed: true, audio_tags: true, breaks: false, inline_ipa: false, settings: ['stability'] }
+        const model = { model_alias: 'el_v4', label: 'v4', available: true, unavailable_reason: null, max_chars: 3000, output_formats: ['mp3_44100_128'], text_normalization: ['auto'], supports_language_code: true, supports_seed: true, audio_tags: true, breaks: false, inline_ipa: false, settings: ['stability'] }
         fetchMock.mockResolvedValueOnce(jsonResponse({ models: [model] }))
         expect(await apiService.listAdminLabModels()).toEqual({ models: [model] })
         const [url, init] = lastCall()

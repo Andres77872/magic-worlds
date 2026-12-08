@@ -88,6 +88,8 @@ export interface StoryGenerationSummary extends Pick<StoryGeneration,'id'|'story
     instructionTruncated:boolean
     outputPreview:string
     outputTruncated:boolean
+    /** A kept stash item of this novel was copied from this generation. */
+    saved:boolean
 }
 export interface StoryGenerationHistoryPage {schemaVersion:1;storyId:string;before:string|null;items:StoryGenerationSummary[];nextBefore:string|null}
-export interface StoryGenerationDetail {schemaVersion:1;storyId:string;generation:StoryGeneration;chapterTitle:string;sceneTitle:string;location:'active'|'archived'|'trashed';refinementSource?:import('./storyAssistant.types').NovelRefinementReference}
+export interface StoryGenerationDetail {schemaVersion:1;storyId:string;generation:StoryGeneration;chapterTitle:string;sceneTitle:string;location:'active'|'archived'|'trashed';saved:boolean;refinementSource?:import('./storyAssistant.types').NovelRefinementReference}

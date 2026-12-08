@@ -16,7 +16,6 @@ import {
     CALL_ELIGIBLE_MIN_CONSISTENCY,
     CURATED_LANGUAGES,
     DEFAULT_ELIGIBLE_SOURCE_KINDS,
-    EXPRESSIVE_MODEL_ID,
     FALLBACK_POOL_MIN,
     STANDARD_MODEL_ID,
     HEARD_SOURCE_KINDS,
@@ -115,7 +114,7 @@ function replacementCheck(voice: AdminCatalogVoice, replacement: AdminCatalogVoi
 
 /**
  * The publish rules the console can check from the row. The BFF also checks what
- * the row cannot show (an Expressive showcase per language, a replacement outside
+ * the row cannot show (a showcase sample per language, a replacement outside
  * the loaded pages) and answers 422 `publish_precondition_failed` with `failed`
  * codes, which the drawer lists (`publishFailures`).
  */
@@ -131,16 +130,10 @@ export function publishChecklist(voice: AdminCatalogVoice, context: PublishConte
     }
     const flashLanguages = acceptedLanguages(voice)
     const missingSamples = flashLanguages.filter((language) => !hasSample(voice, language))
-    const missingExpressive = flashLanguages.filter((language) => !isAccepted(voice, EXPRESSIVE_MODEL_ID, language))
     const lowConsistency = flashLanguages.filter((language) => (flashConsistency(voice, language) ?? 0) < CALL_ELIGIBLE_MIN_CONSISTENCY)
     const sourceNote = sourceNoteKey(voice)
     const checks: RuleCheck[] = [
         { id: 'flashAccepted', passed: flashLanguages.length > 0, labelKey: 'admin.voices.catalog.publishChecklist.flashAccepted' },
-        {
-            id: 'expressiveAccepted',
-            passed: flashLanguages.length > 0 && missingExpressive.length === 0,
-            labelKey: 'admin.voices.catalog.publishChecklist.expressiveAccepted',
-        },
         {
             id: 'callConsistency',
             passed: flashLanguages.length > 0 && lowConsistency.length === 0,
@@ -287,12 +280,6 @@ export function readinessChecks(voice: AdminCatalogVoice, language: string, lang
             id: 'flashAccepted',
             passed: isAccepted(voice, STANDARD_MODEL_ID, language),
             labelKey: 'admin.voices.defaults.readiness.flashAccepted',
-            labelValues: { language: languageName },
-        },
-        {
-            id: 'expressiveAccepted',
-            passed: isAccepted(voice, EXPRESSIVE_MODEL_ID, language),
-            labelKey: 'admin.voices.defaults.readiness.expressiveAccepted',
             labelValues: { language: languageName },
         },
         {

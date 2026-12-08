@@ -482,6 +482,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
             if (propsRef.current.aiDisabled) return Promise.reject(new Error(tRef.current('novelEditor.offline.title')))
             return propsRef.current.onGenerate(request, options)
         },
+        getSettledSceneRevision: props.getSettledSceneRevision,
         onAcceptGeneration: (id, variant) => variant ? propsRef.current.onAcceptGeneration(id, variant) : propsRef.current.onAcceptGeneration(id),
         onDiscardGeneration: (id) => propsRef.current.onDiscardGeneration(id),
         onCritiquePreview: (text, state) => propsRef.current.onCritiquePreview?.(text, state),
@@ -743,6 +744,11 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
             {blockNotice && <Callout role="status">{t(`novelEditor.blocks.${blockNotice}`)} <Button variant="ghost" size="sm" onClick={() => setBlockNotice(null)}>{t('common.close')}</Button></Callout>}
             {pasteAsText>0&&<Callout role="status">{t('novelEditor.links.pastedAsText',{count:pasteAsText})} <Button variant="ghost" size="sm" onClick={()=>setPasteAsText(0)}>{t('novelEditor.links.cancel')}</Button></Callout>}
             {linkUnavailable&&<Callout role="status">{t(readOnly?'novelEditor.links.noLink':'novelEditor.links.noText')} <Button variant="ghost" size="sm" onClick={()=>setLinkUnavailable(false)}>{t('novelEditor.links.cancel')}</Button></Callout>}
+            {phase === 'reviewing' && inlineAI.acceptanceWarning && (
+                <Callout tone="warning" role="alert">
+                    {t(`novelEditor.suggestion.${inlineAI.acceptanceWarning}`)}
+                </Callout>
+            )}
             <Toast
                 open={Boolean(inlineAI.error)}
                 tone="error"

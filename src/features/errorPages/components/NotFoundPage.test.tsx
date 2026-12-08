@@ -30,7 +30,7 @@ describe('NotFoundPage', () => {
         const { rerender } = render(<NotFoundPage />)
         expect(screen.queryByRole('button', { name: /go back/i })).not.toBeInTheDocument()
 
-        previousPage = 'gallery-characters'
+        previousPage = 'library'
         rerender(<NotFoundPage />)
         fireEvent.click(screen.getByRole('button', { name: /go back/i }))
         expect(goBack).toHaveBeenCalledWith('landing')

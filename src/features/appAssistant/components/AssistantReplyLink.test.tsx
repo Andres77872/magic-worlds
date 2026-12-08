@@ -48,11 +48,28 @@ describe('assistant availability with mixed product flags', () => {
         expect(isAssistantLinkFeatureEnabled('#/gallery/characters?card=character')).toBe(true)
     })
 
-    it('blocks disabled public and group gallery modes while keeping ordinary character links', () => {
+    it('blocks disabled public and group routes while keeping ordinary character links', () => {
         setTestFeatureFlags({ communityCards: false })
         setTestFeatureFlags({ groupChats: false })
+        expect(isAssistantLinkFeatureEnabled('#/community?card_type=character&character_role=character')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/chatroom?mode=group-chat')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/chatroom')).toBe(true)
+        expect(isAssistantLinkFeatureEnabled('#/character-chat?session=7&mode=group-chat')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/character-chat?session=8')).toBe(true)
+        expect(isAssistantLinkFeatureEnabled('#/library?card_type=character&character_role=character&reveal=character%3Aold')).toBe(true)
+        // A stored reply's retired gallery link is judged as the route it opens now.
         expect(isAssistantLinkFeatureEnabled('#/gallery/characters?view=public')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/gallery/characters?mode=group-chat')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/gallery/characters?card=old')).toBe(true)
+    })
+
+    it('blocks adventure cards in the Library and in Community when adventures are off', () => {
+        setTestFeatureFlags({ adventures: false })
+        expect(isAssistantLinkFeatureEnabled('#/library?card_type=adventure_template')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/library?reveal=adventure_template%3At1')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/community?card=adventure_template%3At1')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/gallery/adventures?card=t1')).toBe(false)
+        expect(isAssistantLinkFeatureEnabled('#/library?card_type=world')).toBe(true)
+        expect(isAssistantLinkFeatureEnabled('#/community')).toBe(true)
     })
 })

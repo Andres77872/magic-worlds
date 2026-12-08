@@ -42,7 +42,7 @@ function fixture(initialOpen=true) {
     })
     const stopTurn = vi.fn<NovelAssistantSource['stopTurn']>()
     const source: NovelAssistantSource = { key: 'author/workspace/book', storyId: index.id, isCurrent: () => owned,
-        prepare: vi.fn(), preview, getTurn, turnState, stopTurn, generation: vi.fn(), stash: vi.fn(), sceneDocument: vi.fn(), acceptTogether: vi.fn(), recoverTogether: vi.fn(), undoTogether: vi.fn(), refinement: vi.fn(), refinementForGeneration:vi.fn(), refinementForVariant:vi.fn(), readRefinementSource:vi.fn(), reviewCandidate: vi.fn() }
+        prepare: vi.fn(), preview, getTurn, turnState, stopTurn, generation: vi.fn(), sceneDocument: vi.fn(), acceptTogether: vi.fn(), recoverTogether: vi.fn(), undoTogether: vi.fn(), refinement: vi.fn(), refinementForGeneration:vi.fn(), refinementForVariant:vi.fn(), readRefinementSource:vi.fn(), reviewCandidate: vi.fn() }
     const workspace = { workspaceId: 'workspace', isCurrent: () => owned, detachedApi: () => null }
     const view = renderHook(({ open,readOnly }) => useNovelAssistant({ open, source, workspace, story: index, anchorSceneId: original.context.request.anchorSceneId,
         selection: null, readOnly, onAuthRequired: () => {} }), { initialProps: { open: initialOpen,readOnly:false } })

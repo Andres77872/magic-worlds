@@ -5,9 +5,11 @@ import type { ApiService } from '@/infrastructure/api'
 import type { Character } from '@/shared/types'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { OTHER_WORKSPACE_ID as WS_B, TEST_WORKSPACE_ID as WS_A } from '@/shared/hooks/testing/workspaceTestUtils'
+import { testAuthValue } from '@/test-utils/authSession'
 
 const session = vi.hoisted(() => ({
-    accountKey: 'chat-owner', authEpoch: 1, workspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b', workspaceEpoch: 1,
+    userHash: 'chat-owner', accountKey: 'chat-owner', authEpoch: 1,
+    workspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b', workspaceEpoch: 1,
 }))
 const clients = vi.hoisted(() => {
     const client = () => ({
@@ -21,7 +23,7 @@ const clients = vi.hoisted(() => {
     return { a: client(), b: client() }
 })
 vi.mock('../hooks/useAuth', () => ({
-    useAuth: () => ({ ...session, isAuthenticated: true, sessionPhase: 'authenticated', openLoginModal: vi.fn() }),
+    useAuth: () => testAuthValue(session),
 }))
 vi.mock('../hooks/useWorkspace', () => ({
     useWorkspace: () => ({
@@ -85,7 +87,7 @@ beforeEach(() => {
     vi.resetAllMocks()
     localStorage.clear()
     setAllTestFeatureFlags(true)
-    Object.assign(session, { accountKey: 'chat-owner', authEpoch: 1, workspaceId: WS_A, workspaceEpoch: 1 })
+    Object.assign(session, { userHash: 'chat-owner', accountKey: 'chat-owner', authEpoch: 1, workspaceId: WS_A, workspaceEpoch: 1 })
     window.history.replaceState(null, '', '#/chatroom')
     for (const api of Object.values(clients)) {
         for (const method of ['getCharacters', 'getWorlds', 'getItems', 'getAdventureTemplates', 'getAdventureSessions', 'getLorebooks', 'getStories'] as const) {
@@ -185,7 +187,7 @@ describe.each(mutations)('$name workspace ownership', ({ method, start }) => {
         await ready(view, '9')
         let request!: ReturnType<typeof start>
         act(() => { request = start(view.result.current) })
-        if (change === 'account') session.accountKey = 'another-chat-owner'
+        if (change === 'account') Object.assign(session, { userHash: 'another-chat-owner', accountKey: 'another-chat-owner' })
         else session.authEpoch++
         clients.a.getCharacterChats.mockResolvedValue([chatRow(9, WS_A, 'Fresh owner')])
         view.rerender()
@@ -263,7 +265,7 @@ describe('openCharacterChatById workspace ownership', () => {
         await ready(view, '9')
         let request!: Promise<boolean>
         act(() => { request = view.result.current.openCharacterChatById('77') })
-        if (change === 'account') session.accountKey = 'another-chat-owner'
+        if (change === 'account') Object.assign(session, { userHash: 'another-chat-owner', accountKey: 'another-chat-owner' })
         else session.authEpoch++
         view.rerender()
         await ready(view, '9')

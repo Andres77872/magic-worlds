@@ -16,7 +16,7 @@ function setup() {
     const editor = { getDocument: vi.fn(() => document), getInstanceToken: () => token, hasActiveSuggestion: vi.fn(() => false),
         reviewGeneration: vi.fn(() => true), focus: vi.fn() }
     const source: NovelAssistantSource = { key: 'author/workspace/book', storyId: fixture.index.id, isCurrent: () => owned,
-        prepare: vi.fn(), preview: vi.fn(), getTurn: vi.fn(), turnState: vi.fn(), stopTurn: vi.fn(), generation: vi.fn(), stash: vi.fn(), sceneDocument: vi.fn(), acceptTogether: vi.fn(), recoverTogether: vi.fn(), undoTogether: vi.fn(),
+        prepare: vi.fn(), preview: vi.fn(), getTurn: vi.fn(), turnState: vi.fn(), stopTurn: vi.fn(), generation: vi.fn(), sceneDocument: vi.fn(), acceptTogether: vi.fn(), recoverTogether: vi.fn(), undoTogether: vi.fn(),
         refinement: vi.fn(), refinementForGeneration:vi.fn(), refinementForVariant:vi.fn(), readRefinementSource:vi.fn(), reviewCandidate: vi.fn(async () => ({ index: fixture.index, detail: fixture.detail })) }
     let options: Parameters<typeof useStudioAssistantReview>[0] = { source, story: fixture.index, scene: origin, selectedUnit: origin.id,
         draft: { sceneId: origin.id, document: origin.document, saveState: 'saved', suspended: false, recovery: null, conflictServer: null, online: true, getRevision: () => 1 },

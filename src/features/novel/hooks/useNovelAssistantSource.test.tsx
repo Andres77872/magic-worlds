@@ -9,7 +9,7 @@ import { useNovelAssistantSource } from './useNovelAssistantSource'
 function setup() {
     const fixture = novelAssistantReviewFixture()
     let owned = true
-    const api = { getStoryStudioIndex: vi.fn(async () => fixture.index), getStoryGenerationHistoryDetail: vi.fn(async () => fixture.detail), stashStoryGeneration: vi.fn(),
+    const api = { getStoryStudioIndex: vi.fn(async () => fixture.index), getStoryGenerationHistoryDetail: vi.fn(async () => fixture.detail), acceptStoryGenerationsTogether: vi.fn(),
         previewNovelAssistantTurn:vi.fn<ApiService['previewNovelAssistantTurn']>(async()=>structuredClone(refined.preview) as unknown as NovelAssistantTurnPreview),getStoryRefinementParent:vi.fn(),getStoryRevision:vi.fn() }
     const source = { key: 'author/workspace/book', storyId: fixture.index.id, isCurrent: () => owned, prepare: vi.fn() }
     const workspace = { workspaceId: 'workspace', isCurrent: () => owned, detachedApi: () => api as unknown as ApiService }
@@ -45,16 +45,15 @@ it('rejects a preview that substitutes the displayed retained writing even with 
     altered.parent.output+=' Unreviewed local change.'
     await expect(test.result.current!.preview(7,context.request,{mode:'inherit'},new AbortController().signal,altered))
         .rejects.toMatchObject({status:409,code:'NOVEL_REFINEMENT_PARENT_CHANGED'})
-    expect(test.api.stashStoryGeneration).not.toHaveBeenCalled()
+    expect(test.api.acceptStoryGenerationsTogether).not.toHaveBeenCalled()
 })
 
-it.each(['candidate', 'stashed'] as const)('reads the exact owned %s before handing it to Studio', async status => {
+it('reads the exact owned candidate before handing it to Studio', async () => {
     const test = setup(), signal = new AbortController().signal
-    test.detail.generation.status = status
     expect(await test.result.current!.reviewCandidate(test.record, signal)).toEqual({ index: test.index, detail: test.detail })
     expect(test.api.getStoryStudioIndex).toHaveBeenCalledExactlyOnceWith(test.index.id, { signal })
     expect(test.api.getStoryGenerationHistoryDetail).toHaveBeenCalledExactlyOnceWith(test.index.id, test.record.result.proposal!.id, { signal })
-    expect(test.api.stashStoryGeneration).not.toHaveBeenCalled()
+    expect(test.api.acceptStoryGenerationsTogether).not.toHaveBeenCalled()
 })
 
 it.each(['source', 'location', 'accepted', 'rejected', 'output', 'instruction', 'revision', 'scene', 'story', 'selection', 'read_only'])('blocks a changed %s read without a write', async change => {
@@ -70,7 +69,7 @@ it.each(['source', 'location', 'accepted', 'rejected', 'output', 'instruction', 
     if (change === 'selection') generation.inputRange = null
     if (change === 'read_only') test.index.status = 'archived'
     await expect(test.result.current!.reviewCandidate(test.record, new AbortController().signal)).rejects.toMatchObject({ status: 409, code: ['source','read_only'].includes(change)?'STORY_ASSISTANT_SOURCE_CHANGED':'STORY_PROPOSAL_CONFLICT' })
-    expect(test.api.stashStoryGeneration).not.toHaveBeenCalled()
+    expect(test.api.acceptStoryGenerationsTogether).not.toHaveBeenCalled()
 })
 
 it('fences an owner change after the reads and retains the original frozen record', async () => {

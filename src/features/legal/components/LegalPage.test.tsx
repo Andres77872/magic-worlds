@@ -28,11 +28,11 @@ vi.mock('@/infrastructure/api', async (importOriginal) => {
     return { ...actual, apiService: api }
 })
 
-// A signed, final version next to the shipped draft, so effective dates and
-// version switching can be exercised (R2-FE-01).
+// A second final version and a draft one next to the shipped document, so
+// effective dates, version switching and the draft notice can be exercised (R2-FE-01).
 vi.mock('../documents/termsDocuments', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../documents/termsDocuments')>()
-    const draft = actual.TERMS_DOCUMENTS['tos-v1']
+    const latest = actual.TERMS_DOCUMENTS['tos-v1']
     const section = (title: string, body: string) => ({ id: 'eligibility', title, body: [body] })
     const v2 = {
         id: 'tos-v2',
@@ -40,12 +40,18 @@ vi.mock('../documents/termsDocuments', async (importOriginal) => {
         en: { effectiveDate: '2027-01-15', sections: [section('Who can use Magic Worlds', 'Adults only.')] },
         es: { effectiveDate: '2027-01-15', sections: [section('Quién puede usar Magic Worlds', 'Solo personas adultas.')] },
     }
-    const registry = { ...actual.TERMS_DOCUMENTS, 'tos-v2': v2 }
+    const v3Draft = {
+        id: 'tos-v3',
+        status: 'draft' as const,
+        en: { effectiveDate: null, sections: [section('Who can use Magic Worlds', 'Being written.')] },
+        es: { effectiveDate: null, sections: [section('Quién puede usar Magic Worlds', 'En redacción.')] },
+    }
+    const registry = { ...actual.TERMS_DOCUMENTS, 'tos-v2': v2, 'tos-v3': v3Draft }
     return {
         ...actual,
         TERMS_DOCUMENTS: registry,
         termsDocumentFor: (version: string | null | undefined) => actual.termsDocumentFor(version, registry),
-        displayedTermsDocument: (version: string | null | undefined) => actual.termsDocumentFor(version, registry) ?? draft,
+        displayedTermsDocument: (version: string | null | undefined) => actual.termsDocumentFor(version, registry) ?? latest,
     }
 })
 
@@ -117,13 +123,12 @@ describe('LegalPage', () => {
         expect(nav.getByRole('button', { name: 'Política de privacidad' })).toHaveAttribute('aria-current', 'page')
     })
 
-    it('renders the Terms of Service outline under a visible draft notice', () => {
+    it('renders the published Terms of Service with their effective date and no draft notice', () => {
         render(<LegalPage page="terms" />)
 
         expect(screen.getByRole('heading', { name: 'Terms of Service', level: 1 })).toBeTruthy()
-        const notice = screen.getByRole('note')
-        expect(notice).toHaveTextContent('Draft — pending legal review')
-        expect(notice).toHaveTextContent('not in effect yet')
+        expect(screen.queryByRole('note')).toBeNull()
+        expect(screen.getByTestId('terms-effective-date')).toHaveTextContent('In effect from December 7, 2026')
         for (const heading of ['Eligibility and age', 'Acceptable use', 'Third-party AI providers', 'Enforcement', 'AI-generated voices']) {
             expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
         }
@@ -133,10 +138,11 @@ describe('LegalPage', () => {
         expect(nav.getByRole('button', { name: 'Terms of Service' })).toHaveAttribute('aria-current', 'page')
     })
 
-    it('marks the Spanish Terms of Service as a draft too', () => {
+    it('shows the Spanish Terms of Service as published too', () => {
         renderSpanish(<LegalPage page="terms" />)
 
-        expect(screen.getByRole('note')).toHaveTextContent('Borrador: pendiente de revisión legal')
+        expect(screen.queryByRole('note')).toBeNull()
+        expect(screen.getByTestId('terms-effective-date')).toHaveTextContent('7 de diciembre de 2026')
     })
 
     describe('terms by version (R0-LEG-03, R2-FE-01)', () => {
@@ -152,7 +158,7 @@ describe('LegalPage', () => {
             }
         }
 
-        it('shows the document and version the server requires, keeping the draft banner', () => {
+        it('shows the document and version the server requires', () => {
             render(
                 <AttestationContext.Provider value={attestation({
                     required: [{ kind: 'age_18_plus', version: 'age-1' }, { kind: 'terms_of_service', version: 'tos-v1' }],
@@ -163,9 +169,30 @@ describe('LegalPage', () => {
             )
 
             expect(screen.getByTestId('terms-version')).toHaveTextContent('Terms version: tos-v1')
-            expect(screen.getByRole('note')).toHaveTextContent('Draft — pending legal review')
-            // A draft has no effective date.
+            expect(screen.getByTestId('terms-effective-date')).toHaveTextContent('In effect from December 7, 2026')
+            expect(screen.queryByRole('note')).toBeNull()
+        })
+
+        it('shows a version that is still a draft under the draft notice, with no effective date', () => {
+            render(
+                <AttestationContext.Provider value={attestation({ required: [{ kind: 'terms_of_service', version: 'tos-v3' }], accepted: [] })}>
+                    <LegalPage page="terms" />
+                </AttestationContext.Provider>,
+            )
+
+            expect(screen.getByTestId('terms-version')).toHaveTextContent('Terms version: tos-v3')
+            const notice = screen.getByRole('note')
+            expect(notice).toHaveTextContent('Draft — pending legal review')
+            expect(notice).toHaveTextContent('not in effect yet')
             expect(screen.queryByTestId('terms-effective-date')).toBeNull()
+            cleanup()
+
+            renderSpanish(
+                <AttestationContext.Provider value={attestation({ required: [{ kind: 'terms_of_service', version: 'tos-v3' }], accepted: [] })}>
+                    <LegalPage page="terms" />
+                </AttestationContext.Provider>,
+            )
+            expect(screen.getByRole('note')).toHaveTextContent('Borrador: pendiente de revisión legal')
         })
 
         it('renders a final version by its own text and effective date, without the draft banner', () => {

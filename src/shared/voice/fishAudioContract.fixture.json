@@ -22,43 +22,37 @@
     "is_global": false
   },
   "capabilities": {
-    "contract_version": 3,
-    "surfaces": {},
     "providers": [
       {
         "provider": "fish_audio",
         "profile_id": "fish_drama_3",
-        "label": "Fish Audio · Drama 3",
+        "label": "Fish Audio",
         "surfaces": {
           "preview": {
-            "standard": {
-              "controls": [],
-              "ranges": {},
-              "defaults": {},
-              "steps": {},
-              "user_editable": {},
-              "supports_emotion": true,
-              "supports_speed": false,
-              "max_chars": 1200,
-              "max_turn_chars": null,
-              "healthy": true,
-              "unavailable_reason": null
-            }
+            "controls": [],
+            "ranges": {},
+            "defaults": {},
+            "steps": {},
+            "user_editable": {},
+            "supports_emotion": true,
+            "supports_speed": false,
+            "max_chars": 1200,
+            "max_turn_chars": null,
+            "healthy": true,
+            "unavailable_reason": null
           },
           "narration": {
-            "standard": {
-              "controls": [],
-              "ranges": {},
-              "defaults": {},
-              "steps": {},
-              "user_editable": {},
-              "supports_emotion": true,
-              "supports_speed": false,
-              "max_chars": 1200,
-              "max_turn_chars": 2500,
-              "healthy": true,
-              "unavailable_reason": null
-            }
+            "controls": [],
+            "ranges": {},
+            "defaults": {},
+            "steps": {},
+            "user_editable": {},
+            "supports_emotion": true,
+            "supports_speed": false,
+            "max_chars": 1200,
+            "max_turn_chars": 2500,
+            "healthy": true,
+            "unavailable_reason": null
           }
         },
         "languages": [
@@ -69,10 +63,39 @@
         "operations": [
           "preview",
           "narration"
+        ],
+        "models": [
+          {
+            "model_id": "drama-3",
+            "label": "Drama 3",
+            "settings": [],
+            "supports_emotion": true,
+            "supports_direction": true,
+            "supports_pronunciation": true,
+            "supports_scoped_delivery": true,
+            "surfaces": [
+              "preview",
+              "narration",
+              "admin_lab"
+            ]
+          },
+          {
+            "model_id": "s2.1-pro",
+            "label": "S2.1 Pro",
+            "settings": [],
+            "supports_emotion": true,
+            "supports_direction": true,
+            "supports_pronunciation": true,
+            "supports_scoped_delivery": false,
+            "surfaces": [
+              "preview",
+              "narration",
+              "admin_lab"
+            ]
+          }
         ]
       }
     ],
-    "provider_route": "elevenlabs",
     "consent_version_required": "voice-v2"
   }
 }

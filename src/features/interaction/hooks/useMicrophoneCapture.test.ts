@@ -226,31 +226,6 @@ describe('useMicrophoneCapture — restarts, mute, tuning and level', () => {
         expect(result.current.errorCode).toBeNull()
     })
 
-    it('reads the capture context output latency (else its base latency) for the turn record', async () => {
-        const contexts: Array<MockAudioContext & { outputLatency?: number; baseLatency?: number }> = []
-        class LatencyAudioContext extends MockAudioContext {
-            outputLatency?: number = 0.0214
-            baseLatency?: number = 0.005
-
-            constructor() {
-                super()
-                contexts.push(this)
-            }
-        }
-        Object.defineProperty(globalThis, 'AudioContext', { configurable: true, writable: true, value: LatencyAudioContext })
-
-        const { result } = await startCapture()
-        expect(result.current.outputLatencyMs?.()).toBe(21)
-        // Not reported yet (0) or not exposed: the base latency stands in.
-        contexts[0].outputLatency = 0
-        expect(result.current.outputLatencyMs?.()).toBe(5)
-        contexts[0].outputLatency = undefined
-        contexts[0].baseLatency = undefined
-        expect(result.current.outputLatencyMs?.()).toBeNull()
-        act(() => result.current.stop())
-        expect(result.current.outputLatencyMs?.()).toBeNull()
-    })
-
     it('does not run the no-input watchdog while muted, and re-arms it on unmute', async () => {
         vi.useFakeTimers()
         const { result } = await startCapture()
@@ -426,17 +401,6 @@ describe('useMicrophoneCapture — restarts, mute, tuning and level', () => {
             expect(onSegment.mock.calls[0][0].speech_end_perf_ms).toBeUndefined()
         } finally {
             now.mockRestore()
-        }
-    })
-
-    it('forwards the speech onset lag of a speech_start, and drops a malformed one', async () => {
-        const onVadState = vi.fn()
-        await startCapture({ onVadState })
-        act(() => lastNode().emit({ type: 'vad', state: 'speech_start', at_ms: 2_000, rms: 0.2, onset_lag_ms: 512 }))
-        expect(onVadState).toHaveBeenLastCalledWith('speech_start', expect.objectContaining({ onset_lag_ms: 512 }))
-        for (const onset_lag_ms of [-1, Number.NaN, '512']) {
-            act(() => lastNode().emit({ type: 'vad', state: 'speech_start', at_ms: 2_100, rms: 0.2, onset_lag_ms }))
-            expect(onVadState.mock.lastCall?.[1]).not.toHaveProperty('onset_lag_ms')
         }
     })
 

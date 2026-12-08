@@ -1,6 +1,6 @@
 # Current state and evidence
 
-To verify the current Story Studio contracts, run `bash scripts/verify_release.sh --spa --only smokes` from the API checkout. This command creates and removes its own temporary files. Paths in the dated entries below refer to historical runs.
+To verify the current Story Studio contracts, run `bash scripts/verify_release.sh --spa --only smokes` from the API checkout. This command creates and removes its own temporary files. Commands and paths in the dated entries below record historical runs and may refer to retired scripts or tests.
 
 **Source/lifecycle reconciliation, 2026-10-15:** the earlier documentation cleanup rechecked the chapter-based boundary and open save/acceptance/search mechanisms without rerunning its historical checks. A subsequent deep migration/cleanup review revalidated frontend/BFF storage and compatibility paths and ran the focused suites recorded below. Prior controlled reproductions and prototype measurements remain dated records; the HTML demo, provider and deployed state were not exercised. [14](14_status_and_roadmap.md) owns current delivery status.
 

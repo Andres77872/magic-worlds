@@ -4,12 +4,12 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { describe, expect, it } from 'vitest'
 import type { TFunction } from 'i18next'
 import { i18n } from '@/app/i18n'
-import { surfaceCapabilitiesFor } from '@/shared/voice'
+import { providerSurface } from '@/shared/voice'
 import { CAPABILITIES_EL_PLUS } from './fixtures'
 import { formatControlValue, normalizeSettingsForWrite, outOfRangeSettings, quantizeSetting, settingsChips, WRITE_STEP, writtenSetting } from './voiceSettings'
 
 const t = i18n.getFixedT('en') as TFunction
-const standard = surfaceCapabilitiesFor(CAPABILITIES_EL_PLUS, 'preview', 'standard')
+const standard = providerSurface(CAPABILITIES_EL_PLUS, 'elevenlabs', 'preview')
 
 describe('voiceSettings (R1-FE-02, EP-3)', () => {
     it('quantizes to the step, half to even, and clamps to the range', () => {

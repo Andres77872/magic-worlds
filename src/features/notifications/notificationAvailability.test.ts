@@ -13,7 +13,7 @@ const notice = (action_url: string | null, metadata: UserNotification['metadata'
 afterEach(() => vi.unstubAllEnvs())
 
 describe('notification destinations', () => {
-    it('checks same-origin links and disabled gallery modes without mutating history', () => {
+    it('checks same-origin links and disabled public and group routes without mutating history', () => {
         setTestFeatureFlags({ voices: false })
         setTestFeatureFlags({ communityCards: false })
         setTestFeatureFlags({ groupChats: false })
@@ -24,6 +24,10 @@ describe('notification destinations', () => {
         expect(notificationActionAvailable(notice('#/gallery/characters?view=public'))).toBe(false)
         expect(notificationActionAvailable(notice('#/gallery/characters?mode=group-chat'))).toBe(false)
         expect(notificationActionAvailable(notice('#/gallery/characters?card=c1'))).toBe(true)
+        // The routes those retired links open now are judged the same way.
+        expect(notificationActionAvailable(notice('#/community?card_type=character&character_role=character'))).toBe(false)
+        expect(notificationActionAvailable(notice('#/chatroom?mode=group-chat'))).toBe(false)
+        expect(notificationActionAvailable(notice('#/library?card_type=character&character_role=character&reveal=character%3Ac1'))).toBe(true)
     })
     it.each(['#/calls', '#/voices', '#/gallery/resources', '#/lorebook', '#/story', '#/interaction', '#/assistant'])(
         'offers no action into disabled %s', (hash) => {

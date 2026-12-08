@@ -1,4 +1,4 @@
-import type { StoryPlanAcknowledgement,StoryPlanItem,StoryPlanKind,StoryPlanPage,StoryPlanWrite } from '@/shared/types/storyPlanning.types'
+import type { StoryPlanAcknowledgement,StoryPlanItem,StoryPlanKind,StoryPlanPage,StoryPlanWrite,StoryStashSource,StoryStashSourceRef } from '@/shared/types/storyPlanning.types'
 import { isNovelRequestId,isNovelRevision,isRecord } from '@/shared/novelMutationJournal'
 
 const STATES:Record<StoryPlanKind,readonly string[]>={task:['open','done','dismissed','trashed'],fact:['proposed','approved','rejected','trashed'],stash:['kept','trashed']}
@@ -23,6 +23,19 @@ function factCodexDetails(data:Record<string,unknown>){
         :Array.isArray(fields)&&fields.length>0&&fields.every((field)=>CODEX_FIELDS.includes(field as string))&&new Set(fields).size===fields.length
 }
 
+const hash=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
+/** A stored stash source: a passage, a suggestion, or a version with its parent suggestion. */
+function stashSource(value:unknown):value is StoryStashSource {
+    if(!isRecord(value))return false
+    if(value.type==='passage')return only(value,['type'])
+    if(value.type==='generation')return only(value,['type','generationId'])&&id(value.generationId)
+    return value.type==='variant'&&only(value,['type','variantId','variantHash','generationId'])&&id(value.variantId)&&hash(value.variantHash)&&id(value.generationId)
+}
+/** The suggestion or version a write names, or null for a passage. */
+export function stashSourceKey(source:StoryStashSource|StoryStashSourceRef):string|null {
+    return source.type==='generation'?'generation:'+source.generationId:source.type==='variant'?'variant:'+source.variantId+':'+source.variantHash:null
+}
+
 function validData(kind:StoryPlanKind,data:unknown){
     if(!isRecord(data))return false
     if(kind==='task')return only(data,['title','body','sceneId','quote','sourceRevision','resolution','origin','originRef'])&&text(data.title,ANY,true)
@@ -34,8 +47,8 @@ function validData(kind:StoryPlanKind,data:unknown){
         &&text(data.subject,255,true)&&optionalId(data.subjectCardId)&&FACT_KINDS.includes(data.kind as string)&&text(data.statement,ANY,true)&&optional(data.object,255)
         &&optionalId(data.fromSceneId)&&optionalId(data.untilSceneId)&&optionalId(data.sourceSceneId)&&optional(data.quote,ANY)&&optionalRevision(data.sourceRevision)
         &&['author','assistant'].includes(data.origin as string)&&optional(data.originRef,128)
-    return only(data,['kind','title','text','sceneId','sourceRevision'])&&['cut','take'].includes(data.kind as string)&&text(data.title,ANY,true)&&text(data.text,ANY,true)
-        &&optionalId(data.sceneId)&&optionalRevision(data.sourceRevision)
+    return only(data,['kind','title','text','sceneId','sourceRevision','source'])&&['cut','take'].includes(data.kind as string)&&text(data.title,ANY,true)&&text(data.text,ANY,true)
+        &&optionalId(data.sceneId)&&optionalRevision(data.sourceRevision)&&stashSource(data.source)&&(data.source.type==='passage'||data.kind==='take')
 }
 
 export function verifyPlanItem<K extends StoryPlanKind>(value:unknown,storyId:string,kind:K):value is StoryPlanItem<K> {
@@ -56,7 +69,12 @@ export function verifyPlanPage<K extends StoryPlanKind>(value:unknown,storyId:st
 export function verifyPlanAck<K extends StoryPlanKind>(value:unknown,storyId:string,write:StoryPlanWrite<K>):value is StoryPlanAcknowledgement<K> {
     if(!isRecord(value)||!only(value,['kind','storyId','requestId','item'])||value.kind!=='plan_item'||value.storyId!==storyId||value.requestId!==write.requestId||!isNovelRequestId(value.requestId))return false
     const item=value.item,operation=write.operation
-    if(!verifyPlanItem(item,storyId,operation.kind)||item.id!==operation.id)return false
+    if(!verifyPlanItem(item,storyId,operation.kind))return false
+    const requested=operation.kind==='stash'&&operation.data?stashSourceKey((operation.data as {source:StoryStashSourceRef}).source):null
+    if(requested!==null&&stashSourceKey((item.data as {source:StoryStashSource}).source)!==requested)return false
+    // A story keeps one item per suggestion or version: saving one again answers with that item, kept.
+    if(operation.op==='create'&&requested!==null)return item.state==='kept'
+    if(item.id!==operation.id)return false
     if(operation.op==='create')return item.revision===1&&(operation.state===undefined||item.state===operation.state)
     return item.revision===operation.expectedRevision+1&&(operation.state===undefined||item.state===operation.state)
 }

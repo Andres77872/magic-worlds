@@ -1,6 +1,6 @@
 import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiService, ChatImagesUnsupportedError } from '../index'
+import { apiService } from '../index'
 
 function jsonResponse(body: unknown, status = 200): Response {
     return {
@@ -54,13 +54,9 @@ describe('chat message images API', () => {
         await expect(apiService.listChatMessageImages('adventure-sessions', 7, 101)).resolves.toEqual([generation])
     })
 
-    it('tells an older server from a missing message', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Not Found' }, 404)))
-        await expect(apiService.listChatMessageImages('adventure-sessions', 7, 101)).rejects.toBeInstanceOf(ChatImagesUnsupportedError)
-
+    it('reports a missing message with its server code', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: { category: 'not_found', detail: 'Message not found.', code: 'CHAT_MESSAGE_NOT_FOUND' } }, 404)))
         const error = await apiService.generateChatMessageImage('adventure-sessions', 7, 101).catch((caught: unknown) => caught)
-        expect(error).not.toBeInstanceOf(ChatImagesUnsupportedError)
         expect(error).toMatchObject({ status: 404, code: 'CHAT_MESSAGE_NOT_FOUND' })
     })
 })

@@ -413,6 +413,15 @@ Rollout must follow this order. All frame models are `extra="forbid", strict=Tru
 
 ### 5.2 Durable row: `voice_turn_metrics`
 
+> **Status 2026-12-07:** both tables were dropped by the `2026_12_schema_cleanup` upgrade because nothing read them, and the pipeline that fed them has been removed from both repos. Removed parts:
+> - the API's in-memory recorder (`turn_metrics.py`) and the api.magic_llm exchange timing (`llm_exchange_timing.py`);
+> - the settings `VOICE_TURN_METRICS_ENABLED`, `DEPLOY_ENV`, `DEPLOY_REGION` and `APP_BUILD`;
+> - the `voice_turn_client_metrics` frame (5.1) and the SPA's turn timeline (`callPlaybackTiming.ts`, with its `mw.voice.first_audible` mark);
+> - the client hooks that fed the timeline only: player stall events, playback path, capture output latency and the VAD `onset_lag_ms`;
+> - the `voice_start.protocol_version` / `voice_ready.protocol` handshake, which existed only to advertise the frame.
+>
+> The server now ignores that frame like any unknown type. The tolerant socket rules (01_protocol_v2.md §2.2: ignored frames, the 1,000-frame abuse bound, strict handshake) stay. Bringing measurement back needs a reader (a dashboard or evaluation job) first. The rest of this section is the original design.
+
 There is one row per assistant turn, upserted by `turn_id`. The engine accumulates the values in memory, and a background task writes the row after the turn ends. The client frame is merged in by a second upsert. Server intervals are monotonic. Stamps are `DATETIME(3)`.
 
 | Group | Columns | Notes |

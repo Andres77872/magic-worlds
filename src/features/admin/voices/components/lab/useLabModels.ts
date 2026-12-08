@@ -12,7 +12,7 @@
  */
 import { useEffect, useState } from 'react'
 import { apiService } from '@/infrastructure/api'
-import type { LabModelAlias, LabTextNormalization, NarrationTier } from '@/shared'
+import type { LabModelAlias, LabTextNormalization } from '@/shared'
 import {
     LAB_MODELS,
     LAB_OUTPUT_FORMATS,
@@ -45,6 +45,8 @@ export interface LabModels {
 const SETTING_KEYS: readonly LabSettingKey[] = ['stability', 'similarity_boost', 'style', 'use_speaker_boost', 'speed']
 const PLAYABLE_FORMATS: ReadonlySet<string> = new Set(LAB_OUTPUT_FORMATS_R1)
 const NORMALIZATIONS: ReadonlySet<string> = new Set(LAB_TEXT_NORMALIZATIONS)
+/** The lab aliases that play a Fish Audio model. */
+const FISH_ALIASES: ReadonlySet<string> = new Set(['fish_drama_3', 'fish_s2_1_pro'])
 
 function r0Option(profile: LabModelProfile): LabModelOption {
     return {
@@ -67,12 +69,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const flag = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback)
 const strings = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null)
 
-function tierOf(value: unknown, fallback: NarrationTier | null): NarrationTier | null {
-    if (value === 'standard' || value === 'expressive') return value
-    if (value === null) return null
-    return fallback
-}
-
 function mergeRow(row: unknown): LabModelOption | null {
     if (!isRecord(row) || typeof row.model_alias !== 'string' || !row.model_alias.trim()) return null
     const alias = row.model_alias.trim() as LabModelAlias
@@ -81,16 +77,17 @@ function mergeRow(row: unknown): LabModelOption | null {
     const formats = strings(row.output_formats)?.filter((format) => PLAYABLE_FORMATS.has(format)) ?? []
     const normalization = (strings(row.text_normalization)?.filter((mode) => NORMALIZATIONS.has(mode)) ?? []) as LabTextNormalization[]
     const maxChars = typeof row.max_chars === 'number' && Number.isFinite(row.max_chars) && row.max_chars > 0 ? Math.floor(row.max_chars) : null
+    const fish = FISH_ALIASES.has(alias)
     return {
         alias,
         settings: settings ? SETTING_KEYS.filter((key) => settings.includes(key)) : [...(base?.settings ?? [])],
         sendsLanguageCode: flag(row.supports_language_code, base?.sendsLanguageCode ?? false),
-        tier: tierOf(row.tier, base?.tier ?? null),
+        provider: fish ? 'fish_audio' : base?.provider ?? 'elevenlabs',
         audioTags: flag(row.audio_tags, base?.audioTags ?? false),
         breaks: flag(row.breaks, base?.breaks ?? false),
         inlineIpa: flag(row.inline_ipa, base?.inlineIpa ?? false),
         label: typeof row.label === 'string' && row.label.trim() ? row.label.trim() : null,
-        available: ['fish_drama_3', 'fish_s2_1_pro'].includes(alias) ? row.available === true : row.available !== false,
+        available: fish ? row.available === true : row.available !== false,
         unavailableReason: typeof row.unavailable_reason === 'string' && row.unavailable_reason ? row.unavailable_reason : null,
         maxChars,
         outputFormats: formats.length > 0 ? [...new Set(formats)] : [...LAB_OUTPUT_FORMATS],

@@ -532,7 +532,9 @@ describe('NovelEditor keyboard ownership', () => {
     it('keeps the whole beat that was used in the saved document once accepted', async () => {
         const onDocumentChange = vi.fn()
         const onGenerate = vi.fn(async () => storyGeneration({ id: 'gen-beat', command: 'custom', output: 'Then the gate broke.' }))
-        render(<NovelEditor {...props({ initialBody: 'The gate held.', onDocumentChange, onGenerate })} />)
+        const onAcceptGeneration = vi.fn(async () => {})
+        render(<NovelEditor {...props({ initialBody: 'The gate held.', onDocumentChange, onGenerate,
+            getSettledSceneRevision: async () => 1, onAcceptGeneration })} />)
         fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
         fireEvent.change(await screen.findByTestId('beat-instruction'), { target: { value: 'make the gate fail' } })
         fireEvent.click(screen.getByTestId('beat-options-toggle'))
@@ -542,6 +544,7 @@ describe('NovelEditor keyboard ownership', () => {
         fireEvent.click(await screen.findByTestId('ai-action-accept'))
 
         await waitFor(() => expect(onDocumentChange).toHaveBeenCalled())
+        expect(onAcceptGeneration).toHaveBeenCalledExactlyOnceWith('gen-beat')
         const calls = onDocumentChange.mock.calls, saved = calls[calls.length - 1][0] as StoryManuscriptDocument
         expect(isStoryDocument(saved)).toBe(true)
         expect(saved.content.content?.find((node) => node.type === 'aiBeat')?.attrs).toEqual({
@@ -556,6 +559,50 @@ describe('NovelEditor keyboard ownership', () => {
         expect(screen.getByTestId('ai-beat-toggle')).toHaveAttribute('aria-expanded', 'false')
         fireEvent.click(screen.getByTestId('ai-beat-toggle'))
         expect(screen.getByTestId('ai-beat-instruction')).toHaveTextContent('Write a full scene.')
+    })
+
+    it('warns before inserting a beat when a save advances the scene revision during preview', async () => {
+        const ref = createRef<NovelEditorHandle>()
+        const onDocumentChange = vi.fn(), onAcceptGeneration = vi.fn(async () => {})
+        const onGenerate = vi.fn(async () => storyGeneration({ command: 'custom', output: 'Then the gate broke.' }))
+        let acknowledgeAutosave!: (revision: number) => void
+        const getSettledSceneRevision = vi.fn(() => new Promise<number>(resolve => { acknowledgeAutosave = resolve }))
+        render(<NovelEditor ref={ref} {...props({
+            initialBody: 'The gate held.\n\nMara waited.',
+            onDocumentChange, onAcceptGeneration, onGenerate, getSettledSceneRevision,
+        })} />)
+        fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
+        fireEvent.change(await screen.findByTestId('beat-instruction'), { target: { value: 'make the gate fail' } })
+        fireEvent.click(screen.getByTestId('beat-write'))
+        const accept = await screen.findByTestId('ai-action-accept')
+
+        const editor = ref.current!.getInstanceToken() as Editor
+        act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' in the rain') })
+        const authorDraft = ref.current!.getDocument()
+        expect(documentText(authorDraft!)).toContain(' in the rain')
+        onDocumentChange.mockClear()
+        fireEvent.click(accept)
+
+        expect(ref.current!.getDocument()).toEqual(authorDraft)
+        expect(getSettledSceneRevision).toHaveBeenCalledWith('story-1', 'scene-1')
+        await act(async () => { acknowledgeAutosave(2) })
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The scene changed after this suggestion was generated.')
+        expect(ref.current!.getDocument()).toEqual(authorDraft)
+        expect(onDocumentChange).not.toHaveBeenCalled()
+        expect(onAcceptGeneration).not.toHaveBeenCalled()
+
+        onGenerate.mockResolvedValueOnce(storyGeneration({
+            id: 'updated-beat', command: 'custom', baseRevision: 2, output: 'Then the gate creaked open.',
+        }))
+        getSettledSceneRevision.mockResolvedValue(2)
+        fireEvent.click(screen.getByTestId('ai-action-regenerate'))
+        fireEvent.click(await screen.findByTestId('ai-action-accept'))
+
+        await waitFor(() => expect(onAcceptGeneration).toHaveBeenCalledExactlyOnceWith('updated-beat'))
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        expect(documentText(ref.current!.getDocument()!)).toContain('Mara waited. in the rain')
+        expect(documentText(ref.current!.getDocument()!)).toContain('Then the gate creaked open.')
     })
 
     it('opens the beat composer at the caret with Mod-Enter', async () => {

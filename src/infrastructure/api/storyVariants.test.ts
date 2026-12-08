@@ -30,8 +30,8 @@ it('uses the owned workspace for preview, creation, bounded history and a fresh 
     for (const [, init] of fetchMock.mock.calls) expect(init.headers).toMatchObject({ 'X-Workspace-Id': workspaceId, Authorization: 'Bearer version-token' })
 })
 it('recovers the exact creation or decision receipt through GET without another write', async () => {
-    const record = wire.records[1], decision: StoryVariantDecision = { requestId: 'stash-version-once',
-        reference: { id: record.variant.id, variantHash: record.variant.variantHash }, expectedStatus: 'candidate', decision: 'stash' }
+    const record = wire.records[0], decision: StoryVariantDecision = { requestId: 'reject-version-once',
+        reference: { id: record.variant.id, variantHash: record.variant.variantHash }, expectedStatus: 'candidate', decision: 'reject' }
     fetchMock.mockResolvedValueOnce(response(null)).mockResolvedValueOnce(response(wire.creationReceipt))
         .mockResolvedValueOnce(response(record)).mockResolvedValueOnce(response(record))
     expect(await apiService.getStoryVariantResult(storyId, write)).toBeNull()

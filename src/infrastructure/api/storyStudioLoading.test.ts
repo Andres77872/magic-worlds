@@ -22,6 +22,13 @@ it('rejects full outputs in summary pages, excess previews, foreign details and 
     }
     expect(verifyGenerationHistoryPage({...page(),before:'generation-1',nextBefore:'generation-1'},'story-1','generation-1')).toBe(false)
     expect(verifyGenerationDetail(generationDetail(),'story-1','foreign')).toBe(false)
+    // Stash membership is part of every summary and detail; the retired `stashed` status is not.
+    const unsaved:Record<string,unknown>={...generationSummary()},detail:Record<string,unknown>={...generationDetail()}
+    Reflect.deleteProperty(unsaved,'saved');Reflect.deleteProperty(detail,'saved')
+    for(const item of [unsaved,{...generationSummary(),saved:'yes'},{...generationSummary(),status:'stashed'}])
+        expect(verifyGenerationHistoryPage({...page(),items:[item]},'story-1',null)).toBe(false)
+    expect(verifyGenerationDetail(detail,'story-1','generation-1')).toBe(false)
+    expect(verifyGenerationDetail({...generationDetail(),saved:true},'story-1','generation-1')).toBe(true)
 })
 it('reads summary pages and one full generation through separate owned endpoints',async()=>{
     const signal=new AbortController().signal

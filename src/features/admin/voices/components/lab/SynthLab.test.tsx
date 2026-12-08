@@ -87,7 +87,7 @@ describe('SynthLab (AC-R10)', () => {
         expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
     })
 
-    it('takes the Flash and v4 limit from the real R0 capabilities (narration tier), else the BFF lab cap', async () => {
+    it('takes the v4 limit from the real capabilities (ElevenLabs narration), else the BFF lab cap', async () => {
         mock().getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities(BFF_R0_BODY))
         await renderLab()
         await waitFor(() => expect(mock().getVoiceCapabilities).toHaveBeenCalled())
@@ -95,17 +95,18 @@ describe('SynthLab (AC-R10)', () => {
         expect(await screen.findByText('The text exceeds the model limit of 1200 characters.')).toBeInTheDocument()
         expect(screen.getByText('1201 / 1200 characters')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
-        // v4 is the Expressive narration row: the same 1,200 characters.
+        // Choosing v4 again keeps the narration row's 1,200 characters.
         chooseOption('Model', 'v4')
         expect(screen.getByText('1201 / 1200 characters')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
     })
 
-    it('prefers an admin_lab entry over the narration tier when one is listed', async () => {
+    it('prefers an admin_lab surface over narration when the provider lists one', async () => {
+        const [elevenlabs, ...others] = BFF_R0_BODY.providers
         mock().getVoiceCapabilities.mockResolvedValue(
             toVoiceCapabilities({
                 ...BFF_R0_BODY,
-                surfaces: { ...BFF_R0_BODY.surfaces, admin_lab: { standard: { controls: [], max_chars: 900 } } },
+                providers: [{ ...elevenlabs, surfaces: { ...elevenlabs.surfaces, admin_lab: { controls: [], max_chars: 900, healthy: true } } }, ...others],
             }),
         )
         await renderLab()
@@ -151,7 +152,6 @@ describe('SynthLab with the lab model list (R1-FE-06, A4)', () => {
     const a4Row = (overrides: Record<string, unknown> = {}) => ({
         model_alias: 'el_v4',
         label: 'Eleven v4',
-        tier: 'expressive',
         available: true,
         unavailable_reason: null,
         max_chars: 3000,

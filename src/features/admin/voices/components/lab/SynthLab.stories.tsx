@@ -16,7 +16,6 @@ const LISTED_MODELS: AdminLabModel[] = [
     {
         model_alias: 'el_v4',
         label: 'Eleven v4',
-        tier: 'standard',
         available: true,
         unavailable_reason: null,
         max_chars: 3000,

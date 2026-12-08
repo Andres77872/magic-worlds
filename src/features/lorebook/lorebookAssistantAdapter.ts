@@ -130,11 +130,13 @@ export const lorebookAssistantAdapter: AssistantAdapter<'lorebook'> = {
             return {
                 kind: 'lorebook',
                 message,
-                ...(binding.mode ? { mode: binding.mode, draft_key: binding.draftKey, draft_version: binding.draftVersion } : {}),
+                mode: binding.mode,
+                draft_key: binding.draftKey,
+                draft_version: binding.draftVersion,
                 current,
             }
         }
-        if (binding.mode && (!binding.current.writeStamp || binding.current.writeStamp !== bound.target?.writeStamp)) {
+        if (!binding.current.writeStamp || binding.current.writeStamp !== bound.target?.writeStamp) {
             throw new ApiError(409, 'Reload the latest saved lorebook before continuing.', { code: 'ASSISTANT_TARGET_SNAPSHOT_STALE' })
         }
         if (bound.target && contentKey(binding.current) !== contentKey(normalizeLorebook(bound.target))) {
@@ -145,7 +147,8 @@ export const lorebookAssistantAdapter: AssistantAdapter<'lorebook'> = {
         return {
             kind: 'lorebook',
             message,
-            ...(binding.mode ? { mode: binding.mode, write_stamp: binding.current.writeStamp } : {}),
+            mode: binding.mode,
+            write_stamp: binding.current.writeStamp,
             expected_revision: bound.cas.revision,
             expected_content_hash: bound.cas.content_hash,
         }

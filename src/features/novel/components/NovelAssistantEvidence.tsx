@@ -27,12 +27,14 @@ import type { BulkScenes } from './NovelBulkScenes'
 import type { PlanItems } from '../hooks/usePlanItems'
 import {ApiError} from '@/infrastructure/api'
 
-export function NovelAssistantEvidence({ turns, story, source, readOnly, onReviewSuggestion,onRefineSuggestion,onAuthorVersions,refineDisabled=false,facts,tasks,onDraftStep,structure,summaries,outline,copy,referenceLabels=[],together }: {
+export function NovelAssistantEvidence({ turns, story, source, readOnly, onReviewSuggestion,onRefineSuggestion,onAuthorVersions,refineDisabled=false,facts,tasks,stash,onDraftStep,structure,summaries,outline,copy,referenceLabels=[],together }: {
     turns: AssistantTurn[]; story: StoryOutline; source: NovelAssistantSource; readOnly: boolean
     /** Where proposed facts from a reply are staged for the author's review. */
     facts?: PlanItems<'fact'>
     /** Where continuity issues, critique notes and plan steps from a reply become open tasks. */
     tasks?: PlanItems<'task'>
+    /** The novel's stash: saving a suggestion keeps a copy of its text there; the suggestion stays reviewable. */
+    stash?: PlanItems<'stash'>
     /** Puts a plan step in the composer for its scene; true when the composer now holds it. */
     onDraftStep?: (step: PlanStepDraft) => boolean
     /** Applies a reply's proposed outline changes one at a time; absent where the outline cannot change. */
@@ -57,7 +59,7 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
     const [selection, setSelected] = useState<{ scope: string; record: NovelAssistantRecord; messageId: number } | null>(null)
     const selected = selection?.scope === scope ? selection.record : null
     const [detail, setDetail] = useState<StoryGenerationDetail | null>(null)
-    const [working, setWorking] = useState(false), [failed, setFailed] = useState<'read' | 'review' | 'refine'|'sources' | null>(null)
+    const [working, setWorking] = useState(false), [failed, setFailed] = useState<'read' | 'save' | 'review' | 'refine'|'sources' | null>(null)
     const serial = useRef(0), abort = useRef<AbortController | null>(null)
     useEffect(() => () => { serial.current++; abort.current?.abort() }, [source])
     const records = turns.filter(turn => turn.message.role === 'assistant' && turn.message.status === 'completed')
@@ -74,12 +76,16 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
         } catch { if (source.isCurrent() && serial.current === owner && !controller.signal.aborted) setFailed('read') }
         finally { if (source.isCurrent() && serial.current === owner) setWorking(false) }
     }
-    async function stash() {
-        if (!selected?.result.proposal || !detail || readOnly || working || !source.isCurrent()) return
-        const owner = serial.current, proposal = selected.result.proposal
+    async function save() {
+        if (!selected?.result.proposal || !detail || !stash || readOnly || working || detail.saved || !source.isCurrent()) return
+        const owner = serial.current, generation = detail.generation
         setWorking(true); setFailed(null)
-        try { await source.stash(proposal.id); if (source.isCurrent() && serial.current === owner) await inspect(selected, selection!.messageId) }
-        catch { if (source.isCurrent() && serial.current === owner) setFailed('read') }
+        try {
+            // The server copies the suggestion's text; saving it again answers with the same stash item.
+            await stash.create({ kind: 'take', title: generation.output.trim().split(/\s+/).slice(0, 8).join(' '), source: { type: 'generation', generationId: generation.id } })
+            if (source.isCurrent() && serial.current === owner) await inspect(selected, selection!.messageId)
+        }
+        catch { if (source.isCurrent() && serial.current === owner) setFailed('save') }
         finally { if (source.isCurrent() && serial.current === owner) setWorking(false) }
     }
     async function review() {
@@ -118,14 +124,14 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
         {(records.length > 0 || together?.changeset || together?.failure) && <section aria-label={text('evidence')} className="space-y-3"><h3 className="font-display text-h3">{text('evidence')}</h3><NovelAssistantTogether records={records.map(row => row.record)} story={story} together={together} readOnly={readOnly} />{records.map(({ id, record }) => <Card key={id} className="space-y-2 p-3"><p className="whitespace-pre-wrap text-body">{record.context.request.message}</p><div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="secondary" onClick={() => void inspect(record, id)}>{text(record.result.proposal ? 'readProposal' : 'inspectEvidence')}</Button>{record.result.facts?.length ? <Badge tone="arcane">{text('facts.count', { count: record.result.facts.length })}</Badge> : null}{record.result.issues?.length ? <Badge tone="warning">{text('issues.count', { count: record.result.issues.length })}</Badge> : null}{record.result.notes?.length ? <Badge tone="arcane">{text('notes.count', { count: record.result.notes.length })}</Badge> : null}{record.result.plan ? <Badge tone="ember">{text('plan.count', { count: record.result.plan.steps.length })}</Badge> : null}{record.result.structure?.length ? <Badge tone="arcane">{text('structure.count', { count: record.result.structure.length })}</Badge> : null}</div></Card>)}</section>}
         <Modal open={Boolean(selected)} onClose={close} title={text(proposal ? 'proposal' : 'evidence')} size="lg" footer={selected && proposal ? <div className="w-full space-y-3">
             {working && <p role="status">{t('novelEditor.loading.historyLoading')}</p>}
-            {failed && <Callout tone="warning" role="alert">{failed === 'sources'?text('proposalChanged'):failed === 'review' ? text('proposalReviewFailed') : failed==='refine'?text('refineFailed'):t('novelEditor.loading.historyFailed')}</Callout>}
+            {failed && <Callout tone="warning" role="alert">{failed === 'sources'?text('proposalChanged'):failed === 'review' ? text('proposalReviewFailed') : failed==='refine'?text('refineFailed'):failed==='save'?text('stashFailed'):t('novelEditor.loading.historyFailed')}</Callout>}
             <div className="flex flex-wrap justify-end gap-2">
                 {onAuthorVersions&&detail&&<Button variant="secondary" size="sm" disabled={working} onClick={()=>{onAuthorVersions(detail.generation,false);close()}}>{t('novelEditor.variants.versions')}</Button>}
-                {onAuthorVersions&&!readOnly&&detail&&['candidate','stashed'].includes(detail.generation.status)&&<Button variant="secondary" size="sm" disabled={working||refineDisabled} onClick={()=>{onAuthorVersions(detail.generation,true);close()}}>{t('novelEditor.variants.open')}</Button>}
+                {onAuthorVersions&&!readOnly&&detail&&detail.generation.status==='candidate'&&<Button variant="secondary" size="sm" disabled={working||refineDisabled} onClick={()=>{onAuthorVersions(detail.generation,true);close()}}>{t('novelEditor.variants.open')}</Button>}
                 <Button variant="secondary" size="sm" disabled={working} onClick={() => void inspect(selected, selection!.messageId)}>{t('novelEditor.loading.historyRefresh')}</Button>
-                {!readOnly && detail && ['candidate', 'stashed'].includes(detail.generation.status) && <Button variant="secondary" size="sm" disabled={working || detail.generation.status === 'stashed'} onClick={() => void stash()}>{text('stashSuggestion')}</Button>}
+                {stash && !readOnly && detail && <Button variant="secondary" size="sm" disabled={working || detail.saved} onClick={() => void save()}>{text(detail.saved ? 'stashSaved' : 'stashSuggestion')}</Button>}
                 {onRefineSuggestion&&!readOnly&&detail&&detail.location==='active'&&<Button variant="secondary" size="sm" disabled={working||refineDisabled} onClick={()=>void refine()}>{text('refineSuggestion')}</Button>}
-                {onReviewSuggestion && !readOnly && detail && ['candidate', 'stashed'].includes(detail.generation.status) && <Button disabled={working} onClick={() => void review()}>{text('readProposal')}</Button>}
+                {onReviewSuggestion && !readOnly && detail && detail.generation.status === 'candidate' && <Button disabled={working} onClick={() => void review()}>{text('readProposal')}</Button>}
             </div>
         </div> : undefined}>
             {selected && <div className="space-y-4">
@@ -149,7 +155,7 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
                 <NovelAssistantSummaries record={selected} story={story} writer={summaries} readOnly={readOnly} sceneTitle={sceneTitle} />
                 <NovelAssistantWideSummaries record={selected} story={story} writer={summaries} readOnly={readOnly} />
                 {proposal && <>
-                    {detail && <Badge tone={detail.generation.status === 'accepted' ? 'ember' : 'arcane'}>{text('candidateStatus', { status: t('novelEditor.history.status.' + detail.generation.status) })}</Badge>}
+                    {detail && <div className="flex flex-wrap gap-2"><Badge tone={detail.generation.status === 'accepted' ? 'ember' : 'arcane'}>{text('candidateStatus', { status: t('novelEditor.history.status.' + detail.generation.status) })}</Badge>{detail.saved && <Badge tone="neutral">{t('novelEditor.history.saved')}</Badge>}</div>}
                     <NovelProposalReferences original={proposal.operation === 'replace_selection' ? proposal.selection?.quote ?? '' : original} proposed={proposal.markdown} labels={referenceLabels} />
                     <div className="grid gap-4 sm:grid-cols-2"><section><h3 className="mb-2 text-label">{text('original')}</h3><p className="whitespace-pre-wrap break-words font-narrative text-body text-parchment-200">{proposal.operation === 'replace_selection' ? proposal.selection?.quote : original}</p></section><section><h3 className="mb-2 text-label">{text('proposed')}</h3><p className="whitespace-pre-wrap break-words font-narrative text-body text-arcane-300">{proposal.markdown}</p></section></div>
                 </>}

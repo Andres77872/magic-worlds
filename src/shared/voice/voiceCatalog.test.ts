@@ -9,8 +9,8 @@ const ITEM = {
     gender: 'male', age: 'old', accent: 'british',
     primary_language: 'en',
     languages: [
-        { language: 'en', native: true, accent: 'british', accepted_models: ['standard', 'expressive'], sample_url: '/voices/catalog/vk_x/preview.mp3?lang=en&tier=standard&h=1' },
-        { language: 'es', native: false, accent: null, accepted_models: ['standard', 'eleven_flash_v2_5'], sample_url: '/voices/catalog/vk_x/preview.mp3?lang=es&tier=standard&h=2' },
+        { language: 'en', native: true, accent: 'british', accepted_models: ['standard', 'expressive'], sample_url: '/voices/catalog/vk_x/preview.mp3?lang=en&h=1' },
+        { language: 'es', native: false, accent: null, accepted_models: ['standard', 'eleven_flash_v2_5'], sample_url: '/voices/catalog/vk_x/preview.mp3?lang=es&h=2' },
     ],
     tags: ['narrator', 'mentor'],
     house_voice: true,

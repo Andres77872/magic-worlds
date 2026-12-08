@@ -15,11 +15,13 @@ import { useAuth, useNavigation } from '@/app/hooks'
 import { docsHeroArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isPageFeatureEnabled } from '@/shared/featureFlags'
+import { isRouteFeatureEnabled } from '@/app/router/linkAvailability'
+import { pageHash } from '@/features/gallery/galleryLinks'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { Button, Icon, IconTile, PageHeader, TabPanel, Tabs, tabPanelId, useIsDesktop, type TabOption } from '@/ui/primitives'
-import { DOC_SECTION_IDS, getDocsContent, sectionSearchText } from './docsContent'
-import { initiativeSearchText, roadmapDoneSearchText, roadmapItemSearchText, type RoadmapInitiativeId } from './roadmapContent'
-import { DocsQueryContext } from './docsQuery'
+import { DOC_SECTION_IDS, getDocsContent, sectionSearchBlocks } from './docsContent'
+import { roadmapSearchBlocks, type RoadmapInitiativeId } from './roadmapContent'
+import { DocsQueryContext, docsNeedles, matchesDocsQuery } from './docsQuery'
 import { DocsSearchField } from './DocsSearchField'
 import { focusDocsTarget, isAboveViewport, scrollDocsTargetIntoView } from './docsScroll'
 import { GuideView } from './guide/GuideView'
@@ -50,7 +52,7 @@ export function DocsPage() {
             : 'unavailable'
         const content = getDocsContent(t, planAccess)
         // The App map and its search index use the same visible destinations.
-        return { ...content, mapItems: content.mapItems.filter((item) => isPageFeatureEnabled(item.page)) }
+        return { ...content, mapItems: content.mapItems.filter((item) => isRouteFeatureEnabled(item.page, item.hash ?? pageHash(item.page))) }
     }, [t, isAuthenticated, flags])
     const desktop = useIsDesktop()
     const { route, navigate } = useDocsRoute()
@@ -62,20 +64,23 @@ export function DocsPage() {
     const [modifier] = useState(modifierKeyLabel)
 
     // Rebuild the search index with the current copy and available destinations.
-    const searchIndex = useMemo(() => docs.sections.map((section) => [section.id, sectionSearchText(docs, section.id)] as const), [docs])
+    const searchIndex = useMemo(() => docs.sections.map((section) => [section.id, sectionSearchBlocks(docs, section.id)] as const), [docs])
+    const roadmapIndex = useMemo(() => roadmapSearchBlocks(docs.roadmap), [docs.roadmap])
     const filtering = normalized.length > 0
+    // Each view looks for the phrase while it holds it, and for its words otherwise.
+    const guideNeedles = useMemo(() => docsNeedles(normalized, searchIndex.flatMap(([, blocks]) => blocks)), [searchIndex, normalized])
+    const roadmapNeedles = useMemo(() => docsNeedles(normalized, roadmapIndex), [roadmapIndex, normalized])
     const matchedIds = useMemo(
-        () => (filtering ? new Set(searchIndex.filter(([, text]) => text.includes(normalized)).map(([id]) => id)) : null),
-        [searchIndex, normalized, filtering],
+        () => (filtering
+            ? new Set(searchIndex.filter(([, blocks]) => blocks.some((block) => matchesDocsQuery(block, guideNeedles))).map(([id]) => id))
+            : null),
+        [searchIndex, guideNeedles, filtering],
     )
     const isMatch = useCallback((id: string) => !matchedIds || matchedIds.has(id), [matchedIds])
-    const roadmapMatches = useMemo(() => {
-        if (!filtering) return 0
-        const items = docs.roadmap.items.filter((item) => roadmapItemSearchText(item).includes(normalized)).length
-        const initiatives = docs.roadmap.initiatives.filter((initiative) => initiativeSearchText(initiative).includes(normalized)).length
-        const done = docs.roadmap.done.filter((entry) => roadmapDoneSearchText(entry).includes(normalized)).length
-        return items + initiatives + done
-    }, [docs.roadmap, normalized, filtering])
+    const roadmapMatches = useMemo(
+        () => roadmapIndex.filter((block) => matchesDocsQuery(block, roadmapNeedles)).length,
+        [roadmapIndex, roadmapNeedles],
+    )
 
     const resultText = !filtering
         ? ''
@@ -132,12 +137,13 @@ export function DocsPage() {
         document.querySelector<HTMLElement>(`#${TOC_ID} summary`)?.focus({ preventScroll: true })
     }
 
-    const goToPage = (page: PageType, gated?: boolean) => {
+    const goToPage = (page: PageType, gated?: boolean, hash?: string) => {
         if (gated && !isAuthenticated) {
             openLoginModal()
             return
         }
-        setPage(page)
+        if (hash) setPage(page, { hash })
+        else setPage(page)
     }
 
     const viewOptions: TabOption<DocsView>[] = [
@@ -148,7 +154,7 @@ export function DocsPage() {
     const primaryPage = actions.some((action) => action.page === 'adventure') ? 'adventure' : actions[0]?.page
 
     return (
-        <DocsQueryContext.Provider value={normalized}>
+        <DocsQueryContext.Provider value={view === 'guide' ? guideNeedles : roadmapNeedles}>
             <div className="relative mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 py-6 sm:px-8 sm:py-10">
                 <section aria-labelledby="docs-title" className="relative overflow-hidden rounded-2xl border border-line-faint">
                     <img src={docsHeroArt} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-[.22]" />

@@ -96,6 +96,7 @@ R1–R6 are implemented as **one bundled upgrade**, `2026_10_voice_turn_metrics`
 | 05 | [Target schema](05_target_schema.md) | **§0: the target for this refactor (126 → 120), applied to `.90` on 2026-10-26.** §1–4: the original long-term design (about 100 tables), dropped as a target and kept for reference |
 | 06 | [Refactor plan](06_migration_plan.md) | Per-domain upgrades in maintenance windows (R0–R6), validation gates G1–G8, runbook, decisions, effort |
 | 07 | [Phase 0 closeout](07_phase0_closeout.md) | Pre-upgrade snapshot, superseded by the 2026-10-26 apply. Live re-check on `.90` (2026-10-25): **HEAD was not deployed** there, and the stale schemas are already dropped. The backend unit suite is red (661 failures and 2 hanging files, all from before the audit), which blocks R0.4. Also holds the R0 status and the full test baseline. |
+| 08 | [Storage consolidation plan](08_storage_consolidation_plan.md) | **Proposed 2026-12-07, waiting for confirmation.** Three upgrade steps after `2026_12_novel_stash`: 7 default-model tables → 1, the job and asset tables → `job` + `job_file`, and file bytes out of table rows |
 
 ## Verdict
 

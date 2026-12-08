@@ -3,7 +3,7 @@ import { isVoicesFeatureEnabled, isCallsFeatureEnabled } from '@/shared/featureF
 import { useEffect, useState } from 'react'
 import type { ApiService } from '@/infrastructure/api'
 import type { VoiceCapabilities, VoiceCapabilityStatus, VoiceProvider } from '@/shared'
-import { FAIL_OPEN_VOICE_STATUS, surfaceCapabilitiesFor } from '@/shared/voice'
+import { FAIL_OPEN_VOICE_STATUS, providerSurface } from '@/shared/voice'
 
 /** The consent copy version the server requires (D25): only `voice-v2` after the voice purge (I-68). */
 export type VoiceConsentVersion = 'voice-v2' | 'voice-v3'
@@ -25,7 +25,7 @@ function availabilityOf(capabilities: VoiceCapabilities, provider: VoiceProvider
         ...(capabilities.status ?? FAIL_OPEN_VOICE_STATUS),
         ...(provider === 'fish_audio' ? {
             calls_available: capabilities.status?.calls_available === true
-                && surfaceCapabilitiesFor(capabilities, 'call', 'standard', provider)?.healthy === true,
+                && providerSurface(capabilities, provider, 'call')?.healthy === true,
         } : {}),
         consentVersion: capabilities.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
     }

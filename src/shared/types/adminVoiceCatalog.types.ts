@@ -24,7 +24,6 @@
  * here carries a bare provider voice-id field. Audio is a BFF media path,
  * base64 or a Blob — never hex.
  */
-import type { NarrationTier } from './auth.types'
 import type { VoiceEmotion, VoicePreset, VoiceSettingsV2 } from './voicePreset.types'
 
 // The root metrics envelopes (`/admin/voices/metrics/*`) ride on this module's barrel export.
@@ -746,7 +745,6 @@ export interface VoiceRuntimeSettingsResponse {
 export interface AdminLabModel {
     model_alias: LabModelAlias
     label: string
-    tier: NarrationTier | null
     available: boolean
     unavailable_reason: string | null
     max_chars: number

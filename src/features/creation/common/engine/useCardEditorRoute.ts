@@ -19,8 +19,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { transformCharacters, transformItems, transformWorlds } from '@/utils/cardTransforms'
-import type { CardEditType, CardEditVersion } from '@/features/gallery/galleryLinks'
-import type { PageType } from '@/shared'
+import { buildOwnedCardsHash, type CardEditType, type CardEditVersion } from '@/features/gallery/galleryLinks'
 
 export interface UseCardEditorRouteOptions {
     /**
@@ -37,12 +36,6 @@ export interface UseCardEditorRouteResult {
     version?: CardEditVersion
     /** The card id this editor is bound to (from the URL, else the in-memory editing card). */
     routeCardId: string | null
-}
-
-const GALLERY_PAGE: Record<CardEditType, PageType> = {
-    character: 'gallery-characters',
-    world: 'gallery-worlds',
-    item: 'gallery-items',
 }
 
 export function useCardEditorRoute(
@@ -125,8 +118,8 @@ export function useCardEditorRoute(
                     onCardLoadedRef.current?.(raw)
                 }
             } catch {
-                // Card deleted / not owned / unreachable → bounce to the gallery (the useful fallback).
-                if (!stale()) setPage(GALLERY_PAGE[cardType])
+                // Card deleted / not owned / unreachable → the Library on that card type (the useful fallback).
+                if (!stale()) setPage('library', { hash: buildOwnedCardsHash(cardType) })
             } finally {
                 if (!stale()) setBootstrapping(false)
             }

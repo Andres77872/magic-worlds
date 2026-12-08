@@ -16,7 +16,7 @@ export function novelAssistantReviewFixture() {
     const generation = storyGeneration({ id: proposal.id, storyId: proposal.storyId, sceneId: proposal.sceneId,
         chapterId: proposal.chapterId, baseRevision: proposal.baseRevision, command: proposal.operation === 'append_scene' ? 'continue' : 'rewrite',
         inputRange, output: proposal.markdown, instruction: proposal.instruction })
-    const detail: StoryGenerationDetail = { schemaVersion: 1, storyId: index.id, generation, chapterTitle: source.chapterTitle, sceneTitle: source.title, location: 'active' }
+    const detail: StoryGenerationDetail = { schemaVersion: 1, storyId: index.id, generation, chapterTitle: source.chapterTitle, sceneTitle: source.title, location: 'active', saved: false }
     const head = index.chapters.flatMap(chapter => chapter.scenes).find(scene => scene.id === proposal.sceneId)!
     const scene = storyScene({ ...head, document: manuscript(passage?.quote ?? '', passage?.anchor?.start.nodeId ?? 'fictional-source-block') })
     return { record, index, detail, scene }

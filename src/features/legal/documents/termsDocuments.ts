@@ -10,8 +10,9 @@
  *
  * `tos-v1` is the counsel outline already published on the Terms page: its
  * text is the `legal.pages.terms.sections.*` copy, read from the same locale
- * module so the page stays word for word what it was. It stays `draft` until
- * counsel signs the final terms (CN-2).
+ * module so the page stays word for word what it was. The owner published it
+ * as it stands on 2026-12-07 (the app is internal only), so an account can
+ * accept it and use voice. Counsel's final terms (CN-2) ship as a new version.
  */
 import { termsPageEn, termsPageEs } from '@/app/i18n/locales/voiceAccess'
 import { isShippable, type LegalDraft } from './legalPending'
@@ -36,15 +37,17 @@ const TOS_V1_SECTIONS = ['eligibility', 'acceptableUse', 'providers', 'enforceme
 
 type TermsPageCopy = typeof termsPageEn
 
+const TOS_V1_EFFECTIVE_DATE = '2026-12-07'
+
 function outlineV1(page: TermsPageCopy): TermsDocument {
     return {
-        effectiveDate: null,
+        effectiveDate: TOS_V1_EFFECTIVE_DATE,
         sections: TOS_V1_SECTIONS.map((id) => ({ id, title: page.sections[id].title, body: [page.sections[id].body1] })),
     }
 }
 
 export const TERMS_DOCUMENTS: Readonly<Record<string, LegalDraft<TermsDocument>>> = Object.freeze({
-    'tos-v1': { id: 'tos-v1', status: 'draft', en: outlineV1(termsPageEn), es: outlineV1(termsPageEs) },
+    'tos-v1': { id: 'tos-v1', status: 'final', en: outlineV1(termsPageEn), es: outlineV1(termsPageEs) },
 })
 
 /** The newest version in {@link TERMS_DOCUMENTS}: what a visitor without a server status reads. */

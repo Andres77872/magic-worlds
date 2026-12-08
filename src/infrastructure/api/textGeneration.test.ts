@@ -101,13 +101,6 @@ describe('saved generation streaming', () => {
         expect(fetchMock.mock.calls[0][0]).toMatch(/\/generate\/stream$/)
     })
 
-    it('omits transient credentials from context previews', async () => {
-        fetchMock.mockResolvedValueOnce(json({ cards: [], chapters: [], loreEntries: [], totalEstimatedTokens: 0 }))
-        await apiService.previewStoryContext('story-1', { sceneId: 'scene-1', baseRevision:1, command: 'continue',
-            llm: { expected_revision_id: 'revision-1', credentials: { api_key: 'FAKE_TRANSIENT_KEY' } } })
-        expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ sceneId: 'scene-1', baseRevision:1, command: 'continue' }))
-    })
-
     it.each(['missing_plan', 'different_request', 'different_execution', 'different_chapter', 'private_field'])('rejects %s in novel execution results', async (invalid) => {
 
         const result: Record<string, unknown> = storyResult('req-1')

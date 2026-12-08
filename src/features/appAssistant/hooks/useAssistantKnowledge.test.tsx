@@ -61,6 +61,17 @@ describe('useAssistantKnowledge (Workspace R1)', () => {
         expect(api.getLorebookResources).toHaveBeenCalledTimes(2)
     })
 
+    it('composes the digest only for a text reply, and counts sources either way', async () => {
+        const { result, rerender } = renderHook(({ digest }) => useAssistantKnowledge(null, digest),
+            { wrapper, initialProps: { digest: null as { inputTokens: number | null } | null } })
+        await waitFor(() => expect(result.current.counts.resources).toBe(1))
+        expect(result.current.knowledge).toBeNull()
+
+        rerender({ digest: { inputTokens: null } })
+        expect(result.current.knowledge?.markdown).toContain('[Resource res-a]')
+        expect(result.current.counts.resources).toBe(1)
+    })
+
     it('waits for a committed workspace before reading', () => {
         workspace = createWorkspaceTestState({ api, selectedWorkspaceId: null })
         const { result } = renderHook(() => useAssistantKnowledge(null), { wrapper })

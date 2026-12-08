@@ -9,8 +9,8 @@ import { Lock, RefreshCw, Send, Star, Trash2 } from 'lucide-react'
 import { apiService } from '@/infrastructure/api'
 import type { AdminCatalogUpdate, AdminCatalogVoice, VoiceAgeBucket, VoiceGender, VoiceSettingsV2, VoiceVisibility } from '@/shared'
 import { Badge, Button, Callout, Drawer, Field, Icon, Input, Select, SwitchRow, Textarea } from '@/ui/primitives'
-import { useVoiceCapabilitiesSnapshot } from '@/features/interaction/hooks/useVoiceCapabilitiesSnapshot'
-import { surfaceCapabilitiesFor } from '@/shared/voice'
+import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
+import { providerSurface } from '@/shared/voice'
 import { VoiceProviderTag } from '@/features/voices/components/VoiceProviderTag'
 import { AGE_BUCKETS, GENDERS, OWNED_SOURCE_KINDS } from '../../constants'
 import {
@@ -79,8 +79,8 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
     const [busy, setBusy] = useState<string | null>(null)
     const [refusal, setRefusal] = useState<ServerRefusal | null>(null)
     const [repoint, setRepoint] = useState<PendingRepoint | null>(null)
-    const capabilities = useVoiceCapabilitiesSnapshot(apiService, voice.provider === 'fish_audio')
-    const fishCallReady = surfaceCapabilitiesFor(capabilities, 'call', 'standard', 'fish_audio')?.healthy === true
+    const { capabilities } = useVoiceCapabilities({ enabled: voice.provider === 'fish_audio' })
+    const fishCallReady = providerSurface(capabilities, 'fish_audio', 'call')?.healthy === true
         && voice.acceptance.some((entry) => entry.model_id === 'drama-3' && entry.language === voice.primary_language && entry.verdict === 'pass')
 
     const published = isPublished(voice)

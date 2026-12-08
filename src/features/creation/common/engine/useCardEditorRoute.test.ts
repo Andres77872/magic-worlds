@@ -142,11 +142,11 @@ describe('useCardEditorRoute', () => {
         expect(result.current.routeCardId).toBeNull()
     })
 
-    it('bounces to the gallery when the card cannot be loaded', async () => {
+    it('bounces to the Library on that card type when the card cannot be loaded', async () => {
         mocks.cardEdit = { cardType: 'character', cardId: 'gone' }
         mocks.getCharacter.mockRejectedValue(new Error('404'))
         const { result } = renderHook(() => useCardEditorRoute('character'), { reactStrictMode: true })
-        await waitFor(() => expect(mocks.setPage).toHaveBeenCalledWith('gallery-characters'))
+        await waitFor(() => expect(mocks.setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=character&character_role=character' }))
         expect(mocks.setEditingCharacter).not.toHaveBeenCalled()
         expect(result.current.bootstrapping).toBe(false)
     })

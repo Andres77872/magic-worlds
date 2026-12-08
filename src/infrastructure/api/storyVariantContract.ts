@@ -15,7 +15,7 @@ const id = (v: unknown): v is string => scalar(v, 64) && Boolean(v) && v === v.t
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 const title = (v: unknown): v is string => scalar(v, 255) && Boolean(v) && v === v.trim() && !/[\r\n]/u.test(v)
 const timestamp = (v: unknown): v is string => scalar(v, 64) && Number.isFinite(Date.parse(v))
-const status = (v: unknown) => ['candidate', 'stashed', 'accepted', 'rejected'].includes(String(v))
+const status = (v: unknown) => ['candidate', 'accepted', 'rejected'].includes(String(v))
 const applied = (state: unknown, revision: unknown, base: number) => state === 'accepted'
     ? isNovelRevision(revision) && revision === base + 1 : revision === null
 
@@ -37,7 +37,7 @@ export function isStoryVariantCreate(v: unknown): v is StoryVariantCreate {
 export function isStoryVariantDecision(v: unknown): v is StoryVariantDecision {
     return isRecord(v) && exact(v, ['requestId', 'reference', 'expectedStatus', 'decision']) && isNovelRequestId(v.requestId)
         && isStoryVariantReference(v.reference) && v.requestId !== v.reference.id
-        && ['candidate', 'stashed'].includes(String(v.expectedStatus)) && ['stash', 'reject'].includes(String(v.decision))
+        && v.expectedStatus === 'candidate' && v.decision === 'reject'
 }
 export function isStoryVariantQuery(v: unknown): v is StoryVariantQuery {
     return isRecord(v) && Object.keys(v).every(key => ['generationId', 'before', 'limit'].includes(key))
@@ -57,22 +57,27 @@ export function verifyStoryVariantSnapshot(v: unknown, storyId: string, intent?:
     return intent === undefined || isStoryVariantIntent(intent) && v.id === intent.id && v.title === intent.title
         && p.id === intent.parent.generationId && v.parent.parentHash === intent.parent.parentHash && canonicalJson(op) === canonicalJson(intent.operation)
 }
+/** A read adds stash membership (`saved`) to the record a write receipt holds. */
 export function verifyStoryVariantRecord(v: unknown, storyId: string, reference?: StoryVariantReference): v is StoryVariantRecord {
-    return isRecord(v) && exact(v, ['schemaVersion', 'storyId', 'variant', 'status', 'appliedRevision', 'createdAt', 'updatedAt'])
+    return isRecord(v) && exact(v, ['schemaVersion', 'storyId', 'variant', 'status', 'appliedRevision', 'createdAt', 'updatedAt', ...('saved' in v ? ['saved'] : [])])
+        && (v.saved === undefined || typeof v.saved === 'boolean')
         && v.schemaVersion === 1 && v.storyId === storyId && verifyStoryVariantSnapshot(v.variant, storyId) && status(v.status)
         && applied(v.status, v.appliedRevision, v.variant.operation.expectedRevision) && timestamp(v.createdAt) && timestamp(v.updatedAt)
         && (reference === undefined || isStoryVariantReference(reference) && v.variant.id === reference.id && v.variant.variantHash === reference.variantHash)
 }
+/** Write receipts are immutable records of the write; only reads add stash membership. */
+const receipt = (v: unknown) => isRecord(v) && !('saved' in v)
 export function verifyStoryVariantCreation(v: unknown, storyId: string, write: StoryVariantCreate): v is StoryVariantRecord {
-    return isStoryVariantCreate(write) && verifyStoryVariantRecord(v, storyId, { id: write.intent.id, variantHash: write.reviewedHash })
+    return isStoryVariantCreate(write) && receipt(v) && verifyStoryVariantRecord(v, storyId, { id: write.intent.id, variantHash: write.reviewedHash })
         && v.status === 'candidate' && verifyStoryVariantSnapshot(v.variant, storyId, write.intent)
 }
 export function verifyStoryVariantDecision(v: unknown, storyId: string, write: StoryVariantDecision): v is StoryVariantRecord {
-    return isStoryVariantDecision(write) && verifyStoryVariantRecord(v, storyId, write.reference)
-        && v.status === (write.decision === 'stash' ? 'stashed' : 'rejected')
+    return isStoryVariantDecision(write) && receipt(v) && verifyStoryVariantRecord(v, storyId, write.reference)
+        && v.status === 'rejected'
 }
 function summary(v: unknown, storyId: string, generationId: string | null): v is StoryVariantSummary {
-    return isRecord(v) && exact(v, ['id', 'storyId', 'sceneId', 'generationId', 'variantHash', 'title', 'baseRevision', 'status', 'appliedRevision', 'createdAt', 'updatedAt'])
+    return isRecord(v) && exact(v, ['id', 'storyId', 'sceneId', 'generationId', 'variantHash', 'title', 'baseRevision', 'status', 'appliedRevision', 'createdAt', 'updatedAt', 'saved'])
+        && typeof v.saved === 'boolean'
         && id(v.id) && v.storyId === storyId && id(v.sceneId) && id(v.generationId) && v.id !== v.generationId
         && (generationId === null || v.generationId === generationId) && hash(v.variantHash) && title(v.title) && isNovelRevision(v.baseRevision)
         && status(v.status) && applied(v.status, v.appliedRevision, v.baseRevision) && timestamp(v.createdAt) && timestamp(v.updatedAt)

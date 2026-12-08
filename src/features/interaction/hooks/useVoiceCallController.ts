@@ -6,7 +6,7 @@ import { isSessionPersonaError } from '@/utils/characterRoles'
 import { i18n } from '@/app/i18n'
 import { registerActiveVoiceCall } from '@/features/call/activeVoiceCall'
 import { reduceLiveTranscript, type LiveTranscriptLine } from '@/features/call/liveTranscript'
-import { VOICE_CLIENT_METRICS_VERSION, VOICE_PROTOCOL_VERSION, readClientMetricsVersion, voiceErrorCode } from '@/infrastructure/api/voiceSocket'
+import { voiceErrorCode } from '@/infrastructure/api/voiceSocket'
 import type {
     VoiceAudioFormat,
     VoiceCallLimits,
@@ -25,7 +25,6 @@ import { VoicePlaybackBuffer, type VoicePlaybackState } from '../audio/voicePlay
 import { DEFAULT_CALL_AUDIO_FORMAT, isPlayableCallChunk } from '../audio/audioFormat'
 import type { CapturedVoiceSegment } from '../audio/voiceVadWorklet'
 import { segmentUploadVad } from '../audio/speechEndLag'
-import { CallPlaybackTiming, type CallTimelineContext } from '../audio/callPlaybackTiming'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
 import { type MicrophoneCaptureApi, type MicrophoneCaptureStatus, type VoiceVadTuning, useMicrophoneCapture } from './useMicrophoneCapture'
 import { type VoiceCallSocketApi, useVoiceCallSocket } from './useVoiceCallSocket'
@@ -330,28 +329,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const wakeLockRef = useRef<WakeLockSentinel | null>(null)
     const firstPlaybackAtRef = useRef<number | null>(null)
     const playbackRef = useRef<VoicePlaybackBuffer | null>(null)
-    /** This call's `voice_ready` advertised `voice_turn_client_metrics` v1 (protocol v2); reset per call. */
-    const clientMetricsRef = useRef(false)
-    /**
-     * Speech onset (`performance.now()`) of the utterance in progress: the VAD `speech_start`
-     * dated back by its `onset_lag_ms`. An auto barge-in's onset.
-     */
-    const speechStartAtRef = useRef<number | null>(null)
-    const playbackTimingRef = useRef(new CallPlaybackTiming())
-
-    // The turn timeline reads the live player, capture and socket, so it is wired once mounted.
-    useEffect(() => {
-        playbackTimingRef.current = new CallPlaybackTiming(undefined, {
-            // R01: one record per settled turn, best-effort, only to a server that advertised it
-            // and only on the call the turn belongs to.
-            onTurnMetrics: (frame, turnVoiceSessionId) => {
-                if (!clientMetricsRef.current || turnVoiceSessionId !== voiceSessionIdRef.current) return
-                socketRef.current?.turnMetrics?.(frame)
-            },
-            playedMs: (_voiceSessionId, turnId) => playbackRef.current?.playedMs?.(turnId),
-            callContext: () => readCallContext(captureRef.current),
-        })
-    }, [])
 
     // The buffer is owned per mount: unmount disposes it (detaching its audio events),
     // so a StrictMode re-mount must get a fresh one or "speaking" would never fire.
@@ -524,19 +501,12 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             const played = playbackRef.current?.playedMs?.(turnId)
             if (typeof played !== 'number') return
             socketRef.current?.playback?.(turnId, played)
-            const currentVoiceSessionId = voiceSessionIdRef.current
-            if (currentVoiceSessionId) recordTimeline(() => playbackTimingRef.current.progress(currentVoiceSessionId, turnId, played))
         }, PLAYBACK_PROGRESS_MS)
     }, [stopPlaybackProgress])
 
     const stopLocalResources = useCallback((stopOptions?: { closeSocket?: boolean; cancelPlayback?: boolean }) => {
         profilePreparationRef.current?.abort()
         profilePreparationRef.current = null
-        // R01: turns still open are reported now, while the socket may still be open.
-        recordTimeline(() => playbackTimingRef.current.flush(performance.now()))
-        playbackTimingRef.current.clear()
-        clientMetricsRef.current = false
-        speechStartAtRef.current = null
         stopPlaybackProgress()
         captureRef.current?.stop()
         abortUploads()
@@ -614,7 +584,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
 
         socketRef.current?.noteSegmentSeq(segment.seq)
         const sentAtMs = performance.now()
-        recordTimeline(() => playbackTimingRef.current.segmentSent(currentVoiceSessionId, segment.seq, segment.speech_end_perf_ms, sentAtMs))
         const controller = new AbortController()
         inFlightUploadsRef.current.set(segment.seq, controller)
         updateUploadQueueDepth()
@@ -684,8 +653,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         }
     }, [updateUploadQueueDepth, uploadSegment])
 
-    /** `bargeInOnsetMs`: the speech onset behind an automatic barge-in (none for the button). */
-    const sendBargeIn = useCallback((bargeInOnsetMs?: number): boolean => {
+    const sendBargeIn = useCallback((): boolean => {
         const currentVoiceSessionId = voiceSessionIdRef.current
         if (!currentVoiceSessionId) return false
         // WS-C1: name the interrupted turn and how much of it played, read before the
@@ -696,10 +664,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             frame.turn_id = interruptedTurnId
             const played = playbackRef.current?.playedMs?.(interruptedTurnId)
             if (typeof played === 'number' && Number.isFinite(played) && played >= 0) frame.played_ms = Math.round(played)
-            recordTimeline(() => playbackTimingRef.current.interrupted(currentVoiceSessionId, interruptedTurnId, performance.now(), {
-                playedMs: frame.played_ms,
-                bargeInOnsetMs,
-            }))
             dispatchTranscript({ type: 'assistant_interrupted', turnId: interruptedTurnId })
         }
         stopPlaybackProgress()
@@ -728,7 +692,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (audiblePlaybackStatus(playbackStatusRef.current, playbackTurnIdRef.current, audibleTurnIdRef.current) !== 'playing') return
         const firstPlaybackAt = firstPlaybackAtRef.current
         if (firstPlaybackAt !== null && Date.now() - firstPlaybackAt < AEC_WARMUP_MS) return
-        sendBargeIn(speechStartAtRef.current ?? undefined)
+        sendBargeIn()
     }, [sendBargeIn])
 
     const handlePlaybackState = useCallback((playbackState: VoicePlaybackState) => {
@@ -738,14 +702,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (playbackState.status === 'playing') audibleTurnIdRef.current = playbackState.turnId
         else if (playbackState.status === 'idle') audibleTurnIdRef.current = null
         if (mountedRef.current) setAutoplayBlocked(playbackState.status === 'blocked')
-        const stateTurnId = playbackState.turnId
-        if (stateTurnId) {
-            recordTimeline(() => playbackTimingRef.current.playbackState(
-                playbackState,
-                performance.now(),
-                playbackState.status === 'playing' ? playbackRef.current?.playbackPath?.(stateTurnId) : undefined,
-            ))
-        }
         if (playbackState.status === 'playing' && playbackState.turnId) {
             if (previous !== 'playing' || !playbackProgressRef.current) startPlaybackProgress(playbackState.turnId)
         } else if (playbackState.status !== 'playing') {
@@ -767,15 +723,9 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [maybeAutoBargeIn, recompute, startPlaybackProgress, stopPlaybackProgress])
 
     useEffect(() => playbackRef.current?.addStateListener(handlePlaybackState), [handlePlaybackState])
-    // R01: element stalls of the playing turn.
-    useEffect(() => playbackRef.current?.addMediaEventListener?.((event) => {
-        recordTimeline(() => playbackTimingRef.current.mediaEvent(event.type, event.voiceSessionId, event.turnId, performance.now()))
-    }), [])
 
     const handleReady = useCallback((frame: VoiceReadyFrame) => {
         clearReadyTimeout()
-        // Protocol v2: a frame newer than v1 goes only to a server that advertised it.
-        clientMetricsRef.current = readClientMetricsVersion(frame) === VOICE_CLIENT_METRICS_VERSION
         voiceSessionIdRef.current = frame.voice_session_id
         setVoiceSessionId(frame.voice_session_id)
         setLimits(frame.limits)
@@ -822,7 +772,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [recompute])
 
     const handleSegmentAck = useCallback((frame: VoiceSegmentAckFrame) => {
-        recordTimeline(() => playbackTimingRef.current.segmentAcked(frame.voice_session_id, frame.seq, frame.status, performance.now()))
         if (frame.status === 'rejected') {
             handleRejection(frame.seq, frame.reason)
             return
@@ -840,7 +789,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [clearNotice, setTurnPhase])
 
     const handleTurnStart = useCallback((frame: VoiceTurnStartFrame) => {
-        recordTimeline(() => playbackTimingRef.current.turnStarted(frame.voice_session_id, frame.turn_id, frame.segment_seq, performance.now()))
         serverTurnActiveRef.current = true
         serverTurnIdRef.current = frame.turn_id
         activeTurnIdRef.current = frame.turn_id
@@ -858,7 +806,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
 
     const handleAudioChunk = useCallback((frame: VoiceAudioChunkFrame) => {
         const playable = isPlayableCallChunk(frame)
-        recordTimeline(() => playbackTimingRef.current.audioChunk(frame.voice_session_id, frame.turn_id, performance.now(), playable))
         // Every chunk carries the key (WS-S2): an explicit null (or a missing key) clears an earlier reason.
         const reason = isSubstitutionReason(frame.substitution_reason) ? frame.substitution_reason : null
         setSubstitutionReason((current) => (current === reason ? current : reason))
@@ -901,7 +848,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [])
 
     const handleTurnEnd = useCallback((frame: VoiceTurnEndFrame) => {
-        recordTimeline(() => playbackTimingRef.current.turnEnded(frame.voice_session_id, frame.turn_id, performance.now()))
         truncateCaption(frame.turn_id, frame.truncated, frame.kept_chars)
         dispatchTranscript({ type: 'assistant_end', turnId: frame.turn_id, status: frame.status })
         // The end of a turn that was already superseded must not settle the new one.
@@ -916,8 +862,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [clearBargeIn, setNoticeUnlessShowing, settleTurnPhase, truncateCaption])
 
     const handleCancelled = useCallback((frame: VoiceCancelledFrame) => {
-        const cancelledTurnId = frame.turn_id
-        if (cancelledTurnId) recordTimeline(() => playbackTimingRef.current.cancelled(frame.voice_session_id, cancelledTurnId, frame.reason, performance.now()))
         truncateCaption(frame.turn_id, frame.truncated, frame.kept_chars)
         if (frame.turn_id && (frame.reason === 'barge_in' || frame.truncated === true)) dispatchTranscript({ type: 'assistant_interrupted', turnId: frame.turn_id })
         playbackRef.current?.cancel(frame)
@@ -965,14 +909,12 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         setLifecycle('ended')
     }, [setLifecycle, stopLocalResources])
 
-    const handleVadState = useCallback((vadState: 'speech_start' | 'speech_end' | 'silence', details?: { onset_lag_ms?: number }) => {
+    const handleVadState = useCallback((vadState: 'speech_start' | 'speech_end' | 'silence') => {
         // NOTE: we intentionally do NOT send a `voice_vad` frame. Turns are driven
         // by the uploaded segments (the server merges a split utterance); barge-in
         // uses the supported `voice_barge_in` frame. Keep local state only.
         if (vadState === 'speech_start') {
             userSpeakingRef.current = true
-            // Announced only after `minSpeechMs` of speech: date the onset back to its first voiced frame.
-            speechStartAtRef.current = performance.now() - (details?.onset_lag_ms ?? 0)
             maybeAutoBargeIn()
         } else {
             userSpeakingRef.current = false
@@ -998,12 +940,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [uploadSegment])
 
     // Declared before the socket hook on purpose: React runs unmount cleanups in declaration
-    // order, and the socket hook's closes the socket. Leaving the call screen reports the open
-    // turns (R01) and ends the call over the socket as `navigation` (R02) while it is still open;
-    // the unmount below still sends the HTTP end. A call already ending sent its own voice_end.
+    // order, and the socket hook's closes the socket. Leaving the call screen ends the call over
+    // the socket as `navigation` while it is still open; the unmount below still sends the HTTP
+    // end. A call already ending sent its own voice_end.
     useEffect(() => () => {
         if (!voiceSessionIdRef.current || lifecycleRef.current !== 'live') return
-        recordTimeline(() => playbackTimingRef.current.flush(performance.now()))
         socketRef.current?.end('navigation')
     }, [])
 
@@ -1166,7 +1107,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clientCallIdRef.current = options.clientCallId ?? createClientCallId()
         voiceSessionIdRef.current = null
         setVoiceSessionId(null)
-        clientMetricsRef.current = false
         console.info('[voice-call][CONNECTING] starting voice call', { sessionId: currentSessionId, clientCallId: clientCallIdRef.current })
         setLifecycle('connecting')
         socketRef.current?.start(buildVoiceStartFrame({ clientCallId: clientCallIdRef.current, voice: optionsRef.current.callVoice ?? null, llm }))
@@ -1192,8 +1132,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (currentSessionId !== null && currentVoiceSessionId) {
             pendingEndRef.current = { sessionId: currentSessionId, voiceSessionId: currentVoiceSessionId }
         }
-        // R01: open turns are reported before `voice_end`, while the call still takes them.
-        recordTimeline(() => playbackTimingRef.current.flush(performance.now()))
         socketRef.current?.end()
         stopLocalResources({ closeSocket: true })
         voiceSessionIdRef.current = null
@@ -1362,7 +1300,6 @@ function buildVoiceStartFrame({ clientCallId, voice, llm }: { clientCallId: stri
     return {
         type: 'voice_start',
         client_call_id: clientCallId,
-        protocol_version: VOICE_PROTOCOL_VERSION,
         ...(voice ? { voice } : {}),
         llm,
         audio: {
@@ -1392,23 +1329,6 @@ function createClientCallId(): string {
     return makeRequestId('voice')
 }
 
-/** The capture facts a turn record carries (R01): echo cancellation and output latency. */
-function readCallContext(capture: MicrophoneCaptureApi | null): CallTimelineContext {
-    if (!capture) return { aec: 'unknown' }
-    const aec = capture.rawFallbackActive || capture.echoCancellation === false
-        ? 'off'
-        : capture.echoCancellation === true ? 'on' : 'unknown'
-    return { aec, outputLatencyMs: capture.outputLatencyMs?.() ?? null }
-}
-
-/** Turn-timeline telemetry (R01) never breaks call handling. */
-function recordTimeline(record: () => void): void {
-    try {
-        record()
-    } catch (error) {
-        console.warn('[voice-call][METRICS] turn timeline update failed', error)
-    }
-}
 
 function delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))

@@ -1,5 +1,31 @@
-import { pageFromHash, parseGalleryHash } from '@/features/gallery/galleryLinks'
-import { isPageFeatureEnabled, isCommunityCardsFeatureEnabled, isGroupChatsFeatureEnabled } from '@/shared/featureFlags'
+import type { PageType } from '@/shared/types'
+import { parseCommunityHash } from '@/features/gallery/communityUrl'
+import { isGroupChatHash, legacyGalleryRoute, pageFromHash, splitAppHash } from '@/features/gallery/galleryLinks'
+import { parseLibraryHash } from '@/features/library/libraryUrl'
+import { isAdventuresFeatureEnabled, isGroupChatsFeatureEnabled, isPageFeatureEnabled } from '@/shared/featureFlags'
+
+/**
+ * Whether the viewer's plan allows a route. A page's own grant comes first;
+ * the hash can then name something with a grant of its own: the Chatroom's
+ * group chooser, or adventure cards in the Library and in Community. A route
+ * that fails this shows the feature gate and loads nothing.
+ */
+export function isRouteFeatureEnabled(page: PageType, hash: string): boolean {
+    if (!isPageFeatureEnabled(page)) return false
+    if (page === 'chatroom') return !isGroupChatHash(hash) || isGroupChatsFeatureEnabled()
+    if (page === 'character-chat' && splitAppHash(hash).params.get('mode') === 'group-chat') return isGroupChatsFeatureEnabled()
+    if (page === 'library') {
+        const route = parseLibraryHash(hash)
+        const adventures = route?.typeFilter === 'adventure' || route?.reveal?.cardType === 'adventure_template'
+        return !adventures || isAdventuresFeatureEnabled()
+    }
+    if (page === 'community') {
+        const route = parseCommunityHash(hash)
+        const adventures = route?.type === 'adventure' || route?.card?.cardType === 'adventure_template'
+        return !adventures || isAdventuresFeatureEnabled()
+    }
+    return true
+}
 
 /** History keeps its prose; disabled destinations have no navigation or preview action. */
 export function isAppLinkFeatureEnabled(href: string | null | undefined): boolean {
@@ -13,9 +39,9 @@ export function isAppLinkFeatureEnabled(href: string | null | undefined): boolea
             hash = url.hash
         } catch { return true }
     }
-    const gallery = parseGalleryHash(hash)
-    if (gallery?.view === 'public' && !isCommunityCardsFeatureEnabled()) return false
-    if (gallery?.mode === 'group-chat' && !isGroupChatsFeatureEnabled()) return false
     const page = pageFromHash(hash)
-    return !page || isPageFeatureEnabled(page)
+    if (!page) return true
+    // An old gallery link is judged as the route it opens now.
+    const route = legacyGalleryRoute(hash) ?? { page, hash }
+    return isRouteFeatureEnabled(route.page, route.hash)
 }

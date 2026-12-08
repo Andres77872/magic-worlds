@@ -14,6 +14,9 @@ const result = () => ({ id, name: 'Moonlit realm', description: 'A quiet forest.
         revision_id: '33333333-3333-4333-8333-333333333333', resolution_source: 'system_default',
         credential_mode: 'platform', replayed: false } })
 const fetchMock = vi.fn()
+/** A card stream that ends with its saved final event. */
+const finalStream = (card: unknown) => new Response(`event: final\r\ndata: ${JSON.stringify({ request_id: 'card-1', card })}\r\n\r\n`,
+    { headers: { 'Content-Type': 'text/event-stream' } })
 
 beforeEach(() => {
     vi.clearAllMocks()
@@ -42,7 +45,7 @@ describe('card profile contract', () => {
     })
 
     it.each(['character', 'world', 'item', 'adventure'] as const)('%s sends an explicit inherit selection and retains both retry IDs', async (kind) => {
-        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(result()), { headers: { 'Content-Type': 'application/json' } }))
+        fetchMock.mockResolvedValueOnce(finalStream(result()))
         const methods = { character: apiService.createCharacterAI.bind(apiService), world: apiService.createWorldAI.bind(apiService),
             item: apiService.createItemAI.bind(apiService), adventure: apiService.createAdventureTemplateAI.bind(apiService) }
         await methods[kind]('  A quiet forest.  ', { requestId: 'card-1', idempotencyKey: 'idem-card-1' })
@@ -54,7 +57,7 @@ describe('card profile contract', () => {
     it('sends BYOK only in the transient block and never stores the key', async () => {
         const body = result()
         body.llm_execution.credential_mode = 'user_byok'
-        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }))
+        fetchMock.mockResolvedValueOnce(finalStream(body))
         const llm = { selection: { mode: 'profile' as const, profile_id: body.llm_execution.profile_id },
             expected_revision_id: body.llm_execution.revision_id, credentials: { api_key: 'FAKE_TRANSIENT_CANARY' } }
         await apiService.createWorldAI('A quiet forest.', { requestId: 'card-1', llm })
@@ -65,8 +68,8 @@ describe('card profile contract', () => {
     })
 
     it('rejects a response from the previous server without another generation', async () => {
-        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ id, name: 'Old result' }), { headers: { 'Content-Type': 'application/json' } }))
+        fetchMock.mockResolvedValueOnce(finalStream({ id, name: 'Old result' }))
         await expect(apiService.createWorldAI('A quiet forest.', { requestId: 'card-1' })).rejects.toMatchObject({ code: 'card_execution_contract' })
-        expect(fetchMock).toHaveBeenCalledOnce()
+        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
     })
 })

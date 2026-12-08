@@ -1,5 +1,7 @@
 # Main assistant improvement
 
+**Conversation and manuscript search, 2026-12-01.** See the [retrieval audit](17_conversation_and_manuscript_search.md) for the new tools, access rules, and search coverage.
+
 **Implemented in the working tree, 2026-10-31:** the main Assistant has versioned card/lorebook/novel reads, search and maps, and shared card/lorebook creation/editing. Novels remain read-only. See [16 — Implementation and validation](16_implementation_and_validation.md) for the implemented contracts, migration prerequisite, controls, tests and bounds. No commit or deployment was made.
 
 **Original review, 2026-10-15:** that delivery contained research/design only. The dated proposals below are preserved; the implementation status is now recorded in 16.

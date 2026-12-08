@@ -37,7 +37,7 @@ import { withAssistantConversation } from '@/features/creation/common/components
 import { AssistantLinkContext } from '@/features/creation/common/components/assistant/assistantLinkContext'
 import { conversationTargetId } from '@/features/creation/common/components/assistant/assistantModel'
 import { Toast } from '@/ui/primitives'
-import { adventureName, estimateFocusTokens } from '../appKnowledge'
+import { adventureName, estimateFocusTokens, KNOWLEDGE_SOURCE_KEYS } from '../appKnowledge'
 import { assistantTag } from '../assistantTags'
 import { appAssistantAdapter } from '../appAssistantAdapter'
 import { availableAssistantSuggestions } from '../assistantSuggestions'
@@ -50,8 +50,18 @@ import { AppAssistantView } from './AppAssistantView'
 import { AppAssistantToolsPanel } from './AppAssistantToolsPanel'
 import { useAppAssistantTools } from '../hooks/useAppAssistantTools'
 import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
-import type { AppAssistantTools, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, AssistantContentKind, AssistantSource } from '@/shared/types/appAssistantTools.types'
 import { invalidateRemotePreview } from '../hoverCards/hoverCardCache'
+
+const toolActivityCopy: Partial<Record<string, string>> = {
+    mw_search_conversations: 'searchingChats',
+    mw_read_conversation: 'readingChat',
+    mw_search_novels: 'searchingNovels',
+    mw_prepare_edit: 'target',
+    app_reply: 'answering',
+}
+
+const contextSources = new Set<AssistantSource>(KNOWLEDGE_SOURCE_KEYS)
 
 function conversationIdFromHash(hash: string): number | null {
     const [, query = ''] = hash.split('?')
@@ -87,26 +97,31 @@ export function AppAssistantPage() {
     const [originPage] = useState<PageType | null>(() => (previousPage && previousPage !== 'assistant' ? previousPage : null))
     const [initialConversationId] = useState(() => conversationIdFromHash(currentHash))
 
-    // The knowledge is fitted to the selected profile's input budget, never to a fixed size.
+    const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
+    const toolsOn = Boolean(toolSettings.policy.enabled && toolSettings.capabilities?.enabled)
+    // Only a text reply (tools off) sends the client's digest, fitted to the selected profile's
+    // input budget, never to a fixed size. A tools turn reads saved content on the server.
     // A server that does not offer the assistant lists no such activity, and nothing is read.
     const inputTokens = useResolvedProfile('app_assistant', undefined, isAuthenticated)?.roles.primary?.settings.max_input_tokens ?? null
-    const knowledge = useAssistantKnowledge(originPage, inputTokens)
-    const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
+    const knowledge = useAssistantKnowledge(originPage, toolsOn ? null : { inputTokens })
     const latestTools = useRef(toolSettings)
     useLayoutEffect(() => { latestTools.current = toolSettings }, [toolSettings])
     const [toolProgress, setToolProgress] = useState('')
     const tools = useMemo<AppAssistantTools>(() => {
         const base = toolSettings.policy
-        const sources = [...knowledge.enabled].filter(source => !toolSettings.capabilities || toolSettings.capabilities.sources.includes(source))
+        const enabledContextSources: ReadonlySet<AssistantSource> = knowledge.enabled
+        const sources = (toolSettings.capabilities?.sources ?? [...knowledge.enabled])
+            .filter(source => !contextSources.has(source) || enabledContextSources.has(source))
         const target = base.target
         const canEdit = target && (target.kind === 'lorebook'
             ? sources.includes('lorebooks') && base.toolsets.lorebooks_read && base.toolsets.lorebooks_edit && toolSettings.capabilities?.lorebooks_edit
             : sources.includes('library') && base.toolsets.cards_read && base.toolsets.cards_edit && toolSettings.capabilities?.cards_edit)
-        return { ...base, sources, enabled: Boolean(base.enabled && toolSettings.capabilities?.enabled),
+        return { ...base, sources, enabled: toolsOn,
             ...(target && !canEdit ? { mode: 'ask' as const, target: null } : {}),
             focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
-    }, [toolSettings.policy, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
+    }, [toolSettings.policy, toolSettings.capabilities, toolsOn, knowledge.enabled, knowledge.focus])
     const toolModel = useModelChoice('app_assistant', undefined, tools.enabled)
+    const modelNeedsTools = tools.enabled && Boolean(toolModel.problem?.missing?.includes('tools'))
     useEffect(() => {
         if (!toolSettings.busy && toolSettings.policy.target && !tools.target)
             toolSettings.change({ ...toolSettings.policy, mode: 'ask', target: null })
@@ -132,7 +147,8 @@ export function AppAssistantPage() {
     const assistant = useAssistant({
         adapter: appAssistantAdapter,
         binding: {
-            context: knowledge.knowledge.markdown,
+            // Empty with tools on: the adapter then sends no context at all.
+            context: knowledge.knowledge?.markdown ?? '',
             locale: language,
             page: originPage ? pageHash(originPage) : null,
             tools,
@@ -313,6 +329,7 @@ export function AppAssistantPage() {
         ? <ModelPicker feature="app_assistant" requiresTools={tools.enabled} disabled={assistant.status === 'streaming'} />
         : undefined
     const keyGate = useKeyGate('app_assistant')
+    const activity = toolActivityCopy[toolProgress] ?? 'steps'
 
     return (
         <HoverCardsProvider
@@ -341,23 +358,24 @@ export function AppAssistantPage() {
                     knowledgeSummary={knowledgeSummary}
                     knowledge={{
                         sources: knowledge.sources,
-                        sections: knowledge.knowledge.sections,
+                        counts: knowledge.counts,
                         enabled: knowledge.enabled,
                         onToggle: knowledge.toggleSource,
                         focus: knowledge.focusChips,
                         focusLimit: FOCUS_LIMIT,
                         onAddFocus: () => setPickerOpen(true),
                         onRemoveFocus: knowledge.removeFocus,
-                        tokens: knowledge.knowledge.tokens,
+                        tokens: knowledge.knowledge?.tokens ?? 0,
                         retrieval: tools.enabled,
-                        truncated: knowledge.knowledge.truncated,
+                        truncated: knowledge.knowledge?.truncated ?? false,
                         loading: knowledge.resourcesLoading,
                     }}
                     modelControl={modelControl}
                     keyBar={<KeyBar features="app_assistant" className="mb-2" />}
                     sendGate={keyGate.ensure}
-                    sendDisabled={toolSettings.busy || (tools.enabled && toolModel.problem?.missing?.includes('tools')) || tools.enabled && tools.mode === 'edit' && !tools.target}
-                    activity={tools.enabled ? t('appAssistantTools.' + (toolProgress === 'mw_prepare_edit' ? 'target' : 'steps')) : null}
+                    modelNeedsTools={modelNeedsTools}
+                    sendDisabled={toolSettings.busy || modelNeedsTools || tools.enabled && tools.mode === 'edit' && !tools.target}
+                    activity={tools.enabled ? t('appAssistantTools.' + activity) : null}
                     toolControl={<><AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
                         policy={tools} capabilities={toolSettings.capabilities} loading={toolSettings.busy} failed={toolSettings.failed}
                         disabled={assistant.status === 'streaming' || readOnly} onChange={toolSettings.change}
@@ -380,10 +398,12 @@ export function AppAssistantPage() {
                      </>}
                     readOnly={readOnly}
                     onSend={(text) => {
-                        if (!readOnly && !toolSettings.busy && !(tools.enabled && tools.mode === 'edit' && !tools.target)) void assistant.send(text)
+                        if (readOnly || toolSettings.busy || modelNeedsTools || tools.enabled && tools.mode === 'edit' && !tools.target) return
+                        setToolProgress('')
+                        void assistant.send(text)
                     }}
                     onStop={assistant.stop}
-                    onRetry={readOnly ? undefined : assistant.retry}
+                    onRetry={readOnly ? undefined : () => { setToolProgress(''); assistant.retry() }}
                     onReload={() => void assistant.reloadConversation()}
                     onDismissNotice={assistant.clearNotice}
                     onNewConversation={assistant.newConversation}

@@ -35,7 +35,6 @@ import type {
     Story,
     StoryChapterWrite,
     StoryGenerationCommit,
-    StoryContextTrace,
     StoryCreateRequest,
     StoryGenerateRequest,
     StoryGeneration,
@@ -85,13 +84,16 @@ interface DataLoadOptions {
     completePage?: 'chatroom' | 'active-adventures'
     /** Internal: marks an auth-triggered load so its first page mount can reuse it. */
     automatic?: boolean
+    /** Reads every page of the card lists ('cards') or of the chats ('chats') and leaves the other lists as they are. */
+    catalog?: 'cards' | 'chats'
 }
 
 interface DataContextValue {
     playCounts?: Awaited<ReturnType<ApiService['getPlayCounts']>> | null
     hasMoreChats: boolean
     hasMoreAdventures: boolean
-    ensurePlayCatalog: (only?: 'characters') => Promise<void>
+    /** Completes the lists a page reads: every card list by default, or only the characters or the chats. */
+    ensurePlayCatalog: (only?: 'characters' | 'chats') => Promise<void>
 
     // Characters
     characters: Character[]
@@ -186,10 +188,8 @@ interface DataContextValue {
     retryStoryLifecycle: (storyId:string,requestId:string) => Promise<void>
     changeStoryCodex:(storyId:string,write:StoryCodexWrite)=>Promise<StoryCodexAcknowledgement>
     refreshStory:(storyId:string)=>Promise<StoryOutline>
-    previewStoryContext:(storyId:string,request:StoryGenerateRequest)=>Promise<StoryContextTrace>
     generateStoryCandidate: (storyId: string, request: StoryGenerateRequest, options?: TextGenerationOptions) => Promise<StoryGeneration>
     acceptStoryGeneration: (storyId: string, generationId: string, commit: StoryGenerationCommit) => Promise<StoryScene>
-    stashStoryGeneration: (storyId: string, generationId: string) => Promise<void>
     discardStoryGeneration: (storyId: string, generationId: string) => Promise<void>
 
     // 1:1 character chat
@@ -440,11 +440,14 @@ export function DataProvider({ children }: DataProviderProps) {
     const [playCounts, setPlayCounts] = useState<DataContextValue['playCounts']>()
     const [hasMoreChats, setHasMoreChats] = useState(false)
     const [hasMoreAdventures, setHasMoreAdventures] = useState(false)
-    const partialPlayData = useRef(false)
+    // True while a list holds only its first page (or its last complete read failed).
+    const partialCards = useRef(false)
+    const partialChats = useRef(false)
     const completeCharacters = useRef(false)
     const characterRead = useRef<Promise<void> | null>(null)
     const characterVersion = useRef(0)
     const catalogRead = useRef<Promise<void> | null>(null)
+    const chatRead = useRef<Promise<void> | null>(null)
     const loadSequence = useRef(0)
     const pageOffsets = useRef({ chats: 0, adventures: 0 })
     const nextPageRead = useRef<{ page: DataLoadOptions['nextPage']; sequence: number } | null>(null)
@@ -462,7 +465,7 @@ export function DataProvider({ children }: DataProviderProps) {
     // True between an `auth:expired` event and the next authenticated load.
     // Auth state for graceful degradation
     const auth = useAuth()
-    const { isAuthenticated, openLoginModal } = auth
+    const { isAuthenticated, openLoginModal, authEpoch, accountKey, sessionPhase } = auth
     const pageFocused = usePageFocus()
     const navigation = useContext(NavigationContext)
     const currentPage = navigation?.currentPage ?? pageFromHash()
@@ -470,9 +473,6 @@ export function DataProvider({ children }: DataProviderProps) {
     useLayoutEffect(() => {
         currentPageRef.current = currentPage
     }, [currentPage])
-    const authEpoch = auth.authEpoch ?? Number(isAuthenticated)
-    const accountKey = auth.accountKey ?? (isAuthenticated ? 'legacy-authenticated' : 'legacy-signed-out')
-    const sessionPhase = auth.sessionPhase ?? (isAuthenticated ? 'authenticated' : 'signed_out')
     // Workspace R1: private lists belong to the committed workspace. Loads wait
     // for the handshake (`ready`), use its scoped client, and are owned by
     // (authEpoch, accountKey, workspaceId, workspaceEpoch).
@@ -1055,14 +1055,12 @@ export function DataProvider({ children }: DataProviderProps) {
         const {api}=novelAccess()
         return (await api.generateStory(storyId,request,options)).generation
     }
-    const previewStoryContext = (storyId:string,request:StoryGenerateRequest):Promise<StoryContextTrace> => novelAccess().api.previewStoryContext(storyId,request)
     const acceptStoryGeneration = async (storyId:string,generationId:string,commit:StoryGenerationCommit):Promise<StoryScene> => {
         const {api,owner}=novelAccess()
         const updated=await api.acceptStoryGeneration(storyId,generationId,commit)
         if (novelOwnerCurrent(owner)) cacheScene(storyId,updated,generationId)
         return updated
     }
-    const stashStoryGeneration = async (storyId:string,generationId:string) => {await novelAccess().api.stashStoryGeneration(storyId,generationId)}
     const discardStoryGeneration = async (storyId:string,generationId:string) => {await novelAccess().api.discardStoryGeneration(storyId,generationId)}
 
     // Prepare a local chat. Selecting cards must never create a server session.
@@ -1350,10 +1348,12 @@ export function DataProvider({ children }: DataProviderProps) {
         setPlayCounts(undefined)
         setHasMoreChats(false)
         setHasMoreAdventures(false)
-        partialPlayData.current = false
+        partialCards.current = false
+        partialChats.current = false
         completeCharacters.current = false
         characterRead.current = null
         catalogRead.current = null
+        chatRead.current = null
         setCharacters([])
         setWorlds([])
         setItems([])
@@ -1473,16 +1473,20 @@ export function DataProvider({ children }: DataProviderProps) {
             // invisible until a later all-success refresh.
             const currentEntry = currentPage === 'landing' || currentPage === 'chatroom'
                 || currentPage === 'active-adventures' || currentPage === 'character-chat' ? currentPage : null
-            const page = opts?.completePage ?? opts?.nextPage ?? opts?.entryPage ?? (opts?.automatic ? currentEntry : null)
+            const catalog = opts?.catalog
+            const page = catalog ? null : opts?.completePage ?? opts?.nextPage ?? opts?.entryPage ?? (opts?.automatic ? currentEntry : null)
             if (opts?.nextPage && nextPageRead.current?.page === opts.nextPage) return
             sequence = ++loadSequence.current
             nextPageRead.current = opts?.nextPage ? { page: opts.nextPage, sequence } : null
-            const loadCards = !page || page === 'landing'
-            const loadAdventures = !page || page === 'landing' || page === 'active-adventures'
-            const loadChats = !page || page === 'landing' || page === 'chatroom'
+            const loadCards = catalog ? catalog === 'cards' : !page || page === 'landing'
+            const loadAdventures = !catalog && (!page || page === 'landing' || page === 'active-adventures')
+            const loadChats = catalog ? catalog === 'chats' : !page || page === 'landing' || page === 'chatroom'
             const more = Boolean(opts?.nextPage)
             const paged = Boolean(page) && !opts?.completePage
-            partialPlayData.current = Boolean(page)
+            // Marked before the read, so a page that needs the whole list reads it
+            // again even if this read is still running. Cleared only by a complete read.
+            if (loadCards && page) partialCards.current = true
+            if (loadChats && paged) partialChats.current = true
             const libraryRows = (read: (skip: number, limit: number) => Promise<unknown>) =>
                 !loadCards ? Promise.resolve([]) : page ? read(0, PLAY_PAGE_SIZE).then(asArray) : loadAllLibraryPages(read)
             const initialCharacterVersion = characterVersion.current
@@ -1512,7 +1516,7 @@ export function DataProvider({ children }: DataProviderProps) {
             if (loadSequence.current !== sequence) return
             if (!ownerIsCurrent()) return
             if (page === 'landing') setPlayCounts(totals.status === 'fulfilled' ? totals.value : null)
-            if (!page) setPlayCounts(undefined)
+            if (!page && !catalog) setPlayCounts(undefined)
 
             const loadedCharacters = charsRes.status === 'fulfilled' ? charsRes.value : []
             const loadedWorlds = worldsRes.status === 'fulfilled' ? worldsRes.value : []
@@ -1526,7 +1530,11 @@ export function DataProvider({ children }: DataProviderProps) {
             const failures = [charsRes, worldsRes, itemsRes, templatesRes, sessionsRes, chatsRes, lorebooksRes, storiesRes, totals].filter(
                 (r): r is PromiseRejectedResult => r.status === 'rejected'
             )
-            if (!page && failures.length) partialPlayData.current = true
+            if (loadCards && !page) {
+                partialCards.current = [charsRes, worldsRes, itemsRes, templatesRes, lorebooksRes, storiesRes]
+                    .some(result => result.status === 'rejected')
+            }
+            if (loadChats && !paged) partialChats.current = chatsRes.status === 'rejected'
             for (const f of failures) {
                 const isTransient = f.reason instanceof ApiError && f.reason.isTransient
                 ;(isTransient ? console.warn : console.error)('[DataProvider] Resource load failed:', f.reason)
@@ -1562,7 +1570,7 @@ export function DataProvider({ children }: DataProviderProps) {
 
             // Existing chats display the frozen context the server actually uses.
             const transformedChats: CharacterChatSession[] = asArray(loadedChats)
-                .map((chat: any) => normalizeCharacterChat(chat, transformedCharacters))
+                .map((chat: any) => normalizeCharacterChat(chat, loadCards ? transformedCharacters : characters))
                 .filter((chat) => isGroupChatsFeatureEnabled() || chat.kind !== 'character_group')
             // Most recent first — this list renders as the "Recent chats" shelf.
             const chatStamp = (chat: CharacterChatSession) => {
@@ -1730,7 +1738,14 @@ export function DataProvider({ children }: DataProviderProps) {
     }, [accountKey, authEpoch, isAuthenticated, pageFocused, workspaceStatus, workspaceId, workspaceEpoch])
     
     // Search and full-catalog editors need all records. Opening a play page needs only its first page.
-    const ensurePlayCatalog = (only?: 'characters') => {
+    const ensurePlayCatalog = (only?: 'characters' | 'chats') => {
+        if (only === 'chats') {
+            if (chatRead.current) return chatRead.current
+            if (!partialChats.current) return Promise.resolve()
+            const read = loadData({ silent: true, catalog: 'chats' }).finally(() => { if (chatRead.current === read) chatRead.current = null })
+            chatRead.current = read
+            return read
+        }
         if (catalogRead.current) return catalogRead.current
         if (only === 'characters') {
             if (characterRead.current) return characterRead.current
@@ -1752,18 +1767,25 @@ export function DataProvider({ children }: DataProviderProps) {
             characterRead.current = read
             return read
         }
-        if (!partialPlayData.current) return Promise.resolve()
-        const read = loadData({ silent: true }).finally(() => { if (catalogRead.current === read) catalogRead.current = null })
+        if (!partialCards.current) return Promise.resolve()
+        const read = loadData({ silent: true, catalog: 'cards' }).finally(() => { if (catalogRead.current === read) catalogRead.current = null })
         catalogRead.current = read
         return read
     }
+    // Only pages that read whole lists complete them. Library and the character
+    // editor need every persona, Calls resumes a call's chat from the chat list,
+    // and the media gallery, adventure editor and assistant read every card.
+    // Other pages read their own records.
     useEffect(() => {
-        if (currentPage?.startsWith('gallery-') || (currentPage && [
-            'library', 'character', 'world', 'item', 'adventure', 'lorebook', 'story', 'calls', 'assistant', 'voice-studio',
-        ].includes(currentPage))) {
+        if (currentPage === 'library' || currentPage === 'character') {
+            void ensurePlayCatalog('characters')
+        } else if (currentPage === 'calls') {
+            void ensurePlayCatalog('characters')
+            void ensurePlayCatalog('chats')
+        } else if (currentPage === 'gallery-media' || currentPage === 'adventure' || currentPage === 'assistant') {
             void ensurePlayCatalog()
         }
-    // The full catalog is needed only on a route transition.
+    // The lists are completed only on a route transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPage])
 
@@ -1846,10 +1868,8 @@ export function DataProvider({ children }: DataProviderProps) {
         resolveStorySearchResult,
         refreshStory,
         changeStoryCodex,
-        previewStoryContext,
         generateStoryCandidate,
         acceptStoryGeneration,
-        stashStoryGeneration,
         discardStoryGeneration,
 
         activeCharacterChat,

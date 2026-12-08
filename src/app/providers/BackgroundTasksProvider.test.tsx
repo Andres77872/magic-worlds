@@ -10,9 +10,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTaskPublic } from '@/shared'
 
-const authMock = vi.hoisted(() => ({ isAuthenticated: true, authEpoch: 1, accountKey: 'account-a' }))
+import { testAuthValue } from '@/test-utils/authSession'
+
+// `userHash: null` is the signed-out account.
+const authMock = vi.hoisted(() => ({ userHash: 'user-a' as string | null, authEpoch: 1, accountKey: 'account-a' }))
 vi.mock('../hooks/useAuth', () => ({
-    useAuth: () => authMock,
+    useAuth: () => testAuthValue(authMock),
 }))
 
 const loadData = vi.fn(async () => {})
@@ -116,7 +119,7 @@ describe('BackgroundTasksProvider', () => {
         vi.useFakeTimers()
         phase = 1
         archived = false
-        authMock.isAuthenticated = true
+        authMock.userHash = 'user-a'
         authMock.authEpoch = 1
         authMock.accountKey = 'account-a'
         workspace = createWorkspaceTestState({ api: apiService })
@@ -151,7 +154,7 @@ describe('BackgroundTasksProvider', () => {
     // (terminalPages → refreshTasks → effect) and looped forever. If this test
     // hangs instead of passing, that loop is back.
     it('settles without polling while logged out', async () => {
-        authMock.isAuthenticated = false
+        authMock.userHash = null
         renderProvider()
 
         await act(async () => {
@@ -221,6 +224,7 @@ describe('BackgroundTasksProvider', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(0) })
         expect(apiService.listTasks).toHaveBeenCalledTimes(3)
 
+        authMock.userHash = 'user-b'
         authMock.authEpoch = 2
         authMock.accountKey = 'account-b'
         view.rerender(tree())

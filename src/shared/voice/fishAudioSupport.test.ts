@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { FishVoicePreset, CatalogVoice } from '@/shared'
 import contract from './fishAudioContract.fixture.json'
 import { parseStoredVoice, keepStoredVoice } from './parseStoredVoice'
-import { surfaceCapabilitiesFor, toVoiceCapabilities } from './voiceCapabilities'
+import { providerSurface, toVoiceCapabilities } from './voiceCapabilities'
 import { readEffectiveVoice } from './effectiveVoice'
 import { catalogQueryString, toCatalogVoice } from './voiceCatalog'
 import { voiceFromPreset } from '@/features/voices/voiceFromPreset'
@@ -13,14 +13,14 @@ import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
 import { previewRequestBody } from '@/features/voices/useVoicePreview'
 
 describe('Fish voice contract 3', () => {
-    it('accepts calls only when the native call operation and healthy profile are explicit', () => {
+    it('offers Fish calls only when its entry lists a healthy call surface', () => {
         const enabled = structuredClone(contract.capabilities)
         const fish = enabled.providers.find((provider) => provider.provider === 'fish_audio')!
         const native = { ...fish, operations: [...fish.operations, 'call'],
             surfaces: { ...fish.surfaces, call: fish.surfaces.narration } }
         const caps = toVoiceCapabilities({ ...enabled, consent_version_required: 'voice-v3',
             providers: enabled.providers.map((provider) => provider.provider === 'fish_audio' ? native : provider) })!
-        expect(surfaceCapabilitiesFor(caps, 'call', 'standard', 'fish_audio')?.healthy).toBe(true)
+        expect(providerSurface(caps, 'fish_audio', 'call')?.healthy).toBe(true)
         expect(caps.consent_version_required).toBe('voice-v3')
     })
     it('reads stored voices losslessly and copies provider identity through assignments', () => {
@@ -34,14 +34,14 @@ describe('Fish voice contract 3', () => {
 
     it('keeps Fish controls separate and refuses missing/unknown health and calls', () => {
         const caps = toVoiceCapabilities(contract.capabilities)
-        const surface = surfaceCapabilitiesFor(caps, 'preview', 'standard', 'fish_audio')
+        const surface = providerSurface(caps, 'fish_audio', 'preview')
         expect(surface).toMatchObject({ controls: [], supports_emotion: true, supports_speed: false, healthy: true })
-        expect(surfaceCapabilitiesFor(caps, 'call', 'standard', 'fish_audio')).toBeNull()
+        expect(providerSurface(caps, 'fish_audio', 'call')).toBeNull()
         const missing = structuredClone(contract.capabilities)
-        delete (missing.providers[0].surfaces.preview.standard as { healthy?: boolean }).healthy
-        expect(surfaceCapabilitiesFor(toVoiceCapabilities(missing), 'preview', 'standard', 'fish_audio')?.healthy).toBe(false)
-        expect(surfaceCapabilitiesFor(toVoiceCapabilities({ surfaces: {} }), 'preview', 'standard', 'fish_audio')).toBeNull()
-        expect(surfaceCapabilitiesFor(toVoiceCapabilities({ ...contract.capabilities, providers: [{ provider: 'future' }] }), 'preview', 'standard', 'fish_audio')).toBeNull()
+        delete (missing.providers[0].surfaces.preview as { healthy?: boolean }).healthy
+        expect(providerSurface(toVoiceCapabilities(missing), 'fish_audio', 'preview')?.healthy).toBe(false)
+        expect(providerSurface(toVoiceCapabilities({ providers: [] }), 'fish_audio', 'preview')).toBeNull()
+        expect(providerSurface(toVoiceCapabilities({ ...contract.capabilities, providers: [{ provider: 'future' }] }), 'fish_audio', 'preview')).toBeNull()
     })
 
     it('preserves catalog/projection metadata and rejects unknown catalog providers', () => {

@@ -1,5 +1,6 @@
 import { act,fireEvent,render,screen } from '@testing-library/react'
 import { beforeEach,expect,it,vi } from 'vitest'
+import { ApiError } from '@/infrastructure/api'
 import { novel } from '@/test/fixtures/story'
 import { creationSourcesPreview } from '@/test/fixtures/storyCreationSources'
 import { importRecord } from '@/test/fixtures/storyImport'
@@ -54,4 +55,15 @@ it('shows the file an imported novel came from, what the conversion changed, and
     fireEvent.click(screen.getByRole('button',{name:'Download original file'}))
     await vi.waitFor(()=>expect(save).toHaveBeenCalled())
     expect(download).toHaveBeenCalledWith(record)
+})
+it('says when the server cannot read the stored original file',async()=>{
+    const record=importRecord({storyId:'novel'});read.mockResolvedValue(null);imported.mockResolvedValue(record)
+    download.mockRejectedValueOnce(new ApiError(503,'Unavailable',{code:'STORY_FILE_STORAGE_UNAVAILABLE'})).mockRejectedValueOnce(new ApiError(500,'Corrupt',{code:'STORY_IMPORT_SOURCE_CORRUPT'}))
+    render(<NovelCreationOrigin story={novel({id:'novel'})} workspace={workspace}/>)
+    fireEvent.click(screen.getByRole('button',{name:'Creation sources'}))
+    fireEvent.click(await screen.findByRole('button',{name:'Download original file'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server cannot read stored files right now, so the original file could not be downloaded. Try again later.')
+    fireEvent.click(screen.getByRole('button',{name:'Download original file'}))
+    await vi.waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('The original file could not be downloaded.'))
+    expect(download).toHaveBeenCalledTimes(2)
 })

@@ -12,6 +12,7 @@ import {
     clip,
     composeKnowledge,
     focusLink,
+    knowledgeCounts,
     parseFocusLink,
     type KnowledgeLibrary,
     type KnowledgeSourceKey,
@@ -67,10 +68,18 @@ describe('appKnowledge text helpers', () => {
     it('round-trips the assistant-only lorebook and novel links', () => {
         expect(parseFocusLink(focusLink({ kind: 'lorebook', id: 'l 1' }))).toEqual({ kind: 'lorebook', id: 'l 1' })
         expect(parseFocusLink(focusLink({ kind: 'novel', id: 's1' }))).toEqual({ kind: 'novel', id: 's1' })
-        expect(parseFocusLink('#/gallery/characters?card=c1')).toBeNull()
+        expect(parseFocusLink('#/library?reveal=character%3Ac1')).toBeNull()
         expect(parseFocusLink('https://example.com')).toBeNull()
-        expect(focusLink({ kind: 'character', id: 'c1' })).toBe('#/gallery/characters?card=c1')
         expect(focusLink({ kind: 'resource', id: 'r1' })).toBe('#/gallery/resources?resource=r1')
+    })
+
+    it('links a card to the Library, filtered to its type with the card revealed', () => {
+        // No workspace in the link: the reply may be read after a switch, so the owner is looked up when it is followed.
+        expect(focusLink({ kind: 'character', id: 'c1' })).toBe('#/library?card_type=character&character_role=character&reveal=character%3Ac1')
+        expect(focusLink({ kind: 'persona', id: 'p1' })).toBe('#/library?card_type=character&character_role=persona&reveal=character%3Ap1')
+        expect(focusLink({ kind: 'world', id: 'w1' })).toBe('#/library?card_type=world&reveal=world%3Aw1')
+        expect(focusLink({ kind: 'item', id: 'i1' })).toBe('#/library?card_type=item&reveal=item%3Ai1')
+        expect(focusLink({ kind: 'adventure', id: 'a1' })).toBe('#/library?card_type=adventure_template&reveal=adventure_template%3Aa1')
     })
 })
 
@@ -88,7 +97,14 @@ describe('buildGuideSection', () => {
     it('drops routes for pages the build hides', () => {
         const guide = buildGuideSection(t, (page) => page !== 'gallery-lorebooks')
         expect(guide.markdown).not.toContain('(#/gallery/lorebooks)')
-        expect(guide.markdown).toContain('(#/gallery/characters)')
+        expect(guide.markdown).toContain('(#/library?card_type=character&character_role=character)')
+    })
+
+    it('drops a card type the plan hides while the Library keeps its other types', () => {
+        const guide = buildGuideSection(t, (_page, hash) => !hash?.includes('adventure_template'))
+        expect(guide.markdown).not.toContain('(#/library?card_type=adventure_template)')
+        expect(guide.markdown).toContain('(#/library?card_type=world)')
+        expect(guide.markdown).toContain('(#/library)')
     })
 
     it('follows the active language', () => {
@@ -158,11 +174,11 @@ describe('buildLibrarySection', () => {
     it('lists each card with a deep link, facts, and triggers, splitting personas out', () => {
         const section = buildLibrarySection(library(), t)
         expect(section.count).toBe(5)
-        expect(section.markdown).toContain('[Mira Vell](#/gallery/characters?card=c1) (Elf · Archivist) — Keeper of the drowned library. · triggers: Mira, archivist')
-        expect(section.markdown).toContain('[Wren](#/gallery/personas?card=p1)')
+        expect(section.markdown).toContain('[Mira Vell](#/library?card_type=character&character_role=character&reveal=character%3Ac1) (Elf · Archivist) — Keeper of the drowned library. · triggers: Mira, archivist')
+        expect(section.markdown).toContain('[Wren](#/library?card_type=character&character_role=persona&reveal=character%3Ap1)')
         expect(section.markdown).toContain('default persona')
-        expect(section.markdown).toContain('[Saltmarsh](#/gallery/worlds?card=w1) (Coastal city)')
-        expect(section.markdown).toContain('[The bells stop ringing](#/gallery/adventures?card=a1)')
+        expect(section.markdown).toContain('[Saltmarsh](#/library?card_type=world&reveal=world%3Aw1) (Coastal city)')
+        expect(section.markdown).toContain('[The bells stop ringing](#/library?card_type=adventure_template&reveal=adventure_template%3Aa1)')
     })
 
     it('says so when the library is empty', () => {
@@ -180,14 +196,21 @@ describe('buildLibrarySection', () => {
     })
 })
 
+describe('knowledgeCounts', () => {
+    it('counts every source, whichever ones are switched on', () => {
+        expect(knowledgeCounts(library(), t)).toEqual({ guide: getDocsContent(t).sections.length, library: 5, lorebooks: 1, resources: 1, novels: 1 })
+        expect(knowledgeCounts(library({ characters: [], worlds: [], items: [], adventures: [], stories: [] }), t))
+            .toMatchObject({ library: 0, novels: 0 })
+    })
+})
+
 describe('composeKnowledge', () => {
-    it('includes only enabled sources, but reports counts for all', () => {
+    it('includes only enabled sources', () => {
         const knowledge = composeKnowledge({ t, library: library(), enabled: new Set<KnowledgeSourceKey>(['library']) })
         expect(knowledge.markdown).toContain('Mira Vell')
         expect(knowledge.markdown).not.toContain(t('docs.page.title'))
         expect(knowledge.markdown).not.toContain('Saltmarsh lore')
-        expect(knowledge.sections.find((section) => section.key === 'lorebooks')?.count).toBe(1)
-        expect(knowledge.sections.find((section) => section.key === 'resources')?.count).toBe(1)
+        expect(knowledge.markdown).not.toContain('Harbor charter')
     })
 
     it('puts focused records first, in full detail', () => {
@@ -198,7 +221,8 @@ describe('composeKnowledge', () => {
         expect(knowledge.markdown.startsWith(`## ${t('appAssistant.knowledge.focusHeading')}`)).toBe(true)
         expect(knowledge.markdown).toContain('**Bell guild** [bell, guild]: The guild keeps the harbor bells.')
         expect(knowledge.markdown).toContain('The harbor belongs to all.')
-        expect(knowledge.sections.find((section) => section.key === 'focus')?.count).toBe(2)
+        // The missing record is left out: two pinned records, each under its own linked heading.
+        expect(knowledge.markdown.match(/^### \[/gm)).toHaveLength(2)
     })
 
     it('names the page the user came from', () => {

@@ -12,7 +12,7 @@ const KEY = 'FAKE_SESSION_CANARY'
 const token = (project = 'project-one') => `header.${btoa(JSON.stringify({ project_hash: project }))}.signature`
 const profile = { project_hash: 'project-one', profile_id: '11111111-1111-4111-8111-111111111111', revision_id: '22222222-2222-4222-8222-222222222222',
     profile_scope: 'user', credential_mode: 'user_byok', provider_target_key: 'approved-target', platform_connection_key: null,
-    resolution_source: 'explicit', catalog_revision: 'catalog-one', policy_revision: 'policy-one', roles: {} } as EffectiveLlmProfile
+    resolution_source: 'explicit', routing_revision: 'catalog-one', policy_revision: 'policy-one', roles: {} } as EffectiveLlmProfile
 const other = { ...profile, profile_id: '33333333-3333-4333-8333-333333333333', provider_target_key: 'other-target' } as EffectiveLlmProfile
 const fal = imageKeyEndpoint('fal')
 const openrouter = imageKeyEndpoint('openrouter')
@@ -112,7 +112,7 @@ describe('a text model\'s key', () => {
 
     it('is asked for again when the same target changes its routing, and the earlier one is not kept', () => {
         remember()
-        const rerouted = { ...profile, catalog_revision: 'catalog-two' } as EffectiveLlmProfile
+        const rerouted = { ...profile, routing_revision: 'catalog-two' } as EffectiveLlmProfile
         expect(hasLlmKey(rerouted)).toBe(false)
         expect(() => materializeLlmRequest('novel', rerouted)).toThrow('BYOK_CREDENTIAL_REQUIRED')
         remember(rerouted, 'FAKE_REROUTED_KEY')

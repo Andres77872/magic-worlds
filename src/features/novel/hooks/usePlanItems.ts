@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAuth } from '@/app/hooks'
 import { ApiError } from '@/infrastructure/api'
 import { API_BASE_URL } from '@/infrastructure/api/baseUrl'
-import type { StoryPlanAcknowledgement, StoryPlanItem, StoryPlanKind, StoryPlanOperation, StoryPlanQuery, StoryPlanPage } from '@/shared/types/storyPlanning.types'
+import type { StoryPlanAcknowledgement, StoryPlanItem, StoryPlanKind, StoryPlanOperation, StoryPlanQuery, StoryPlanPage, StoryPlanWriteDataMap } from '@/shared/types/storyPlanning.types'
 import { makeRequestId } from '@/utils/uuid'
 import type { StoryWorkspace } from './useStoryWorkspace'
 
@@ -57,8 +57,9 @@ export interface PlanItems<K extends StoryPlanKind> {
     error: boolean
     truncated: boolean
     refresh: () => Promise<void>
-    create: (data: StoryPlanItem<K>['data'], state?: StoryPlanItem<K>['state']) => Promise<StoryPlanItem<K>>
-    update: (item: StoryPlanItem<K>, change: { state?: StoryPlanItem<K>['state']; data?: StoryPlanItem<K>['data'] }) => Promise<StoryPlanItem<K>>
+    /** A stash item saved from a suggestion or version answers with that source's one item, which may already exist. */
+    create: (data: StoryPlanWriteDataMap[K], state?: StoryPlanItem<K>['state']) => Promise<StoryPlanItem<K>>
+    update: (item: StoryPlanItem<K>, change: { state?: StoryPlanItem<K>['state']; data?: StoryPlanWriteDataMap[K] }) => Promise<StoryPlanItem<K>>
 }
 
 /** The live list of one kind; it loads while `enabled` and follows each acknowledged write. */

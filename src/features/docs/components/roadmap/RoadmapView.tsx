@@ -19,7 +19,7 @@ import {
     type RoadmapInitiativeId,
     type RoadmapStage,
 } from '../roadmapContent'
-import { useDocsQuery } from '../docsQuery'
+import { matchesDocsQuery, useDocsQuery } from '../docsQuery'
 import { InitiativePanel } from './InitiativePanel'
 import { RecentlyDone } from './RecentlyDone'
 import { RoadmapAreaCard } from './RoadmapAreaCard'
@@ -34,14 +34,15 @@ interface RoadmapViewProps {
 
 export function RoadmapView({ roadmap, onJump }: RoadmapViewProps) {
     const { t } = useTranslation()
-    const query = useDocsQuery()
+    const needles = useDocsQuery()
+    const searching = needles.length > 0
     const [stage, setStage] = useState<RoadmapStage | 'all'>('all')
     const phaseLabel = (number: number) => t('docs.roadmap.phase', { number })
 
     // Legend counts follow the search, so each toggle says what it would show.
     const searchedItems = useMemo(
-        () => roadmap.items.filter((item) => !query || roadmapItemSearchText(item).includes(query)),
-        [roadmap.items, query],
+        () => roadmap.items.filter((item) => !searching || matchesDocsQuery(roadmapItemSearchText(item), needles)),
+        [roadmap.items, needles, searching],
     )
     const counts = useMemo(() => {
         const result = Object.fromEntries(ROADMAP_STAGES.map((entry) => [entry, 0])) as Record<RoadmapStage, number>
@@ -50,8 +51,8 @@ export function RoadmapView({ roadmap, onJump }: RoadmapViewProps) {
     }, [searchedItems])
 
     const matchingInitiatives = useMemo(
-        () => roadmap.initiatives.filter((initiative) => !query || initiativeSearchText(initiative).includes(query)),
-        [roadmap.initiatives, query],
+        () => roadmap.initiatives.filter((initiative) => !searching || matchesDocsQuery(initiativeSearchText(initiative), needles)),
+        [roadmap.initiatives, needles, searching],
     )
     const matchingItems = useMemo(
         () => searchedItems.filter((item) => stage === 'all' || item.stage === stage),
@@ -62,8 +63,8 @@ export function RoadmapView({ roadmap, onJump }: RoadmapViewProps) {
     )
     const visibleInitiatives = new Set<RoadmapInitiativeId>(matchingInitiatives.map((initiative) => initiative.id))
     const visibleDone = useMemo(
-        () => new Set(roadmap.done.filter((entry) => !query || roadmapDoneSearchText(entry).includes(query)).map((entry) => entry.id)),
-        [roadmap.done, query],
+        () => new Set(roadmap.done.filter((entry) => !searching || matchesDocsQuery(roadmapDoneSearchText(entry), needles)).map((entry) => entry.id)),
+        [roadmap.done, needles, searching],
     )
     // "Nothing matches" is about the search alone; a status filter hiding hits gets its own reset.
     const nothing = matchingInitiatives.length === 0 && searchedItems.length === 0 && visibleDone.size === 0

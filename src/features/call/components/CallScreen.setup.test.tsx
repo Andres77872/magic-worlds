@@ -64,9 +64,6 @@ vi.mock('@/features/llmProfiles/ModelPicker', () => ({
     },
 }))
 
-vi.mock('@/shared/voiceFeatureFlag', () => ({
-    isFrontendVoiceModeEnabled: () => true,
-}))
 
 /** The chat's own voice: a Fish voice while Fish has no call runtime. */
 const FISH: CharacterVoiceV3 = {

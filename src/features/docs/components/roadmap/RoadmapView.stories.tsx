@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useTranslation } from 'react-i18next'
-import { DocsQueryContext } from '../docsQuery'
+import { DocsQueryContext, docsNeedles, foldDocsText } from '../docsQuery'
 import { getDocsContent } from '../docsContent'
+import { roadmapSearchBlocks } from '../roadmapContent'
 import { RoadmapView } from './RoadmapView'
 import { InitiativePanel } from './InitiativePanel'
 
@@ -11,7 +12,7 @@ function RoadmapDemo({ query = '' }: { query?: string }) {
     const { t } = useTranslation()
     const docs = useMemo(() => getDocsContent(t), [t])
     return (
-        <DocsQueryContext.Provider value={query.trim().toLowerCase()}>
+        <DocsQueryContext.Provider value={docsNeedles(foldDocsText(query.trim()), roadmapSearchBlocks(docs.roadmap))}>
             <div className="mx-auto w-full max-w-[1200px]">
                 <RoadmapView roadmap={docs.roadmap} onJump={(anchor) => document.getElementById(anchor)?.scrollIntoView()} />
             </div>

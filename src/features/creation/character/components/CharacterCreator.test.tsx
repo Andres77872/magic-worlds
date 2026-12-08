@@ -525,13 +525,13 @@ describe('CharacterCreator deep-link bootstrap', () => {
         await waitFor(() => expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument())
     })
 
-    it('bounces to the gallery when the deep-linked card cannot be loaded', async () => {
+    it('bounces to the Library when the deep-linked card cannot be loaded', async () => {
         mocks.cardEdit = { cardType: 'character', cardId: 'gone' }
         mocks.getCharacter.mockRejectedValue(new Error('404'))
 
         render(<CharacterCreator />)
 
-        await waitFor(() => expect(mocks.setPage).toHaveBeenCalledWith('gallery-characters'))
+        await waitFor(() => expect(mocks.setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=character&character_role=character' }))
     })
 
     it('prompts login for a deep-link while unauthenticated (no fetch)', async () => {

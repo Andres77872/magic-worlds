@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DataProvider } from '@/app/providers/DataProvider'
 import { useData } from '@/app/hooks/useData'
 import { authSession } from '@/infrastructure/api/authSession'
+import { sessionAuthValue, signInTestUser } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { createWorkspaceTestState, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { DEFAULT_LOREBOOK_SETTINGS } from '@/features/lorebook/lorebookTransforms'
@@ -18,7 +19,7 @@ const api = vi.hoisted(() => Object.fromEntries(['getCharacters','getWorlds','ge
 vi.mock('@/infrastructure/api', async original => ({
     ...await original<typeof import('@/infrastructure/api')>(), apiService: { ...api, withWorkspace: () => api },
 }))
-vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => ({ isAuthenticated:true,authEpoch:1,accountKey:'reviewer',userHash:'reviewer',openLoginModal:vi.fn() }) }))
+vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => sessionAuthValue() }))
 vi.mock('@/app/hooks', async () => ({
     useAuth: (await import('@/app/hooks/useAuth')).useAuth, useData: (await import('@/app/hooks/useData')).useData,
     useLanguage: () => ({language:'en'}), useNavigation: () => ({previousPage:null,currentHash:'#/assistant',replaceHash:vi.fn()}),
@@ -27,7 +28,7 @@ vi.mock('@/app/hooks', async () => ({
 vi.mock('@/features/workspaces/originNavigation', () => ({ useOriginNavigation: () => ({navigateToOrigin:vi.fn()}) }))
 vi.mock('@/features/cards', () => ({ CardPreviewModal: () => null, useCardPreviewModal: () => ({}) }))
 vi.mock('../hooks/useAssistantKnowledge', () => ({
-    FOCUS_LIMIT:4, useAssistantKnowledge: () => ({knowledge:{markdown:'',sections:[]},sources:['lorebooks'],enabled:new Set(['lorebooks']),
+    FOCUS_LIMIT:4, useAssistantKnowledge: () => ({knowledge:null,counts:{guide:0,library:0,lorebooks:0,resources:0,novels:0},sources:['lorebooks'],enabled:new Set(['lorebooks']),
         library:{characters:[],items:[],worlds:[],lorebooks:[],adventures:[],stories:[],resources:[]},focus:[],focusChips:[]}),
 }))
 vi.mock('@/features/creation/common/components/assistant/useAssistant', () => ({ useAssistant: () => ({
@@ -48,7 +49,7 @@ function PageGate() { return useData().loadingState.isLoading ? <span>Library lo
 afterEach(() => authSession.continueSignedOut())
 
 it('keeps the created target and unsent question throughout the post-Apply library refresh', async () => {
-    authSession.authenticate('reviewer','test')
+    signInTestUser('reviewer')
     setTestFeatureFlags({lorebooks:true,appAssistant:true})
     for (const fn of Object.values(api)) fn.mockResolvedValue([])
     api.getAppAssistantTools.mockResolvedValue({enabled:true,version:1,sources:['lorebooks'],lorebooks_edit:true})

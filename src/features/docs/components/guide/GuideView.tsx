@@ -23,7 +23,7 @@ interface GuideViewProps {
     desktop: boolean
     onSelectSection: (id: string) => void
     onBackToTop: () => void
-    onOpenPage: (page: PageType, gated?: boolean) => void
+    onOpenPage: (page: PageType, gated?: boolean, hash?: string) => void
     onOpenRoadmap: (initiative?: RoadmapInitiativeId) => void
     /** Roadmap match summary while searching, shown in the roadmap section. */
     roadmapMatches?: string
@@ -78,11 +78,11 @@ export function GuideView({
                                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                     {docs.mapItems.filter((item) => item.group === key).map((item) => (
                                         <MapPanel
-                                            key={item.page}
+                                            key={item.key}
                                             icon={item.icon}
                                             title={item.title}
                                             tone={item.tone}
-                                            onOpen={() => onOpenPage(item.page)}
+                                            onOpen={() => onOpenPage(item.page, false, item.hash)}
                                         >
                                             {item.body}
                                         </MapPanel>

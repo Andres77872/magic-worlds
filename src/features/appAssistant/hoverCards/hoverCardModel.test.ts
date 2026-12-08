@@ -11,21 +11,34 @@ import {
     previewTargetFor,
 } from './hoverCardModel'
 import { hoverCardLibrary, kaiEn, lyra } from './hoverCardFixtures'
+import { focusLink } from '../appKnowledge'
 
 const t = i18n.getFixedT('en')
 
 describe('parseHoverCardHref', () => {
-    it('recognizes card and lorebook links', () => {
+    it('recognizes the card and lorebook links the assistant is given', () => {
+        for (const kind of ['character', 'persona', 'world', 'item', 'adventure', 'lorebook'] as const) {
+            expect(parseHoverCardHref(focusLink({ kind, id: 'r1' }))).toEqual({ kind, id: 'r1' })
+        }
+        // The workspace a link may carry does not change which card it names.
+        expect(parseHoverCardHref('#/library?workspace=0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b&card_type=world&reveal=world%3Aw1'))
+            .toEqual({ kind: 'world', id: 'w1' })
+    })
+
+    it('still recognizes the card links of replies saved before the Library took over owned cards', () => {
         expect(parseHoverCardHref('#/gallery/characters?card=c1')).toEqual({ kind: 'character', id: 'c1' })
         expect(parseHoverCardHref('#/gallery/personas?card=p1')).toEqual({ kind: 'persona', id: 'p1' })
         expect(parseHoverCardHref('#/gallery/worlds?card=w1')).toEqual({ kind: 'world', id: 'w1' })
         expect(parseHoverCardHref('#/gallery/items?card=i1')).toEqual({ kind: 'item', id: 'i1' })
         expect(parseHoverCardHref('#/gallery/adventures?card=a1')).toEqual({ kind: 'adventure', id: 'a1' })
-        expect(parseHoverCardHref('#/lorebook?lorebook=l1')).toEqual({ kind: 'lorebook', id: 'l1' })
     })
 
     it('leaves every other link alone', () => {
         expect(parseHoverCardHref('#/gallery/characters')).toBeNull()
+        expect(parseHoverCardHref('#/library?card_type=world')).toBeNull()
+        // A public card is not a library record: it previews from Community, not from the thread.
+        expect(parseHoverCardHref('#/gallery/characters?view=public&card=c1')).toBeNull()
+        expect(parseHoverCardHref('#/community?card=character%3Ac1')).toBeNull()
         expect(parseHoverCardHref('#/story?story=s1')).toBeNull()
         expect(parseHoverCardHref('#/gallery/resources?resource=r1')).toBeNull()
         expect(parseHoverCardHref('https://example.com/#/gallery/characters?card=c1')).toBeNull()

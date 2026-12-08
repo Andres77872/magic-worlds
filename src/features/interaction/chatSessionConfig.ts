@@ -17,7 +17,7 @@ import { segmentsToPlainText } from '@/utils/chatSegments'
 import type { ApiService } from '../../infrastructure/api'
 import { chatModels, type ChatRef } from '@/shared/ai/chatModels'
 import type { ChatModelChoices } from '@/shared/types/llm.types'
-import { legacyGenerationFromMetadata, parseGenerations } from './utils/chatImageStore'
+import { parseGenerations } from './utils/chatImageStore'
 
 export type SessionKind = 'adventure' | 'character'
 
@@ -112,12 +112,10 @@ export function storedMessagesToTurns(messages: StoredConversationMessage[]): Tu
                 ? turnMetadata.imagePrompt
                 : undefined
 
-            // Newer servers list every image job of the reply; older rows keep one slot in the metadata.
-            // An empty list (none yet, or the server could not read them) falls back to that slot too.
-            const listed = message.role === 'assistant' ? parseGenerations(message.image_generations, message.message_id) : null
-            const imageGenerations = message.role !== 'assistant' ? null
-                : listed?.length ? listed
-                    : [legacyGenerationFromMetadata(metadata, message.message_id)].filter((generation) => generation !== null)
+            // Every image job of the reply, from the image_job table. Null means the server could not read
+            // them (not "none"): the chat keeps what it shows and reads the message's own list again.
+            const imageGenerations = message.role === 'assistant' ? parseGenerations(message.image_generations, message.message_id) : null
+            const imageGenerationsUnavailable = message.role === 'assistant' && message.image_generations === null
 
             const interrupted = message.role === 'assistant' && (message.status === 'interrupted' || message.status === 'failed')
             return {
@@ -133,6 +131,7 @@ export function storedMessagesToTurns(messages: StoredConversationMessage[]): Tu
                 ...(forwardOptions?.length ? { forwardOptions } : {}),
                 ...(imagePrompt ? { imagePrompt } : {}),
                 ...(imageGenerations?.length ? { imageGenerations } : {}),
+                ...(imageGenerationsUnavailable ? { imageGenerationsUnavailable } : {}),
                 ...(ttsSegments.length ? { ttsSegments } : {}),
                 ...(callSessionId ? { call: { voiceSessionId: callSessionId } } : {}),
             } satisfies TurnEntry & { forwardOptions?: ForwardOption[] }

@@ -58,7 +58,7 @@ import type {
     VoicePerformance,
     FishSpeechModel,
 } from '@/shared'
-import { surfaceCapabilitiesFor } from '@/shared/voice'
+import { providerSurface } from '@/shared/voice'
 import { useVoiceContext, voiceStore } from '@/shared/voice/voiceStore'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Avatar, Button, Callout, Chip, Drawer, Field, Icon, Input, SectionHeader, Select, Textarea, type SelectOption } from '@/ui/primitives'
@@ -129,11 +129,6 @@ interface PresetEditorProps {
     onClose: () => void
     onSaved: (row: VoicePreset | null) => void
     notify: (toast: PresetEditorToast) => void
-}
-
-/** The write controls: the preview surface's ranges. */
-function writeControls(capabilities: VoiceCapabilities | null) {
-    return surfaceCapabilitiesFor(capabilities, 'preview', 'standard')?.controls ?? []
 }
 
 const EMOTION_NONE = ''
@@ -225,11 +220,12 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
 
     const provider = item ? (item.provider ?? 'elevenlabs') : source?.provider ?? 'elevenlabs'
     const fish = provider === 'fish_audio'
-    const models = (capabilities?.providers?.find(entry => entry.provider === provider)?.models ?? [])
+    const models = (capabilities?.providers.find(entry => entry.provider === provider)?.models ?? [])
         .filter(entry => !fish || !item || item.languages.some(language => language.model_ids?.includes(entry.model_id)))
     const model = models.find(entry => entry.model_id === (fish ? modelId : 'eleven_v4'))
-    const surface = surfaceCapabilitiesFor(capabilities, 'preview', 'standard', provider)
-    const controls = fish ? [] : writeControls(capabilities)
+    // The write controls are the preview surface's ranges.
+    const surface = providerSurface(capabilities, provider, 'preview')
+    const controls = fish ? [] : surface?.controls ?? []
     const recipeAvailable = provider === 'elevenlabs' || (Boolean(model) && surface?.healthy === true && (!settings || Object.keys(settings).length === 0))
     const emotionVisible = fish ? surface?.healthy === true && surface.supports_emotion : surface ? surface.supports_emotion : true
 

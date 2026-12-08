@@ -129,7 +129,7 @@ Two backend commits landed after the snapshot: `fceaead` and `c056d82`. Six doma
 **Evidence:**
 - `.dev/backups/` on the developer machine holds pre-migration dumps, one of them `*.sql.gz.incomplete`.
 - The 2026-10-16 06:45 UTC whole-DB reset was recovered by staging a dump plus a binlog replay into `magic_worlds_recover_*`. The recovery took 3 hours and merged 3,830 rows (`non-novel-recovery-result-20261016T095413Z.json`).
-- Only non-novel data was recovered (`scripts/reset_development_database.py:1-5`).
+- Only non-novel data was recovered. [Recovery record](../novel_refactor/15_database_migration_and_legacy_cleanup.md#non-novel-content-recovery--2026-10-16)
 
 **Impact:**
 - There is no defined RPO or RTO.

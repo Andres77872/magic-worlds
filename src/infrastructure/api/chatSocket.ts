@@ -255,8 +255,8 @@ export class ChatSocket {
 
     /**
      * Sends the queued chat frame on an open socket. A frame with an image
-     * choice waits for the server's `ready` frame: whether the chat frame may
-     * carry `image` at all is named there (`capabilities.chat_image_request`).
+     * choice waits for the server's `ready` frame, which says whether scene
+     * images are available (`capabilities.chat_images`).
      */
     private flushPendingChat(ws: WebSocket): void {
         if (!this.pendingChat || ws.readyState !== WebSocket.OPEN) return

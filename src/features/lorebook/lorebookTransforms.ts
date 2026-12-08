@@ -1,7 +1,5 @@
 import { estimateTokens as approximateTokens } from '@/shared/tokenEstimate'
 import type {
-    LoreActivationPreviewResponse,
-    LoreActivationResult,
     Lorebook,
     LorebookAttachment,
     LorebookDraft,
@@ -20,10 +18,8 @@ import {
     LOREBOOK_RESOURCES_MAX_TOTAL_CHARS,
     findInvalidLorebookResource,
     lorebookHasResourceContent,
-    lorebookResourceActivationEntries,
     lorebookResourcesFromMetadata,
 } from './lorebookResources'
-import { buildKeyRegex } from './loreTriggers'
 import {
     serializeLorebookAttachment,
     serializeLorebookDraft,
@@ -131,46 +127,46 @@ export function blankEntryDraft(order: number): LorebookEntryDraft {
 export function normalizeLorebookEntry(raw: unknown, lorebookIdFallback = ''): LorebookEntry {
     const item = isRecord(raw) ? raw : {}
     return {
-        id: stringValue(item.id ?? item.entry_id, crypto.randomUUID?.() ?? `entry-${Date.now()}`),
-        lorebookId: stringValue(item.lorebookId ?? item.lorebook_id, lorebookIdFallback),
+        id: stringValue(item.id, crypto.randomUUID?.() ?? `entry-${Date.now()}`),
+        lorebookId: stringValue(item.lorebookId, lorebookIdFallback),
         title: stringValue(item.title, 'Untitled entry'),
-        entryType: first(item.entryType ?? item.entry_type, ENTRY_TYPES, 'other'),
+        entryType: first(item.entryType, ENTRY_TYPES, 'other'),
         content: stringValue(item.content),
         keys: stringArray(item.keys),
-        secondaryKeys: stringArray(item.secondaryKeys ?? item.secondary_keys),
-        selectiveLogic: first(item.selectiveLogic ?? item.selective_logic, new Set<LorebookSelectiveLogic>(['any', 'all', 'and_any', 'and_all', 'not_any', 'not_all']), 'any'),
+        secondaryKeys: stringArray(item.secondaryKeys),
+        selectiveLogic: first(item.selectiveLogic, new Set<LorebookSelectiveLogic>(['any', 'all', 'and_any', 'and_all', 'not_any', 'not_all']), 'any'),
         enabled: boolValue(item.enabled, true),
-        caseSensitive: boolValue(item.caseSensitive ?? item.case_sensitive, false),
-        matchWholeWords: boolValue(item.matchWholeWords ?? item.match_whole_words, true),
+        caseSensitive: boolValue(item.caseSensitive, false),
+        matchWholeWords: boolValue(item.matchWholeWords, true),
         regex: boolValue(item.regex, false),
-        insertionOrder: numberValue(item.insertionOrder ?? item.insertion_order, 0),
+        insertionOrder: numberValue(item.insertionOrder, 0),
         priority: numberValue(item.priority, 0),
-        insertionPosition: first(item.insertionPosition ?? item.insertion_position, new Set<LorebookInsertionPosition>(['before_context', 'after_context', 'author_note', 'system']), 'before_context'),
-        tokenBudget: item.tokenBudget === null || item.token_budget === null ? null : numberValue(item.tokenBudget ?? item.token_budget, 0) || null,
+        insertionPosition: first(item.insertionPosition, new Set<LorebookInsertionPosition>(['before_context', 'after_context', 'author_note', 'system']), 'before_context'),
+        tokenBudget: item.tokenBudget === null ? null : numberValue(item.tokenBudget, 0) || null,
         metadata: metadataValue(item.metadata),
-        createdAt: stringValue(item.createdAt ?? item.created_at, undefined as never),
-        updatedAt: stringValue(item.updatedAt ?? item.updated_at, undefined as never),
+        createdAt: stringValue(item.createdAt, undefined as never),
+        updatedAt: stringValue(item.updatedAt, undefined as never),
     }
 }
 
 export function normalizeLorebookAttachment(raw: unknown): LorebookAttachment {
     const item = isRecord(raw) ? raw : {}
     return {
-        id: stringValue(item.id ?? item.attachment_id, crypto.randomUUID?.() ?? `attachment-${Date.now()}`),
-        lorebookId: stringValue(item.lorebookId ?? item.lorebook_id),
-        targetKind: first(item.targetKind ?? item.target_kind, TARGET_KINDS, 'global'),
-        targetId: maybeString(item.targetId ?? item.target_id),
+        id: stringValue(item.id, crypto.randomUUID?.() ?? `attachment-${Date.now()}`),
+        lorebookId: stringValue(item.lorebookId),
+        targetKind: first(item.targetKind, TARGET_KINDS, 'global'),
+        targetId: maybeString(item.targetId),
         mode: item.mode === 'snapshot' ? 'snapshot' : 'linked',
         snapshot: isRecord(item.snapshot) ? normalizeLorebook(item.snapshot) : null,
-        createdAt: stringValue(item.createdAt ?? item.created_at, undefined as never),
-        updatedAt: stringValue(item.updatedAt ?? item.updated_at, undefined as never),
+        createdAt: stringValue(item.createdAt, undefined as never),
+        updatedAt: stringValue(item.updatedAt, undefined as never),
     }
 }
 
 export function normalizeLorebook(raw: unknown): Lorebook {
     const item = isRecord(raw) ? raw : {}
-    const settings = isRecord(item.settings) ? item.settings : item
-    const id = stringValue(item.id ?? item.lorebook_id, crypto.randomUUID?.() ?? `lorebook-${Date.now()}`)
+    const settings = isRecord(item.settings) ? item.settings : {}
+    const id = stringValue(item.id, crypto.randomUUID?.() ?? `lorebook-${Date.now()}`)
     const organization = readRootOrganization(item.organization)
     return {
         id,
@@ -180,17 +176,17 @@ export function normalizeLorebook(raw: unknown): Lorebook {
         tags: stringArray(item.tags),
         enabled: boolValue(item.enabled, true),
         settings: {
-            scanDepth: numberValue(settings.scanDepth ?? settings.scan_depth, DEFAULT_LOREBOOK_SETTINGS.scanDepth),
-            tokenBudget: numberValue(settings.tokenBudget ?? settings.token_budget, DEFAULT_LOREBOOK_SETTINGS.tokenBudget),
-            recursiveScanning: boolValue(settings.recursiveScanning ?? settings.recursive_scanning, DEFAULT_LOREBOOK_SETTINGS.recursiveScanning),
-            matchWholeWords: boolValue(settings.matchWholeWords ?? settings.match_whole_words, DEFAULT_LOREBOOK_SETTINGS.matchWholeWords),
-            caseSensitive: boolValue(settings.caseSensitive ?? settings.case_sensitive, DEFAULT_LOREBOOK_SETTINGS.caseSensitive),
+            scanDepth: numberValue(settings.scanDepth, DEFAULT_LOREBOOK_SETTINGS.scanDepth),
+            tokenBudget: numberValue(settings.tokenBudget, DEFAULT_LOREBOOK_SETTINGS.tokenBudget),
+            recursiveScanning: boolValue(settings.recursiveScanning, DEFAULT_LOREBOOK_SETTINGS.recursiveScanning),
+            matchWholeWords: boolValue(settings.matchWholeWords, DEFAULT_LOREBOOK_SETTINGS.matchWholeWords),
+            caseSensitive: boolValue(settings.caseSensitive, DEFAULT_LOREBOOK_SETTINGS.caseSensitive),
         },
         entries: Array.isArray(item.entries) ? item.entries.map((entry) => normalizeLorebookEntry(entry, id)) : [],
         attachments: Array.isArray(item.attachments) ? item.attachments.map(normalizeLorebookAttachment) : [],
         metadata: metadataValue(item.metadata),
-        createdAt: stringValue(item.createdAt ?? item.created_at, undefined as never),
-        updatedAt: stringValue(item.updatedAt ?? item.updated_at, undefined as never),
+        createdAt: stringValue(item.createdAt, undefined as never),
+        updatedAt: stringValue(item.updatedAt, undefined as never),
         // Workspace R1 server-owned metadata: kept when valid; serializers never send it.
         ...(organization ? { organization } : {}),
     }
@@ -227,104 +223,6 @@ export function attachmentToApiPayload(attachment: Partial<LorebookAttachment>):
 /** The app's one approximate measure; an entry always counts for at least one token against a budget (as on the server). */
 export function estimateTokens(text: string): number {
     return Math.max(1, approximateTokens(text))
-}
-
-type MatchOptions = {
-    caseSensitive: boolean
-    matchWholeWords: boolean
-    regex: boolean
-}
-
-type EntryMatch = {
-    active: boolean
-    matchedKeys: string[]
-    reason?: string
-}
-
-const POSITION_ORDER: Record<LorebookInsertionPosition, number> = {
-    system: 0,
-    before_context: 1,
-    author_note: 2,
-    after_context: 3,
-}
-
-function hasKey(value: Partial<LorebookEntry | LorebookEntryDraft>, key: keyof LorebookEntry): boolean {
-    return Object.prototype.hasOwnProperty.call(value, key)
-}
-
-function matchKey(sample: string, key: string, options: MatchOptions): boolean {
-    // Shares its key→regex compilation with the inline trigger scanner so the two
-    // can never drift apart on escaping / whole-word / regex semantics.
-    const regex = buildKeyRegex(key, options)
-    return regex ? regex.test(sample || '') : false
-}
-
-function matchedKeys(sample: string, keys: string[], options: MatchOptions): string[] {
-    return keys.filter((key) => matchKey(sample, key, options))
-}
-
-function allKeysMatched(keys: string[], matched: string[]): boolean {
-    return keys.length > 0 && keys.every((key) => matched.includes(key))
-}
-
-function entryMatchOptions(lorebook: Lorebook | LorebookDraft, entry: LorebookEntry | LorebookEntryDraft): MatchOptions {
-    return {
-        caseSensitive: hasKey(entry, 'caseSensitive') ? entry.caseSensitive : lorebook.settings.caseSensitive,
-        matchWholeWords: hasKey(entry, 'matchWholeWords') ? entry.matchWholeWords : lorebook.settings.matchWholeWords,
-        regex: entry.regex,
-    }
-}
-
-function evaluateEntryMatch(lorebook: Lorebook | LorebookDraft, entry: LorebookEntry | LorebookEntryDraft, sample: string): EntryMatch {
-    if (!entry.enabled) return { active: false, matchedKeys: [], reason: 'Entry disabled.' }
-
-    const options = entryMatchOptions(lorebook, entry)
-    const primary = matchedKeys(sample, entry.keys, options)
-    const secondary = matchedKeys(sample, entry.secondaryKeys, options)
-    const primaryAny = primary.length > 0
-    const primaryAll = allKeysMatched(entry.keys, primary)
-    const secondaryAny = secondary.length > 0
-    const secondaryAll = allKeysMatched(entry.secondaryKeys, secondary)
-    const primaryGate = entry.selectiveLogic === 'all' ? primaryAll : primaryAny
-
-    let active = false
-    switch (entry.selectiveLogic) {
-        case 'all':
-            active = primaryAll
-            break
-        case 'and_any':
-            active = primaryGate && secondaryAny
-            break
-        case 'and_all':
-            active = primaryGate && secondaryAll
-            break
-        case 'not_any':
-            active = primaryGate && !secondaryAny
-            break
-        case 'not_all':
-            active = primaryGate && !secondaryAll
-            break
-        case 'any':
-        default:
-            active = primaryAny
-            break
-    }
-
-    return {
-        active,
-        matchedKeys: [...primary, ...secondary],
-        reason: active ? undefined : 'No key matched the sample text.',
-    }
-}
-
-function sortEntriesForPrompt(entries: Array<{ entry: LorebookEntry | LorebookEntryDraft; result: LoreActivationResult }>) {
-    return [...entries].sort((a, b) => {
-        const positionDelta = POSITION_ORDER[a.entry.insertionPosition] - POSITION_ORDER[b.entry.insertionPosition]
-        if (positionDelta !== 0) return positionDelta
-        const orderDelta = a.entry.insertionOrder - b.entry.insertionOrder
-        if (orderDelta !== 0) return orderDelta
-        return b.entry.priority - a.entry.priority
-    })
 }
 
 export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): LorebookIssue[] {
@@ -398,90 +296,4 @@ export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): Lor
         }
     }
     return issues
-}
-
-export function previewLocally(lorebook: Lorebook | LorebookDraft, sample: string): LoreActivationPreviewResponse {
-    const includeBook = lorebook.enabled
-    const results: LoreActivationResult[] = []
-    const activatedEntries: Array<{ entry: LorebookEntry | LorebookEntryDraft; result: LoreActivationResult }> = []
-    let searchText = sample
-    let usedTokens = 0
-    const maxPasses = lorebook.settings.recursiveScanning ? Math.max(1, lorebook.settings.scanDepth) : 1
-    const manualEntries = lorebook.entries ?? []
-    const entries = 'id' in lorebook
-        ? [...manualEntries, ...lorebookResourceActivationEntries(lorebook)]
-        : manualEntries
-    const activatedIds = new Set<string>()
-
-    for (let pass = 0; pass < maxPasses; pass += 1) {
-        let changed = false
-        const activatedThisPass: Array<LorebookEntry | LorebookEntryDraft> = []
-        for (const entry of entries) {
-            const entryId = (entry as Partial<LorebookEntry>).id ?? entry.title
-            if (activatedIds.has(entryId)) continue
-            const tokens = estimateTokens(entry.content)
-            let match: EntryMatch = includeBook
-                ? evaluateEntryMatch(lorebook, entry, searchText)
-                : { active: false, matchedKeys: [], reason: 'Lorebook disabled.' }
-            if (match.active && entry.tokenBudget !== null && entry.tokenBudget !== undefined && tokens > entry.tokenBudget) {
-                match = { active: false, matchedKeys: match.matchedKeys, reason: 'Entry exceeds its token cap.' }
-            }
-            if (match.active && usedTokens + tokens > lorebook.settings.tokenBudget) {
-                match = { active: false, matchedKeys: match.matchedKeys, reason: 'Lorebook token budget exhausted.' }
-            }
-            if (!match.active && pass > 0 && match.matchedKeys.length === 0) continue
-            const result: LoreActivationResult = {
-                entryId,
-                lorebookId: 'id' in lorebook ? lorebook.id : 'draft',
-                title: entry.title || 'Untitled entry',
-                matchedKeys: match.matchedKeys,
-                status: match.active ? 'activated' : 'skipped',
-                reason: match.reason,
-                estimatedTokens: tokens,
-                insertionOrder: entry.insertionOrder,
-                priority: entry.priority,
-            }
-            if (pass === 0) {
-                results.push(result)
-            } else {
-                const index = results.findIndex((candidate) => candidate.entryId === entryId)
-                if (index >= 0) results[index] = result
-            }
-            if (match.active) {
-                activatedIds.add(entryId)
-                activatedEntries.push({ entry, result })
-                activatedThisPass.push(entry)
-                usedTokens += tokens
-                changed = true
-            }
-        }
-        if (!lorebook.settings.recursiveScanning || !changed) break
-        searchText = `${searchText}\n\n${activatedThisPass.map((entry) => entry.content).join('\n\n')}`
-    }
-
-    for (const entry of entries) {
-        const entryId = (entry as Partial<LorebookEntry>).id ?? entry.title
-        if (results.some((result) => result.entryId === entryId)) continue
-        results.push({
-            entryId,
-            lorebookId: 'id' in lorebook ? lorebook.id : 'draft',
-            title: entry.title || 'Untitled entry',
-            matchedKeys: [],
-            status: 'skipped',
-            reason: includeBook ? 'No key matched the sample text.' : 'Lorebook disabled.',
-            estimatedTokens: estimateTokens(entry.content),
-            insertionOrder: entry.insertionOrder,
-            priority: entry.priority,
-        })
-    }
-    const activated = results.filter((result) => result.status === 'activated')
-    return {
-        targetKind: 'global',
-        activeAttachments: [],
-        results,
-        totalEstimatedTokens: activated.reduce((sum, result) => sum + result.estimatedTokens, 0),
-        tokenBudget: lorebook.settings.tokenBudget,
-        promptPreview: sortEntriesForPrompt(activatedEntries).map(({ entry }) => entry.content).filter(Boolean).join('\n\n'),
-        issues: validateLorebookLocally(lorebook),
-    }
 }

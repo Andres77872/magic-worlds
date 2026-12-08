@@ -2,21 +2,22 @@
  * "What the assistant knows" — the source switches and the focus shelf.
  *
  * Arcane throughout: this panel describes the AI side (what reaches the model),
- * not the user's own work. Counts come from the composed sections so a toggle
- * always says exactly what it adds; the meter is the shared word-based token
- * estimate, labelled as approximate.
+ * not the user's own work. Each switch counts the records its source holds; the
+ * meter (text replies only) is the shared word-based token estimate of the
+ * digest, labelled as approximate.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Crosshair, Plus, X } from 'lucide-react'
 import { Badge, Button, Eyebrow, Icon, IconButton, Switch, cx } from '@/ui/primitives'
-import type { FocusRef, KnowledgeSection, KnowledgeSourceKey } from '../appKnowledge'
+import type { FocusRef, KnowledgeSourceKey } from '../appKnowledge'
 import { FOCUS_ICONS, SOURCE_ICONS, type FocusChip } from './knowledgeIcons'
 
 export interface AssistantKnowledgePanelProps {
     /** Sources the user can toggle (feature-gated ones are already removed). */
     sources: readonly KnowledgeSourceKey[]
-    sections: readonly KnowledgeSection[]
+    /** Records per source. */
+    counts: Readonly<Record<KnowledgeSourceKey, number>>
     enabled: ReadonlySet<KnowledgeSourceKey>
     onToggle: (key: KnowledgeSourceKey, enabled: boolean) => void
     focus: readonly FocusChip[]
@@ -34,7 +35,7 @@ export interface AssistantKnowledgePanelProps {
 
 export function AssistantKnowledgePanel({
     sources,
-    sections,
+    counts,
     enabled,
     onToggle,
     focus,
@@ -48,7 +49,6 @@ export function AssistantKnowledgePanel({
     disabled = false,
 }: AssistantKnowledgePanelProps) {
     const { t, i18n } = useTranslation()
-    const byKey = new Map(sections.map((section) => [section.key, section]))
     const headingId = useId()
 
     return (
@@ -70,9 +70,8 @@ export function AssistantKnowledgePanel({
                 <Eyebrow tone="arcane" id={`${headingId}-sources`} className="px-1">{t('appAssistant.knowledge.sourcesTitle')}</Eyebrow>
                 <ul className="flex flex-col">
                     {sources.map((key) => {
-                        const section = byKey.get(key)
                         const on = enabled.has(key)
-                        const count = section?.count ?? 0
+                        const count = counts[key]
                         return (
                             <li key={key} className="flex items-center gap-3 border-b border-parchment-50/[.06] py-2.5 last:border-b-0">
                                 <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-md', on ? 'bg-arcane-500/15 text-arcane-300' : 'bg-ink-600 text-parchment-400')}>

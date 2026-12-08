@@ -1,33 +1,31 @@
 /**
  * Synth lab text limit (05 §8.11). The server is the authority: the BFF lab cap
- * (`LAB_TEXT_MAX`), the `max_chars` that `GET /voices/capabilities` lists for the
- * model's tier, and a `max_chars` the BFF answered with a 422
+ * (`LAB_TEXT_MAX`), the `max_chars` that `capabilities` of `GET /voices/context` lists for the
+ * model's provider, and a `max_chars` the BFF answered with a 422
  * `text_over_model_limit` for that model. The lowest known value wins; nothing
  * here is a per-model literal. When the A4 lab model list answers, its
  * `max_chars` stands in for the cap and the capabilities (R1-FE-06).
  *
- * The R0 capabilities DTO has no `admin_lab` surface (narration, call, preview
- * only). The BFF serves a tiered lab model from the same alias and `tts_http`
- * row as narration on that tier (`_SURFACE_MAP`), so the narration entry's
- * `max_chars` is the lab's limit too; an `admin_lab` entry, when one is listed,
- * wins.
+ * No provider entry lists an `admin_lab` surface today (narration, call,
+ * preview only). The BFF lab plays the same `tts_http` row as narration
+ * (`_SURFACE_MAP`), so the provider's narration `max_chars` is the lab's limit
+ * too; an `admin_lab` surface, when one is listed, wins.
  */
 import type { VoiceCapabilities } from '@/shared'
-import { surfaceCapabilitiesFor } from '@/shared/voice'
+import { providerSurface } from '@/shared/voice'
 import { LAB_TEXT_MAX, type LabModelProfile } from '../../constants'
 
 const positive = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 
 /**
- * The limit the capabilities list for this model: an `admin_lab` entry for its
- * tier, else a tierless `admin_lab` entry, else (tiered models only) the
- * narration entry of its tier, which is the same model row on the BFF.
+ * The limit the capabilities list for this model: its provider's `admin_lab`
+ * surface, else that provider's narration surface (the same model row on the BFF).
  */
 export function listedLabLimit(model: LabModelProfile, capabilities: VoiceCapabilities | null | undefined): number | null {
-    const lab = (model.tier ? surfaceCapabilitiesFor(capabilities, 'admin_lab', model.tier) : null) ?? surfaceCapabilitiesFor(capabilities, 'admin_lab', null)
-    if (positive(lab?.max_chars)) return lab.max_chars
-    const narration = model.tier ? surfaceCapabilitiesFor(capabilities, 'narration', model.tier) : null
-    return positive(narration?.max_chars) ? narration.max_chars : null
+    const lab = providerSurface(capabilities, model.provider, 'admin_lab')?.max_chars
+    if (positive(lab)) return lab
+    const narration = providerSurface(capabilities, model.provider, 'narration')?.max_chars
+    return positive(narration) ? narration : null
 }
 
 /**

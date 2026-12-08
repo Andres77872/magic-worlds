@@ -142,6 +142,8 @@ The assistant and Story Studio write-back do use CAS, so they cannot clobber the
 
 ### F13 — Preview: P2
 
+**Status 2026-12-07:** the panel previews on the server only (the local engine and the "Backend" badge are gone). A result is shown only for the book and sample it ran on, so the first three bullets no longer apply, and a skipped result shows its reason. An edited saved book now previews with its linked shared resources (the server adds them; before, the request was refused with 422). Still open: reasons are English only, and the Studio note below.
+
 - After a backend run, edits to the sample or book leave the result badged "Backend" with the old status.
 - Edits made while a request is loading are overwritten by the old response. Reproduced: "Activated" shown next to the sample "no match at all".
 - A skipped result with matched keys shows only key chips; the reason ("Lorebook token budget exhausted.") is hidden (`ActivationPreviewPanel.tsx:147`).

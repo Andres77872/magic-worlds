@@ -67,7 +67,7 @@ export function customRole(modelId = '', endpoint: LlmProfileRole['endpoint'] = 
 }
 
 export function customProfileConfig(): LlmProfileConfig {
-    return { provider_target_key: 'custom', catalog_revision: 'custom', platform_connection_key: null,
+    return { provider_target_key: 'custom', routing_revision: 'custom', platform_connection_key: null,
         custom_provider: { protocol: 'openai', base_url: '', endpoint: 'chat_completions' }, roles: { primary: customRole() } }
 }
 

@@ -87,6 +87,17 @@ it('recovers a lost response from its receipt and retries a failed import with t
     expect(api.importStory.mock.calls[1][1].requestId).toBe(api.importStory.mock.calls[0][1].requestId)
 })
 
+it('says when the server cannot store the original file, and creates nothing', async () => {
+    show()
+    pick()
+    await screen.findByText('1 part, 2 chapters and 3 scenes · 1,200 words · Markdown')
+    api.importStory.mockRejectedValueOnce(new ApiError(503, 'Unavailable', { code: 'STORY_FILE_STORAGE_UNAVAILABLE' }))
+    api.getStoryImportResult.mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Create novel' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server cannot store the original file right now, so the novel was not created. Nothing was saved; try again later.')
+    expect(imported).not.toHaveBeenCalled()
+})
+
 it('previews again when the conversion changed before the import', async () => {
     show()
     pick()

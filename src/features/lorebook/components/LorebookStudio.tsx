@@ -740,7 +740,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                         </section>
                         <LorebookAttachPanel lorebook={draft} workspaceId={workspaceId} onChange={(attachments) => patchDraft({ attachments })} readOnly={readOnly} />
                     </div>
-                    <ActivationPreviewPanel lorebook={visibleDraft} saved={saved} workspaceId={workspaceId} />
+                    <ActivationPreviewPanel lorebook={visibleDraft} unchanged={saved && !dirty} workspaceId={workspaceId} />
                 </main>
 
                 <aside ref={editorRef} className="min-w-0 scroll-mt-4 border-t border-parchment-50/10 pt-6 lg:col-start-2 2xl:col-start-auto 2xl:self-start 2xl:border-l 2xl:border-t-0 2xl:pl-6 2xl:pt-0">

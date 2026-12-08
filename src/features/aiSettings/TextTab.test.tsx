@@ -66,7 +66,7 @@ describe('your custom models', () => {
         // The key goes to the vault under the provider's endpoint, before anything is saved.
         fireEvent.change(within(editor).getByLabelText('Your fixture-router key'), { target: { value: 'FAKE_PROVIDER_KEY' } })
         fireEvent.click(within(editor).getByRole('button', { name: 'Use key' }))
-        expect(providerKeyVault.has(textKeyEndpoint({ provider_target_key: 'fixture-router', routing: storyteller.catalog_revision }))).toBe(true)
+        expect(providerKeyVault.has(textKeyEndpoint({ provider_target_key: 'fixture-router', routing: storyteller.routing_revision }))).toBe(true)
 
         // No "Load more": typing asks the server.
         expect(within(editor).queryByRole('button', { name: /load more/i })).toBeNull()
@@ -85,7 +85,7 @@ describe('your custom models', () => {
         const [draft, systemAdmin, saved] = vi.mocked(apiService.saveLlmProfile).mock.calls[0]
         expect(systemAdmin).toBe(false)
         expect(saved).toBeUndefined()
-        expect(draft).toMatchObject({ name: 'Swift Small', config: { provider_target_key: 'fixture-router', catalog_revision: swift.catalog_revision,
+        expect(draft).toMatchObject({ name: 'Swift Small', config: { provider_target_key: 'fixture-router', routing_revision: swift.routing_revision,
             platform_connection_key: null, roles: { primary: { catalog_model_key: swift.catalog_model_key } } } })
         // The key is not part of what is saved.
         expect(JSON.stringify(draft)).not.toContain('FAKE_PROVIDER_KEY')

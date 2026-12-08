@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatImageGeneration, TurnEntry } from '../../../shared'
-import { ApiError, ChatImagesUnsupportedError } from '../../../infrastructure/api'
+import { ApiError } from '../../../infrastructure/api'
 import type { ChatImageFrame } from '../utils/chatImageStore'
 import { useChatImages, type UseChatImagesOptions } from './useChatImages'
 
@@ -186,14 +186,52 @@ describe('useChatImages', () => {
         expect(view.startFailure).toMatchObject({ status: 'quota_exceeded', error: { code: 'quota_exceeded', detail: 'You have used your images for today.' } })
     })
 
-    it('hides regenerate on a server without the endpoint', async () => {
+    it('ends "starting" on a job-less refusal of the automatic image and offers its recovery', async () => {
         const { api, result } = setup()
-        api.generateChatMessageImage.mockRejectedValueOnce(new ChatImagesUnsupportedError(404))
-        await act(async () => { await expect(result.current.regenerate(101)).resolves.toBe('unsupported') })
-        expect(result.current.supported).toBe(false)
-        expect(result.current.views.get(101)?.generations).toEqual([])
-        await act(async () => { await expect(result.current.regenerate(101)).resolves.toBe('skipped') })
-        expect(api.generateChatMessageImage).toHaveBeenCalledTimes(1)
+        act(() => result.current.markScheduled(101, true))
+        act(() => result.current.applyFrame({ type: 'image_failed', adventure_id: 7, assistant_message_id: 101, turn_id: 'turn-101',
+            job_id: null, status: 'invalid', error: { category: 'validation', detail: 'Add your key first.', code: 'provider_credentials_missing' } }))
+
+        expect(result.current.views.get(101)).toMatchObject({ scheduled: false, stalled: false, generations: [],
+            startFailure: { status: 'invalid', error: { code: 'provider_credentials_missing' } } })
+        // Nothing is left waiting: no lookup, no Retry-after-stall.
+        await advance(40_000)
+        expect(api.listChatMessageImages).not.toHaveBeenCalled()
+        expect(result.current.views.get(101)?.stalled).toBe(false)
+    })
+
+    it('keeps the images it shows and reads the message list when a history read could not include them', async () => {
+        const { api, result } = setup()
+        act(() => result.current.applyFrame(jobFrame(101, 'img-live', 'auto')))
+        api.listChatMessageImages.mockResolvedValueOnce([
+            { job_id: 'img-older', status: 'completed', assets: [], trigger: 'regenerate', created_at: '2026-07-01T00:00:00Z' },
+        ])
+        const unknown = [{ id: '101', type: 'ai', content: '', timestamp: '', assistantMessageId: 101, imageGenerationsUnavailable: true } as TurnEntry]
+
+        await act(async () => { result.current.adoptHydrated(unknown) })
+
+        expect(api.listChatMessageImages).toHaveBeenCalledWith('adventure-sessions', 7, 101)
+        expect(result.current.views.get(101)!.generations.map((generation) => generation.job_id).sort()).toEqual(['img-live', 'img-older'])
+        // The same projection adopted again (any turn update) does not read the list again.
+        await act(async () => { result.current.adoptHydrated([{ ...unknown[0] }]) })
+        expect(api.listChatMessageImages).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads the message list again on a later projection when the first read failed', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const { api, result } = setup()
+        api.listChatMessageImages.mockRejectedValueOnce(new Error('offline'))
+        const unknown = { id: '101', type: 'ai', content: '', timestamp: '', assistantMessageId: 101, imageGenerationsUnavailable: true } as TurnEntry
+
+        await act(async () => { result.current.adoptHydrated([unknown]) })
+        await act(async () => { result.current.adoptHydrated([{ ...unknown }]) })
+        expect(api.listChatMessageImages).toHaveBeenCalledTimes(1)
+
+        await advance(10_000)
+        api.listChatMessageImages.mockResolvedValueOnce([{ job_id: 'img-1', status: 'completed', assets: [] }])
+        await act(async () => { result.current.adoptHydrated([{ ...unknown }]) })
+        expect(api.listChatMessageImages).toHaveBeenCalledTimes(2)
+        expect(result.current.views.get(101)?.generations.map((generation) => generation.job_id)).toEqual(['img-1'])
     })
 
     it('keeps the view object of a message whose images did not change', () => {

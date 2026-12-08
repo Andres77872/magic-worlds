@@ -18,10 +18,10 @@ import { PasswordResetPage } from '@/features/auth/PasswordResetPage'
 import { EmailVerifyPage } from '@/features/auth/EmailVerifyPage'
 import { GoogleCallbackPage } from '@/features/auth/GoogleCallbackPage'
 import { NotFoundPage } from '@/features/errorPages/components/NotFoundPage'
-import { GalleryPage } from './GalleryPage'
 import { CommunityGalleryPage } from './CommunityGalleryPage'
 import { SharedCardPage } from './SharedCardPage'
 import { MediaGalleryPage } from '../media/components/MediaGalleryPage'
+import { buildCommunityHash } from '../communityUrl'
 import { GALLERY_CONFIG, type GalleryType } from '../galleryConfig'
 import { galleryItemToCardPreview } from '../galleryCardPreview'
 import { CardPreviewModal } from '@/features/cards/components/CardPreviewModal'
@@ -29,8 +29,8 @@ import { CardPreviewModal } from '@/features/cards/components/CardPreviewModal'
 type AuthValue = NonNullable<ComponentProps<typeof AuthContext.Provider>['value']>
 type DataValue = NonNullable<ComponentProps<typeof DataContext.Provider>['value']>
 type NavValue = NonNullable<ComponentProps<typeof NavigationContext.Provider>['value']>
-type Route = 'landing' | 'gallery' | 'community' | 'shared' | 'media' | 'docs' | 'docsRoadmap' | 'about' | 'contact' | 'privacy' | 'disclaimer' | 'reset' | 'verify' | 'google' | 'notFound' | 'preview'
-type State = 'populated' | 'empty' | 'loading' | 'error' | 'guest' | 'public' | 'alreadyImported' | 'missing' | 'success' | 'importing' | 'mismatch'
+type Route = 'landing' | 'community' | 'communityType' | 'communityCard' | 'shared' | 'media' | 'docs' | 'docsRoadmap' | 'about' | 'contact' | 'privacy' | 'disclaimer' | 'reset' | 'verify' | 'google' | 'notFound' | 'preview'
+type State = 'populated' | 'empty' | 'loading' | 'error' | 'guest' | 'alreadyImported' | 'missing' | 'success' | 'importing' | 'mismatch'
 interface AuditArgs { route: Route; state: State; type: GalleryType }
 const noop = () => {}
 const asyncNoop = async () => {}
@@ -85,8 +85,8 @@ function installMocks({ route, state, type }: AuditArgs) {
         const kind = route === 'verify' ? 'verify-email' : route === 'reset' ? 'password-reset' : 'google-login'
         if (state !== 'missing') sessionStorage.setItem('mw:auth-deeplink', JSON.stringify({ kind, token: 'storybook-only-token', ...(route === 'google' && state === 'error' ? { error: 'google_denied' } : {}) }))
     }
-    const plural = { character: 'characters', persona: 'personas', world: 'worlds', item: 'items', adventure: 'adventures' }[type]
-    const hash = ['reset', 'verify', 'google'].includes(route) && state !== 'missing' ? '#/auth-fixture?token=storybook-only-token' : route === 'shared' ? (state === 'missing' ? '#/shared/' : '#/shared/audit-token') : route === 'gallery' ? `#/gallery/${plural}${state === 'public' ? '?view=public' : ''}` : route === 'notFound' ? '#/the/forgotten/road/with/a/very/long/path-that-should-wrap-on-mobile' : ''
+    // Community reads its view from the route: one card type, or one card previewed over the index.
+    const hash = ['reset', 'verify', 'google'].includes(route) && state !== 'missing' ? '#/auth-fixture?token=storybook-only-token' : route === 'shared' ? (state === 'missing' ? '#/shared/' : '#/shared/audit-token') : route === 'communityType' ? buildCommunityHash({ type }) : route === 'communityCard' ? buildCommunityHash({ card: { cardType: 'character', cardId: 'c1' } }) : route === 'notFound' ? '#/the/forgotten/road/with/a/very/long/path-that-should-wrap-on-mobile' : ''
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`)
     return () => {
         window.matchMedia = originalMatchMedia
@@ -134,8 +134,7 @@ function Screen(args: AuditArgs) {
                 alreadyImported={args.state === 'alreadyImported'} importing={args.state === 'importing'} />
         }
         case 'landing': return <LandingPage />
-        case 'gallery': return <GalleryPage type={args.type} />
-        case 'community': return <CommunityGalleryPage />
+        case 'community': case 'communityType': case 'communityCard': return <CommunityGalleryPage />
         case 'shared': return <SharedCardPage />
         case 'media': return <MediaGalleryPage />
         case 'docs': case 'docsRoadmap': return <DocsPage />
@@ -162,7 +161,7 @@ function AuditViewport(args: AuditArgs) {
 const meta = {
     title: 'Audit/Discovery', component: AuditViewport, tags: ['autodocs'],
     parameters: { layout: 'fullscreen', docs: { description: { component: 'Actual discovery/public routes with deterministic service and context fixtures. The embedded iframe provides real 1280px and 390px responsive viewports without touching live user data.' } } },
-    args: { route: 'gallery', state: 'populated', type: 'character' },
+    args: { route: 'community', state: 'populated', type: 'character' },
     beforeEach: context => installMocks(context.args),
     play: async ({ canvasElement, args }) => {
         if (!new URLSearchParams(window.location.search).has('discoveryInner') || args.route !== 'reset' || !['success', 'error', 'loading', 'mismatch'].includes(args.state)) return
@@ -180,24 +179,21 @@ export const LandingReturning: Story = { args: { route: 'landing' } }
 export const LandingGuest: Story = { args: { route: 'landing', state: 'guest' } }
 export const LandingFresh: Story = { args: { route: 'landing', state: 'empty' } }
 export const LandingLoading: Story = { args: { route: 'landing', state: 'loading' } }
-export const Characters: Story = {}
-export const Personas: Story = { args: { type: 'persona' } }
-export const Worlds: Story = { args: { type: 'world' } }
-export const Items: Story = { args: { type: 'item' } }
-export const Adventures: Story = { args: { type: 'adventure' } }
-export const GalleryEmpty: Story = { args: { state: 'empty' } }
-export const GalleryLoading: Story = { args: { state: 'loading' } }
-export const GalleryError: Story = { args: { state: 'error' } }
-export const GalleryGuest: Story = { args: { state: 'guest' } }
-export const PublicCharacters: Story = { args: { state: 'public' } }
-export const PublicPersonas: Story = { args: { type: 'persona', state: 'public' } }
-export const PublicWorlds: Story = { args: { type: 'world', state: 'public' } }
-export const PublicItems: Story = { args: { type: 'item', state: 'public' } }
-export const PublicAdventures: Story = { args: { type: 'adventure', state: 'public' } }
-export const Community: Story = { args: { route: 'community' } }
-export const CommunityEmpty: Story = { args: { route: 'community', state: 'empty' } }
-export const CommunityLoading: Story = { args: { route: 'community', state: 'loading' } }
-export const CommunityError: Story = { args: { route: 'community', state: 'error' } }
+export const Community: Story = {}
+export const CommunityEmpty: Story = { args: { state: 'empty' } }
+export const CommunityLoading: Story = { args: { state: 'loading' } }
+export const CommunityError: Story = { args: { state: 'error' } }
+export const CommunityGuest: Story = { args: { state: 'guest' } }
+export const CommunityCharacters: Story = { args: { route: 'communityType' } }
+export const CommunityPersonas: Story = { args: { route: 'communityType', type: 'persona' } }
+export const CommunityWorlds: Story = { args: { route: 'communityType', type: 'world' } }
+export const CommunityItems: Story = { args: { route: 'communityType', type: 'item' } }
+export const CommunityAdventures: Story = { args: { route: 'communityType', type: 'adventure' } }
+export const CommunityTypeEmpty: Story = { args: { route: 'communityType', state: 'empty' } }
+export const CommunityTypeLoading: Story = { args: { route: 'communityType', state: 'loading' } }
+export const CommunityTypeError: Story = { args: { route: 'communityType', state: 'error' } }
+export const CommunityTypeImported: Story = { args: { route: 'communityType', state: 'alreadyImported' } }
+export const CommunityLinkedCard: Story = { args: { route: 'communityCard' } }
 export const Shared: Story = { args: { route: 'shared' } }
 export const SharedImported: Story = { args: { route: 'shared', state: 'alreadyImported' } }
 export const SharedLoading: Story = { args: { route: 'shared', state: 'loading' } }

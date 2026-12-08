@@ -38,7 +38,8 @@ it('accepts the actual native prompt and new candidate while refusing a generati
 it('keeps the history source reference inspectable without exposing the frozen execution payload',()=>{
     expect(verifyGenerationDetail(wire.history,storyId,wire.history.generation.id)).toBe(true)
     expect(wire.history.refinementSource).toEqual(reference)
-    expect(Object.keys(wire.history)).toHaveLength(7)
+    expect(Object.keys(wire.history)).toHaveLength(8)
+    expect(wire.history.saved).toBe(false)
     expect(wire.history).not.toHaveProperty('payload')
     expect(wire.refinementParent.parent.parentGenerationId).toBe(reference.generationId)
 })

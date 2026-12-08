@@ -9,7 +9,7 @@ import type { StorySelection } from '@/shared'
 
 export function savedGenerationTarget(editor: Editor, review: SavedGenerationReview) {
     const { generation, operation, document, variant } = review
-    if (editor.isDestroyed || !['candidate', 'stashed'].includes(generation.status) || !generation.output.trim()
+    if (editor.isDestroyed || generation.status !== 'candidate' || !generation.output.trim()
         || documentSignature(captureDocument(editor)) !== documentSignature(document)) return null
     const text = documentText(document), size = editor.state.doc.content.size, selection = generation.inputRange
     if (variant) {

@@ -115,8 +115,6 @@ describe('NovelStudio in an archived workspace', () => {
     it('opens the story as a reader: nothing edits, nothing generates, nothing is sent', async () => {
         workspace = createWorkspaceTestState({ selectedWorkspaceId: OTHER_WORKSPACE_ID, workspaces: workspaces(true) })
         data.activeStory = story(OTHER_WORKSPACE_ID)
-        // A browser-only word goal waiting to migrate must stay where it is.
-        window.localStorage.setItem('magic_worlds:novel:wordGoal:story-1:ch-1', '1800')
         render(inWorkspace(<NovelStudio />))
 
         // The manuscript is not editable.
@@ -150,7 +148,6 @@ describe('NovelStudio in an archived workspace', () => {
 
         await act(async () => {})
         expectNoWrites()
-        expect(window.localStorage.getItem('magic_worlds:novel:wordGoal:story-1:ch-1')).toBeNull()
     })
 
     it('still navigates chapters and leaves without holding the navigation', async () => {

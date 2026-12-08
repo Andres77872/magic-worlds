@@ -10,18 +10,21 @@ import { useAuthorVariantDraft } from '../hooks/useAuthorVariantDraft'
 import type { AuthorVariantSource } from '../hooks/useAuthorVariantSource'
 import type { AuthorVariantDraft } from '../persistence/authorVariantJournal'
 import type { NovelJournalRecord } from '@/shared/novelMutationJournal'
+import type { PlanItems } from '../hooks/usePlanItems'
 
 export interface NovelAuthorVariantsHandle { preserve: () => boolean }
 export interface NovelAuthorVariantsProps {
     source: AuthorVariantSource; generationId: string; readOnly: boolean; startEditing?: boolean; canCreate?: boolean; isDefaultWorkspace?: boolean
     recoveryRecord?: NovelJournalRecord<AuthorVariantDraft>
+    /** The novel's stash, where a version is saved for reuse; absent where it cannot change. */
+    stash?: PlanItems<'stash'>
     onClose: () => void; onReview: (record: StoryVariantRecord, signal: AbortSignal) => Promise<boolean>
     onRefine?: (record: StoryVariantRecord, signal: AbortSignal) => Promise<boolean>
     ref?: Ref<NovelAuthorVariantsHandle>
 }
 const noGeneration = async () => { throw new Error('This private editor does not execute a model') }
 const noEffect = async () => {}
-export function NovelAuthorVariants({ ref, source, generationId, readOnly, startEditing = true, canCreate = true, isDefaultWorkspace, recoveryRecord, onClose, onReview, onRefine }: NovelAuthorVariantsProps) {
+export function NovelAuthorVariants({ ref, source, generationId, readOnly, startEditing = true, canCreate = true, isDefaultWorkspace, recoveryRecord, stash, onClose, onReview, onRefine }: NovelAuthorVariantsProps) {
     const { t } = useTranslation(), text = (key: string, values?: Record<string, unknown>) => t('novelEditor.variants.' + key, values)
     const model = useAuthorVariantDraft({ source, generationId, readOnly, startEditing, isDefaultWorkspace, recoveryRecord })
     useImperativeHandle(ref, () => ({ preserve: model.preserve }), [model.preserve])
@@ -66,7 +69,7 @@ export function NovelAuthorVariants({ ref, source, generationId, readOnly, start
         {draft?.pending ? <Button disabled={busy} onClick={() => void model.recover()}>{text('recover')}</Button>
             : draft&&!model.isCurrentSaved && <><Button variant="secondary" disabled={busy || readOnly || !model.canPrepare} onClick={() => void model.prepare()}>{text('review')}</Button>
                 <Button disabled={busy || readOnly || !model.preview} onClick={() => void model.save()}>{text('save')}</Button></>}
-        {record&&!readOnly&&['candidate','stashed'].includes(record.status)&&<Button disabled={busy||Boolean(draft?.pending)} aria-label={text('applyReviewNamed',{title:record.variant.title})} onClick={()=>void handOff('review')}>{text('applyReview')}</Button>}
+        {record&&!readOnly&&record.status==='candidate'&&<Button disabled={busy||Boolean(draft?.pending)} aria-label={text('applyReviewNamed',{title:record.variant.title})} onClick={()=>void handOff('review')}>{text('applyReview')}</Button>}
         {record&&!readOnly&&onRefine&&<Button variant="secondary" disabled={busy||Boolean(draft?.pending)} onClick={()=>void handOff('refine')}>{text('refine')}</Button>}
     </div>}>
         <div className="min-w-0 space-y-4" onKeyDownCapture={event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();model.preserve()}}}>
@@ -100,10 +103,11 @@ export function NovelAuthorVariants({ ref, source, generationId, readOnly, start
                 {model.preview && <Callout tone="info" role="status">{text('reviewReady')}</Callout>}
                 {model.isCurrentSaved && <Callout tone="info">{text('currentSaved')}</Callout>}
             </>}
-            <SavedVariantList source={source} generationId={generationId} disabled={busy} refreshIdentity={(draft?.saved?.reference.variantHash ?? '')+':'+(record?.status ?? '')} onRead={id => void model.read(id)} />
+            <SavedVariantList source={source} generationId={generationId} disabled={busy} refreshIdentity={(draft?.saved?.reference.variantHash ?? '')+':'+(record?.status ?? '')+':'+String(record?.saved ?? '')} onRead={id => void model.read(id)} />
             {record && <Card className="space-y-3 p-4">
                 <h3 className="break-words font-display text-h3">{text('selected', { title: record.variant.title })}</h3>
-                <Badge tone={record.status === 'accepted' ? 'ember' : 'neutral'}>{t('novelEditor.history.status.' + record.status)}</Badge>
+                <div className="flex flex-wrap gap-2"><Badge tone={record.status === 'accepted' ? 'ember' : 'neutral'}>{t('novelEditor.history.status.' + record.status)}</Badge>
+                    {record.saved && <Badge tone="neutral">{t('novelEditor.history.saved')}</Badge>}</div>
                 <details><summary className="cursor-pointer text-label">{text('original')}</summary><p className="whitespace-pre-wrap break-words font-narrative text-body text-arcane-300">{record.variant.parent.parent.output}</p></details>
                 <details><summary className="cursor-pointer text-label">{text('base')}</summary><p className="whitespace-pre-wrap break-words font-narrative text-body">{documentMarkdown(record.variant.baseDocument)}</p></details>
                 <p className="text-body">{text('fullScene')}</p>
@@ -113,10 +117,8 @@ export function NovelAuthorVariants({ ref, source, generationId, readOnly, start
                 <div className="flex flex-wrap gap-2">
                     <Button variant="secondary" disabled={busy} onClick={() => void model.read(record.variant.id)}>{text('read')}</Button>
                     {!readOnly && canCreate && <Button variant="secondary" disabled={busy} onClick={() => model.editSaved()}>{text('editSaved')}</Button>}
-                    {!readOnly && ['candidate', 'stashed'].includes(record.status) && <>
-                        <Button variant="secondary" disabled={busy || Boolean(draft?.pending) || record.status === 'stashed'} onClick={() => void model.decide('stash')}>{text('stash')}</Button>
-                        <Button variant="secondary" disabled={busy || Boolean(draft?.pending)} onClick={() => void model.decide('reject')}>{text('reject')}</Button>
-                    </>}
+                    {stash && <Button variant="secondary" disabled={busy || record.saved} onClick={() => void model.saveToStash(stash)}>{text(record.saved ? 'stashSaved' : 'stash')}</Button>}
+                    {!readOnly && record.status === 'candidate' && <Button variant="secondary" disabled={busy || Boolean(draft?.pending)} onClick={() => void model.decide('reject')}>{text('reject')}</Button>}
                 </div>
             </Card>}
         </div>
@@ -142,7 +144,7 @@ function SavedVariantList({ source, generationId, disabled, refreshIdentity, onR
         {loading && <p role="status">{text('loading')}</p>}
         {!loading && !failed && !page?.items.length && <p className="text-body text-parchment-300">{text('noVersions')}</p>}
         {!loading && !failed && page?.items.map(row => <Card key={row.id} className="flex min-w-0 flex-wrap items-center gap-2 p-3"><span className="min-w-0 flex-1 break-words">{row.title}</span>
-            <Badge tone="neutral">{t('novelEditor.history.status.' + row.status)}</Badge><Button size="sm" variant="secondary" disabled={disabled} onClick={() => onRead(row.id)}>{text('read')}</Button></Card>)}
+            <Badge tone="neutral">{t('novelEditor.history.status.' + row.status)}</Badge>{row.saved && <Badge tone="neutral">{t('novelEditor.history.saved')}</Badge>}<Button size="sm" variant="secondary" disabled={disabled} onClick={() => onRead(row.id)}>{text('read')}</Button></Card>)}
         <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={disabled || loading} onClick={() => setRefresh(value => value + 1)}>{text('refresh')}</Button>
             <Button size="sm" variant="ghost" disabled={disabled || loading || cursors.length === 1} onClick={() => setCursors(value => value.slice(0, -1))}>{text('previous')}</Button>
             <Button size="sm" variant="ghost" disabled={disabled || loading || failed || !page?.nextBefore} onClick={() => setCursors(value => [...value, page?.nextBefore ?? undefined])}>{text('next')}</Button></div>

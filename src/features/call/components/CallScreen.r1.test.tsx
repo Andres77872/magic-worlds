@@ -74,9 +74,6 @@ vi.mock('@/features/llmProfiles/ModelPicker', () => ({
 }))
 vi.mock('@/shared/ai/useModelChoice', () => ({ useModelChoice: () => ({ status: 'ready', current: { profile_id: 'call-model', name: 'Haiku' } }) }))
 
-vi.mock('@/shared/voiceFeatureFlag', () => ({
-    isFrontendVoiceModeEnabled: () => true,
-}))
 
 const caps = (body: unknown) => toVoiceCapabilities(body) as VoiceCapabilities
 const ava: EffectiveVoice = { voice_key: 'el:ava', display_name: 'Ava', provider_route: 'elevenlabs', substitution_reason: 'voice_removed', badges: [] }

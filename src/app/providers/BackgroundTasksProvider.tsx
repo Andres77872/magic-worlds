@@ -85,7 +85,7 @@ export function BackgroundTasksProvider({ children }: { children: ReactNode }) {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const pageFocused = usePageFocus()
-    const { isAuthenticated, authEpoch = Number(isAuthenticated), accountKey = 'legacy' } = useAuth()
+    const { isAuthenticated, authEpoch, accountKey } = useAuth()
     const { status: workspaceStatus, selectedWorkspaceId, workspaceEpoch } = useWorkspace()
     const workspaceReady = workspaceStatus === 'ready' && selectedWorkspaceId !== null
     const { loadData } = useData()

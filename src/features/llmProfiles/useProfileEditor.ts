@@ -106,7 +106,7 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
         if (!creating || mainSearch.status === 'loading' || mainSearch.status === 'idle' || !connections) return
         const model = usableModels(mainSearch.items)[0]
         if (!model) { setError(t('llmProfiles.catalogUnavailable')); return }
-        setDraft({ name: '', description: '', config: { provider_target_key: model.provider_target_key, catalog_revision: model.catalog_revision,
+        setDraft({ name: '', description: '', config: { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision,
             platform_connection_key: connectionFor(model.provider_target_key), roles: { primary: roleFor(model) } } })
     }, [creating, mainSearch.status, mainSearch.items, connections, connectionFor, t])
 
@@ -135,10 +135,10 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
         if (!draft || !model) return
         const before = draft.config
         // Helper models and custom fields only carry over while the provider and its catalog stay the same.
-        const sameTarget = before.provider_target_key === model.provider_target_key && before.catalog_revision === model.catalog_revision
+        const sameTarget = before.provider_target_key === model.provider_target_key && before.routing_revision === model.routing_revision
         const roles: LlmProfileMutation['config']['roles'] = { primary: roleFor(model) }
         if (sameTarget) for (const helper of ['metadata', 'preflight'] as const) if (before.roles[helper]) roles[helper] = before.roles[helper] as LlmProfileRole
-        const config: LlmProfileMutation['config'] = { provider_target_key: model.provider_target_key, catalog_revision: model.catalog_revision,
+        const config: LlmProfileMutation['config'] = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision,
             platform_connection_key: connectionFor(model.provider_target_key), roles }
         if (sameTarget && before.provider_options) config.provider_options = before.provider_options
         else if (!sameTarget && (propsInvalid || Object.keys(before.provider_options ?? {}).length > 0)) { setPropsKey(key => key + 1); setPropsInvalid(false) }

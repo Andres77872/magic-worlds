@@ -40,7 +40,7 @@ export function assertEffectiveLlmProfile(value: unknown): void {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid effective LLM profile.')
     const data = value as Record<string, unknown>
     const required = ['project_hash', 'profile_id', 'revision_id', 'profile_scope', 'resolution_source', 'credential_mode',
-        'provider_target_key', 'platform_connection_key', 'catalog_revision', 'policy_revision', 'roles']
+        'provider_target_key', 'platform_connection_key', 'routing_revision', 'policy_revision', 'roles']
     if (Object.keys(data).length !== required.length + ('custom_provider' in data ? 1 : 0) || required.some(key => !(key in data))) {
         throw new Error('Invalid effective LLM profile.')
     }
@@ -59,7 +59,7 @@ export function assertEffectiveLlmProfile(value: unknown): void {
     const identifier = /^[A-Za-z0-9_.:@/-]{1,128}$/
     if (data.custom_provider && (data.profile_scope !== 'user'
         || data.provider_target_key !== `custom:${data.profile_id}`)) throw new Error('Invalid effective LLM profile.')
-    if (![data.catalog_revision, data.policy_revision].every(item => typeof item === 'string' && identifier.test(item))
+    if (![data.routing_revision, data.policy_revision].every(item => typeof item === 'string' && identifier.test(item))
         || data.platform_connection_key !== null && (typeof data.platform_connection_key !== 'string' || !identifier.test(data.platform_connection_key))) {
         throw new Error('Invalid effective LLM profile.')
     }

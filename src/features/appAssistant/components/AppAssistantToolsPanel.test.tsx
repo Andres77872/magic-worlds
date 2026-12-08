@@ -15,6 +15,29 @@ describe('assistant tool controls', () => {
         fireEvent.click(screen.getByRole('switch', { name: 'Create and edit cards' }))
         expect(changed).toHaveBeenCalledWith(expect.objectContaining({ toolsets: expect.objectContaining({ cards_edit: true, lorebooks_edit: false }) }))
     })
+    it('changes conversation and novel reads through the same workspace tool settings', () => {
+        const onChange = vi.fn()
+        function Controls() {
+            const [policy, setPolicy] = useState<AppAssistantTools>(enabledTools)
+            return <AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={next => {
+                onChange(next)
+                setPolicy(next)
+            }} />
+        }
+        render(<Controls />)
+        const conversations = screen.getByRole('switch', { name: 'Read and search conversations' })
+        const novels = screen.getByRole('switch', { name: 'Read and search novels' })
+        expect(conversations).toBeEnabled()
+        expect(conversations).not.toBeChecked()
+        fireEvent.click(conversations)
+        expect(conversations).toBeChecked()
+        expect(novels).toBeChecked()
+        fireEvent.click(novels)
+        expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+            enabled: true,
+            toolsets: expect.objectContaining({ conversations_read: true, novels_read: false, cards_edit: false, lorebooks_edit: false }),
+        }))
+    })
     it('turning card reads off clears that selected editing target', () => {
         const changed = vi.fn()
         const policy: AppAssistantTools = { ...enabledTools, toolsets: { ...enabledTools.toolsets, cards_edit: true, lorebooks_edit: true }, mode: 'edit', target: { kind: 'world', id: 'world-1' } }

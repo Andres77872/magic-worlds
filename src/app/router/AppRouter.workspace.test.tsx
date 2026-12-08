@@ -5,7 +5,7 @@ import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-    page: 'gallery-characters' as string,
+    page: 'library' as string,
     isAuthenticated: true,
     isLoading: false,
     workspace: {
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../hooks', () => ({
-    useNavigation: () => ({ currentPage: mocks.page, setPage: vi.fn() }),
+    useNavigation: () => ({ currentPage: mocks.page, currentHash: '', setPage: vi.fn() }),
     useData: () => ({ loadingState: { isLoading: mocks.isLoading } }),
     useWorkspace: () => mocks.workspace,
     useAuth: () => ({
@@ -31,7 +31,7 @@ vi.mock('../hooks', () => ({
         continueSignedOut: vi.fn(),
     }),
 }))
-vi.mock('../../features/gallery/components/GalleryPage', () => ({ GalleryPage: () => <h1>Character gallery</h1> }))
+vi.mock('../../features/library/components/LibraryPage', () => ({ LibraryPage: () => <h1>Library page</h1> }))
 vi.mock('../../features/profile/components/ProfilePage', () => ({ ProfilePage: () => <h1>Profile page</h1> }))
 vi.mock('../../features/landing/components/LandingPage', () => ({ LandingPage: () => <h1>Landing page</h1> }))
 vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => null }))
@@ -57,7 +57,7 @@ const originalScrollTo = Element.prototype.scrollTo
 describe('AppRouter workspace gating (Workspace R1)', () => {
     beforeEach(() => {
         Element.prototype.scrollTo = vi.fn()
-        mocks.page = 'gallery-characters'
+        mocks.page = 'library'
         mocks.isAuthenticated = true
         mocks.isLoading = false
         mocks.workspace.status = 'ready'
@@ -72,7 +72,7 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
 
     it('renders private pages once the workspace is ready', async () => {
         render(<AppRouter />)
-        expect(await screen.findByRole('heading', { name: 'Character gallery' })).toBeInTheDocument()
+        expect(await screen.findByRole('heading', { name: 'Library page' })).toBeInTheDocument()
         expect(screen.getByText('Data load banner')).toBeInTheDocument()
     })
 
@@ -80,7 +80,7 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
         mocks.workspace.status = 'loading'
         mocks.workspace.selectedWorkspaceId = null
         const view = render(<AppRouter />)
-        expect(screen.queryByRole('heading', { name: 'Character gallery' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Library page' })).not.toBeInTheDocument()
 
         mocks.page = 'profile'
         mocks.isLoading = true
@@ -93,7 +93,7 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
         mocks.workspace.selectedWorkspaceId = null
         render(<AppRouter />)
         expect(screen.getByRole('heading', { name: /your library is unavailable while the service is updating/i })).toBeInTheDocument()
-        expect(screen.queryByRole('heading', { name: 'Character gallery' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Library page' })).not.toBeInTheDocument()
         expect(screen.queryByText('Data load banner')).not.toBeInTheDocument()
 
         await act(async () => screen.getByRole('button', { name: /try again/i }).click())
@@ -116,7 +116,7 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
     it('keeps a mounted private page behind the stale dialog until the user reloads or dismisses it', async () => {
         mocks.workspace.status = 'stale'
         render(<AppRouter />)
-        expect(await screen.findByRole('heading', { name: 'Character gallery' })).toBeInTheDocument()
+        expect(await screen.findByRole('heading', { name: 'Library page' })).toBeInTheDocument()
         const dialog = screen.getByRole('dialog')
         expect(dialog).toHaveTextContent(/this page is out of date/i)
         expect(dialog).toHaveTextContent(/changes that were not saved before the update can.t be saved from this tab/i)

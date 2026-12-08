@@ -7,11 +7,11 @@ import type {
     AcceptanceScriptKind,
     LabModelAlias,
     LibrarySort,
-    NarrationTier,
     RemixPromptStrength,
     VoiceAgeBucket,
     VoiceCatalogStatus,
     VoiceGender,
+    VoiceProvider,
     VoiceSettingsV2,
     VoiceSourceKind,
     VoiceVisibility,
@@ -19,11 +19,9 @@ import type {
 
 // ---- Models (03 §5.4.1, §5.6) ----
 
-/** Both narration tiers and previews use v4; calls use v4 Turbo. */
+/** Narration and previews use v4; calls use v4 Turbo. */
 export const STANDARD_MODEL_ID = 'eleven_v4'
-/** Expressive tier. */
-export const EXPRESSIVE_MODEL_ID = 'eleven_v4'
-/** One review covers both narration tiers, which now share v4. */
+/** One review covers narration, which plays v4. */
 export const ACCEPTANCE_MODELS = [STANDARD_MODEL_ID] as const
 
 // ---- Catalog enums, in display order ----
@@ -133,12 +131,11 @@ export interface LabModelProfile {
     settings: LabSettingKey[]
     sendsLanguageCode: boolean
     /**
-     * The tier this alias serves (03 §5.4.1: v4 serves both tiers),
-     * whose `max_chars` `GET /voices/capabilities` lists (narration, or `admin_lab`
-     * when listed); null for the lab-only models. Text limits come from the
-     * server, never from this file.
+     * The provider whose entry in `capabilities` of `GET /voices/context` lists
+     * this model's limit (`admin_lab` when listed, else narration). Text limits
+     * come from the server, never from this file.
      */
-    tier: NarrationTier | null
+    provider: VoiceProvider
     /** Model-native audio tags (`[sighs]`, `[short pause]`). */
     audioTags: boolean
     /** `<break time="…"/>` support. */
@@ -148,12 +145,12 @@ export interface LabModelProfile {
 }
 
 export const LAB_MODELS: LabModelProfile[] = [
-    { alias: 'el_v4', settings: ['stability', 'similarity_boost'], sendsLanguageCode: true, tier: 'standard', audioTags: true, breaks: false, inlineIpa: true },
+    { alias: 'el_v4', settings: ['stability', 'similarity_boost'], sendsLanguageCode: true, provider: 'elevenlabs', audioTags: true, breaks: false, inlineIpa: true },
 ]
 
 /**
  * The lab request cap of the BFF (`AdminLabSynthesisRequest.text`, 5,000 characters).
- * A lower model limit comes from `GET /voices/capabilities` (the model's tier) or
+ * A lower model limit comes from `capabilities` of `GET /voices/context` (the model's provider) or
  * from a 422 `text_over_model_limit` answer's `max_chars`.
  */
 export const LAB_TEXT_MAX = 5000

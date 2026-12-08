@@ -369,11 +369,7 @@ describe('auth refresh recovery API wrapper', () => {
             .mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, { status: 401 }))
             .mockReturnValueOnce(refreshResponse)
 
-        const caught = apiService.createCharacterAI('Generate safely', {
-            requestId: 'req-refresh-timeout',
-            idempotencyKey: 'idem-refresh-timeout',
-            timeoutMs: 10,
-        }).catch((error) => error)
+        const caught = apiService.getAssistantTurn('card', 7, 'req-refresh-timeout', { timeoutMs: 10 }).catch((error) => error)
         await vi.advanceTimersByTimeAsync(11)
 
         await expect(caught).resolves.toMatchObject({

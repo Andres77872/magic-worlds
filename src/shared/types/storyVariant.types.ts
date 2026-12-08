@@ -32,7 +32,8 @@ export interface StoryVariantSnapshot {
     documentHash: string
     variantHash: string
 }
-export type StoryVariantStatus = 'candidate' | 'stashed' | 'accepted' | 'rejected'
+/** Saving a version for reuse is a stash item, not a status; reads report it as `saved`. */
+export type StoryVariantStatus = 'candidate' | 'accepted' | 'rejected'
 export interface StoryVariantRecord {
     schemaVersion: 1
     storyId: string
@@ -41,6 +42,8 @@ export interface StoryVariantRecord {
     appliedRevision: number | null
     createdAt: string
     updatedAt: string
+    /** A kept stash item was copied from this version. Reads carry it; write receipts do not. */
+    saved?: boolean
 }
 export interface StoryVariantSummary {
     id: string
@@ -54,6 +57,7 @@ export interface StoryVariantSummary {
     appliedRevision: number | null
     createdAt: string
     updatedAt: string
+    saved: boolean
 }
 export interface StoryVariantQuery { generationId?: string; before?: string; limit?: number }
 export interface StoryVariantPage {
@@ -68,6 +72,6 @@ export interface StoryVariantCreate { requestId: string; reviewedHash: string; i
 export interface StoryVariantDecision {
     requestId: string
     reference: StoryVariantReference
-    expectedStatus: 'candidate' | 'stashed'
-    decision: 'stash' | 'reject'
+    expectedStatus: 'candidate'
+    decision: 'reject'
 }

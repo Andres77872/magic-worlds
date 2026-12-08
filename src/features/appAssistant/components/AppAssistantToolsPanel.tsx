@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Field, Input, Select, SwitchRow } from '@/ui/primitives'
-import type { AppAssistantTools, AppContentHit, AppToolCapabilities, AssistantContentKind, AssistantToolsets } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, AppContentHit, AppToolCapabilities, AssistantContentKind, AssistantSource, AssistantToolsets } from '@/shared/types/appAssistantTools.types'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isContentTypeFeatureEnabled } from '@/shared/featureFlags'
 
@@ -13,6 +13,17 @@ export interface AppAssistantToolsPanelProps {
     novels?: Array<{ id: string; title: string }>
 }
 const CARD_KINDS = ['character','persona','world','item','adventure_template'] as const
+const TOOLSET_SOURCES: Record<keyof AssistantToolsets, AssistantSource> = {
+    guide_read: 'guide',
+    cards_read: 'library',
+    cards_edit: 'library',
+    lorebooks_read: 'lorebooks',
+    lorebooks_edit: 'lorebooks',
+    resources_read: 'resources',
+    novels_read: 'novels',
+    conversations_read: 'conversations',
+}
+const TOOLSETS = Object.keys(TOOLSET_SOURCES) as Array<keyof AssistantToolsets>
 
 export function AppAssistantToolsPanel({ policy, capabilities, disabled, loading, failed, onChange, onSearch, onScenes, novels = [] }: AppAssistantToolsPanelProps) {
     useFeatureFlags()
@@ -38,9 +49,11 @@ export function AppAssistantToolsPanel({ policy, capabilities, disabled, loading
     }, [book, onScenes])
     const busy = Boolean(disabled || loading)
     const eligible = (id: keyof AssistantToolsets) => {
-        if (id.startsWith('cards_')) return policy.sources.includes('library') && (id !== 'cards_edit' || policy.toolsets.cards_read && capabilities?.cards_edit)
-        if (id.startsWith('lorebooks_')) return policy.sources.includes('lorebooks') && (id !== 'lorebooks_edit' || policy.toolsets.lorebooks_read && capabilities?.lorebooks_edit)
-        return policy.sources.includes(id === 'guide_read' ? 'guide' : id === 'novels_read' ? 'novels' : 'resources')
+        const source = TOOLSET_SOURCES[id]
+        if (!capabilities?.sources.includes(source) || !policy.sources.includes(source)) return false
+        if (id === 'cards_edit') return policy.toolsets.cards_read && capabilities.cards_edit
+        if (id === 'lorebooks_edit') return policy.toolsets.lorebooks_read && capabilities.lorebooks_edit
+        return true
     }
     const editKinds: AssistantContentKind[] = [
         ...(eligible('cards_edit') && policy.toolsets.cards_edit ? CARD_KINDS.filter(type => isContentTypeFeatureEnabled(type)) : []),
@@ -74,9 +87,11 @@ export function AppAssistantToolsPanel({ policy, capabilities, disabled, loading
         {failed && <p role="alert" className="font-ui text-caption text-parchment-300">{copy('failed')}</p>}
         {!loading && !failed && capabilities && !capabilities.enabled && <p className="font-ui text-caption text-parchment-400">{copy('unavailable')}</p>}
         {policy.enabled && <>
-            {(Object.keys(policy.toolsets) as Array<keyof AssistantToolsets>).map(id =>
-                <SwitchRow key={id} label={copy(id)} checked={policy.toolsets[id]} disabled={busy || !eligible(id)}
-                    description={!eligible(id) ? copy('readDependency') : undefined} onChange={checked => toggle(id, checked)} />)}
+            {TOOLSETS.map(id => {
+                const available = eligible(id)
+                return <SwitchRow key={id} label={copy(id)} checked={policy.toolsets[id] ?? false} disabled={busy || !available}
+                    description={available ? undefined : copy('readDependency')} onChange={checked => toggle(id, checked)} />
+            })}
             <p className="font-ui text-caption text-parchment-300">{copy('novelReadOnly')}</p>
             {editKinds.length > 0 && <Field label={copy('mode')}>
                 <Select value={policy.mode} disabled={busy} onChange={mode => onChange({ ...policy, mode: mode as 'ask' | 'edit', target: null })}

@@ -48,7 +48,7 @@ import { CardGrid, CardOptions, GalleryCard, GalleryCardSkeleton, type CardOptio
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Button, Callout, Chip, controlClass, Icon, IconButton, PageHeader, SectionHeader, Select, Toast, cx } from '@/ui/primitives'
 import { galleryConfigFor, galleryItemFromCard, type GalleryItem } from '@/features/gallery/galleryConfig'
-import { buildGalleryModeHash, buildPersonaCreatorHash, pageHash } from '@/features/gallery/galleryLinks'
+import { buildGroupChatHash, buildPersonaCreatorHash, pageHash } from '@/features/gallery/galleryLinks'
 import { cardGridDensity, cardGridLayout, galleryCardView } from '@/features/gallery/galleryView'
 import { GalleryViewToggle } from '@/features/gallery/components/GalleryViewToggle'
 import { CardImportOverlays } from '@/features/gallery/components/CardImportOverlays'
@@ -296,9 +296,7 @@ export function LibraryPage() {
         const scope = capture()
         let cancelled = false
         const galleryType = ref.cardType === 'adventure_template' ? 'adventure' : ref.cardType
-        const fetchItem = galleryConfigFor(galleryType, api).fetchItem
-        if (!fetchItem) return
-        fetchItem(ref.cardId)
+        galleryConfigFor(galleryType, api).fetchItem(ref.cardId)
             .then((raw) => {
                 if (cancelled || !isCurrent(scope)) return
                 const item = galleryItemFromCard(ref.cardType, raw)
@@ -778,7 +776,7 @@ export function LibraryPage() {
                             <Button
                                 variant="secondary"
                                 iconLeft={<Icon icon={Users} size={16} />}
-                                onClick={() => setPage('gallery-characters', { hash: buildGalleryModeHash('character', 'group-chat') })}
+                                onClick={() => setPage('chatroom', { hash: buildGroupChatHash() })}
                                 className="shrink-0"
                             >
                                 {t('library.groupChat')}

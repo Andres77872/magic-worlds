@@ -30,9 +30,9 @@ function SavedSuggestionRoom({ changedContext = false }: { changedContext?: bool
             refinement: async () => { throw new Error('Refinement is not part of this controlled manuscript-review example.') },
             refinementForGeneration:async()=>{throw new Error('History refinement is covered by its dedicated example.')},
             refinementForVariant:async()=>{throw new Error('Authored-source refinement has its own example.')},
-            readRefinementSource:async()=>{throw new Error('This original suggestion has no refinement source.')}, getTurn: async () => null, turnState: async () => { throw new Error('This preview sends no requests.') }, stopTurn: async () => { throw new Error('This preview sends no requests.') }, generation: async () => detail(), stash: async () => { setStatus('stashed') }, sceneDocument: async () => { throw new Error('This preview sends no requests.') }, acceptTogether: async () => { throw new Error('This preview sends no requests.') }, recoverTogether: async () => null, undoTogether: async () => { throw new Error('This preview sends no requests.') },
+            readRefinementSource:async()=>{throw new Error('This original suggestion has no refinement source.')}, getTurn: async () => null, turnState: async () => { throw new Error('This preview sends no requests.') }, stopTurn: async () => { throw new Error('This preview sends no requests.') }, generation: async () => detail(), sceneDocument: async () => { throw new Error('This preview sends no requests.') }, acceptTogether: async () => { throw new Error('This preview sends no requests.') }, recoverTogether: async () => null, undoTogether: async () => { throw new Error('This preview sends no requests.') },
             reviewCandidate: async () => {
-                if (committed.current.changedContext || !['candidate', 'stashed'].includes(committed.current.status)) throw new Error('The saved source or suggestion changed.')
+                if (committed.current.changedContext || committed.current.status !== 'candidate') throw new Error('The saved source or suggestion changed.')
                 return { index: fixture.index, detail: detail() }
             } }
     }, [fixture])

@@ -39,6 +39,22 @@ it.each(['credentials', 'parent', 'pending_parent', 'pending_same_sequence', 'ma
     const raw = JSON.stringify({ schema: 1, write: proposed, writtenAt: 1 }); localStorage.setItem(key(), raw)
     expect(readAuthorVariantDraft(key())).toBeNull(); expect(localStorage.getItem(key())).toBe(raw)
 })
+it('reads a draft written before the one stash: a pending stash decision is done, a pending rejection expects a candidate', () => {
+    const reference = { id: 'saved-version', variantHash: 'a'.repeat(64) }
+    const decision = (requestId: string, expectedStatus: string, choice: string) => ({ kind: 'decision', generationId: fixture.generation.id,
+        write: { requestId, reference, expectedStatus, decision: choice } })
+    const stored = (pending: unknown, refusal?: unknown) => JSON.stringify({ schema: 1, writtenAt: 1,
+        write: { ...draft(), pending, ...(refusal === undefined ? {} : { refusal: { reason: 'candidate_changed', pending: refusal } }) } })
+    // The upgrade turned a committed stash decision into a stash item; saving again is a stash write.
+    localStorage.setItem(key('stash'), stored(decision('stash-once', 'candidate', 'stash'), decision('stash-refused', 'candidate', 'stash')))
+    const stash = readAuthorVariantDraft(key('stash'))!.write
+    expect(stash.pending).toBeNull(); expect(stash).not.toHaveProperty('refusal')
+    // A rejection of a version that was stashed keeps its request id, so its receipt is still found.
+    localStorage.setItem(key('reject'), stored(decision('reject-once', 'stashed', 'reject')))
+    expect(readAuthorVariantDraft(key('reject'))!.write.pending).toEqual(decision('reject-once', 'candidate', 'reject'))
+    expect(listAuthorVariantDrafts(scope, fixture.generation.id)).toHaveLength(2)
+    expect(isAuthorVariantDraft({ ...draft(), pending: decision('new-stash', 'candidate', 'stash') })).toBe(false)
+})
 it('keeps writers/account/workspace scopes apart and reports quota or a silently rejected write honestly', () => {
     expect(writeAuthorVariantDraft(key(), draft())).toBe(true)
     const original = localStorage.getItem(key())
