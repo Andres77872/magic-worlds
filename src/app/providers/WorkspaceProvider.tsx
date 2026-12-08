@@ -25,12 +25,7 @@ import { isNovelsFeatureEnabled } from '@/shared/featureFlags'
 import { preferWorkspaceState } from '@/shared/workspaceLifecycle'
 import { rememberDeviceWorkspaces } from '@/features/novel/persistence/deviceWorkspaceStorage'
 import type { Workspace, WorkspaceList } from '@/shared/types'
-import {
-    accountStorageKey,
-    apiStorageOrigin,
-    LAST_WORKSPACE_STORAGE_BASE,
-    migratePreR1WorkspaceStorage,
-} from '@/shared/workspaceStorage'
+import { accountStorageKey, apiStorageOrigin, LAST_WORKSPACE_STORAGE_BASE } from '@/shared/workspaceStorage'
 import { useApiStatus } from '../hooks/useApiStatus'
 import { useAuth } from '../hooks/useAuth'
 import { API_STATUS_POLL_INTERVAL_MS } from './ApiStatusProvider'
@@ -233,15 +228,6 @@ export function WorkspaceProvider({ children, retryIntervalMs = API_STATUS_POLL_
             const list = await apiService.listWorkspaces({ includeArchived: true, signal: controller.signal })
             if (!isCurrentRun()) return
 
-            if (owner.userHash) {
-                // Before `ready`, so no private consumer reads the old keys first.
-                migratePreR1WorkspaceStorage({
-                    apiOrigin: storageOrigin(),
-                    userHash: owner.userHash,
-                    defaultWorkspaceId: list.default_workspace_id,
-                    currentAccountKey: owner.accountKey,
-                })
-            }
             const current = liveRef.current
             const keep = current.ownerAccountKey === owner.accountKey && current.selectedWorkspaceId
                 && list.items.some((workspace) => workspace.id === current.selectedWorkspaceId)

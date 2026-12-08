@@ -1,7 +1,27 @@
 import { useTranslation } from 'react-i18next'
 import { Badge, Card } from '@/ui/primitives'
-import type { AppAssistantRun } from '@/shared/types/appAssistantTools.types'
+import { splitAppHash } from '@/features/gallery/galleryLinks'
+import type { AppAssistantRun, AppEvidence } from '@/shared/types/appAssistantTools.types'
 import { AssistantReplyLink } from './AssistantReplyLink'
+
+const evidenceLabels: Readonly<Record<string, string>> = {
+    verified_summary: 'verifiedSummary',
+    approved_fact: 'approvedFact',
+    draft: 'draft',
+    published: 'published',
+    conversation_title: 'conversationTitleEvidence',
+    conversation_participant: 'conversationParticipantEvidence',
+}
+
+function evidenceHref(source: AppEvidence): string {
+    if (source.ref.kind !== 'novel' || source.basis !== 'saved' || source.start === undefined || !source.section) {
+        return source.href
+    }
+    const { path, params } = splitAppHash(source.href)
+    if (path !== '/story' || params.get('story') !== source.ref.id) return source.href
+    params.set('scene', source.section)
+    return `#${path}?${params.toString()}`
+}
 
 /** Checked evidence and committed receipts are shown with their own chat reply. */
 export function AppAssistantRunDetails({ run }: { run: AppAssistantRun }) {
@@ -20,10 +40,13 @@ export function AppAssistantRunDetails({ run }: { run: AppAssistantRun }) {
             <summary className="cursor-pointer font-ui text-label text-parchment-200">{copy('sources')} · {run.evidence.length}</summary>
             <div className="mt-3 space-y-3">{run.evidence.map(source => <figure key={source.id} className="space-y-2">
                 <figcaption className="font-ui text-label text-parchment-100">
-                    <AssistantReplyLink href={source.href}>{source.title}</AssistantReplyLink>
-                    <span className="ml-2 text-caption text-parchment-400">{copy(source.basis === 'verified_summary' ? 'verifiedSummary' : source.basis === 'approved_fact' ? 'approvedFact' : source.basis === 'draft' ? 'draft' : source.basis === 'published' ? 'published' : 'savedSource')}</span>
+                    <AssistantReplyLink href={evidenceHref(source)}>{source.title}</AssistantReplyLink>
+                    <span className="ml-2 text-caption text-parchment-400">{source.message_role
+                        ? t('appAssistantTools.messageEvidence', { sequence: source.sequence, role: copy(source.message_role === 'user' ? 'messageUser' : 'messageAssistant') })
+                        : copy(evidenceLabels[source.basis] ?? 'savedSource')}</span>
                 </figcaption>
-                <blockquote className="whitespace-pre-wrap break-words font-narrative text-body text-parchment-200">{source.text}</blockquote>
+                {source.basis !== 'conversation_title' &&
+                    <blockquote className="whitespace-pre-wrap break-words font-narrative text-body text-parchment-200">{source.text}</blockquote>}
             </figure>)}</div>
         </details>}
         {run.maps.map((map, index) => {

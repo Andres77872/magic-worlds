@@ -22,7 +22,7 @@ function turn(kind: AssistantKind): Record<string, unknown> {
 
 function turnBody(kind: Exclude<AssistantKind,'novel'>): AssistantTurnRequest {
     if (kind === 'card') return { kind, message: 'Generate it', card_type: 'world' }
-    if (kind === 'lorebook') return { kind, message: 'Generate it' }
+    if (kind === 'lorebook') return { kind, message: 'Generate it', mode: 'ask' }
     return { kind, message: 'Generate it', context: '# Guide', locale: 'en', page: '#/gallery/worlds' }
 }
 
@@ -52,12 +52,20 @@ describe('app tool transport', () => {
         expect(JSON.parse(init.body)).toEqual({ tool: 'mw_search_content', arguments: { kind: 'world', query: 'Saltmarsh' }, policy: enabledTools })
     })
     it('uses server capability contracts and compare-and-set preference versions', async () => {
-        fetchMock.mockResolvedValueOnce(json(toolCapabilities))
-        expect(await apiService.getAppAssistantTools()).toEqual(toolCapabilities)
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const client = apiService.withWorkspace(workspace)
         const preferences = { version: 2, enabled: true, toolsets: enabledTools.toolsets }
-        fetchMock.mockResolvedValueOnce(json({ ...preferences, version: 3 }))
-        await apiService.saveAppToolPreferences(preferences)
-        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ expected_version: 2, enabled: true, toolsets: preferences.toolsets })
+        const saved = { version: 3, enabled: true, toolsets: { ...preferences.toolsets, conversations_read: true } }
+        fetchMock.mockResolvedValueOnce(json(toolCapabilities)).mockResolvedValueOnce(json(preferences)).mockResolvedValueOnce(json(saved))
+        expect(await client.getAppAssistantTools()).toEqual(toolCapabilities)
+        expect(await client.getAppToolPreferences()).toEqual(preferences)
+        expect(await client.saveAppToolPreferences({ ...preferences, toolsets: saved.toolsets })).toEqual(saved)
+        expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname + new URL(url).search)).toEqual([
+            '/assistant/tools', '/assistant/tools/preferences', '/assistant/tools/preferences',
+        ])
+        const [, init] = fetchMock.mock.calls[2]
+        expect(init.headers['X-Workspace-Id']).toBe(workspace)
+        expect(JSON.parse(init.body)).toEqual({ expected_version: 2, enabled: true, toolsets: saved.toolsets })
     })
     it('accepts checked run details consistently in the frozen terminal history', () => {
         const result = assistantTurnFixture('app', requestId)

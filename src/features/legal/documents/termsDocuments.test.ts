@@ -7,6 +7,8 @@ import {
     TERMS_VERSION_PATTERN,
     displayedTermsDocument,
     latestTermsDocument,
+    publicationDate,
+    termsAreEffective,
     termsDocumentFor,
     type TermsDocument,
 } from './termsDocuments'
@@ -46,10 +48,13 @@ describe('termsDocuments', () => {
         expect(displayedTermsDocument('tos-v1').id).toBe('tos-v1')
     })
 
-    it('keeps tos-v1 a draft whose text is the published outline, word for word', () => {
+    it('publishes tos-v1 with the outline text of the Terms page, word for word', () => {
         const doc = TERMS_DOCUMENTS['tos-v1']
-        expect(doc.status).toBe('draft')
-        expect(doc.en.effectiveDate).toBeNull()
+        expect(doc.status).toBe('final')
+        expect(doc.en.effectiveDate).toBe('2026-12-07')
+        expect(doc.es.effectiveDate).toBe('2026-12-07')
+        expect(publicationDate(doc)).toBe('2026-12-07')
+        expect(termsAreEffective(doc)).toBe(true)
         expect(doc.en.sections.map((section) => section.id)).toEqual(['eligibility', 'acceptableUse', 'providers', 'enforcement', 'aiVoices', 'changes'])
         for (const [language, page] of [['en', termsPageEn], ['es', termsPageEs]] as const) {
             for (const section of doc[language].sections) {
@@ -58,5 +63,26 @@ describe('termsDocuments', () => {
                 expect(section.body).toEqual([copy.body1])
             }
         }
+    })
+
+    it('treats a document as in effect only when it is final and both languages share a date that has arrived', () => {
+        const section = { id: 'scope', title: 'Scope', body: ['Text.'] }
+        const terms = (status: 'draft' | 'final', en: string | null, es: string | null): LegalDraft<TermsDocument> => ({
+            id: 'tos-test', status, en: { effectiveDate: en, sections: [section] }, es: { effectiveDate: es, sections: [section] },
+        })
+
+        expect(publicationDate(terms('final', '2025-01-01', '2025-01-01'))).toBe('2025-01-01')
+        expect(termsAreEffective(terms('final', '2025-01-01', '2025-01-01'))).toBe(true)
+        // A draft is never in effect, dated or not.
+        expect(publicationDate(terms('draft', null, null))).toBeNull()
+        expect(termsAreEffective(terms('draft', '2025-01-01', '2025-01-01'))).toBe(false)
+        // The two languages must agree on a real calendar date.
+        expect(publicationDate(terms('final', '2025-01-01', '2025-01-02'))).toBeNull()
+        expect(publicationDate(terms('final', '2025-02-30', '2025-02-30'))).toBeNull()
+        expect(publicationDate(terms('final', null, null))).toBeNull()
+        // Published for a later day: shown, but not yet acceptable.
+        expect(publicationDate(terms('final', '2999-01-01', '2999-01-01'))).toBe('2999-01-01')
+        expect(termsAreEffective(terms('final', '2999-01-01', '2999-01-01'))).toBe(false)
+        expect(termsAreEffective(null)).toBe(false)
     })
 })

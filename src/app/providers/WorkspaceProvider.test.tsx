@@ -39,13 +39,7 @@ import { ApiError, apiService, areWorkspaceWritesBlocked, setWorkspaceWritesBloc
 import { authSession } from '@/infrastructure/api/authSession'
 import { API_BASE_URL } from '@/infrastructure/api/baseUrl'
 import { APP_VERSION_CHECK_EVENT } from '@/app/hooks/useAppVersionCheck'
-import {
-    accountStorageKey,
-    apiStorageOrigin,
-    ASSISTANT_FOCUS_STORAGE_BASE,
-    LAST_WORKSPACE_STORAGE_BASE,
-    workspaceStorageKey,
-} from '@/shared/workspaceStorage'
+import { accountStorageKey, apiStorageOrigin, LAST_WORKSPACE_STORAGE_BASE } from '@/shared/workspaceStorage'
 import { WorkspaceProvider } from './WorkspaceProvider'
 import * as deviceWorkspaces from '@/features/novel/persistence/deviceWorkspaceStorage'
 import { WorkspaceContext, type WorkspaceContextValue } from './workspaceContext'
@@ -394,21 +388,5 @@ describe('WorkspaceProvider selection and ownership', () => {
         await act(async () => { await Promise.resolve() })
         expect(screen.getByTestId('selected')).toHaveTextContent(SECOND_ID)
         expect(screen.getByTestId('status')).toHaveTextContent('ready')
-    })
-
-    it('moves the pre-R1 assistant focus shelf into the protected default once', async () => {
-        const legacyKey = 'magic-worlds-assistant-focus:user:user-a:0'
-        localStorage.setItem(legacyKey, JSON.stringify([{ kind: 'character', id: 'c1' }]))
-        localStorage.setItem('magic-worlds-assistant-focus:user:user-z:0', JSON.stringify([{ kind: 'world', id: 'w9' }]))
-        renderProvider()
-        await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'))
-
-        const destination = workspaceStorageKey(ASSISTANT_FOCUS_STORAGE_BASE, { apiOrigin: ORIGIN, userHash: 'user-a', workspaceId: DEFAULT_ID })
-        expect(JSON.parse(localStorage.getItem(destination)!)).toEqual([{ kind: 'character', id: 'c1' }])
-        expect(localStorage.getItem(legacyKey)).toBeNull()
-        // Another user's shelf is never assigned to this account.
-        expect(localStorage.getItem('magic-worlds-assistant-focus:user:user-z:0')).not.toBeNull()
-        const second = workspaceStorageKey(ASSISTANT_FOCUS_STORAGE_BASE, { apiOrigin: ORIGIN, userHash: 'user-a', workspaceId: SECOND_ID })
-        expect(localStorage.getItem(second)).toBeNull()
     })
 })

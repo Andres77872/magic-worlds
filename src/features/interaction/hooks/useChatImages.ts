@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatImageGeneration, ImageProvider, TurnEntry } from '../../../shared'
-import { ApiError, ChatImagesUnsupportedError, type ApiService, type ChatImageBasePath } from '../../../infrastructure/api'
+import { ApiError, type ApiService, type ChatImageBasePath } from '../../../infrastructure/api'
 import { isPageVisible, usePageVisible } from '@/app/hooks/usePageFocus'
 import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { generateUUID } from '@/utils/uuid'
@@ -19,6 +19,7 @@ import {
   putGeneration,
   removeGeneration,
   scheduledWithoutJob,
+  unavailableImageMessageIds,
   type ChatImageFrame,
   type ChatImageMap,
   type ChatImageStartFailure,
@@ -31,6 +32,8 @@ export const IMAGE_POLL_BACKOFF_MS = [2_000, 4_000, 10_000] as const
 export const IMAGE_START_CHECK_MS = 10_000
 /** After this long without a job, the turn offers Retry. */
 export const IMAGE_START_STALL_MS = 30_000
+/** A message whose images a history read could not include is read again through its own list at most this often. */
+export const IMAGE_RECOVERY_INTERVAL_MS = 10_000
 
 /** What one turn renders: its generations, the one on screen, and whether one is starting. */
 export interface ChatTurnImagesView {
@@ -52,7 +55,7 @@ export interface ChatImageRegenerateOptions {
   provider?: ImageProvider | null
 }
 
-export type ChatImageRegenerateOutcome = 'started' | 'failed' | 'unsupported' | 'skipped'
+export type ChatImageRegenerateOutcome = 'started' | 'failed' | 'skipped'
 
 export interface UseChatImagesOptions {
   api: Pick<ApiService, 'getImageJob' | 'generateChatMessageImage' | 'listChatMessageImages'>
@@ -67,8 +70,6 @@ export interface UseChatImagesOptions {
 export interface ChatImagesApi {
   /** Per assistant message; an unchanged message keeps its view object. */
   views: ReadonlyMap<number, ChatTurnImagesView>
-  /** False once the server proved it has no chat image endpoints. */
-  supported: boolean
   applyFrame: (frame: ChatImageFrame) => void
   markScheduled: (assistantMessageId: number, scheduled: boolean) => void
   /** Adopts the `imageGenerations` each server projection put on its turns. */
@@ -103,9 +104,7 @@ const INITIAL_STATE: ImagesState = { map: EMPTY_CHAT_IMAGES, selection: new Map(
  */
 export function useChatImages({ api, basePath, sessionId, active, enabled = true }: UseChatImagesOptions): ChatImagesApi {
   const [state, setState] = useState<ImagesState>(INITIAL_STATE)
-  const [supported, setSupported] = useState(true)
   const stateRef = useRef(state)
-  const supportedRef = useRef(true)
   const activeRef = useRef(active)
   const mountedRef = useRef(true)
   const adoptedRef = useRef(new WeakSet<object>())
@@ -126,11 +125,6 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     next.views = deriveViews(previous.views, next)
     stateRef.current = next
     setState(next)
-  }, [])
-
-  const markUnsupported = useCallback(() => {
-    supportedRef.current = false
-    setSupported(false)
   }, [])
 
   const applyFrame = useCallback((frame: ChatImageFrame) => {
@@ -154,7 +148,48 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     commit({ map: markScheduledInMap(stateRef.current.map, assistantMessageId, scheduled, Date.now()) })
   }, [commit])
 
+  /**
+   * Reads one message's images from the server listing and merges them in
+   * (a union: nothing already shown is dropped). Resolves whether the read succeeded.
+   */
+  const lookUpImages = useCallback(async (assistantMessageId: number): Promise<boolean> => {
+    const { api: client, basePath: path, sessionId: session } = latest.current
+    if (!activeRef.current || !isChatImageBasePath(path)) return false
+    try {
+      const generations = parseGenerations(await client.listChatMessageImages(path, session, assistantMessageId), assistantMessageId) ?? []
+      if (!mountedRef.current || !activeRef.current) return false
+      if (generations.length) commit({ map: mergeHydrated(stateRef.current.map, new Map([[assistantMessageId, generations]])) })
+      return true
+    } catch (error) {
+      console.warn('Failed to look up chat images:', error)
+      return false
+    }
+  }, [commit])
+
+  // A projection that could not read a message's images marks them unknown. The
+  // chat keeps what it shows and reads that message's own list instead: once per
+  // failed projection, and again (at most every IMAGE_RECOVERY_INTERVAL_MS) when
+  // a later projection is adopted while the read keeps failing.
+  const recoveredRef = useRef(new Set<number>())
+  const recoveryAtRef = useRef(new Map<number, number>())
+
   const adoptHydrated = useCallback((turns: readonly TurnEntry[]) => {
+    const now = Date.now()
+    const unknown = new Set(unavailableImageMessageIds(turns))
+    for (const turn of turns) {
+      // A projection that read this message's images closes any earlier recovery of it.
+      if (turn.type === 'ai' && turn.assistantMessageId && !unknown.has(turn.assistantMessageId)) {
+        recoveredRef.current.delete(turn.assistantMessageId)
+        recoveryAtRef.current.delete(turn.assistantMessageId)
+      }
+    }
+    for (const messageId of unknown) {
+      if (recoveredRef.current.has(messageId) || (recoveryAtRef.current.get(messageId) ?? 0) > now) continue
+      recoveryAtRef.current.set(messageId, now + IMAGE_RECOVERY_INTERVAL_MS)
+      void lookUpImages(messageId).then((read) => {
+        if (read) recoveredRef.current.add(messageId)
+      })
+    }
     const fresh = new Map<number, readonly ChatImageGeneration[]>()
     for (const [messageId, list] of hydratedGenerationsFromTurns(turns)) {
       if (adoptedRef.current.has(list)) continue
@@ -167,7 +202,7 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     let stalled = current.stalled
     for (const messageId of fresh.keys()) stalled = without(stalled, messageId)
     commit({ map, stalled })
-  }, [commit])
+  }, [commit, lookUpImages])
 
   const select = useCallback((assistantMessageId: number, jobId: string) => {
     const current = stateRef.current
@@ -177,23 +212,9 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     commit({ selection })
   }, [commit])
 
-  /** Reads one message's images from the server listing and merges them in. */
-  const lookUpImages = useCallback(async (assistantMessageId: number) => {
-    const { api: client, basePath: path, sessionId: session } = latest.current
-    if (!supportedRef.current || !activeRef.current || !isChatImageBasePath(path)) return
-    try {
-      const generations = parseGenerations(await client.listChatMessageImages(path, session, assistantMessageId), assistantMessageId) ?? []
-      if (!mountedRef.current || !activeRef.current || generations.length === 0) return
-      commit({ map: mergeHydrated(stateRef.current.map, new Map([[assistantMessageId, generations]])) })
-    } catch (error) {
-      if (error instanceof ChatImagesUnsupportedError) markUnsupported()
-      else console.warn('Failed to look up chat images:', error)
-    }
-  }, [commit, markUnsupported])
-
   const regenerate = useCallback(async (assistantMessageId: number, options: ChatImageRegenerateOptions = {}): Promise<ChatImageRegenerateOutcome> => {
     const { api: client, basePath: path, sessionId: session } = latest.current
-    if (!enabled || !supportedRef.current || !isChatImageBasePath(path) || !Number.isSafeInteger(session) || session < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1) return 'skipped'
+    if (!enabled || !isChatImageBasePath(path) || !Number.isSafeInteger(session) || session < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1) return 'skipped'
     const placeholderId = `${LOCAL_JOB_PREFIX}${generateUUID()}`
     const prompt = options.prompt?.trim()
     const placeholder: ChatImageGeneration = {
@@ -232,17 +253,12 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     } catch (error) {
       if (!mountedRef.current) return 'failed'
       const withoutPlaceholder = removeGeneration(stateRef.current.map, assistantMessageId, placeholderId)
-      if (error instanceof ChatImagesUnsupportedError) {
-        markUnsupported()
-        commit({ map: withoutPlaceholder })
-        return 'unsupported'
-      }
       commit({ map: markStartFailure(withoutPlaceholder, assistantMessageId, startFailureFromError(error, options)) })
       return 'failed'
     } finally {
       delete (body as { credentials?: unknown }).credentials
     }
-  }, [commit, enabled, lookUpImages, markUnsupported])
+  }, [commit, enabled, lookUpImages])
 
   // --- polling -------------------------------------------------------------
   const visible = usePageVisible()
@@ -334,7 +350,7 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     return () => { for (const timer of timers) window.clearTimeout(timer) }
   }, [commit, lookUpImages, waitingKey])
 
-  return { views: state.views, supported, applyFrame, markScheduled, adoptHydrated, regenerate, select }
+  return { views: state.views, applyFrame, markScheduled, adoptHydrated, regenerate, select }
 }
 
 export function isChatImageBasePath(value: string): value is ChatImageBasePath {

@@ -6,6 +6,7 @@ import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { pageNeedsWorkspace } from '@/app/router/pageAccess'
 import { pageFromHash } from '@/features/gallery/galleryLinks'
 import { useOriginNavigation, type OriginTarget } from '@/features/workspaces/originNavigation'
+import { normalizeRoute } from '@/features/workspaces/workspaceRouting'
 import { ApiError, apiService } from '@/infrastructure/api'
 import { isWorkspaceUuid } from '@/infrastructure/api/workspaceContract'
 import type { BackgroundTaskPublic, NotificationSeverity, UserNotification } from '@/shared'
@@ -236,8 +237,9 @@ export function NotificationsPage() {
             openTasks()
             return
         }
+        // A notice saved with a retired gallery link opens the route that link names now.
         const target: Omit<OriginTarget, 'workspaceId'> | null = page && hash
-            ? { page, hash }
+            ? normalizeRoute(page, hash)
             : jobKind === 'image' ? { page: 'gallery-media' } : null
         if (!target) return
         const outcome = await navigateToOrigin({ workspaceId: origin, ...target })

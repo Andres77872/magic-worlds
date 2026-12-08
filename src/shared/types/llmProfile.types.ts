@@ -19,7 +19,7 @@ export interface LlmProfileRole {
 }
 export interface LlmProfileConfig {
     provider_target_key: string
-    catalog_revision: string
+    routing_revision: string
     platform_connection_key: string | null
     roles: Partial<Record<LlmRole, LlmProfileRole>> & { primary: LlmProfileRole }
     /**
@@ -90,7 +90,7 @@ export interface LlmCatalogMetadata {
 export interface LlmCatalogModel {
     catalog_model_key: string
     provider_target_key: string
-    catalog_revision: string
+    routing_revision: string
     provider_model_id: string
     display_name: string
     vendor_name: string | null
@@ -114,7 +114,7 @@ export interface EffectiveLlmProfile {
     credential_mode: LlmCredentialMode
     provider_target_key: string
     platform_connection_key: string | null
-    catalog_revision: string
+    routing_revision: string
     policy_revision: string
     custom_provider?: LlmProfileConfig['custom_provider']
     roles: Partial<Record<LlmRole, LlmProfileRole & { provider_model_id: string }>> & { primary: LlmProfileRole & { provider_model_id: string } }

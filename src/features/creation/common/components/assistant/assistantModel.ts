@@ -61,12 +61,14 @@ export interface AssistantBindings {
         targetId: string | null
         title: string
         current: Lorebook
-        mode?: 'ask' | 'propose'
-        draftKey?: string
-        draftVersion?: number
+        /** Ask answers in chat; propose drafts a reviewed change. The server refuses a turn without one. */
+        mode: 'ask' | 'propose'
+        /** The unsaved draft's identity and version, sent while the book has no saved id. */
+        draftKey: string
+        draftVersion: number
     }
     app: {
-        /** Markdown knowledge sent with each question (see appKnowledge.ts). */
+        /** Markdown knowledge (see appKnowledge.ts); sent only when tools are off, otherwise ''. */
         context: string
         locale: 'en' | 'es'
         /** Hash route the reader opened the assistant from. */

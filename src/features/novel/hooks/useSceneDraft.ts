@@ -47,6 +47,7 @@ export interface SceneDraftApi {
     setSuspended: (value: boolean) => void
     saveNow: () => Promise<boolean>
     flush: () => Promise<boolean>
+    getSettledSceneRevision: (storyId: string, sceneId: string) => Promise<number | null>
     /** Checkpoint before leaving a device view; never reports an account save. */
     preserveLocal: () => boolean
     acceptGeneration: (generationId: string, variant?: StoryVariantSnapshot) => Promise<boolean>
@@ -391,6 +392,17 @@ export function useSceneDraft({ storyId, scene, workspace,blocked=false }: Optio
         checkpoint(session)
         return runSave(session)
     }, [checkpoint, runSave])
+    const getSettledSceneRevision = useCallback(async (storyId: string, sceneId: string) => {
+        const session = sessionRef.current
+        if (!session || session.storyId !== storyId || session.sceneId !== sceneId) return null
+        // Wait for any save that can advance the scene revision during review.
+        if (session.inFlight) await session.inFlight
+        const { auth, readOnly } = live.current
+        if (sessionRef.current !== session || !session.workspace.isCurrent() || session.workspace.deviceOnly
+            || readOnly || !auth.isAuthenticated || session.userHash !== auth.userHash || !browserCanConnect()
+            || session.recovery || session.conflicted || session.needsRevalidate || session.pending || session.applicationRejection) return null
+        return session.revision
+    }, [])
     const acceptGeneration = useCallback(async (generationId: string, variant?: StoryVariantSnapshot) => {
         const session = sessionRef.current
         if (!session || session.workspace.deviceOnly || session.recovery ||session.applicationRejection||session.conflicted
@@ -546,7 +558,7 @@ export function useSceneDraft({ storyId, scene, workspace,blocked=false }: Optio
     }, [checkpoint, conflictReview])
     const visibleReview = conflictReview?.ownerKey === ownerKey ? conflictReview : null
     return { sceneId: draftSceneId, title, setTitle: (value) => edit({title:value}), document:manuscript, body:documentMarkdown(manuscript), onDocumentChange: (value,anchorEdits) => edit({document:value,anchorEdits}),
-        saveState, lastSavedAt, suspended, setSuspended, saveNow: () => live.current.readOnly ? Promise.resolve(false) : flush(), flush, acceptGeneration,
+        saveState, lastSavedAt, suspended, setSuspended, saveNow: () => live.current.readOnly ? Promise.resolve(false) : flush(), flush, getSettledSceneRevision, acceptGeneration,
         applicationRejection:applicationFailure?.ownerKey===ownerKey?applicationFailure.value:null,
         getApplicationRejection:()=>{
             const session=sessionRef.current

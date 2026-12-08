@@ -44,6 +44,17 @@ it('keeps authored versions reachable for terminal writing without offering a ne
     expect(open).toHaveBeenCalledExactlyOnceWith(generation,false)
 })
 afterEach(()=>{if(clipboardDescriptor)Object.defineProperty(navigator,'clipboard',clipboardDescriptor);else Reflect.deleteProperty(navigator,'clipboard')})
+it('marks a generation kept in the stash on its row and in its full reading, without changing its status',async()=>{
+    const read=vi.fn(async()=>({...generationDetail().generation,chapterTitle:'Opening',saved:true}))
+    render(<NovelGenerationHistoryDrawer open generations={[generationSummary({saved:true}),generationSummary({id:'generation-2',saved:false})]} onClose={()=>{}} onRead={read}/>)
+    const [kept,other]=screen.getAllByTestId('generation-history-item')
+    expect(within(kept).getByText('In the stash')).toBeInTheDocument()
+    expect(within(kept).getByText('Candidate')).toBeInTheDocument()
+    expect(within(other).queryByText('In the stash')).not.toBeInTheDocument()
+    fireEvent.click(within(kept).getByRole('button',{name:'Read full generation'}))
+    expect(within(await screen.findByRole('dialog',{name:'Saved generation'})).getByText('In the stash')).toBeInTheDocument()
+})
+
 it('copies the explicitly loaded complete output instead of the truncated preview',async()=>{
     const clipboard=vi.fn().mockResolvedValue(undefined),read=vi.fn().mockResolvedValue({...generationDetail().generation,chapterTitle:'Opening'})
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clipboard}})
@@ -66,7 +77,7 @@ it('does not reopen a full generation when a closed history read resolves after 
     expect(within(screen.getByRole('dialog',{name:'Generation history'})).getByText('The gate opened.')).toBeInTheDocument()
 })
 
-it.each(['candidate','stashed'] as const)('hands a complete %s to refinement and closes history only after success',async status=>{
+it.each(['candidate','rejected'] as const)('hands a complete %s to refinement and closes history only after success',async status=>{
     const generation={...generationDetail().generation,status,chapterTitle:'Opening'},refine=vi.fn(async()=>true),close=vi.fn()
     render(<NovelGenerationHistoryDrawer open generations={[generation]} onClose={close} onRefine={refine}/>)
     fireEvent.click(screen.getByRole('button',{name:'Read full generation'}))

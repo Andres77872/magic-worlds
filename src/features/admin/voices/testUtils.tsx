@@ -41,10 +41,9 @@ export function consoleApiMock() {
         putRuntimeSetting: vi.fn(),
         getAdminVoiceMetrics: vi.fn().mockImplementation((area: AdminVoiceMetricsArea) => Promise.resolve(metricsByArea[area])),
         fetchProtectedMediaBlob: vi.fn().mockResolvedValue(new Blob(['audio'], { type: 'audio/mpeg' })),
-        // No surfaces listed: the lab keeps the BFF cap (tests that need limits pass a body).
+        // No provider listed: the lab keeps the BFF cap (tests that need limits pass a body).
         getVoiceCapabilities: vi.fn().mockResolvedValue({
-            surfaces: [],
-            provider_route: 'elevenlabs',
+            providers: [],
             consent_version_required: 'voice-v2',
             status: { narration_available: true, calls_available: true, auto_narration_paused: false },
         }),

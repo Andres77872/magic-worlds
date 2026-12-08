@@ -598,7 +598,7 @@ describe('ChatSocket auth recovery', () => {
         // Whether the frame may carry `image` is named on the ready frame: it waits for it.
         expect(reads).toBe(0)
         expect(MockWebSocket.instances[0].send).not.toHaveBeenCalled()
-        MockWebSocket.instances[0].emitMessage({ type: 'ready', capabilities: { chat_image_request: true, chat_images: true } })
+        MockWebSocket.instances[0].emitMessage({ type: 'ready', capabilities: { chat_images: true } })
 
         expect(reads).toBe(1)
         const sent = String(MockWebSocket.instances[0].send.mock.calls[0][0])
@@ -613,14 +613,14 @@ describe('ChatSocket auth recovery', () => {
 
     it('reads the server capabilities before building the image field of a new chat\'s first frame', () => {
         let accepted = false
-        const onMessage = vi.fn((message: { type: string; capabilities?: { chat_image_request: boolean } }) => {
-            if (message.type === 'ready') accepted = message.capabilities?.chat_image_request === true
+        const onMessage = vi.fn((message: { type: string; capabilities?: { chat_images: boolean } }) => {
+            if (message.type === 'ready') accepted = message.capabilities?.chat_images === true
         })
         const socket = new ChatSocket(7, WORKSPACE_ID, { onMessage })
         socket.connect()
         socket.sendChat('hello', 'request-10', undefined, undefined, () => (accepted ? { generate: false } : undefined))
         MockWebSocket.instances[0].emitOpen()
-        MockWebSocket.instances[0].emitMessage({ type: 'ready', capabilities: { chat_image_request: true, chat_images: true } })
+        MockWebSocket.instances[0].emitMessage({ type: 'ready', capabilities: { chat_images: true } })
 
         expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0])).image).toEqual({ generate: false })
     })

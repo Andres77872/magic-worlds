@@ -1,6 +1,6 @@
 {
   "source": "Native BFF/MySQL retained assistant plans and fictional replies; no upstream executor/provider",
-  "sourceReportSha256": "b4f043d9173d15004b6c1619e0c8617fd22a1d494ac0621dfc383c364b9a0011",
+  "sourceReportSha256": "0ecec3eb7741286b0c86ede0dfc974dafaac37c9f802ac52f29b5a2631973015",
   "projectDatabaseWrites": 0,
   "providerRequests": 0,
   "upstreamExecutorCalls": 0,
@@ -9,47 +9,42 @@
     {
       "versions": [
         {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:15",
           "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
+          "status": "candidate",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
           "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
             "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-            "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
               },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
+              "schemaVersion": 1
             },
+            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
+            "id": "native-authored-0",
             "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-0"
                       },
@@ -58,20 +53,60 @@
                           "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-0",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
+              },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 1",
+            "variantHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:15",
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -80,62 +115,22 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
-            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-            "variantHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7"
-          },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
-        },
-        {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
+            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
             "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
             "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-1"
                       },
@@ -144,20 +139,60 @@
                           "text": "Aria set the unopened letter beside the candle and waited.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
+              },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 2",
+            "variantHash": "b664d93a591e500d11562dc3c38fbfe06dbd76345921f8430ac6d6d32cb86941"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:15",
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -166,62 +201,22 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
-            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
-            "variantHash": "1525d5d929832b506f9b9513976acfa8509d3f3d97b65fb659bfebd89a3432a7"
-          },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
-        },
-        {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
+            "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
             "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
             "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-2"
                       },
@@ -230,208 +225,58 @@
                           "text": "An alternative the author will reject without losing the original.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
               },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
               "schemaVersion": 1
             },
-            "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
-            "variantHash": "59ab7361337e6a0cf346149b910a3c4e2107595bd493d2a9a78647aea8df9ed7"
-          },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 3",
+            "variantHash": "d4fa8a55b3448e274c3d36b4e4e85d4fb8f3e251811ef8e4de4c6526b0edb6f5"
+          }
         }
       ],
       "creationRequests": [
         {
-          "requestId": "native-create-author-version-0",
-          "reviewedHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7",
           "intent": {
             "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
             "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-0"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        },
-        {
-          "requestId": "native-create-author-version-1",
-          "reviewedHash": "1525d5d929832b506f9b9513976acfa8509d3f3d97b65fb659bfebd89a3432a7",
-          "intent": {
-            "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
-            "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-1"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "Aria set the unopened letter beside the candle and waited."
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        },
-        {
-          "requestId": "native-create-author-version-2",
-          "reviewedHash": "59ab7361337e6a0cf346149b910a3c4e2107595bd493d2a9a78647aea8df9ed7",
-          "intent": {
-            "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
-            "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-2"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "An alternative the author will reject without losing the original."
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        }
-      ],
-      "retainedVersions": [
-        {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-            "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
-            "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-0"
                       },
@@ -440,84 +285,38 @@
                           "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-0",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
+            "parent": {
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7"
             },
-            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-            "variantHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7"
+            "title": "Authored alternative 1"
           },
-          "status": "accepted",
-          "appliedRevision": 3,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
+          "requestId": "native-create-author-version-0",
+          "reviewedHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
+          "intent": {
             "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
             "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-1"
                       },
@@ -526,84 +325,38 @@
                           "text": "Aria set the unopened letter beside the candle and waited.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
+            "parent": {
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7"
             },
-            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
-            "variantHash": "1525d5d929832b506f9b9513976acfa8509d3f3d97b65fb659bfebd89a3432a7"
+            "title": "Authored alternative 2"
           },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
+          "requestId": "native-create-author-version-1",
+          "reviewedHash": "b664d93a591e500d11562dc3c38fbfe06dbd76345921f8430ac6d6d32cb86941"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
+          "intent": {
             "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-                "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-                "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-                "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
-            },
             "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-2"
                       },
@@ -612,20 +365,45 @@
                           "text": "An alternative the author will reject without losing the original.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
             },
+            "parent": {
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7"
+            },
+            "title": "Authored alternative 3"
+          },
+          "requestId": "native-create-author-version-2",
+          "reviewedHash": "d4fa8a55b3448e274c3d36b4e4e85d4fb8f3e251811ef8e4de4c6526b0edb6f5"
+        }
+      ],
+      "retainedVersions": [
+        {
+          "appliedRevision": 3,
+          "createdAt": "2026-12-07T09:21:15",
+          "saved": true,
+          "schemaVersion": 1,
+          "status": "accepted",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -634,194 +412,372 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
+              },
+              "schemaVersion": 1
+            },
+            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
+            "id": "native-authored-0",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-0"
+                      },
+                      "content": [
+                        {
+                          "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-0",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
+              },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 1",
+            "variantHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:15",
+          "saved": false,
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
+          "variant": {
+            "authorship": "author_edited",
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
+              },
+              "schemaVersion": 1
+            },
+            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
+            "id": "native-authored-1",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-1"
+                      },
+                      "content": [
+                        {
+                          "text": "Aria set the unopened letter beside the candle and waited.",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
+              },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 2",
+            "variantHash": "b664d93a591e500d11562dc3c38fbfe06dbd76345921f8430ac6d6d32cb86941"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:15",
+          "saved": false,
+          "schemaVersion": 1,
+          "status": "rejected",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15",
+          "variant": {
+            "authorship": "author_edited",
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
             "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
-            "variantHash": "59ab7361337e6a0cf346149b910a3c4e2107595bd493d2a9a78647aea8df9ed7"
-          },
-          "status": "rejected",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:15",
-          "updatedAt": "2026-10-17T16:42:15"
+            "id": "native-authored-2",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-2"
+                      },
+                      "content": [
+                        {
+                          "text": "An alternative the author will reject without losing the original.",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "c76158f3-ee3f-4905-9918-ac7ccc337143",
+                "command": "rewrite",
+                "id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+                "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
+              },
+              "parentHash": "f0e7343af04c0a78051ccd286c0189a3e0bfe34617c731f2455b5f9e9eadded7",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+            "title": "Authored alternative 3",
+            "variantHash": "d4fa8a55b3448e274c3d36b4e4e85d4fb8f3e251811ef8e4de4c6526b0edb6f5"
+          }
         }
       ],
       "stashRequest": {
-        "requestId": "native-stash-authored-version",
-        "reference": {
-          "id": "native-authored-0",
-          "variantHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7"
+        "operation": {
+          "data": {
+            "kind": "take",
+            "source": {
+              "type": "variant",
+              "variantHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00",
+              "variantId": "native-authored-0"
+            },
+            "title": "Authored alternative 1"
+          },
+          "id": "native-stash-item-0",
+          "kind": "stash",
+          "op": "create"
         },
-        "expectedStatus": "candidate",
-        "decision": "stash"
+        "requestId": "native-stash-authored-version-0"
       },
       "stashReceipt": {
-        "schemaVersion": 1,
-        "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-        "variant": {
-          "schemaVersion": 1,
-          "projection": "generation_variant",
-          "authorship": "author_edited",
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "id": "native-authored-0",
-          "title": "Authored alternative 1",
-          "parent": {
-            "schemaVersion": 1,
-            "parent": {
-              "id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-              "chapterId": "b0d1b7d1-7f0a-4ed0-9cbe-d8b94b055d24",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "baseRevision": 2,
-              "command": "rewrite",
-              "range": {
-                "startOffset": 0,
-                "endOffset": 56,
-                "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-              },
-              "output": "Aria, seventeen, left the unopened letter beside the candle.",
-              "instruction": "Make the description of the letter more restrained.",
-              "parentGenerationId": null
+        "item": {
+          "createdAt": "2026-12-07T09:21:15",
+          "data": {
+            "kind": "take",
+            "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+            "source": {
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "type": "variant",
+              "variantHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00",
+              "variantId": "native-authored-0"
             },
-            "parentHash": "59787a0740f38869d5dd56fd46bd52ab4a149c338d7a127d9f49c1f7127dc146"
+            "sourceRevision": 2,
+            "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
+            "title": "Authored alternative 1"
           },
-          "operation": {
-            "id": "native-author-operation-0",
-            "type": "replace_scene_snapshot",
-            "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-            "expectedRevision": 2,
-            "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-            "document": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "authored-paragraph-0"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
-            },
-            "anchorEdits": null
-          },
-          "baseDocument": {
-            "content": {
-              "type": "doc",
-              "content": [
-                {
-                  "type": "paragraph",
-                  "attrs": {
-                    "nodeId": "paragraph-1"
-                  },
-                  "content": [
-                    {
-                      "text": "Aria was seventeen. The letter waited beside the candle.",
-                      "type": "text"
-                    }
-                  ]
-                }
-              ]
-            },
-            "schemaVersion": 1
-          },
-          "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-          "variantHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7"
+          "id": "native-stash-item-1",
+          "kind": "stash",
+          "revision": 1,
+          "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+          "state": "kept",
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+          "updatedAt": "2026-12-07T09:21:15"
         },
-        "status": "stashed",
-        "appliedRevision": null,
-        "createdAt": "2026-10-17T16:42:15",
-        "updatedAt": "2026-10-17T16:42:15"
+        "kind": "plan_item",
+        "requestId": "native-stash-authored-version-0",
+        "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
       },
       "pages": [
         {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
           "before": null,
+          "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
           "items": [
             {
+              "appliedRevision": null,
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:15",
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
               "id": "native-authored-2",
-              "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "variantHash": "59ab7361337e6a0cf346149b910a3c4e2107595bd493d2a9a78647aea8df9ed7",
-              "title": "Authored alternative 3",
-              "baseRevision": 2,
+              "saved": false,
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
               "status": "rejected",
-              "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:15",
-              "updatedAt": "2026-10-17T16:42:15"
+              "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+              "title": "Authored alternative 3",
+              "updatedAt": "2026-12-07T09:21:15",
+              "variantHash": "d4fa8a55b3448e274c3d36b4e4e85d4fb8f3e251811ef8e4de4c6526b0edb6f5"
             }
           ],
-          "nextBefore": "native-authored-2"
+          "nextBefore": "native-authored-2",
+          "schemaVersion": 1,
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
           "before": "native-authored-2",
+          "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
           "items": [
             {
-              "id": "native-authored-1",
-              "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "variantHash": "1525d5d929832b506f9b9513976acfa8509d3f3d97b65fb659bfebd89a3432a7",
-              "title": "Authored alternative 2",
-              "baseRevision": 2,
-              "status": "candidate",
               "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:15",
-              "updatedAt": "2026-10-17T16:42:15"
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:15",
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "id": "native-authored-1",
+              "saved": false,
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "status": "candidate",
+              "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+              "title": "Authored alternative 2",
+              "updatedAt": "2026-12-07T09:21:15",
+              "variantHash": "b664d93a591e500d11562dc3c38fbfe06dbd76345921f8430ac6d6d32cb86941"
             }
           ],
-          "nextBefore": "native-authored-1"
+          "nextBefore": "native-authored-1",
+          "schemaVersion": 1,
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-          "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
           "before": "native-authored-1",
+          "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
           "items": [
             {
-              "id": "native-authored-0",
-              "storyId": "618ca1b5-d913-5077-9314-716a2e1f9723",
-              "sceneId": "4a3d303e-08af-44b1-bb36-545fd40e9373",
-              "generationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
-              "variantHash": "87fe5c1933b15ed62debf752d14a3cb6abd14b0b35eb1a01e9917e3e4878bdf7",
-              "title": "Authored alternative 1",
-              "baseRevision": 2,
-              "status": "stashed",
               "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:15",
-              "updatedAt": "2026-10-17T16:42:15"
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:15",
+              "generationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
+              "id": "native-authored-0",
+              "saved": true,
+              "sceneId": "aba759dc-7288-4c31-bfd8-7636866b8d09",
+              "status": "candidate",
+              "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a",
+              "title": "Authored alternative 1",
+              "updatedAt": "2026-12-07T09:21:15",
+              "variantHash": "6a9ad8add5ed42562f9999b6afc735c85ce220f979174ef8a874659204246a00"
             }
           ],
-          "nextBefore": null
+          "nextBefore": null,
+          "schemaVersion": 1,
+          "storyId": "46f5fbd2-09ea-521a-b884-53fc5166e76a"
         }
       ],
       "sameAcceptConcurrency": 4,
-      "accountingTablesUnchanged": 52,
+      "accountingTablesUnchanged": 53,
       "archivedExactReceiptRecovery": true,
       "case": "accept",
       "executionFeature": "novel_assistant",
       "executionPlanCompleted": true,
-      "originalGenerationId": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
+      "originalGenerationId": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
       "originalOutput": "Aria, seventeen, left the unopened letter beside the candle.",
       "exactRevisionLineage": {
-        "generation_id": "0f2db243-28db-46b3-9e27-3a79ed5f073f",
+        "generation_id": "3eb89097-bdbc-4a16-8081-e83598bd3db5",
         "variant_id": "native-authored-0"
       },
       "lateAcceptanceRollback": true,
@@ -830,42 +786,42 @@
     {
       "versions": [
         {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "schemaVersion": 1,
           "status": "candidate",
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
           "variant": {
-            "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "range": {
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994",
-                  "endOffset": 56,
-                  "startOffset": 0
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "command": "rewrite",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "instruction": "Make the description of the letter more restrained.",
-                "baseRevision": 2,
-                "parentGenerationId": null
+            "authorship": "author_edited",
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
               },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e",
               "schemaVersion": 1
             },
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
+            "id": "native-authored-0",
             "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-0"
                       },
@@ -874,25 +830,60 @@
                           "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null,
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
               "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20"
+              "id": "native-author-operation-0",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
-            "authorship": "author_edited",
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
+              },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
+              "schemaVersion": 1
+            },
             "projection": "generation_variant",
-            "variantHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 1",
+            "variantHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -901,62 +892,22 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
-            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-            "schemaVersion": 1
-          },
-          "createdAt": "2026-10-17T16:42:22",
-          "updatedAt": "2026-10-17T16:42:22",
-          "schemaVersion": 1,
-          "appliedRevision": null
-        },
-        {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
             "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
             "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-1"
                       },
@@ -965,20 +916,60 @@
                           "text": "Aria set the unopened letter beside the candle and waited.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
+              },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 2",
+            "variantHash": "c8f67951a3f86541ff24a264798c89133d6b4d3e82f9704378776d84f03f1893"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -987,62 +978,22 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
-            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
-            "variantHash": "8711e925c018c835053c76afd875dd113fe3958d657b50c43dd0d5c5db9db95f"
-          },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:23",
-          "updatedAt": "2026-10-17T16:42:23"
-        },
-        {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+            "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
             "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
             "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-2"
                       },
@@ -1051,208 +1002,58 @@
                           "text": "An alternative the author will reject without losing the original.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
               },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
               "schemaVersion": 1
             },
-            "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
-            "variantHash": "4faf6ba860f1bb45e420e6653679de1e771ab0c86dda44f4a668f80d7a1e0580"
-          },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:23",
-          "updatedAt": "2026-10-17T16:42:23"
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 3",
+            "variantHash": "6ec5ac39d6cc14e0cf33a01ff3ec26657ff9198a02fe9130c5f3240b7c6d01be"
+          }
         }
       ],
       "creationRequests": [
         {
-          "requestId": "native-create-author-version-0",
-          "reviewedHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960",
           "intent": {
             "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
             "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-0"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        },
-        {
-          "requestId": "native-create-author-version-1",
-          "reviewedHash": "8711e925c018c835053c76afd875dd113fe3958d657b50c43dd0d5c5db9db95f",
-          "intent": {
-            "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
-            "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-1"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "Aria set the unopened letter beside the candle and waited."
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        },
-        {
-          "requestId": "native-create-author-version-2",
-          "reviewedHash": "4faf6ba860f1bb45e420e6653679de1e771ab0c86dda44f4a668f80d7a1e0580",
-          "intent": {
-            "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
-            "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-              "document": {
-                "schemaVersion": 1,
-                "content": {
-                  "type": "doc",
-                  "content": [
-                    {
-                      "type": "paragraph",
-                      "attrs": {
-                        "nodeId": "authored-paragraph-2"
-                      },
-                      "content": [
-                        {
-                          "type": "text",
-                          "text": "An alternative the author will reject without losing the original."
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "anchorEdits": null
-            }
-          }
-        }
-      ],
-      "retainedVersions": [
-        {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-            "id": "native-authored-0",
-            "title": "Authored alternative 1",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
-            "operation": {
-              "id": "native-author-operation-0",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-0"
                       },
@@ -1261,84 +1062,38 @@
                           "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-0",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
+            "parent": {
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086"
             },
-            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-            "variantHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960"
+            "title": "Authored alternative 1"
           },
-          "status": "stashed",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:22",
-          "updatedAt": "2026-10-17T16:42:23"
+          "requestId": "native-create-author-version-0",
+          "reviewedHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+          "intent": {
             "id": "native-authored-1",
-            "title": "Authored alternative 2",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
             "operation": {
-              "id": "native-author-operation-1",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-1"
                       },
@@ -1347,84 +1102,38 @@
                           "text": "Aria set the unopened letter beside the candle and waited.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
-            "baseDocument": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "paragraph-1"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria was seventeen. The letter waited beside the candle.",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
+            "parent": {
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086"
             },
-            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
-            "variantHash": "8711e925c018c835053c76afd875dd113fe3958d657b50c43dd0d5c5db9db95f"
+            "title": "Authored alternative 2"
           },
-          "status": "candidate",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:23",
-          "updatedAt": "2026-10-17T16:42:23"
+          "requestId": "native-create-author-version-1",
+          "reviewedHash": "c8f67951a3f86541ff24a264798c89133d6b4d3e82f9704378776d84f03f1893"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "variant": {
-            "schemaVersion": 1,
-            "projection": "generation_variant",
-            "authorship": "author_edited",
-            "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
+          "intent": {
             "id": "native-authored-2",
-            "title": "Authored alternative 3",
-            "parent": {
-              "schemaVersion": 1,
-              "parent": {
-                "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-                "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-                "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-                "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-                "baseRevision": 2,
-                "command": "rewrite",
-                "range": {
-                  "startOffset": 0,
-                  "endOffset": 56,
-                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-                },
-                "output": "Aria, seventeen, left the unopened letter beside the candle.",
-                "instruction": "Make the description of the letter more restrained.",
-                "parentGenerationId": null
-              },
-              "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
-            },
             "operation": {
-              "id": "native-author-operation-2",
-              "type": "replace_scene_snapshot",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "expectedRevision": 2,
-              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "anchorEdits": null,
               "document": {
                 "content": {
-                  "type": "doc",
                   "content": [
                     {
-                      "type": "paragraph",
                       "attrs": {
                         "nodeId": "authored-paragraph-2"
                       },
@@ -1433,20 +1142,45 @@
                           "text": "An alternative the author will reject without losing the original.",
                           "type": "text"
                         }
-                      ]
+                      ],
+                      "type": "paragraph"
                     }
-                  ]
+                  ],
+                  "type": "doc"
                 },
                 "schemaVersion": 1
               },
-              "anchorEdits": null
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
             },
+            "parent": {
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086"
+            },
+            "title": "Authored alternative 3"
+          },
+          "requestId": "native-create-author-version-2",
+          "reviewedHash": "6ec5ac39d6cc14e0cf33a01ff3ec26657ff9198a02fe9130c5f3240b7c6d01be"
+        }
+      ],
+      "retainedVersions": [
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "saved": true,
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
+          "variant": {
+            "authorship": "author_edited",
             "baseDocument": {
               "content": {
-                "type": "doc",
                 "content": [
                   {
-                    "type": "paragraph",
                     "attrs": {
                       "nodeId": "paragraph-1"
                     },
@@ -1455,191 +1189,369 @@
                         "text": "Aria was seventeen. The letter waited beside the candle.",
                         "type": "text"
                       }
-                    ]
+                    ],
+                    "type": "paragraph"
                   }
-                ]
+                ],
+                "type": "doc"
+              },
+              "schemaVersion": 1
+            },
+            "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
+            "id": "native-authored-0",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-0"
+                      },
+                      "content": [
+                        {
+                          "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-0",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
+              },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 1",
+            "variantHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "saved": false,
+          "schemaVersion": 1,
+          "status": "candidate",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
+          "variant": {
+            "authorship": "author_edited",
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
+              },
+              "schemaVersion": 1
+            },
+            "documentHash": "56b4f95984ad01d530914733388be47b227b249fecdf8615e7baefade3ed1300",
+            "id": "native-authored-1",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-1"
+                      },
+                      "content": [
+                        {
+                          "text": "Aria set the unopened letter beside the candle and waited.",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-1",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
+              },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 2",
+            "variantHash": "c8f67951a3f86541ff24a264798c89133d6b4d3e82f9704378776d84f03f1893"
+          }
+        },
+        {
+          "appliedRevision": null,
+          "createdAt": "2026-12-07T09:21:16",
+          "saved": false,
+          "schemaVersion": 1,
+          "status": "rejected",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16",
+          "variant": {
+            "authorship": "author_edited",
+            "baseDocument": {
+              "content": {
+                "content": [
+                  {
+                    "attrs": {
+                      "nodeId": "paragraph-1"
+                    },
+                    "content": [
+                      {
+                        "text": "Aria was seventeen. The letter waited beside the candle.",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                "type": "doc"
               },
               "schemaVersion": 1
             },
             "documentHash": "5f36f423117f2a7ecf50132e263d205c387c76952494b6193b6c6d752a901f99",
-            "variantHash": "4faf6ba860f1bb45e420e6653679de1e771ab0c86dda44f4a668f80d7a1e0580"
-          },
-          "status": "rejected",
-          "appliedRevision": null,
-          "createdAt": "2026-10-17T16:42:23",
-          "updatedAt": "2026-10-17T16:42:23"
+            "id": "native-authored-2",
+            "operation": {
+              "anchorEdits": null,
+              "document": {
+                "content": {
+                  "content": [
+                    {
+                      "attrs": {
+                        "nodeId": "authored-paragraph-2"
+                      },
+                      "content": [
+                        {
+                          "text": "An alternative the author will reject without losing the original.",
+                          "type": "text"
+                        }
+                      ],
+                      "type": "paragraph"
+                    }
+                  ],
+                  "type": "doc"
+                },
+                "schemaVersion": 1
+              },
+              "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
+              "expectedRevision": 2,
+              "id": "native-author-operation-2",
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "type": "replace_scene_snapshot"
+            },
+            "parent": {
+              "parent": {
+                "baseRevision": 2,
+                "chapterId": "b1830b64-e6f3-4257-9421-8736d2a0b669",
+                "command": "rewrite",
+                "id": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+                "instruction": "Make the description of the letter more restrained.",
+                "output": "Aria, seventeen, left the unopened letter beside the candle.",
+                "parentGenerationId": null,
+                "range": {
+                  "endOffset": 56,
+                  "startOffset": 0,
+                  "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
+                },
+                "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+                "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
+              },
+              "parentHash": "a8ac1a59207900e1eae4687de0951ad2a6ebe0b812e200f783a8ec2eca63d086",
+              "schemaVersion": 1
+            },
+            "projection": "generation_variant",
+            "schemaVersion": 1,
+            "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+            "title": "Authored alternative 3",
+            "variantHash": "6ec5ac39d6cc14e0cf33a01ff3ec26657ff9198a02fe9130c5f3240b7c6d01be"
+          }
         }
       ],
       "stashRequest": {
-        "requestId": "native-stash-authored-version",
-        "reference": {
-          "id": "native-authored-0",
-          "variantHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960"
+        "operation": {
+          "data": {
+            "kind": "take",
+            "source": {
+              "type": "variant",
+              "variantHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d",
+              "variantId": "native-authored-0"
+            },
+            "title": "Authored alternative 1"
+          },
+          "id": "native-stash-item-0",
+          "kind": "stash",
+          "op": "create"
         },
-        "expectedStatus": "candidate",
-        "decision": "stash"
+        "requestId": "native-stash-authored-version-0"
       },
       "stashReceipt": {
-        "schemaVersion": 1,
-        "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-        "variant": {
-          "schemaVersion": 1,
-          "projection": "generation_variant",
-          "authorship": "author_edited",
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "id": "native-authored-0",
-          "title": "Authored alternative 1",
-          "parent": {
-            "schemaVersion": 1,
-            "parent": {
-              "id": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-              "chapterId": "170c84a8-9bf3-4fce-959b-65cfc97827f2",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "baseRevision": 2,
-              "command": "rewrite",
-              "range": {
-                "startOffset": 0,
-                "endOffset": 56,
-                "textHash": "61dd7cf1706ee5bd47839d2f360f68656c8e795360dec22c276d5708a40f9994"
-              },
-              "output": "Aria, seventeen, left the unopened letter beside the candle.",
-              "instruction": "Make the description of the letter more restrained.",
-              "parentGenerationId": null
+        "item": {
+          "createdAt": "2026-12-07T09:21:16",
+          "data": {
+            "kind": "take",
+            "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+            "source": {
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "type": "variant",
+              "variantHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d",
+              "variantId": "native-authored-0"
             },
-            "parentHash": "220c56ce4781991609e7d001dc03dff388cc5dd376dc26125727122a88da014e"
+            "sourceRevision": 2,
+            "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
+            "title": "Authored alternative 1"
           },
-          "operation": {
-            "id": "native-author-operation-0",
-            "type": "replace_scene_snapshot",
-            "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-            "expectedRevision": 2,
-            "expectedContentHash": "fb59d4bced7f532e546a9c878ac5fd9cec49e307511d043521c6852de3d61f20",
-            "document": {
-              "content": {
-                "type": "doc",
-                "content": [
-                  {
-                    "type": "paragraph",
-                    "attrs": {
-                      "nodeId": "authored-paragraph-0"
-                    },
-                    "content": [
-                      {
-                        "text": "Aria, seventeen, kept the letter sealed beneath a quiet candle. 🌙",
-                        "type": "text"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "schemaVersion": 1
-            },
-            "anchorEdits": null
-          },
-          "baseDocument": {
-            "content": {
-              "type": "doc",
-              "content": [
-                {
-                  "type": "paragraph",
-                  "attrs": {
-                    "nodeId": "paragraph-1"
-                  },
-                  "content": [
-                    {
-                      "text": "Aria was seventeen. The letter waited beside the candle.",
-                      "type": "text"
-                    }
-                  ]
-                }
-              ]
-            },
-            "schemaVersion": 1
-          },
-          "documentHash": "3d2006646aed3de4d66da80ef9d8b8435ec5857c2f9740b977537e07542738a3",
-          "variantHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960"
+          "id": "native-stash-item-0",
+          "kind": "stash",
+          "revision": 1,
+          "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+          "state": "kept",
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+          "updatedAt": "2026-12-07T09:21:16"
         },
-        "status": "stashed",
-        "appliedRevision": null,
-        "createdAt": "2026-10-17T16:42:22",
-        "updatedAt": "2026-10-17T16:42:23"
+        "kind": "plan_item",
+        "requestId": "native-stash-authored-version-0",
+        "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
       },
       "pages": [
         {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
           "before": null,
+          "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
           "items": [
             {
+              "appliedRevision": null,
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:16",
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
               "id": "native-authored-2",
-              "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "variantHash": "4faf6ba860f1bb45e420e6653679de1e771ab0c86dda44f4a668f80d7a1e0580",
-              "title": "Authored alternative 3",
-              "baseRevision": 2,
+              "saved": false,
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
               "status": "rejected",
-              "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:23",
-              "updatedAt": "2026-10-17T16:42:23"
+              "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+              "title": "Authored alternative 3",
+              "updatedAt": "2026-12-07T09:21:16",
+              "variantHash": "6ec5ac39d6cc14e0cf33a01ff3ec26657ff9198a02fe9130c5f3240b7c6d01be"
             }
           ],
-          "nextBefore": "native-authored-2"
+          "nextBefore": "native-authored-2",
+          "schemaVersion": 1,
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
           "before": "native-authored-2",
+          "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
           "items": [
             {
-              "id": "native-authored-1",
-              "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "variantHash": "8711e925c018c835053c76afd875dd113fe3958d657b50c43dd0d5c5db9db95f",
-              "title": "Authored alternative 2",
-              "baseRevision": 2,
-              "status": "candidate",
               "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:23",
-              "updatedAt": "2026-10-17T16:42:23"
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:16",
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "id": "native-authored-1",
+              "saved": false,
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "status": "candidate",
+              "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+              "title": "Authored alternative 2",
+              "updatedAt": "2026-12-07T09:21:16",
+              "variantHash": "c8f67951a3f86541ff24a264798c89133d6b4d3e82f9704378776d84f03f1893"
             }
           ],
-          "nextBefore": "native-authored-1"
+          "nextBefore": "native-authored-1",
+          "schemaVersion": 1,
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
         },
         {
-          "schemaVersion": 1,
-          "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-          "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
           "before": "native-authored-1",
+          "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
           "items": [
             {
-              "id": "native-authored-0",
-              "storyId": "e4b95799-a03b-50ce-a16d-a9fc7a9635ae",
-              "sceneId": "f4ff2747-46e3-4f34-a411-8b12394107bf",
-              "generationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
-              "variantHash": "d6a6e31b690e44e54e15970cb5bea7261c0d6fe3d0567c6d1f40e261a2ac3960",
-              "title": "Authored alternative 1",
-              "baseRevision": 2,
-              "status": "stashed",
               "appliedRevision": null,
-              "createdAt": "2026-10-17T16:42:22",
-              "updatedAt": "2026-10-17T16:42:23"
+              "baseRevision": 2,
+              "createdAt": "2026-12-07T09:21:16",
+              "generationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
+              "id": "native-authored-0",
+              "saved": true,
+              "sceneId": "21cdc3b8-c46c-407d-9017-9ecdb82fa516",
+              "status": "candidate",
+              "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54",
+              "title": "Authored alternative 1",
+              "updatedAt": "2026-12-07T09:21:16",
+              "variantHash": "081f492ba46308e48f442f4dafb168c35389d0ceb90e6a3443723c0f53406b1d"
             }
           ],
-          "nextBefore": null
+          "nextBefore": null,
+          "schemaVersion": 1,
+          "storyId": "cdf19d98-1647-56cc-9002-d21636fcfc54"
         }
       ],
       "sameAcceptConcurrency": 0,
-      "accountingTablesUnchanged": 52,
+      "accountingTablesUnchanged": 53,
       "archivedExactReceiptRecovery": true,
       "case": "changed_sources",
       "executionFeature": "novel_assistant",
       "executionPlanCompleted": true,
-      "originalGenerationId": "df114c9e-a009-4cf0-8682-9e78c368eba0",
+      "originalGenerationId": "dac79473-f7f7-4e34-ba76-8a5ccd12fcc0",
       "originalOutput": "Aria, seventeen, left the unopened letter beside the candle.",
       "exactRevisionLineage": null,
       "lateAcceptanceRollback": false,

@@ -64,3 +64,5 @@ ds-bundle/
 
 # Private development database backups and their verification manifests
 .dev/backups/
+.agents
+.claude

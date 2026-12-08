@@ -1,15 +1,17 @@
 /**
  * Hover card model — the pure half of the assistant's card hover previews.
  *
- * Turns an in-app link (`#/gallery/<type>?card=<id>`, `#/lorebook?lorebook=<id>`)
+ * Turns an in-app link (a Library link that reveals a card, `#/lorebook?lorebook=<id>`)
  * into a typed reference, builds the compact preview a hover card shows from the
  * library DataProvider already holds (no request), and finds other library
  * names inside a description so the card can nest links to them.
  */
 import type { TFunction } from 'i18next'
 import type { CardPreview, CardPreviewTarget } from '@/features/cards/cardPreview'
-import { buildCardEditHash, buildLinkedEditorHash, parseGalleryHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, buildLinkedEditorHash, legacyGalleryRoute } from '@/features/gallery/galleryLinks'
+import { parseLibraryHash } from '@/features/library/libraryUrl'
 import { readWorldPlaceType, worldPlaceTypeLabel, type Character, type World } from '@/shared'
+import type { WorkspaceCardType } from '@/shared/types'
 import { isPersonaCard } from '@/utils/characterRoles'
 import { adventureName, clip, parseFocusLink, type FocusKind, type FocusRef, type KnowledgeLibrary } from '../appKnowledge'
 
@@ -44,12 +46,11 @@ export interface HoverCardModel {
     inLibrary: boolean
 }
 
-const GALLERY_KINDS: Record<string, HoverCardKind> = {
+const CARD_KINDS: Record<WorkspaceCardType, HoverCardKind> = {
     character: 'character',
-    persona: 'persona',
     world: 'world',
     item: 'item',
-    adventure: 'adventure',
+    adventure_template: 'adventure',
 }
 
 const TAG_LIMIT = 3
@@ -63,10 +64,13 @@ const NESTED_LINK_LIMIT = 6
 /** The record a card or lorebook link points at, or null for any other link. */
 export function parseHoverCardHref(href: string | null | undefined): HoverCardRef | null {
     if (!href?.startsWith('#/')) return null
-    const gallery = parseGalleryHash(href)
-    if (gallery) {
-        const kind = GALLERY_KINDS[gallery.type]
-        return kind && gallery.cardId ? { kind, id: gallery.cardId } : null
+    // A reply saved before the Library took over owned cards still links `#/gallery/<type>?card=`.
+    const library = parseLibraryHash(legacyGalleryRoute(href)?.hash ?? href)
+    if (library) {
+        if (!library.reveal) return null
+        // A persona is a character card: only the link's type filter tells them apart.
+        const kind = library.typeFilter === 'persona' ? 'persona' : CARD_KINDS[library.reveal.cardType]
+        return { kind, id: library.reveal.cardId }
     }
     const focus = parseFocusLink(href)
     return focus?.kind === 'lorebook' ? { kind: 'lorebook', id: focus.id } : null

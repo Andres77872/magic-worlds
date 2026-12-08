@@ -616,26 +616,23 @@ describe('useAdventureChatSocket image choice', () => {
     vi.clearAllMocks()
   })
 
-  it('exposes the ready capabilities and sends image only once the server accepts it', async () => {
+  it('exposes the ready capabilities and builds the image field of a chat frame', async () => {
     const { result } = renderHook(() => useAdventureChatSocket(7, {}))
     expect(result.current.capabilities).toBeNull()
     result.current.sendChat('Look around', 'req-1', undefined, undefined, false, { generate: false })
     await flush()
-    // An older server (no capabilities yet) never sees the field.
-    expect(imageOf(0)).toBeUndefined()
-
-    ready({ chat_image_request: true, chat_images: true })
-    expect(result.current.capabilities).toEqual({ chat_image_request: true, chat_images: true })
     expect(imageOf(0)).toEqual({ generate: false })
 
-    ready({ chat_image_request: 'yes' })
-    expect(result.current.capabilities).toEqual({ chat_image_request: false, chat_images: false })
-    expect(imageOf(0)).toBeUndefined()
+    ready({ chat_images: true })
+    expect(result.current.capabilities).toEqual({ chat_images: true })
+
+    ready({ chat_images: 'yes' })
+    expect(result.current.capabilities).toEqual({ chat_images: false })
   })
 
   it('keeps the choice for resends and attaches the key only as each frame leaves', async () => {
     const { result } = renderHook(() => useAdventureChatSocket(7, {}))
-    ready({ chat_image_request: true, chat_images: true })
+    ready({ chat_images: true })
     heldImageKeys.set('fal', 'FAKE_IMAGE_KEY')
     const choice = { generate: true, image_profile_id: PROFILE, byok_provider: 'fal' as const, credentials: { api_key: 'FAKE_LEAKED_KEY' } }
     result.current.sendChat('Look around', 'req-2', undefined, undefined, false, choice as never)
@@ -656,7 +653,7 @@ describe('useAdventureChatSocket image choice', () => {
 
   it('starts a new request without the previous request choice', async () => {
     const { result } = renderHook(() => useAdventureChatSocket(7, {}))
-    ready({ chat_image_request: true, chat_images: true })
+    ready({ chat_images: true })
     result.current.sendChat('Look around', 'req-3', undefined, undefined, false, { generate: false })
     await flush()
     result.current.sendChat('Walk on', 'req-4')

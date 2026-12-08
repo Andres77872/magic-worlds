@@ -1,19 +1,41 @@
 /**
- * Floating "Backend dependencies" status monitor — the popover opened from the
- * sidebar's API-status button. Anchored to the rail (not portaled, so it keeps
- * the existing outside-click + Escape dismissal, not the modal focus-trap), and
- * animates in with the app's overlay idiom (Drawer-style rise/scale). Extracted
- * from Sidebar.tsx and restyled to the Reverie design system.
+ * Floating service-status monitor — the popover opened from the sidebar's
+ * status button. It lists what people can do (sign in, save, chat, images,
+ * voice) and whether each is working. The dependencies behind those are
+ * operator detail and are listed only with `showDependencies` (root). Anchored
+ * to the rail (not portaled, so it keeps the outside-click + Escape dismissal,
+ * not the modal focus-trap), and animates in with the app's overlay idiom
+ * (Drawer-style rise/scale).
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Activity, Server } from 'lucide-react'
+import {
+    Activity,
+    AudioLines,
+    Boxes,
+    ChevronRight,
+    Image as ImageIcon,
+    KeyRound,
+    MessagesSquare,
+    Music,
+    Phone,
+    Save,
+    Server,
+    type LucideIcon,
+} from 'lucide-react'
 import type { ApiStatus } from '../../app/hooks'
 import { useLanguage } from '../../app/hooks'
 import type { ApiDependencyService } from '@/infrastructure/api'
 import { formatApiTime } from '@/utils/time'
 import { Badge, type BadgeTone, Icon, Tooltip, cx } from '../primitives'
+import {
+    capabilityHealth,
+    capabilityStatus,
+    type CapabilityHealth,
+    type CapabilityStatus,
+    type ServiceCapability,
+} from './serviceCapabilities'
 
 // Matches the Drawer transition so the popover enters/exits with the app's idiom.
 const PANEL_TRANSITION_MS = 200
@@ -48,22 +70,36 @@ const STATUS_BADGE_TONE: Record<ApiStatus, BadgeTone> = {
     checking: 'neutral',
 }
 
+const CAPABILITY_ICON: Record<ServiceCapability, LucideIcon> = {
+    account: KeyRound,
+    saving: Save,
+    text: MessagesSquare,
+    images: ImageIcon,
+    music: Music,
+    narration: AudioLines,
+    calls: Phone,
+    other: Boxes,
+}
+
+const SERVICE_STATUS_TONE: Record<CapabilityStatus, BadgeTone> = { ok: 'live', degraded: 'warning', offline: 'danger' }
+
 function serviceStatusLabel(status: string, t: TFunction) {
-    return status === 'ok'
+    const known = capabilityStatus(status)
+    return known === 'ok'
         ? t('sidebar.service.online')
-        : status === 'degraded'
+        : known === 'degraded'
           ? t('sidebar.service.degraded')
           : t('sidebar.service.offline')
 }
 
 function serviceStatusTone(status: string): BadgeTone {
-    return status === 'ok' ? 'live' : status === 'degraded' ? 'warning' : 'danger'
+    return SERVICE_STATUS_TONE[capabilityStatus(status)]
 }
 
 function formatCheckedAt(checkedAt: string | undefined, t: TFunction, locale: string) {
-    if (!checkedAt) return t('sidebar.api.dependencyDetails')
+    if (!checkedAt) return null
     const time = formatApiTime(checkedAt, { hour: '2-digit', minute: '2-digit', second: '2-digit' }, locale)
-    return time ? t('sidebar.api.lastChecked', { time }) : t('sidebar.api.dependencyDetails')
+    return time ? t('sidebar.api.lastChecked', { time }) : null
 }
 
 function countOfflineServices(services: ApiDependencyService[]): number {
@@ -78,6 +114,37 @@ function countDegradedServices(services: ApiDependencyService[]): number {
         const children = service.components ?? []
         return total + (service.status === 'degraded' ? 1 : 0) + countDegradedServices(children)
     }, 0)
+}
+
+/** One thing people can do, its status in words, and what a problem means for them. */
+function CapabilityRow({ capability, t }: { capability: CapabilityHealth; t: TFunction }) {
+    const affected = capability.status !== 'ok'
+    return (
+        <li
+            data-capability={capability.id}
+            data-status={capability.status}
+            className="flex items-start gap-2.5 border-b border-parchment-50/[.08] py-2 last:border-b-0"
+        >
+            <Icon
+                icon={CAPABILITY_ICON[capability.id]}
+                size={16}
+                className={cx('mt-0.5 shrink-0', affected ? 'text-parchment-100' : 'text-parchment-400')}
+            />
+            <div className="min-w-0 flex-1">
+                <p className="font-ui text-xs font-semibold text-parchment-100">
+                    {t(`sidebar.api.capabilities.${capability.id}.label`)}
+                </p>
+                {affected && (
+                    <p className="mt-0.5 text-meta leading-snug text-parchment-300">
+                        {t(`sidebar.api.capabilities.${capability.id}.${capability.status}`)}
+                    </p>
+                )}
+            </div>
+            <Badge tone={SERVICE_STATUS_TONE[capability.status]} className="shrink-0 px-2 py-0.5 text-micro">
+                {serviceStatusLabel(capability.status, t)}
+            </Badge>
+        </li>
+    )
 }
 
 function HealthDependencyRow({
@@ -139,11 +206,20 @@ interface ApiStatusMonitorProps {
     services?: ApiDependencyService[]
     checkedAt?: string
     collapsed?: boolean
-    /** Start with the dependencies popover open (stories / tests). */
+    /** Also list the dependencies behind the capabilities. Operator detail: root only. */
+    showDependencies?: boolean
+    /** Start with the popover open (stories / tests). */
     defaultOpen?: boolean
 }
 
-export function ApiStatusMonitor({ status, services = [], checkedAt, collapsed = false, defaultOpen = false }: ApiStatusMonitorProps) {
+export function ApiStatusMonitor({
+    status,
+    services = [],
+    checkedAt,
+    collapsed = false,
+    showDependencies = false,
+    defaultOpen = false,
+}: ApiStatusMonitorProps) {
     const { t } = useTranslation()
     const { intlLocale } = useLanguage()
     const view = API_STATUS_VIEW[status]
@@ -153,15 +229,27 @@ export function ApiStatusMonitor({ status, services = [], checkedAt, collapsed =
     const [mounted, setMounted] = useState(defaultOpen)
     const [entered, setEntered] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
+    const checkedLabel = formatCheckedAt(checkedAt, t, intlLocale)
+    const capabilities = capabilityHealth(services)
+    const affectedCount = capabilities.filter((capability) => capability.status !== 'ok').length
+    const summary =
+        capabilities.length > 0
+            ? affectedCount > 0
+                ? t('sidebar.api.affectedSummary', { count: affectedCount })
+                : t('sidebar.api.allWorking')
+            : status === 'checking'
+              ? t('sidebar.api.summaryChecking')
+              : status === 'offline'
+                ? t('sidebar.api.summaryOffline')
+                : t('sidebar.api.detailsUnavailable')
     const offlineCount = countOfflineServices(services)
     const degradedCount = countDegradedServices(services)
+    const dependencyProblem = offlineCount > 0 || degradedCount > 0
     const dependencySummary =
-        services.length === 0
-            ? t('sidebar.api.unavailable')
-            : offlineCount > 0
-              ? t('sidebar.api.offlineSummary', { count: offlineCount })
-              : degradedCount > 0
-                ? t('sidebar.api.degradedSummary', { count: degradedCount })
+        offlineCount > 0
+            ? t('sidebar.api.offlineSummary', { count: offlineCount })
+            : degradedCount > 0
+              ? t('sidebar.api.degradedSummary', { count: degradedCount })
               : t('sidebar.api.allOnline')
 
     // Dismiss on outside pointer-down or Escape (anchored popover, not a modal).
@@ -224,7 +312,7 @@ export function ApiStatusMonitor({ status, services = [], checkedAt, collapsed =
                 <div
                     id="api-health-dependencies"
                     role="dialog"
-                    aria-label={t('sidebar.api.dependenciesTitle')}
+                    aria-label={t('sidebar.api.statusTitle')}
                     className={cx(
                         'absolute bottom-full left-0 z-50 mb-2 flex max-h-[min(32rem,calc(100dvh-7rem))] w-[min(20rem,calc(100vw-2rem))] origin-bottom-left lg:bottom-0 lg:left-full lg:mb-0 lg:ml-3 flex-col overflow-hidden rounded-xl border border-parchment-50/10 bg-ink-800 text-left shadow-lg transition-[opacity,transform] duration-200 ease-out',
                         entered ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-1 scale-[.98] opacity-0',
@@ -235,11 +323,9 @@ export function ApiStatusMonitor({ status, services = [], checkedAt, collapsed =
                             <Icon icon={Activity} size={20} className="shrink-0 text-ember-400" />
                             <div className="min-w-0">
                                 <p className="truncate font-ui text-sm font-semibold text-parchment-50">
-                                    {t('sidebar.api.dependenciesTitle')}
+                                    {t('sidebar.api.statusTitle')}
                                 </p>
-                                <p className="mt-0.5 font-mono text-meta text-parchment-400">
-                                    {formatCheckedAt(checkedAt, t, intlLocale)}
-                                </p>
+                                {checkedLabel && <p className="mt-0.5 font-mono text-meta text-parchment-400">{checkedLabel}</p>}
                             </div>
                         </div>
                         <Badge tone={STATUS_BADGE_TONE[status]} className="shrink-0">
@@ -249,22 +335,38 @@ export function ApiStatusMonitor({ status, services = [], checkedAt, collapsed =
                         </Badge>
                     </div>
                     <div className="flex-1 overflow-y-auto p-3">
-                        <p className="mb-2 font-ui text-xs text-parchment-300">{dependencySummary}</p>
-                        {services.length > 0 ? (
-                            <div className="space-y-1.5">
-                                {services.map((service) => (
-                                    <HealthDependencyRow
-                                        key={service.id}
-                                        service={service}
-                                        checking={status === 'checking'}
-                                        t={t}
-                                    />
+                        <p className="m-0 font-ui text-xs text-parchment-300">{summary}</p>
+                        {capabilities.length > 0 && (
+                            <ul className="m-0 mt-1 list-none p-0">
+                                {capabilities.map((capability) => (
+                                    <CapabilityRow key={capability.id} capability={capability} t={t} />
                                 ))}
-                            </div>
-                        ) : (
-                            <div className="py-2 font-ui text-xs text-parchment-300">
-                                {t('sidebar.api.detailsUnavailable')}
-                            </div>
+                            </ul>
+                        )}
+                        {showDependencies && services.length > 0 && (
+                            <details
+                                // Re-key on the forced state so a new problem opens it without
+                                // fighting the reader's own toggles afterwards.
+                                key={dependencyProblem ? 'problem' : 'idle'}
+                                open={dependencyProblem || undefined}
+                                className="group mt-2 border-t border-parchment-50/10 pt-1"
+                            >
+                                <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-xs font-ui text-xs font-semibold text-parchment-300 transition-colors hover:text-parchment-50 [&::-webkit-details-marker]:hidden">
+                                    <Icon icon={ChevronRight} size={14} className="transition-transform group-open:rotate-90" />
+                                    {t('sidebar.api.dependenciesTitle')}
+                                </summary>
+                                <p className="mb-2 mt-1 font-ui text-xs text-parchment-300">{dependencySummary}</p>
+                                <div className="space-y-1.5">
+                                    {services.map((service) => (
+                                        <HealthDependencyRow
+                                            key={service.id}
+                                            service={service}
+                                            checking={status === 'checking'}
+                                            t={t}
+                                        />
+                                    ))}
+                                </div>
+                            </details>
                         )}
                     </div>
                 </div>

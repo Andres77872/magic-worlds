@@ -18,13 +18,14 @@ import { ArrowRight, BookOpenText, Feather, Gem, Globe, MessageCircle, Swords, U
 import { useTranslation } from 'react-i18next'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
 import { isPageFocused, usePageFocus } from '@/app/hooks/usePageFocus'
-import type { Adventure, Character, CharacterChatSession, Item, Lorebook, PageType, Story, StoryCreateRequest, World } from '@/shared'
+import type { Adventure, Character, CharacterChatSession, Item, Lorebook, Story, StoryCreateRequest, World } from '@/shared'
 import { MODE_META } from '@/shared/modes'
 import { NovelCreateDialog as NovelCreateModal } from '@/features/novel/components/NovelCreateDialog'
 import { NovelPendingCreations } from '@/features/novel/components/NovelPendingCreations'
 import { PersonaPickerDialog } from '@/ui/components'
 import { CallStartErrorToast, useStartCall } from '@/features/call'
-import { buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import { buildOwnedCardsHash, buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import type { GalleryType } from '@/features/gallery/galleryConfig'
 import { newLorebookDraftHash } from '@/features/lorebook/lorebookDraftJournal'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
 import { isAdventuresFeatureEnabled, isLorebooksFeatureEnabled, isNovelsFeatureEnabled } from '@/shared/featureFlags'
@@ -64,13 +65,13 @@ import { defaultPersonaForCharacter } from '@/utils/characterRoles'
 import { scrollBehavior } from '@/utils/motion'
 import { errorMessage } from '@/utils/errors'
 
-const GALLERY_PAGE_BY_GROUP: Partial<Record<DashboardSearchGroup['key'], PageType>> = {
-    adventures: 'gallery-adventures',
-    cast: 'gallery-characters',
-    personas: 'gallery-personas',
-    worlds: 'gallery-worlds',
-    items: 'gallery-items',
-    novels: 'gallery-stories',
+/** The Library type filter a search group's "view all" opens (novels have a page of their own). */
+const LIBRARY_TYPE_BY_GROUP: Partial<Record<DashboardSearchGroup['key'], GalleryType>> = {
+    adventures: 'adventure',
+    cast: 'character',
+    personas: 'persona',
+    worlds: 'world',
+    items: 'item',
 }
 
 const BEGIN_ZONE_ID = 'begin-zone'
@@ -82,6 +83,8 @@ export function LandingPage() {
     useFeatureFlags()
     const { t } = useTranslation()
     const { setPage } = useNavigation()
+    /** "View all" of one card type: the Library with that type filter. */
+    const openOwnedCards = (type: GalleryType) => setPage('library', { hash: buildOwnedCardsHash(type) })
     const { isAuthenticated, isLoginModalOpen, openLoginModal } = useAuth()
     const pageFocused = usePageFocus()
     const entryRefreshStartedRef = useRef(false)
@@ -535,7 +538,7 @@ export function LandingPage() {
                     icon: Wand2,
                     onClick: () => handleTemplateStart(heroScene.template),
                 },
-                secondary: { label: t('landing.heroScene.viewAllAdventures'), onClick: () => setPage('gallery-adventures') },
+                secondary: { label: t('landing.heroScene.viewAllAdventures'), onClick: () => openOwnedCards('adventure') },
             }
           : null
 
@@ -584,8 +587,9 @@ export function LandingPage() {
                         onOpenStory={handleStoryOpen}
                         onCreateAdventure={adventuresEnabled && !readOnly ? createAdventure : undefined}
                         onViewGallery={(key) => {
-                            const page = GALLERY_PAGE_BY_GROUP[key]
-                            if (page) setPage(page)
+                            const type = LIBRARY_TYPE_BY_GROUP[key]
+                            if (type) openOwnedCards(type)
+                            else if (key === 'novels') setPage('gallery-stories')
                         }}
                     />
                 </div>
@@ -603,7 +607,7 @@ export function LandingPage() {
                             items={activeAdventureSessions}
                             total={counts.adventures}
                             getItemKey={(session) => session.id}
-                            onViewAll={() => setPage('gallery-adventures')}
+                            onViewAll={() => openOwnedCards('adventure')}
                             data-testid="active-adventures"
                             renderCard={(session) => (
                                 <ContinueCard
@@ -664,7 +668,7 @@ export function LandingPage() {
                                 onBegin={handleTemplateStart}
                                 onEdit={handleTemplateEdit}
                                 onDelete={readOnly ? undefined : setPendingDelete}
-                                onViewAll={() => setPage('gallery-adventures')}
+                                onViewAll={() => openOwnedCards('adventure')}
                                 onCreate={createAdventure}
                             />
                         </div>
@@ -679,7 +683,7 @@ export function LandingPage() {
                             callsUnavailable={callControls.callsUnavailable}
                             onEdit={handleCharacterEdit}
                             onDelete={readOnly ? undefined : (character) => deleteCharacter(character.id)}
-                            onViewAll={() => setPage('gallery-characters')}
+                            onViewAll={() => openOwnedCards('character')}
                         />
                     )}
 
@@ -706,7 +710,7 @@ export function LandingPage() {
                                 toCard={worldCardProps}
                                 onEdit={handleWorldEdit}
                                 onDelete={readOnly ? undefined : (world) => deleteWorld(world.id)}
-                                onViewAll={() => setPage('gallery-worlds')}
+                                onViewAll={() => openOwnedCards('world')}
                                 data-testid="worlds-rail"
                             />
                             <LibraryRail
@@ -720,7 +724,7 @@ export function LandingPage() {
                                 toCard={itemCardProps}
                                 onEdit={handleItemEdit}
                                 onDelete={readOnly ? undefined : (item) => deleteItem(item.id)}
-                                onViewAll={() => setPage('gallery-items')}
+                                onViewAll={() => openOwnedCards('item')}
                                 data-testid="items-rail"
                             />
                         </div>

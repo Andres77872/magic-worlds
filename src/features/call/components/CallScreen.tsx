@@ -20,12 +20,12 @@ import { apiService } from '@/infrastructure/api'
 import type { Character, StoredCharacterVoice } from '@/shared'
 import { parseStoredVoice } from '@/shared/voice'
 import type { VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
-import { isCallsFeatureEnabled } from '@/shared/featureFlags'
+import { isCallsFeatureEnabled, isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { Avatar, Badge, Button, GlowBackdrop, Icon, IconButton, cx } from '@/ui/primitives'
 import { useVoiceCallController, type VoiceCallControllerError } from '@/features/interaction/hooks/useVoiceCallController'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
-import { useVoiceCapabilitiesSnapshot } from '@/features/interaction/hooks/useVoiceCapabilitiesSnapshot'
+import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
 import { BreakNudge, CrisisResourcesPanel } from '@/features/safety'
 import { readSafeguards } from '@/shared/voice/voiceCapabilities'
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
@@ -164,7 +164,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     // already running continues. A voice that cannot call is the setup's to fix, not a block.
     const callsAvailable = generalAvailability.calls_available
     // Companion safeguards (EP-11): every capabilities read carries them; all off on a failed read.
-    const voiceCapabilities = useVoiceCapabilitiesSnapshot(apiService, voiceEnabled && isAuthenticated)
+    const { capabilities: voiceCapabilities } = useVoiceCapabilities({ enabled: voiceActive && isVoicesFeatureEnabled() })
     const startBlocked: VoiceCallControllerError | null = readOnly && idle
         ? { category: 'conflict', code: 'WORKSPACE_ARCHIVED', message: 'This workspace is archived.', fatal: true }
         : !callsAvailable && idle

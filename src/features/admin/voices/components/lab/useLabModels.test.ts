@@ -10,7 +10,6 @@ vi.mock('@/infrastructure/api', async (importOriginal) => ({ ...(await importOri
 const row = (overrides: Record<string, unknown> = {}) => ({
     model_alias: 'el_v4',
     label: 'Eleven v4',
-    tier: 'expressive',
     available: true,
     unavailable_reason: null,
     max_chars: 3000,
@@ -48,7 +47,7 @@ describe('mergeLabModels (A4)', () => {
         expect(model).toEqual({
             alias: 'el_v4',
             label: 'Eleven v4',
-            tier: 'expressive',
+            provider: 'elevenlabs',
             available: true,
             unavailableReason: null,
             maxChars: 3000,

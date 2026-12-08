@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import wire from '@/test/fixtures/storyVariantsAssistantNative.json'
-import { isStoryVariantCreate, isStoryVariantDecision,
-    verifyStoryVariantCreation, verifyStoryVariantDecision, verifyStoryVariantPage,
+import type { StoryPlanWrite } from '@/shared'
+import { isStoryVariantCreate,
+    verifyStoryVariantCreation, verifyStoryVariantPage,
     verifyStoryVariantRecord, verifyStoryVariantSnapshot } from './storyVariantContract'
+import { verifyPlanAck } from './storyPlanningContract'
 
 describe.each(wire.cases)('native assistant-authored versions: $case', fixture => {
     const { versions, creationRequests, retainedVersions, stashRequest, stashReceipt, pages } = fixture
@@ -23,9 +25,19 @@ describe.each(wire.cases)('native assistant-authored versions: $case', fixture =
         })
     })
 
-    it('keeps immutable creation acknowledgements separate from current accepted, stashed or rejected records', () => {
-        if (!isStoryVariantDecision(stashRequest)) throw new Error('Native decision request violates the wire contract')
-        expect(verifyStoryVariantDecision(stashReceipt, storyId, stashRequest)).toBe(true)
+    it('saves a version to the stash as a planning item that copies its text, without changing its status', () => {
+        const save = stashRequest as StoryPlanWrite<'stash'>, first = versions[0].variant
+        expect(verifyPlanAck(stashReceipt, storyId, save)).toBe(true)
+        // Four concurrent saves of one version converged on one item, which may carry another request's id.
+        expect(stashReceipt.item.data).toMatchObject({ kind: 'take', title: first.title,
+            source: { type: 'variant', variantId: first.id, variantHash: first.variantHash, generationId: fixture.originalGenerationId } })
+        expect(verifyPlanAck(stashReceipt, storyId, { ...save, operation: { ...save.operation, data: { kind: 'take', title: first.title,
+            source: { type: 'variant', variantId: versions[1].variant.id, variantHash: versions[1].variant.variantHash } } } })).toBe(false)
+        expect(retainedVersions[0].saved).toBe(true)
+        expect(retainedVersions.slice(1).map(record => record.saved)).toEqual([false, false])
+    })
+
+    it('keeps immutable creation acknowledgements separate from current accepted, candidate or rejected records', () => {
         retainedVersions.forEach((record, index) => {
             expect(verifyStoryVariantRecord(record, storyId, { id: versions[index].variant.id,
                 variantHash: versions[index].variant.variantHash })).toBe(true)
@@ -35,7 +47,8 @@ describe.each(wire.cases)('native assistant-authored versions: $case', fixture =
         const firstCreate = creationRequests[0]
         if (!isStoryVariantCreate(firstCreate)) throw new Error('Invalid original creation request')
         expect(versions[0].status).toBe('candidate')
-        expect(retainedVersions[0].status).toBe(fixture.case === 'accept' ? 'accepted' : 'stashed')
+        expect(retainedVersions[0].status).toBe(fixture.case === 'accept' ? 'accepted' : 'candidate')
+        // A current read (it carries stash membership) is never mistaken for the immutable creation receipt.
         expect(verifyStoryVariantCreation(retainedVersions[0], storyId, firstCreate)).toBe(false)
         expect(retainedVersions[1].status).toBe('candidate')
         expect(retainedVersions[2].status).toBe('rejected')

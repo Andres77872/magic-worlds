@@ -135,14 +135,14 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
     const compatibility = useCompatibility(open ? config : null, false)
 
     // The endpoint the server names for the saved model holds while the provider part is unchanged; a catalog
-    // provider's is its target and catalog revision, which every one of its models carries.
+    // provider's is its target and routing revision, which every one of its models carries.
     const savedEndpoint = editing ? context?.models.find(model => model.profile_id === editing.profile_id)?.key_endpoint ?? null : null
     const sameProviderAsSaved = Boolean(saved && config && saved.provider_target_key === config.provider_target_key
-        && saved.catalog_revision === config.catalog_revision
+        && saved.routing_revision === config.routing_revision
         && JSON.stringify(saved.custom_provider ?? null) === JSON.stringify(config.custom_provider ?? null))
-    const catalogRevision = config && !config.custom_provider ? config.catalog_revision : search.items[0]?.catalog_revision
+    const routingRevision = config && !config.custom_provider ? config.routing_revision : search.items[0]?.routing_revision
     const keyEndpoint = savedEndpoint && sameProviderAsSaved ? textKeyEndpoint(savedEndpoint)
-        : provider && provider !== CUSTOM_PROVIDER && catalogRevision ? textKeyEndpoint({ provider_target_key: provider, routing: catalogRevision })
+        : provider && provider !== CUSTOM_PROVIDER && routingRevision ? textKeyEndpoint({ provider_target_key: provider, routing: routingRevision })
             : null
 
     return {
@@ -174,10 +174,10 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
             },
             chooseModel: model => {
                 if (!model) return
-                const sameTarget = config && config.provider_target_key === model.provider_target_key && config.catalog_revision === model.catalog_revision
+                const sameTarget = config && config.provider_target_key === model.provider_target_key && config.routing_revision === model.routing_revision
                 const roles: LlmProfileConfig['roles'] = { primary: roleFor(model) }
                 if (sameTarget) for (const helper of ['metadata', 'preflight'] as const) if (config.roles[helper]) roles[helper] = config.roles[helper]
-                const next: LlmProfileConfig = { provider_target_key: model.provider_target_key, catalog_revision: model.catalog_revision, platform_connection_key: null, roles }
+                const next: LlmProfileConfig = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision, platform_connection_key: null, roles }
                 if (sameTarget && config.provider_options) next.provider_options = config.provider_options
                 setConfig(next)
                 if (!name.trim() || name === filledName.current) { setName(model.display_name); filledName.current = model.display_name }

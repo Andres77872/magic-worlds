@@ -299,7 +299,7 @@ export function SidebarShell({
     useFeatureFlags()
     const { t } = useTranslation()
     const { currentPage, setPage } = useNavigation()
-    const { isAuthenticated } = useAuth()
+    const { isAuthenticated, user } = useAuth()
     const { activeCount, openDrawer } = useBackgroundTasks()
     const { status: apiStatus, services, checkedAt } = useApiStatus()
 
@@ -500,7 +500,13 @@ export function SidebarShell({
 
             {/* FOOTER zone — fixed; status + tasks + account, anchored by a hairline. */}
             <div className={cx('flex shrink-0 flex-col gap-2 border-t border-parchment-50/[.08] px-3 pb-4 pt-2', align)}>
-                <ApiStatusMonitor status={apiStatus} services={services} checkedAt={checkedAt} collapsed={collapsed} />
+                <ApiStatusMonitor
+                    status={apiStatus}
+                    services={services}
+                    checkedAt={checkedAt}
+                    collapsed={collapsed}
+                    showDependencies={isAuthenticated && user?.user_type === 'root'}
+                />
 
                 {isAuthenticated &&
                     (renderTasks ? (

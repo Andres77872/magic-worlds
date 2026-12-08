@@ -63,7 +63,7 @@ function references(value:unknown,storyId:string):boolean {
 function generations(value:unknown,storyId:string):boolean {
     return Array.isArray(value)&&value.every((item)=>record(item)&&id(item.id)&&item.storyId===storyId&&id(item.sceneId)&&id(item.chapterId)
         &&['continue','rewrite','expand','condense','describe','critique','custom'].includes(String(item.command))
-        &&['candidate','accepted','rejected','stashed'].includes(String(item.status))&&typeof item.output==='string'
+        &&['candidate','accepted','rejected'].includes(String(item.status))&&typeof item.output==='string'
         &&record(item.contextTrace)&&Array.isArray(item.contextTrace.scenes)&&Array.isArray(item.contextTrace.cards)&&Array.isArray(item.contextTrace.loreEntries))
 }
 export function verifyStoryGeneration(value:unknown,storyId:string,generationId?:string):value is StoryGeneration {

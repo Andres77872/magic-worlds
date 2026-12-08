@@ -15,7 +15,7 @@ function setup(){
         read:()=>readVariantRefinement({api,storyId:f.index.id,isCurrent:()=>current},f.record,controller.signal)}
 }
 
-it.each(['candidate','stashed','accepted','rejected'] as const)('quotes a %s authored source without adopting its old coordinates or application authority',async status=>{
+it.each(['candidate','accepted','rejected'] as const)('quotes a %s authored source without adopting its old coordinates or application authority',async status=>{
     const f=setup(),before=structuredClone(f.record)
     f.saved.status=status;f.saved.appliedRevision=status==='accepted'?f.snapshot.operation.expectedRevision+1:null
     f.detail.generation.status=status

@@ -1,11 +1,11 @@
 /**
  * Position-aware lorebook trigger scanner.
  *
- * The activation engine in `lorebookTransforms.ts` answers "does this entry fire?"
- * (booleans + which keys matched). For inline marking we need the opposite: *where*
- * in a piece of text each key occurs, so we can wrap those ranges. This module shares
- * the exact key→regex semantics (`buildKeyRegex`, also used by `matchKey`) and adds
- * range extraction, overlap resolution, and segmentation for rendering.
+ * Whether an entry activates is decided by the server (see the activation preview).
+ * Inline marking needs something else: *where* in a piece of text each primary key
+ * occurs, so the chat can wrap those ranges in hover cards. This module compiles keys
+ * with the server's literal/whole-word/regex rules and adds range extraction, overlap
+ * resolution, and segmentation for rendering.
  */
 import type { LorebookEntry } from '@/shared'
 
@@ -46,8 +46,8 @@ export interface TriggerMatcher {
 }
 
 /**
- * Compile one key into a RegExp, mirroring `matchKey`'s rules: regex keys are used
- * verbatim; literal keys are escaped and (optionally) wrapped in word boundaries.
+ * Compile one key into a RegExp: regex keys are used verbatim; literal keys are
+ * escaped and (optionally) wrapped in word boundaries.
  * Whole-word boundaries use zero-width lookarounds (not the consuming `[^\w]` form)
  * so match offsets are exact for scanning. Returns null for empty/invalid keys.
  */
@@ -74,9 +74,7 @@ export function buildKeyRegex(
 }
 
 function optionsForEntry(entry: LorebookEntry): KeyMatchOptions {
-    // Normalized entries always carry these flags explicitly, so this matches the
-    // activation engine's `entryMatchOptions` (which only falls back to lorebook
-    // settings when an entry omits them — drafts, not persisted entries).
+    // Normalized entries always carry these flags explicitly.
     return { caseSensitive: entry.caseSensitive, matchWholeWords: entry.matchWholeWords, regex: entry.regex }
 }
 
@@ -119,7 +117,7 @@ export function scanText(text: string, matcher: TriggerMatcher | null | undefine
                 raw.push({ start, end: start + value.length, keyword: value, entry, lorebookName })
             }
         } catch {
-            // A malformed/global-incompatible regex is simply skipped (as matchKey does).
+            // A malformed/global-incompatible regex is simply skipped.
         }
     }
     if (raw.length === 0) return []

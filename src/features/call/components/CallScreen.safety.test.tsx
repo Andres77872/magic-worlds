@@ -12,7 +12,7 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from '@/infrastructure/api'
-import type { VoiceCapabilities } from '@/shared/types'
+import { authSession } from '@/infrastructure/api/authSession'
 import type { VoiceCallState } from '@/shared/types/voice.types'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
@@ -62,10 +62,9 @@ vi.mock('@/app/hooks', () => ({
 
 vi.mock('@/features/llmProfiles/ModelPicker', () => ({ ModelPicker: () => null }))
 vi.mock('@/shared/ai/useModelChoice', () => ({ useModelChoice: () => ({ status: 'ready', current: { profile_id: 'call-model', name: 'Haiku' } }) }))
-vi.mock('@/shared/voiceFeatureFlag', () => ({ isFrontendVoiceModeEnabled: () => true }))
 
 const MINUTE = 60_000
-/** A capabilities body without the safeguards key (an older BFF build): every safeguard off. */
+/** A capabilities body without the safeguards key: every safeguard off. */
 const WITHOUT_SAFEGUARDS: Record<string, unknown> = { ...BFF_R0_BODY }
 delete WITHOUT_SAFEGUARDS.safeguards
 const PAUSED = 'Voice is paused for now. Text chat keeps working.'
@@ -159,7 +158,12 @@ describe('CallScreenView break nudge mount', () => {
 })
 
 describe('CallScreen break nudge from the capabilities safeguards (R2-BE-01)', () => {
-    const caps = (body: unknown) => toVoiceCapabilities(body) as VoiceCapabilities
+    let account = 0
+
+    /** The shared voice data answers with these capabilities. */
+    function serve(body: unknown) {
+        vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue({ version: 'none', capabilities: toVoiceCapabilities(body), saved: [], voices: [], previewTexts: {}, allowance: null, preferredLanguage: null })
+    }
 
     function renderCall() {
         const workspace = createWorkspaceTestState({
@@ -181,13 +185,13 @@ describe('CallScreen break nudge from the capabilities safeguards (R2-BE-01)', (
     beforeEach(() => {
         vi.useFakeTimers()
         controller.state = 'listening'
-        // The start dialog reads the voice context; nothing here depends on it.
-        vi.spyOn(apiService, 'getVoiceContext').mockResolvedValue({ version: 'none', capabilities: null, saved: [], voices: [], previewTexts: {}, allowance: null, preferredLanguage: null })
+        // A new account per test (the shared voice data starts empty), with every feature granted.
+        authSession.authenticate(`usr-call-safety-${++account}`, 'call-safety-token')
+        grantFixtureFeatures(true)
     })
 
     it('nudges after break_nudge_minutes of a live call', async () => {
-        const body = { ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: 20 } }
-        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(body))
+        serve({ ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: 20 } })
         renderCall()
         await settle()
         await settle(19 * MINUTE)
@@ -201,7 +205,7 @@ describe('CallScreen break nudge from the capabilities safeguards (R2-BE-01)', (
         ['capabilities without a safeguards key', WITHOUT_SAFEGUARDS],
         ['a body with an interval of 0', { ...BFF_R0_BODY, safeguards: { ...BFF_R0_BODY.safeguards, break_nudge_minutes: 0 } }],
     ] as const)('never nudges for %s', async (_name, body) => {
-        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(body))
+        serve(body)
         renderCall()
         await settle()
         await settle(8 * 60 * MINUTE)

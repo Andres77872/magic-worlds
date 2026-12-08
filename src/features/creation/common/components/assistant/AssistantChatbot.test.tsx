@@ -415,7 +415,7 @@ describe('AssistantChatbot (lorebook)', () => {
         render(
             <AssistantChatbot
                 adapter={lorebookAssistantAdapter}
-                binding={{ targetId: null, title: 'Saltmarsh lore', current: draft }}
+                binding={{ targetId: null, title: 'Saltmarsh lore', current: draft, mode: 'ask', draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0 }}
                 onTarget={onTarget}
                 isAuthenticated
                 onAuthRequired={vi.fn()}

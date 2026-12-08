@@ -1,7 +1,8 @@
 /**
  * Review surface: revision tasks linked to passages (open → done with an optional
- * resolution), and the stash of cut text and alternative takes. Items reference
- * scenes by identity and quote; the manuscript changes only through Write.
+ * resolution), and the novel's one stash of cut text and alternative takes, where
+ * the assistant and Author versions save suggestions too. Items reference scenes
+ * by identity and quote; the manuscript changes only through Write.
  *
  * Review takes the studio's centre column in place of the manuscript (U01); the
  * manuscript stays loaded behind it, so a selection made in Write can still be
@@ -178,7 +179,7 @@ function StashList({ stash, readOnly, busy, run, sceneTitle, getSelection, cutSe
         const selection = getSelection()
         if (!selection?.quote.trim()) { notify({ tone: 'warning', text: copy('needSelection') }); return }
         const title = selection.quote.trim().split(/\s+/).slice(0, 8).join(' ')
-        const saved = await run(() => stash.create({ kind, title, text: selection.quote, sceneId: selection.sceneId, sourceRevision: selection.revision }))
+        const saved = await run(() => stash.create({ kind, title, text: selection.quote, sceneId: selection.sceneId, sourceRevision: selection.revision, source: { type: 'passage' } }))
         // The text leaves the manuscript only after the stash holds it.
         if (saved && kind === 'cut') notify(!cutSelection(selection.quote) ? { tone: 'warning', text: copy('insertBlocked') } : { tone: 'info', text: copy('cutDone') })
     }
@@ -201,6 +202,7 @@ function StashList({ stash, readOnly, busy, run, sceneTitle, getSelection, cutSe
                         <div className="flex flex-wrap items-center gap-1.5">
                             <Badge tone="neutral">{copy('kinds.' + item.data.kind)}</Badge>
                             <span className="min-w-0 truncate font-ui text-label font-semibold text-parchment-50">{item.data.title}</span>
+                            {item.data.source.type !== 'passage' && <Badge tone="arcane">{copy('sources.' + item.data.source.type)}</Badge>}
                         </div>
                         {item.data.sceneId && <p className="text-caption text-parchment-400">{copy('from', { scene: sceneTitle(item.data.sceneId) ?? '—' })}</p>}
                         <p className="line-clamp-4 whitespace-pre-wrap font-narrative text-caption text-parchment-200">{item.data.text}</p>

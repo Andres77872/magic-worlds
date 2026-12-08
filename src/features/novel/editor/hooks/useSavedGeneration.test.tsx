@@ -108,7 +108,6 @@ it.each<SavedGenerationReview['operation']>(['replace_selection', 'replace_scene
 
 it('declining a saved review leaves the rich manuscript exact and records the original candidate', async () => {
     const test = setup(), before = captureDocument(test.editor), saved = review(before, 'replace_scene')
-    saved.generation.status = 'stashed'
     act(() => expect(test.result.current.reviewGeneration(saved)).toBe(true))
     await act(async () => { await test.result.current.reject() })
     expect(captureDocument(test.editor)).toEqual(before)

@@ -51,13 +51,6 @@ export function useWordGoal(storyId:string|null,unit:StoryUnitMetadata|null,
         // eslint-disable-next-line react-hooks/set-state-in-effect -- explicitly offer the selected unit's scoped request after navigation
         setRecovery({identity,record:readNovelMutation(key,accepts)})
     },[identity,key])
-    useEffect(()=>{
-        if(!storyId)return
-        try{
-            const prefix=`magic_worlds:novel:wordGoal:${storyId}:`
-            for(const candidate of Object.keys(localStorage))if(candidate.startsWith(prefix))localStorage.removeItem(candidate)
-        }catch{/* Obsolete per-story goals are never uploaded. */}
-    },[storyId])
     const perform=useCallback(async(next:number|null,retry=false)=>{
         const current=target.current
         if(!current.storyId||!current.unit||current.workspaceReadOnly||current.readOnly&&!current.pending||!current.workspace.isCurrent()||busy.current)return false

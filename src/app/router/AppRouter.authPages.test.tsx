@@ -30,7 +30,10 @@ vi.mock('../hooks', () => ({
 }))
 vi.mock('@/infrastructure/api', () => ({ apiService: { verifyEmail: mocks.verifyEmail } }))
 vi.mock('@/app/bootstrap/authDeepLink', () => ({ clearAuthDeepLink: () => { mocks.token = null } }))
-vi.mock('@/features/gallery/galleryLinks', () => ({ parseAuthToken: () => mocks.token }))
+vi.mock('@/features/gallery/galleryLinks', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/features/gallery/galleryLinks')>()),
+    parseAuthToken: () => mocks.token,
+}))
 vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => null }))
 vi.mock('../../ui/components/MobileTopBar', () => ({ MobileTopBar: () => null }))
 vi.mock('../../ui/components/SidebarNavDrawer', () => ({ SidebarNavDrawer: () => null }))

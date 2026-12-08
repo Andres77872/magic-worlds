@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { StoryGeneration, StoryGenerationCommand } from '@/shared'
 import { wordCount,plainTextWordCount } from '../../utils/novelUtils'
-import type { BeatLength, InlineAIPhase, SavedGenerationReview } from '../types'
+import type { BeatLength, InlineAIPhase, NovelEditorProps, SavedGenerationReview } from '../types'
 import { savedGenerationTarget } from '../savedGenerationTarget'
 import { editorCursorOffset, editorRangeSelection, type DocumentSelection } from '../documentSelection'
 import { aiTrackKey } from '../extensions/aiSuggestion'
@@ -82,6 +82,7 @@ export interface InlineAICallbacks {
         cursorOffset?: number
         prompt?: string
     }, options?: TextGenerationOptions) => Promise<StoryGeneration>
+    getSettledSceneRevision?: NovelEditorProps['getSettledSceneRevision']
     onAcceptGeneration: (generationId: string, variant?: StoryVariantSnapshot) => Promise<void>
     onDiscardGeneration: (generationId: string) => Promise<void>
     onCritiquePreview?: (text: string, state: 'generating' | 'saving' | 'interrupted' | 'failed') => void
@@ -114,6 +115,7 @@ export interface InlineAIApi {
     /** False until a request has run in this session — the row hides Regenerate. */
     canRegenerate: boolean
     rowMeta: InlineAIRowMeta
+    acceptanceWarning: 'stale' | 'checkFailed' | null
     error: string | null
     clearError: () => void
 }
@@ -130,6 +132,7 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
     })
 
     const [error, setError] = useState<string | null>(null)
+    const [acceptanceWarning, setAcceptanceWarning] = useState<InlineAIApi['acceptanceWarning']>(null)
     const [canRegenerate, setCanRegenerate] = useState(false)
     const [rowMeta, setRowMeta] = useState<InlineAIRowMeta>({ words: 0, previous: null, prompt: null })
     // Stale-response guard: bumping the token orphans any in-flight request.
@@ -151,6 +154,7 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
      */
     const runGeneration = useCallback(async (request: InlineAIRequestState, token: number) => {
         setError(null)
+        setAcceptanceWarning(null)
         // Published before the request goes out: the prompt belongs on the row
         // from the first "Generating…" frame, not only once prose exists.
         setRowMeta({ words: 0, previous: request.replacedWords, prompt: request.prompt ?? null })
@@ -311,6 +315,7 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
         lastRequestRef.current = null
         setCanRegenerate(false)
         setError(null)
+        setAcceptanceWarning(null)
         setRowMeta({ words: review.variant ? plainTextWordCount(documentText(review.variant.operation.document)) : wordCount(review.generation.output),
             previous: review.variant ? plainTextWordCount(documentText(review.variant.baseDocument)) : review.generation.inputRange ? plainTextWordCount(review.generation.inputRange.text) : null,
             ...(review.variant ? { versionTitle: review.variant.title } : {}),
@@ -323,6 +328,21 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
         if (!editorNow || phase() !== 'reviewing') return
         const generation = generationRef.current
         const variant = variantRef.current
+        const { getSettledSceneRevision } = callbacksRef.current
+        if (generation && getSettledSceneRevision) {
+            const token = tokenRef.current
+            const revision = await getSettledSceneRevision(generation.storyId, generation.sceneId).catch(() => null)
+            if (editorRef.current !== editorNow || editorNow.isDestroyed || token !== tokenRef.current || phase() !== 'reviewing') return
+            if (revision === null || generation.baseRevision === undefined) {
+                setAcceptanceWarning('checkFailed')
+                return
+            }
+            if (revision !== generation.baseRevision) {
+                setAcceptanceWarning('stale')
+                return
+            }
+            setAcceptanceWarning(null)
+        }
         if (!editorNow.chain().aiAccept().focus(undefined, { scrollIntoView: false }).run()) {
             setError(tRef.current('novelEditor.editor.flushFailed')); return
         }
@@ -429,6 +449,7 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
         handleEscape,
         canRegenerate,
         rowMeta,
+        acceptanceWarning,
         error,
         clearError: () => setError(null),
     }

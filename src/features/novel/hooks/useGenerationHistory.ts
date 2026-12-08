@@ -4,7 +4,7 @@ import { chaptersFor } from '../utils/novelUtils'
 import { isStudioSource } from '@/shared/storyStudioState'
 import type { GenerationHistorySource } from './useGenerationHistorySource'
 
-export interface HistoryGeneration extends StoryGeneration {chapterTitle:string;prompt?:string;location?:StoryGenerationSummary['location'];refinementSource?:import('@/shared/types/storyAssistant.types').NovelRefinementReference}
+export interface HistoryGeneration extends StoryGeneration {chapterTitle:string;prompt?:string;location?:StoryGenerationSummary['location'];saved?:boolean;refinementSource?:import('@/shared/types/storyAssistant.types').NovelRefinementReference}
 export type HistoryGenerationRow=HistoryGeneration|(StoryGenerationSummary&{prompt?:undefined})
 const OUTPUT_CACHE_BYTES=16*1024*1024
 function boundedOutputs(items:HistoryGeneration[]):HistoryGeneration[]{
@@ -57,7 +57,7 @@ export function useGenerationHistory({story,scene,source=null,open=false}:Option
             const saved=values.get(generation.id)
             // The writer's own words outrank the stored instruction, which also carries the length sentence.
             values.set(generation.id,{...generation,...(saved&&'output' in saved?saved:{}),...(saved?{status:saved.status,appliedRevision:saved.appliedRevision}:{}),
-                ...(saved?.location?{location:saved.location}:{}),prompt:generation.prompt??(saved&&'instruction' in saved?saved.instruction??undefined:undefined)})
+                ...(saved?.location?{location:saved.location}:{}),...(saved?.saved!==undefined?{saved:saved.saved}:{}),prompt:generation.prompt??(saved&&'instruction' in saved?saved.instruction??undefined:undefined)})
         }
         return [...values.values()].map((generation)=>({...generation,status:status[generation.id]??generation.status}))
             .sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')||(a.id<b.id?1:a.id>b.id?-1:0))
@@ -84,7 +84,7 @@ export function useGenerationHistory({story,scene,source=null,open=false}:Option
         if(!owner.source)return null
         const value=await owner.source.detail(row.id,signal)
         if(live.current.scope!==owner.scope||!owner.source.isCurrent())return null
-        return {...value.generation,chapterTitle:value.chapterTitle+' · '+value.sceneTitle,prompt:value.generation.instruction??undefined,location:value.location,
+        return {...value.generation,chapterTitle:value.chapterTitle+' · '+value.sceneTitle,prompt:value.generation.instruction??undefined,location:value.location,saved:value.saved,
             ...(value.refinementSource?{refinementSource:structuredClone(value.refinementSource)}:{})}
     },[scope])
     const traceFor=(id:string|undefined)=>{

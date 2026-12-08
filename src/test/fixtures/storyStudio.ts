@@ -27,9 +27,9 @@ export function studioSceneRead(index:StoryStudioSource,scene:StoryScene):StoryS
 export function generationSummary(patch:Partial<StoryGenerationSummary>={}):StoryGenerationSummary {
     return {id:'generation-1',storyId:'story-1',chapterId:'chapter-1',sceneId:'scene-1',command:'continue',status:'candidate',
         baseRevision:1,appliedRevision:null,createdAt:'2026-10-16T00:00:00Z',chapterTitle:'Opening',sceneTitle:'The gate',location:'active',
-        instructionPreview:'Continue the scene',instructionTruncated:false,outputPreview:'The gate opened.',outputTruncated:false,...patch}
+        instructionPreview:'Continue the scene',instructionTruncated:false,outputPreview:'The gate opened.',outputTruncated:false,saved:false,...patch}
 }
 export function generationDetail():StoryGenerationDetail {
     return {schemaVersion:1,storyId:'story-1',generation:storyGeneration({instruction:'Continue the scene',appliedRevision:null,createdAt:'2026-10-16T00:00:00Z',output:'The complete saved output.'}),
-        chapterTitle:'Opening',sceneTitle:'The gate',location:'active'}
+        chapterTitle:'Opening',sceneTitle:'The gate',location:'active',saved:false}
 }

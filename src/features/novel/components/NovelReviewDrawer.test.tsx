@@ -53,8 +53,20 @@ it('cuts text out of the manuscript only after the stash holds it, and inserts i
     expect(screen.getByText('Nothing in the stash matches.')).toBeInTheDocument()
 })
 
+it('keeps a passage with its provenance and shows where a saved suggestion or version came from',async()=>{
+    const stash=planItems('stash',[
+        planItem('stash',{kind:'take',title:'Kept suggestion',text:'The gate held.',source:{type:'generation',generationId:'g1'}}),
+        planItem('stash',{kind:'take',title:'Kept version',text:'The gate opened.',source:{type:'variant',variantId:'v1',variantHash:'a'.repeat(64),generationId:'g1'}})])
+    setup({stash})
+    fireEvent.click(screen.getByRole('tab',{name:'Stash'}))
+    expect(within(screen.getByText('Kept suggestion').closest('li')!).getByText('From an assistant suggestion')).toBeInTheDocument()
+    expect(within(screen.getByText('Kept version').closest('li')!).getByText('From an author version')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'Save selection as a take'}))
+    await waitFor(()=>expect(stash.create).toHaveBeenCalledWith({kind:'take',title:'Mara kept the lamp',text:'Mara kept the lamp',sceneId:'arrival',sourceRevision:4,source:{type:'passage'}}))
+})
+
 it('keeps a failed save from cutting text and stays readable when read-only',async()=>{
-    const stash=planItems('stash',[planItem('stash',{kind:'take',title:'Older opening',text:'The sea gave her a letter.'})])
+    const stash=planItems('stash',[planItem('stash',{kind:'take',title:'Older opening',text:'The sea gave her a letter.',source:{type:'passage'}})])
     stash.create=vi.fn(async()=>{throw new Error('offline')})
     const cut=vi.fn(()=>true)
     setup({stash,cutSelection:cut})

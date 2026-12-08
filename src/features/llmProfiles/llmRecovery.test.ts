@@ -11,6 +11,14 @@ it('explains a request refused for lack of credits instead of a generic failure'
     expect(llmRecoveryMessage(new ApiError(500, 'boom', { code: 'SOMETHING_ELSE', retryable: false }), t)).toBeNull()
 })
 
+it('explains limits and model refusals the server sends before a request runs', () => {
+    const t = i18next.t.bind(i18next)
+    const message = (code: string, status: number) => llmRecoveryMessage(new ApiError(status, code, { code, retryable: false }), t)
+    expect(message('BYOK_DAILY_CAPACITY_EXHAUSTED', 429)).toContain('00:00 UTC')
+    expect(message('LLM_EXECUTION_CAPACITY_EXHAUSTED', 429)).toContain('Wait for one to finish')
+    expect(message('PROVIDER_MODEL_UNAVAILABLE', 422)).toContain('Choose another model')
+})
+
 it('explains blocked key transport in EN/ES without exposing arbitrary error details', () => {
     const error = Object.assign(new Error('PRIVATE_ERROR_CANARY'), { code: 'LLM_CREDENTIAL_HTTPS_REQUIRED' })
     expect(llmRecoveryCode(error)).toBe('LLM_CREDENTIAL_HTTPS_REQUIRED')

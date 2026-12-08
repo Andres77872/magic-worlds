@@ -4,7 +4,9 @@
  * Everything here is pure: it turns the localized product guide (the same copy
  * the Docs page renders) and the signed-in user's library (already loaded by
  * DataProvider) into compact Markdown sections with stable in-app links. The
- * page decides which sections ride along; the BFF only forwards the text.
+ * page decides which sections ride along; the BFF only forwards the text. Only a
+ * text reply (assistant tools off) sends this digest: a tools turn reads saved
+ * content on the server, so the page builds the digest only for text replies.
  *
  * Nothing here cuts text inside a record. A pinned (focus) record is sent
  * whole. A digest row is an index entry: a short preview of a record the user
@@ -17,7 +19,7 @@
 import type { TFunction } from 'i18next'
 import type { Adventure, Character, Item, Lorebook, LorebookResource, PageType, Story, World } from '@/shared'
 import { DOC_MAP_GROUPS, getDocsContent, guideItemsFor, withNote } from '@/features/docs/components/docsContent'
-import { buildGalleryCardHash, buildLinkedEditorHash, buildResourceHash, pageHash } from '@/features/gallery/galleryLinks'
+import { buildLinkedEditorHash, buildOwnedCardsHash, buildResourceHash, pageHash } from '@/features/gallery/galleryLinks'
 import { estimateTokens } from '@/features/lorebook/lorebookTransforms'
 import { isPersonaCard } from '@/utils/characterRoles'
 
@@ -57,11 +59,24 @@ export interface KnowledgeSection {
 }
 
 export interface AppKnowledge {
-    sections: KnowledgeSection[]
-    /** The sections joined in send order — what the BFF receives as `context`. */
+    /** The enabled sections joined in send order — what the BFF receives as `context`. */
     markdown: string
     tokens: number
     truncated: boolean
+}
+
+/**
+ * How many records each source holds (the guide: its sections), for the source
+ * switches. Cheap, and the same with or without a digest.
+ */
+export function knowledgeCounts(library: KnowledgeLibrary, t: TFunction): Record<KnowledgeSourceKey, number> {
+    return {
+        guide: getDocsContent(t).sections.length,
+        library: library.characters.length + library.worlds.length + library.items.length + library.adventures.length,
+        lorebooks: library.lorebooks.length,
+        resources: library.resources.length,
+        novels: library.stories.length,
+    }
 }
 
 /** The shape of a digest row (an index entry), and the knowledge's share of the profile's budget. */
@@ -165,22 +180,18 @@ function section(key: KnowledgeSection['key'], count: number, units: string[]): 
 // ---------------------------------------------------------------------------
 
 /**
- * The in-app link for a record. Cards link to their gallery entry; lorebooks
- * and novels link to their editor, which opens on them straight from the URL
- * (`LinkedEditorGate`), so these links also work in a new tab.
+ * The in-app link for a record. Cards link to the Library revealing them;
+ * lorebooks and novels link to their editor, which opens on them straight from
+ * the URL (`LinkedEditorGate`), so these links also work in a new tab.
  */
 export function focusLink(ref: FocusRef): string {
     switch (ref.kind) {
         case 'character':
-            return buildGalleryCardHash('character', ref.id)
         case 'persona':
-            return buildGalleryCardHash('persona', ref.id)
         case 'world':
-            return buildGalleryCardHash('world', ref.id)
         case 'item':
-            return buildGalleryCardHash('item', ref.id)
         case 'adventure':
-            return buildGalleryCardHash('adventure', ref.id)
+            return buildOwnedCardsHash(ref.kind, { cardId: ref.id })
         case 'resource':
             return buildResourceHash(ref.id)
         case 'lorebook':
@@ -209,7 +220,7 @@ export function parseFocusLink(href: string | null | undefined): FocusRef | null
  * assistant can answer "where do I…" with a clickable link. Follows the active
  * language because it is built from the same i18n keys.
  */
-export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType) => boolean = () => true): KnowledgeSection {
+export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType, hash?: string) => boolean = () => true): KnowledgeSection {
     const docs = getDocsContent(t)
     const visible = isPageVisible
     const lines: string[] = [`# ${docs.page.title}`, docs.page.subtitle, '']
@@ -219,8 +230,9 @@ export function buildGuideSection(t: TFunction, isPageVisible: (page: PageType) 
             for (const group of DOC_MAP_GROUPS) {
                 lines.push(`### ${docs.mapHeadings[group]}`)
                 for (const item of docs.mapItems) {
-                    if (item.group !== group || !visible(item.page)) continue
-                    lines.push(`- [${label(item.title, item.page)}](${pageHash(item.page)}) — ${flat(withNote(item))}`)
+                    const href = item.hash ?? pageHash(item.page)
+                    if (item.group !== group || !visible(item.page, href)) continue
+                    lines.push(`- [${label(item.title, item.page)}](${href}) — ${flat(withNote(item))}`)
                 }
             }
             lines.push(`### ${docs.mapHeadings.utilityRail}`)
@@ -504,7 +516,8 @@ export interface ComposeKnowledgeOptions {
     enabled: ReadonlySet<KnowledgeSourceKey>
     focus?: readonly FocusRef[]
     /** Pages hidden by feature flags are left out of the guide's route list. */
-    isPageVisible?: (page: PageType) => boolean
+    /** `hash` is given when a guide entry names a route inside a page (the Library on one card type). */
+    isPageVisible?: (page: PageType, hash?: string) => boolean
     /** The page the user came from, so "this page" questions have an anchor. */
     originPage?: PageType | null
     /**
@@ -516,24 +529,25 @@ export interface ComposeKnowledgeOptions {
 }
 
 /**
- * Build every section (so the panel can show counts for disabled ones too) and
- * join the enabled ones, focus first: what the user pinned matters most when
- * the total budget forces a cut.
+ * Build the enabled sections and join them, focus first: what the user pinned
+ * matters most when the total budget forces a cut.
  */
 export function composeKnowledge({ t, library, enabled, focus = [], isPageVisible, originPage = null, inputTokens = null }: ComposeKnowledgeOptions): AppKnowledge {
     const focusSources: Record<FocusKind, KnowledgeSourceKey> = {
         character: 'library', persona: 'library', world: 'library', item: 'library', adventure: 'library',
         lorebook: 'lorebooks', resource: 'resources', novel: 'novels',
     }
-    const sections: KnowledgeSection[] = [
+    const builders: Record<KnowledgeSourceKey, () => KnowledgeSection> = {
+        guide: () => buildGuideSection(t, isPageVisible),
+        library: () => buildLibrarySection(library, t),
+        lorebooks: () => buildLorebookSection(library.lorebooks, t),
+        resources: () => buildResourceSection(library.resources, t),
+        novels: () => buildNovelSection(library.stories, t),
+    }
+    const included = [
         buildFocusSection(library, focus.filter(ref => enabled.has(focusSources[ref.kind])), t),
-        buildGuideSection(t, isPageVisible),
-        buildLibrarySection(library, t),
-        buildLorebookSection(library.lorebooks, t),
-        buildResourceSection(library.resources, t),
-        buildNovelSection(library.stories, t),
-    ]
-    const included = sections.filter((entry) => entry.markdown && (entry.key === 'focus' || enabled.has(entry.key)))
+        ...KNOWLEDGE_SOURCE_KEYS.filter((key) => enabled.has(key)).map((key) => builders[key]()),
+    ].filter((entry) => entry.markdown)
     const parts: string[] = []
     const budget = inputTokens === null ? null : Math.floor(inputTokens * KNOWLEDGE_LIMITS.budgetShare)
     let used = 0
@@ -553,5 +567,5 @@ export function composeKnowledge({ t, library, enabled, focus = [], isPageVisibl
         used += fitted.tokens
     }
     const markdown = parts.join('\n\n')
-    return { sections, markdown, tokens: markdown ? estimateTokens(markdown) : 0, truncated }
+    return { markdown, tokens: markdown ? estimateTokens(markdown) : 0, truncated }
 }

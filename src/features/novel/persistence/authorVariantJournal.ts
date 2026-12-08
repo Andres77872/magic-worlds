@@ -93,8 +93,29 @@ export function isAuthorVariantDraft(v: unknown): v is AuthorVariantDraft {
     return validPending(v.pending,true)&&(!('refusal'in v)||isRecord(v.refusal)&&exact(v.refusal,['reason','pending'])
         &&['sources_changed','candidate_changed','unavailable'].includes(String(v.refusal.reason))&&v.refusal.pending!==null&&validPending(v.refusal.pending,false))
 }
+/** Drafts written before the one stash may hold a `stash` decision, or a rejection expecting `stashed`. The upgrade
+ * turned each committed stash decision into a stash item and its version back into a candidate, so a pending stash
+ * decision has nothing left to do (saving a version is a stash write) and a pending rejection now expects a candidate;
+ * its receipt is still found by its request id. */
+function currentPending(pending: unknown): unknown {
+    if (!isRecord(pending) || pending.kind !== 'decision' || !isRecord(pending.write)) return pending
+    if (pending.write.decision === 'stash') return null
+    return pending.write.expectedStatus === 'stashed' ? { ...pending, write: { ...pending.write, expectedStatus: 'candidate' } } : pending
+}
+/** Reads a stored draft: the freshly parsed record is brought to the current shape, then validated. */
+function decodeAuthorVariantDraft(v: unknown): v is AuthorVariantDraft {
+    if (isRecord(v)) {
+        if ('pending' in v) v.pending = currentPending(v.pending)
+        if (isRecord(v.refusal)) {
+            const pending = currentPending(v.refusal.pending)
+            if (pending === null) delete v.refusal
+            else v.refusal.pending = pending
+        }
+    }
+    return isAuthorVariantDraft(v)
+}
 export function readAuthorVariantDraft(key: string | null): NovelJournalRecord<AuthorVariantDraft> | null {
-    return readNovelMutation(key, isAuthorVariantDraft, AUTHOR_VARIANT_MAX_RECORD)
+    return readNovelMutation(key, decodeAuthorVariantDraft, AUTHOR_VARIANT_MAX_RECORD)
 }
 export function writeAuthorVariantDraft(key: string | null, draft: AuthorVariantDraft): boolean {
     const written = isAuthorVariantDraft(draft) && writeNovelMutation(key, draft, AUTHOR_VARIANT_MAX_RECORD)
@@ -144,7 +165,7 @@ export function readRetainedAuthorVariant(key: string, account: AccountStorageSc
         if (!raw || raw.length > AUTHOR_VARIANT_MAX_RECORD) return null
         const value: unknown = JSON.parse(raw)
         if (!isRecord(value) || !exact(value, ['schema', 'write', 'writtenAt']) || value.schema !== 1 || typeof value.writtenAt !== 'number'
-            || !Number.isFinite(value.writtenAt) || !isAuthorVariantDraft(value.write)) return null
+            || !Number.isFinite(value.writtenAt) || !decodeAuthorVariantDraft(value.write)) return null
         const expected = scopedNovelMutationKey(AUTHOR_VARIANT_DOMAIN, { ...scope, storyId: value.write.storyId }, value.write.context.parent.parent.id, key.split('::writer:')[1] ? decodeURIComponent(key.split('::writer:')[1]) : '')
         if (expected !== key) return null
         return { scope, record: { schema: 1, write: value.write, writtenAt: value.writtenAt, storageKey: key } }
@@ -187,7 +208,7 @@ export function editAuthorVariantDraft(current: AuthorVariantDraft, patch: { tit
     return isAuthorVariantDraft(value) ? value : null
 }
 export function listAuthorVariantDrafts(scope: NovelJournalScope, generationId: string): NovelJournalRecord<AuthorVariantDraft>[] {
-    return listNovelMutations(AUTHOR_VARIANT_DOMAIN, scope, isAuthorVariantDraft,
+    return listNovelMutations(AUTHOR_VARIANT_DOMAIN, scope, decodeAuthorVariantDraft,
         value => ({ storyId: value.storyId, target: value.context.parent.parent.id }), AUTHOR_VARIANT_MAX_RECORD)
         .filter(record => record.write.storyId === scope.storyId && record.write.context.parent.parent.id === generationId)
 }

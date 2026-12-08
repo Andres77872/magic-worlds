@@ -44,6 +44,32 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('revision-owned scene save queue', () => {
+    it('reports the acknowledged revision after an in-flight autosave', async () => {
+        const autosave = deferred<StoryScene>()
+        updateStoryScene.mockReturnValueOnce(autosave.promise)
+        const { result } = mount()
+        const authored = manuscript('The gate held in the rain.')
+        act(() => result.current.onDocumentChange(authored))
+        await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+        expect(updateStoryScene).toHaveBeenCalledExactlyOnceWith('s1', 'ch1', expect.objectContaining({
+            expectedRevision: 1, document: authored,
+        }))
+        const readRevision = vi.fn()
+        const checking = result.current.getSettledSceneRevision('s1', 'ch1').then(readRevision)
+        await act(async () => {})
+        expect(readRevision).not.toHaveBeenCalled()
+
+        await act(async () => {
+            autosave.resolve(scene({ document: authored, revision: 2 }))
+            await checking
+        })
+        expect(readRevision).toHaveBeenCalledExactlyOnceWith(2)
+        expect(await result.current.getSettledSceneRevision('s1', 'ch1')).toBe(2)
+        expect(result.current.document).toEqual(authored)
+        expect(updateStoryScene).toHaveBeenCalledTimes(1)
+        expect(acceptStoryGeneration).not.toHaveBeenCalled()
+    })
+
     it('retains the exact authored version through a lost acknowledgement, remount and later typing',async()=>{
         const version=authoredVersion(),generationId=version.parent.parent.id
         acceptStoryGeneration.mockRejectedValueOnce(new Error('Reply lost'))

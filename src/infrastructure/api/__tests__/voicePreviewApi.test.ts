@@ -132,7 +132,7 @@ describe('recipe preview API (D18)', () => {
 
     it('treats preview renders and catalog samples as protected media (authed blobs, D10)', () => {
         expect(isProtectedMediaUrl('/voice-presets/preview/abc.mp3')).toBe(true)
-        expect(isProtectedMediaUrl('/voices/catalog/vk_0123/preview.mp3?lang=en&tier=standard&h=1')).toBe(true)
+        expect(isProtectedMediaUrl('/voices/catalog/vk_0123/preview.mp3?lang=en&h=1')).toBe(true)
         // The render route itself (POST) is not media; only the renders under it are.
         expect(isProtectedMediaUrl('/voice-presets/preview')).toBe(false)
         expect(isProtectedMediaUrl('/voices/capabilities')).toBe(false)

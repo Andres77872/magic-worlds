@@ -1,4 +1,4 @@
-import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef } from '@/shared/types/appAssistantTools.types'
+import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /**
@@ -12,31 +12,49 @@ const prose = (v: unknown): v is string => typeof v === 'string'
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v)
 const kinds = ['character','persona','world','item','adventure_template','lorebook','novel','resource']
-const sources = ['guide','library','lorebooks','resources','novels']
+const sources = ['guide','library','lorebooks','resources','novels','conversations']
+const conversationKinds = ['assistant_chat', 'character_chat', 'group_chat', 'adventure_session']
+const toolsets = ['cards_edit', 'cards_read', 'conversations_read', 'guide_read', 'lorebooks_edit', 'lorebooks_read', 'novels_read', 'resources_read']
 const href = (v: unknown): v is string => text(v, 512) && v.startsWith('#/')
 const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0
 const keys = (v: Record<string, unknown>, required: string[], optional: string[] = []) =>
     required.every(k => Object.prototype.hasOwnProperty.call(v,k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k))
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {
     return object(v) && keys(v,['version','enabled','toolsets']) && count(v.version) && typeof v.enabled === 'boolean' && object(v.toolsets)
-        && Object.keys(v.toolsets).sort().join(',') === 'cards_edit,cards_read,guide_read,lorebooks_edit,lorebooks_read,novels_read,resources_read'
+        && keys(v.toolsets, toolsets)
         && Object.values(v.toolsets).every(value => typeof value === 'boolean')
 }
 export const isAssistantContentRef = (v: unknown): v is AssistantContentRef =>
     object(v) && Object.keys(v).length === 2 && kinds.includes(String(v.kind)) && id(v.id)
+const isConversationRef = (v: unknown): v is AssistantConversationRef =>
+    object(v) && keys(v, ['kind', 'id']) && conversationKinds.includes(String(v.kind))
+    && typeof v.id === 'string' && /^[1-9]\d*$/.test(v.id) && Number.isSafeInteger(Number(v.id))
 export function isAppToolCapabilities(v: unknown): v is AppToolCapabilities {
     return object(v) && keys(v,['version','enabled','novels_edit','cards_edit','lorebooks_edit','sources']) && v.version === 1 && typeof v.enabled === 'boolean' && v.novels_edit === false
         && typeof v.cards_edit === 'boolean' && typeof v.lorebooks_edit === 'boolean'
-        && Array.isArray(v.sources) && v.sources.length <= 5 && v.sources.every(s => sources.includes(String(s)))
+        && Array.isArray(v.sources) && v.sources.length <= sources.length && v.sources.every(s => sources.includes(String(s)))
         && new Set(v.sources).size === v.sources.length
 }
 export function isAppEvidence(v: unknown): v is AppEvidence {
-    return object(v) && keys(v,['id','ref','title','text','revision','href','basis'],['section','start','end']) && hash(v.id) && object(v.ref)
-        && (isAssistantContentRef(v.ref) || keys(v.ref,['kind','id']) && v.ref.kind === 'guide' && id(v.ref.id))
-        && text(v.title, 1024) && text(v.text, 4000) && text(v.revision, 128) && href(v.href)
-        && ['saved','draft','published','published_guide','verified_summary','approved_fact'].includes(String(v.basis))
-        && (v.section === undefined || text(v.section, 128))
-        && (v.start === undefined && v.end === undefined || count(v.start) && count(v.end) && Number(v.end) >= Number(v.start))
+    if (!object(v) || !keys(v, ['id','ref','title','text','revision','href','basis'], ['section','start','end','message_role','sequence'])
+        || !hash(v.id) || !object(v.ref) || !text(v.title, 1024) || !text(v.text, 4000) || !text(v.revision, 128) || !href(v.href)
+        || v.section !== undefined && !text(v.section, 128)
+        || !(v.start === undefined && v.end === undefined || count(v.start) && count(v.end) && Number(v.end) >= Number(v.start))) return false
+
+    if (v.basis === 'conversation_title' || v.basis === 'conversation_participant') {
+        return isConversationRef(v.ref) && Boolean(v.text.trim()) && v.section === undefined && v.start === undefined
+            && v.message_role === undefined && v.sequence === undefined
+            && (v.basis === 'conversation_title' || v.ref.kind !== 'assistant_chat')
+    }
+    if (isConversationRef(v.ref)) {
+        return v.basis === 'saved' && typeof v.section === 'string' && /^[1-9]\d*$/.test(v.section) && count(v.start)
+            && Number(v.end) - Number(v.start) === v.text.length
+            && count(v.sequence) && Number(v.sequence) > 0 && Number(v.sequence) <= 2 ** 31 - 1
+            && (v.message_role === 'user' || v.ref.kind !== 'assistant_chat' && v.message_role === 'assistant')
+    }
+    return ['saved','draft','published','published_guide','verified_summary','approved_fact'].includes(String(v.basis))
+        && v.message_role === undefined && v.sequence === undefined
+        && (isAssistantContentRef(v.ref) || keys(v.ref, ['kind','id']) && v.ref.kind === 'guide' && id(v.ref.id))
 }
 export function isAppContentMap(v: unknown): v is AppContentMap {
     if (!object(v) || !keys(v,['ref','view','snapshot','nodes','edges','coverage','next_cursor'],['note']) || !isAssistantContentRef(v.ref)
@@ -54,9 +72,8 @@ export function isAppContentMap(v: unknown): v is AppContentMap {
         && ['contains','pins','uses','used_by'].includes(String(e.relation)) && e.basis === 'explicit')
 }
 export function isAppActionReceipt(v: unknown): v is AppActionReceipt {
-    return object(v) && keys(v,['action_id','type','ref','title','revision','content_hash','fields','status','href']) && hash(v.action_id) && ['replace_card','patch_card','replace_lorebook','patch_lorebook'].includes(String(v.type))
-        && isAssistantContentRef(v.ref) && !['novel','resource'].includes(v.ref.kind)
-        && (v.type === 'replace_lorebook' || v.type === 'patch_lorebook' ? v.ref.kind === 'lorebook' : v.ref.kind !== 'lorebook')
+    return object(v) && keys(v,['action_id','type','ref','title','revision','content_hash','fields','status','href']) && hash(v.action_id) && ['replace_card','patch_card'].includes(String(v.type))
+        && isAssistantContentRef(v.ref) && !['novel','resource','lorebook'].includes(v.ref.kind)
         && text(v.title, 255) && text(v.revision, 128) && hash(v.content_hash) && href(v.href)
         && Array.isArray(v.fields) && v.fields.length < 64 && v.fields.every(f => text(f, 128)) && v.status === 'committed'
 }
@@ -64,7 +81,7 @@ export function isAppAssistantRun(v: unknown, requestId?: string, answer?: strin
     return object(v) && Object.keys(v).sort().join(',') === 'actions,answer,coverage,evidence,maps,request_id,schema_version,sources,steps'
         && v.schema_version === 1 && text(v.request_id, 64) && (requestId === undefined || requestId === v.request_id)
         && prose(v.answer) && (answer === undefined || answer === v.answer)
-        && Array.isArray(v.sources) && v.sources.length <= 5 && v.sources.every(s => sources.includes(String(s)))
+        && Array.isArray(v.sources) && v.sources.length <= sources.length && v.sources.every(s => sources.includes(String(s)))
         && new Set(v.sources).size === v.sources.length
         && Array.isArray(v.evidence) && v.evidence.length <= 80 && v.evidence.every(isAppEvidence)
         && new Set(v.evidence.map(e => e.id)).size === v.evidence.length

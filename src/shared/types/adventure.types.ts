@@ -137,6 +137,8 @@ export interface TurnEntry {
      * these from each server projection.
      */
     imageGenerations?: ChatImageGeneration[]
+    /** The server could not read this message's images; the chat reads its own list again. */
+    imageGenerationsUnavailable?: boolean
     /** Per-turn TTS narration lifecycle. */
     ttsJobId?: string
     ttsStatus?: TtsLifecycleStatus

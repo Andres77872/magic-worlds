@@ -48,7 +48,6 @@ describe('publishChecklist (05 §8.3)', () => {
     it('names every unmet item for a fresh draft', () => {
         expect(failing(publishChecklist(draftVoice, { visibility: 'public' }))).toEqual([
             'flashAccepted',
-            'expressiveAccepted',
             'callConsistency',
             'callEligible',
             'samples',
@@ -152,12 +151,12 @@ describe('remixEligibility (05 §8.9)', () => {
 })
 
 describe('readinessChecks (03 §5.11)', () => {
-    it('passes an active owned voice accepted on v4 and v4 with a sample', () => {
+    it('passes an active owned voice accepted on v4 with a sample', () => {
         expect(allPassed(readinessChecks(readyVoice, 'en', 'English'))).toBe(true)
     })
 
     it('fails on the missing v4 acceptance and sample for another language', () => {
-        expect(failing(readinessChecks(readyVoice, 'es', 'Spanish'))).toEqual(['flashAccepted', 'expressiveAccepted', 'sample'])
+        expect(failing(readinessChecks(readyVoice, 'es', 'Spanish'))).toEqual(['flashAccepted', 'sample'])
         expect(failing(readinessChecks(libraryVoice, 'en', 'English'))).toEqual(['sourceKind', 'active'])
     })
 })

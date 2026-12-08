@@ -13,6 +13,7 @@ import { Button, Icon, IconButton, IconTile, PageHeader, Toast, controlClass } f
 import { ResumeCard } from '@/features/landing/components/ResumeCard'
 import { toResumeSessions, type ResumeSession } from '@/features/landing/components/resumeModel'
 import { searchableText } from '@/features/landing/components/resumeModel'
+import { buildOwnedCardsHash, splitAppHash } from '@/features/gallery/galleryLinks'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 
 interface ActionNotice {
@@ -23,7 +24,7 @@ interface ActionNotice {
 
 export function ActiveAdventuresPage() {
     const { t } = useTranslation()
-    const { setPage } = useNavigation()
+    const { currentHash, setPage } = useNavigation()
     const { isAuthenticated, openLoginModal } = useAuth()
     const pageFocused = usePageFocus()
     const entryRefreshStartedRef = useRef(false)
@@ -41,6 +42,24 @@ export function ActiveAdventuresPage() {
     useEffect(() => {
         if (searching && hasMoreAdventures) void completeSearch()
     }, [searching, hasMoreAdventures])
+
+    const sessionParam = splitAppHash(currentHash).params.get('session')
+    const linkedId = sessionParam && /^[1-9]\d*$/.test(sessionParam) && Number.isSafeInteger(Number(sessionParam)) ? sessionParam : null
+    const linkedAdventure = linkedId && inProgressAdventures.find(adventure => adventure.id === linkedId && !adventure.draft)
+    const openedLink = useRef<string | null>(null)
+    const openLinkedAdventure = useEffectEvent((adventure: Adventure) => {
+        editInProgress(adventure)
+        setPage('interaction', { replace: true })
+    })
+    useEffect(() => {
+        if (!isAuthenticated || !pageFocused || !linkedId || openedLink.current === linkedId) return
+        if (linkedAdventure) {
+            openedLink.current = linkedId
+            openLinkedAdventure(linkedAdventure)
+        } else if (hasMoreAdventures) {
+            void completeSearch()
+        }
+    }, [isAuthenticated, pageFocused, linkedId, linkedAdventure, hasMoreAdventures])
 
     const [pendingDelete, setPendingDelete] = useState<ResumeSession | null>(null)
     // An archived workspace's adventures stay readable; deleting one is new work there.
@@ -128,7 +147,7 @@ export function ActiveAdventuresPage() {
             variant="primary"
             size="sm"
             iconLeft={<Icon icon={Swords} size={15} />}
-            onClick={() => setPage('gallery-adventures')}
+            onClick={() => setPage('library', { hash: buildOwnedCardsHash('adventure') })}
         >
             {t('interaction.adventures.browse')}
         </Button>

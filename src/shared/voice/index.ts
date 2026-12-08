@@ -9,7 +9,7 @@ export {
     FAIL_OPEN_VOICE_STATUS,
     SAFEGUARDS_OFF,
     readSafeguards,
-    surfaceCapabilitiesFor,
+    providerSurface,
     toVoiceCapabilities,
 } from './voiceCapabilities'
 export {

@@ -34,21 +34,6 @@ export interface EffectiveVoice {
 }
 
 // ---------------------------------------------------------------------------
-// Effective-voice lookup (R1-FE-03; BFF `voices_effective.py`). Every
-// authenticated caller is served.
-// ---------------------------------------------------------------------------
-
-/** `ref_type` of `GET /voices/effective` (`RefType` in the BFF). */
-export type EffectiveVoiceRefType = 'preset' | 'card' | 'card_draft' | 'card_version' | 'session'
-
-/** `GET /voices/effective?ref_type=&ref_id=`: what the caller hears for each voice path of one document (D35). */
-export interface EffectiveVoiceResponse {
-    ref_type: EffectiveVoiceRefType
-    ref_id: string
-    voices: { json_path: string; effective_voice: EffectiveVoice }[]
-}
-
-// ---------------------------------------------------------------------------
 // User catalog (D35, 03 §5.12; FE mirror of 09 §1.4): the rows `apiService.listVoiceCatalog`
 // and the voice context (`GET /voices/context`) return.
 // ---------------------------------------------------------------------------
@@ -141,27 +126,27 @@ export interface VoiceControlSpec {
 
 export interface VoiceSurfaceCapabilities {
     surface: VoiceSurface
-    /** Null when the surface has no tiers on the wire. */
-    tier: NarrationTier | null
     controls: VoiceControlSpec[]
     supports_emotion: boolean
     supports_speed: boolean
     max_chars: number | null
     /** Per-turn narration cap (03 §5.8 `not_narrated`), when the server sends one. */
     max_turn_chars: number | null
-    /** The server's health flag for this surface and tier. Absent on the wire reads as healthy. */
+    /** The server's health flag for this surface. Absent on the wire reads as unhealthy. */
     healthy: boolean
 }
 
+/** One provider's entry: the surfaces it lists are the ones it offers. */
 export interface VoiceProviderCapabilities {
-    models?: VoiceModelCapabilities[]
     provider: VoiceProvider
     profile_id: string
     label: string
     surfaces: VoiceSurfaceCapabilities[]
+    /** Empty when the catalog's per-voice language acceptance decides. */
     languages: string[]
     output_format: string
     operations: string[]
+    models: VoiceModelCapabilities[]
 }
 
 export interface VoiceModelCapabilities {
@@ -194,19 +179,12 @@ export interface VoiceCapabilityStatus {
 }
 
 export interface VoiceCapabilities {
-    contract_version?: 3
-    providers?: VoiceProviderCapabilities[]
-    surfaces: VoiceSurfaceCapabilities[]
-    // Client switches: a proposal of 09 §1.5, not in 08 yet. Null / empty / fail-open defaults
-    // when the server does not send them.
-    /**
-     * Always `elevenlabs` (I-68): the BFF keeps the key as a constant for one
-     * release and the adapter pins it. No code branches on it.
-     */
-    provider_route: 'elevenlabs'
+    /** Every provider, ElevenLabs included; read one surface with `providerSurface`. */
+    providers: VoiceProviderCapabilities[]
+    // Client switches (09 §1.5): fail-open defaults when the server does not send them.
     /** Fish calls require the expanded processing disclosure in voice-v3. */
     consent_version_required: 'voice-v2' | 'voice-v3'
     status: VoiceCapabilityStatus
-    /** EP-11; always sent by the BFF, optional on read (all-off when missing). */
+    /** EP-11; always sent by the BFF, optional on read (all-off when missing, see `readSafeguards`). */
     safeguards?: VoiceCapabilitySafeguards
 }

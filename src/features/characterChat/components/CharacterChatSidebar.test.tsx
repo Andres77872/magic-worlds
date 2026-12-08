@@ -21,8 +21,7 @@ const lyra = { id: 'char-1', name: 'Lyra', description: 'A wandering bard.' } as
 
 function capabilitiesWith(callsAvailable: boolean): VoiceCapabilities {
     return {
-        surfaces: [],
-        provider_route: 'elevenlabs',
+        providers: [],
         consent_version_required: 'voice-v2',
         status: { narration_available: true, calls_available: callsAvailable, auto_narration_paused: false },
     }

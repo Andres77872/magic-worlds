@@ -8,16 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Adventure, AdventureSnapshot } from '../../shared'
 import { SessionPersonaError } from '@/utils/characterRoles'
 
-// Auth: always authenticated so saveInProgressSnapshot proceeds.
+import { sessionAuthValue, signInTestUser } from '@/test-utils/authSession'
+
+// Auth: a signed-in session from the real coordinator, so private writes proceed.
 vi.mock('@/app/hooks', () => ({
-    useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
+    useAuth: () => sessionAuthValue(),
     useData: () => ({}),
     useNavigation: () => ({}),
 }))
 
 vi.mock('../hooks/useAuth', () => ({
-    useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
+    useAuth: () => sessionAuthValue(),
 }))
+beforeEach(() => signInTestUser())
 
 // API: stub the reads loadData performs, and spy on the writes we care about.
 // Workspace R1: the handshake already selected a workspace; its scoped client is the stub below.

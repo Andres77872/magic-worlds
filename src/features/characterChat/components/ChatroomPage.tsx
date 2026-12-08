@@ -1,6 +1,7 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Chatroom — start a conversation or return to a saved character chat.
+ * `?mode=group-chat` shows the group chooser in its place.
  */
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
@@ -14,7 +15,7 @@ import { EmptyState, ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Button, Icon, IconButton, IconTile, Input, PageHeader, Toast } from '@/ui/primitives'
 import { ResumeCard } from '@/features/landing/components/ResumeCard'
 import { toResumeSessions, type ResumeSession } from '@/features/landing/components/resumeModel'
-import { buildGalleryModeHash, buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import { buildGroupChatHash, buildOwnedCardsHash, buildPersonaCreatorHash, isGroupChatHash } from '@/features/gallery/galleryLinks'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
 import { apiService } from '@/infrastructure/api'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
@@ -22,6 +23,7 @@ import { isGroupChatsFeatureEnabled } from '@/shared/featureFlags'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { chatDisplayTitle } from '@/utils/chatTitle'
 import { searchableText } from '@/features/landing/components/resumeModel'
+import { GroupChatChooser } from './GroupChatChooser'
 import { NewCharacterChatDialog } from './NewCharacterChatDialog'
 
 interface ActionNotice {
@@ -35,6 +37,11 @@ function chatTitle(chat: CharacterChatSession | null, t: TFunction): string {
 }
 
 export function ChatroomPage() {
+    const { currentHash } = useNavigation()
+    return isGroupChatHash(currentHash) ? <GroupChatChooser /> : <ChatroomChats />
+}
+
+function ChatroomChats() {
     useFeatureFlags()
     const { t } = useTranslation()
     const { setPage } = useNavigation()
@@ -144,7 +151,7 @@ export function ChatroomPage() {
 
     const startGroupChat = () => {
         if (!groupChatsEnabled) return
-        requireAuth(() => setPage('gallery-characters', { hash: buildGalleryModeHash('character', 'group-chat') }))
+        requireAuth(() => setPage('chatroom', { hash: buildGroupChatHash() }))
     }
 
     const openNewChat = () => requireAuth(() => { void ensurePlayCatalog('characters'); setNewChatOpen(true) })
@@ -195,7 +202,7 @@ export function ChatroomPage() {
             variant="primary"
             size="sm"
             iconLeft={<Icon icon={Users} size={15} />}
-            onClick={() => setPage('gallery-characters')}
+            onClick={() => setPage('library', { hash: buildOwnedCardsHash('character') })}
         >
             {t('characterChat.room.findCharacters')}
         </Button>
@@ -322,7 +329,7 @@ export function ChatroomPage() {
                     }}
                     onBrowseCharacters={() => {
                         setNewChatOpen(false)
-                        setPage('gallery-characters')
+                        setPage('library', { hash: buildOwnedCardsHash('character') })
                     }}
                 />
             )}

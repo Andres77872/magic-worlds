@@ -160,17 +160,19 @@ interface AssistantTurnBodies {
     lorebook: {
         kind: 'lorebook'
         current?: Record<string, unknown> | null
-        mode?: 'ask' | 'propose'
+        mode: 'ask' | 'propose'
+        /** An unsaved draft sends its key and version. */
         draft_key?: string
         draft_version?: number
+        /** A saved book sends the write stamp the edit is based on. */
         write_stamp?: string
         expected_revision?: string
         expected_content_hash?: string
     }
     app: {
         kind: 'app'
-        /** Markdown knowledge for this turn only (guide + library digests); never persisted. */
-        context: string
+        /** Markdown knowledge (guide + library digests) for a text reply. Required with tools off; the server refuses it with tools on. */
+        context?: string
         /** Reply language. */
         locale: 'en' | 'es'
         /** Hash route the user opened the assistant from, when known. */

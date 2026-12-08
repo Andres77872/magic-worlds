@@ -24,7 +24,8 @@ const DEFAULTS: StoryImportOptions = { chapterLevel: 'auto', splitScenes: true }
 const LEVELS: StoryImportChapterLevel[] = ['auto', 1, 2, 3, 4, 5, 6]
 const ERRORS = ['STORY_IMPORT_FORMAT_UNSUPPORTED', 'STORY_IMPORT_TOO_LARGE', 'STORY_IMPORT_EMPTY', 'STORY_IMPORT_ENCODING', 'STORY_IMPORT_UNREADABLE',
     'STORY_IMPORT_ENCRYPTED', 'STORY_IMPORT_LEGACY_WORD', 'STORY_IMPORT_UNSAFE', 'STORY_IMPORT_SCENE_TOO_LARGE', 'STORY_IMPORT_TOO_MANY_CHAPTERS',
-    'STORY_IMPORT_TOO_MANY_SCENES', 'STORY_IMPORT_SOURCE_CHANGED', 'STORY_IMPORT_VERSION_CHANGED', 'STORY_REQUEST_ID_REUSED', 'STORY_ERASED']
+    'STORY_IMPORT_TOO_MANY_SCENES', 'STORY_IMPORT_SOURCE_CHANGED', 'STORY_IMPORT_VERSION_CHANGED', 'STORY_REQUEST_ID_REUSED', 'STORY_ERASED',
+    'STORY_FILE_STORAGE_UNAVAILABLE']
 /** A refusal the author can act on, by its server code; anything else gets the general message. */
 const reason = (error: unknown, fallback: string) => error instanceof ApiError && ERRORS.includes(String(error.code)) ? String(error.code) : fallback
 

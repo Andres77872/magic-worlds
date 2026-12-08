@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import { manuscript } from '@/test/fixtures/story'
 import { controlledAuthorVariants } from '@/test/fixtures/controlledAuthorVariants'
+import { planItems } from '@/test/fixtures/planItems'
 import { NovelAuthorVariants } from './NovelAuthorVariants'
 
 vi.mock('../editor/NovelEditor', async () => {
@@ -56,9 +57,27 @@ it('keeps saved versions readable in a read-only novel without creating an editi
     fireEvent.click(await screen.findByRole('button', { name: 'Read version' }))
     await screen.findByText('Saved version: ' + f.snapshot.title)
     expect(screen.queryByRole('button', { name: 'Review '+f.snapshot.title+' in manuscript' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Stash version' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save to stash' })).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Version name' })).not.toBeInTheDocument()
     expect(context).not.toHaveBeenCalled(); expect(create).not.toHaveBeenCalled(); expect(decide).not.toHaveBeenCalled()
+})
+
+it('saves a version to the stash by its reviewed identity and keeps it a reviewable candidate', async () => {
+    const f = controlledAuthorVariants(), decide = vi.spyOn(f.source, 'decide'), stash = planItems('stash')
+    const create = stash.create; stash.create = vi.fn(async (...args: Parameters<typeof create>) => { const item = await create(...args); f.markSaved(f.snapshot.id); return item })
+    render(<NovelAuthorVariants source={f.source} generationId={f.generation.id} readOnly={false} startEditing={false} stash={stash}
+        onClose={() => {}} onReview={async () => true} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Read version' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to stash' }))
+    expect(await screen.findByRole('button', { name: 'In the stash' })).toBeDisabled()
+    expect(stash.create).toHaveBeenCalledExactlyOnceWith({ kind: 'take', title: f.snapshot.title,
+        source: { type: 'variant', variantId: f.snapshot.id, variantHash: f.snapshot.variantHash } })
+    expect(decide).not.toHaveBeenCalled()
+    const selected = screen.getByText('Saved version: ' + f.snapshot.title).closest('div')!
+    expect(within(selected).getByText('Candidate')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Review ' + f.snapshot.title + ' in manuscript' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Reject version' })).toBeEnabled()
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Saved authored versions' })).getByText('In the stash')).toBeInTheDocument())
 })
 
 it('refines an accepted saved version as quoted input without reopening application or saving private edits',async()=>{
@@ -69,7 +88,8 @@ it('refines an accepted saved version as quoted input without reopening applicat
         onClose={()=>{}} onReview={review} onRefine={refine}/>)
     fireEvent.click(await screen.findByRole('button',{name:'Read version'}))
     fireEvent.click(await screen.findByRole('button',{name:'Refine saved version'}))
-    await waitFor(()=>expect(refine).toHaveBeenCalledWith(saved,expect.any(AbortSignal)))
+    // The read adds stash membership to the saved record.
+    await waitFor(()=>expect(refine).toHaveBeenCalledWith({...saved,saved:false},expect.any(AbortSignal)))
     expect(screen.getByText('Saved version: '+saved.variant.title)).toBeVisible()
     expect(screen.queryByRole('button',{name:'Review '+saved.variant.title+' in manuscript'})).not.toBeInTheDocument()
     expect(review).not.toHaveBeenCalled();expect(create).not.toHaveBeenCalled()

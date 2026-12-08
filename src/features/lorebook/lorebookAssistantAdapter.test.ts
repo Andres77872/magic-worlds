@@ -26,19 +26,24 @@ function blankDraft(overrides: Partial<Lorebook> = {}): Lorebook {
 }
 
 const TARGET_CAS = { revision: '2026-09-19T00:43:33', content_hash: 'a'.repeat(64) }
-const draftBinding = (current: Lorebook) => ({ targetId: null, title: 'Untitled lorebook', current })
+const DRAFT_KEY = '00000000-0000-4000-8000-000000000001'
+const WRITE_STAMP = 'b'.repeat(64)
+const draftBinding = (current: Lorebook, title = 'Untitled lorebook') =>
+    ({ targetId: null, title, current, mode: 'ask' as const, draftKey: DRAFT_KEY, draftVersion: 0 })
+const savedBinding = (current: Lorebook) =>
+    ({ targetId: current.id, title: 'Lore', current, mode: 'ask' as const, draftKey: DRAFT_KEY, draftVersion: 0 })
 
 describe('lorebookAssistantAdapter', () => {
     it('lists the unbound conversations for a draft and the bound ones once saved', () => {
         expect(lorebookAssistantAdapter.lifecycle).toBe('panel')
-        expect(lorebookAssistantAdapter.scope({ targetId: null, title: 'Lore', current: lorebook() })).toEqual({ kind: 'lorebook' })
-        expect(lorebookAssistantAdapter.scope({ targetId: 'lb-1', title: 'Lore', current: lorebook({ id: 'lb-1' }) }))
+        expect(lorebookAssistantAdapter.scope(draftBinding(lorebook(), 'Lore'))).toEqual({ kind: 'lorebook' })
+        expect(lorebookAssistantAdapter.scope(savedBinding(lorebook({ id: 'lb-1' }))))
             .toEqual({ kind: 'lorebook', lorebook_id: 'lb-1' })
-        expect(lorebookAssistantAdapter.title({ targetId: null, title: 'Lore', current: lorebook() }, 'Add a guild')).toBe('Lore')
+        expect(lorebookAssistantAdapter.title(draftBinding(lorebook(), 'Lore'), 'Add a guild')).toBe('Lore')
     })
 
     it('sends an unsaved draft in its stored shape, without metadata or an id', () => {
-        const body = lorebookAssistantAdapter.turnBody({ targetId: null, title: 'Lore', current: lorebook() }, 'Add a guild', null)
+        const body = lorebookAssistantAdapter.turnBody(draftBinding(lorebook(), 'Lore'), 'Add a guild', null)
         expect(body).toMatchObject({ kind: 'lorebook', message: 'Add a guild', current: { name: 'Saltmarsh lore', tags: ['coast'] } })
         expect(body.current).not.toHaveProperty('metadata')
         expect(body.current).not.toHaveProperty('id')
@@ -48,7 +53,10 @@ describe('lorebookAssistantAdapter', () => {
     it('starts from the conversation alone while the draft is still blank', () => {
         // The server refuses a nameless document; a new book that only has blank rows has nothing to send.
         const untouched = lorebookAssistantAdapter.turnBody(draftBinding(blankDraft()), 'Create a lorebook for the Mirror Court', null)
-        expect(untouched).toEqual({ kind: 'lorebook', message: 'Create a lorebook for the Mirror Court', current: null })
+        expect(untouched).toEqual({
+            kind: 'lorebook', message: 'Create a lorebook for the Mirror Court',
+            mode: 'ask', draft_key: DRAFT_KEY, draft_version: 0, current: null,
+        })
         const blankRow = normalizeLorebookEntry({ ...blankEntryDraft(0), id: 'draft-entry-1' })
         expect(lorebookAssistantAdapter.turnBody(draftBinding(blankDraft({ entries: [blankRow] })), 'Start it', null).current).toBeNull()
     })
@@ -89,21 +97,36 @@ describe('lorebookAssistantAdapter', () => {
     })
 
     it('edits a saved book from its saved version, guarded by the revision', () => {
-        const saved = lorebook({ id: 'lb-1', entries: [normalizeLorebookEntry({ id: 'entry-1', title: 'Old gate', content: 'The gate holds.' })] })
-        const body = lorebookAssistantAdapter.turnBody({ targetId: 'lb-1', title: 'Lore', current: saved }, 'Add a guild', { target: saved, cas: TARGET_CAS })
+        const saved = lorebook({ id: 'lb-1', writeStamp: WRITE_STAMP, entries: [normalizeLorebookEntry({ id: 'entry-1', title: 'Old gate', content: 'The gate holds.' })] })
+        const body = lorebookAssistantAdapter.turnBody(savedBinding(saved), 'Add a guild', { target: saved, cas: TARGET_CAS })
         expect(body).toEqual({
             kind: 'lorebook',
             message: 'Add a guild',
+            mode: 'ask',
+            write_stamp: WRITE_STAMP,
             expected_revision: TARGET_CAS.revision,
             expected_content_hash: TARGET_CAS.content_hash,
         })
         // Blank rows and the listing order are not edits.
         const reordered = { ...saved, entries: [normalizeLorebookEntry({ ...blankEntryDraft(10), id: 'draft-entry-9' }), ...saved.entries] }
-        expect(() => lorebookAssistantAdapter.turnBody({ targetId: 'lb-1', title: 'Lore', current: reordered }, 'Add a guild', { target: saved, cas: TARGET_CAS })).not.toThrow()
+        expect(() => lorebookAssistantAdapter.turnBody(savedBinding(reordered), 'Add a guild', { target: saved, cas: TARGET_CAS })).not.toThrow()
+    })
+
+    it('does not send a saved book whose write stamp is not the saved one', () => {
+        const saved = lorebook({ id: 'lb-1', writeStamp: WRITE_STAMP })
+        for (const writeStamp of [undefined, 'c'.repeat(64)]) {
+            let thrown: unknown
+            try {
+                lorebookAssistantAdapter.turnBody(savedBinding({ ...saved, writeStamp }), 'Add a guild', { target: saved, cas: TARGET_CAS })
+            } catch (error) {
+                thrown = error
+            }
+            expect((thrown as ApiError).code).toBe('ASSISTANT_TARGET_SNAPSHOT_STALE')
+        }
     })
 
     it('does not send a turn while a saved book has unsaved studio edits', () => {
-        const saved = lorebook({ id: 'lb-1', entries: [normalizeLorebookEntry({ id: 'entry-1', title: 'Old gate', content: 'The gate holds.' })] })
+        const saved = lorebook({ id: 'lb-1', writeStamp: WRITE_STAMP, entries: [normalizeLorebookEntry({ id: 'entry-1', title: 'Old gate', content: 'The gate holds.' })] })
         const edits: Lorebook[] = [
             { ...saved, name: 'Saltmarsh lore, revised' },
             { ...saved, entries: [{ ...saved.entries[0], title: 'New gate' }] },
@@ -113,7 +136,7 @@ describe('lorebookAssistantAdapter', () => {
         for (const current of edits) {
             let thrown: unknown
             try {
-                lorebookAssistantAdapter.turnBody({ targetId: 'lb-1', title: 'Lore', current }, 'Edit these entries', { target: saved, cas: TARGET_CAS })
+                lorebookAssistantAdapter.turnBody(savedBinding(current), 'Edit these entries', { target: saved, cas: TARGET_CAS })
             } catch (error) {
                 thrown = error
             }

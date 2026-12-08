@@ -19,7 +19,7 @@ vi.mock('./modelContext', () => ({ modelContext: {
 
 const profile = { project_hash: 'project-one', profile_id: '11111111-1111-4111-8111-111111111111', revision_id: '22222222-2222-4222-8222-222222222222',
     profile_scope: 'user', credential_mode: 'user_byok', provider_target_key: 'approved-target', platform_connection_key: null,
-    resolution_source: 'user_feature', catalog_revision: 'catalog-one', policy_revision: 'policy-one', roles: { primary: {} } }
+    resolution_source: 'user_feature', routing_revision: 'catalog-one', policy_revision: 'policy-one', roles: { primary: {} } }
 const APP = '55555555-5555-4555-8555-555555555555'
 const contextOn = (model: { profile_id: string; revision_id: string; credential_mode: string }) => ({
     models: [model, { profile_id: APP, revision_id: 'app-revision', credential_mode: 'platform' }], unfit: {},

@@ -13,8 +13,8 @@
  *         initialCollectionIds: origin.collectionId ? [origin.collectionId] : [],
  *     })
  *
- * Without a captured origin (a legacy creator link, a type gallery) the
- * destination is the selected workspace root.
+ * Without a captured origin (a creator opened from a link) the destination is
+ * the selected workspace root.
  */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useWorkspace } from '@/app/hooks/useWorkspace'

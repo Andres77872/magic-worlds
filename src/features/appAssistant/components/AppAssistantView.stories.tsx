@@ -51,13 +51,7 @@ const CARD_THREAD: AssistantTurn[] = [
 
 const KNOWLEDGE = {
     sources: ['guide', 'library', 'lorebooks', 'resources', 'novels'] as const,
-    sections: [
-        { key: 'guide' as const, count: 11, markdown: '', tokens: 2100, truncated: false },
-        { key: 'library' as const, count: 18, markdown: '', tokens: 1300, truncated: false },
-        { key: 'lorebooks' as const, count: 3, markdown: '', tokens: 640, truncated: false },
-        { key: 'resources' as const, count: 5, markdown: '', tokens: 380, truncated: false },
-        { key: 'novels' as const, count: 1, markdown: '', tokens: 90, truncated: false },
-    ],
+    counts: { guide: 11, library: 18, lorebooks: 3, resources: 5, novels: 1 },
     enabled: new Set(['guide', 'library', 'lorebooks', 'resources'] as const),
     onToggle: fn(),
     focus: [

@@ -9,6 +9,8 @@ import { authorVariantFixture } from './authorVariants'
 export function controlledAuthorVariants({ empty = false, changedSources = false } = {}) {
     const f = authorVariantFixture(), records = new Map<string, StoryVariantRecord>(), receipts = new Map<string, StoryVariantRecord>()
     const previews = new Map<string, StoryVariantSnapshot>(); let counter = 1, current = true
+    // Versions a kept stash item was copied from; `markSaved` records a stash save.
+    const saved = new Set<string>()
     if (!empty) records.set(f.record.variant.id, structuredClone(f.record))
     const check = (signal: AbortSignal) => { signal.throwIfAborted(); if (!current) throw new Error('Fictional owner retired') }
     const source: AuthorVariantSource = {
@@ -33,17 +35,17 @@ export function controlledAuthorVariants({ empty = false, changedSources = false
             check(signal); const prior = receipts.get(write.requestId); if (prior) return structuredClone(prior)
             const record = records.get(write.reference.id)
             if (!record || record.variant.variantHash !== write.reference.variantHash || record.status !== write.expectedStatus) throw new Error('Fictional decision changed')
-            record.status = write.decision === 'stash' ? 'stashed' : 'rejected'
+            record.status = 'rejected'
             receipts.set(write.requestId, structuredClone(record)); return structuredClone(record)
         },
         result: async (write, signal) => { check(signal); return structuredClone(receipts.get(write.requestId) ?? null) },
-        read: async (id, signal) => { check(signal); const record = records.get(id); if (!record) throw new Error('Fictional version unavailable'); return structuredClone(record) },
+        read: async (id, signal) => { check(signal); const record = records.get(id); if (!record) throw new Error('Fictional version unavailable'); return { ...structuredClone(record), saved: saved.has(id) } },
         page: async (query, signal) => {
             check(signal); const all = [...records.values()].sort((a, b) => b.variant.id.localeCompare(a.variant.id))
             const offset = query.before ? all.findIndex(row => row.variant.id === query.before) + 1 : 0, limit = query.limit ?? 20
             const rows = all.slice(offset, offset + limit), items = rows.map(row => ({ id: row.variant.id, storyId: row.storyId,
                 sceneId: row.variant.operation.sceneId, generationId: row.variant.parent.parent.id, variantHash: row.variant.variantHash, title: row.variant.title,
-                baseRevision: row.variant.operation.expectedRevision, status: row.status, appliedRevision: row.appliedRevision, createdAt: row.createdAt, updatedAt: row.updatedAt }))
+                baseRevision: row.variant.operation.expectedRevision, status: row.status, appliedRevision: row.appliedRevision, createdAt: row.createdAt, updatedAt: row.updatedAt, saved: saved.has(row.variant.id) }))
             return { schemaVersion: 1, storyId: f.snapshot.storyId, generationId: query.generationId ?? null, before: query.before ?? null, items,
                 nextBefore: offset + limit < all.length ? items[items.length - 1].id : null }
         },
@@ -52,5 +54,5 @@ export function controlledAuthorVariants({ empty = false, changedSources = false
             return { index: f.index, detail: f.detail, variant: structuredClone(record.variant), documentSignature: documentSignature(record.variant.baseDocument) }
         },
     }
-    return { ...f, source, records, receipts, retire: () => { current = false } }
+    return { ...f, source, records, receipts, markSaved: (id: string) => { saved.add(id) }, retire: () => { current = false } }
 }

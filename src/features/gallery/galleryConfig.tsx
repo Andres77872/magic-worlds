@@ -1,15 +1,14 @@
 /**
- * Per-type gallery configuration — copy, fetcher, and raw-row → GalleryItem
- * mapping for the three card libraries. GalleryPage and useCardGallery are
- * generic; everything type-specific lives here.
+ * Per-type card configuration: how each card type is read and how its raw rows
+ * become a GalleryItem. The Library, Community and the shared-card page render
+ * the items; everything type-specific lives here.
  *
- * Workspace R1: owned-card fetchers take the scoped client of the selected
+ * Workspace R1: an owned card is read with the scoped client of the selected
  * workspace (`useWorkspace().api`) — `galleryConfigFor(type, api)` binds it.
  * Public/community fetchers stay on the unscoped singleton.
  */
 
-import { Gem, Globe, Swords, UserCircle, Users, type LucideIcon } from 'lucide-react'
-import { readWorldPlaceType, worldPlaceTypeLabel, type Adventure, type CardActor, type CardVisibility, type Character, type Item, type PageType, type SharedCardResource, type ShareableCardType, type World } from '@/shared'
+import { readWorldPlaceType, worldPlaceTypeLabel, type Adventure, type CardActor, type CardVisibility, type Character, type Item, type SharedCardResource, type ShareableCardType, type World } from '@/shared'
 import type { LibraryItem } from '@/shared/types'
 import { apiService, resolveMediaUrl, type ApiService } from '@/infrastructure/api'
 import { effectiveName } from '@/utils/displayName'
@@ -51,39 +50,24 @@ export interface GalleryItem {
     source: Character | World | Item | Adventure
 }
 
+/** One public card type as a paged list (`useCardGallery` pages through it). */
 export interface GalleryConfig {
-    eyebrow: string
-    title: string
-    icon: LucideIcon
-    searchPlaceholder: string
-    emptyTitle: string
-    emptyDescription: string
-    noMatchTitle: string
-    noMatchDescription: string
-    createLabel: string
-    createPage: PageType
     fetchPage: (skip: number, limit: number, q?: string) => Promise<unknown>
-    fetchItem?: (id: string) => Promise<unknown>
     toItems: (raw: unknown) => GalleryItem[]
-    toItem?: (raw: unknown) => GalleryItem | null
 }
 
-/** A type's owned-library definition; its fetchers need the caller's scoped client. */
-export interface GalleryTypeConfig extends Omit<GalleryConfig, 'fetchPage' | 'fetchItem'> {
-    fetchPageWith: (api: ApiService, skip: number, limit: number, q?: string) => Promise<unknown>
+/** An owned card type: one card is read with the caller's scoped client. */
+export interface GalleryTypeConfig {
     fetchItemWith: (api: ApiService, id: string) => Promise<unknown>
+    toItems: (raw: unknown) => GalleryItem[]
 }
 
 const NO_WORKSPACE = () => Promise.reject(new Error('The library is not ready yet.'))
 
-/** The owned gallery of `type` bound to a scoped client (`null` before the workspace handshake). */
-export function galleryConfigFor(type: GalleryType, api: ApiService | null): GalleryConfig {
-    const { fetchPageWith, fetchItemWith, ...base } = GALLERY_CONFIG[type]
-    return {
-        ...base,
-        fetchPage: api ? (skip, limit, q) => fetchPageWith(api, skip, limit, q) : NO_WORKSPACE,
-        fetchItem: api ? (id) => fetchItemWith(api, id) : NO_WORKSPACE,
-    }
+/** Reads one owned card of `type` with a scoped client (`null` before the workspace handshake). */
+export function galleryConfigFor(type: GalleryType, api: ApiService | null): { fetchItem: (id: string) => Promise<unknown> } {
+    const { fetchItemWith } = GALLERY_CONFIG[type]
+    return { fetchItem: api ? (id) => fetchItemWith(api, id) : NO_WORKSPACE }
 }
 
 export const characterGalleryItem = (character: Character): GalleryItem => ({
@@ -182,9 +166,6 @@ const adventureItems = (raw: unknown): GalleryItem[] =>
         source: template,
     }))
 
-const firstItem = (mapper: (raw: unknown) => GalleryItem[], raw: unknown): GalleryItem | null =>
-    mapper(Array.isArray(raw) ? raw : [raw])[0] ?? null
-
 function resourceActorName(actor?: CardActor | null): string | null {
     return actorName(actor)
 }
@@ -255,105 +236,20 @@ export function publicItems(raw: unknown, fallbackType?: GalleryType): GalleryIt
 }
 
 export function publicConfigFor(type: GalleryType): GalleryConfig {
-    const base = GALLERY_CONFIG[type]
     const cardType = backendCardTypeFor(type)
     const role = roleForGalleryType(type)
     return {
-        ...base,
-        eyebrow: 'Community gallery',
-        searchPlaceholder: `Search public ${base.title.toLowerCase()} by name or trigger...`,
-        emptyTitle: `No public ${base.title.toLowerCase()} yet`,
-        emptyDescription: 'Published cards from the community will appear here.',
-        noMatchTitle: `No public ${base.title.toLowerCase()} match`,
-        noMatchDescription: 'Try a different name or trigger keyword.',
         fetchPage: (skip, limit, q) => apiService.listPublicCards(skip, limit, q, cardType, role),
-        fetchItem: (id) => apiService.getPublicCard(cardType, id),
         toItems: (raw) => publicItems(raw, type),
-        toItem: (raw) => publicItems(raw, type)[0] ?? null,
     }
 }
 
 export const GALLERY_CONFIG: Record<GalleryType, GalleryTypeConfig> = {
-    character: {
-        eyebrow: 'Your library',
-        title: 'Characters',
-        icon: Users,
-        searchPlaceholder: 'Search characters by name or trigger…',
-        emptyTitle: 'No characters yet',
-        emptyDescription: 'Create your first character and they will gather here.',
-        noMatchTitle: 'No characters match',
-        noMatchDescription: 'Try a different name or trigger keyword.',
-        createLabel: 'New character',
-        createPage: 'character',
-        fetchPageWith: (api, skip, limit, q) => api.getCharacters(skip, limit, q, 'character'),
-        fetchItemWith: (api, id) => api.getCharacter(id),
-        toItems: characterItems,
-        toItem: (raw) => firstItem(characterItems, raw),
-    },
-    persona: {
-        eyebrow: 'Your library',
-        title: 'Personas',
-        icon: UserCircle,
-        searchPlaceholder: 'Search personas by name or trigger...',
-        emptyTitle: 'No personas yet',
-        emptyDescription: 'Create a persona and set it as your default player card.',
-        noMatchTitle: 'No personas match',
-        noMatchDescription: 'Try a different name or trigger keyword.',
-        createLabel: 'New persona',
-        createPage: 'character',
-        fetchPageWith: (api, skip, limit, q) => api.getCharacters(skip, limit, q, 'persona'),
-        fetchItemWith: (api, id) => api.getCharacter(id),
-        toItems: personaItems,
-        toItem: (raw) => firstItem(personaItems, raw),
-    },
-    world: {
-        eyebrow: 'Your library',
-        title: 'Worlds',
-        icon: Globe,
-        searchPlaceholder: 'Search worlds by name or trigger…',
-        emptyTitle: 'No worlds yet',
-        emptyDescription: 'Shape your first world and it will appear here.',
-        noMatchTitle: 'No worlds match',
-        noMatchDescription: 'Try a different name or trigger keyword.',
-        createLabel: 'New world',
-        createPage: 'world',
-        fetchPageWith: (api, skip, limit, q) => api.getWorlds(skip, limit, q),
-        fetchItemWith: (api, id) => api.getWorld(id),
-        toItems: worldItems,
-        toItem: (raw) => firstItem(worldItems, raw),
-    },
-    item: {
-        eyebrow: 'Your library',
-        title: 'Items',
-        icon: Gem,
-        searchPlaceholder: 'Search items by name or trigger…',
-        emptyTitle: 'No items yet',
-        emptyDescription: 'Create your first relic, tool, key, or object and it will appear here.',
-        noMatchTitle: 'No items match',
-        noMatchDescription: 'Try a different name or trigger keyword.',
-        createLabel: 'New item',
-        createPage: 'item',
-        fetchPageWith: (api, skip, limit, q) => api.getItems(skip, limit, q),
-        fetchItemWith: (api, id) => api.getItem(id),
-        toItems: itemItems,
-        toItem: (raw) => firstItem(itemItems, raw),
-    },
-    adventure: {
-        eyebrow: 'Your library',
-        title: 'Adventures',
-        icon: Swords,
-        searchPlaceholder: 'Search adventures by name or trigger…',
-        emptyTitle: 'No adventures yet',
-        emptyDescription: 'Weave your first adventure and it will live here.',
-        noMatchTitle: 'No adventures match',
-        noMatchDescription: 'Try a different name or trigger keyword.',
-        createLabel: 'New adventure',
-        createPage: 'adventure',
-        fetchPageWith: (api, skip, limit, q) => api.getAdventureTemplates(skip, limit, q),
-        fetchItemWith: (api, id) => api.getAdventureTemplate(id),
-        toItems: adventureItems,
-        toItem: (raw) => firstItem(adventureItems, raw),
-    },
+    character: { fetchItemWith: (api, id) => api.getCharacter(id), toItems: characterItems },
+    persona: { fetchItemWith: (api, id) => api.getCharacter(id), toItems: personaItems },
+    world: { fetchItemWith: (api, id) => api.getWorld(id), toItems: worldItems },
+    item: { fetchItemWith: (api, id) => api.getItem(id), toItems: itemItems },
+    adventure: { fetchItemWith: (api, id) => api.getAdventureTemplate(id), toItems: adventureItems },
 }
 
 /**

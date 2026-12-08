@@ -17,8 +17,9 @@ interface RoadmapAreaCardProps {
 }
 
 export function RoadmapAreaCard({ item, roadmap, onViewPhases }: RoadmapAreaCardProps) {
-    const query = useDocsQuery()
-    const decisionMatches = query.length > 0 && foldDocsText(item.decision).includes(query)
+    const needles = useDocsQuery()
+    const decision = foldDocsText(item.decision)
+    const decisionMatches = needles.some((needle) => decision.includes(needle))
     const { labels } = roadmap
     return (
         <li data-roadmap-item={item.id} className="flex min-w-0 flex-col rounded-xl border border-line-faint bg-surface-raised p-4 sm:p-5">

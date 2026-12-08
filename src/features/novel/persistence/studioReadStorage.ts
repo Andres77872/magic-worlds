@@ -14,7 +14,6 @@ export interface AcknowledgedSceneCopy { projection: 'acknowledged_scene'; scene
 export type ConfirmedSceneCopy = StoryStudioScene | AcknowledgedSceneCopy
 export interface CachedSceneRead { source: StoryStudioSource; read: ConfirmedSceneCopy; savedAt: number }
 export interface CachedNovelRead {
-    schema: 1
     key: string
     scope: AccountStorageScope
     workspace: CachedWorkspace
@@ -52,8 +51,9 @@ export function storedBytes(value: unknown) {
 
 /**
  * Stored form (schema 2). Every scene copy keeps the outline it was read under, and in a long novel those outlines
- * are mostly the same 1 MB index. Each distinct outline is stored once and scene copies name it by key; the
- * in-memory `CachedNovelRead` is unchanged. Schema 1 records stay readable and are rewritten on their next save.
+ * are mostly the same 1 MB index. Each distinct outline is stored once and scene copies name it by key.
+ * The earlier stored form (schema 1) kept an outline per scene copy. It held the same confirmed server reads and
+ * nothing of the author's own, so a schema 1 record is deleted when found and the novel is read from the server again.
  */
 interface StoredSceneRead { sourceKey: string; read: ConfirmedSceneCopy; savedAt: number }
 interface StoredNovelRead {
@@ -99,9 +99,11 @@ export function packCachedNovel(value: CachedNovelRead): StoredNovelRead {
     const scenes = Object.fromEntries(Object.entries(value.scenes).map(([id, entry]) => [id, { sourceKey: keep(entry.source), read: entry.read, savedAt: entry.savedAt }]))
     return { schema: 2, key: value.key, scope: value.scope, workspace: value.workspace, indexKey, sources: Object.fromEntries(sources), scenes, savedAt: value.savedAt }
 }
-/** The in-memory form of a stored record; schema 1 passes through unchanged and anything malformed becomes null. */
+/** A record of the earlier stored form; see `StoredNovelRead`. */
+const retiredRecord = (value: unknown) => record(value) && value.schema === 1
+/** The in-memory form of a stored record; anything else becomes null. */
 export function unpackCachedNovel(value: unknown): unknown {
-    if (!record(value) || value.schema !== 2) return value
+    if (!record(value) || value.schema !== 2) return null
     const { sources, scenes } = value
     if (Object.keys(value).length !== 8 || !record(sources) || !record(scenes) || typeof value.indexKey !== 'string') return null
     const source = (key: unknown) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(sources, key) && record(sources[key]) ? sources[key] as unknown as StoryStudioSource : null
@@ -117,7 +119,7 @@ export function unpackCachedNovel(value: unknown): unknown {
     // An outline no copy uses is not part of any record this code writes.
     if (Object.keys(sources).some((key) => !used.has(key))) return null
     for (const key of used) sourceKeys.set(source(key)!, key)
-    return { schema: 1, key: value.key, scope: value.scope, workspace: value.workspace, index, scenes: Object.fromEntries(entries), savedAt: value.savedAt }
+    return { key: value.key, scope: value.scope, workspace: value.workspace, index, scenes: Object.fromEntries(entries), savedAt: value.savedAt }
 }
 const scopeEqual = (a: AccountStorageScope, b: AccountStorageScope) => a.apiOrigin === b.apiOrigin && a.userHash === b.userHash
 function ownedSource(value: unknown, workspaceId: string): value is StoryStudioSource {
@@ -145,7 +147,7 @@ export function validCachedNovel(value: unknown, scope: AccountStorageScope): va
     try { return checkCachedNovel(value, scope) } catch { return false }
 }
 function checkCachedNovel(value: unknown, scope: AccountStorageScope): value is CachedNovelRead {
-    if (!record(value) || value.schema !== 1 || !record(value.scope) || !scopeEqual(value.scope as unknown as AccountStorageScope, scope)
+    if (!record(value) || !record(value.scope) || !scopeEqual(value.scope as unknown as AccountStorageScope, scope)
         || !validWorkspace(value.workspace) || !record(value.scenes)) return false
     const workspaceId = value.workspace.id
     // Copies read under one outline share it; each distinct outline object is verified once.
@@ -194,7 +196,7 @@ function mergeRead(scope: AccountStorageScope, workspace: CachedWorkspace, sourc
         })
         if (!rootAtLeast(source, previous.index) || regressed) index = previous.index
     }
-    const merged: CachedNovelRead = { schema: 1, key: deviceCacheKey(scope, workspace.id, source.id), scope, workspace: newestCachedWorkspace(previous?.workspace, workspace), index, scenes, savedAt: now }
+    const merged: CachedNovelRead = { key: deviceCacheKey(scope, workspace.id, source.id), scope, workspace: newestCachedWorkspace(previous?.workspace, workspace), index, scenes, savedAt: now }
     const copy = structuredClone(merged)
     // The clone keeps shared outlines shared; their known keys follow them.
     const follow = (from: StoryStudioSource, to: StoryStudioSource) => { const key = sourceKeys.get(from); if (key) sourceKeys.set(to, key) }
@@ -205,7 +207,24 @@ function mergeRead(scope: AccountStorageScope, workspace: CachedWorkspace, sourc
 
 const range = (scope: AccountStorageScope) => IDBKeyRange.bound(deviceCachePrefix(scope), deviceCachePrefix(scope) + '\uffff')
 
-/** Confirmed read copies only. No draft, request, eviction, deletion or API operation belongs here. */
+/** Deletes the account's schema 1 records; usage becomes the exact stored size of every record that stays. */
+function deleteRetiredRecords(db: IDBDatabase, scope: AccountStorageScope) {
+    return new Promise<void>((resolve) => {
+        const transaction = db.transaction([STORE, USAGE], 'readwrite'), request = transaction.objectStore(STORE).openCursor(range(scope))
+        let kept = 0, removed = false
+        request.onsuccess = () => {
+            const cursor = request.result
+            if (cursor) {
+                if (retiredRecord(cursor.value)) { cursor.delete(); removed = true } else kept += storedBytes(cursor.value)
+                cursor.continue()
+            } else if (removed) transaction.objectStore(USAGE).put({ key: deviceCachePrefix(scope), schema: 1, bytes: kept })
+        }
+        // A failed cleanup leaves the records for the next listing; the list itself already left them out.
+        transaction.oncomplete = transaction.onerror = transaction.onabort = () => resolve()
+    })
+}
+
+/** Confirmed read copies only. No draft, request, eviction or API operation belongs here; only schema 1 records are deleted. */
 export const studioReadStorage: StudioReadStorage = {
     subscribe: subscribeDeviceReads,
     async list(scope) {
@@ -213,7 +232,8 @@ export const studioReadStorage: StudioReadStorage = {
         let db: IDBDatabase | null = null
         try {
             db = await openDatabase()
-            return await new Promise<DeviceCacheList>((resolve, reject) => {
+            let retired = false
+            const listed = await new Promise<DeviceCacheList>((resolve, reject) => {
                 const transaction = db!.transaction([STORE, USAGE], 'readonly'), request = transaction.objectStore(STORE).openCursor(range(scope))
                 const workspaces = queueDeviceWorkspaceStates(transaction, scope)
                 const result: DeviceCacheList = { items: [], unavailable: false, unreadable: 0, bytes: 0 }
@@ -221,13 +241,16 @@ export const studioReadStorage: StudioReadStorage = {
                     const cursor = request.result
                     if (!cursor) return
                     const stored: unknown = cursor.value, value = unpackCachedNovel(stored)
-                    if (validCachedNovel(value, scope)) { result.items.push(value); result.bytes += storedBytes(stored) }
+                    if (retiredRecord(stored)) retired = true
+                    else if (validCachedNovel(value, scope)) { result.items.push(value); result.bytes += storedBytes(stored) }
                     else result.unreadable += 1
                     cursor.continue()
                 }
                 transaction.oncomplete = () => { result.items.sort((a, b) => b.savedAt - a.savedAt || a.key.localeCompare(b.key)); resolve({ ...result, workspaceStates: workspaces.states, workspaceUnreadableIds: workspaces.unreadableIds, workspaceUnreadable: workspaces.unreadable }) }
                 transaction.onerror = transaction.onabort = () => reject(transaction.error)
             })
+            if (retired) await deleteRetiredRecords(db, scope)
+            return listed
         } catch { return { items: [], unavailable: true, unreadable: 0, bytes: 0 } }
         finally { db?.close() }
     },
@@ -255,10 +278,11 @@ export const studioReadStorage: StudioReadStorage = {
                     try {
                         if (!current()) { refuse('retired'); return }
                         const stored: unknown = request.result, meta: unknown = counter.result
-                        const previous = stored === undefined ? undefined : unpackCachedNovel(stored)
-                        if (stored !== undefined && !validCachedNovel(previous, scope)) { refuse('invalid'); return }
+                        // A schema 1 record is not merged: this write replaces it.
+                        const previous = stored === undefined || retiredRecord(stored) ? undefined : unpackCachedNovel(stored)
+                        if (stored !== undefined && !retiredRecord(stored) && !validCachedNovel(previous, scope)) { refuse('invalid'); return }
                         if (meta !== undefined && (!record(meta) || meta.schema !== 1 || !Number.isSafeInteger(meta.bytes) || Number(meta.bytes) < 0)) { refuse('invalid'); return }
-                        // Usage counts what is stored, so a schema 1 record is measured as it was written.
+                        // Usage counts what is stored, so a replaced record is measured as it was written.
                         const previousBytes = stored === undefined ? 0 : storedBytes(stored)
                         const write = (bytes: number) => {
                             if (!current()) { refuse('retired'); return }

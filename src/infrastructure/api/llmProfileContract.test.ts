@@ -3,7 +3,7 @@ import { assertEffectiveLlmProfile, assertLlmCapacityUsage, assertLlmProviderUsa
 
 const profile = { project_hash: 'project-one', profile_id: '11111111-1111-4111-8111-111111111111', revision_id: '22222222-2222-4222-8222-222222222222',
     profile_scope: 'user', credential_mode: 'user_byok', provider_target_key: 'approved-target', platform_connection_key: null,
-    resolution_source: 'explicit', catalog_revision: 'catalog-one', policy_revision: 'policy-one', roles: { primary: { catalog_model_key: 'writer', provider_model_id: 'writer-native', endpoint: 'chat_completions', settings: {
+    resolution_source: 'explicit', routing_revision: 'catalog-one', policy_revision: 'policy-one', roles: { primary: { catalog_model_key: 'writer', provider_model_id: 'writer-native', endpoint: 'chat_completions', settings: {
         max_input_tokens: 1024, max_output_tokens: 256, max_messages: 10, timeout_seconds: 30, truncation_strategy: 'token_budget' } } } }
 it('accepts a secret-free personal effective profile', () => expect(() => assertEffectiveLlmProfile(profile)).not.toThrow())
 it.each(['explicit', 'session', 'user_feature', 'user_default', 'system_feature', 'system_default'])('accepts a profile resolved from %s', resolution_source =>

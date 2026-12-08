@@ -17,34 +17,30 @@ describe('workspace routing helpers', () => {
     beforeEach(() => setAllTestFeatureFlags(true))
     afterEach(() => vi.unstubAllEnvs())
 
-    it('maps baseline legacy galleries without any workspace flag', () => {
+    it('names the route an old type-gallery link opens, whatever the plan allows', () => {
+        // Access is judged afterwards, on the route this returns (`isRouteFeatureEnabled`).
         setAllTestFeatureFlags(false)
-        expect(normalizeRoute('gallery-characters', '#/gallery/characters?card=abc')).toEqual({
+        expect(normalizeRoute('library', '#/gallery/characters?card=abc')).toEqual({
             page: 'library', hash: '#/library?card_type=character&character_role=character&reveal=character%3Aabc',
         })
-        expect(stampWorkspaceHash('gallery-characters', '#/gallery/characters', TEST_WORKSPACE_ID)).toContain('workspace=')
-    })
-
-    it('does not normalize a disabled adventure route into the enabled Library', () => {
-
-        setTestFeatureFlags({ adventures: false })
-        expect(normalizeRoute('gallery-adventures', '#/gallery/adventures?card=tpl_1')).toEqual({
-            page: 'gallery-adventures', hash: '#/gallery/adventures?card=tpl_1',
+        expect(normalizeRoute('library', '#/gallery/adventures?card=tpl_1')).toEqual({
+            page: 'library', hash: '#/library?card_type=adventure_template&reveal=adventure_template%3Atpl_1',
+        })
+        expect(normalizeRoute('community', '#/gallery/characters?view=public')).toEqual({
+            page: 'community', hash: '#/community?card_type=character&character_role=character',
+        })
+        expect(normalizeRoute('chatroom', '#/gallery/characters?mode=group-chat')).toEqual({
+            page: 'chatroom', hash: '#/chatroom?mode=group-chat',
         })
     })
 
-    it('maps owned type galleries to the Library with the type filter and a reveal', () => {
-
-        expect(normalizeRoute('gallery-worlds', '#/gallery/worlds')).toEqual({ page: 'library', hash: '#/library?card_type=world' })
-        expect(normalizeRoute('gallery-personas', `#/gallery/personas?workspace=${OTHER_WORKSPACE_ID}`)).toEqual({
+    it('keeps the workspace an old owned link carried and leaves other routes unchanged', () => {
+        expect(normalizeRoute('library', `#/gallery/personas?workspace=${OTHER_WORKSPACE_ID}`)).toEqual({
             page: 'library',
             hash: `#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=character&character_role=persona`,
         })
-        expect(normalizeRoute('gallery-adventures', '#/gallery/adventures?card=tpl_1').hash)
-            .toBe('#/library?card_type=adventure_template&reveal=adventure_template%3Atpl_1')
-        // Public and group-chat views stay galleries.
-        expect(normalizeRoute('gallery-characters', '#/gallery/characters?view=public').page).toBe('gallery-characters')
-        expect(normalizeRoute('gallery-stories', '#/gallery/stories').page).toBe('gallery-stories')
+        expect(normalizeRoute('gallery-stories', '#/gallery/stories')).toEqual({ page: 'gallery-stories', hash: '#/gallery/stories' })
+        expect(normalizeRoute('library', '#/library?q=elf')).toEqual({ page: 'library', hash: '#/library?q=elf' })
     })
 
     it('stamps the workspace on content pages only, never over an existing one', () => {

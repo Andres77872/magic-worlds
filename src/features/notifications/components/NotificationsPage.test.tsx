@@ -191,10 +191,11 @@ describe('NotificationsPage', () => {
         expect(screen.getAllByText('From Novel A')).toHaveLength(2)
 
         fireEvent.click(screen.getByRole('button', { name: 'View character' }))
+        // The notice was saved with a retired gallery link: it opens the Library route that link names now.
         await waitFor(() => expect(navigateToOrigin).toHaveBeenCalledWith({
             workspaceId: TEST_WORKSPACE_ID,
-            page: 'gallery-characters',
-            hash: '#/gallery/characters?card=c1',
+            page: 'library',
+            hash: '#/library?card_type=character&character_role=character&reveal=character%3Ac1',
         }))
 
         // A theme song of another workspace is read there and shown in the account-wide drawer.

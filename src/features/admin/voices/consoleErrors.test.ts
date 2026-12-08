@@ -59,10 +59,10 @@ describe('describeConsoleError', () => {
     it('lists every publish refusal with its language, and a replacement refusal by its own code', () => {
         const error = new ApiError(422, 'The voice does not meet the publish rules.', {
             code: 'publish_precondition_failed',
-            details: { failed: ['expressive_not_passed:es', 'no_expressive_sample:en', 'ivc_publish_blocked'] },
+            details: { failed: ['flash_not_passed:es', 'no_own_sample:en', 'ivc_publish_blocked'] },
         })
         expect(describeConsoleError(error, en, languageName).message).toBe(
-            'The voice does not meet the publish rules. Expressive (v4) has no pass in Spanish. No own Expressive showcase sample in English. Instant clones are not published until the instant clone publishing decision (P-15) is answered.',
+            'The voice does not meet the publish rules. v4 has no pass in Spanish. No own v4 showcase sample in English. Instant clones are not published until the instant clone publishing decision (P-15) is answered.',
         )
         expect(describeConsoleError(new ApiError(422, 'The replacement voice is not valid for this voice.', { code: 'replacement_not_call_eligible' }), es).message).toBe(
             'La voz de reemplazo no es apta para llamadas.',

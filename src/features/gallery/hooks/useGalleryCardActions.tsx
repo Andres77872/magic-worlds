@@ -73,7 +73,6 @@ export interface GalleryCardActionsOptions {
 type PersonaPick =
     | { kind: 'adventure'; item: GalleryItem }
     | { kind: 'chat'; item: GalleryItem }
-    | { kind: 'group-chat'; items: GalleryItem[]; onStarted?: () => void }
 
 export function useGalleryCardActions({ api, readOnly = false, onItemChanged, onItemRemoved, extraOptions, createApi }: GalleryCardActionsOptions) {
     useFeatureFlags()
@@ -89,7 +88,6 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
         setDefaultPersona,
         characters,
         startCharacterChat,
-        startCharacterGroupChat,
         editWorld,
         worlds,
         setWorlds,
@@ -589,12 +587,6 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
             </Badge>
         ) : undefined
 
-    /** Group chat from selected character cards (the gallery's six-character selection). */
-    const openGroupChatPicker = (items: GalleryItem[], onStarted?: () => void) => {
-        setPersonaPickError(null)
-        setPersonaPick({ kind: 'group-chat', items, onStarted })
-    }
-
     const confirmDelete = async () => {
         const target = pendingDelete
         setPendingDelete(null)
@@ -637,22 +629,15 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
                 await startTemplate(pending.item.source as Adventure, persona)
                 setPersonaPick(null)
                 setPage('interaction')
-            } else if (pending.kind === 'chat') {
-                await startCharacterChat(pending.item.source as Character, persona)
-                setPersonaPick(null)
-                setPage('character-chat')
             } else {
-                await startCharacterGroupChat(pending.items.map((item) => item.source as Character), persona)
-                pending.onStarted?.()
+                await startCharacterChat(pending.item.source as Character, persona)
                 setPersonaPick(null)
                 setPage('character-chat')
             }
         } catch (error) {
             const fallback = pending.kind === 'adventure'
                 ? t('gallery.action.beginAdventureFailedBody')
-                : pending.kind === 'group-chat'
-                  ? t('gallery.action.startGroupFailedBody')
-                  : t('gallery.action.startChatFailedBody')
+                : t('gallery.action.startChatFailedBody')
             setPersonaPickError(errorMessage(error, fallback))
         } finally {
             setIsPersonaPickConfirming(false)
@@ -695,15 +680,9 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
 
             <PersonaPickerDialog
                 open={personaPick !== null}
-                title={personaPick?.kind === 'chat' || personaPick?.kind === 'group-chat' ? t('gallery.choosePersona') : t('gallery.beginAs')}
-                actionLabel={personaPick?.kind === 'group-chat' ? t('gallery.startGroupChat') : personaPick?.kind === 'chat' ? t('gallery.startChat') : t('gallery.beginAdventure')}
-                description={
-                    personaPick?.kind === 'group-chat'
-                        ? t('gallery.personaGroupDescription')
-                        : personaPick?.kind === 'chat'
-                          ? t('gallery.personaChatDescription')
-                          : t('gallery.personaAdventureDescription')
-                }
+                title={personaPick?.kind === 'chat' ? t('gallery.choosePersona') : t('gallery.beginAs')}
+                actionLabel={personaPick?.kind === 'chat' ? t('gallery.startChat') : t('gallery.beginAdventure')}
+                description={personaPick?.kind === 'chat' ? t('gallery.personaChatDescription') : t('gallery.personaAdventureDescription')}
                 error={personaPickError}
                 isConfirming={isPersonaPickConfirming}
                 characters={characters}
@@ -759,7 +738,6 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
         footerFor,
         markerFor,
         openEditorForItem,
-        openGroupChatPicker,
         overlays,
     }
 }

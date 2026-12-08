@@ -7,7 +7,7 @@ import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { AUTO_NARRATION_PAUSE_HOLD_MS, useAutoNarrationPause } from './useAutoNarrationPause'
 
 function apiWith(status?: Record<string, boolean>) {
-    const capabilities = toVoiceCapabilities({ surfaces: {}, ...(status ? { status } : {}) })!
+    const capabilities = toVoiceCapabilities({ providers: [], ...(status ? { status } : {}) })!
     return { getVoiceCapabilities: vi.fn(async () => capabilities) }
 }
 

@@ -4,13 +4,13 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { VoiceSurfaceCapabilities } from '@/shared'
-import { surfaceCapabilitiesFor } from '@/shared/voice'
+import { providerSurface } from '@/shared/voice'
 import { CAPABILITIES_EL_PLUS } from '../fixtures'
 import { normalizeSettingsForWrite } from '../voiceSettings'
 import { ControlSlider } from './ControlSlider'
 import { VoiceSettingsControls, visibleControls } from './VoiceSettingsControls'
 
-const standard = surfaceCapabilitiesFor(CAPABILITIES_EL_PLUS, 'preview', 'standard') as VoiceSurfaceCapabilities
+const standard = providerSurface(CAPABILITIES_EL_PLUS, 'elevenlabs', 'preview') as VoiceSurfaceCapabilities
 
 describe('VoiceSettingsControls (R1-FE-02, D13)', () => {
     it('renders stability and similarity with the server’s ranges and defaults, and no speed slider', () => {
@@ -21,8 +21,6 @@ describe('VoiceSettingsControls (R1-FE-02, D13)', () => {
         expect(stability).toHaveAttribute('step', '0.05')
         expect(stability).toHaveValue('0.5')
         expect(screen.getByLabelText('Similarity')).toHaveValue('0.75')
-        // The server ranges speed, but the recipe offers only stability and similarity (v4 and v4 Turbo).
-        expect(standard.controls.some((spec) => spec.key === 'speed')).toBe(true)
         expect(screen.queryByLabelText('Speed')).not.toBeInTheDocument()
         expect(screen.queryByText(/Style/i)).not.toBeInTheDocument()
         expect(screen.queryByText(/speaker boost/i)).not.toBeInTheDocument()
@@ -36,7 +34,8 @@ describe('VoiceSettingsControls (R1-FE-02, D13)', () => {
                 { key: 'style', min: 0, max: 1, step: 0.05, default: 0, user_editable: true },
                 { key: 'use_speaker_boost', default: true, user_editable: true },
                 { ...standard.controls[1], min: undefined },
-                standard.controls[2],
+                // Even a ranged speed: the recipe offers only stability and similarity (v4 and v4 Turbo).
+                { key: 'speed', min: 0.7, max: 1.2, step: 0.05, default: 1, user_editable: true },
             ],
         }
         expect(visibleControls(surface)).toEqual([])

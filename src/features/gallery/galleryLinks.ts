@@ -2,15 +2,9 @@ import type { PageType } from '@/shared'
 import type { ContentResolveQuery, WorkspaceCardType } from '@/shared/types'
 import { readAuthDeepLinkToken, type AuthDeepLinkKind } from '@/app/bootstrap/authDeepLink'
 import { isWorkspaceUuid } from '@/infrastructure/api/workspaceContract'
+import { buildLibraryHash, parseLibraryHash } from '@/features/library/libraryUrl'
+import { buildCommunityHash } from './communityUrl'
 import type { GalleryType } from './galleryConfig'
-
-const TYPE_TO_SEGMENT: Record<GalleryType, string> = {
-    character: 'characters',
-    persona: 'personas',
-    world: 'worlds',
-    item: 'items',
-    adventure: 'adventures',
-}
 
 const SEGMENT_TO_TYPE: Record<string, GalleryType> = {
     characters: 'character',
@@ -18,14 +12,6 @@ const SEGMENT_TO_TYPE: Record<string, GalleryType> = {
     worlds: 'world',
     items: 'item',
     adventures: 'adventure',
-}
-
-const TYPE_TO_PAGE: Record<GalleryType, PageType> = {
-    character: 'gallery-characters',
-    persona: 'gallery-personas',
-    world: 'gallery-worlds',
-    item: 'gallery-items',
-    adventure: 'gallery-adventures',
 }
 
 const PAGE_TO_HASH: Record<PageType, string> = {
@@ -61,11 +47,6 @@ const PAGE_TO_HASH: Record<PageType, string> = {
     privacy: '#/privacy',
     disclaimer: '#/disclaimer',
     terms: '#/terms',
-    'gallery-characters': '#/gallery/characters',
-    'gallery-personas': '#/gallery/personas',
-    'gallery-worlds': '#/gallery/worlds',
-    'gallery-items': '#/gallery/items',
-    'gallery-adventures': '#/gallery/adventures',
     'gallery-lorebooks': '#/gallery/lorebooks',
     'gallery-resources': '#/gallery/resources',
     'gallery-media': '#/gallery/media',
@@ -88,45 +69,50 @@ HASH_TO_PAGE['#/admin/membership-management'] = 'admin-membership'
 HASH_TO_PAGE['#/models'] = 'ai-settings'
 HASH_TO_PAGE['#/image-models'] = 'ai-settings'
 
+/**
+ * What a retired `#/gallery/<type>` hash named. The app no longer writes these
+ * hashes; saved links and the assistant's server-written card links still carry them.
+ */
 export interface GalleryHashTarget {
     type: GalleryType
-    page: PageType
     cardId?: string
     mode?: 'group-chat'
     view?: 'public'
-}
-
-export function galleryPageForType(type: GalleryType): PageType {
-    return TYPE_TO_PAGE[type]
 }
 
 export function pageHash(page: PageType): string {
     return PAGE_TO_HASH[page] ?? '#/'
 }
 
-export function buildGalleryCardHash(type: GalleryType, cardId: string): string {
-    const params = new URLSearchParams({ card: cardId })
-    return `#/gallery/${TYPE_TO_SEGMENT[type]}?${params.toString()}`
+const OWNED_CARD_TYPE: Record<GalleryType, WorkspaceCardType> = {
+    character: 'character',
+    persona: 'character',
+    world: 'world',
+    item: 'item',
+    adventure: 'adventure_template',
 }
 
-export function buildGalleryViewHash(type: GalleryType, view?: GalleryHashTarget['view']): string {
-    const params = new URLSearchParams()
-    if (view) params.set('view', view)
-    const query = params.toString()
-    return `#/gallery/${TYPE_TO_SEGMENT[type]}${query ? `?${query}` : ''}`
+/**
+ * The Library showing one card type, with `cardId` revealed on top when given.
+ * Leave `workspaceId` out unless the caller knows which workspace owns the
+ * card: an unstamped reveal is resolved to its owner before the Library loads.
+ */
+export function buildOwnedCardsHash(type: GalleryType, options: { cardId?: string | null; workspaceId?: string | null } = {}): string {
+    return buildLibraryHash({
+        workspaceId: options.workspaceId ?? null,
+        typeFilter: type,
+        reveal: options.cardId ? { cardType: OWNED_CARD_TYPE[type], cardId: options.cardId } : null,
+    })
 }
 
-export function buildGalleryModeHash(type: GalleryType, mode: GalleryHashTarget['mode']): string {
-    const params = new URLSearchParams()
-    if (mode) params.set('mode', mode)
-    const query = params.toString()
-    return `#/gallery/${TYPE_TO_SEGMENT[type]}${query ? `?${query}` : ''}`
+/** The Chatroom's group-chat character chooser. */
+export function buildGroupChatHash(): string {
+    return '#/chatroom?mode=group-chat'
 }
 
-export function buildGalleryCardUrl(type: GalleryType, cardId: string): string {
-    const hash = buildGalleryCardHash(type, cardId)
-    if (typeof window === 'undefined') return hash
-    return `${window.location.origin}${window.location.pathname}${hash}`
+export function isGroupChatHash(hash: string = typeof window === 'undefined' ? '' : window.location.hash): boolean {
+    const { path, params } = splitAppHash(hash)
+    return path === '/chatroom' && params.get('mode') === 'group-chat'
 }
 
 export function buildSharedCardHash(token: string): string {
@@ -158,7 +144,38 @@ export function parseGalleryHash(hash: string = typeof window === 'undefined' ? 
     const cardId = params.get('card') || undefined
     const mode = type === 'character' && params.get('mode') === 'group-chat' ? 'group-chat' : undefined
     const view = params.get('view') === 'public' ? 'public' : undefined
-    return { type, page: TYPE_TO_PAGE[type], cardId, mode, view }
+    return { type, cardId, mode, view }
+}
+
+/**
+ * Where a retired `#/gallery/<type>` hash opens now. This is the one decoder
+ * for bookmarks, stored notification links and links in assistant replies:
+ *
+ * - `view=public` is public browsing: Community, with the linked card previewed.
+ *   It wins over `mode=group-chat`, as it did in the old gallery.
+ * - `mode=group-chat` (characters only) is the Chatroom's group chooser.
+ * - anything else is owned cards: the Library with that type filter, revealing
+ *   the linked card. A `workspace=` the link carried is kept.
+ *
+ * Returns `null` for every other hash, including an unknown gallery type.
+ */
+export function legacyGalleryRoute(hash: string): { page: PageType; hash: string } | null {
+    const target = parseGalleryHash(hash)
+    if (!target) return null
+    if (target.view === 'public') {
+        return {
+            page: 'community',
+            hash: buildCommunityHash({
+                type: target.type,
+                card: target.cardId ? { cardType: OWNED_CARD_TYPE[target.type], cardId: target.cardId } : null,
+            }),
+        }
+    }
+    const workspaceId = readHashWorkspace(hash)
+    if (target.mode === 'group-chat') {
+        return { page: 'chatroom', hash: workspaceId ? withHashWorkspace(buildGroupChatHash(), workspaceId) : buildGroupChatHash() }
+    }
+    return { page: 'library', hash: buildOwnedCardsHash(target.type, { cardId: target.cardId, workspaceId }) }
 }
 
 // --- Card editor deep-links (character / world / item) -----------------------------
@@ -273,8 +290,8 @@ export function parseResourceEditHash(
 
 export function pageFromHash(hash: string = typeof window === 'undefined' ? '' : window.location.hash): PageType | null {
     if (parseSharedCardToken(hash)) return 'shared-card'
-    const gallery = parseGalleryHash(hash)
-    if (gallery) return gallery.page
+    const legacy = legacyGalleryRoute(hash)
+    if (legacy) return legacy.page
     const normalized = (hash || '#/').split('?')[0]
     if (normalized === '#/community' || normalized.startsWith('#/community/')) return 'community'
     return HASH_TO_PAGE[normalized] ?? null
@@ -343,27 +360,20 @@ export function characterChatIdFromHash(hash: string): string | null {
     return path === '/character-chat' && id && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null
 }
 
-/** An owned type-gallery hash the Library replaces (flag on); public/group-chat views stay galleries. */
-export interface LegacyGalleryTarget {
-    typeFilter: GalleryType
-    cardId: string | null
-}
-
-export function legacyGalleryTarget(hash: string): LegacyGalleryTarget | null {
-    const target = parseGalleryHash(hash)
-    if (!target || target.view === 'public' || target.mode === 'group-chat') return null
-    return { typeFilter: target.type, cardId: target.cardId ?? null }
-}
-
 /**
- * The owned record a legacy content link names, for `resolve-content` before
- * loading (never resolved under the active workspace just because the URL
- * lacks the parameter). `null` when the hash names no stored record.
+ * The owned record an unstamped content link names, for `resolve-content`
+ * before loading (never resolved under the active workspace just because the
+ * URL lacks the parameter). `null` when the hash names no stored record.
  */
 export function legacyContentRef(page: PageType, hash: string): ContentResolveQuery | null {
     const { params } = splitAppHash(hash)
     const card = params.get('card')
     switch (page) {
+        case 'library': {
+            // A revealed card, whether the link was written this way or decoded from an old gallery hash.
+            const reveal = parseLibraryHash(hash)?.reveal
+            return reveal ? { kind: 'card', id: reveal.cardId, card_type: reveal.cardType } : null
+        }
         case 'character':
         case 'world':
         case 'item':
@@ -386,24 +396,9 @@ export function legacyContentRef(page: PageType, hash: string): ContentResolveQu
             const id = params.get('resource')
             return id && id !== 'new' ? { kind: 'resource', id } : null
         }
-        case 'gallery-characters':
-        case 'gallery-personas':
-        case 'gallery-worlds':
-        case 'gallery-items':
-        case 'gallery-adventures': {
-            const target = parseGalleryHash(hash)
-            if (!target?.cardId || target.view === 'public') return null
-            return { kind: 'card', id: target.cardId, card_type: backendCardType(target.type) }
-        }
         default:
             return null
     }
-}
-
-function backendCardType(type: GalleryType): WorkspaceCardType {
-    if (type === 'adventure') return 'adventure_template'
-    if (type === 'persona') return 'character'
-    return type
 }
 
 // --- Creator role hint -----------------------------------------------------------------

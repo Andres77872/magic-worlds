@@ -1,24 +1,31 @@
 /**
  * LinkedEditorGate — opens the adventure, lorebook or story editor on the
  * record its link names (`#/adventure?card=<id>`, `#/lorebook?lorebook=<id>`,
- * `#/story?story=<id>`), as when the assistant opens one in a new browser tab.
+ * `#/story?story=<id>&scene=<optional-scene-id>`), as when the assistant opens
+ * one in a new browser tab.
  *
- * Those editors read their record from DataProvider once, when they mount, and
- * a fresh tab has none, so the gate hands the library record over first
- * (before paint; a story waits for `openStory` to load its chapters). Only the
- * link the page opened with counts: in-app navigation sets the record itself,
- * and starting a new one inside the editor must not snap back.
+ * Those editors read their record from DataProvider once, when they mount, so
+ * the gate hands the record over first. One already in the loaded lists goes
+ * over before paint. The lists may hold only a first page (or nothing, when
+ * the tab opened on a play page), so any other record is read by its id in
+ * the current workspace; a story always is, by `openStory`. Only a record that
+ * cannot be read sends the reader to its list. Only the link the page opened
+ * with counts: in-app navigation sets the record itself, and starting a new
+ * one inside the editor must not snap back.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PageType } from '../../shared'
-import { parseLinkedEditorId, type LinkedEditorPage } from '../../features/gallery/galleryLinks'
+import { buildOwnedCardsHash, parseLinkedEditorId, splitAppHash, type LinkedEditorPage } from '../../features/gallery/galleryLinks'
+import { readSavedLorebook } from '../../features/lorebook/lorebookTransforms'
 import { LoadingSpinner } from '../../ui/components/LoadingSpinner'
-import { useAuth, useData, useNavigation } from '../hooks'
+import { transformTemplates } from '../../utils/cardTransforms'
+import { useAuth, useData, useNavigation, useWorkspace } from '../hooks'
 
-const GALLERY_PAGE: Record<LinkedEditorPage, PageType> = {
-    adventure: 'gallery-adventures',
-    lorebook: 'gallery-lorebooks',
-    story: 'gallery-stories',
+/** Where a link to a missing record lands: the list that would have held it. */
+const LIST_ROUTE: Record<LinkedEditorPage, { page: PageType; hash?: string }> = {
+    adventure: { page: 'library', hash: buildOwnedCardsHash('adventure') },
+    lorebook: { page: 'gallery-lorebooks' },
+    story: { page: 'gallery-stories' },
 }
 
 interface LinkedEditorGateProps {
@@ -32,40 +39,68 @@ export function LinkedEditorGate({ page, children }: LinkedEditorGateProps) {
     const {
         templateAdventures, editingTemplate, editTemplate,
         lorebooks, editingLorebook, editLorebook,
-        stories, activeStory, openStory,
+        activeStory, openStory,
     } = useData()
+    const { status: workspaceStatus, api, capture, isCurrent } = useWorkspace()
     const [linkedId, setLinkedId] = useState(() => parseLinkedEditorId(page, currentHash))
-    // A story loads once even if the provider re-renders while it is on its way.
-    const requestedStory = useRef<string | null>(null)
+    const [linkedSceneId, setLinkedSceneId] = useState(() =>
+        page === 'story' && linkedId !== null ? splitAppHash(currentHash).params.get('scene') || undefined : undefined)
+    // A record is read once even if the provider re-renders while it is on its
+    // way; a record handed over from the lists meanwhile cancels the read.
+    const reading = useRef<string | null>(null)
     const editing = page === 'adventure' ? editingTemplate : page === 'lorebook' ? editingLorebook : activeStory
     const editingId = editing?.id ?? null
-    // Once the editor holds the linked record the link is spent.
-    if (linkedId !== null && linkedId === editingId) setLinkedId(null)
+    // A scene link also waits for the selected scene's opening read.
+    const needsOpen = linkedId !== null && (linkedId !== editingId || linkedSceneId !== undefined)
+    if (linkedId !== null && !needsOpen) setLinkedId(null)
     // Signed out, the editor stays visible behind the sign-in dialog.
-    const pending = linkedId !== null && linkedId !== editingId && isAuthenticated
+    const pending = needsOpen && isAuthenticated
 
     useLayoutEffect(() => {
-        if (linkedId === null || linkedId === editingId) return
+        if (linkedId === null || !needsOpen) return
         // Signing in reloads the library and remounts the page, which reads the link again.
         if (!isAuthenticated) return openLoginModal()
+        // Deleted, or not this account's: its list is the useful fallback.
+        const showList = () => {
+            const list = LIST_ROUTE[page]
+            if (list.hash) setPage(list.page, { hash: list.hash })
+            else setPage(list.page)
+        }
         if (page === 'adventure') {
             const template = templateAdventures.find((card) => card.id === linkedId)
-            if (template) return editTemplate(template)
+            if (template) {
+                reading.current = null
+                return editTemplate(template)
+            }
         } else if (page === 'lorebook') {
             const lorebook = lorebooks.find((book) => book.id === linkedId)
-            if (lorebook) return editLorebook(lorebook)
-        } else {
-            const story = stories.find((entry) => entry.id === linkedId)
-            if (story) {
-                if (requestedStory.current === linkedId) return
-                requestedStory.current = linkedId
-                openStory(story).catch(() => setPage(GALLERY_PAGE.story))
-                return
+            if (lorebook) {
+                reading.current = null
+                return editLorebook(lorebook)
             }
         }
-        // Deleted, or not this account's: the gallery is the useful fallback.
-        setPage(GALLERY_PAGE[page])
-    }, [linkedId, editingId, isAuthenticated, page, templateAdventures, lorebooks, stories, editTemplate, editLorebook, openStory, openLoginModal, setPage])
+        // A private read waits for the workspace handshake (the spinner stays up).
+        if (workspaceStatus === 'unavailable' || workspaceStatus === 'stale') return showList()
+        if (workspaceStatus !== 'ready' || !api) return
+        if (reading.current === linkedId) return
+        const id = linkedId
+        reading.current = id
+        const scope = capture()
+        const settled = () => reading.current === id && isCurrent(scope)
+        const read = page === 'story'
+            ? openStory({ id }, linkedSceneId).then(() => { if (linkedSceneId) setLinkedSceneId(undefined) })
+            : page === 'adventure'
+                ? api.getAdventureTemplate(id).then((raw) => {
+                    const template = transformTemplates([raw])[0]
+                    if (!template || template.id !== id) throw new Error('Linked adventure not found')
+                    if (settled()) editTemplate(template)
+                })
+                : api.getLorebook(id).then((raw) => {
+                    const lorebook = readSavedLorebook(raw, id)
+                    if (settled()) editLorebook(lorebook)
+                })
+        read.catch(() => { if (settled()) showList() })
+    }, [linkedId, linkedSceneId, needsOpen, isAuthenticated, page, templateAdventures, lorebooks, editTemplate, editLorebook, openStory, openLoginModal, setPage, workspaceStatus, api, capture, isCurrent])
 
     if (!pending) return children
     return (

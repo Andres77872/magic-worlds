@@ -5,6 +5,7 @@
  */
 
 import type { TFunction } from 'i18next'
+import { buildOwnedCardsHash } from '@/features/gallery/galleryLinks'
 import type { LucideIcon } from 'lucide-react'
 import {
     AudioLines,
@@ -58,7 +59,7 @@ import { docsArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
 import { foldDocsText } from './docsQuery'
-import { getRoadmapContent, initiativeSearchText, roadmapDoneSearchText, roadmapItemSearchText, type DocsPlanAccess, type DocsRoadmap } from './roadmapContent'
+import { getRoadmapContent, roadmapSearchBlocks, type DocsPlanAccess, type DocsRoadmap } from './roadmapContent'
 
 export type { DocsRoadmap, DocsRoadmapItem, RoadmapDoneEntry, RoadmapInitiative, RoadmapPhase, RoadmapStage, PhaseStatus } from './roadmapContent'
 
@@ -108,6 +109,10 @@ export interface MapItem {
     icon: LucideIcon
     tone?: DocsTone
     page: PageType
+    /** A route inside `page` (the Library on one card type); the page's own hash when absent. */
+    hash?: string
+    /** Stable identity: several entries can open the same page. */
+    key: string
 }
 
 export interface UtilityItem {
@@ -219,6 +224,7 @@ interface MapItemSource {
     icon: LucideIcon
     tone?: MapItem['tone']
     page: PageType
+    hash?: string
     group?: MapItem['group']
 }
 
@@ -282,11 +288,12 @@ const MAP_ITEM_SOURCES: readonly MapItemSource[] = [
     { key: 'resources', icon: FileText, tone: 'arcane', page: 'gallery-resources' },
     { key: 'media', icon: Images, page: 'gallery-media' },
     { key: 'voiceStudio', icon: AudioLines, page: 'voice-studio' },
-    { key: 'characters', icon: Users, page: 'gallery-characters', group: 'cardGalleries' },
-    { key: 'worlds', icon: Globe, page: 'gallery-worlds', group: 'cardGalleries' },
-    { key: 'items', icon: Gem, page: 'gallery-items', group: 'cardGalleries' },
-    { key: 'adventures', icon: Swords, tone: 'ember', page: 'gallery-adventures', group: 'cardGalleries' },
-    { key: 'personas', icon: UserCircle, tone: 'arcane', page: 'gallery-personas', group: 'cardGalleries' },
+    // One card type each: the Library with that type filter.
+    { key: 'characters', icon: Users, page: 'library', hash: buildOwnedCardsHash('character'), group: 'cardGalleries' },
+    { key: 'worlds', icon: Globe, page: 'library', hash: buildOwnedCardsHash('world'), group: 'cardGalleries' },
+    { key: 'items', icon: Gem, page: 'library', hash: buildOwnedCardsHash('item'), group: 'cardGalleries' },
+    { key: 'adventures', icon: Swords, tone: 'ember', page: 'library', hash: buildOwnedCardsHash('adventure'), group: 'cardGalleries' },
+    { key: 'personas', icon: UserCircle, tone: 'arcane', page: 'library', hash: buildOwnedCardsHash('persona'), group: 'cardGalleries' },
 ]
 
 const UTILITY_ITEM_SOURCES: readonly UtilityItemSource[] = [
@@ -511,6 +518,8 @@ export function getDocsContent(t: TFunction, planAccess: DocsPlanAccess = 'known
             icon: item.icon,
             tone: item.tone,
             page: item.page,
+            hash: item.hash,
+            key: item.key,
             title: t(`docs.map.items.${item.key}.title`),
             body: t(`docs.map.items.${item.key}.body`),
             note: noteFor(MAP_FEATURES[item.key]),
@@ -594,35 +603,35 @@ export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[]
 }
 
 /**
- * Flatten a section's i18n copy (label + headings + every guide title/body) into
- * one lowercased haystack for the in-page search. Derived from the existing
- * content so search needs no extra keys; called once per section, memoized in
- * the view. The roadmap section indexes the whole roadmap, so a roadmap term
- * found from the Guide surfaces its summary and the link into the Roadmap view.
+ * A section's i18n copy as folded search blocks: its heading, then one block
+ * per card, so a search for several words finds them together in one card and
+ * not scattered across the section. Derived from the existing content so
+ * search needs no extra keys; called once per section, memoized in the view.
+ * The roadmap section indexes every roadmap entry, so a roadmap term found
+ * from the Guide surfaces its summary and the link into the Roadmap view.
  */
-export function sectionSearchText(docs: DocsContent, sectionId: string): string {
+export function sectionSearchBlocks(docs: DocsContent, sectionId: string): string[] {
     const section = docs.sections.find((entry) => entry.id === sectionId)
-    const parts: string[] = section ? [section.label, section.eyebrow, section.title, section.intro, section.note ?? ''] : []
+    const heading: string[] = section ? [section.label, section.eyebrow, section.title, section.intro, section.note ?? ''] : []
+    const blocks: string[] = []
     const pushItems = (items: { title: string; body: string; note?: string }[]) => {
-        for (const item of items) parts.push(item.title, withNote(item))
+        for (const item of items) blocks.push(foldDocsText(`${item.title} ${withNote(item)}`))
     }
     switch (sectionId) {
         case 'roadmap':
-            parts.push(docs.roadmap.title, docs.roadmap.intro, docs.roadmap.reviewed, docs.roadmap.note)
-            for (const item of docs.roadmap.items) parts.push(roadmapItemSearchText(item))
-            for (const initiative of docs.roadmap.initiatives) parts.push(initiativeSearchText(initiative))
-            for (const entry of docs.roadmap.done) parts.push(roadmapDoneSearchText(entry))
+            heading.push(docs.roadmap.title, docs.roadmap.intro, docs.roadmap.reviewed, docs.roadmap.note)
+            blocks.push(...roadmapSearchBlocks(docs.roadmap))
             break
         case 'map':
             pushItems(docs.mapItems)
             pushItems(docs.utilityItems)
-            parts.push(...Object.values(docs.mapHeadings))
+            heading.push(...Object.values(docs.mapHeadings))
             break
         case 'best-practices':
-            parts.push(...docs.bestPractices)
+            blocks.push(...docs.bestPractices.map(foldDocsText))
             break
         default:
             pushItems(guideItemsFor(docs, sectionId))
     }
-    return foldDocsText(parts.join(' '))
+    return [foldDocsText(heading.join(' ')), ...blocks]
 }

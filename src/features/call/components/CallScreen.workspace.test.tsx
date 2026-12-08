@@ -56,9 +56,6 @@ vi.mock('@/features/llmProfiles/ModelPicker', () => ({
 }))
 vi.mock('@/shared/ai/useModelChoice', () => ({ useModelChoice: () => ({ status: 'ready', current: { profile_id: 'call-model', name: 'Haiku' } }) }))
 
-vi.mock('@/shared/voiceFeatureFlag', () => ({
-    isFrontendVoiceModeEnabled: () => true,
-}))
 
 function renderCall(archived: boolean) {
     const workspace = createWorkspaceTestState({
@@ -124,7 +121,7 @@ describe('CallScreen call availability (09 §7)', () => {
     })
 
     function capabilities(status?: Record<string, boolean>) {
-        return toVoiceCapabilities({ surfaces: { calls: {} }, ...(status ? { status } : {}) })!
+        return toVoiceCapabilities({ providers: [], ...(status ? { status } : {}) })!
     }
 
     it('blocks the start with copy while calls_available is false', async () => {

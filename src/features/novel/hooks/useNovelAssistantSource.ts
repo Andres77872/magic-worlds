@@ -64,7 +64,6 @@ export function useNovelAssistantSource(source: AssistantContextSource | null, w
                 if(!verifyNovelRefinementSource(value,source.storyId)||canonicalJson(refinementSourceReference(value))!==canonicalJson(reference))throw changed()
                 return structuredClone(value)
             },
-            stash: (id: string) => client().stashStoryGeneration(source.storyId, id),
             sceneDocument: (sceneId: string) => client().getStorySceneDocument(source.storyId, sceneId),
             // Several reviewed suggestions accepted as one manuscript changeset, its recovery and its undo (R14).
             acceptTogether: (write: StoryGenerationChangesetWrite) => client().acceptStoryGenerationsTogether(source.storyId, write),
@@ -85,7 +84,7 @@ export function useNovelAssistantSource(source: AssistantContextSource | null, w
                 const inputRange = proposal.operation === 'append_scene' ? null : proposal.operation === 'replace_selection'
                     ? { startOffset: proposal.selection!.startOffset, endOffset: proposal.selection!.endOffset, text: proposal.selection!.quote }
                     : { startOffset: 0, endOffset: passage?.endOffset ?? 0, text: passage?.quote ?? '' }
-                if (detail.storyId !== source.storyId || detail.location !== 'active' || !['candidate', 'stashed'].includes(generation.status)
+                if (detail.storyId !== source.storyId || detail.location !== 'active' || generation.status !== 'candidate'
                     || generation.id !== proposal.id || generation.storyId !== source.storyId || generation.sceneId !== proposal.sceneId || generation.chapterId !== proposal.chapterId
                     || generation.baseRevision !== proposal.baseRevision || generation.output !== proposal.markdown || generation.instruction !== proposal.instruction
                     || generation.command !== (proposal.operation === 'append_scene' ? 'continue' : 'rewrite') || canonicalJson(generation.inputRange) !== canonicalJson(inputRange)) throw candidateChanged()

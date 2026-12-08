@@ -20,8 +20,8 @@ interface CatalogModelFieldProps {
     /** What is chosen here ("Main model"). */
     label: string
     search: CatalogSearch
-    /** Only models of this catalog revision (helper models share the main model's). */
-    catalogRevision?: string
+    /** Only models of this routing revision (helper models share the main model's). */
+    routingRevision?: string
     selectedKey: string | undefined
     /** What to call the selected model when it is not among the rows. */
     selectedName?: string | null
@@ -33,11 +33,11 @@ interface CatalogModelFieldProps {
     className?: string
 }
 
-export function CatalogModelField({ label, search, catalogRevision, selectedKey, selectedName, none, disabled = false, onChange, className }: CatalogModelFieldProps) {
+export function CatalogModelField({ label, search, routingRevision, selectedKey, selectedName, none, disabled = false, onChange, className }: CatalogModelFieldProps) {
     const { t, i18n } = useTranslation()
     const locale = i18n.resolvedLanguage
-    const rows = useMemo(() => catalogRevision ? search.items.filter(model => model.catalog_revision === catalogRevision) : search.items,
-        [search.items, catalogRevision])
+    const rows = useMemo(() => routingRevision ? search.items.filter(model => model.routing_revision === routingRevision) : search.items,
+        [search.items, routingRevision])
     const groups = useMemo((): ComboboxGroup[] => {
         const options: ComboboxOption[] = rows.map(model => ({
             value: model.catalog_model_key, label: model.display_name,

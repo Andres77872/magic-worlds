@@ -380,7 +380,7 @@ export function NovelStudio() {
         if(!authorVariantSource?.isCurrent()||!requireAuth())return
         const targetReadOnly=authorVariantTargetReadOnly(story,generation.sceneId,readOnly)
         setAuthorSession({key:authorVariantSource.key,generationId:generation.id,sceneId:generation.sceneId,startEditing:startEditing&&!targetReadOnly,
-            canCreate:!targetReadOnly&&['candidate','stashed'].includes(generation.status)})
+            canCreate:!targetReadOnly&&generation.status==='candidate'})
         setAssistantSession(old=>old?{...old,open:false}:old)
     }
     const refineHistoryGeneration=async(generation:StoryGeneration,signal:AbortSignal)=>{
@@ -759,7 +759,7 @@ export function NovelStudio() {
                 onClose={()=>setAssistantSession(old=>old?.key===assistantSource.key?{...old,open:false}:old)} source={novelAssistantSource} workspace={storyWorkspace} story={story}
                 anchorSceneId={assistantSession?.key===assistantSource.key?assistantSession.sceneId:activeScene?.id??story.chapters.flatMap(chapter=>chapter.scenes)[0].id}
                 selection={assistantSession?.key===assistantSource.key?assistantSession.selection:null} readOnly={readOnly} onAuthRequired={()=>{requireAuth()}} onReviewSuggestion={reviewAssistantSuggestion} onAuthorVersions={openAuthorVersions}
-                facts={planSource?planFacts:undefined} tasks={planSource?planTasks:undefined} structure={readOnly||studio.workspaceReadOnly?undefined:{operate:performStructure,busy:studio.structure.busy,error:studio.structure.error}}
+                facts={planSource?planFacts:undefined} tasks={planSource?planTasks:undefined} stash={planSource&&!readOnly?planStash:undefined} structure={readOnly||studio.workspaceReadOnly?undefined:{operate:performStructure,busy:studio.structure.busy,error:studio.structure.error}}
                 summaries={summaryWriter} outline={readOnly?undefined:(text)=>setOutlineImport(text)} copy={readOnly||studio.workspaceReadOnly?undefined:saveNovelCopy} referenceLabels={referenceLabels} together={readOnly||studio.workspaceReadOnly?undefined:suggestionsTogether}/>}
             {authorVariantSource&&<Drawer open={privateAuthorScope===authorVariantSource.key} size="2xl" title={t('novelEditor.variants.device.title')}
                 onClose={()=>{if(privateAuthorHandle.current?.preserve()!==false)setPrivateAuthorScope(null)}}>
@@ -777,7 +777,7 @@ export function NovelStudio() {
             {authorVariantSource&&authorSession?.key===authorVariantSource.key&&<NovelAuthorVariants ref={authorVariantsHandle} key={authorSession.key+authorSession.generationId+(authorSession.recovery?.storageKey??'')+String(authorSession.recovery?.writtenAt??'')}
                 source={authorVariantSource} generationId={authorSession.generationId} startEditing={authorSession.startEditing} canCreate={authorSession.canCreate&&!authorReadOnly} readOnly={authorReadOnly}
                 isDefaultWorkspace={workspaceContext?.workspaces.find(row=>row.id===storyWorkspace.workspaceId)?.is_default}
-                recoveryRecord={authorSession.recovery}
+                recoveryRecord={authorSession.recovery} stash={planSource&&!readOnly?planStash:undefined}
                 onClose={()=>setAuthorSession(null)} onReview={reviewAuthoredVariant} onRefine={refineAuthoredVersion}/>}
             <NovelManuscriptReader key={readerSession?.token??'closed'} open={Boolean(readerSession&&readerSession.key===readerSource?.key)} source={readerSource} story={story} preferences={reading.preferences} preferenceKey={studio.viewKey??null} activeChapterId={activeChapter?.id} activeSceneId={activeScene?.id} onClose={closeReader} onOpenScene={openReaderScene} onBookmark={readOnly?undefined:bookmarkReading}/>
             <NovelReadingPreferences open={readingScope !== null && readingScope === (studio.viewKey ?? story.id)} onClose={() => setReadingScope(null)} value={reading.preferences} onChange={reading.setPreferences} storageUnavailable={reading.storageUnavailable} />
@@ -934,6 +934,7 @@ export function NovelStudio() {
                             onDocumentChange={draft.onDocumentChange}
                             onRequestSaveFlush={draft.flush}
                             onGenerate={handleGenerate}
+                            getSettledSceneRevision={draft.getSettledSceneRevision}
                             onAcceptGeneration={async (generationId, variant) => {
                                 // Read-only, a candidate simply stays a candidate.
                                 if (sceneReadOnly) return

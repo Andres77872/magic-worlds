@@ -2,7 +2,7 @@ import { characters } from '@/ui/components/lists/fixtures'
 import { DEFAULT_ASSISTANT_TOOLS, type AppAssistantRun, type AppToolCapabilities } from '@/shared/types/appAssistantTools.types'
 
 export const toolCapabilities: AppToolCapabilities = {
-    version: 1, enabled: true, sources: ['guide','library','lorebooks','novels','resources'],
+    version: 1, enabled: true, sources: ['guide','library','lorebooks','novels','resources','conversations'],
     cards_edit: true, lorebooks_edit: true, novels_edit: false,
 }
 export const enabledTools = { ...structuredClone(DEFAULT_ASSISTANT_TOOLS), enabled: true, sources: [...toolCapabilities.sources] }

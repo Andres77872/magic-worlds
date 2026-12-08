@@ -65,3 +65,29 @@ it('explains a failed job, retries it, cancels a running one, and re-reads the s
     expect(await screen.findByText('The saved manuscript changed after this summary. Review the new summary, then build again.')).toBeInTheDocument()
     expect(changed).toHaveBeenCalledTimes(1)
 })
+
+it('says when the server cannot store or read export files: on a job it could not store, on downloading and on building', async () => {
+    const storage = () => new ApiError(503, 'Unavailable', { code: 'STORY_FILE_STORAGE_UNAVAILABLE' })
+    const failed = exportJob({ id: '5e2f9a41-7c3b-4d6e-8f10-2b9c4a7e6d53', status: 'failed', errorCode: 'STORY_FILE_STORAGE_UNAVAILABLE',
+        log: [{ at: '2026-10-18T12:00:00Z', code: 'queued' }, { at: '2026-10-18T12:03:00Z', code: 'failed', values: { code: 'STORY_FILE_STORAGE_UNAVAILABLE' } }] })
+    const done = exportJob({ status: 'completed', stage: 'done', sceneCount: 3, file: exportJobFile })
+    const download = vi.fn(async () => { throw storage() })
+    let refuse!: (error: unknown) => void
+    const start = vi.fn(() => new Promise<StoryExportJob>((_, reject) => { refuse = reject }))
+    render(<NovelExportJobs source={source(async () => [done, failed], { start, download })} manifest={exportManifest()} onSourceChanged={() => {}} />)
+
+    expect(await screen.findByText('The server could not store the finished file. Your writing is unchanged; try again later.')).toBeInTheDocument()
+    expect(screen.getByText('Failed: The server could not store the finished file. Your writing is unchanged; try again later.')).toBeInTheDocument()
+
+    const unavailable = 'The server cannot store or read export files right now. Your writing is unchanged; try again later.'
+    fireEvent.click(within(screen.getByText('Gull-Point.docx').closest('li') as HTMLElement).getByRole('button', { name: 'Download' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(unavailable)
+    expect(download).toHaveBeenCalledWith(done)
+    expect(downloads).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build in background' }))
+    expect(await screen.findByRole('button', { name: 'Queuing…' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await act(async () => { refuse(storage()) })
+    expect(await screen.findByRole('alert')).toHaveTextContent(unavailable)
+})

@@ -111,8 +111,6 @@ async function loadReview(scope: WorkspaceStorageScope, storyId: string, sceneId
     } catch { return { checkpoint: null, unavailable: true, unreadable: 0 } }
     finally { db?.close() }
 }
-/** Inspection only: the result is a saved account snapshot, never current authorization. */
-export const loadSavedReconciliation = (scope: WorkspaceStorageScope, storyId: string, sceneId: string) => loadReview(scope, storyId, sceneId)
 export interface SavedReconciliation { scope: WorkspaceStorageScope; checkpoint: ReconciliationCheckpoint }
 /** The device library can recover a review without an optional confirmed-read cache. */
 export async function listSavedReconciliations(owner: AccountStorageScope): Promise<{ items: SavedReconciliation[]; unavailable: boolean; unreadable: number }> {

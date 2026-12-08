@@ -1026,7 +1026,7 @@ describe('InteractionCenterPanel message deletion', () => {
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockImplementation((_sessionId: unknown, h: never) => {
             handlers = h
-            return { status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() }
+            return { status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() }
         })
         vi.spyOn(apiService, 'getImageJob').mockImplementation(async (jobId) => ({ job_id: jobId, status: 'in_progress', status_url: '', result_url: '' }))
         const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
@@ -1109,7 +1109,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
     it('sends turns with the scene image model picked in the composer', async () => {
         const sendChat = vi.fn()
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig())
 
         fireEvent.click(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ }))
@@ -1126,7 +1126,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
     it('draws scenes with the image model the chat\'s messages named', async () => {
         const sendChat = vi.fn()
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         chatModels.reading({ basePath: 'adventure-sessions', sessionId: 7 })({ llm_profile_id: null, image_profile_id: gptProfile.profile_id })
         renderPanel(makeConfig())
 
@@ -1140,7 +1140,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
     it('shows the previous image model again and says why when the server refuses the pick', async () => {
         vi.mocked(apiService.setChatImageSelection).mockRejectedValueOnce(new ApiError(404, 'gone', { code: 'IMAGE_PROFILE_UNAVAILABLE' }))
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig())
 
         fireEvent.click(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ }))
@@ -1154,7 +1154,7 @@ describe('InteractionCenterPanel message deletion', () => {
         let finish!: (id: number) => void
         const ensureSession = vi.fn(() => new Promise<number>((resolve) => { finish = resolve }))
         const sendChat = vi.fn()
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig(), [], Number.NaN, undefined, undefined, ensureSession)
 
         fireEvent.click(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ }))
@@ -1251,7 +1251,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
     it('turns scene images off for this chat from the composer', async () => {
         const sendChat = vi.fn()
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig())
 
         fireEvent.click(screen.getByRole('button', { name: 'Generated images on' }))
@@ -1267,7 +1267,7 @@ describe('InteractionCenterPanel message deletion', () => {
     })
 
     it('hides the image control when the server has no image engine', () => {
-        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_image_request: true, chat_images: false }, sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: false }, sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig())
         expect(screen.queryByRole('button', { name: /Generated images/ })).toBeNull()
     })
@@ -1640,7 +1640,7 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
     })
 
     function capabilities(status?: Record<string, boolean>) {
-        return toVoiceCapabilities({ surfaces: { narration: {} }, ...(status ? { status } : {}) })!
+        return toVoiceCapabilities({ providers: [], ...(status ? { status } : {}) })!
     }
 
     function captureSocket() {

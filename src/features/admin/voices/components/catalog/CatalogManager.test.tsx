@@ -119,7 +119,7 @@ describe('CatalogManager (AC-R2)', () => {
                 details: {
                     code: 'publish_precondition_failed',
                     message: 'The voice does not meet the publish rules.',
-                    failed: ['expressive_not_passed:es', 'call_consistency_low:es', 'no_expressive_sample:en', 'ivc_publish_blocked', 'source_not_allowed', 'replacement_not_call_eligible', 'brand_new_rule'],
+                    failed: ['flash_not_passed:es', 'call_consistency_low:es', 'no_own_sample:en', 'ivc_publish_blocked', 'source_not_allowed', 'replacement_not_call_eligible', 'brand_new_rule'],
                 },
             }),
         )
@@ -133,15 +133,15 @@ describe('CatalogManager (AC-R2)', () => {
         expect(refusal).toHaveTextContent('The server refused the change:')
         const items = within(refusal).getAllByRole('listitem').map((item) => item.textContent)
         expect(items).toEqual([
-            'Expressive (v4) has no pass in Spanish.',
+            'v4 has no pass in Spanish.',
             'Consistency with v4 is below 4 on the v4 review in Spanish.',
-            'No own Expressive showcase sample in English.',
+            'No own v4 showcase sample in English.',
             'Instant clones are not published until the instant clone publishing decision (P-15) is answered.',
             'This source kind cannot be published.',
             'The replacement voice is not call eligible.',
             'Not met: brand_new_rule',
         ])
-        expect(await screen.findByText(/^The voice does not meet the publish rules\. Expressive \(v4\) has no pass in Spanish\./)).toBeInTheDocument()
+        expect(await screen.findByText(/^The voice does not meet the publish rules\. v4 has no pass in Spanish\./)).toBeInTheDocument()
     })
 
     it('keeps Publish disabled while the stored replacement no longer qualifies, and says why', async () => {

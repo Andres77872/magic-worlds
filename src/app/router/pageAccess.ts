@@ -50,11 +50,6 @@ export const PAGE_ACCESS: Readonly<Record<PageType, PageAccess>> = {
     privacy: 'public',
     disclaimer: 'public',
     terms: 'public',
-    'gallery-characters': 'private',
-    'gallery-personas': 'private',
-    'gallery-worlds': 'private',
-    'gallery-items': 'private',
-    'gallery-adventures': 'private',
     'gallery-lorebooks': 'private',
     'gallery-resources': 'private',
     'gallery-media': 'private',
@@ -84,8 +79,7 @@ export function pageNeedsWorkspace(page: PageType, isAuthenticated: boolean): bo
  * Pages that already have a guest mode stay off this list: the creators (draft,
  * then sign in to save), story (reauthentication gate), assistant, profile
  * (email credit-claim links), billing, the model/image/voice settings, admin
- * consoles, the card galleries (gated in-page), and the session pages a guest
- * can only reach through a link.
+ * consoles, and the session pages a guest can only reach through a link.
  */
 export type GuestGateKind = 'library' | 'play' | 'media' | 'notifications' | 'community'
 

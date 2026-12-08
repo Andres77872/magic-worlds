@@ -284,7 +284,7 @@
         "documentHash": "eab4b1040c4ba8fb74ff7172a1b834818bc2de2287feab4247a77e20c9acfcd8",
         "variantHash": "e565d5d1ba17c26fa2cb0ea6eb07435e9fd1b2cf872ec01493bbb86ba1babaa3"
       },
-      "status": "stashed",
+      "status": "candidate",
       "appliedRevision": null,
       "createdAt": "2026-10-17T15:30:46",
       "updatedAt": "2026-10-17T15:30:46"
@@ -405,7 +405,8 @@
         "status": "rejected",
         "appliedRevision": null,
         "createdAt": "2026-10-17T15:30:46",
-        "updatedAt": "2026-10-17T15:30:46"
+        "updatedAt": "2026-10-17T15:30:46",
+        "saved": false
       },
       {
         "id": "50cace2b-c4c1-4f91-838b-1812e7fb9793",
@@ -415,10 +416,11 @@
         "variantHash": "e565d5d1ba17c26fa2cb0ea6eb07435e9fd1b2cf872ec01493bbb86ba1babaa3",
         "title": "Retained authored alternative 2",
         "baseRevision": 2,
-        "status": "stashed",
+        "status": "candidate",
         "appliedRevision": null,
         "createdAt": "2026-10-17T15:30:46",
-        "updatedAt": "2026-10-17T15:30:46"
+        "updatedAt": "2026-10-17T15:30:46",
+        "saved": true
       },
       {
         "id": "26e878a7-6d02-4bb0-9e62-90bb9fa64ec6",
@@ -431,7 +433,8 @@
         "status": "accepted",
         "appliedRevision": 3,
         "createdAt": "2026-10-17T15:30:46",
-        "updatedAt": "2026-10-17T15:30:46"
+        "updatedAt": "2026-10-17T15:30:46",
+        "saved": false
       }
     ],
     "nextBefore": null

@@ -32,7 +32,7 @@ export function useAuthorVariantSource(storyId: string | null, workspace: StoryW
                 const api = client(), [detail, parent] = await Promise.all([api.getStoryGenerationHistoryDetail(storyId, generationId, { signal }), api.getStoryRefinementParent(storyId, generationId, { signal })])
                 signal.throwIfAborted(); client()
                 const p = parent.parent, g = detail.generation
-                if (detail.location !== 'active' || !['candidate', 'stashed'].includes(g.status) || p.id !== g.id || p.sceneId !== g.sceneId
+                if (detail.location !== 'active' || g.status !== 'candidate' || p.id !== g.id || p.sceneId !== g.sceneId
                     || p.chapterId !== g.chapterId || p.baseRevision !== g.baseRevision || p.command !== g.command || p.output !== g.output || p.instruction !== (g.instruction ?? null)) throw changed()
                 const document = await api.getStorySceneDocument(storyId, p.sceneId)
                 signal.throwIfAborted(); client()
@@ -52,7 +52,7 @@ export function useAuthorVariantSource(storyId: string | null, workspace: StoryW
                 if (!verifyStoryVariantSnapshot(v, storyId)) throw changed()
                 const before = await api.getStoryStudioIndex(storyId, { signal })
                 const fresh = await api.getStoryVariant(storyId, v.id, { signal })
-                if (!['candidate', 'stashed'].includes(fresh.status) || canonicalJson(storyVariantReference(fresh.variant)) !== canonicalJson(storyVariantReference(v))
+                if (fresh.status !== 'candidate' || canonicalJson(storyVariantReference(fresh.variant)) !== canonicalJson(storyVariantReference(v))
                     || canonicalJson(fresh.variant) !== canonicalJson(v)) throw changed()
                 const preview = await api.previewStoryVariant(storyId, variantSnapshotIntent(v), { signal })
                 const [index, detail] = await Promise.all([api.getStoryStudioIndex(storyId, { signal }), api.getStoryGenerationHistoryDetail(storyId, v.parent.parent.id, { signal })])
@@ -60,7 +60,7 @@ export function useAuthorVariantSource(storyId: string | null, workspace: StoryW
                 const head = index.chapters.flatMap(chapter => chapter.scenes).find(scene => scene.id === v.operation.sceneId), g = detail.generation, p = v.parent.parent
                 if (before.sourceVersion !== index.sourceVersion || index.status === 'archived' || index.trashedAt || !head || head.inheritance?.readOnly || head.trashedAt
                     || head.revision !== v.operation.expectedRevision || head.contentHash !== v.operation.expectedContentHash || canonicalJson(preview) !== canonicalJson(v)
-                    || detail.location !== 'active' || !['candidate', 'stashed'].includes(g.status) || g.id !== p.id || g.sceneId !== p.sceneId || g.chapterId !== p.chapterId
+                    || detail.location !== 'active' || g.status !== 'candidate' || g.id !== p.id || g.sceneId !== p.sceneId || g.chapterId !== p.chapterId
                     || g.baseRevision !== p.baseRevision || g.command !== p.command || g.output !== p.output || (g.instruction ?? null) !== p.instruction) throw changed()
                 return { index, detail, variant: fresh.variant, documentSignature: documentSignature(v.baseDocument) }
             },

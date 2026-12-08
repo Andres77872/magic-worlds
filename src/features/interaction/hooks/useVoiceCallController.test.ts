@@ -4,7 +4,6 @@ beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VoicePlaybackBuffer, VoicePlaybackState } from '../audio/voicePlaybackBuffer'
-import type { VoiceTurnClientMetricsFrame } from '@/shared/types/voice.types'
 import type { CapturedVoiceSegment } from '../audio/voiceVadWorklet'
 import type { MicrophoneCaptureApi, UseMicrophoneCaptureOptions } from './useMicrophoneCapture'
 import type { VoiceCallSocketApi, VoiceCallSocketHandlers } from './useVoiceCallSocket'
@@ -1182,191 +1181,22 @@ describe('useVoiceCallController', () => {
         })
     })
 
-    describe('protocol v2 turn metrics (R01)', () => {
-        const PROTOCOL_V2 = { version: 2, client_metrics: 1 }
-        const v2Ready = (protocol: unknown = PROTOCOL_V2) => ({ ...readyFrame(), protocol }) as never
-        const turnEnd = (turnId = 'turn-1') => ({ type: 'voice_turn_end' as const, voice_session_id: 'voice-1', turn_id: turnId, status: 'completed' as const, partial: false, duration_ms: 900 })
-
-        function withMetricsTransport() {
-            const turnMetrics = vi.fn<(frame: VoiceTurnClientMetricsFrame) => boolean>(() => true)
-            mocks.socketApi!.turnMetrics = turnMetrics
-            Object.assign(mocks.playback!, { playedMs: vi.fn(() => 2_400.4), playbackPath: vi.fn(() => 'media_source') })
-            mocks.microphoneApi!.outputLatencyMs = () => 21
-            return turnMetrics
-        }
-
-        async function renderCall(protocol?: unknown) {
+    describe('leaving the call screen', () => {
+        it('ends the call over the socket as navigation, then closes it', async () => {
             const rendered = renderController()
             await act(async () => { await rendered.result.current.startCall() })
-            act(() => mocks.socketHandlers?.onReady?.(protocol === undefined ? readyFrame() : v2Ready(protocol)))
-            return rendered
-        }
-
-        function playTurnOut(turnId = 'turn-1') {
-            act(() => mocks.socketHandlers?.onTurnStart?.({ ...turnStart(turnId), segment_seq: 1 }))
-            act(() => mocks.socketHandlers?.onAudioChunk?.(chunk(turnId)))
-            emitPlayback('buffering', turnId)
-            emitPlayback('playing', turnId)
-            act(() => mocks.socketHandlers?.onTurnEnd?.(turnEnd(turnId)))
-            emitPlayback('idle', turnId)
-        }
-
-        it('speaks protocol v2 on voice_start', async () => {
-            await renderCall()
-            expect(mocks.socketApi!.start).toHaveBeenCalledWith(expect.objectContaining({ type: 'voice_start', protocol_version: 2 }))
-        })
-
-        it('reports a played turn once, with its upload, ack and playback timeline, to a v2 server', async () => {
-            const turnMetrics = withMetricsTransport()
-            await renderCall(PROTOCOL_V2)
-            act(() => mocks.microphoneOptions?.onSegment?.({ ...createSegment(1), speech_end_perf_ms: performance.now() - 600 }))
-            await waitFor(() => expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1))
-            act(() => mocks.socketHandlers?.onSegmentAck?.({ type: 'voice_segment_ack', voice_session_id: 'voice-1', seq: 1, status: 'received' }))
-            act(() => mocks.socketHandlers?.onTurnStart?.({ ...turnStart(), segment_seq: 1 }))
-            act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
-            emitPlayback('buffering')
-            emitPlayback('playing')
-            act(() => mocks.socketHandlers?.onTurnEnd?.(turnEnd()))
-            // Still audible: it settles when playback goes idle.
-            expect(turnMetrics).not.toHaveBeenCalled()
-            emitPlayback('idle')
-
-            expect(turnMetrics).toHaveBeenCalledOnce()
-            const frame: Record<string, unknown> = { ...turnMetrics.mock.calls[0][0] }
-            expect(frame).toMatchObject({
-                type: 'voice_turn_client_metrics', v: 1, turn_id: 'turn-1', segment_seq: 1, outcome: 'played',
-                output_latency_ms: 21, played_ms: 2_400, chunks: 1, stalls: 0, stall_ms: 0,
-                playback_path: 'media_source', aec: 'on', autoplay_blocked: false,
-            })
-            for (const field of ['speech_end_to_upload_ms', 'upload_to_ack_ms', 'speech_end_to_turn_start_ms', 'speech_end_to_first_chunk_ms', 'speech_end_to_playing_ms', 'turn_start_to_first_chunk_ms', 'first_chunk_to_playing_ms', 'v2v_ms']) {
-                expect(frame[field], field).toEqual(expect.any(Number))
-            }
-            // The same number the upload carried as vad.speech_end_lag_ms.
-            expect(frame.speech_end_to_upload_ms).toBe(mocks.apiService.uploadVoiceSegment.mock.calls[0][1].vad.speech_end_lag_ms)
-            expect(frame.v2v_ms).toBe((frame.speech_end_to_playing_ms as number) + 21)
-            expect(frame).not.toHaveProperty('barge_in_onset_to_pause_ms')
-        })
-
-        it.each([
-            ['no protocol (a v1 server)', undefined],
-            ['a string version', { version: '2', client_metrics: 1 }],
-            ['no client_metrics', { version: 2 }],
-            ['a non-object', 'v2'],
-        ])('never sends metrics for %s', async (_label, protocol) => {
-            const turnMetrics = withMetricsTransport()
-            await renderCall(protocol === undefined ? undefined : protocol)
-            playTurnOut()
-            await act(async () => { await Promise.resolve() })
-            expect(turnMetrics).not.toHaveBeenCalled()
-        })
-
-        it('reports an automatic barge-in as interrupted, with its onset, before the cancel', async () => {
-            vi.useFakeTimers()
-            const turnMetrics = withMetricsTransport()
-            await renderCall(PROTOCOL_V2)
-            act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
-            act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
-            emitPlayback('playing')
-            await act(async () => { vi.advanceTimersByTime(3_000) })
-            act(() => mocks.microphoneOptions?.onVadState?.('speech_start'))
-
-            expect(mocks.socketApi!.bargeIn).toHaveBeenCalledWith({ type: 'voice_barge_in', reason: 'barge_in', turn_id: 'turn-1', played_ms: 2_400 })
-            expect(turnMetrics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-                turn_id: 'turn-1', outcome: 'interrupted', played_ms: 2_400, barge_in_onset_to_pause_ms: expect.any(Number),
-            }))
-            const cancels = vi.mocked(mocks.playback!.cancel).mock.invocationCallOrder
-            expect(turnMetrics.mock.invocationCallOrder[0]).toBeLessThan(cancels[cancels.length - 1])
-            // The server's own cancel of the same turn reports nothing new.
-            act(() => mocks.socketHandlers?.onCancelled?.({ type: 'voice_cancelled', voice_session_id: 'voice-1', turn_id: 'turn-1', reason: 'barge_in' }))
-            expect(turnMetrics).toHaveBeenCalledOnce()
-        })
-
-        it('dates an automatic barge-in back to the speech onset the VAD reports', async () => {
-            const turnMetrics = withMetricsTransport()
-            await renderCall(PROTOCOL_V2)
-            const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000)
-            const wallClock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-            try {
-                act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
-                act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
-                emitPlayback('playing')
-                // Past the AEC warm-up.
-                clock.mockReturnValue(4_000)
-                wallClock.mockReturnValue(4_000)
-                // speech_start lands after minSpeech: the caller began talking 500 ms earlier.
-                act(() => mocks.microphoneOptions?.onVadState?.('speech_start', { at_ms: 4_000, onset_lag_ms: 500 }))
-            } finally {
-                clock.mockRestore()
-                wallClock.mockRestore()
-            }
-            expect(turnMetrics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: 'interrupted', barge_in_onset_to_pause_ms: 500 }))
-        })
-
-        it('reports open turns and ends as navigation over the socket when the call screen unmounts', async () => {
-            const turnMetrics = withMetricsTransport()
-            const { unmount } = await renderCall(PROTOCOL_V2)
+            act(() => mocks.socketHandlers?.onReady?.(readyFrame()))
             act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
             act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
             emitPlayback('playing')
 
-            unmount()
-            expect(turnMetrics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn_id: 'turn-1', outcome: 'cancelled' }))
+            rendered.unmount()
             expect(mocks.socketApi!.end).toHaveBeenCalledExactlyOnceWith('navigation')
             const endOrder = vi.mocked(mocks.socketApi!.end).mock.invocationCallOrder[0]
-            expect(turnMetrics.mock.invocationCallOrder[0]).toBeLessThan(endOrder)
             const closes = vi.mocked(mocks.socketApi!.close).mock.invocationCallOrder
             expect(endOrder).toBeLessThan(closes[closes.length - 1])
             // The HTTP end stays as the escape hatch; the server keeps whichever end lands first.
             await waitFor(() => expect(mocks.apiService.endVoiceCall).toHaveBeenCalledWith(7, { voiceSessionId: 'voice-1', reason: 'user' }, { keepalive: true }))
-        })
-
-        it('reports the Interrupt button without a barge-in onset', async () => {
-            const turnMetrics = withMetricsTransport()
-            const { result } = await renderCall(PROTOCOL_V2)
-            act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
-            act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
-            emitPlayback('playing')
-            act(() => { result.current.bargeIn() })
-            expect(turnMetrics).toHaveBeenCalledOnce()
-            expect(turnMetrics.mock.calls[0][0]).toMatchObject({ outcome: 'interrupted' })
-            expect(turnMetrics.mock.calls[0][0]).not.toHaveProperty('barge_in_onset_to_pause_ms')
-        })
-
-        it('reports a superseded turn as cancelled', async () => {
-            const turnMetrics = withMetricsTransport()
-            await renderCall(PROTOCOL_V2)
-            act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
-            act(() => mocks.socketHandlers?.onCancelled?.({ type: 'voice_cancelled', voice_session_id: 'voice-1', turn_id: 'turn-1', reason: 'superseded' }))
-            expect(turnMetrics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn_id: 'turn-1', outcome: 'cancelled', chunks: 0, playback_path: 'none' }))
-        })
-
-        it('reports a turn still open at call end before voice_end, and resets the capability per call', async () => {
-            const turnMetrics = withMetricsTransport()
-            const { result } = await renderCall(PROTOCOL_V2)
-            act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
-            act(() => mocks.socketHandlers?.onAudioChunk?.(chunk()))
-            emitPlayback('playing')
-            await act(async () => { await result.current.endCall() })
-            expect(turnMetrics).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn_id: 'turn-1', outcome: 'cancelled' }))
-            expect(turnMetrics.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(mocks.socketApi!.end).mock.invocationCallOrder[0])
-
-            // "Call again" reaches a v1 server: nothing is sent on that call.
-            await act(async () => { await result.current.startCall() })
-            act(() => mocks.socketHandlers?.onReady?.(readyFrame()))
-            playTurnOut('turn-2')
-            await act(async () => { await result.current.endCall() })
-            expect(turnMetrics).toHaveBeenCalledOnce()
-        })
-
-        it('keeps the call running when the metrics transport fails', async () => {
-            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-            const turnMetrics = withMetricsTransport()
-            turnMetrics.mockImplementation(() => { throw new Error('socket gone') })
-            const { result } = await renderCall(PROTOCOL_V2)
-            playTurnOut()
-            expect(turnMetrics).toHaveBeenCalledOnce()
-            expect(result.current.state).toBe('listening')
-            warn.mockRestore()
         })
     })
 })

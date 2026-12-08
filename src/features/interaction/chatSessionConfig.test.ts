@@ -37,17 +37,12 @@ describe('storedMessagesToTurns', () => {
                         forwardOptions: [{ label: 'Enter', message: 'I enter.' }],
                         imagePrompt: 'An ancient gate opening at dusk.',
                     },
-                    image_job: {
-                        job_id: 'image-1',
-                        status_url: '/images/jobs/image-1',
-                        result_url: '/images/jobs/image-1/result',
-                    },
-                    image_job_status: 'completed',
-                    image_assets: [{ asset_id: 'asset-1', url: '/images/assets/asset-1.webp', content_type: 'image/webp' }],
                     tts_segments: {
                         '0': { segment_index: 0, status: 'completed', url: '/tts/assets/asset-1.mp3' },
                     },
                 },
+                image_generations: [{ job_id: 'image-1', status: 'completed', trigger: 'auto',
+                    assets: [{ asset_id: 'asset-1', url: '/images/assets/asset-1.webp', content_type: 'image/webp' }] }],
             }),
             message({ message_id: 1, sequence_no: 1 }),
         ])
@@ -60,31 +55,25 @@ describe('storedMessagesToTurns', () => {
             turnId: 'turn-1',
             imagePrompt: 'An ancient gate opening at dusk.',
         })
-        // A row from an older server: its one metadata slot becomes one generation.
         expect(turns[1].imageGenerations).toEqual([expect.objectContaining({
             job_id: 'image-1',
             status: 'completed',
             assistant_message_id: 2,
             trigger: 'auto',
-            prompt: 'An ancient gate opening at dusk.',
             assets: [{ asset_id: 'asset-1', url: '/images/assets/asset-1.webp', content_type: 'image/webp' }],
         })])
+        expect(turns[1].imageGenerationsUnavailable).toBeUndefined()
         expect(turns[1].segments).toEqual([{ kind: 'narrator', content: 'The gate opens.' }])
         expect(turns[1].ttsSegments).toEqual([
             { segment_index: 0, status: 'completed', url: '/tts/assets/asset-1.mp3' },
         ])
     })
 
-    it('maps every image job of a reply from image_generations, oldest first, over the legacy slot', () => {
+    it('maps every image job of a reply from image_generations, oldest first', () => {
         const [turn] = storedMessagesToTurns([message({
             message_id: 5,
             role: 'assistant',
             content: 'The lantern flares.',
-            metadata: {
-                image_job: { job_id: 'legacy-job' },
-                image_job_status: 'completed',
-                image_assets: [{ asset_id: 'legacy', url: '/images/assets/legacy.webp', content_type: 'image/webp' }],
-            },
             image_generations: [
                 { job_id: 'job-2', status: 'in_progress', assets: [], trigger: 'regenerate', created_at: '2026-07-12T00:02:00Z',
                     prompt: 'A lantern flaring in a secret archive.', model_display_name: 'Flux schnell', credit_cost: 1 },
@@ -106,20 +95,30 @@ describe('storedMessagesToTurns', () => {
     it('leaves a reply without image jobs without generations', () => {
         const [turn] = storedMessagesToTurns([message({ role: 'assistant', content: 'Quiet.', image_generations: [] })])
         expect(turn.imageGenerations).toBeUndefined()
-        const [legacy] = storedMessagesToTurns([message({ role: 'assistant', content: 'Quiet.', metadata: { image_job_status: 'quota_exceeded' } })])
-        expect(legacy.imageGenerations).toBeUndefined()
+        expect(turn.imageGenerationsUnavailable).toBeUndefined()
     })
 
-    it('falls back to the legacy slot when the server sends an empty image list', () => {
-        // The server sends empty lists when it cannot read the image jobs; the automatic image is still in the metadata.
+    it('never reads image state from the message metadata', () => {
+        // Rows written by older servers can still carry the retired single-image slot.
         const [turn] = storedMessagesToTurns([message({
             message_id: 5,
             role: 'assistant',
             content: 'The lantern flares.',
-            metadata: { image_job: { job_id: 'legacy-job' }, image_job_status: 'in_progress' },
+            metadata: { image_job: { job_id: 'old-job' }, image_job_status: 'completed',
+                image_assets: [{ asset_id: 'old', url: '/images/assets/old.webp', content_type: 'image/webp' }] },
             image_generations: [],
         })])
-        expect(turn.imageGenerations).toEqual([expect.objectContaining({ job_id: 'legacy-job', status: 'in_progress', trigger: 'auto' })])
+        expect(turn.imageGenerations).toBeUndefined()
+    })
+
+    it('marks a reply whose images the server could not read as unknown, not empty', () => {
+        const [user, reply] = storedMessagesToTurns([
+            message({ message_id: 4, sequence_no: 1, image_generations: [] }),
+            message({ message_id: 5, sequence_no: 2, role: 'assistant', content: 'The lantern flares.', image_generations: null }),
+        ])
+        expect(reply.imageGenerations).toBeUndefined()
+        expect(reply.imageGenerationsUnavailable).toBe(true)
+        expect(user.imageGenerationsUnavailable).toBeUndefined()
     })
 
     it('marks only pending and streaming rows as streaming', () => {

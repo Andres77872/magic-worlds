@@ -6,7 +6,7 @@ import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import { ApiError, type ApiService } from '@/infrastructure/api'
 import type { CardCloneResponse } from '@/shared'
-import { buildGalleryCardHash, galleryPageForType } from '../galleryLinks'
+import { buildOwnedCardsHash } from '../galleryLinks'
 import type { GalleryItem, GalleryType } from '../galleryConfig'
 import { errorMessage } from '@/utils/errors'
 
@@ -46,8 +46,8 @@ export interface CardImportOptions {
 }
 
 /**
- * Single owner of the community/shared card IMPORT workflow, reused by the
- * community gallery, the public gallery view, and the shared-link page so all
+ * Single owner of the community/shared card IMPORT workflow, reused by
+ * Community, the Library import dialog and the shared-link page so all
  * three behave identically: auth-guard, warn+confirm on re-import (server 409 /
  * `already_imported`), force re-import, toasts, and a library refresh.
  * Workspace R1: imports land in an explicit destination workspace (document 15).
@@ -145,7 +145,8 @@ export function useCardImport(options: CardImportOptions = {}) {
         (cardId: string, galleryType: GalleryType) => {
             if (!isContentTypeFeatureEnabled(galleryType)) return
             setPendingConfirm(null)
-            setPage(galleryPageForType(galleryType), { hash: buildGalleryCardHash(galleryType, cardId) })
+            // The copy may live in another workspace: the link names the card, and its owner is looked up.
+            setPage('library', { hash: buildOwnedCardsHash(galleryType, { cardId }) })
         },
         [setPage, featureFlagGeneration],
     )

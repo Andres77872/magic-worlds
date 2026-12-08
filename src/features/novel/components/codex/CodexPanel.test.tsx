@@ -139,8 +139,8 @@ const RAW_LOREBOOK = {
     name: 'Twin Courts',
     description: 'Court lore',
     entries: [
-        { entry_id: 'entry-1', title: 'The Glass Pact', entry_type: 'rule', content: 'An oath sworn on shattered mirrors.', keys: ['pact'], enabled: true },
-        { entry_id: 'entry-2', title: 'The Mirror Court', entry_type: 'place', content: 'A palace of halls.', keys: ['court'], enabled: true },
+        { id: 'entry-1', title: 'The Glass Pact', entryType: 'rule', content: 'An oath sworn on shattered mirrors.', keys: ['pact'], enabled: true },
+        { id: 'entry-2', title: 'The Mirror Court', entryType: 'place', content: 'A palace of halls.', keys: ['court'], enabled: true },
     ],
 }
 

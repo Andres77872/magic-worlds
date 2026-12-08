@@ -3,15 +3,19 @@ import { useContext } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { sessionAuthValue, signInTestUser } from '@/test-utils/authSession'
+
+// Auth: a signed-in session from the real coordinator, so private writes proceed.
 vi.mock('@/app/hooks', () => ({
-    useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
+    useAuth: () => sessionAuthValue(),
     useData: () => ({}),
     useNavigation: () => ({}),
 }))
 
 vi.mock('../hooks/useAuth', () => ({
-    useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
+    useAuth: () => sessionAuthValue(),
 }))
+beforeEach(() => signInTestUser())
 
 const workspaceMock = vi.hoisted(() => ({
     status: 'ready' as const,

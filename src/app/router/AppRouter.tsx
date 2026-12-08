@@ -33,6 +33,7 @@ import {
 } from '../../features/workspaces/components/WorkspaceNotices'
 import { StoryReauthenticationGate } from './StoryReauthenticationGate'
 import { LinkedEditorGate } from './LinkedEditorGate'
+import { isRouteFeatureEnabled } from './linkAvailability'
 import { guestGateFor, pageNeedsWorkspace } from './pageAccess'
 import {
     WorkspaceStaleDialog,
@@ -55,7 +56,6 @@ const CharacterChat = lazy(() => import('../../features/characterChat/components
 const ChatroomPage = lazy(() => import('../../features/characterChat/components/ChatroomPage').then(m => ({ default: m.ChatroomPage })))
 const CallsPage = lazy(() => import('../../features/call/components/CallsPage').then(m => ({ default: m.CallsPage })))
 const LibraryPage = lazy(() => import('../../features/library/components/LibraryPage').then(m => ({ default: m.LibraryPage })))
-const GalleryPage = lazy(() => import('../../features/gallery/components/GalleryPage').then(m => ({ default: m.GalleryPage })))
 const CommunityGalleryPage = lazy(() => import('../../features/gallery/components/CommunityGalleryPage').then(m => ({ default: m.CommunityGalleryPage })))
 const AppAssistantPage = lazy(() => import('../../features/appAssistant/components/AppAssistantPage').then(m => ({ default: m.AppAssistantPage })))
 const SharedCardPage = lazy(() => import('../../features/gallery/components/SharedCardPage').then(m => ({ default: m.SharedCardPage })))
@@ -86,7 +86,7 @@ const GuestGateRoute = lazy(() => import('./GuestGateRoute').then(m => ({ defaul
 
 export function AppRouter() {
     useFeatureFlags()
-    const { currentPage, setPage } = useNavigation()
+    const { currentPage, currentHash, setPage } = useNavigation()
     const { loadingState } = useData()
     const {
         isLoginModalOpen,
@@ -105,7 +105,8 @@ export function AppRouter() {
     const cardPreview = useCardPreviewModal()
     const mainRef = useRef<HTMLElement>(null)
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
-    const pageEnabled = isPageFeatureEnabled(currentPage)
+    // The hash can name a mode or card type with a grant of its own (group chats, adventures).
+    const pageEnabled = isRouteFeatureEnabled(currentPage, currentHash)
     // The novel studio's focus mode asks the shell to step aside: no rail, no top bar.
     const chromeHidden = useAppChromeHidden() && currentPage === 'story'
 
@@ -210,11 +211,6 @@ export function AppRouter() {
                                 <>
                                     {currentPage === 'landing' && <LandingPage />}
                                     {currentPage === 'library' && <LibraryPage />}
-                                    {currentPage === 'gallery-characters' && <GalleryPage type="character" />}
-                                    {currentPage === 'gallery-personas' && <GalleryPage type="persona" />}
-                                    {currentPage === 'gallery-worlds' && <GalleryPage type="world" />}
-                                    {currentPage === 'gallery-items' && <GalleryPage type="item" />}
-                                    {currentPage === 'gallery-adventures' && <GalleryPage type="adventure" />}
                                     {currentPage === 'gallery-lorebooks' && <LorebookGalleryPage />}
                                     {currentPage === 'gallery-resources' && <LorebookResourcesGalleryPage />}
                                     {currentPage === 'gallery-stories' && <NovelGalleryPage />}

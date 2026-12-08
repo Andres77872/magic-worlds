@@ -12,7 +12,8 @@ import * as retention from '@/features/novel/persistence/deviceNovelStorage'
 
 const session=vi.hoisted(()=>({userHash:'life-author',accountKey:'life-author:1',authEpoch:1,workspaceId:'work-one',workspaceEpoch:1}))
 const api=vi.hoisted(()=>({getPlayCounts:vi.fn().mockResolvedValue({ worlds:0,items:0,chats:0,adventures:0,novels:0,lorebooks:0 }),getCharacters:vi.fn(),getWorlds:vi.fn(),getItems:vi.fn(),getAdventureTemplates:vi.fn(),getAdventureSessions:vi.fn(),getCharacterChats:vi.fn(),getLorebooks:vi.fn(),getStories:vi.fn(),getStoryStudioIndex:vi.fn(),getStoryStudioScene:vi.fn(),storyLifecycle:vi.fn()}))
-vi.mock('../hooks/useAuth',()=>({useAuth:()=>({...session,isAuthenticated:true,sessionPhase:'authenticated',openLoginModal:vi.fn()})}))
+import { testAuthValue } from '@/test-utils/authSession'
+vi.mock('../hooks/useAuth',()=>({useAuth:()=>testAuthValue(session)}))
 vi.mock('../hooks/useWorkspace',()=>({useWorkspace:()=>({status:'ready',api,selectedWorkspaceId:session.workspaceId,workspaceEpoch:session.workspaceEpoch})}))
 vi.mock('../hooks/usePageFocus',()=>({usePageFocus:()=>true,isPageFocused:()=>true}))
 vi.mock('@/infrastructure',async(importOriginal)=>({...await importOriginal<typeof import('@/infrastructure')>(),apiService:api}))

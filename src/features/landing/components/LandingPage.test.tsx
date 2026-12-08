@@ -251,8 +251,7 @@ describe('LandingPage (returning dashboard)', () => {
 
     it('disables the cast rail and search Call buttons with the Calls page copy while calls are switched off', async () => {
         const capabilities = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue({
-            surfaces: [],
-            provider_route: 'elevenlabs',
+            providers: [],
             consent_version_required: 'voice-v2',
             status: { narration_available: true, calls_available: false, auto_narration_paused: false },
         })

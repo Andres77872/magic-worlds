@@ -35,8 +35,7 @@ export type MicrophoneCaptureErrorCode =
 export interface UseMicrophoneCaptureOptions {
     consentGranted: boolean
     onSegment?: (segment: CapturedVoiceSegment) => void
-    /** `onset_lag_ms` (speech_start only): how long the utterance had been voiced when it was announced. */
-    onVadState?: (state: 'speech_start' | 'speech_end' | 'silence', details?: { seq?: number; at_ms: number; rms?: number; onset_lag_ms?: number }) => void
+    onVadState?: (state: 'speech_start' | 'speech_end' | 'silence', details?: { seq?: number; at_ms: number; rms?: number }) => void
     /** Live input level (0..1) — at most ~15 Hz and only on changes ≥ 0.02, so it can drive React state. */
     onLevel?: (level: number) => void
     aggressiveness?: VoiceVadAggressiveness
@@ -55,11 +54,6 @@ export interface MicrophoneCaptureApi {
     echoCancellation: boolean | null
     /** True once the no-input watchdog restarted capture with raw constraints (echo cancellation off). */
     rawFallbackActive: boolean
-    /**
-     * The capture AudioContext's `outputLatency` (else `baseLatency`) in whole ms; null when
-     * capture is off or the browser exposes neither. Optional so test doubles stay valid.
-     */
-    outputLatencyMs?: () => number | null
     start: () => Promise<boolean>
     stop: () => void
     mute: () => void
@@ -380,7 +374,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
             startSeq: Math.max(seqCursorRef.current, nextSeqRef.current),
         })
         segmenterRef.current = segmenter
-        workletNode.port.onmessage = (event: MessageEvent<VoiceVadWorkletMessage | { type?: string; state?: string; seq?: number; rms?: number; onset_lag_ms?: number }>) => {
+        workletNode.port.onmessage = (event: MessageEvent<VoiceVadWorkletMessage | { type?: string; state?: string; seq?: number; rms?: number }>) => {
             const data = event.data
             if (data?.type === 'level') {
                 handleLevel((data as { rms?: number }).rms)
@@ -391,12 +385,10 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
                 // R0-BE-37: stamp the segment this speech_end closed with its end of speech
                 // (arrival minus the hang-over); its upload measures from there.
                 if (data.state === 'speech_end') segmenter.noteSpeechEnd(data as Partial<VoiceVadSpeechEndMessage>)
-                const onsetLagMs = 'onset_lag_ms' in data ? data.onset_lag_ms : undefined
                 optionsRef.current.onVadState?.(data.state as 'speech_start' | 'speech_end' | 'silence', {
                     seq: data.seq,
                     at_ms: Math.max(0, Math.round(performance.now() - captureStartedAtRef.current)),
                     rms: data.rms,
-                    ...(typeof onsetLagMs === 'number' && Number.isFinite(onsetLagMs) && onsetLagMs >= 0 ? { onset_lag_ms: onsetLagMs } : {}),
                 })
                 return
             }
@@ -596,15 +588,6 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         setMuted(false)
     }, [armLivenessWatchdog])
 
-    const outputLatencyMs = useCallback((): number | null => {
-        const context = audioContextRef.current as (AudioContext & { outputLatency?: number }) | null
-        if (!context) return null
-        for (const seconds of [context.outputLatency, context.baseLatency]) {
-            if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) return Math.round(seconds * 1000)
-        }
-        return null
-    }, [])
-
     const configure = useCallback((tuning: Partial<VoiceVadTuning>) => {
         const next = definedTuning(tuning)
         tuningOverridesRef.current = { ...tuningOverridesRef.current, ...next }
@@ -629,7 +612,6 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         nextSeq,
         echoCancellation,
         rawFallbackActive,
-        outputLatencyMs,
         start,
         stop,
         mute,

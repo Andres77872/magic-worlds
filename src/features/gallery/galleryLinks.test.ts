@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { PageType } from '@/shared'
 import {
     buildCardEditHash,
-    buildGalleryModeHash,
-    buildGalleryViewHash,
+    buildGroupChatHash,
+    buildOwnedCardsHash,
     buildResourceHash,
     buildSharedCardHash,
+    isGroupChatHash,
+    legacyContentRef,
+    legacyGalleryRoute,
     pageFromHash,
     pageHash,
     parseCardEditHash,
@@ -13,6 +16,8 @@ import {
     parseResourceEditHash,
     parseSharedCardToken,
 } from './galleryLinks'
+
+const WORKSPACE_ID = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
 
 const STATIC_PAGE_HASHES: Array<[PageType, string]> = [
     ['chatroom', '#/chatroom'],
@@ -35,41 +40,99 @@ describe('galleryLinks static page routes', () => {
     })
 })
 
-describe('galleryLinks gallery routes', () => {
-    it('parses shared card links without dropping the card id', () => {
+describe('galleryLinks retired type-gallery links', () => {
+    it('reads the type, card, mode and view an old link named', () => {
         expect(parseGalleryHash('#/gallery/characters?card=c99')).toEqual({
             type: 'character',
-            page: 'gallery-characters',
             cardId: 'c99',
             mode: undefined,
             view: undefined,
         })
+        expect(parseGalleryHash('#/gallery/characters?mode=group-chat')?.mode).toBe('group-chat')
+        expect(parseGalleryHash('#/gallery/worlds?view=public')?.view).toBe('public')
     })
 
-    it('builds and parses character group selection mode links', () => {
-        const hash = buildGalleryModeHash('character', 'group-chat')
+    it('opens an owned type link in the Library with that type filter and the card revealed', () => {
+        expect(legacyGalleryRoute('#/gallery/worlds')).toEqual({ page: 'library', hash: '#/library?card_type=world' })
+        expect(legacyGalleryRoute('#/gallery/characters?card=c99')).toEqual({
+            page: 'library',
+            hash: '#/library?card_type=character&character_role=character&reveal=character%3Ac99',
+        })
+        // A persona is a character card: the role filter is what keeps it a persona link.
+        expect(legacyGalleryRoute('#/gallery/personas?card=p1')).toEqual({
+            page: 'library',
+            hash: '#/library?card_type=character&character_role=persona&reveal=character%3Ap1',
+        })
+        expect(legacyGalleryRoute('#/gallery/adventures?card=tpl_1')?.hash)
+            .toBe('#/library?card_type=adventure_template&reveal=adventure_template%3Atpl_1')
+    })
 
-        expect(hash).toBe('#/gallery/characters?mode=group-chat')
-        expect(parseGalleryHash(hash)).toEqual({
-            type: 'character',
-            page: 'gallery-characters',
-            cardId: undefined,
-            mode: 'group-chat',
-            view: undefined,
+    it('keeps the workspace an owned link already carried', () => {
+        expect(legacyGalleryRoute(`#/gallery/items?workspace=${WORKSPACE_ID}&card=i1`)).toEqual({
+            page: 'library',
+            hash: `#/library?workspace=${WORKSPACE_ID}&card_type=item&reveal=item%3Ai1`,
         })
     })
 
-    it('builds and parses public gallery view links', () => {
-        const hash = buildGalleryViewHash('world', 'public')
-
-        expect(hash).toBe('#/gallery/worlds?view=public')
-        expect(parseGalleryHash(hash)).toEqual({
-            type: 'world',
-            page: 'gallery-worlds',
-            cardId: undefined,
-            mode: undefined,
-            view: 'public',
+    it('opens a public link in Community, previewing the linked card', () => {
+        expect(legacyGalleryRoute('#/gallery/worlds?view=public')).toEqual({ page: 'community', hash: '#/community?card_type=world' })
+        expect(legacyGalleryRoute('#/gallery/personas?view=public&card=p1')).toEqual({
+            page: 'community',
+            hash: '#/community?card_type=character&character_role=persona&card=character%3Ap1',
         })
+        // Public cards are not workspace content: the stamp is dropped.
+        expect(legacyGalleryRoute(`#/gallery/worlds?workspace=${WORKSPACE_ID}&view=public`)?.hash).toBe('#/community?card_type=world')
+    })
+
+    it('opens the character group mode in the Chatroom chooser', () => {
+        expect(legacyGalleryRoute('#/gallery/characters?mode=group-chat')).toEqual({ page: 'chatroom', hash: '#/chatroom?mode=group-chat' })
+        expect(legacyGalleryRoute(`#/gallery/characters?workspace=${WORKSPACE_ID}&mode=group-chat`)?.hash)
+            .toBe(`#/chatroom?workspace=${WORKSPACE_ID}&mode=group-chat`)
+        // Only characters had a group mode; on another type the parameter meant nothing.
+        expect(legacyGalleryRoute('#/gallery/worlds?mode=group-chat')).toEqual({ page: 'library', hash: '#/library?card_type=world' })
+    })
+
+    it('lets the public view win when a link names both modes', () => {
+        expect(legacyGalleryRoute('#/gallery/characters?view=public&mode=group-chat')).toEqual({
+            page: 'community',
+            hash: '#/community?card_type=character&character_role=character',
+        })
+    })
+
+    it('leaves every other hash alone, including an unknown gallery type', () => {
+        for (const hash of ['#/gallery/assets', '#/gallery/lorebooks', '#/gallery/stories', '#/library', '#/community', '#/chatroom']) {
+            expect(legacyGalleryRoute(hash)).toBeNull()
+        }
+    })
+
+    it('resolves an old link to the page it opens now', () => {
+        expect(pageFromHash('#/gallery/characters?card=c99')).toBe('library')
+        expect(pageFromHash('#/gallery/characters?view=public')).toBe('community')
+        expect(pageFromHash('#/gallery/characters?mode=group-chat')).toBe('chatroom')
+        expect(pageFromHash('#/gallery/lorebooks')).toBe('gallery-lorebooks')
+    })
+})
+
+describe('galleryLinks card browsing routes', () => {
+    it('builds the Library link for one card type, revealing a card when asked', () => {
+        expect(buildOwnedCardsHash('character')).toBe('#/library?card_type=character&character_role=character')
+        expect(buildOwnedCardsHash('persona', { cardId: 'p1' })).toBe('#/library?card_type=character&character_role=persona&reveal=character%3Ap1')
+        expect(buildOwnedCardsHash('adventure', { cardId: 't1', workspaceId: WORKSPACE_ID }))
+            .toBe(`#/library?workspace=${WORKSPACE_ID}&card_type=adventure_template&reveal=adventure_template%3At1`)
+    })
+
+    it('recognizes the Chatroom group chooser, stamped or not', () => {
+        expect(buildGroupChatHash()).toBe('#/chatroom?mode=group-chat')
+        expect(isGroupChatHash(buildGroupChatHash())).toBe(true)
+        expect(isGroupChatHash(`#/chatroom?workspace=${WORKSPACE_ID}&mode=group-chat`)).toBe(true)
+        expect(isGroupChatHash('#/chatroom')).toBe(false)
+        expect(isGroupChatHash('#/library?mode=group-chat')).toBe(false)
+    })
+
+    it('names the card a Library reveal points at, so its workspace can be looked up', () => {
+        expect(legacyContentRef('library', buildOwnedCardsHash('persona', { cardId: 'p1' }))).toEqual({ kind: 'card', id: 'p1', card_type: 'character' })
+        expect(legacyContentRef('library', buildOwnedCardsHash('adventure', { cardId: 't1' }))).toEqual({ kind: 'card', id: 't1', card_type: 'adventure_template' })
+        expect(legacyContentRef('library', buildOwnedCardsHash('world'))).toBeNull()
     })
 
     it('builds and parses unlisted shared card tokens', () => {

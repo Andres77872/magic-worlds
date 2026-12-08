@@ -127,7 +127,7 @@ describe('CallsPage', () => {
     })
 
     it('disables call buttons with copy while calls_available is false; history stays readable', async () => {
-        getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ surfaces: { calls: {} }, status: { calls_available: false, narration_available: true } }))
+        getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ providers: [], status: { calls_available: false, narration_available: true } }))
         getRecentVoiceCalls.mockResolvedValue({
             items: [{ voice_session_id: 'vs-1', chat_id: 1, character_card_id: 'c1', character_name: 'Mira', duration_seconds: 42, segment_count: 4 }],
         })
@@ -149,7 +149,7 @@ describe('CallsPage', () => {
     })
 
     it('fails open on a capabilities response without calls_available', async () => {
-        getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ surfaces: { calls: {} }, status: { narration_available: false } }))
+        getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ providers: [], status: { narration_available: false } }))
         render(<CallsPage />)
 
         await waitFor(() => expect(getVoiceCapabilities).toHaveBeenCalled())
@@ -276,7 +276,7 @@ describe('CallsPage', () => {
     })
 
     it.each([
-        ['a capabilities read', () => getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ surfaces: { calls: {} }, status: { calls_available: true, narration_available: true } }))],
+        ['a capabilities read', () => getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities({ providers: [], status: { calls_available: true, narration_available: true } }))],
         ['a failed capabilities read', () => getVoiceCapabilities.mockRejectedValue(new Error('offline'))],
     ] as const)('strips speech markup from saved character lines after %s (R1-FE-05)', async (_name, arrange) => {
         arrange()

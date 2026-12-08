@@ -162,10 +162,8 @@ export interface ChatImageGenerateBody {
     credentials?: { api_key: string }
 }
 
-/** Server features named on the `ready` frame; absent on older servers. */
+/** Server features named on the `ready` frame. */
 export interface ChatSocketCapabilities {
-    /** The chat frame accepts an `image` field. */
-    chat_image_request: boolean
     /** Scene images can be generated at all (an image engine is configured). */
     chat_images: boolean
 }
@@ -304,8 +302,11 @@ export interface StoredConversationMessage {
     completed_at: string | null
     /** Present when the message was spoken or answered during a voice call. */
     call?: { voice_session_id: string } | null
-    /** Assistant rows on newer servers: the message's image jobs (newest 20), read from the image_job table. */
-    image_generations?: ChatImageGeneration[]
+    /**
+     * Assistant rows: the message's image jobs (newest 20), read from the image_job table.
+     * Null when the server could not read them (unknown, not empty).
+     */
+    image_generations?: ChatImageGeneration[] | null
 }
 
 /**

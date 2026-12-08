@@ -6,13 +6,13 @@ import {
   EMPTY_CHAT_IMAGES,
   hydratedGenerationsFromTurns,
   isSafeAssetUrl,
-  legacyGenerationFromMetadata,
   markScheduled,
   mergeHydrated,
   nonTerminalJobIds,
   parseGenerations,
   putGeneration,
   scheduledWithoutJob,
+  unavailableImageMessageIds,
   type ChatImageFrame,
 } from './chatImageStore'
 
@@ -124,14 +124,14 @@ describe('chatImageStore', () => {
     expect([...hydratedGenerationsFromTurns(turns)]).toEqual([[2, generations]])
   })
 
-  it('maps a legacy metadata slot and skips rows without a job id', () => {
-    expect(legacyGenerationFromMetadata({
-      image_job: { job_id: 'img-1', status_url: '/images/jobs/img-1' },
-      image_job_status: 'failed',
-      image_job_error: { category: 'provider', detail: 'Provider failed.' },
-      turn_metadata: { imagePrompt: 'A secret door behind the shelves.' },
-    }, 5)).toMatchObject({ job_id: 'img-1', status: 'failed', assistant_message_id: 5, error: { detail: 'Provider failed.' }, prompt: 'A secret door behind the shelves.' })
-    expect(legacyGenerationFromMetadata({ image_job_status: 'failed' })).toBeNull()
+  it('lists the assistant turns whose images the server could not read', () => {
+    const turns: TurnEntry[] = [
+      { id: '1', type: 'user', content: 'Hi', timestamp: '' },
+      { id: '2', type: 'ai', content: 'Hello', timestamp: '', assistantMessageId: 2, imageGenerationsUnavailable: true },
+      { id: '3', type: 'ai', content: 'Again', timestamp: '', assistantMessageId: 3 },
+      { id: '4', type: 'ai', content: 'Streaming', timestamp: '', imageGenerationsUnavailable: true },
+    ]
+    expect(unavailableImageMessageIds(turns)).toEqual([2])
   })
 
   it('filters unsafe asset urls and error text but never the prompt', () => {

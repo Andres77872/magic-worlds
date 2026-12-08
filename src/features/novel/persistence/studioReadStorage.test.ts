@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { manuscript, novel, storyChapter, storyScene } from '@/test/fixtures/story'
 import { studioIndex, studioSceneRead } from '@/test/fixtures/storyStudio'
-import { acknowledgedSceneCopy, deviceCacheKey, matchingCachedScene, mergeCachedRead, packCachedNovel, storedBytes, studioReadStorage, unpackCachedNovel, validCachedNovel } from './studioReadStorage'
+import { acknowledgedSceneCopy, deviceCacheKey, deviceCachePrefix, matchingCachedScene, mergeCachedRead, packCachedNovel, storedBytes, studioReadStorage, unpackCachedNovel, validCachedNovel, type CachedNovelRead } from './studioReadStorage'
 import { applyStudioSceneAcknowledgement } from '@/shared/storyStudioState'
 
 const scope = { apiOrigin: 'https://writing.example', userHash: 'author' }
@@ -110,12 +110,6 @@ describe('stored form of confirmed device reads', () => {
         expect(Object.keys(packCachedNovel(next).sources)).toHaveLength(2)
         expect(validCachedNovel(unpackCachedNovel(structuredClone(packCachedNovel(next))), scope)).toBe(true)
     })
-    it('still reads a record stored before outlines were shared', () => {
-        const legacy = structuredClone(readAll())
-        expect(legacy.schema).toBe(1)
-        expect(unpackCachedNovel(legacy)).toBe(legacy)
-        expect(validCachedNovel(unpackCachedNovel(legacy), scope)).toBe(true)
-    })
     it('refuses a stored record that names a missing outline, keeps an unused one, or carries extra fields', () => {
         const packed = packCachedNovel(readAll()), [key] = Object.keys(packed.sources)
         const missing = structuredClone(packed); missing.scenes['scene-2'].sourceKey = 'unknown'
@@ -130,5 +124,115 @@ describe('stored form of confirmed device reads', () => {
         for (const value of [{ text: 'Ñandú corazón' }, { text: '銀の鍵 🗝️ 한국어' }, ['plain', 1, null]]) {
             expect(storedBytes(value)).toBe(new TextEncoder().encode(JSON.stringify(value)).byteLength)
         }
+    })
+})
+
+type Row = Record<string, unknown> & { key: string }
+interface KeyRange { lower: string; upper: string }
+/** An in-memory IndexedDB with just what the device store uses; a transaction commits whole or not at all. */
+function memoryIndexedDb(seed: Record<string, Row[]>) {
+    let stores = new Map(Object.entries(seed).map(([name, rows]) => [name, new Map(rows.map((row) => [row.key, structuredClone(row)]))]))
+    const later = (run: () => void) => { setTimeout(run, 0) }
+    const inRange = (rows: Map<string, unknown>, range: KeyRange) => [...rows.keys()].filter((key) => key >= range.lower && key <= range.upper).sort()
+    const database = {
+        objectStoreNames: { contains: (name: string) => stores.has(name) },
+        createObjectStore: (name: string) => { stores.set(name, new Map()) },
+        close: () => {},
+        onversionchange: null as unknown,
+        transaction() {
+            const staged = new Map([...stores].map(([name, rows]) => [name, new Map(rows)]))
+            let pending = 0, aborted = false, done = false
+            const settle = () => later(() => {
+                if (aborted || done || pending) return
+                done = true; stores = staged; transaction.oncomplete?.()
+            })
+            const request = <T,>(produce: () => T) => {
+                const value = { result: undefined as T, onsuccess: null as null | (() => void) }
+                const run = () => {
+                    pending += 1
+                    later(() => { pending -= 1; if (aborted) return; value.result = produce(); value.onsuccess?.(); settle() })
+                }
+                run()
+                return Object.assign(value, { again: run })
+            }
+            const transaction = {
+                error: null,
+                oncomplete: null as null | (() => void), onerror: null as null | (() => void), onabort: null as null | (() => void),
+                abort() { aborted = true; later(() => transaction.onabort?.()) },
+                objectStore(name: string) {
+                    const rows = staged.get(name)!
+                    return {
+                        get: (key: string) => request(() => structuredClone(rows.get(key))),
+                        put: (row: Row) => { rows.set(row.key, structuredClone(row)); return request(() => row.key) },
+                        count: (range: KeyRange) => request(() => inRange(rows, range).length),
+                        openCursor(range: KeyRange) {
+                            const keys = inRange(rows, range)
+                            let index = 0
+                            const cursor = request(() => index < keys.length ? {
+                                key: keys[index], value: structuredClone(rows.get(keys[index])),
+                                continue: () => { index += 1; cursor.again() },
+                                delete: () => { rows.delete(keys[index]); return request(() => undefined) },
+                            } : null)
+                            return cursor
+                        },
+                    }
+                },
+            }
+            return transaction
+        },
+    }
+    return {
+        rows: (name: string) => stores.get(name)!,
+        factory: {
+            open() {
+                const opening = { result: database, onupgradeneeded: null as null | (() => void), onsuccess: null as null | (() => void), onerror: null, onblocked: null }
+                later(() => { opening.onupgradeneeded?.(); opening.onsuccess?.() })
+                return opening
+            },
+        },
+    }
+}
+async function withDatabase<T>(db: ReturnType<typeof memoryIndexedDb>, run: () => Promise<T>): Promise<T> {
+    vi.stubGlobal('indexedDB', db.factory)
+    vi.stubGlobal('IDBKeyRange', { bound: (lower: string, upper: string): KeyRange => ({ lower, upper }) })
+    try { return await run() } finally { vi.unstubAllGlobals() }
+}
+
+describe('device reads stored in the earlier form', () => {
+    // That form was the in-memory record itself, marked schema 1, with an outline per scene copy.
+    const earlier = (cache: CachedNovelRead): Row => ({ schema: 1, ...structuredClone(cache) })
+    const usage = (bytes: number): Row => ({ key: deviceCachePrefix(scope), schema: 1, bytes })
+    const otherDesk = { id: 'other-desk', name: 'Other desk', isDefault: false, archived: false }
+    const otherIndex = studioIndex(novel({ organization: { workspace_id: otherDesk.id } as never, chapters: [storyChapter({ scenes: [scene] })] }))
+
+    it('deletes them when the account is listed and keeps the usage count exact', async () => {
+        const kept = packCachedNovel(first()) as unknown as Row
+        const damaged: Row = { key: deviceCachePrefix(scope) + 'damaged', schema: 2 }
+        const old = earlier(mergeCachedRead(scope, otherDesk, otherIndex, studioSceneRead(otherIndex, scene), null, 1)!)
+        const db = memoryIndexedDb({ novels: [kept, damaged, old], usage: [usage(storedBytes(kept) + storedBytes(damaged) + storedBytes(old))] })
+
+        const listed = await withDatabase(db, () => studioReadStorage.list(scope))
+
+        expect(listed).toMatchObject({ unavailable: false, unreadable: 1, bytes: storedBytes(kept) })
+        expect(listed.items.map((item) => item.key)).toEqual([kept.key])
+        expect([...db.rows('novels').keys()].sort()).toEqual([kept.key, damaged.key].sort())
+        expect(db.rows('usage').get(deviceCachePrefix(scope))).toEqual(usage(storedBytes(kept) + storedBytes(damaged)))
+    })
+
+    it('replaces one instead of reading it when its novel is read again', async () => {
+        const old = earlier(first())
+        const db = memoryIndexedDb({ novels: [old], usage: [usage(storedBytes(old))] })
+
+        // A newer outline arrives without a scene: the earlier record's scene copy is not carried over.
+        const result = await withDatabase(db, () => studioReadStorage.remember(scope, workspace, index))
+
+        const stored = db.rows('novels').get(old.key)
+        expect(stored).toMatchObject({ schema: 2 })
+        expect((stored as Row).scenes).toEqual({})
+        expect(result).toEqual({ status: 'saved', bytes: storedBytes(stored) })
+        expect(db.rows('usage').get(deviceCachePrefix(scope))).toEqual(usage(storedBytes(stored)))
+        const listed = await withDatabase(db, () => studioReadStorage.list(scope))
+        expect(listed.items).toHaveLength(1)
+        expect(listed.items[0].scenes).toEqual({})
     })
 })

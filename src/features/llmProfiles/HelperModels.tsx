@@ -36,7 +36,7 @@ export function HelperModels({ config, search, modelOf, disabled = false, onChan
                         placeholder={t('llmProfiles.samePrimary')}
                         onChange={event => set(role, event.target.value
                             ? { ...(value ?? customRole('', config.custom_provider!.endpoint)), provider_model_id: event.target.value } : null)} />
-                        : <CatalogModelField label={t(`llmProfiles.roles.${role}`)} search={search} catalogRevision={config.catalog_revision}
+                        : <CatalogModelField label={t(`llmProfiles.roles.${role}`)} search={search} routingRevision={config.routing_revision}
                             selectedKey={value?.catalog_model_key} none={t('llmProfiles.samePrimary')} disabled={disabled}
                             onChange={model => set(role, model ? roleFor(model) : null)} />}
                 </Field>

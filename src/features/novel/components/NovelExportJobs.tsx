@@ -19,8 +19,9 @@ const POLL_MS = 1500
 const active = (job: StoryExportJob) => job.status === 'queued' || job.status === 'running'
 const TONES: Record<StoryExportJob['status'], BadgeTone> = { queued: 'neutral', running: 'neutral', completed: 'live', failed: 'danger', canceled: 'neutral' }
 /** The failure reasons with their own explanation; any other reads as a general failure. */
-const REASONS = ['STORY_EXPORT_SOURCE_CHANGED', 'STORY_EXPORT_INTERRUPTED', 'STORY_EXPORT_PDF_UNAVAILABLE', 'STORY_NOT_FOUND']
-const ERRORS = ['STORY_EXPORT_SOURCE_CHANGED', 'STORY_EXPORT_BUSY', 'STORY_EXPORT_JOB_NOT_RETRYABLE', 'STORY_EXPORT_FILE_REMOVED', 'STORY_EXPORT_FILE_MISMATCH']
+const REASONS = ['STORY_EXPORT_SOURCE_CHANGED', 'STORY_EXPORT_INTERRUPTED', 'STORY_EXPORT_PDF_UNAVAILABLE', 'STORY_FILE_STORAGE_UNAVAILABLE', 'STORY_NOT_FOUND']
+const ERRORS = ['STORY_EXPORT_SOURCE_CHANGED', 'STORY_EXPORT_BUSY', 'STORY_EXPORT_JOB_NOT_RETRYABLE', 'STORY_EXPORT_FILE_REMOVED', 'STORY_EXPORT_FILE_MISMATCH',
+    'STORY_FILE_STORAGE_UNAVAILABLE']
 
 interface Props {
     source: ManuscriptExportSource

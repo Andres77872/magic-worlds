@@ -126,12 +126,13 @@ export interface NovelEditorProps {
     onDocumentChange: (document: StoryManuscriptDocument,anchorEdits?:import('@/shared').StoryAnchorEdit[]|null) => void
     onPositionChange?: (position: ManuscriptPosition) => void
     /**
-     * Persist the current body immediately; awaited before generating and after
-     * accepting. Resolves false when the body could not be saved — generation
-     * is aborted in that case so the model never works from a stale manuscript.
+     * Persist the current body before generating. Resolves false when the model
+     * cannot use the latest manuscript.
      */
     onRequestSaveFlush: () => Promise<boolean>
     onGenerate: (request: InlineAIRequest, options?: TextGenerationOptions) => Promise<StoryGeneration>
+    /** Read the scene revision after any in-flight save settles, before inserting a suggestion. */
+    getSettledSceneRevision?: (storyId: string, sceneId: string) => Promise<number | null>
     onAcceptGeneration: (generationId: string, variant?: StoryVariantSnapshot) => Promise<void>
     onDiscardGeneration: (generationId: string) => Promise<void>
     /** Critique output is feedback, not prose — the studio shows it outside the manuscript. */

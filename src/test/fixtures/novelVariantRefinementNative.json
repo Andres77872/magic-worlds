@@ -84,7 +84,8 @@
     "status": "accepted",
     "appliedRevision": 3,
     "createdAt": "2026-10-17T17:42:10",
-    "updatedAt": "2026-10-17T17:42:11"
+    "updatedAt": "2026-10-17T17:42:11",
+    "saved": true
   },
   "originalGeneration": {
     "schemaVersion": 1,
@@ -132,7 +133,8 @@
     },
     "chapterTitle": "Opening",
     "sceneTitle": "Scene 1",
-    "location": "active"
+    "location": "active",
+    "saved": true
   },
   "sourceReference": {
     "generationId": "8c498c55-7f92-4da1-8f7c-2157f8ac5125",
@@ -506,7 +508,7 @@
       "credential_mode": "user_byok",
       "provider_target_key": "target-fixture",
       "platform_connection_key": null,
-      "catalog_revision": "catalog-v1",
+      "routing_revision": "catalog-v1",
       "provider_options": {},
       "policy_revision": "p0.u2.r1",
       "roles": {
@@ -2240,6 +2242,7 @@
     "chapterTitle": "Opening",
     "sceneTitle": "Scene 1",
     "location": "active",
+    "saved": false,
     "refinementSource": {
       "generationId": "8c498c55-7f92-4da1-8f7c-2157f8ac5125",
       "parentHash": "de77cc728e264691d49dfdf5250ae5f6737a8af0c8e2ebd483b9cc3dd35750ec",

@@ -9,9 +9,10 @@ import { isStoryVariantIntent, storyVariantReference, verifyStoryVariantCreation
 import { AUTHOR_VARIANT_DOMAIN, authorVariantIntent, confirmedAuthorVariantRefusal, editAuthorVariantDraft, isAuthorVariantContext, isAuthorVariantDraft, listAuthorVariantDrafts, newAuthorVariantDraft, readAuthorVariantDraft, retireAuthorVariantDraft, writeAuthorVariantDraft,
     type AuthorVariantDraft, type AuthorVariantPending } from '../persistence/authorVariantJournal'
 import type { AuthorVariantSource } from './useAuthorVariantSource'
+import type { PlanItems } from './usePlanItems'
 
-type Work = 'load' | 'preview' | 'save' | 'recover' | 'read' | 'decision'
-export type AuthorVariantError = 'load' | 'preview' | 'pending' | 'read' | 'storage' | 'changed' | 'readOnly' | null
+type Work = 'load' | 'preview' | 'save' | 'recover' | 'read' | 'decision' | 'stash'
+export type AuthorVariantError = 'load' | 'preview' | 'pending' | 'read' | 'storage' | 'changed' | 'readOnly' | 'stash' | null
 function privateDraftFromRecord(record: StoryVariantRecord, isDefaultWorkspace?: boolean): AuthorVariantDraft {
     const v = record.variant, range = v.parent.parent.range
     const context = { parent: v.parent, baseDocument: v.baseDocument, baseContentHash: v.operation.expectedContentHash,
@@ -60,7 +61,7 @@ export function useAuthorVariantDraft({ source, generationId, readOnly, startEdi
         job.current = controller; setWorking(kind); setError(null)
         const current = () => validOwner() && serial.current === ticket && !controller.signal.aborted
         try { await action(controller.signal, current); return current() }
-        catch { if (current()) setError(currentDraft.current?.pending ? 'pending' : kind === 'load' ? 'load' : kind === 'preview' ? 'preview' : 'read'); return false }
+        catch { if (current()) setError(currentDraft.current?.pending ? 'pending' : kind === 'load' ? 'load' : kind === 'preview' ? 'preview' : kind === 'stash' ? 'stash' : 'read'); return false }
         finally { if (job.current === controller) { job.current = null; if (validOwner()) setWorking(null) } }
     }, [validOwner])
     const loadFresh = useCallback(async () => run('load', async (signal, current) => {
@@ -186,7 +187,19 @@ export function useAuthorVariantDraft({ source, generationId, readOnly, startEdi
             setRecord(saved)
         }
     }), [run, source, generationId])
-    const decide = useCallback(async (decision: 'stash' | 'reject') => {
+    /** Keeps a copy of the selected version's text in the novel's stash; the version keeps its review status. */
+    const saveToStash = useCallback(async (stash: PlanItems<'stash'>) => {
+        const selected = record
+        if (!selected) return false
+        return run('stash', async (signal, current) => {
+            const v = selected.variant
+            await stash.create({ kind: 'take', title: v.title, source: { type: 'variant', variantId: v.id, variantHash: v.variantHash } })
+            if (!current()) return
+            const fresh = await source.read(v.id, signal)
+            if (current() && verifyStoryVariantRecord(fresh, source.storyId, storyVariantReference(v)) && fresh.variant.parent.parent.id === generationId) setRecord(fresh)
+        })
+    }, [record, run, source, generationId])
+    const decide = useCallback(async (decision: 'reject') => {
         const value = currentDraft.current, selected = record
         if (value?.pending || !selected || live.current.readOnly) return false
         return run('decision', async (signal, current) => {
@@ -194,9 +207,9 @@ export function useAuthorVariantDraft({ source, generationId, readOnly, startEdi
             if (!current()) return
             if (!verifyStoryVariantRecord(fresh, source.storyId, storyVariantReference(selected.variant)) || fresh.variant.parent.parent.id !== generationId) throw new Error('Decision changed')
             setRecord(fresh)
-            if(!['candidate','stashed'].includes(fresh.status)){setError('changed');return}
+            if(fresh.status!=='candidate'){setError('changed');return}
             const pending: AuthorVariantPending = { kind: 'decision', generationId, write: { requestId: makeRequestId('author-decision'),
-                reference: storyVariantReference(fresh.variant), expectedStatus: fresh.status as 'candidate' | 'stashed', decision } }
+                reference: storyVariantReference(fresh.variant), expectedStatus: 'candidate', decision } }
             const latest = currentDraft.current ?? privateDraftFromRecord(fresh, live.current.isDefaultWorkspace)
             if (!commit({ ...latest, pending }, true)) { setError('storage'); return }
             await recoverPending(pending, signal, current)
@@ -214,7 +227,7 @@ export function useAuthorVariantDraft({ source, generationId, readOnly, startEdi
         return true
     }, [record, validOwner, commit])
     return { draft, recovery, recoveries, working, error, storageFailed, savedLocally, preview: preview && preview.sequence === draft?.sequence ? preview.value : null,
-        record, editorEpoch, seedUnavailable, edit, seed, resume, loadFresh, prepare, save, recover, read, decide, preserve, editSaved,
+        record, editorEpoch, seedUnavailable, edit, seed, resume, loadFresh, prepare, save, recover, read, decide, saveToStash, preserve, editSaved,
         canPrepare: Boolean(draft?.seeded && !draft.pending && isStoryVariantIntent(authorVariantIntent(draft))),
         isCurrentSaved: Boolean(draft?.saved && draft.saved.sequence === draft.sequence),
         isValid: draft === null || isAuthorVariantDraft(draft) }

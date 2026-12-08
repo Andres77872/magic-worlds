@@ -59,13 +59,11 @@ describe('useWordGoal', () => {
         expect(updateStoryChapter).toHaveBeenLastCalledWith('s1', 'c1', { wordGoal: null, expectedMetadataRevision: 1, requestId: expect.any(String) })
     })
 
-    it('discards the obsolete goal key without writing it to current metadata', () => {
-        const key = 'magic_worlds:novel:wordGoal:s1:c1'
-        window.localStorage.setItem(key, '1750')
+    it('reads the goal only from the chapter, never from an old browser-only key', () => {
+        window.localStorage.setItem('magic_worlds:novel:wordGoal:s1:c1', '1750')
         const { result } = renderHook(() => useWordGoal('s1', chapter(), WORKSPACE, 'chapter'))
         expect(result.current.goal).toBeNull()
         expect(updateStoryChapter).not.toHaveBeenCalled()
-        expect(window.localStorage.getItem(key)).toBeNull()
     })
 
     it('rolls back an optimistic goal when the server save fails', async () => {
@@ -175,9 +173,7 @@ describe('useWordGoal in an archived workspace', () => {
         authenticated = true
     })
 
-    it('shows the goal but neither sets nor migrates it', async () => {
-        const key = 'magic_worlds:novel:wordGoal:s1:c1'
-        window.localStorage.setItem(key, '1750')
+    it('shows the goal but does not set it', async () => {
         const { result } = renderHook(() => useWordGoal('s1', chapter({ wordGoal: 1750 }), ARCHIVED_STORY, 'chapter'), { wrapper })
 
         expect(result.current.goal).toBe(1750)
@@ -185,6 +181,5 @@ describe('useWordGoal in an archived workspace', () => {
 
         expect(result.current.goal).toBe(1750)
         expect(updateStoryChapter).not.toHaveBeenCalled()
-        expect(window.localStorage.getItem(key)).toBeNull()
     })
 })

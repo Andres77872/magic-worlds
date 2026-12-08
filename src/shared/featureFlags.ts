@@ -137,7 +137,6 @@ export function isPageFeatureEnabled(page: PageType): boolean {
         case 'gallery-stories':
             return isNovelsFeatureEnabled()
         case 'adventure':
-        case 'gallery-adventures':
         case 'active-adventures':
         case 'interaction':
             return isAdventuresFeatureEnabled()

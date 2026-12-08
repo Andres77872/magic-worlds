@@ -89,7 +89,6 @@ import {
     isWorkspaceUuid,
     MAX_COPY_CARDS,
     stripCardBodyOrganization,
-    stripOrganization,
     verifyCollection,
     verifyCollectionList,
     verifyContentResolution,
@@ -359,7 +358,6 @@ import type {
     StoryGenerationChangesetUndo,
     StoryGenerationChangesetWrite,
     StoryDocumentRevision,
-    StoryContextTrace,
     StoryCreateWrite,
     StoryCreationAcknowledgement,
     StoryGenerateRequest,
@@ -654,7 +652,6 @@ export function normalizeApiErrorBody(
 
 type ApiRequestOptions = RequestInit & {
     timeoutMs?: number
-    rejectAccepted?: boolean
     /** Workspace routes select by path; they never carry the scoped client's header. */
     omitWorkspaceScope?: boolean
     /** Observe the final response (after any auth replay) for its status and headers. */
@@ -671,18 +668,6 @@ type AuthRequestOwner = Pick<AuthSessionSnapshot, 'authEpoch' | 'accountKey' | '
 
 /** Session kinds whose assistant messages carry chat images. */
 export type ChatImageBasePath = 'adventure-sessions' | 'character-chats'
-
-/**
- * The chat image endpoints do not exist on this server (it predates them): a
- * plain 404/405 from the router rather than a coded error. Callers hide
- * regenerate instead of reporting a failure.
- */
-export class ChatImagesUnsupportedError extends ApiError {
-    constructor(status: number) {
-        super(status, 'Chat images are not available on this server.', { code: 'CHAT_IMAGES_UNSUPPORTED' })
-        this.name = 'ChatImagesUnsupportedError'
-    }
-}
 
 /** `If-Match` naming the card body the editor loaded (its `draft_stamp`); none when the editor holds no stamp yet. */
 function editorStampHeader(stamp?: string): Record<string, string> {
@@ -701,15 +686,6 @@ function withChatModelChoices<T extends { model_choices?: unknown }>(response: T
 
 function chatMessageImagesPath(basePath: ChatImageBasePath, sessionId: number, messageId: number): string {
     return `/${basePath}/${sessionId}/messages/${messageId}/images`
-}
-
-async function chatImagesRequest<T>(run: () => Promise<T>): Promise<T> {
-    try {
-        return await run()
-    } catch (error) {
-        if (error instanceof ApiError && !error.code && (error.status === 404 || error.status === 405)) throw new ChatImagesUnsupportedError(error.status)
-        throw error
-    }
 }
 
 function isChatImageGenerationWire(value: unknown): value is ChatImageGeneration {
@@ -927,7 +903,7 @@ class ApiService {
         return this.profileRequest('/admin/llm/connections')
     }
 
-    syncLlmCatalog(): Promise<{ model_count: number; connection_count: number; catalog_revisions: string[] }> {
+    syncLlmCatalog(): Promise<{ model_count: number; connection_count: number; routing_revisions: string[] }> {
         return this.changesModels(this.profileRequest('/admin/llm/catalog/sync', 'POST', {}))
     }
 
@@ -1079,7 +1055,7 @@ class ApiService {
         isAuthEndpoint: boolean = false
     ): Promise<T> {
         const url = `${this.baseUrl}${endpoint}`
-        const { timeoutMs, rejectAccepted, omitWorkspaceScope, onResponse, notModified, ...fetchOptions } = options
+        const { timeoutMs, omitWorkspaceScope, onResponse, notModified, ...fetchOptions } = options
         const changesContent = !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
         if (changesContent) this.libraryPages.clear()
         if (workspaceWritesBlocked && !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
@@ -1178,16 +1154,6 @@ class ApiService {
             if (notModified && response.status === 304) {
                 this.assertCurrentOwner(owner)
                 return undefined as T
-            }
-
-            if (rejectAccepted && response.status === 202) {
-                throw new ApiError(502, 'AI card generation returned an unsupported async response.', {
-                    category: 'configuration_unavailable',
-                    code: 'ai_card_unexpected_async_contract',
-                    requestId: response.headers.get('X-Request-Id') || undefined,
-                    retryable: true,
-                    action: 'try_again_later',
-                })
             }
 
             if (!response.ok) {
@@ -1725,15 +1691,7 @@ class ApiService {
         return this.withLlmIntent('card_generation', requestOptions.requestId, options.llm, options.signal, async (llm) => {
             try {
                 const body = { description: description.trim(), llm }
-                if (options.onEvent) {
-                    return await this.streamGeneratedResult<AiCardGeneratedResult<T>>(`${endpoint}/stream`, body, 'card', requestOptions)
-                }
-                const result = await this.authenticatedRequest<AiCardGeneratedResult<T>>(`${endpoint}/`, this.getStoredToken(), {
-                    method: 'POST', headers: this.aiHeaders(requestOptions), body: body as unknown as BodyInit,
-                    ...this.aiRequestOptions(requestOptions),
-                })
-                this.assertAiCardSynchronousContract(result, requestOptions.requestId)
-                return result
+                return await this.streamGeneratedResult<AiCardGeneratedResult<T>>(`${endpoint}/stream`, body, 'card', requestOptions)
             } catch (error) {
                 this.assertCurrentOwner(owner)
                 if (error instanceof ApiError && error.category !== 'timeout'
@@ -1803,14 +1761,6 @@ class ApiService {
             throw error
         } finally {
             delete llm.credentials
-        }
-    }
-
-    private aiRequestOptions(options: AiCardRequestOptions): Pick<ApiRequestOptions, 'signal' | 'timeoutMs' | 'rejectAccepted'> {
-        return {
-            signal: options.signal,
-            timeoutMs: options.timeoutMs,
-            rejectAccepted: true,
         }
     }
 
@@ -4044,12 +3994,6 @@ class ApiService {
         if(!verifyStoryCopyProvenance(value,storyId))throw new ApiError(502,'Invalid novel copy provenance.',{code:'story_contract',retryable:false})
         return value
     }
-    async updateStory(storyId:string,story:Partial<Story>|Record<string,unknown>): Promise<Story> {
-        this.assertNovelsEnabled()
-        const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}`,this.getStoredToken(),{method:'PUT',headers:{'Content-Type':'application/json'},body:stripOrganization(story) as unknown as BodyInit})
-        if (!verifyStory(value,storyId)||!matchesStoryWrite(value,story)) throw new ApiError(502,'Invalid novel acknowledgement.',{code:'story_contract',retryable:false})
-        return value
-    }
     async storyLifecycle(storyId:string,write:{requestId:string;expectedMetadataRevision:number;action:'archive'|'trash'|'restore'}): Promise<void> {
         this.assertNovelsEnabled()
         const value=await this.authenticatedRequest<unknown>(`/stories/${encodeURIComponent(storyId)}/lifecycle`,this.getStoredToken(),{method:'POST',headers:{'Content-Type':'application/json'},body:write as unknown as BodyInit})
@@ -4429,18 +4373,6 @@ class ApiService {
         return value
     }
 
-    async previewStoryContext(storyId: string, request: StoryGenerateRequest): Promise<StoryContextTrace> {
-        this.assertNovelsEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<StoryContextTrace>(`/stories/${encodeURIComponent(storyId)}/context-preview`, token, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: {
-                sceneId: request.sceneId, baseRevision:request.baseRevision,cursorOffset:request.cursorOffset,command: request.command, selection: request.selection,
-                instruction: request.instruction, contextSettings: request.contextSettings,
-            } as unknown as BodyInit,
-        })
-    }
 
     async generateStory(storyId: string, request: StoryGenerateRequest, options: TextGenerationOptions = {}): Promise<StoryGenerateResponse> {
         this.assertNovelsEnabled()
@@ -4622,14 +4554,6 @@ class ApiService {
         if(value===null)return null
         if(!verifySceneRestoreAck(value,storyId,sceneId,revision,write))throw new ApiError(502,'Unsupported scene restore recovery receipt.',{code:'story_contract',retryable:false})
         return value
-    }
-
-    async stashStoryGeneration(storyId: string, generationId: string): Promise<unknown> {
-        this.assertNovelsEnabled()
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/stories/${encodeURIComponent(storyId)}/generations/${encodeURIComponent(generationId)}/stash`, token, {
-            method: 'POST',
-        })
     }
 
     async getStoryAnnotations(storyId:string,query:StoryAnnotationQuery={}):Promise<StoryAnnotationPage> {
@@ -5284,28 +5208,27 @@ class ApiService {
      * Start another image for a completed assistant message (regenerate, or an
      * edited prompt). Answers 202 once the job exists, before it finishes; the
      * socket frames and job polling carry it from there. `null` means the job
-     * was slow to create: frames and the listing still deliver it. Throws
-     * `ChatImagesUnsupportedError` on a server that has no such endpoint.
+     * was slow to create: frames and the listing still deliver it.
      * `credentials` (a personal profile's key) only ever travels over HTTPS.
      */
     async generateChatMessageImage(basePath: ChatImageBasePath, sessionId: number, messageId: number, body: ChatImageGenerateBody = {}): Promise<ChatImageGeneration | null> {
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
-        const value = await chatImagesRequest(() => trackResourceTaskRequest(() => this.authenticatedRequest<unknown>(
+        const value = await trackResourceTaskRequest(() => this.authenticatedRequest<unknown>(
             chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), {
                 method: 'POST',
                 cache: 'no-store',
                 body: body as unknown as BodyInit,
-            }), this.workspaceScope?.workspaceId ?? null))
+            }), this.workspaceScope?.workspaceId ?? null)
         const generation = value && typeof value === 'object' ? (value as { generation?: unknown }).generation : undefined
         if (generation === null) return null
         if (!isChatImageGenerationWire(generation)) throw new ApiError(502, 'The image response was not recognised.', { code: 'chat_image_contract' })
         return generation
     }
 
-    /** The image jobs of one assistant message, newest first, as the server keeps them. Throws `ChatImagesUnsupportedError` on an older server. */
+    /** The image jobs of one assistant message, newest first, as the server keeps them. */
     async listChatMessageImages(basePath: ChatImageBasePath, sessionId: number, messageId: number, signal?: AbortSignal): Promise<ChatImageGeneration[]> {
-        const value = await chatImagesRequest(() => this.authenticatedRequest<unknown>(
-            chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), { method: 'GET', cache: 'no-store', signal }))
+        const value = await this.authenticatedRequest<unknown>(
+            chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), { method: 'GET', cache: 'no-store', signal })
         const list = Array.isArray(value) ? value : (value as { items?: unknown } | null)?.items
         if (!Array.isArray(list)) throw new ApiError(502, 'The image list was not recognised.', { code: 'chat_image_contract' })
         return list.filter(isChatImageGenerationWire)

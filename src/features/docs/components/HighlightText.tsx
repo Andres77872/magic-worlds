@@ -1,9 +1,8 @@
-/** Marks the active docs query inside `text` with `<mark>` (exposed to assistive tech). */
+/** Marks what the active docs search looks for inside `text` with `<mark>` (exposed to assistive tech). */
 import { splitMatches, useDocsQuery } from './docsQuery'
 
 export function HighlightText({ text }: { text: string }) {
-    const query = useDocsQuery()
-    const parts = splitMatches(text, query)
+    const parts = splitMatches(text, useDocsQuery())
     if (parts.length === 1 && !parts[0].match) return <>{text}</>
     return (
         <>

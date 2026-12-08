@@ -1260,7 +1260,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const detailsGeneration = imageDetails
         ? chatImages.views.get(imageDetails.messageId)?.generations.find(generation => generation.job_id === imageDetails.jobId) ?? null
         : null
-    const canGenerateImages = config.showImages && chatImages.supported && !readOnly && isAuthenticated && socketCapabilities?.chat_images !== false
+    const canGenerateImages = config.showImages && !readOnly && isAuthenticated && socketCapabilities?.chat_images !== false
     const imageActions = useMemo<ChatImageActions>(() => ({
         canGenerate: canGenerateImages,
         regenerate: (messageId, options) => {
@@ -1282,7 +1282,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     }), [canGenerateImages, regenerateImage, selectImage])
     // The composer's toggle and model chip: hidden where new turns cannot carry an image choice.
     const showImageControl = config.showImages && isAuthenticated && !readOnly && !imageProfiles.unavailable
-        && socketCapabilities?.chat_images !== false && socketCapabilities?.chat_image_request !== false
+        && socketCapabilities?.chat_images !== false
     const { enabled: imagesEnabled, profileId: imageProfileId, saving: imageModelSaving, setEnabled: setImagesEnabled, setProfileId: storeImageProfileId } = imageSettings
     // The chat's image model is stored with the chat. A refusal is said here; the control already shows the previous model again.
     const setImageProfileId = (profileId: string | null) => {

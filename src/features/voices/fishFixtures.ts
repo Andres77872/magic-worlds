@@ -10,6 +10,11 @@ export const CATALOG_FISH: CatalogVoice = catalogVoice({
     call_eligible: false, primary_language: 'en', house_voice: false,
     languages: [{ language: 'en', native: true, accent: null, accepted_models: ['standard'], sample_url: '' }],
 })
+/** The ElevenLabs entry of the BFF body beside the shared contract's healthy Fish entry. */
 export const CAPABILITIES_FISH: VoiceCapabilities = {
-    ...CAPABILITIES_EL_PLUS, contract_version: 3, providers: toVoiceCapabilities(contract.capabilities)!.providers,
+    ...CAPABILITIES_EL_PLUS,
+    providers: [
+        ...CAPABILITIES_EL_PLUS.providers.filter((entry) => entry.provider !== 'fish_audio'),
+        ...toVoiceCapabilities(contract.capabilities)!.providers,
+    ],
 }

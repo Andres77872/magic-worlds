@@ -30,11 +30,7 @@ function props(overrides: Partial<AppAssistantViewProps> = {}): AppAssistantView
         knowledgeSummary: '12 cards · 3 lorebooks',
         knowledge: {
             sources: ['guide', 'library', 'lorebooks'],
-            sections: [
-                { key: 'guide', count: 11, markdown: 'x', tokens: 900, truncated: false },
-                { key: 'library', count: 12, markdown: 'x', tokens: 600, truncated: false },
-                { key: 'lorebooks', count: 3, markdown: 'x', tokens: 200, truncated: false },
-            ],
+            counts: { guide: 11, library: 12, lorebooks: 3, resources: 0, novels: 0 },
             enabled: new Set(['guide', 'library']),
             onToggle: vi.fn(),
             focus: [{ kind: 'lorebook', id: 'l1', name: 'Saltmarsh lore' }],
@@ -90,6 +86,20 @@ describe('AppAssistantView', () => {
         expect(view.onSend).not.toHaveBeenCalled()
         expect(screen.getAllByRole('button', { name: /Lore check/ }).length).toBeGreaterThan(0)
         expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    })
+
+    it('sends a request to search chats through the usual composer', () => {
+        const question = 'Revisa los chats donde se mencione a Kai'
+        const sendGate = vi.fn(() => true as const)
+        const view = props({ sendGate })
+        render(<AppAssistantView {...view} />)
+        const input = screen.getByRole('textbox')
+        fireEvent.change(input, { target: { value: question } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        expect(sendGate).toHaveBeenCalledTimes(1)
+        expect(view.onSend).toHaveBeenCalledExactlyOnceWith(question)
+        expect(input).toHaveValue('')
     })
 
     it('routes in-app links from replies through the page instead of the browser', () => {

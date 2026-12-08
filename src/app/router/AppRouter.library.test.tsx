@@ -5,6 +5,8 @@ import type { NavigationCoordinatorValue, SwitchFailure } from '../providers/Nav
 
 const mocks = vi.hoisted(() => ({
     page: 'library' as string,
+    hash: '',
+    isAuthenticated: true,
     setPage: vi.fn(),
     workspace: {
         status: 'ready' as const,
@@ -17,14 +19,14 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../hooks', () => ({
-    useNavigation: () => ({ currentPage: mocks.page, setPage: mocks.setPage }),
+    useNavigation: () => ({ currentPage: mocks.page, currentHash: mocks.hash, setPage: mocks.setPage }),
     useData: () => ({ loadingState: { isLoading: false } }),
     useWorkspace: () => mocks.workspace,
     useAuth: () => ({
-        isAuthenticated: true,
+        isAuthenticated: mocks.isAuthenticated,
         authEpoch: 1,
         accountKey: 'account-1',
-        sessionPhase: 'authenticated',
+        sessionPhase: mocks.isAuthenticated ? 'authenticated' : 'signed_out',
         isLoginModalOpen: false,
         closeLoginModal: vi.fn(),
         openLoginModal: vi.fn(),
@@ -32,7 +34,8 @@ vi.mock('../hooks', () => ({
     }),
 }))
 vi.mock('../../features/library/components/LibraryPage', () => ({ LibraryPage: () => <h1>Library page</h1> }))
-vi.mock('../../features/gallery/components/GalleryPage', () => ({ GalleryPage: () => <h1>Character gallery</h1> }))
+vi.mock('../../features/gallery/components/CommunityGalleryPage', () => ({ CommunityGalleryPage: () => <h1>Community page</h1> }))
+vi.mock('../../features/characterChat/components/ChatroomPage', () => ({ ChatroomPage: () => <h1>Chatroom page</h1> }))
 vi.mock('../../features/errorPages/components/NotFoundPage', () => ({ NotFoundPage: () => <h1>Not found</h1> }))
 vi.mock('../../features/novel/components/NovelStudio', () => ({ NovelStudio: () => <h1>Novel workspace</h1> }))
 vi.mock('../../features/novel/components/NovelGalleryPage', () => ({ NovelGalleryPage: () => <h1>Novel library</h1> }))
@@ -78,6 +81,8 @@ describe('AppRouter Library and workspace routing', () => {
     beforeEach(() => {
         Element.prototype.scrollTo = vi.fn()
         mocks.page = 'library'
+        mocks.hash = ''
+        mocks.isAuthenticated = true
         mocks.setPage.mockClear()
     })
 
@@ -87,7 +92,7 @@ describe('AppRouter Library and workspace routing', () => {
     })
 
     it.each(['community', 'shared-card', 'voice-studio', 'calls', 'gallery-lorebooks', 'lorebook',
-        'gallery-resources', 'gallery-stories', 'story', 'gallery-adventures', 'adventure', 'active-adventures', 'interaction', 'assistant'])(
+        'gallery-resources', 'gallery-stories', 'story', 'adventure', 'active-adventures', 'interaction', 'assistant'])(
         'blocks %s with all product permissions off', async (page) => {
             setAllTestFeatureFlags(false)
             mocks.page = page
@@ -105,6 +110,56 @@ describe('AppRouter Library and workspace routing', () => {
         mocks.page = page
         renderRouter(coordinator())
         expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+    })
+
+    // The hash can name a card type or a mode with a grant of its own. These are the
+    // routes old `#/gallery/<type>` links open, so a missing grant shows the gate here.
+    it.each([
+        ['library', '#/library?card_type=adventure_template', 'adventures', 'Library page'],
+        ['library', '#/library?card_type=adventure_template&reveal=adventure_template%3At1', 'adventures', 'Library page'],
+        ['community', '#/community?card_type=adventure_template', 'adventures', 'Community page'],
+        ['community', '#/community?card=adventure_template%3At1', 'adventures', 'Community page'],
+        ['chatroom', '#/chatroom?mode=group-chat', 'groupChats', 'Chatroom page'],
+    ] as const)('shows the plan gate on %s at %s without %s, and the page with it', async (page, hash, grant, heading) => {
+        setAllTestFeatureFlags(true)
+        setTestFeatureFlags({ [grant]: false })
+        mocks.page = page
+        mocks.hash = hash
+        renderRouter(coordinator())
+        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: heading })).not.toBeInTheDocument()
+
+        act(() => setTestFeatureFlags({ [grant]: true }))
+        expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+    })
+
+    it.each([
+        ['library', '#/library?card_type=world', 'Library page'],
+        ['community', '#/community?card_type=world', 'Community page'],
+        ['chatroom', '#/chatroom', 'Chatroom page'],
+    ] as const)('keeps %s at %s open when adventures and group chats are off', async (page, hash, heading) => {
+        setAllTestFeatureFlags(true)
+        setTestFeatureFlags({ adventures: false })
+        setTestFeatureFlags({ groupChats: false })
+        mocks.page = page
+        mocks.hash = hash
+        renderRouter(coordinator())
+        expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+    })
+
+    it.each([
+        ['library', '#/library?card_type=character&character_role=character&reveal=character%3Ac1'],
+        ['community', '#/community?card_type=world&card=world%3Aw1'],
+        ['chatroom', '#/chatroom?mode=group-chat'],
+    ] as const)('invites a signed-out visitor to sign in on %s at %s', async (page, hash) => {
+        setAllTestFeatureFlags(true)
+        mocks.isAuthenticated = false
+        mocks.page = page
+        mocks.hash = hash
+        renderRouter(coordinator())
+        expect(await screen.findByTestId('guest-gate')).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: / page$/ })).not.toBeInTheDocument()
+        expect(screen.queryByText('This feature is not available on your current plan.')).not.toBeInTheDocument()
     })
 
     it('renders the globally released Library with every temporary permission off', async () => {

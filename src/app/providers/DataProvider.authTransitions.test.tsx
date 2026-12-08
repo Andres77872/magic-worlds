@@ -10,12 +10,12 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const openLoginModal = vi.fn()
-let authenticated = true
-let authEpoch: number | undefined
 let pageFocused = true
 
+// The provider sees the owner the session coordinator publishes. Each test moves
+// the session the way the app does: sign in, expire, sign out, sign in again.
 vi.mock('../hooks/useAuth', () => ({
-    useAuth: () => ({ isAuthenticated: authenticated, authEpoch, openLoginModal }),
+    useAuth: () => sessionAuthValue({ openLoginModal }),
 }))
 
 vi.mock('../hooks/usePageFocus', () => ({
@@ -57,6 +57,17 @@ vi.mock('@/infrastructure', () => {
 })
 
 import { apiService } from '@/infrastructure'
+import { authSession } from '@/infrastructure/api/authSession'
+import {
+    completeTestLogin,
+    expireTestSession,
+    resetTestSession,
+    restoreTestLogin,
+    sessionAuthValue,
+    setTestAccessToken,
+    signInTestUser,
+    signOutTestUser,
+} from '@/test-utils/authSession'
 import { DataContext, DataProvider } from './DataProvider'
 
 const STORY = {
@@ -118,9 +129,9 @@ function EntryOnMountProbe() {
 describe('DataProvider auth transitions', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        // Grants belong to the signed-in account, so the session comes first.
+        signInTestUser()
         setTestFeatureFlags({ novels: true })
-        authenticated = true
-        authEpoch = undefined
         pageFocused = true
         window.history.replaceState(null, '', '#/')
         loadingLog.length = 0
@@ -135,10 +146,10 @@ describe('DataProvider auth transitions', () => {
 
 
     it('does one full sweep when a child entry effect runs before the provider auth effect', async () => {
-        authenticated = false
+        resetTestSession()
         const view = renderProvider()
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
-        authenticated = true
+        signInTestUser()
         view.rerender(<DataProvider><EntryOnMountProbe /></DataProvider>)
         await waitFor(() => expect(apiService.getWorlds).toHaveBeenCalledTimes(1))
         expect(screen.getByTestId('entry-ready')).toHaveTextContent('true')
@@ -203,21 +214,22 @@ describe('DataProvider auth transitions', () => {
         window.history.replaceState(null, '', '#/')
         view.rerender(<DataProvider><Probe /></DataProvider>)
         act(() => screen.getByRole('button', { name: 'Enter landing' }).click())
-        await waitFor(() => expect(vi.mocked(apiService.getWorlds).mock.calls).toEqual([[0, 24], [0, 100], [0, 24]]))
+        await waitFor(() => expect(vi.mocked(apiService.getWorlds).mock.calls).toEqual([[0, 24], [0, 24]]))
     })
 
     it('loads saved personas when persisted login becomes ready without advancing the auth epoch', async () => {
-        authenticated = false
-        authEpoch = 0
+        // A saved login owns the session before its profile arrives.
+        restoreTestLogin()
+        const restored = authSession.getSnapshot()
         vi.mocked(apiService.getCharacters).mockResolvedValue([
             { id: 'persona-1', name: '{{user}}', role: 'persona', is_default_persona: true },
         ])
         const view = renderProvider()
         expect(apiService.getCharacters).not.toHaveBeenCalled()
 
-        // AuthProvider hydrates localStorage in an effect; authSession already has
-        // this account, so its ownership epoch correctly remains unchanged.
-        authenticated = true
+        // The profile arrives: the account is the same, so ownership does not move.
+        completeTestLogin()
+        expect(authSession.isCurrent(restored)).toBe(true)
         view.rerender(<DataProvider><Probe /></DataProvider>)
 
         await waitFor(() => expect(screen.getByTestId('persona-names')).toHaveTextContent('{{user}}'))
@@ -231,16 +243,13 @@ describe('DataProvider auth transitions', () => {
         expect(screen.getByTestId('is-loading')).toHaveTextContent('false')
 
         // Expire, then re-login through the modal.
-        act(() => {
-            window.dispatchEvent(new CustomEvent('auth:expired'))
-        })
-        authenticated = false
+        act(() => expireTestSession())
         view.rerender(
             <DataProvider>
                 <Probe />
             </DataProvider>,
         )
-        authenticated = true
+        signInTestUser()
         view.rerender(
             <DataProvider>
                 <Probe />
@@ -260,10 +269,7 @@ describe('DataProvider auth transitions', () => {
             screen.getByRole('button', { name: 'Open story' }).click()
         })
 
-        act(() => {
-            window.dispatchEvent(new CustomEvent('auth:expired'))
-        })
-        authenticated = false
+        act(() => expireTestSession())
         view.rerender(
             <DataProvider>
                 <Probe />
@@ -278,7 +284,7 @@ describe('DataProvider auth transitions', () => {
         const view = renderProvider()
         await waitFor(() => expect(screen.getByTestId('stories-count')).toHaveTextContent('1'))
 
-        authenticated = false
+        signOutTestUser()
         view.rerender(
             <DataProvider>
                 <Probe />
@@ -296,7 +302,7 @@ describe('DataProvider auth transitions', () => {
         act(() => screen.getByRole('button', { name: 'Reload data' }).click())
         expect(screen.getByTestId('is-loading')).toHaveTextContent('true')
 
-        authenticated = false
+        signOutTestUser()
         view.rerender(<DataProvider><Probe /></DataProvider>)
         expect(screen.getByTestId('is-loading')).toHaveTextContent('false')
         await act(async () => resolveOld([{ id: 'stale', name: 'Stale persona', role: 'persona' }]))
@@ -312,11 +318,48 @@ describe('DataProvider auth transitions', () => {
         act(() => screen.getByRole('button', { name: 'Reload data' }).click())
         expect(screen.getByTestId('is-loading')).toHaveTextContent('true')
 
-        authEpoch = 2
+        // The same user signs in again: the account is unchanged, the epoch is new.
+        const account = authSession.getSnapshot().accountKey
+        signInTestUser()
+        expect(authSession.getSnapshot().accountKey).toBe(account)
         view.rerender(<DataProvider><Probe /></DataProvider>)
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
-        await act(async () => resolveOld([]))
+        await act(async () => resolveOld([{ id: 'stale', name: 'Earlier login persona', role: 'persona' }]))
+        expect(screen.getByTestId('persona-names')).not.toHaveTextContent('Earlier login persona')
         expect(screen.getByTestId('is-loading')).toHaveTextContent('false')
+    })
+
+    it('keeps the loaded library and its owner when the access token is refreshed', async () => {
+        const view = renderProvider()
+        await waitFor(() => expect(screen.getByTestId('stories-count')).toHaveTextContent('1'))
+        const owner = authSession.getSnapshot()
+
+        setTestAccessToken('refreshed-access-token')
+        expect(authSession.isCurrent(owner)).toBe(true)
+        view.rerender(<DataProvider><Probe /></DataProvider>)
+        await act(async () => { await Promise.resolve() })
+
+        expect(apiService.getStories).toHaveBeenCalledTimes(1)
+        expect(screen.getByTestId('stories-count')).toHaveTextContent('1')
+        expect(screen.getByTestId('loading-log')).toHaveTextContent('stable')
+    })
+
+    it('drops a library response that arrives after another user signs in', async () => {
+        const view = renderProvider()
+        await waitFor(() => expect(screen.getByTestId('stories-count')).toHaveTextContent('1'))
+        let resolveOld!: (cards: unknown) => void
+        vi.mocked(apiService.getCharacters).mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+        act(() => screen.getByRole('button', { name: 'Reload data' }).click())
+
+        vi.mocked(apiService.getStories).mockResolvedValue([])
+        signInTestUser('usr-second-author')
+        setTestFeatureFlags({ novels: true })
+        view.rerender(<DataProvider><Probe /></DataProvider>)
+        await waitFor(() => expect(screen.getByTestId('stories-count')).toHaveTextContent('0'))
+
+        await act(async () => resolveOld([{ id: 'stale', name: 'First author persona', role: 'persona' }]))
+        expect(screen.getByTestId('persona-names')).not.toHaveTextContent('First author persona')
+        expect(screen.getByTestId('stories-count')).toHaveTextContent('0')
     })
 })
 
@@ -326,9 +369,9 @@ describe('DataProvider workspace gating (Workspace R1)', () => {
 
     beforeEach(() => {
         vi.clearAllMocks()
+        // Grants belong to the signed-in account, so the session comes first.
+        signInTestUser()
         setTestFeatureFlags({ novels: true })
-        authenticated = true
-        authEpoch = undefined
         pageFocused = true
         window.history.replaceState(null, '', '#/')
         loadingLog.length = 0

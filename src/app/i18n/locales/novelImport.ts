@@ -57,6 +57,7 @@ export const novelImport={
             STORY_IMPORT_VERSION_CHANGED:'The conversion changed after its preview. Review the new preview before importing.',
             STORY_REQUEST_ID_REUSED:'This import request was already used for something else. Review the preview and try again.',
             STORY_ERASED:'This import was erased. Choose the file again to import it as a new novel.',
+            STORY_FILE_STORAGE_UNAVAILABLE:'The server cannot store the original file right now, so the novel was not created. Nothing was saved; try again later.',
             preview:'The file could not be previewed. Nothing was saved.',
             import:'The novel could not be created. Nothing was saved, and you can try again.',
         },
@@ -66,6 +67,7 @@ export const novelImport={
             description:'Imported from {{name}} ({{format}}) on {{date}}.',
             counts:'{{chapters}} and {{scenes}}',
             download:'Download original file',downloading:'Downloading…',downloadFailed:'The original file could not be downloaded.',
+            storageUnavailable:'The server cannot read stored files right now, so the original file could not be downloaded. Try again later.',
         },
     },
     es:{
@@ -126,6 +128,7 @@ export const novelImport={
             STORY_IMPORT_VERSION_CHANGED:'La conversión cambió después de la vista previa. Revisa la nueva vista previa antes de importar.',
             STORY_REQUEST_ID_REUSED:'Esta solicitud de importación ya se usó para otra cosa. Revisa la vista previa e inténtalo de nuevo.',
             STORY_ERASED:'Esta importación se borró. Elige el archivo de nuevo para importarlo como una novela nueva.',
+            STORY_FILE_STORAGE_UNAVAILABLE:'El servidor no puede guardar el archivo original ahora mismo, así que no se creó la novela. No se guardó nada; reinténtalo más tarde.',
             preview:'No se pudo previsualizar el archivo. No se guardó nada.',
             import:'No se pudo crear la novela. No se guardó nada y puedes reintentarlo.',
         },
@@ -135,6 +138,7 @@ export const novelImport={
             description:'Importada de {{name}} ({{format}}) el {{date}}.',
             counts:'{{chapters}} y {{scenes}}',
             download:'Descargar el archivo original',downloading:'Descargando…',downloadFailed:'No se pudo descargar el archivo original.',
+            storageUnavailable:'El servidor no puede leer los archivos guardados ahora mismo, así que no se pudo descargar el archivo original. Reinténtalo más tarde.',
         },
     },
 }

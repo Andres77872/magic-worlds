@@ -16,9 +16,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PageType, NavigationState } from '../../shared'
-import type { Workspace } from '../../shared/types'
+import type { ContentResolveQuery, Workspace } from '../../shared/types'
 import { ApiError, apiService, isWorkspaceApiError } from '../../infrastructure/api'
-import { isPageFeatureEnabled } from '../../shared/featureFlags'
+import { isRouteFeatureEnabled } from '../router/linkAvailability'
 import { endActiveVoiceCall, hasActiveVoiceCall } from '../../features/call/activeVoiceCall'
 import {
     legacyContentRef,
@@ -137,6 +137,8 @@ interface RouteRequest {
     history: HistoryMode
     /** The hash came from outside the app: validate its record after the commit. */
     verify?: boolean
+    /** The record an in-app link without a workspace names: its owner is found before anything commits. */
+    resolve?: ContentResolveQuery
 }
 
 interface Verification {
@@ -163,6 +165,16 @@ const nextEntryId = () => `${Date.now().toString(36)}-${(entrySequence += 1).toS
 const isMissingWorkspace = (error: unknown) =>
     isWorkspaceApiError(error, 'WORKSPACE_NOT_FOUND') || (error instanceof ApiError && error.status === 404)
 
+/**
+ * The card a Library link reveals without saying which workspace owns it
+ * (an assistant or notification link, an already-imported card). Such a link
+ * means "this card, wherever it lives", so its owner is looked up first.
+ */
+const unownedReveal = (page: PageType, hash: string): ContentResolveQuery | null =>
+    page === 'library' && readHashWorkspace(hash) === null && isRouteFeatureEnabled(page, hash)
+        ? legacyContentRef(page, hash)
+        : null
+
 /** How long an approved traversal waits for the restoration event before going on. */
 const RESTORE_WAIT_MS = 500
 
@@ -175,7 +187,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
     // Unknown/broken hashes resolve to the 404 page (pageFromHash returns null only
     // for genuinely-unknown routes; empty/`#/` normalizes to landing inside it).
-    // With the R1 UI on, an owned type-gallery hash opens the Library instead.
+    // A retired type-gallery hash opens its Library, Community or Chatroom route.
     const [initialRoute] = useState(() => {
         const hash = liveHash()
         const page = pageFromHash(hash)
@@ -317,7 +329,16 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
         const ws = workspaceRef.current
         const source = ws?.status === 'ready' ? ws.selectedWorkspaceId : null
-        const targetId = request.workspace?.id ?? request.workspaceId ?? source
+        let ownerId = request.workspace?.id ?? request.workspaceId ?? null
+        if (ownerId === null && request.resolve && source !== null) {
+            try {
+                ownerId = (await apiService.resolveContent(request.resolve)).workspace_id
+            } catch {
+                // Missing or unreadable: the page reports it in the workspace that is open.
+            }
+            if (!live()) return 'cancelled'
+        }
+        const targetId = ownerId ?? source
         const switching = targetId !== null && targetId !== source
 
         // 1. Resolve the requested owned workspace before asking anything.
@@ -433,15 +454,17 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     const setPage = useCallback((page: PageType, opts?: { hash?: string; replace?: boolean }) => {
         const route = normalizeRoute(page, opts?.hash ?? '')
         const nextPage = route.page
-        const explicitHash = route.page !== page ? route.hash : opts?.hash
+        const explicitHash = route.hash || undefined
         const selected = selectedWorkspace()
         const hashWorkspace = explicitHash && isWorkspaceContentPage(nextPage) ? readHashWorkspace(explicitHash) : null
         const otherWorkspace = selected !== null && hashWorkspace !== null && hashWorkspace !== selected
-        if (otherWorkspace) {
+        const reveal = selected !== null && explicitHash ? unownedReveal(nextPage, explicitHash) : null
+        if (otherWorkspace || reveal) {
             void runRequestRef.current({
                 page: nextPage,
                 hash: explicitHash ?? pageHash(nextPage),
                 workspaceId: hashWorkspace,
+                resolve: reveal ?? undefined,
                 history: { kind: opts?.replace ? 'replace' : 'push' },
             })
             return
@@ -466,9 +489,8 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     const goBack = useCallback((fallback: PageType = 'landing') => {
         const commit = () => {
             generationRef.current += 1
-            const fallbackRoute = normalizeRoute(fallback, '')
             const target = backStackRef.current[backStackRef.current.length - 1]
-                ?? { page: fallbackRoute.page, hash: fallbackRoute.page !== fallback ? fallbackRoute.hash : pageHash(fallback) }
+                ?? { page: fallback, hash: pageHash(fallback) }
             setBackStack((stack) => stack.slice(0, -1))
             writeUrl(stampWorkspaceHash(target.page, target.hash, selectedWorkspace()), 'replace')
             markCommitted(target.page)
@@ -582,7 +604,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
         if (workspaceStatus !== 'ready' || !selectedWorkspaceId) return
         const { hash } = verification
         const page = committedRef.current.page
-        if (committedRef.current.hash !== hash || !isWorkspaceContentPage(page) || !isPageFeatureEnabled(page)) {
+        if (committedRef.current.hash !== hash || !isWorkspaceContentPage(page) || !isRouteFeatureEnabled(page, hash)) {
             setVerification(null)
             return
         }
@@ -630,12 +652,13 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
     const navigate = useCallback((target: NavigateTarget): Promise<NavigateOutcome> => {
         const route = normalizeRoute(target.page, target.hash ?? '')
-        const hash = route.page !== target.page ? route.hash : (target.hash ?? pageHash(target.page))
+        const hash = route.hash || pageHash(route.page)
         return runRequest({
             page: route.page,
             hash,
             workspaceId: target.workspace?.id ?? target.workspaceId ?? (isWorkspaceContentPage(route.page) ? readHashWorkspace(hash) : null),
             workspace: target.workspace,
+            resolve: unownedReveal(route.page, hash) ?? undefined,
             history: { kind: target.replace ? 'replace' : 'push' },
         })
     }, [runRequest])

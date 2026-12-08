@@ -115,7 +115,7 @@ function profileEndpoint(profile: EffectiveLlmProfile): KeyEndpoint {
     }
     if (profile.project_hash !== project?.project) throw new Error('LLM_SESSION_CHANGED')
     return textKeyEndpoint({
-        provider_target_key: profile.provider_target_key, routing: profile.catalog_revision,
+        provider_target_key: profile.provider_target_key, routing: profile.routing_revision,
         label: profile.custom_provider ? hostOf(profile.custom_provider.base_url) : profile.provider_target_key,
     })
 }

@@ -150,10 +150,10 @@ describe('Sidebar API status', () => {
         vi.unstubAllEnvs()
     })
 
-    it('shows API status and reaches docs + log in from the account menu while signed out', async () => {
+    it('shows service status and reaches docs + log in from the account menu while signed out', async () => {
         renderSidebar(baseAuth)
 
-        expect(await screen.findByRole('status', { name: 'API online' })).toBeInTheDocument()
+        expect(await screen.findByRole('status', { name: 'Service online' })).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
         const menu = screen.getByRole('menu', { name: 'Account' })
@@ -161,17 +161,35 @@ describe('Sidebar API status', () => {
         expect(within(menu).getByRole('menuitem', { name: 'Log in' })).toBeInTheDocument()
     })
 
-    it('opens a floating dependency view from the API status control', async () => {
-        renderSidebar(baseAuth)
+    it('opens a floating view of what is working from the status control', async () => {
+        renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        fireEvent.click(await screen.findByRole('button', { name: 'API online' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Service online' }))
 
-        const dialog = screen.getByRole('dialog', { name: 'Backend dependencies' })
-        expect(within(dialog).getByText('Magic Worlds API')).toBeInTheDocument()
-        expect(within(dialog).getByText('LLM Providers / Agent AI')).toBeInTheDocument()
-        expect(within(dialog).getByText('User / Auth Providers')).toBeInTheDocument()
-        expect(within(dialog).getByText('Database accessible')).toBeInTheDocument()
-        expect(within(dialog).getByText('All dependencies online')).toBeInTheDocument()
+        const dialog = screen.getByRole('dialog', { name: 'Service status' })
+        expect(within(dialog).getByText('Sign-in and account')).toBeInTheDocument()
+        expect(within(dialog).getByText('Saving and loading')).toBeInTheDocument()
+        expect(within(dialog).getByText('Chat and writing')).toBeInTheDocument()
+        expect(within(dialog).getByText('Everything is working.')).toBeInTheDocument()
+        // How the service is built is operator detail: a player never sees it.
+        expect(within(dialog).queryByText('Backend dependencies')).toBeNull()
+        expect(within(dialog).queryByText('LLM Providers / Agent AI')).toBeNull()
+        expect(within(dialog).queryByText('Database accessible')).toBeNull()
+    })
+
+    it('adds the dependencies behind the status for root', async () => {
+        renderSidebar({ ...baseAuth, isAuthenticated: true, user: { ...mockUser, user_type: 'root' } })
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Service online' }))
+
+        const dialog = screen.getByRole('dialog', { name: 'Service status' })
+        expect(within(dialog).getByText('Sign-in and account')).toBeInTheDocument()
+        const dependencies = within(dialog).getByText('Backend dependencies').closest('details')!
+        expect(within(dependencies).getByText('Magic Worlds API')).toBeInTheDocument()
+        expect(within(dependencies).getByText('LLM Providers / Agent AI')).toBeInTheDocument()
+        expect(within(dependencies).getByText('User / Auth Providers')).toBeInTheDocument()
+        expect(within(dependencies).getByText('Database accessible')).toBeInTheDocument()
+        expect(within(dependencies).getByText('All dependencies online')).toBeInTheDocument()
     })
 
     it('shows guests a sign-up invitation instead of the account-only groups', async () => {
@@ -191,10 +209,10 @@ describe('Sidebar API status', () => {
         expect(openLoginModal).toHaveBeenLastCalledWith('login')
     })
 
-    it('shows API status + nav inline while signed in, with account utilities in the menu', async () => {
+    it('shows service status + nav inline while signed in, with account utilities in the menu', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        expect(await screen.findByRole('status', { name: 'API online' })).toBeInTheDocument()
+        expect(await screen.findByRole('status', { name: 'Service online' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Chatroom' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Started adventures' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Novels' })).toBeInTheDocument()

@@ -86,15 +86,16 @@ describe('acceptable attestations (R2-FE-01)', () => {
 
     it('records the age box always, and Terms only for a version the SPA ships', () => {
         expect(canAcceptHere(age)).toBe(true)
-        expect(canAcceptHere(shipped)).toBe(false)
+        expect(canAcceptHere(shipped)).toBe(true)
         expect(canAcceptHere(unshipped)).toBe(false)
         expect(acceptableAttestations([age, unshipped])).toEqual([age])
+        expect(acceptableAttestations([age, shipped])).toEqual([age, shipped])
     })
 
     it('leaves an unshipped Terms version out of the blocking prompt only', () => {
         const status = { required: [age, unshipped], accepted: [] }
         expect(promptKinds(status)).toEqual(['age_18_plus', 'terms_of_service'])
         expect(promptKinds(status, { acceptableOnly: true })).toEqual(['age_18_plus'])
-        expect(promptKinds({ required: [age, shipped], accepted: [] }, { acceptableOnly: true })).toEqual(['age_18_plus'])
+        expect(promptKinds({ required: [age, shipped], accepted: [] }, { acceptableOnly: true })).toEqual(['age_18_plus', 'terms_of_service'])
     })
 })

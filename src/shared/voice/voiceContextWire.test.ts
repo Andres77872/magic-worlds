@@ -35,7 +35,7 @@ describe('usable', () => {
 describe('voice context', () => {
     const body = {
         version: 'vctx-1',
-        capabilities: { surfaces: {} },
+        capabilities: { providers: [] },
         saved: [
             { preset_id: 'p1', name: 'Gravel', voice_key: KEY, voice_name: 'Marcus', provider: 'elevenlabs', schema_version: 2,
                 voice: item(KEY), usable: { narration: { ok: true }, call: { ok: false, code: 'not_call_eligible' } } },

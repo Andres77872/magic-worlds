@@ -20,7 +20,8 @@ export const appAssistantAdapter: AssistantAdapter<'app'> = {
     turnBody: (binding, message) => ({
         kind: 'app',
         message,
-        context: binding.context,
+        // Only a text reply carries the client's digest; a tools turn reads saved content on the server.
+        ...(binding.tools?.enabled ? {} : { context: binding.context }),
         locale: binding.locale,
         page: binding.page,
         ...(binding.tools ? { tools: structuredClone(binding.tools) } : {}),

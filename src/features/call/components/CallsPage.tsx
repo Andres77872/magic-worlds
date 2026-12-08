@@ -24,7 +24,7 @@ import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { CallHistoryRow } from './CallHistoryRow'
 import { CallStartErrorToast } from './CallStartErrorToast'
 import { CallTranscriptView } from './CallTranscriptView'
-import { buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import { buildOwnedCardsHash, buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
 
 const CALLS_PAGE_SIZE = 30
 
@@ -348,7 +348,7 @@ export function CallsPage() {
                         message={query.trim() ? t('call.page.noMatch', { query: query.trim() }) : t('call.page.noCharacters')}
                         secondaryText={query.trim() ? t('call.page.tryAnotherName') : t('call.page.createToCall')}
                     >
-                        <Button variant="primary" size="sm" iconLeft={<Icon icon={Users} size={15} />} onClick={() => setPage('gallery-characters')}>
+                        <Button variant="primary" size="sm" iconLeft={<Icon icon={Users} size={15} />} onClick={() => setPage('library', { hash: buildOwnedCardsHash('character') })}>
                             {t('call.page.findCharacters')}
                         </Button>
                     </EmptyState>

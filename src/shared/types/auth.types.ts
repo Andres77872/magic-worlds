@@ -200,7 +200,7 @@ export type PreferredLanguage = 'en' | 'es'
 
 /**
  * A catalog model tier name (`surfaces.narration.*`, `surfaces.preview.tiers.*`
- * of `GET /voices/capabilities`, a catalog language's `accepted_models`), never
+ * of `capabilities` of `GET /voices/context`, a catalog language's `accepted_models`), never
  * a provider model id. It describes the catalog only: no account or session
  * chooses a narration tier (D-7 dropped the Expressive choice).
  */

@@ -18,6 +18,7 @@ const startCharacterChat = vi.fn().mockResolvedValue(undefined)
 const deleteCharacterChat = vi.fn().mockResolvedValue(undefined)
 const loadData = vi.fn().mockResolvedValue(undefined)
 let authed = true
+let navHash = '#/chatroom'
 let characterChats: CharacterChatSession[] = []
 let characters: Character[] = []
 
@@ -61,7 +62,7 @@ const CHATS: CharacterChatSession[] = [
 
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: authed, openLoginModal }),
-    useNavigation: () => ({ setPage }),
+    useNavigation: () => ({ setPage, currentHash: navHash }),
     useData: () => ({
         characters,
         characterChats,
@@ -77,6 +78,7 @@ vi.mock('@/app/hooks', () => ({
 
 beforeEach(() => {
     authed = true
+    navHash = '#/chatroom'
     characterChats = CHATS
     characters = [...CHARACTERS, ...PERSONAS]
     startCharacterChat.mockReset().mockResolvedValue(undefined)
@@ -137,14 +139,12 @@ describe('ChatroomPage', () => {
         expect(screen.getByText('Lyra')).toBeInTheDocument()
     })
 
-    it('navigates to character selection for a new group chat', async () => {
+    it('opens its group chooser for a new group chat', async () => {
         await renderChatroom()
 
         fireEvent.click(screen.getByRole('button', { name: 'New group chat' }))
 
-        expect(setPage).toHaveBeenCalledWith('gallery-characters', {
-            hash: '#/gallery/characters?mode=group-chat',
-        })
+        expect(setPage).toHaveBeenCalledWith('chatroom', { hash: '#/chatroom?mode=group-chat' })
     })
 
     it('hides voice-call actions while the frontend flag is off', async () => {
@@ -173,7 +173,7 @@ describe('ChatroomPage', () => {
     it('hides the call start while calls are switched off (calls_available false, 09 §7)', async () => {
         setTestFeatureFlags({ calls: true })
         const read = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(toVoiceCapabilities({
-            surfaces: {},
+            providers: [],
             status: { narration_available: true, calls_available: false, auto_narration_paused: false },
         })!)
         await renderChatroom()
@@ -195,7 +195,7 @@ describe('ChatroomPage', () => {
     it('fails open on a capabilities read without calls_available', async () => {
         setTestFeatureFlags({ calls: true })
         const read = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(toVoiceCapabilities({
-            surfaces: {},
+            providers: [],
             status: { narration_available: false },
         })!)
         await renderChatroom()
@@ -260,7 +260,7 @@ describe('ChatroomPage', () => {
         expect(setPage).not.toHaveBeenCalledWith('landing')
 
         fireEvent.click(screen.getByRole('button', { name: 'Find characters' }))
-        expect(setPage).toHaveBeenCalledWith('gallery-characters')
+        expect(setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=character&character_role=character' })
         expect(openLoginModal).not.toHaveBeenCalled()
 
         fireEvent.click(screen.getByRole('button', { name: 'New chat' }))

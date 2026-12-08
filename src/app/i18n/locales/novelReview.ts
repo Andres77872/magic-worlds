@@ -20,6 +20,7 @@ export const novelReview={
             insert:'Insert at cursor',copy:'Copy',copied:'Copied',trash:'Move to Trash',kinds:{cut:'Cut',take:'Take'},
             from:'From {{scene}}',inserted:'Inserted into the scene. Autosave keeps it.',cutDone:'Moved to the stash. Undo in Write restores the text.',
             insertBlocked:'Open a writable scene and finish the current suggestion first.',
+            sources:{generation:'From an assistant suggestion',variant:'From an author version'},
         },
     },
     es:{
@@ -43,6 +44,7 @@ export const novelReview={
             insert:'Insertar en el cursor',copy:'Copiar',copied:'Copiado',trash:'Mover a la papelera',kinds:{cut:'Recorte',take:'Versión'},
             from:'De {{scene}}',inserted:'Insertado en la escena. El autoguardado lo conserva.',cutDone:'Movido a la reserva. Deshacer en Escribir recupera el texto.',
             insertBlocked:'Abre una escena editable y termina primero la sugerencia en curso.',
+            sources:{generation:'De una sugerencia del asistente',variant:'De una versión del autor'},
         },
     },
 }

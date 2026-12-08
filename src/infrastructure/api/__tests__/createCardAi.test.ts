@@ -17,6 +17,11 @@ function generatedCard(requestId: string, name = 'Nyra') {
             credential_mode: 'platform', replayed: false } }
 }
 
+/** A card stream that ends with its saved final event. */
+function finalStream(requestId: string, card: unknown) {
+    return new Response(`event: final\r\ndata: ${JSON.stringify({ request_id: requestId, card })}\r\n\r\n`, { headers: { 'Content-Type': 'text/event-stream' } })
+}
+
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
     return new Response(JSON.stringify(body), {
         status: init.status ?? 200,
@@ -33,24 +38,20 @@ describe('AI card API methods', () => {
         vi.stubGlobal('fetch', fetchMock)
     })
 
-    it('POSTs trimmed character description with auth, request id, idempotency key, and signal', async () => {
-        const controller = new AbortController()
-        fetchMock.mockResolvedValueOnce(jsonResponse(generatedCard('req-1')))
+    it('streams a trimmed character description with auth, request id and idempotency key', async () => {
+        fetchMock.mockResolvedValueOnce(finalStream('req-1', generatedCard('req-1')))
 
-        await apiService.createCharacterAI('  Create Nyra  ', {
-            signal: controller.signal,
-            requestId: 'req-1',
-            idempotencyKey: 'idem-1',
-        })
+        await expect(apiService.createCharacterAI('  Create Nyra  ', { requestId: 'req-1', idempotencyKey: 'idem-1' }))
+            .resolves.toMatchObject({ name: 'Nyra' })
 
         expect(fetchMock).toHaveBeenCalledTimes(1)
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-        expect(url).toMatch(/\/characters\/ai\/$/)
+        expect(url).toMatch(/\/characters\/ai\/stream$/)
         expect(init.method).toBe('POST')
-        expect(init.signal).toBe(controller.signal)
         expect(init.headers).toMatchObject({
             Authorization: 'Bearer test-token',
             'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
             'X-Request-Id': 'req-1',
             'Idempotency-Key': 'idem-1',
         })
@@ -59,17 +60,17 @@ describe('AI card API methods', () => {
 
     it('uses sibling endpoints for world, item, and adventure template generation', async () => {
         fetchMock
-            .mockResolvedValueOnce(jsonResponse(generatedCard('req-w', 'Glass')))
-            .mockResolvedValueOnce(jsonResponse(generatedCard('req-i', 'Moonlit Compass')))
-            .mockResolvedValueOnce(jsonResponse(generatedCard('req-a', 'Gate')))
+            .mockResolvedValueOnce(finalStream('req-w', generatedCard('req-w', 'Glass')))
+            .mockResolvedValueOnce(finalStream('req-i', generatedCard('req-i', 'Moonlit Compass')))
+            .mockResolvedValueOnce(finalStream('req-a', generatedCard('req-a', 'Gate')))
 
         await apiService.createWorldAI('Create a world', { requestId: 'req-w', idempotencyKey: 'idem-w' })
         await apiService.createItemAI('Create an item', { requestId: 'req-i', idempotencyKey: 'idem-i' })
         await apiService.createAdventureTemplateAI('Create an adventure', { requestId: 'req-a', idempotencyKey: 'idem-a' })
 
-        expect(fetchMock.mock.calls[0][0]).toMatch(/\/worlds\/ai\/$/)
-        expect(fetchMock.mock.calls[1][0]).toMatch(/\/items\/ai\/$/)
-        expect(fetchMock.mock.calls[2][0]).toMatch(/\/adventure-templates\/ai\/$/)
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/worlds\/ai\/stream$/)
+        expect(fetchMock.mock.calls[1][0]).toMatch(/\/items\/ai\/stream$/)
+        expect(fetchMock.mock.calls[2][0]).toMatch(/\/adventure-templates\/ai\/stream$/)
     })
 
     it('parses structured AI-card errors into ApiError metadata', async () => {
@@ -100,18 +101,7 @@ describe('AI card API methods', () => {
             })
     })
 
-    it('rejects unexpected 202/job contracts instead of starting polling', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ job_id: 'job-1', status_url: '/cards/ai/jobs/job-1' }, { status: 202, headers: { 'X-Request-Id': 'req-202' } }))
-
-        await expect(apiService.createCharacterAI('Generate safely', { requestId: 'req-202', idempotencyKey: 'idem-202' }))
-            .rejects.toMatchObject({
-                status: 502,
-                category: 'configuration_unavailable',
-                code: 'ai_card_unexpected_async_contract',
-            })
-    })
-
-    it('turns client-side timeout into retryable ApiError without live backend', async () => {
+    it('turns a stream that outlasts its wait into a timeout ApiError', async () => {
         vi.useFakeTimers()
         fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
@@ -131,8 +121,7 @@ describe('AI card API methods', () => {
         expect(caught).toMatchObject({
             status: 0,
             category: 'timeout',
-            code: 'ai_card_client_timeout',
-            retryable: true,
+            code: 'stream_timeout',
         })
     })
 })
@@ -145,7 +134,7 @@ it('exposes a secret-free retry command only after an owned terminal status is r
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'Execution failed.', error: { code: 'LLM_EXECUTION_UPSTREAM_FAILED', message: 'Execution failed.' } }, { status: 502 }))
-        .mockResolvedValueOnce(jsonResponse({ status: 'failed', request_id: 'terminal-card', execution_id: parent, recovery_required: true }))
+        .mockImplementation(async () => jsonResponse({ status: 'failed', request_id: 'terminal-card', execution_id: parent, recovery_required: true }))
     const error = await apiService.createCharacterAI('A quiet moon scout', { requestId: 'terminal-card', idempotencyKey: 'terminal-idem', llm }).catch(error => error)
     expect(error).toBeInstanceOf(ApiError)
     expect(error.llmRetry).toEqual({ ...llm, retry_of_execution_id: parent })

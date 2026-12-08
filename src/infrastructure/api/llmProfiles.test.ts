@@ -78,7 +78,7 @@ it.each([
 const COMPATIBILITY = { configuration_issue: null, features: [
     { feature: 'novel', roles: ['primary'], compatible: true, issue: null },
     { feature: 'chat_group', roles: ['primary', 'metadata', 'preflight'], compatible: false, issue: { code: 'PROFILE_INCOMPATIBLE', role: 'metadata' } }] }
-const CONFIG = { provider_target_key: 'target', catalog_revision: 'catalog-v1', platform_connection_key: null,
+const CONFIG = { provider_target_key: 'target', routing_revision: 'catalog-v1', platform_connection_key: null,
     roles: { primary: { catalog_model_key: 'writer', endpoint: 'chat_completions' as const, settings: { max_input_tokens: 1000, max_output_tokens: 100, max_messages: 10, timeout_seconds: 30, truncation_strategy: 'tail' as const } } } }
 it('checks an unsaved configuration on the scoped endpoint without caching', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(COMPATIBILITY), { status: 200 }))

@@ -146,6 +146,15 @@ export function hydratedGenerationsFromTurns(turns: readonly TurnEntry[]): Map<n
   return result
 }
 
+/** Assistant messages whose projection could not include their images (unknown, not empty). */
+export function unavailableImageMessageIds(turns: readonly TurnEntry[]): number[] {
+  const ids: number[] = []
+  for (const turn of turns) {
+    if (turn.type === 'ai' && isMessageId(turn.assistantMessageId) && turn.imageGenerationsUnavailable) ids.push(turn.assistantMessageId)
+  }
+  return ids
+}
+
 /**
  * `done.image_scheduled`: show "starting" until the first frame. A message
  * whose job already arrived (frames can race `done`) is left as it is.
@@ -223,35 +232,7 @@ export function isLocalJobId(jobId: string): boolean {
   return jobId.startsWith(LOCAL_JOB_PREFIX)
 }
 
-// --- legacy rows ------------------------------------------------------------
-
-/**
- * Rows from servers that predate `image_generations` keep one image slot in the
- * message metadata (`image_job`, `image_job_status`, `image_assets`,
- * `image_job_error`). Without a job id there is nothing to follow, so nothing
- * is returned.
- */
-export function legacyGenerationFromMetadata(metadata: Record<string, unknown>, assistantMessageId?: number): ChatImageGeneration | null {
-  const job = record(metadata.image_job)
-  const jobId = typeof job.job_id === 'string' ? job.job_id : null
-  if (!jobId) return null
-  const assets = Array.isArray(metadata.image_assets) ? metadata.image_assets as ChatImageAsset[] : []
-  const storedStatus = typeof metadata.image_job_status === 'string' ? metadata.image_job_status : typeof job.status === 'string' ? job.status : null
-  const status = knownStatus(storedStatus, assets.length ? 'completed' : 'pending')
-  const error = metadata.image_job_error && typeof metadata.image_job_error === 'object' ? metadata.image_job_error as ChatImageError : null
-  const prompt = typeof record(metadata.turn_metadata).imagePrompt === 'string' ? record(metadata.turn_metadata).imagePrompt as string : null
-  return sanitizeGeneration({
-    job_id: jobId,
-    status,
-    ...(isMessageId(assistantMessageId) ? { assistant_message_id: assistantMessageId } : {}),
-    status_url: typeof job.status_url === 'string' ? job.status_url : null,
-    result_url: typeof job.result_url === 'string' ? job.result_url : null,
-    assets,
-    error,
-    prompt,
-    trigger: 'auto',
-  })
-}
+// --- server lists -----------------------------------------------------------
 
 /**
  * Parses a server list of generations (`image_generations` of a stored row, or
@@ -474,8 +455,4 @@ function knownStatus(value: unknown, fallback: ImageLifecycleStatus): ImageLifec
 
 function isMessageId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }

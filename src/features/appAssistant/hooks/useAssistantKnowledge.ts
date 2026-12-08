@@ -19,14 +19,16 @@ import {
     isLorebookResourcesFeatureEnabled,
     isLorebooksFeatureEnabled,
     isNovelsFeatureEnabled,
-    isPageFeatureEnabled,
 } from '@/shared/featureFlags'
 import { normalizeLorebookResource } from '@/features/lorebook/lorebookResources'
+import { isRouteFeatureEnabled } from '@/app/router/linkAvailability'
+import { pageHash } from '@/features/gallery/galleryLinks'
 import { isPersonaCard } from '@/utils/characterRoles'
 import {
     composeKnowledge,
     findFocusRecord,
     KNOWLEDGE_SOURCE_KEYS,
+    knowledgeCounts,
     type AppKnowledge,
     type FocusRef,
     type KnowledgeLibrary,
@@ -85,7 +87,10 @@ function normalizeResourceList(raw: unknown): LorebookResource[] {
 }
 
 export interface UseAssistantKnowledgeResult {
-    knowledge: AppKnowledge
+    /** The digest a text reply sends; null when none was asked for (a tools turn sends none). */
+    knowledge: AppKnowledge | null
+    /** Records per source, for the source switches. */
+    counts: Record<KnowledgeSourceKey, number>
     library: KnowledgeLibrary
     sources: KnowledgeSourceKey[]
     enabled: ReadonlySet<KnowledgeSourceKey>
@@ -99,10 +104,12 @@ export interface UseAssistantKnowledgeResult {
 }
 
 /**
- * `inputTokens` is the selected LLM profile's input budget (unknown until it
- * resolves): the knowledge is fitted to its share of it by whole records.
+ * `digest` asks for the Markdown a text reply sends (assistant tools off); a
+ * tools turn reads saved content on the server, so it passes null and nothing
+ * is composed. `inputTokens` is the selected LLM profile's input budget (unknown
+ * until it resolves): the digest is fitted to its share of it by whole records.
  */
-export function useAssistantKnowledge(originPage: PageType | null, inputTokens: number | null = null): UseAssistantKnowledgeResult {
+export function useAssistantKnowledge(originPage: PageType | null, digest: { inputTokens: number | null } | null = null): UseAssistantKnowledgeResult {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const { isAuthenticated, accountKey } = useAuth()
@@ -123,8 +130,7 @@ export function useAssistantKnowledge(originPage: PageType | null, inputTokens: 
         })
     }, [])
 
-    // Workspace R1: the shelf belongs to the committed workspace (pre-R1 shelves
-    // were moved into the protected default's key by the startup migration).
+    // The shelf belongs to the committed workspace.
     const storageScope = useWorkspaceStorageScope()
     const focusKey = storageScope ? workspaceStorageKey(ASSISTANT_FOCUS_STORAGE_BASE, storageScope) : null
     const [focusState, setFocusState] = useState<{ key: string | null; refs: FocusRef[] }>(() => ({ key: focusKey, refs: readFocus(focusKey) }))
@@ -190,15 +196,18 @@ export function useAssistantKnowledge(originPage: PageType | null, inputTokens: 
 
     const liveFocus = useMemo(() => focus.filter((ref) => findFocusRecord(library, ref)), [focus, library])
 
-    const knowledge = useMemo(() => composeKnowledge({
+    const wantsDigest = digest !== null
+    const inputTokens = digest?.inputTokens ?? null
+    const knowledge = useMemo(() => wantsDigest ? composeKnowledge({
         t,
         library,
         enabled,
         focus: liveFocus,
-        isPageVisible: isPageFeatureEnabled,
+        isPageVisible: (page, hash) => isRouteFeatureEnabled(page, hash ?? pageHash(page)),
         originPage,
         inputTokens,
-    }), [t, library, enabled, liveFocus, originPage, inputTokens, featureFlagGeneration])
+    }) : null, [wantsDigest, t, library, enabled, liveFocus, originPage, inputTokens, featureFlagGeneration])
+    const counts = useMemo(() => knowledgeCounts(library, t), [library, t])
 
     const focusChips = useMemo<FocusChip[]>(() => liveFocus.map((ref) => ({ ...ref, name: findFocusRecord(library, ref)?.name ?? ref.id })), [liveFocus, library])
 
@@ -223,6 +232,7 @@ export function useAssistantKnowledge(originPage: PageType | null, inputTokens: 
 
     return {
         knowledge,
+        counts,
         library,
         sources,
         enabled,

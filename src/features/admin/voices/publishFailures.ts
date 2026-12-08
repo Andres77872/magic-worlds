@@ -2,7 +2,7 @@
  * The BFF's publish and replacement refusals (08 §5.3; `publish_blockers` and
  * `replacement_problem` in the R0 console-api build). A publish answers 422
  * `publish_precondition_failed` with `failed: string[]`; each entry is a code with
- * an optional `:<language>` suffix (`expressive_not_passed:es`). A replacement,
+ * an optional `:<language>` suffix (`flash_not_passed:es`). A replacement,
  * visibility or status refusal answers its own code instead.
  */
 import type { TFunction } from 'i18next'
@@ -20,7 +20,7 @@ export interface PublishFailure {
 }
 
 /** Codes whose copy names a language. */
-const LANGUAGE_CODES = new Set(['flash_not_passed', 'call_consistency_low', 'expressive_not_passed', 'no_own_sample', 'no_expressive_sample'])
+const LANGUAGE_CODES = new Set(['flash_not_passed', 'call_consistency_low', 'no_own_sample'])
 
 /** Every code with its own copy under `admin.voices.publishFailures.*`. */
 export const PUBLISH_FAILURE_CODES: ReadonlySet<string> = new Set([

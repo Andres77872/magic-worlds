@@ -29,7 +29,7 @@ function savedVoice(raw: unknown): SavedVoice | null {
     if (!wire || typeof wire.preset_id !== 'string' || !wire.preset_id || typeof wire.voice_key !== 'string' || !wire.voice_key) return null
     const { voice, usable: rawUsable, ...document } = wire
     const usable = toVoiceUsable(rawUsable)
-    // The document is the saved-voice DTO as `GET /voice-presets` answers it; only the two added parts are read here.
+    // The document is the saved-voice DTO, the shape `POST /voice-presets` answers; only the two added parts are read here.
     return { ...(document as unknown as SavedVoice), voice: toCatalogVoice(voice), ...(usable ? { usable } : {}) }
 }
 

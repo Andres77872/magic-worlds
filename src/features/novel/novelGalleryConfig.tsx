@@ -1,7 +1,6 @@
 /**
  * Novel gallery configuration — copy, fetcher, and Story → gallery-item
- * mapping. Mirrors the shape of GALLERY_CONFIG entries so NovelGalleryPage
- * can stay a structural twin of GalleryPage.
+ * mapping for NovelGalleryPage.
  */
 
 import type { Story,StoryLibraryFilters } from '@/shared'

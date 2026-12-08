@@ -937,7 +937,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         const current = activeConversationRef.current
         if (streamControllerRef.current || current?.kind !== kind || conversationKey(current) !== request.conversationId || request.body.kind !== kind) return
         retryRequestRef.current = { text: request.body.message, requestId: request.requestId, conversationId: request.conversationId,
-            body: structuredClone(request.body) as AssistantTurnRequest<K>, llm: structuredClone(request.llm) }
+            body: structuredClone(request.body) as unknown as AssistantTurnRequest<K>, llm: structuredClone(request.llm) }
         lastSentRef.current = request.body.message
         retryingRef.current = true
         await send(request.body.message)

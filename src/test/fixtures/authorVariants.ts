@@ -12,7 +12,7 @@ export function authorVariantFixture() {
     const index = studioIndex(novel({ id: snapshot.storyId, chapters: [storyChapter({ id: parent.chapterId, storyId: snapshot.storyId, title: 'The letter', scenes: [scene] })] }))
     const generation = storyGeneration({ id: parent.id, storyId: snapshot.storyId, sceneId: parent.sceneId, chapterId: parent.chapterId,
         baseRevision: parent.baseRevision, command: parent.command, inputRange: null, output: parent.output, instruction: parent.instruction })
-    const detail: StoryGenerationDetail = { schemaVersion: 1, storyId: snapshot.storyId, generation, chapterTitle: 'The letter', sceneTitle: scene.title, location: 'active' }
+    const detail: StoryGenerationDetail = { schemaVersion: 1, storyId: snapshot.storyId, generation, chapterTitle: 'The letter', sceneTitle: scene.title, location: 'active', saved: false }
     const context: AuthorVariantContext = { parent: snapshot.parent, baseDocument: snapshot.baseDocument, baseContentHash: snapshot.operation.expectedContentHash,
         inputRange: null, chapterTitle: detail.chapterTitle, sceneTitle: detail.sceneTitle }
     const record = structuredClone(native.creationReceipt) as StoryVariantRecord

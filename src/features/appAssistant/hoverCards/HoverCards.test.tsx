@@ -133,7 +133,7 @@ describe('assistant hover cards', () => {
         const outer = await openCard('Lyra Brisaveloz')
         await wait(HOVER_TIMING.lockAfter)
         const nested = within(outer).getByRole('link', { name: 'Aerindor' })
-        expect(nested).toHaveAttribute('href', '#/gallery/worlds?card=w-aerindor')
+        expect(nested).toHaveAttribute('href', '#/library?card_type=world&reveal=world%3Aw-aerindor')
         hover(nested)
         await wait(HOVER_TIMING.openDelay)
         expect(screen.getAllByRole('dialog')).toHaveLength(2)
