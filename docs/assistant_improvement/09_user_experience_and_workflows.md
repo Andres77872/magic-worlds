@@ -10,7 +10,7 @@ Keep the current conversation rail, knowledge panel, focus shelf, model selector
 - One visible editing target, or a New character/world/item/adventure/lorebook destination.
 - A short availability reason when a tool family is disabled.
 - Clear wording that ordinary authorized edits save to the selected document.
-- A Toolsets section with a tools master and separate guide/card-read/card-edit/lorebook-read/lorebook-edit/resource-read/novel-read switches, applying only to this assistant.
+- A Toolsets section with separate guide/card-read/card-edit/lorebook-read/lorebook-edit/resource-read/novel-read switches, applying only to this assistant.
 
 The target selector reuses existing library/focus selection patterns; it is not another independent record-browser implementation. Focus can still contain up to six reading references, but the editing target is singular and visibly distinct.
 
@@ -24,9 +24,7 @@ Do not expose runtime terms such as CAS, graph nodes, request fingerprints, prov
 | --- | --- |
 | Signed out | Existing sign-in state; no private retrieval or tools |
 | Main assistant disabled | Existing unavailable/recheck state; do not mount a misleading model request |
-| Ask available, tools unsupported by selected profile | Allow text answers; explain why editing is unavailable |
 | Source disabled | Exclude its tool family and outgoing focus detail; show how the user can enable it |
-| Tools master off | Tool-free answers remain; no preparation, lookup, or mutation tool executes |
 | Editing toolset off | Selected-family editing unavailable; eligible reading and editor assistants remain independent |
 | Readable target, no edit authority | Permit eligible answer/preview; no write action |
 | Edit target selected and eligible | Expose its allowed document operations and writable scope |
@@ -58,7 +56,7 @@ Success: useful navigation, valid enabled links, no document write or unnecessar
 
 ## Workflow 2: improve one saved character
 
-The user selects Mira as the editing target and asks for a more distinctive greeting. Library is enabled and the profile supports tools.
+The user selects Mira as the editing target and asks for a more distinctive greeting. Library is enabled.
 
 The host prepares Mira's current editable server snapshot, narrows the field grant to greeting, and exposes the existing card patch/no-change tools. After shared validation/CAS/commit, the action card identifies Mira and the changed greeting.
 

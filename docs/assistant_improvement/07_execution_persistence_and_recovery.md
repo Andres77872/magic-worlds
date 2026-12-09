@@ -4,11 +4,11 @@
 
 ## Protocol boundary
 
-Keep legacy app text turns and editor turns readable with their existing strict contracts. Add an explicit app protocol version for tool-enabled runs. Suggested labels are app wire version 2 and workflow `app_workflow_v1`; exact DTO naming must be settled before implementation.
+Keep app turns saved before the workflow, and editor turns, readable with their existing strict contracts. Give the app workflow an explicit protocol version. Suggested labels are app wire version 2 and workflow `app_workflow_v1`; exact DTO naming must be settled before implementation.
 
 Versioned app input carries source selection, Ask/Edit mode, a server-validated target grant reference, locale, and limits constrained by policy. It must not accept provider URLs, graphs, model names, tool definitions, SQL, or user-supplied runtime authority.
 
-Resolve the app-scoped tools master, toolset selections/dependencies, and preference/capability revisions server-side before admission. Include the resulting toolset fingerprint in run intent and readback. Personal preference changes apply to later runs; [14](14_toolset_controls.md) defines in-flight and receipt behavior.
+Resolve the app-scoped toolset selections/dependencies and preference/capability revisions server-side before admission. Include the resulting toolset fingerprint in run intent and readback. Personal preference changes apply to later runs; [14](14_toolset_controls.md) defines in-flight and receipt behavior.
 
 A versioned app final contains a run result and zero or more action receipts, rather than pretending that the app conversation has one permanent `target`. A single-target first release limits this to one document action. Frontend verification must reject mixed legacy/v2 shapes.
 
@@ -119,6 +119,6 @@ Context/tool-result caps are specified in [08](08_context_retrieval_and_citation
 
 ## Rollback compatibility
 
-A server kill switch disables new tool-enabled app runs while leaving legacy Ask and authorized result readback available. Pending/committed action records are not discarded. Retained execution cannot silently resolve a newer graph/schema/profile in place of the original.
+A server kill switch disables new app runs while leaving authorized result readback available. Pending/committed action records are not discarded. Retained execution cannot silently resolve a newer graph/schema/profile in place of the original.
 
 Database and protocol rollback needs forward-compatible readers or a separate versioned result store before enabling writes. A feature flag alone cannot make a new persisted format safe for old binaries.

@@ -11,16 +11,17 @@ export interface AssistantToolsets {
     lorebooks_edit: boolean; resources_read: boolean; novels_read: boolean; conversations_read: boolean
 }
 export interface AppAssistantTools {
-    version: 1; enabled: boolean; sources: AssistantSource[]; toolsets: AssistantToolsets
+    version: 1; sources: AssistantSource[]; toolsets: AssistantToolsets
     mode: 'ask' | 'edit'; target: AssistantEditTarget | null; focus: AssistantContentRef[]
     novel_scope: { story_id: string; anchor_scene_id: string; reveal_policy: 'through_anchor' | 'author_analysis' } | null
     include_archived: boolean
 }
 export interface AppToolCapabilities {
+    /** `enabled`: this server offers the assistant to this account. */
     version: 1; enabled: boolean; sources: AssistantSource[]
     cards_edit: boolean; lorebooks_edit: boolean; novels_edit: false
 }
-export interface AppToolPreferences { version: number; enabled: boolean; toolsets: AssistantToolsets }
+export interface AppToolPreferences { version: number; toolsets: AssistantToolsets }
 export interface AppEvidence {
     id: string; ref: AssistantContentRef | AssistantConversationRef | { kind: 'guide'; id: string }; title: string
     text: string; revision: string; href: string; basis: string
@@ -50,6 +51,6 @@ export interface AppContentHit { ref: AssistantContentRef; title: string; descri
 export type AppReadTool = 'mw_search_guide' | 'mw_search_content' | 'mw_read_card' | 'mw_get_content' | 'mw_map_content'
     | 'mw_search_conversations' | 'mw_read_conversation' | 'mw_search_novels'
 export const DEFAULT_ASSISTANT_TOOLS: AppAssistantTools = {
-    version: 1, enabled: false, sources: [], mode: 'ask', target: null, focus: [], novel_scope: null, include_archived: false,
+    version: 1, sources: [], mode: 'ask', target: null, focus: [], novel_scope: null, include_archived: false,
     toolsets: { guide_read: true, cards_read: true, cards_edit: false, lorebooks_read: true, lorebooks_edit: false, resources_read: false, novels_read: true, conversations_read: false },
 }

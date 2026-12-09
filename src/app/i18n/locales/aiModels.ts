@@ -28,7 +28,7 @@ export const aiModelsEn = {
         PROFILE_UNAVAILABLE: 'No longer available',
         other: 'Can\'t be used here',
     },
-    capability: { chat: 'chat', streaming: 'streaming', tools: 'tool calling', json: 'JSON output', json_schema: 'structured output', vision: 'image input' },
+    capability: { chat: 'chat', streaming: 'streaming', json: 'JSON output', json_schema: 'structured output', vision: 'image input' },
     problem: {
         notSet: 'An administrator hasn\'t set a model for this yet.',
         notSetRoot: 'No model is set for this yet. The one you pick here is used by everyone.',
@@ -171,7 +171,7 @@ export const aiModelsEs: typeof aiModelsEn = {
         PROFILE_UNAVAILABLE: 'Ya no está disponible',
         other: 'No se puede usar aquí',
     },
-    capability: { chat: 'chat', streaming: 'streaming', tools: 'llamadas a herramientas', json: 'salida JSON', json_schema: 'salida estructurada', vision: 'entrada de imagen' },
+    capability: { chat: 'chat', streaming: 'streaming', json: 'salida JSON', json_schema: 'salida estructurada', vision: 'entrada de imagen' },
     problem: {
         notSet: 'Un administrador aún no ha configurado un modelo para esto.',
         notSetRoot: 'Aún no hay un modelo para esto. El que elijas aquí lo usarán todos.',

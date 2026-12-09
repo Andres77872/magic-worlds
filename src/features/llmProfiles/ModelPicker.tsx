@@ -25,7 +25,6 @@ import { ModelPickerView, type ModelPickerChatKind, type ModelPickerVariant, typ
 
 interface ModelPickerProps {
     feature: LlmFeature
-    requiresTools?: boolean
     variant?: ModelPickerVariant
     /** Changing is off (a reply is being written). The panel still opens, read-only. */
     disabled?: boolean
@@ -42,7 +41,7 @@ const CHAT_KINDS: Partial<Record<LlmFeature, ModelPickerChatKind>> = {
     chat_adventure: 'adventure', chat_character: 'character', chat_group: 'group',
 }
 
-type Shared = Pick<ModelPickerProps, 'feature' | 'variant' | 'disabled' | 'className' | 'requiresTools'>
+type Shared = Pick<ModelPickerProps, 'feature' | 'variant' | 'disabled' | 'className'>
 
 function Connected({ choice, feature, variant, disabled, className, held, scope }: Shared
     & { choice: ModelChoice; held?: LlmSelection; scope?: ModelPickerViewProps['scope'] }) {
@@ -69,7 +68,7 @@ function Connected({ choice, feature, variant, disabled, className, held, scope 
 }
 
 function SavedPicker(props: Shared) {
-    return <Connected {...props} choice={useModelChoice(props.feature, modelContext, props.requiresTools)} />
+    return <Connected {...props} choice={useModelChoice(props.feature)} />
 }
 
 function HeldPicker({ selection, onSelectionChange, ...props }: Shared & { selection: LlmSelection; onSelectionChange: (selection: LlmSelection) => void }) {

@@ -4706,7 +4706,7 @@ class ApiService {
     async saveAppToolPreferences(preferences: AppToolPreferences): Promise<AppToolPreferences> {
         this.assertAssistantKindEnabled('app')
         const value = await this.authenticatedRequest<unknown>('/assistant/tools/preferences', this.getStoredToken(), {
-            method: 'PUT', body: { enabled: preferences.enabled, toolsets: preferences.toolsets, expected_version: preferences.version } as unknown as BodyInit,
+            method: 'PUT', body: { toolsets: preferences.toolsets, expected_version: preferences.version } as unknown as BodyInit,
         })
         if (!isAppToolPreferences(value)) throw new ApiError(502, 'Invalid saved tool preferences.', { code: 'assistant_tools_contract' })
         return value
@@ -4734,8 +4734,8 @@ class ApiService {
     }
 
     // One conversation, turn, and reconcile protocol for every kind: `card` and
-    // `lorebook` edit a saved document through tool calls; `app` can use its
-    // versioned, scoped tool workflow or stream a legacy text answer.
+    // `lorebook` edit a saved document through tool calls; `app` runs its
+    // versioned, scoped tool workflow.
 
     async createAssistantConversation<K extends AssistantKind>(
         body: AssistantConversationCreate<K>,

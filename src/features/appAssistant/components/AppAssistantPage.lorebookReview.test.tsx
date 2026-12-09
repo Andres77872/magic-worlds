@@ -28,7 +28,7 @@ vi.mock('@/app/hooks', async () => ({
 vi.mock('@/features/workspaces/originNavigation', () => ({ useOriginNavigation: () => ({navigateToOrigin:vi.fn()}) }))
 vi.mock('@/features/cards', () => ({ CardPreviewModal: () => null, useCardPreviewModal: () => ({}) }))
 vi.mock('../hooks/useAssistantKnowledge', () => ({
-    FOCUS_LIMIT:4, useAssistantKnowledge: () => ({knowledge:null,counts:{guide:0,library:0,lorebooks:0,resources:0,novels:0},sources:['lorebooks'],enabled:new Set(['lorebooks']),
+    FOCUS_LIMIT:4, useAssistantKnowledge: () => ({counts:{guide:0,library:0,lorebooks:0,resources:0,novels:0},sources:['lorebooks'],enabled:new Set(['lorebooks']),
         library:{characters:[],items:[],worlds:[],lorebooks:[],adventures:[],stories:[],resources:[]},focus:[],focusChips:[]}),
 }))
 vi.mock('@/features/creation/common/components/assistant/useAssistant', () => ({ useAssistant: () => ({
@@ -53,7 +53,7 @@ it('keeps the created target and unsent question throughout the post-Apply libra
     setTestFeatureFlags({lorebooks:true,appAssistant:true})
     for (const fn of Object.values(api)) fn.mockResolvedValue([])
     api.getAppAssistantTools.mockResolvedValue({enabled:true,version:1,sources:['lorebooks'],lorebooks_edit:true})
-    api.getAppToolPreferences.mockResolvedValue({enabled:true,version:1,toolsets:{...DEFAULT_ASSISTANT_TOOLS.toolsets,lorebooks_read:true,lorebooks_edit:true}})
+    api.getAppToolPreferences.mockResolvedValue({version:1,toolsets:{...DEFAULT_ASSISTANT_TOOLS.toolsets,lorebooks_read:true,lorebooks_edit:true}})
     const proposal = {version:1,request_id:'r1',draft_key:'new',draft_version:null,book_id:null,review_hash:'c'.repeat(64),base_stamp:null,
         changes:[{field:'name',before:'Untitled',after:'Harbor'}],receipt:null}
     api.listLorebookProposals.mockResolvedValue([proposal])

@@ -25,7 +25,7 @@ Treat private content as private at every durable boundary, even if it was absen
 | RISK09 | Medium-high / plausible | Entry-list replacement loses stable lorebook identities or content | Shared diff/content checks; known entry-ID semantics; no claim of surgical entry operations | Lorebook |
 | RISK10 | Medium-high / plausible | Partial output appears as a saved action | UI renders success only from committed receipt; cancel/late-final/reconnect tests | Frontend / BFF |
 | RISK11 | Medium / plausible | Tool loops inflate latency, context, and platform cost | Hard run/step/read/write budgets; approved billing policy; model/profile benchmarks | LLM / billing |
-| RISK12 | Medium-high / plausible | New persisted app format breaks rollback/history/replay | Explicit version store/readers; mixed-version deployment tests; durable readback with tools off | BFF / frontend / ops |
+| RISK12 | Medium-high / plausible | New persisted app format breaks rollback/history/replay | Explicit version store/readers; mixed-version deployment tests; durable readback with every toolset off | BFF / frontend / ops |
 | RISK13 | Medium / plausible | Main model cannot honor actual schema/stream contract | Feature/catalog/profile revision verification and provider-backed contract tests | Executor / LLM |
 | RISK14 | Medium-high / plausible | Disabled source leaks through history, nested attachments, or caches | Provenance-aware projection/invalidation; no recursive hydration; account/workspace cache tests | Retrieval / frontend |
 | RISK15 | Medium / plausible | Facts are invented from clipped or stale context | Search/detail reads, coverage indicators, revision-aware citations, groundedness evaluation | Retrieval / evaluation |

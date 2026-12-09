@@ -9,7 +9,7 @@ A tool is eligible only when all applicable constraints hold:
 ~~~text
 server product capability
 AND app assistant enabled (plus domain assistant for document tools)
-AND general-assistant tools master and applicable toolset effectively enabled
+AND applicable general-assistant toolset effectively enabled
 AND required source selected for this run
 AND client surface supports the contract
 AND authenticated actor/workspace authorization
@@ -25,7 +25,7 @@ For main-page document actions, require both the app family and the correspondin
 
 Current BFF kind gating does not supply a complete per-product/card-type capability service. Add one authoritative capability resolver; reuse it for exposure and dispatch. Do not pretend frontend `VITE_FEATURE_*` values establish backend authorization.
 
-The [toolset control contract](14_toolset_controls.md) adds independent master and read/edit toolset switches for the general assistant. Source controls govern supplied information; toolset controls govern operations. Disabling a general-assistant toolset does not disable the corresponding editor assistant. Read dependencies also cover the host's implicit editable-snapshot preparation.
+The [toolset control contract](14_toolset_controls.md) adds independent read/edit toolset switches for the general assistant. Source controls govern supplied information; toolset controls govern operations. Disabling a general-assistant toolset does not disable the corresponding editor assistant. Read dependencies also cover the host's implicit editable-snapshot preparation.
 
 ## Source-to-capability matrix
 
@@ -107,13 +107,11 @@ An emergency tool kill switch stops new dispatch. If a commit already happened, 
 | Situation | Expected behavior |
 | --- | --- |
 | Library selected, Ask mode | Search/read cards; no card mutation tools |
-| Library selected, Edit selected, one saved item, compatible profile | Item-specific existing patch/no-change tools; replacement only if granted |
+| Library selected, Edit selected, one saved item | Item-specific existing patch/no-change tools; replacement only if granted |
 | Lorebooks selected but lorebook assistant kind disabled | Read if product read capability permits; no lorebook writes |
 | Resources selected and lorebooks source switched off | Resource reads may remain eligible if product dependencies pass; no lorebook writes or attachment hydration |
 | Novels selected | Read/explain/compare; no manuscript edits |
 | Six pinned records, no edit target | Pins inform answers; no implied six-record edit grant |
 | Empty enabled library, explicit New world destination | Existing replace-card creation operation if integrity gates pass |
 | Client invents another workspace/owner in arguments | Reject before model execution/mutation; disclose no target details |
-| Profile supports streaming but not tools | Explicit text-only capability; disable edit execution without silently changing profile |
-| General tools master off, sources still selected | Tool-free answers from supplied context; no dispatch or editing preparation |
 | General card editing off, card reads on | Read/answer about cards; card editor assistant remains governed by its own availability |

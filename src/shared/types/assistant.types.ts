@@ -171,13 +171,12 @@ interface AssistantTurnBodies {
     }
     app: {
         kind: 'app'
-        /** Markdown knowledge (guide + library digests) for a text reply. Required with tools off; the server refuses it with tools on. */
-        context?: string
         /** Reply language. */
         locale: 'en' | 'es'
         /** Hash route the user opened the assistant from, when known. */
         page?: string | null
-        tools?: AppAssistantTools
+        /** What the turn may read and edit: its sources, tool groups, mode and editing target. */
+        tools: AppAssistantTools
     }
 }
 
@@ -192,6 +191,8 @@ export type AssistantStreamEvent<K extends AssistantKind = AssistantKind> =
     | { type: 'tool_progress'; request_id?: string; tool: string; step: number; response: string }
     | { type: 'user_message'; request_id?: string; conversation?: AssistantConversation; user_message?: AssistantChatMessage }
     | { type: 'assistant_delta'; request_id?: string; delta: string }
+    /** The text streamed so far was a preamble to the model's tools, not the answer: drop it. */
+    | { type: 'assistant_reset'; request_id?: string }
     | ({ type: 'final'; request_id?: string } & AssistantTurnResponse<K>)
     | {
         type: 'error'

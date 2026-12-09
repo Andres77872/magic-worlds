@@ -25,7 +25,7 @@ La identidad del target debe fijar su destino/adapter de forma inmutable o versi
 | `display_name`, vendor, tags | Selección legible; no hardcodear nombres comerciales en todas las pantallas |
 | `status`, `deprecated_at`, `retirement_at` | Lifecycle; distinguir desconocido, deprecado, retirado y bloqueado |
 | `context_window`, `max_output_tokens` | Presupuesto de entrada/salida |
-| `capabilities` | Tools, streaming, JSON/schema, imágenes, etc., con detalle de implementación |
+| `capabilities` | Streaming, JSON/schema, imágenes, etc., con detalle de implementación |
 | `supported_parameters` | Parámetros, rango, exclusiones y traducción de tokens/temperature/endpoint |
 | `compatible_endpoints` | Chat completions/Responses u otro protocolo soportado por el adapter |
 | `pricing_revision`, precios con unidad y moneda | Estimar costo por rol e intento; independiente de cargo app |

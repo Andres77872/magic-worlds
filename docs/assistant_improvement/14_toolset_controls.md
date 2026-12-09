@@ -1,10 +1,10 @@
 # General-assistant toolset controls
 
-**User requirement:** the general assistant must offer an option to enable or disable its toolsets. **Design status:** proposed, 2026-10-15; no controls, preferences, or configuration are implemented by this document.
+**User requirement:** the general assistant must offer an option to enable or disable its toolsets. **Design status:** proposed 2026-10-15 and implemented, with an eighth group, `conversations_read`. The [assistant contract](../app_assistant/README.md#what-the-app-assistant-reads-searches-and-edits) has the groups and defaults that shipped.
 
 ## Independent controls
 
-Add an **Enable tools** master switch and individual toolset switches to the general Assistant page. A user can keep general-assistant card editing off while continuing to use the character/card editor assistant, or disable lorebook editing on the main page while retaining the lorebook studio assistant.
+Add individual toolset switches to the general Assistant page. There is no master switch: every turn runs the tool workflow, and the switches choose what it may read and edit. A user can keep general-assistant card editing off while continuing to use the character/card editor assistant, or disable lorebook editing on the main page while retaining the lorebook studio assistant.
 
 These settings are scoped to the app assistant. They must not change the shared tool registry definitions, global assistant-kind gates, roleplay tools, or editor-assistant preferences. Reuse is the implementation of the operation; availability can differ by surface.
 
@@ -20,7 +20,7 @@ These settings are scoped to the app assistant. They must not change the shared 
 | `resources_read` | Find and read stored resources | Resource branches of `mw_search_content` and `mw_get_content` | Resources source and product dependencies |
 | `novels_read` | Find novels and read excerpts | Novel branches of `mw_search_content` and `mw_get_content` | Novels source and product capability |
 
-The original catalog has 11 tool names. The [2026-10-28 integration review](15_cross_content_integration_review.md) proposes `mw_map_content` as the twelfth operation; its card/lorebook/novel branches belong to the respective read toolsets. There is no novel-edit toolset in that scope. Toolsets are registry groupings and parameter/result restrictions, not duplicated tools or separate mutation handlers.
+The original catalog has 11 tool names. `mw_map_content` is the twelfth operation; its card/lorebook/novel branches belong to the respective read toolsets. There is no novel-edit toolset in that scope. Toolsets are registry groupings and parameter/result restrictions, not duplicated tools or separate mutation handlers.
 
 The P2 selected-target release applies read preferences to the host's snapshot preparation even before model-facing discovery/read tools ship in P3. A toolset switch cannot expose an unimplemented tool. Existing no-change tools appear only in an eligible document stage; ordinary Ask responses remain possible without them.
 
@@ -31,8 +31,7 @@ Sources determine what information may be supplied to the model. Toolsets determ
 - Library on plus card editing off: the assistant may discuss eligible supplied card information and, if card reads are on, retrieve detail; it cannot edit.
 - Card reads off: no new card lookup or implicit card-snapshot preparation. Card editing is effectively unavailable because its read dependency is missing.
 - A source off: its corresponding read/edit operations are unavailable even if a toolset preference remains selected.
-- Tools master off: no tool dispatch or implicit edit preparation. The assistant can still answer from the enabled context and user messages without tools.
-- Turning tools off does not remove already supplied context, erase history, reverse saved actions, or turn sources off. Use source controls to restrict future supplied information.
+- Turning a toolset off does not remove already supplied context, erase history, reverse saved actions, or turn sources off. Use source controls to restrict future supplied information.
 
 Keep these differences visible in the interface. “Disable card tools” must not be presented as “forget card content.”
 
@@ -42,15 +41,14 @@ Resolve effective availability in one shared backend capability resolver:
 
 ~~~text
 server/toolset rollout policy
-AND user tools master enabled
 AND user toolset selected
 AND required read-toolset dependencies selected and available
-AND source/product/assistant-family/profile capability
+AND source/product/assistant-family capability
 AND authorized workspace/mode/target/field scope
 AND supported operation and run budget
 ~~~
 
-User preferences only narrow server authority. An unavailable switch shows its reason; toggling it cannot enable a disabled product, unsupported profile, unimplemented operation, or inaccessible record.
+User preferences only narrow server authority. An unavailable switch shows its reason; toggling it cannot enable a disabled product, unimplemented operation, or inaccessible record.
 
 If a read dependency is disabled, keep the edit preference inactive and explain the dependency. Do not silently turn reads on. Restoring a dependency may restore eligibility, but it does not re-create an editing target grant or authorize a new task.
 
@@ -72,14 +70,13 @@ Persist preferences in authenticated, server-validated user/workspace settings s
 
 Store the user's selections separately from effective capability so a temporary server/profile outage does not rewrite personal choices. Include preference and capability revisions in the run fingerprint/readback.
 
-Recommended initial defaults are master off until the user opts in, read toolsets selected subject to rollout/source availability, and editing toolsets off. Enabling the master does not silently enable editing. Unknown/new toolsets and unrecognized settings fail closed; existing users are not automatically granted newly introduced operations.
+Recommended initial defaults are read toolsets selected subject to rollout/source availability, and editing toolsets off. Unknown/new toolsets and unrecognized settings fail closed; existing users are not automatically granted newly introduced operations.
 
 An illustrative preference document, not an existing API/configuration:
 
 ~~~json
 {
   "surface": "app",
-  "tools_enabled": true,
   "toolsets": {
     "guide_read": true,
     "cards_read": true,
@@ -97,7 +94,7 @@ Use authenticated preference operations with concurrency/version validation. Do 
 
 ## Interface and task behavior
 
-Add a **Toolsets** section separate from **What the assistant knows**. Show the master switch, seven grouped switches, concise read/edit descriptions, effective availability, dependency reasons, and an “Applies to the general assistant” note.
+Add a **Toolsets** section separate from **What the assistant knows**. Show seven grouped switches, concise read/edit descriptions, effective availability, dependency reasons, and an “Applies to the general assistant” note.
 
 Use existing design-system controls and settings patterns during implementation. The product UI need not show raw tool IDs, registry terms, or preference fingerprints. Provide matching EN/ES copy and keyboard/screen-reader labels.
 
@@ -115,6 +112,6 @@ Receipt/history access and idempotent result reconciliation remain available und
 
 ## Acceptance
 
-The [evaluation plan](12_evaluation_and_acceptance.md) must cover master-off behavior, each toolset independently, read/edit dependencies, shared-tool branch filtering, preference isolation/persistence, unknown settings, in-flight/retry behavior, and unchanged editor/roleplay capability.
+The [evaluation plan](12_evaluation_and_acceptance.md) must cover each toolset independently, read/edit dependencies, shared-tool branch filtering, preference isolation/persistence, unknown settings, in-flight/retry behavior, and unchanged editor/roleplay capability.
 
 Shipping the new main-page editing capability without these switches would not meet the user's updated requirement.

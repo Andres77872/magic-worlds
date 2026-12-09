@@ -1139,51 +1139,14 @@ export const en = {
                     title: 'What the assistant knows',
                     open: 'Show what the assistant knows',
                     meterTitle: 'Context for each question',
-                    tokens_one: '≈{{formatted}} token',
-                    tokens_other: '≈{{formatted}} tokens',
-                    meterHint: 'Sent with every question you ask, then discarded. Turn sources off to keep answers focused.',
-                    partial: 'Partial: some records were left out to fit',
                     sourcesTitle: 'Sources',
                     toggle: 'Include {{source}}',
                     loading: 'Loading…',
                     privacy: appAssistantTools.en.retention,
-                    routesHeading: 'Create something new',
-                    libraryHeading: 'Library cards',
-                    characters_one: 'Characters ({{count}})',
-                    characters_other: 'Characters ({{count}})',
-                    personas_one: 'Personas ({{count}})',
-                    personas_other: 'Personas ({{count}})',
-                    worlds_one: 'Worlds ({{count}})',
-                    worlds_other: 'Worlds ({{count}})',
-                    items_one: 'Items ({{count}})',
-                    items_other: 'Items ({{count}})',
-                    adventures_one: 'Adventures ({{count}})',
-                    adventures_other: 'Adventures ({{count}})',
-                    lorebooksHeading_one: 'Lorebooks ({{count}})',
-                    lorebooksHeading_other: 'Lorebooks ({{count}})',
-                    resourcesHeading_one: 'Resources ({{count}})',
-                    resourcesHeading_other: 'Resources ({{count}})',
-                    novelsHeading_one: 'Novels ({{count}})',
-                    novelsHeading_other: 'Novels ({{count}})',
-                    focusHeading: 'In focus (full detail)',
-                    defaultPersona: 'default persona',
-                    disabled: 'disabled',
                     entryCount_one: '{{count}} entry',
                     entryCount_other: '{{count}} entries',
-                    moreEntries_one: '…and {{count}} more entry',
-                    moreEntries_other: '…and {{count}} more entries',
-                    moreChapters_one: '…and {{count}} more chapter',
-                    moreChapters_other: '…and {{count}} more chapters',
                     chapterCount_one: '{{count}} chapter',
                     chapterCount_other: '{{count}} chapters',
-                    chars_one: '{{count}} character of text',
-                    chars_other: '{{count}} characters of text',
-                    linkedLorebooks_one: 'in {{count}} lorebook',
-                    linkedLorebooks_other: 'in {{count}} lorebooks',
-                    omitted_one: '{{count}} more record omitted to fit the context budget.',
-                    omitted_other: '{{count}} more records omitted to fit the context budget.',
-                    empty: 'None yet.',
-                    origin: 'The user opened the assistant from',
                 },
                 sources: {
                     guide: { label: 'App guide', count_one: '{{count}} guide section', count_other: '{{count}} guide sections' },
@@ -1194,7 +1157,6 @@ export const en = {
                 },
                 focus: {
                     title: 'Focus',
-                    hint: 'Pin records the assistant should read in full, not just as a one-line summary.',
                     add: 'Add to focus',
                     remove: 'Remove {{name}} from focus',
                     pickerEyebrow: 'Assistant',
@@ -1562,13 +1524,13 @@ export const en = {
                         appAssistant: {
                             title: 'Assistant tools',
                             tagline: 'Find answers in the Guide and your workspace, or ask for a change to a card or lorebook you choose.',
-                            scope: 'Tools require a compatible model and allow one card or lorebook target per request. Novels, resources and conversations are read-only in the app Assistant. Use Story Studio for novel edits.',
+                            scope: 'Tools allow one card or lorebook target per request. Novels, resources and conversations are read-only in the app Assistant. Use Story Studio for novel edits.',
                             today: {
                                 answers: 'Questions about the app, your library, lorebooks, resources and novels, with answers that link to what they mention',
                                 sources: 'Choose what the assistant knows and pin up to six records for it to focus on',
                                 editors: 'Card and lorebook editors have their own assistants that can change what you have open',
                                 controls: 'Stop, retry, copy and choose the model for each reply',
-                                tools: 'Optional tools that search cards, lorebooks, novels and conversations and edit a chosen card or lorebook, with cited sources and proposals you can review and apply',
+                                tools: 'Tools that search cards, lorebooks, novels and conversations and edit a chosen card or lorebook, with cited sources and proposals you can review and apply',
                             },
                             phases: {
                                 shared: {
@@ -1581,11 +1543,11 @@ export const en = {
                                 },
                                 search: {
                                     title: 'Find and read what it needs',
-                                    body: 'With tools enabled, the Assistant searches the Guide and the sources you allow, including saved conversations and novels, reads workspace records, and shows sources with links back to the app.',
+                                    body: 'The Assistant searches the Guide and the sources you allow, including saved conversations and novels, reads workspace records, and shows sources with links back to the app.',
                                 },
                                 rollout: {
                                     title: 'Tested, gradual rollout',
-                                    body: 'Confirm access by plan, compatibility with tool-capable models, and recovery when a turn is stopped or fails.',
+                                    body: 'Confirm access by plan and recovery when a turn is stopped or fails.',
                                 },
                                 extensions: {
                                     title: 'More tools',
@@ -1722,7 +1684,7 @@ export const en = {
                         },
                         appAssistant: {
                             title: 'App assistant',
-                            current: 'Assistant answers questions and links to your workspace content. Optional tools can search your cards, lorebooks, novels and conversations, create or edit one selected card, or prepare a lorebook proposal for review.',
+                            current: 'Assistant answers questions and links to your workspace content. Its tools can search your cards, lorebooks, novels and conversations, create or edit one selected card, or prepare a lorebook proposal for review.',
                             next: 'Finish testing access by plan and model, and recovery of interrupted turns without duplicate changes.',
                             decision: 'How long to keep content sent with each question. Novel editing remains in Story Studio.',
                         },
@@ -1748,7 +1710,7 @@ export const en = {
                     done: {
                         assistantConversations: {
                             title: 'Search your conversations and novels from Assistant',
-                            body: 'With tools enabled, Assistant can search and read your saved conversations and novels, and cite the messages and passages it used.',
+                            body: 'Assistant can search and read your saved conversations and novels when you allow those sources, and cite the messages and passages it used.',
                         },
                         chatModels: {
                             title: 'Choose models for an individual chat',
@@ -1764,7 +1726,7 @@ export const en = {
                         },
                         assistantTools: {
                             title: 'Search and make targeted changes from Assistant',
-                            body: 'Optional tools can search the Guide and workspace, edit a selected card, or prepare a lorebook proposal for review.',
+                            body: 'Its tools can search the Guide and workspace, edit a selected card, or prepare a lorebook proposal for review.',
                         },
                         novelWorkspace: {
                             title: 'Plan, write, and review in Story Studio',
@@ -1833,7 +1795,7 @@ export const en = {
                         },
                         assistant: {
                             title: 'Assistant',
-                            body: 'Ask about Magic Worlds or your workspace. Enable tools when you need to search sources or make a targeted change.',
+                            body: 'Ask about Magic Worlds or your workspace. Choose the sources it may search, and switch to Edit selected for a targeted change.',
                         },
                         chatroom: {
                             title: 'Chatroom',
@@ -2033,8 +1995,8 @@ export const en = {
                             body: 'Choose the sources Assistant can use. Pin a record to focus the question, and follow linked sources in the reply to inspect the original.',
                         },
                         tools: {
-                            title: 'Enable tools to search and read',
-                            body: 'With a compatible model, turn on Enable tools and the sources you want it to use. Assistant can search the Guide, your cards, lorebooks, novels and saved conversations, and cite the records it read.',
+                            title: 'Choose what it can search and read',
+                            body: 'Turn on the sources and read tools you want it to use. Assistant can search the Guide, your cards, lorebooks, novels and saved conversations, and cite the records it read.',
                         },
                         edit: {
                             title: 'Choose a card or lorebook to change',

@@ -252,7 +252,7 @@ terminal settlement/stop and the rest of D1–D6 remain open.
 
 The [native MySQL/catalog checkpoint](14_status_and_roadmap.md#d3-native-mysql-and-catalog-upgrade-preparation--2026-10-17)
 verifies the prepared request path against real isolated SQL storage and adds a
-backed-up four-engine CHECK upgrade. Existing fixture content and streaming-only
+backed-up four-engine CHECK upgrade. Existing fixture content and
 writer references are preserved. Feature execution/schema remain uninstalled;
 actual profile provisioning, SQL recovery/races, stop/settlement, erasure and the
 remaining D1–D6 work stay open.
@@ -260,7 +260,7 @@ remaining D1–D6 work stay open.
 
 The [catalog contract preparation](14_status_and_roadmap.md#d3-catalog-contract-preparation--2026-10-17)
 adds a fixture-qualified protected catalog reader and exact BFF/executor feature
-parity while preserving streaming-only writers. Runtime callers have not switched,
+parity while preserving existing writers. Runtime callers have not switched,
 and deployed targets/published profiles have not been migrated. The full assistant
 remains uninstalled; D1/D2 acceptance, full D3 integration and all D4–D6 remain open.
 
@@ -282,7 +282,7 @@ and coordinated activation remain pending; the complete assistant stays uninstal
 
 The [shared inline execution preparation](14_status_and_roadmap.md#d3-shared-inline-execution-preparation--2026-10-17)
 connects fresh inline writing and assistant turns to the same protected execution
-lifecycle, preserving streaming-only profiles and retained requests. Twenty native
+lifecycle, preserving existing profiles and retained requests. Twenty native
 HTTP/MySQL cases pass with fake providers and preserved fixture records. The code
 is still prepared separately; both-service settlement, Studio review and
 coordinated activation remain pending. The full D1–D6 objective remains active.

@@ -11,7 +11,6 @@
 | G03 | P1 | Tool schemas are embedded across type/patch-specific graph artifacts | One maintained tool definition per operation/type, shared by runtime graph assembly |
 | G04 | P1 | Current source switches control digest sections; focus is included independently | Define visible, consistent source/focus behavior before source-scoped tools ship |
 | G05 | P1 | The model cannot search or fetch missing records | Add authorized paginated search and bounded detail reads |
-| G06 | P1 | App role accepts streaming-only profiles | Publish and verify a versioned tool-capable contract without silently replacing text-only profiles |
 | G07 | P1 | App messages/snapshots reject document tool shapes | Add explicit workflow/action persistence and versioned readback |
 | G08 | P1 | Retries are built for one execution/target, not a multi-step run | Preserve receipts and budget/charge ownership per model step and document action |
 | G09 | P1 | Context-retention copy disagrees with frozen-payload persistence | Resolve policy/copy/deletion dependencies before broader private reads |
@@ -22,7 +21,7 @@
 | G14 | P2 | New, unsaved card form fields are not sent to the editor assistant | Keep behavior documented; plan an optional shared draft-input contract rather than claiming live unsaved-form awareness |
 | G15 | P2 | Lorebook entry-list edits can regenerate entry identities | Define safe replacement behavior now; design identity-preserving entry operations only in the shared domain layer |
 | G16 | P2 | Conversation summaries do not provide durable action truth | Read action state from committed receipts and cite exact record versions |
-| G17 | P1 | No independent user-facing toolset controls exist for the main assistant | Master and per-toolset switches without changing editor assistants or tool implementations |
+| G17 | P1 | No independent user-facing toolset controls exist for the main assistant | Per-toolset switches without changing editor assistants or tool implementations |
 
 Evidence is mapped in [00](00_current_status_and_evidence.md). G09 and G12 reference existing owned findings; this register does not replace them.
 
@@ -40,7 +39,7 @@ Evidence is mapped in [00](00_current_status_and_evidence.md). G09 and G12 refer
 | F08 | Show actions, affected fields, destination, status, and record links | UI is consistent with server receipts after refresh and recovery |
 | F09 | Preserve editing handoff and existing panels | Editor and main page observe the same resulting document and conflicts |
 | F10 | Return a useful answer or explain a disabled capability | No model-generated workaround bypasses disabled tools or creates another type |
-| F11 | Offer main-assistant master and individual read/edit toolset switches | Each toolset can be disabled independently; all-off retains tool-free answers; editor assistants are unaffected |
+| F11 | Offer main-assistant individual read/edit toolset switches | Each toolset can be disabled independently; with every toolset off the assistant still answers and reads nothing; editor assistants are unaffected |
 | F12 | Persist user/workspace/app-scoped preferences and enforce effective toolset branches server-side | Dependency, shared-tool filtering, isolation, reload, forged-request, and unknown-setting tests |
 
 ## Integrity and operational requirements

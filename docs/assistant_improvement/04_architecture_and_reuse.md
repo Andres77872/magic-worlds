@@ -6,7 +6,7 @@
 
 The main assistant can read a frontend digest but cannot act. Card/lorebook assistants already have document schemas, field safety, pure action planning, revision checks, scoped mutations, and recovery.
 
-Document-editing handlers assume that a conversation has one kind and one bound target. This assumption exists in the handlers, store, database message validation, snapshots, and frontend verifier. Since the novel assistant landed, `handler.applies_tools` separates a tool reply from an applied document edit; merely adding tools no longer classifies a handler as targeted. Main-page document actions still require explicit target context and new app protocol/persistence support. The [2026-10-28 integration review](15_cross_content_integration_review.md) records the current boundaries and reusable novel reads.
+Document-editing handlers assume that a conversation has one kind and one bound target. This assumption exists in the handlers, store, database message validation, snapshots, and frontend verifier. Since the novel assistant landed, `handler.applies_tools` separates a tool reply from an applied document edit; merely adding tools no longer classifies a handler as targeted. Main-page document actions still require explicit target context and new app protocol/persistence support.
 
 The requirement is one maintained implementation of existing document operations, available from multiple surfaces under source and permission constraints.
 
@@ -104,9 +104,7 @@ The first release may start at step 3 using an explicit target picker. Search-ba
 
 ## Profile and graph contract
 
-Use a versioned `app_assistant` feature contract for tool-enabled execution. Its primary model must support the required tools and streaming contract. Keep a clearly identified text-only path for compatible existing profiles.
-
-Requirements must resolve by supported workflow version. Simply adding tools to the universal app primary requirements would invalidate streaming-only profiles on the legacy path. Define a versioned compatibility/migration rule in the feature/catalog resolver before publishing this change.
+Use a versioned `app_assistant` feature contract. Every app turn runs the tool workflow on the selected profile, and the contract asks the model for chat and streaming only. Tool calling is not a model capability and is not checked. There is no text-only path beside the workflow.
 
 Do not silently reuse the user's `card_assistant` profile when the main-page selector shows `app_assistant`. Sharing tools does not imply sharing model preferences, billing identities, or system prompts.
 

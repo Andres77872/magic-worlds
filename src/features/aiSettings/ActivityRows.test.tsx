@@ -78,21 +78,21 @@ describe('what each activity uses', () => {
 
     it('says in place when a line’s model cannot run it, and offers the app’s choice', async () => {
         const { server } = await renderRows()
-        // Character chat follows the default, which has no tool calling for its helper.
-        const line = screen.getByRole('button', { name: /^Model for Character chat: / }).closest('li')!
-        expect(within(line).getByText('"App plain" can\'t run Character chat (Needs tool calling).')).toBeInTheDocument()
+        // Card generation follows the default, which has no JSON output.
+        const line = screen.getByRole('button', { name: /^Model for Card generation: / }).closest('li')!
+        expect(within(line).getByText('"App plain" can\'t run Card generation (Needs JSON output).')).toBeInTheDocument()
 
         fireEvent.click(within(line).getByRole('button', { name: 'Use recommended here' }))
         // Stored as the app's choice, not as the app's model by name: one write, and no pick of a model.
-        await waitFor(() => expect(server.api.pickAiRecommended).toHaveBeenCalledExactlyOnceWith(['chat_character']))
+        await waitFor(() => expect(server.api.pickAiRecommended).toHaveBeenCalledExactlyOnceWith(['card_generation']))
         expect(server.api.pickAiModel).not.toHaveBeenCalled()
-        const stored = () => server.document().activities.find(item => item.feature === 'chat_character')!
+        const stored = () => server.document().activities.find(item => item.feature === 'card_generation')!
         expect(stored().pick).toEqual({ kind: 'recommended' })
         expect(stored().effective?.profile_id).toBe(stored().recommended_profile_id)
 
         fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
         // Back to what was stored before: nothing, so it follows the default again.
-        await waitFor(() => expect(server.api.pickAiModel).toHaveBeenCalledExactlyOnceWith('chat_character', null))
+        await waitFor(() => expect(server.api.pickAiModel).toHaveBeenCalledExactlyOnceWith('card_generation', null))
         expect(stored().pick).toEqual({ kind: 'inherit' })
     })
 

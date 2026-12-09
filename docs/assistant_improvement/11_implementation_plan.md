@@ -44,7 +44,7 @@ Tasks:
 2. Extract pure document planning and explicit target-context validation.
 3. Extract shared cursor-owned mutation commands from conversation-specific helpers. Preserve lock order and domain side effects.
 4. Adapt existing editor handlers/stores to call the shared components.
-5. Keep the main assistant text-only throughout this parity phase.
+5. Leave the main assistant unchanged throughout this parity phase.
 6. Resolve or restrict touched W-04b/W-04d behavior through the owning workspace/domain backlog.
 
 Exit: unchanged editor behavior and wire shapes; generated/canonical schema parity; real transaction tests for CAS, creates, media/voices, memberships, persona defaults, and rollback. A wrapper around a copied helper is insufficient.
@@ -59,14 +59,14 @@ Expected areas:
 | --- | --- |
 | magic-worlds-api | Assistant request/routes; app handler/controller; capability resolver; versioned app result/action persistence; feature/profile contracts |
 | magic-worlds | Shared assistant types/verifier/API; hook adapter; main-page target/mode/action UI; knowledge source policy |
-| api.magic_llm and profile catalog, as needed | Compatibility/feature verification for the versioned tool-capable app contract; no presumed executor support |
+| api.magic_llm and profile catalog, as needed | Compatibility/feature verification for the versioned app contract; no presumed executor support |
 
 Tasks:
 
-1. Add server capability projection, app-scoped tools master/per-toolset policy and preferences, dependency resolution, and source/target authorization. Client/source flags only narrow it. Personal settings must not change editor-assistant availability.
+1. Add server capability projection, app-scoped per-toolset policy and preferences, dependency resolution, and source/target authorization. Client/source flags only narrow it. Personal settings must not change editor-assistant availability.
 2. Implement the explicit app workflow version and single selected target/destination. Preserve legacy app and editor readers.
 3. Add run/action identities and atomic document-command/receipt/terminal completion through the shared service.
-4. Require a verified tool-capable published app profile; retain a visible text-only fallback without silently changing profiles.
+4. Run every app turn through the tool workflow on the selected published app profile. Do not check tool calling as a model capability, and keep no text-only path.
 5. Add target picker/chip, mode, Toolsets switches with persisted user/workspace preferences and availability reasons, honest direct-save wording, committed action cards, conflict UX, and list invalidation. Preserve dirty editors.
 6. Add main-page creation only for types whose destination/default/media integrity gates pass.
 7. Make source-off/focus/history and toolset-off semantics explicit and consistent. Apply read preferences to host snapshot preparation before model-facing discovery tools ship.
@@ -105,7 +105,7 @@ Suggested rollout order:
 
 Introduce server-side switches for read tools and document-write capabilities, with frontend availability reflecting the server projection. These are proposed switches, not current env vars. Existing kind flags still apply.
 
-The [master and seven toolset preferences](14_toolset_controls.md) are a required P2/P3 deliverable, not just operator rollout switches. Verify independent card/lorebook editor availability when a main-page toolset is off.
+The [seven toolset preferences](14_toolset_controls.md) are a required P2/P3 deliverable, not just operator rollout switches. Verify independent card/lorebook editor availability when a main-page toolset is off.
 
 Run version/migration preflight, mixed-client compatibility, representative database tests, provider-backed contract tests, locale/browser acceptance, and load/lock tests. Record exact deployed artifacts, schema markers, profile/catalog revisions, payer, and retained evidence.
 

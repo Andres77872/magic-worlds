@@ -38,7 +38,7 @@ Build a versioned guide artifact from the existing [getDocsContent](../../src/fe
 
 Do not maintain a second handwritten backend guide or treat these improvement Markdown files as the product guide. A generation/build step and matching artifact deployment are required implementation work.
 
-The current frontend-composed guide remains a legacy fallback marked as client-supplied content. If the server artifact is missing or mismatched, explicitly report guide search unavailable or use the bounded legacy guide with its stated provenance. Do not fabricate a current guide revision.
+If the server artifact is missing or mismatched, report guide search unavailable. Do not fall back to a guide the client composes, and do not fabricate a current guide revision.
 
 ## Provenance and citations
 

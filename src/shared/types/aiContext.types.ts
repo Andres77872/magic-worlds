@@ -17,7 +17,7 @@ export type AiUserChoice = 'none' | 'app_models' | 'any'
 
 export type AiChoiceSource = 'user_feature' | 'user_default' | 'system_feature' | 'system_default'
 export type AiRole = 'primary' | 'metadata' | 'preflight'
-export type AiCapability = 'chat' | 'streaming' | 'tools' | 'json' | 'json_schema' | 'vision'
+export type AiCapability = 'chat' | 'streaming' | 'json' | 'json_schema' | 'vision'
 
 /** Why a model cannot run an activity: the server's own code, the role it failed on, and what the model lacks. */
 export interface AiRefusal {
@@ -75,7 +75,6 @@ export interface AiModel {
     vendor: string | null
     main_model: string | null
     context_tokens: number | null
-    supports_tools: boolean
     credential_mode: LlmCredentialMode
     /** Null for an app model: the app pays for it. */
     key_endpoint: AiKeyEndpoint | null

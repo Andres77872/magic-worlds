@@ -1,12 +1,10 @@
-# Current status and evidence
+# Baseline and evidence, October 2026
 
-**Implementation update, 2026-10-31:** [16](16_implementation_and_validation.md) supersedes the dated implementation status below. The tool workflow, server preferences, shared document commands, stable lorebook entry IDs, persona invariant, evidence/maps/receipts UI and novel read-only boundary are implemented in the working trees. The earlier review and its test counts remain historical evidence.
+**This is the baseline the design started from, not the current state.** The workflow it led to is implemented; see the [assistant contract](../app_assistant/README.md#what-the-app-assistant-reads-searches-and-edits).
 
-**Status authority for this initiative. Reviewed:** 2026-10-15; baseline kinds rechecked 2026-10-26. **Overall:** researched and proposed; implementation has not started (no AIMP work in source as of 2026-10-26).
+**Reviewed:** 2026-10-15; baseline kinds rechecked 2026-10-26.
 
 **Baseline update, 2026-10-26:** a fourth assistant kind, `novel`, landed on 2026-10-18 (BFF `70c9c27`/`7f7eac7`, SPA `692e56bb`). It is bound to one story, answers through a reply tool with `applies_tools=False`, and does not change the `app` kind. Its work also changed point 1 below: the turn store now sets `targeted = handler.applies_tools` instead of `bool(handler.tools)`. The rest of this baseline keeps its 2026-10-15 scope.
-
-**Integration recheck, 2026-10-28:** [15](15_cross_content_integration_review.md) reviews frontend HEAD `4bf2fa05` and BFF HEAD `1902311` for the requested read/search/map integration across cards, lorebooks, and novels, with creation/editing limited to cards and lorebooks. The app handler still exposes no tools. Existing Story Studio search, lexical BM25, saved-source reads, hierarchy, and evidence validation are reusable with app policy/protocol adapters. Focused verification passed 439 frontend tests (4 skipped) and 1,184 backend tests; fixture probes confirmed entry-ID regeneration, author/AI search-policy differences, and the assistant default-persona creation invariant gap. This was documentation-only work; proposed integration and mapping tools remain unimplemented.
 
 ## Evidence boundary
 
@@ -54,7 +52,6 @@ There is also an existing `mw_read_card` tool in character/adventure/group rolep
 3. Stored app messages reject tool roles and tool fields.
 4. Current snapshot and frontend verifiers expect different terminal shapes for document and app kinds.
 5. The existing tool projection recognizes the `assistant_reply` and `narrative` output contracts, not a generic app retrieval loop. It accepts one external action, not unrestricted provider tool sequences.
-6. The app profile need not support tools; merely inserting schemas cannot establish that capability.
 
 Sources: [turn-store construction and snapshot checks](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/assistant_turn_store.py), [message validation](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/models.py), [frontend verifier](../../src/infrastructure/api/assistantContract.ts).
 
@@ -90,7 +87,7 @@ Result: **939 backend tests passed**. These are source/unit/contract evidence fo
 | Shared registry and domain extraction | Not implemented |
 | Main-assistant writes and retrieval tools | Not implemented |
 | New run/action storage and versioned protocol | Not implemented |
-| General-assistant toolset switches | User-required option; master/seven-group design documented in [14](14_toolset_controls.md), not implemented |
+| General-assistant toolset switches | User-required option; seven-group design documented in [14](14_toolset_controls.md), not implemented |
 | Provider/database/deployment acceptance | Not run |
 
 Initial documentation delivery validation passed: 15 Markdown files, 97 local file/anchor links, balanced code fences, heading spacing, final newlines, and whitespace checks. The research uses 12 distinct opened primary-source URLs. Application suites were not rerun for the documentation-only addition. A subsequent documentation-only update adds the required toolset controls and their acceptance cases.

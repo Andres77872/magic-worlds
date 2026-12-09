@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_ASSISTANT_TOOLS } from '@/shared/types/appAssistantTools.types'
 import { appAssistantAdapter, titleFromQuestion } from './appAssistantAdapter'
 
-const binding = { context: '## Library cards\n- Mira', locale: 'es' as const, page: '#/gallery/lorebooks' }
+const tools = { ...structuredClone(DEFAULT_ASSISTANT_TOOLS), sources: ['guide' as const, 'library' as const] }
+const binding = { locale: 'es' as const, page: '#/gallery/lorebooks', tools }
 
 describe('titleFromQuestion', () => {
     it('uses the first non-empty line, clipped', () => {
@@ -22,21 +23,19 @@ describe('appAssistantAdapter', () => {
         expect(appAssistantAdapter.title(binding, 'How do resources work?\nAnd lorebooks?')).toBe('How do resources work?')
     })
 
-    it('sends the question with the knowledge, the reply language, and the origin page', () => {
+    it('sends the question with the reply language, the origin page and what the turn may read', () => {
         expect(appAssistantAdapter.turnBody(binding, 'Hola', null)).toEqual({
             kind: 'app',
             message: 'Hola',
-            context: '## Library cards\n- Mira',
             locale: 'es',
             page: '#/gallery/lorebooks',
+            tools,
         })
     })
 
-    it('sends the knowledge only with tools off: a tools turn reads saved content on the server', () => {
-        const off = appAssistantAdapter.turnBody({ ...binding, tools: { ...DEFAULT_ASSISTANT_TOOLS } }, 'Hola', null)
-        expect(off).toMatchObject({ context: '## Library cards\n- Mira', tools: DEFAULT_ASSISTANT_TOOLS })
-        const on = appAssistantAdapter.turnBody({ ...binding, tools: { ...DEFAULT_ASSISTANT_TOOLS, enabled: true, sources: ['library'] } }, 'Hola', null)
-        expect(on).not.toHaveProperty('context')
-        expect(on).toMatchObject({ kind: 'app', message: 'Hola', locale: 'es', tools: { enabled: true } })
+    it('sends its own copy of the policy: a later change to the page never rewrites a turn in flight', () => {
+        const body = appAssistantAdapter.turnBody(binding, 'Hola', null)
+        expect(body.kind === 'app' && body.tools).not.toBe(tools)
+        expect(body.kind === 'app' && body.tools.sources).not.toBe(tools.sources)
     })
 })

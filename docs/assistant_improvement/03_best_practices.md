@@ -70,7 +70,7 @@ For Magic Worlds, “no unintended edit” is as important as “correct edit.�
 
 Function execution is the application's responsibility, and schema/tool behavior differs across providers. [Google function-calling documentation](https://ai.google.dev/gemini-api/docs/function-calling)
 
-Keep the frontend behind the BFF. Require a verified profile/catalog contract for each workflow version. A tool-capable model label alone does not prove support for the actual card schemas, streaming arguments, or retries.
+Keep the frontend behind the BFF. Tool calling is not a model capability to check. The workflow's own tests cover the actual card schemas, streaming arguments, and retries.
 
 ## Be accurate about privacy and success
 

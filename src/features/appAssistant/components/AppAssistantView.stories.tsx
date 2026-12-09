@@ -61,8 +61,6 @@ const KNOWLEDGE = {
     focusLimit: 6,
     onAddFocus: fn(),
     onRemoveFocus: fn(),
-    tokens: 4420,
-    truncated: false,
 }
 
 /**
@@ -156,10 +154,6 @@ export const DraftConversation: Story = {
 /** The server switched the app assistant off (`503 ASSISTANT_DISABLED`): no model picker, no starters, a way to check again. */
 export const ServerUnavailable: Story = {
     args: { unavailable: true, onRecheck: fn() },
-}
-
-export const PartialContext: Story = {
-    args: { knowledge: { ...KNOWLEDGE, tokens: 15200, truncated: true } },
 }
 
 export const SignedOut: Story = {

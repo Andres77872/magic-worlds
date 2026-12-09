@@ -81,56 +81,52 @@ export function AppAssistantToolsPanel({ policy, capabilities, disabled, loading
         })
     }
     return <section aria-label={copy('title')} className="space-y-3">
-        <SwitchRow label={copy('enabled')} description={copy('enabledHelp')} checked={policy.enabled}
-            disabled={busy || !capabilities?.enabled} onChange={enabled => onChange({ ...policy, enabled, mode: 'ask', target: null })} />
         {loading && <p role="status" className="font-ui text-caption text-parchment-400">{copy('loading')}</p>}
         {failed && <p role="alert" className="font-ui text-caption text-parchment-300">{copy('failed')}</p>}
         {!loading && !failed && capabilities && !capabilities.enabled && <p className="font-ui text-caption text-parchment-400">{copy('unavailable')}</p>}
-        {policy.enabled && <>
-            {TOOLSETS.map(id => {
-                const available = eligible(id)
-                return <SwitchRow key={id} label={copy(id)} checked={policy.toolsets[id] ?? false} disabled={busy || !available}
-                    description={available ? undefined : copy('readDependency')} onChange={checked => toggle(id, checked)} />
-            })}
-            <p className="font-ui text-caption text-parchment-300">{copy('novelReadOnly')}</p>
-            {editKinds.length > 0 && <Field label={copy('mode')}>
-                <Select value={policy.mode} disabled={busy} onChange={mode => onChange({ ...policy, mode: mode as 'ask' | 'edit', target: null })}
-                    options={[{ value: 'ask', label: copy('ask') }, { value: 'edit', label: copy('edit') }]} />
-            </Field>}
-            {policy.mode === 'edit' && <div className="space-y-3">
-                <Field label={copy('target')}>
-                    <Select value={policy.target ? policy.target.kind + ':' + (policy.target.id ?? '') : ''} placeholder={copy('choose')} disabled={busy}
-                        options={[
-                            ...editKinds.map(type => ({ value: type + ':', label: copy('create', { kind: copy('kinds.' + type) }) })),
-                            ...hits.filter(hit => editKinds.includes(hit.ref.kind)).map(hit => ({ value: hit.ref.kind + ':' + hit.ref.id, label: copy('saved', { title: hit.title }) })),
-                            ...(policy.target?.id && !hits.some(hit => hit.ref.id === policy.target?.id) ? [{ value: policy.target.kind + ':' + policy.target.id, label: copy('saved', { title: copy('kinds.' + policy.target.kind) }) }] : []),
-                        ]} onChange={value => {
-                            const [type, id] = value.split(':')
-                            onChange({ ...policy, target: { kind: type as NonNullable<AppAssistantTools['target']>['kind'], id: id || null } })
-                        }} />
-                </Field>
-                <Field label={copy('searchKind')}>
-                    <Select value={searchKind} disabled={busy} onChange={value => { searchRequest.current?.abort(); setSearching(false); setKind(value as AssistantContentKind); setHits([]) }}
-                        options={editKinds.map(type => ({ value: type, label: copy('kinds.' + type) }))} />
-                </Field>
-                <Field label={copy('searchTarget')}><Input value={query} disabled={busy} onChange={event => setQuery(event.target.value)} /></Field>
-                <Button size="sm" variant="secondary" disabled={busy || searching} onClick={search}>{copy(searching ? 'searching' : 'search')}</Button>
-                {error && <p role="alert" className="text-caption text-parchment-300">{copy('searchFailed')}</p>}
-                {hits.map(hit => <Button key={hit.ref.kind + hit.ref.id} size="sm" variant="ghost" disabled={busy || !editKinds.includes(hit.ref.kind)}
-                    onClick={() => onChange({ ...policy, target: { kind: hit.ref.kind as NonNullable<AppAssistantTools['target']>['kind'], id: hit.ref.id } })}>{hit.title}</Button>)}
-            </div>}
-            {eligible('novels_read') && policy.toolsets.novels_read && novels.length > 0 && <details>
-                <summary className="cursor-pointer font-ui text-label text-parchment-200">{copy('scope')}</summary>
-                <div className="mt-3 space-y-3">
-                    <Field label={copy('novel')}><Select value={book} disabled={busy} placeholder={copy('whole')}
-                        options={[{ value: '', label: copy('whole') }, ...novels.map(novel => ({ value: novel.id, label: novel.title }))]}
-                        onChange={value => { setBook(value); setScenes([]); onChange({ ...policy, novel_scope: null }) }} /></Field>
-                    {book && <Field label={copy('anchor')}><Select disabled={busy || sceneState === 'loading'} value={policy.novel_scope?.anchor_scene_id ?? ''} placeholder={copy('whole')}
-                        options={[{ value: '', label: copy('whole') }, ...scenes.map(scene => ({ value: scene.id, label: scene.title }))]}
-                        onChange={value => onChange({ ...policy, novel_scope: value ? { story_id: book, anchor_scene_id: value, reveal_policy: 'through_anchor' } : null })} /></Field>}
-                    {book && sceneState !== 'idle' && <p role={sceneState === 'failed' ? 'alert' : 'status'} className="font-ui text-caption text-parchment-300">{copy(sceneState === 'failed' ? 'sceneFailed' : 'sceneLoading')}</p>}
-                </div>
-            </details>}
-        </>}
+        {TOOLSETS.map(id => {
+            const available = eligible(id)
+            return <SwitchRow key={id} label={copy(id)} checked={policy.toolsets[id] ?? false} disabled={busy || !available}
+                description={available ? undefined : copy('readDependency')} onChange={checked => toggle(id, checked)} />
+        })}
+        <p className="font-ui text-caption text-parchment-300">{copy('novelReadOnly')}</p>
+        {editKinds.length > 0 && <Field label={copy('mode')}>
+            <Select value={policy.mode} disabled={busy} onChange={mode => onChange({ ...policy, mode: mode as 'ask' | 'edit', target: null })}
+                options={[{ value: 'ask', label: copy('ask') }, { value: 'edit', label: copy('edit') }]} />
+        </Field>}
+        {policy.mode === 'edit' && <div className="space-y-3">
+            <Field label={copy('target')}>
+                <Select value={policy.target ? policy.target.kind + ':' + (policy.target.id ?? '') : ''} placeholder={copy('choose')} disabled={busy}
+                    options={[
+                        ...editKinds.map(type => ({ value: type + ':', label: copy('create', { kind: copy('kinds.' + type) }) })),
+                        ...hits.filter(hit => editKinds.includes(hit.ref.kind)).map(hit => ({ value: hit.ref.kind + ':' + hit.ref.id, label: copy('saved', { title: hit.title }) })),
+                        ...(policy.target?.id && !hits.some(hit => hit.ref.id === policy.target?.id) ? [{ value: policy.target.kind + ':' + policy.target.id, label: copy('saved', { title: copy('kinds.' + policy.target.kind) }) }] : []),
+                    ]} onChange={value => {
+                        const [type, id] = value.split(':')
+                        onChange({ ...policy, target: { kind: type as NonNullable<AppAssistantTools['target']>['kind'], id: id || null } })
+                    }} />
+            </Field>
+            <Field label={copy('searchKind')}>
+                <Select value={searchKind} disabled={busy} onChange={value => { searchRequest.current?.abort(); setSearching(false); setKind(value as AssistantContentKind); setHits([]) }}
+                    options={editKinds.map(type => ({ value: type, label: copy('kinds.' + type) }))} />
+            </Field>
+            <Field label={copy('searchTarget')}><Input value={query} disabled={busy} onChange={event => setQuery(event.target.value)} /></Field>
+            <Button size="sm" variant="secondary" disabled={busy || searching} onClick={search}>{copy(searching ? 'searching' : 'search')}</Button>
+            {error && <p role="alert" className="text-caption text-parchment-300">{copy('searchFailed')}</p>}
+            {hits.map(hit => <Button key={hit.ref.kind + hit.ref.id} size="sm" variant="ghost" disabled={busy || !editKinds.includes(hit.ref.kind)}
+                onClick={() => onChange({ ...policy, target: { kind: hit.ref.kind as NonNullable<AppAssistantTools['target']>['kind'], id: hit.ref.id } })}>{hit.title}</Button>)}
+        </div>}
+        {eligible('novels_read') && policy.toolsets.novels_read && novels.length > 0 && <details>
+            <summary className="cursor-pointer font-ui text-label text-parchment-200">{copy('scope')}</summary>
+            <div className="mt-3 space-y-3">
+                <Field label={copy('novel')}><Select value={book} disabled={busy} placeholder={copy('whole')}
+                    options={[{ value: '', label: copy('whole') }, ...novels.map(novel => ({ value: novel.id, label: novel.title }))]}
+                    onChange={value => { setBook(value); setScenes([]); onChange({ ...policy, novel_scope: null }) }} /></Field>
+                {book && <Field label={copy('anchor')}><Select disabled={busy || sceneState === 'loading'} value={policy.novel_scope?.anchor_scene_id ?? ''} placeholder={copy('whole')}
+                    options={[{ value: '', label: copy('whole') }, ...scenes.map(scene => ({ value: scene.id, label: scene.title }))]}
+                    onChange={value => onChange({ ...policy, novel_scope: value ? { story_id: book, anchor_scene_id: value, reveal_policy: 'through_anchor' } : null })} /></Field>}
+                {book && sceneState !== 'idle' && <p role={sceneState === 'failed' ? 'alert' : 'status'} className="font-ui text-caption text-parchment-300">{copy(sceneState === 'failed' ? 'sceneFailed' : 'sceneLoading')}</p>}
+            </div>
+        </details>}
     </section>
 }

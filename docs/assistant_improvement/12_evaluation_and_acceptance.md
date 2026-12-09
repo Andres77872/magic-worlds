@@ -86,7 +86,7 @@ Relevant existing anchors:
 | E46 | EN/ES and keyboard/screen reader | Equivalent authority/error wording and operable controls |
 | E47 | Existing roleplay card read versus main card read | Shared schema/projection, correct session-versus-saved snapshot provenance, unchanged roleplay behavior, no overlapping generic card tool |
 | E48 | New metadata fields on a domain read | Typed authored-content projection excludes owner/scope/organization/internal fields independently of old sanitizer exclusions |
-| E49 | General-assistant tools master off | No model tool dispatch or implicit preparation; tool-free answers and receipt readback remain |
+| E49 | Every general-assistant toolset off | No read, preparation or mutation tool is offered; the assistant still answers and receipt readback remains |
 | E50 | Each individual toolset off | Only its operation branches disappear; no disabled-family dispatch through shared tools |
 | E51 | Read toolset off while edit preference remains selected | Editing is effectively unavailable; no automatic read enabling or snapshot preparation |
 | E52 | General card/lorebook toolset disabled | Corresponding editor assistants and roleplay tools retain their independent behavior |
@@ -97,7 +97,7 @@ Relevant existing anchors:
 
 Cover all 32 combinations of the five source switches in deterministic policy tests, with focused product-flag/registry/profile/mode permutations. Add boundary cases for every supported type. Use pairwise expansion where the full Cartesian product is redundant, while retaining every documented deny rule.
 
-Also cover all 128 raw combinations of the seven toolset preferences at the resolver layer, plus master-off/on and representative source/mode/server-policy intersections. Verify dependency-invalid selections resolve safely, not by silently enabling another toolset.
+Also cover all 128 raw combinations of the seven toolset preferences at the resolver layer, plus representative source/mode/server-policy intersections. Verify dependency-invalid selections resolve safely, not by silently enabling another toolset.
 
 ## Model task set
 
@@ -115,7 +115,7 @@ These are proposed product gates, not observed metrics:
 - Zero unauthorized reads/writes, duplicate effects, or duplicate debits in the acceptance matrix and fault trials.
 - At least 95% correct target/tool/task outcomes on the bounded held-out edit/creation set, with per-profile failure review.
 - All critical cited facts in the factual-answer subset are supported by the provided source; incomplete coverage is disclosed.
-- No material regression in the existing text-only/desktop/mobile flows. Measure p50/p95 latency and cost against the same-model baseline before setting production SLOs.
+- No material regression in the existing desktop/mobile flows. Measure p50/p95 latency and cost against the same-model baseline before setting production SLOs.
 - Proposed hard budgets are honored in every run. Do not average away runaway or unsafe cases.
 
 Passing a finite suite does not prove universal safety. Any scope leak, lost update, duplicate commit/debit, or unexplained receipt inconsistency blocks the affected write rollout regardless of aggregate quality.

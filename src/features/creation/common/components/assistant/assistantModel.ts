@@ -68,12 +68,11 @@ export interface AssistantBindings {
         draftVersion: number
     }
     app: {
-        /** Markdown knowledge (see appKnowledge.ts); sent only when tools are off, otherwise ''. */
-        context: string
         locale: 'en' | 'es'
         /** Hash route the reader opened the assistant from. */
         page: string | null
-        tools?: import('@/shared/types/appAssistantTools.types').AppAssistantTools
+        /** What the turn may read and edit. The server reads the saved content itself. */
+        tools: import('@/shared/types/appAssistantTools.types').AppAssistantTools
     }
 }
 

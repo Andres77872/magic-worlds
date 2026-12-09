@@ -32,9 +32,9 @@ Source anchors: [template environment](../../../../PycharmProjects/magic-agents/
 
 ## Content retention is a separate contract
 
-The app assistant's client digest is injected into its graph by [AppAssistantHandler.build_payload](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/app.py). [Admission](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/llm_execution_admission.py) serializes that payload into `tb_llm_execution_plan.frozen_payload` for replay/retry. Its absence from conversation/message/turn records does **not** mean absence from server persistence. This is source-confirmed intentional content retention, separate from F04's prohibited credential retention; it does not establish an additional compromise.
+The app assistant's turn (the user's message, the page and the turn's tool policy) is put into its graph by [AppAssistantHandler.build_payload](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/app.py). [Admission](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/llm_execution_admission.py) serializes that payload into `tb_llm_execution_plan.frozen_payload` for replay/retry. Content that is not in the conversation/message/turn records can still be in server persistence. This is source-confirmed intentional content retention, separate from F04's prohibited credential retention; it does not establish an additional compromise.
 
-The [assistant contract](../app_assistant/README.md) describes the feature boundary. Operational acceptance still needs a retention/access/deletion policy for execution payloads, downstream snapshots and backups. Treat prompts, library digests and histories as private content even when secret fields are excluded. Do not promise a context is ephemeral because only its dedicated message column is empty.
+The [assistant contract](../app_assistant/README.md) describes the feature boundary. Operational acceptance still needs a retention/access/deletion policy for execution payloads, downstream snapshots and backups. Treat prompts, records read by tools and histories as private content even when secret fields are excluded. Do not promise a context is ephemeral because only its dedicated message column is empty.
 
 ## Ownership and disposition
 

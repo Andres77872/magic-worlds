@@ -5,7 +5,7 @@ import { assistantConversationFixture, assistantTurnFixture } from '@/test/assis
 import { verifyAssistantTurn } from './assistantContract'
 import { apiService } from './index'
 import { authSession } from './authSession'
-import { enabledTools, savedRun, toolCapabilities } from '@/features/appAssistant/appAssistantTools.fixtures'
+import { allSourceTools, savedRun, toolCapabilities } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 vi.mock('./baseUrl', () => ({ API_BASE_URL: 'https://api.test.invalid' }))
 
@@ -23,7 +23,7 @@ function turn(kind: AssistantKind): Record<string, unknown> {
 function turnBody(kind: Exclude<AssistantKind,'novel'>): AssistantTurnRequest {
     if (kind === 'card') return { kind, message: 'Generate it', card_type: 'world' }
     if (kind === 'lorebook') return { kind, message: 'Generate it', mode: 'ask' }
-    return { kind, message: 'Generate it', context: '# Guide', locale: 'en', page: '#/gallery/worlds' }
+    return { kind, message: 'Generate it', locale: 'en', page: '#/gallery/worlds', tools: allSourceTools }
 }
 
 function send(kind: Exclude<AssistantKind,'novel'>, onEvent = vi.fn(), options: Parameters<typeof apiService.streamAssistantMessage>[3] = {}) {
@@ -44,18 +44,18 @@ describe('app tool transport', () => {
     it('sends the scoped read policy and checks the returned search records', async () => {
         fetchMock.mockResolvedValueOnce(json({ items: [{ ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }] }))
         const workspace = '11111111-1111-4111-8111-111111111111'
-        const rows = await apiService.withWorkspace(workspace).searchAssistantContent('world', 'Saltmarsh', enabledTools)
+        const rows = await apiService.withWorkspace(workspace).searchAssistantContent('world', 'Saltmarsh', allSourceTools)
         expect(rows[0].title).toBe('Saltmarsh')
         const [url, init] = fetchMock.mock.calls[0]
         expect(url).toBe('https://api.test.invalid/assistant/tools/read')
         expect(init.headers['X-Workspace-Id']).toBe(workspace)
-        expect(JSON.parse(init.body)).toEqual({ tool: 'mw_search_content', arguments: { kind: 'world', query: 'Saltmarsh' }, policy: enabledTools })
+        expect(JSON.parse(init.body)).toEqual({ tool: 'mw_search_content', arguments: { kind: 'world', query: 'Saltmarsh' }, policy: allSourceTools })
     })
     it('uses server capability contracts and compare-and-set preference versions', async () => {
         const workspace = '11111111-1111-4111-8111-111111111111'
         const client = apiService.withWorkspace(workspace)
-        const preferences = { version: 2, enabled: true, toolsets: enabledTools.toolsets }
-        const saved = { version: 3, enabled: true, toolsets: { ...preferences.toolsets, conversations_read: true } }
+        const preferences = { version: 2, toolsets: allSourceTools.toolsets }
+        const saved = { version: 3, toolsets: { ...preferences.toolsets, conversations_read: true } }
         fetchMock.mockResolvedValueOnce(json(toolCapabilities)).mockResolvedValueOnce(json(preferences)).mockResolvedValueOnce(json(saved))
         expect(await client.getAppAssistantTools()).toEqual(toolCapabilities)
         expect(await client.getAppToolPreferences()).toEqual(preferences)
@@ -65,7 +65,7 @@ describe('app tool transport', () => {
         ])
         const [, init] = fetchMock.mock.calls[2]
         expect(init.headers['X-Workspace-Id']).toBe(workspace)
-        expect(JSON.parse(init.body)).toEqual({ expected_version: 2, enabled: true, toolsets: saved.toolsets })
+        expect(JSON.parse(init.body)).toEqual({ expected_version: 2, toolsets: saved.toolsets })
     })
     it('accepts checked run details consistently in the frozen terminal history', () => {
         const result = assistantTurnFixture('app', requestId)

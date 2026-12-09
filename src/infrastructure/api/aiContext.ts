@@ -22,7 +22,7 @@ const GROUPS = ['roleplay', 'writing', 'creation', 'assistant', 'voice', 'media'
 const CHOICES = ['none', 'app_models', 'any'] as const
 const SOURCES = ['user_feature', 'user_default', 'system_feature', 'system_default'] as const
 const ROLES = ['primary', 'metadata', 'preflight'] as const
-const CAPABILITIES = ['chat', 'streaming', 'tools', 'json', 'json_schema', 'vision'] as const
+const CAPABILITIES = ['chat', 'streaming', 'json', 'json_schema', 'vision'] as const
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDENTIFIER = /^[A-Za-z0-9_.:@/-]{1,128}$/
@@ -143,15 +143,13 @@ function keyEndpoint(value: unknown, where: string): AiKeyEndpoint {
 
 function model(value: unknown, where: string): AiModel {
     const data = record(value, where, ['profile_id', 'revision_id', 'scope', 'name', 'description', 'vendor', 'main_model',
-        'context_tokens', 'credential_mode', 'key_endpoint', 'supports_tools'])
-    if (typeof data.supports_tools !== 'boolean') throw new Error('Invalid model tool capability')
+        'context_tokens', 'credential_mode', 'key_endpoint'])
     const parsed: AiModel = {
         profile_id: uuid(data.profile_id, `${where}.profile_id`), revision_id: uuid(data.revision_id, `${where}.revision_id`),
         scope: oneOf(data.scope, ['system', 'user'] as const, `${where}.scope`),
         name: text(data.name, `${where}.name`), description: text(data.description, `${where}.description`),
         vendor: nullable(data.vendor, item => text(item, `${where}.vendor`)),
         main_model: nullable(data.main_model, item => text(item, `${where}.main_model`)),
-        supports_tools: data.supports_tools,
         context_tokens: nullable(data.context_tokens, item => count(item, `${where}.context_tokens`)),
         credential_mode: oneOf(data.credential_mode, ['platform', 'user_byok'] as const, `${where}.credential_mode`),
         key_endpoint: nullable(data.key_endpoint, item => keyEndpoint(item, `${where}.key_endpoint`)),

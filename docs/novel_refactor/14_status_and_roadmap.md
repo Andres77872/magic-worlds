@@ -4019,8 +4019,7 @@ Private async transport is connected to OpenAI Chat Completions/Responses,
 Anthropic, Google and Cohere. Controlled tests cover final request bounds, literal
 prose/history, redirect/error behavior, split credential echoes, late output after
 retirement and stream cleanup. Cohere checks qualify its existing plain-response
-path; they do not add tool support or replace existing published writing profiles
-with tool-only assistant profiles.
+path; they do not replace existing published writing profiles.
 
 Validation: **229 scoped executor/workflow checks, 173 private provider-library
 checks and 35 runtime checks passed**. A further **56 compiled-novel runs** use
@@ -4138,14 +4137,14 @@ accepts OpenAI, Anthropic, Google and Cohere. Its explicit upgrade accepts only
 the exact prior OpenAI-only CHECK, requires a private verified backup of the
 five catalog tables before changing that CHECK, and verifies all prior rows
 remain. It does not rename models/profiles, alter endpoints or grant capabilities
-to unsupported models. Streaming-only writing profiles remain valid. The protected
+to unsupported models. Existing writing profiles remain valid. The protected
 catalog HTTP route now exposes the database-backed public projection with version
 acknowledgement, delegation checks and no routing/custody secrets.
 
 A retained isolated MySQL **8.1** schema verified missing/tampered backup rejection,
 atomic CHECK widening, idempotency and resumption after interruption following
 the ALTER. All **109 pre-existing rows across 37 fixture tables** stayed identical,
-including a completed native execution, model/profile references, a streaming-only
+including a completed native execution, model/profile references, a
 writer, a guide and a valid missing-file marker. Native writer descriptors were
 then provisioned for all four engines. This is fixture evidence; deployed catalogs
 and the project's published profiles have not been migrated or provisioned.
@@ -4192,8 +4191,7 @@ The existing application catalog callers have not yet switched to this reader.
 The prepared executor now represents `json_schema` and requires it for the same
 internal writers as the BFF. Its voice-call token/message/time limits match the
 BFF. Exact feature-contract parity is checked without removing capabilities from
-the comparison. Streaming-only novel writers still require neither tools nor
-structured output. These corrections do not rename or modify saved profiles.
+the comparison. Novel writers still require only streaming. These corrections do not rename or modify saved profiles.
 
 **94 focused BFF checks passed.** The expanded executor run records **343 passing
 checks and 24 failures**; all 24 failures also occur in the unchanged source and
@@ -4206,7 +4204,7 @@ A cross-interpreter proof passes the actual BFF mapper, executor registration an
 public-catalog models, protected BFF reader and profile resolver. Six fictional
 models over four engines retain their IDs, revisions, public metadata, endpoints,
 payer modes and effective settings/null prices. All 29 compatible resolutions and
-50 expected incompatibility refusals remain identical, including a streaming-only
+50 expected incompatibility refusals remain identical, including a
 writer. This is synthetic compatibility evidence, not an inventory or migration
 of deployed targets or actual published profiles.
 
@@ -4311,10 +4309,9 @@ actual admission, SQL catalog/native storage and compiled BFF novel packets;
 authentication/identity and provider HTTP are controlled. Each execution performs
 one fake provider operation with one usage fact, keyless completed replay, exact
 source/plan retention and credential retirement. No quoted template expression
-is evaluated. Cohere remains the existing plain-writer contract; no tool support
-is invented. This does not qualify BFF domain/credit settlement or paid providers.
+is evaluated. Cohere remains the existing plain-writer contract. This does not qualify BFF domain/credit settlement or paid providers.
 
-**Next:** shared inline/chat execution preserving streaming-only writing profiles;
+**Next:** shared inline/chat execution preserving existing writing profiles;
 both-service SQL/domain/ledger acceptance, interrupted continuation/fenced claims,
 stop/terminal usage and retention/erasure races; Studio source/context/pin-bound
 refine/apply/undo and lifecycle handoff. Reviewed additive provisioning, delegated

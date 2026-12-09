@@ -26,7 +26,7 @@ export const llmProfilesEn = {
         sameProvider: 'All models use this provider URL, API format and key.',
         availability: 'What it can be used for',
         allowedFor: 'Can be selected for',
-        availabilityHint: 'Tool calling, JSON and streaming support depends on your provider. Testing is optional.',
+        availabilityHint: 'JSON and streaming support depends on your provider. Testing is optional.',
     },
     recovery: {
         LLM_EXECUTION_IN_PROGRESS: 'This request is still running. Wait a moment, then try again to pick up its result.',
@@ -179,7 +179,6 @@ export const llmProfilesEn = {
     capabilities: {
         chat: 'Chat',
         streaming: 'Streaming',
-        tools: 'Tool calling',
         json: 'JSON output',
         json_schema: 'Structured output (JSON schema)',
         vision: 'Image input',
@@ -348,7 +347,7 @@ export const llmProfilesEs: typeof llmProfilesEn = {
         sameProvider: 'Todos los modelos usan esta URL del proveedor, formato de API y clave.',
         availability: 'Para qué se puede usar',
         allowedFor: 'Se puede seleccionar para',
-        availabilityHint: 'El soporte de herramientas, JSON y streaming depende de tu proveedor. Las pruebas son opcionales.',
+        availabilityHint: 'El soporte de JSON y streaming depende de tu proveedor. Las pruebas son opcionales.',
     },
     recovery: {
         LLM_EXECUTION_IN_PROGRESS: 'Esta solicitud sigue en curso. Espera un momento y vuelve a intentarlo para recoger su resultado.',
@@ -500,7 +499,6 @@ export const llmProfilesEs: typeof llmProfilesEn = {
     capabilities: {
         chat: 'Chat',
         streaming: 'Streaming',
-        tools: 'Llamadas a herramientas',
         json: 'Salida JSON',
         json_schema: 'Salida estructurada (esquema JSON)',
         vision: 'Entrada de imagen',

@@ -2,7 +2,7 @@
 
 **Status:** proposed catalog, 2026-10-15. The six document tools and roleplay card-read tool already exist. Four search/non-card-read/preparation tools are new proposals. No tool is enabled by this document.
 
-**Extension reviewed 2026-10-28:** [15 — Cross-content integration review](15_cross_content_integration_review.md) proposes a twelfth operation, `mw_map_content`, for bounded structure/reference/usage inspection, and specifies reuse of the implemented Story Studio literal search, BM25, saved reads, and evidence policy. Novel creation and edits remain excluded from the main Assistant.
+**As built:** the catalog below has 11 names. The workflow that shipped has 15: it adds `mw_map_content`, `mw_search_novels`, `mw_search_conversations` and `mw_read_conversation`. The [assistant contract](../app_assistant/README.md#what-the-app-assistant-reads-searches-and-edits) lists them. Novel creation and edits stay outside the main Assistant.
 
 ## Reuse these document tools
 
@@ -70,7 +70,7 @@ References are opaque identifiers tied to actor/workspace/run/source policy. The
 
 A registry projection must support the exact granted subset. The existing card loader checks fixed patch/no-patch tool sets; adapting graph construction to smaller policy subsets is required work, not a supported current behavior.
 
-Apply the [master/per-toolset controls](14_toolset_controls.md) before this stage projection. Shared search/get/preparation tools keep one implementation but accept only enabled family branches; omit them when no branch remains. The original catalog has 11 names; [15](15_cross_content_integration_review.md) adds a proposed mapping operation as the twelfth. Toolset switches do not create separate enabled/disabled variants.
+Apply the [per-toolset controls](14_toolset_controls.md) before this stage projection. Shared search/get/preparation tools keep one implementation but accept only enabled family branches; omit them when no branch remains. The original catalog has 11 names; `mw_map_content` was added as the twelfth. Toolset switches do not create separate enabled/disabled variants.
 
 Never expose every card-type schema simultaneously under the same tool name. One editing context selects one schema specialization. The same name must have one unambiguous schema within a model call.
 
@@ -126,7 +126,7 @@ The reused card-read schema has no passage cursor. If a full card exceeds its al
 | Reference/edit context expired | Re-read or prepare again within the same grant |
 | Stale snapshot | Show conflict; no automatic overwrite or silent retargeting |
 | Invalid schema/field | At most one bounded repair when failure is known pre-mutation |
-| Profile incompatible | Explain text-only/unavailable capability; preserve explicit profile choice |
+| Profile incompatible | Explain the reason the server gives; preserve explicit profile choice |
 | Budget exhausted | Stop with available evidence and recorded action state |
 | Unknown commit outcome | Reconcile receipt before any new attempt |
 

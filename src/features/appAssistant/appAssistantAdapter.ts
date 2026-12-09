@@ -9,8 +9,9 @@ export function titleFromQuestion(text: string): string {
 }
 
 /**
- * App chats remain unbound. A turn can carry one explicit card/lorebook editing
- * target, with backend-owned reads and receipts; novels remain read-only.
+ * App chats remain unbound. A turn carries its tool policy: what it may read and,
+ * at most, one explicit card/lorebook editing target. The server reads the saved
+ * content and keeps the receipts; novels remain read-only.
  */
 export const appAssistantAdapter: AssistantAdapter<'app'> = {
     kind: 'app',
@@ -20,10 +21,8 @@ export const appAssistantAdapter: AssistantAdapter<'app'> = {
     turnBody: (binding, message) => ({
         kind: 'app',
         message,
-        // Only a text reply carries the client's digest; a tools turn reads saved content on the server.
-        ...(binding.tools?.enabled ? {} : { context: binding.context }),
         locale: binding.locale,
         page: binding.page,
-        ...(binding.tools ? { tools: structuredClone(binding.tools) } : {}),
+        tools: structuredClone(binding.tools),
     }),
 }

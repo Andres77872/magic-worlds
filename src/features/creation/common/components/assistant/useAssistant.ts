@@ -158,8 +158,6 @@ const TARGET_MISMATCH: ReadonlySet<unknown> = new Set([
     'ASSISTANT_TARGET_CAS_REQUIRED', 'ASSISTANT_TARGET_CAS_UNEXPECTED', 'ASSISTANT_TARGET_BINDING_MISMATCH',
 ])
 const NOTICE_KEYS: Record<string, string> = {
-    PROFILE_TOOLS_REQUIRED: 'appAssistantTools.toolsRequired',
-    ASSISTANT_TOOLS_DISABLED: 'creation.common.assistant.notices.toolsChanged',
     ASSISTANT_TOOLSET_DISABLED: 'creation.common.assistant.notices.toolsChanged',
     ASSISTANT_CONTENT_NOT_FOUND: 'creation.common.assistant.notices.contentMissing',
     MODEL_CONTEXT_INSUFFICIENT: 'creation.common.assistant.notices.contextTooLarge',
@@ -729,6 +727,14 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 turnBody,
                 (event) => {
                     if (activeRequestRef.current !== requestId || controller.signal.aborted || (event.request_id && event.request_id !== requestId)) return
+                    if (event.type === 'assistant_reset') {
+                        // What streamed was the model talking before it used its tools, not the reply.
+                        updates.cancel()
+                        receivedText = false
+                        setMessages((prev) => prev.filter((message) => message.message_id !== placeholderId))
+                        setStreamingMessageId(null)
+                        return
+                    }
                     if (event.type !== 'assistant_delta') updates.flush()
                     if (event.type === 'progress') {
                         setNotice({ kind: 'info', message: tRef.current(`streaming.${event.stage}`) })
@@ -923,7 +929,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             abortReasonRef.current = 'stopped'
             controller.abort(new DOMException('Stopped by user', 'AbortError'))
         }
-        if (kind === 'app' && conversation && requestId && workspace && (bindingRef.current as AssistantBindings['app']).tools?.enabled) {
+        // An app turn runs several model steps on the server: tell it to stop before the stream ends.
+        if (kind === 'app' && conversation && requestId && workspace) {
             void workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(abort).catch((err: unknown) => {
                 // A turn the server has not admitted yet has nothing to stop there: ending
                 // the stream is all a stop can do. Any other failure leaves the turn running.

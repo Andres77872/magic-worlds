@@ -19,10 +19,10 @@ The user explicitly added the requirement to enable or disable general-assistant
 | D09 | Generate guide search content from the existing localized guide source | No second product-documentation corpus | P3 |
 | D10 | Add versioned app run/action readback; preserve legacy validators | New capabilities do not corrupt existing history/replay | P2–P3 |
 | D11 | Explicit budgets and one mutation; no unrestricted write loop | Predictable effects, latency, and cost | P2–P3 |
-| D12 | Keep published profile ownership; verify tool support per contract | Shared tools do not silently change model selection | P2 |
+| D12 | Keep published profile ownership; tool calling is not a model capability and is not checked | Shared tools do not silently change model selection | P2 |
 | D13 | Retention/privacy and touched domain/security findings are release gates | Expanded access must use accurate guarantees | P0 onward |
 | D14 | Defer novel writes, destructive/admin/media actions, bulk edits, and framework migration | Scope the useful first release and reuse owning feature contracts later | All |
-| D15 | Add general-assistant master/per-toolset controls with independent read/edit groups | Meet the user requirement without changing editor availability or duplicating tools | P2–P3 |
+| D15 | Add general-assistant per-toolset controls with independent read/edit groups | Meet the user requirement without changing editor availability or duplicating tools | P2–P3 |
 
 All rows remain proposed until accepted during implementation planning. They are internally consistent design defaults so the plan is actionable without pretending that unresolved work is complete.
 
@@ -45,7 +45,7 @@ All rows remain proposed until accepted during implementation planning. They are
 | Q13 | User-facing recovery/checkpoint support? | Always show durable receipt; advertise restore only if a real shared checkpoint exists | Domain/frontend, before restore UX |
 | Q14 | Production performance/quality SLOs and rollout owners? | Measure same-profile baseline and acceptance workload before assigning numbers | QA/ops/product, before P4 |
 | Q15 | Does evidence justify body or semantic search? | Start with existing query semantics plus detail reads; decide from failure analysis | Retrieval/evaluation, after P3 baseline |
-| Q16 | Exact toolset grouping/default/storage UX? | Seven groups plus master; editing off by default; authenticated user/workspace/app scope; see control contract | Product/frontend/BFF, before P2 |
+| Q16 | Exact toolset grouping/default/storage UX? | Seven groups; editing off by default; authenticated user/workspace/app scope; see control contract | Product/frontend/BFF, before P2 |
 
 Named owners and dates remain unassigned. This dossier does not require interrupting the current documentation task for those product decisions.
 

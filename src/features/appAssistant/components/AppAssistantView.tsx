@@ -60,7 +60,6 @@ export interface AppAssistantViewProps {
     keyBar?: ReactNode
     sendGate?: () => true | Promise<boolean>
     toolControl?: ReactNode
-    modelNeedsTools?: boolean
     sendDisabled?: boolean
     activity?: string | null
     onSend: (text: string) => void
@@ -333,9 +332,6 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                         />
                     ) : (
                         <>
-                            {props.modelNeedsTools && (
-                                <p role="status" className="mb-2 font-ui text-caption text-parchment-300">{t('appAssistantTools.toolsRequired')}</p>
-                            )}
                             <AssistantComposer
                                 streaming={streaming}
                                 disabled={props.status === 'switching' || offline || Boolean(props.readOnly) || props.sendDisabled}
