@@ -1,6 +1,6 @@
 import type { LlmProfileCompatibility } from '@/shared/types/llmProfile.types'
 
-/** A personal configuration whose metadata override lacks tool calling. */
+/** A personal configuration whose metadata override is not set up for adventure chats. */
 export const mixedCompatibility: LlmProfileCompatibility = {
     configuration_issue: null,
     features: [

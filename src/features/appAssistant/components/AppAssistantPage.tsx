@@ -1,9 +1,10 @@
-import { useModelChoice } from '@/shared/ai/useModelChoice'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * AppAssistantPage — the `#/assistant` route ("Assistant" in the sidebar, next
- * to Explore and Community). Wires the knowledge sources, the conversation hook,
- * the `app_assistant` model control, and in-app link handling into the view.
+ * to Explore and Community). Wires the sources and tool groups a turn may use, the
+ * conversation hook, the `app_assistant` model control, and in-app link handling
+ * into the view. Every turn runs the assistant's tools: the server reads the guide
+ * and the saved content itself, so the page sends only what the turn may read.
  * Its history holds every assistant's conversations; a card or lorebook one
  * continues in its editor, which opens its assistant panel on it.
  *
@@ -31,7 +32,6 @@ import { lorebookWindow } from '@/features/floatingWindows'
 import { KeyBar } from '@/features/llmProfiles/KeyBar'
 import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { useKeyGate } from '@/shared/ai/keyGate'
-import { useResolvedProfile } from '@/shared/ai/resolvedProfile'
 import { useAssistant } from '@/features/creation/common/components/assistant/useAssistant'
 import { withAssistantConversation } from '@/features/creation/common/components/assistant/assistantHandoff'
 import { AssistantLinkContext } from '@/features/creation/common/components/assistant/assistantLinkContext'
@@ -98,12 +98,7 @@ export function AppAssistantPage() {
     const [initialConversationId] = useState(() => conversationIdFromHash(currentHash))
 
     const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
-    const toolsOn = Boolean(toolSettings.policy.enabled && toolSettings.capabilities?.enabled)
-    // Only a text reply (tools off) sends the client's digest, fitted to the selected profile's
-    // input budget, never to a fixed size. A tools turn reads saved content on the server.
-    // A server that does not offer the assistant lists no such activity, and nothing is read.
-    const inputTokens = useResolvedProfile('app_assistant', undefined, isAuthenticated)?.roles.primary?.settings.max_input_tokens ?? null
-    const knowledge = useAssistantKnowledge(originPage, toolsOn ? null : { inputTokens })
+    const knowledge = useAssistantKnowledge()
     const latestTools = useRef(toolSettings)
     useLayoutEffect(() => { latestTools.current = toolSettings }, [toolSettings])
     const [toolProgress, setToolProgress] = useState('')
@@ -116,12 +111,10 @@ export function AppAssistantPage() {
         const canEdit = target && (target.kind === 'lorebook'
             ? sources.includes('lorebooks') && base.toolsets.lorebooks_read && base.toolsets.lorebooks_edit && toolSettings.capabilities?.lorebooks_edit
             : sources.includes('library') && base.toolsets.cards_read && base.toolsets.cards_edit && toolSettings.capabilities?.cards_edit)
-        return { ...base, sources, enabled: toolsOn,
+        return { ...base, sources,
             ...(target && !canEdit ? { mode: 'ask' as const, target: null } : {}),
             focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
-    }, [toolSettings.policy, toolSettings.capabilities, toolsOn, knowledge.enabled, knowledge.focus])
-    const toolModel = useModelChoice('app_assistant', undefined, tools.enabled)
-    const modelNeedsTools = tools.enabled && Boolean(toolModel.problem?.missing?.includes('tools'))
+    }, [toolSettings.policy, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
     useEffect(() => {
         if (!toolSettings.busy && toolSettings.policy.target && !tools.target)
             toolSettings.change({ ...toolSettings.policy, mode: 'ask', target: null })
@@ -147,8 +140,6 @@ export function AppAssistantPage() {
     const assistant = useAssistant({
         adapter: appAssistantAdapter,
         binding: {
-            // Empty with tools on: the adapter then sends no context at all.
-            context: knowledge.knowledge?.markdown ?? '',
             locale: language,
             page: originPage ? pageHash(originPage) : null,
             tools,
@@ -158,10 +149,10 @@ export function AppAssistantPage() {
         initialConversationId,
         onActiveConversationChange: syncHash,
         onToolProgress: setToolProgress,
-        // The server refused the turn because library access was changed elsewhere (another
+        // The server refused the turn because a tool group was changed elsewhere (another
         // tab or device): show the settings as they are saved now.
         onRefused: ({ code }) => {
-            if (code === 'ASSISTANT_TOOLS_DISABLED' || code === 'ASSISTANT_TOOLSET_DISABLED') toolSettings.refresh()
+            if (code === 'ASSISTANT_TOOLSET_DISABLED') toolSettings.refresh()
         },
         onAppRun: run => {
             const target = toolSettings.policy.target
@@ -326,7 +317,7 @@ export function AppAssistantPage() {
     // The picker resolves the `app_assistant` profile, which only exists on servers that
     // offer the assistant: wait for the history to confirm it instead of showing an error.
     const modelControl = assistant.ready && !assistant.unavailable
-        ? <ModelPicker feature="app_assistant" requiresTools={tools.enabled} disabled={assistant.status === 'streaming'} />
+        ? <ModelPicker feature="app_assistant" disabled={assistant.status === 'streaming'} />
         : undefined
     const keyGate = useKeyGate('app_assistant')
     const activity = toolActivityCopy[toolProgress] ?? 'steps'
@@ -365,22 +356,18 @@ export function AppAssistantPage() {
                         focusLimit: FOCUS_LIMIT,
                         onAddFocus: () => setPickerOpen(true),
                         onRemoveFocus: knowledge.removeFocus,
-                        tokens: knowledge.knowledge?.tokens ?? 0,
-                        retrieval: tools.enabled,
-                        truncated: knowledge.knowledge?.truncated ?? false,
                         loading: knowledge.resourcesLoading,
                     }}
                     modelControl={modelControl}
                     keyBar={<KeyBar features="app_assistant" className="mb-2" />}
                     sendGate={keyGate.ensure}
-                    modelNeedsTools={modelNeedsTools}
-                    sendDisabled={toolSettings.busy || modelNeedsTools || tools.enabled && tools.mode === 'edit' && !tools.target}
-                    activity={tools.enabled ? t('appAssistantTools.' + activity) : null}
+                    sendDisabled={toolSettings.busy || tools.mode === 'edit' && !tools.target}
+                    activity={t('appAssistantTools.' + activity)}
                     toolControl={<><AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
                         policy={tools} capabilities={toolSettings.capabilities} loading={toolSettings.busy} failed={toolSettings.failed}
                         disabled={assistant.status === 'streaming' || readOnly} onChange={toolSettings.change}
                         onSearch={searchTargets} onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />
-                        {assistant.activeConversation?.kind === 'app' && tools.enabled && toolSettings.capabilities?.lorebooks_edit &&
+                        {assistant.activeConversation?.kind === 'app' && toolSettings.capabilities?.lorebooks_edit &&
                           <LorebookProposals key={`${accountKey}:${selectedWorkspaceId}:${assistant.activeConversation.conversation_id}`}
                             conversationId={assistant.activeConversation.conversation_id} workspaceId={selectedWorkspaceId}
                             revision={`${assistant.activeConversation.conversation_version}:${assistant.status}:${assistant.turns.length}`}
@@ -398,7 +385,7 @@ export function AppAssistantPage() {
                      </>}
                     readOnly={readOnly}
                     onSend={(text) => {
-                        if (readOnly || toolSettings.busy || modelNeedsTools || tools.enabled && tools.mode === 'edit' && !tools.target) return
+                        if (readOnly || toolSettings.busy || tools.mode === 'edit' && !tools.target) return
                         setToolProgress('')
                         void assistant.send(text)
                     }}

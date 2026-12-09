@@ -85,7 +85,7 @@ const NOTHING: Pick<ModelChoice, 'name' | 'canChoose' | 'current' | 'origin' | '
 }
 
 /** The reading itself, without React: what `useModelChoice` returns for a snapshot. */
-export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeature, enabled = true, requiresTools = false):
+export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeature, enabled = true):
     Omit<ModelChoice, 'select' | 'reset' | 'retry'> {
     const context: AiContext | null = snapshot.context
     if (!enabled) return { feature, status: 'hidden', offline: false, ...NOTHING }
@@ -94,9 +94,7 @@ export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeat
     // The server leaves out an activity this account's permissions do not include.
     if (!activity) return { feature, status: 'hidden', offline: snapshot.offline, ...NOTHING }
     const models = new Map(context.models.map(model => [model.profile_id, model]))
-    const refusalOf = (profileId: string): AiRefusal | null => context.unfit[profileId]?.[feature] ??
-        (requiresTools && !models.get(profileId)?.supports_tools
-            ? { code: 'PROFILE_INCOMPATIBLE', role: 'primary', missing: ['tools'] } : null)
+    const refusalOf = (profileId: string): AiRefusal | null => context.unfit[profileId]?.[feature] ?? null
     const fits = context.models.filter(model => !refusalOf(model.profile_id))
     const followsDefault = activity.user_choice === 'any' && context.preferences.default_profile_id !== null
     const fallbackId = followsDefault ? context.preferences.default_profile_id : activity.recommended_profile_id
@@ -210,12 +208,12 @@ export function useChatModelChoice(feature: LlmFeature, chat: ChatRef, store: Mo
     return useMemo(() => ({ ...reading, select, reset, retry }), [reading, select, reset, retry])
 }
 
-export function useModelChoice(feature: LlmFeature, store: ModelContextStore = modelContext, requiresTools = false): ModelChoice {
+export function useModelChoice(feature: LlmFeature, store: ModelContextStore = modelContext): ModelChoice {
     const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
     // Subscribes: a permission change re-renders the control, and the check below reads the new value.
     useFeatureFlags()
     const enabled = isLlmFeatureEnabled(feature)
-    const reading = useMemo(() => readModelChoice(snapshot, feature, enabled, requiresTools), [snapshot, feature, enabled, requiresTools])
+    const reading = useMemo(() => readModelChoice(snapshot, feature, enabled), [snapshot, feature, enabled])
     const select = useCallback((profileId: string) => store.pick(feature, profileId), [store, feature])
     const reset = useCallback(() => store.pick(feature, null), [store, feature])
     const followApp = useCallback(() => store.pickRecommended([feature]), [store, feature])

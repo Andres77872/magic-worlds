@@ -250,7 +250,6 @@
       "main_model": "provider-novelist",
       "context_tokens": 65536,
       "credential_mode": "platform",
-      "supports_tools": true,
       "key_endpoint": null
     },
     {
@@ -263,7 +262,6 @@
       "main_model": "provider-plain",
       "context_tokens": 65536,
       "credential_mode": "platform",
-      "supports_tools": false,
       "key_endpoint": null
     },
     {
@@ -276,7 +274,6 @@
       "main_model": "provider-tiny",
       "context_tokens": 700,
       "credential_mode": "platform",
-      "supports_tools": true,
       "key_endpoint": null
     },
     {
@@ -289,7 +286,6 @@
       "main_model": "provider-writer",
       "context_tokens": null,
       "credential_mode": "platform",
-      "supports_tools": true,
       "key_endpoint": null
     }
   ],
@@ -354,48 +350,6 @@
         "role": "primary",
         "missing": [
           "json"
-        ]
-      },
-      "card_assistant": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary",
-        "missing": [
-          "tools"
-        ]
-      },
-      "chat_adventure": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "metadata",
-        "missing": [
-          "tools"
-        ]
-      },
-      "chat_character": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "metadata",
-        "missing": [
-          "tools"
-        ]
-      },
-      "chat_group": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "metadata",
-        "missing": [
-          "tools"
-        ]
-      },
-      "lorebook_assistant": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary",
-        "missing": [
-          "tools"
-        ]
-      },
-      "novel_assistant": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary",
-        "missing": [
-          "tools"
         ]
       },
       "lorebook_extraction": {

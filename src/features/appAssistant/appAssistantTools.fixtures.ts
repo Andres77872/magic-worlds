@@ -1,11 +1,12 @@
 import { characters } from '@/ui/components/lists/fixtures'
-import { DEFAULT_ASSISTANT_TOOLS, type AppAssistantRun, type AppToolCapabilities } from '@/shared/types/appAssistantTools.types'
+import { DEFAULT_ASSISTANT_TOOLS, type AppAssistantRun, type AppAssistantTools, type AppToolCapabilities } from '@/shared/types/appAssistantTools.types'
 
 export const toolCapabilities: AppToolCapabilities = {
     version: 1, enabled: true, sources: ['guide','library','lorebooks','novels','resources','conversations'],
     cards_edit: true, lorebooks_edit: true, novels_edit: false,
 }
-export const enabledTools = { ...structuredClone(DEFAULT_ASSISTANT_TOOLS), enabled: true, sources: [...toolCapabilities.sources] }
+/** A turn's policy with every source the server offers switched on and the default tool groups. */
+export const allSourceTools: AppAssistantTools = { ...structuredClone(DEFAULT_ASSISTANT_TOOLS), sources: [...toolCapabilities.sources] }
 export const savedRun: AppAssistantRun = {
     schema_version: 1, request_id: 'turn-1', answer: 'The archivist now guards the drowned bells.',
     sources: ['library','novels'],

@@ -1,15 +1,14 @@
 /**
  * "What the assistant knows" — the source switches and the focus shelf.
  *
- * Arcane throughout: this panel describes the AI side (what reaches the model),
- * not the user's own work. Each switch counts the records its source holds; the
- * meter (text replies only) is the shared word-based token estimate of the
- * digest, labelled as approximate.
+ * Arcane throughout: this panel describes the AI side (what the assistant may
+ * read), not the user's own work. Each switch counts the records its source
+ * holds; the assistant reads them on the server, with its tools.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Crosshair, Plus, X } from 'lucide-react'
-import { Badge, Button, Eyebrow, Icon, IconButton, Switch, cx } from '@/ui/primitives'
+import { Button, Eyebrow, Icon, IconButton, Switch, cx } from '@/ui/primitives'
 import type { FocusRef, KnowledgeSourceKey } from '../appKnowledge'
 import { FOCUS_ICONS, SOURCE_ICONS, type FocusChip } from './knowledgeIcons'
 
@@ -24,10 +23,6 @@ export interface AssistantKnowledgePanelProps {
     focusLimit: number
     onAddFocus: () => void
     onRemoveFocus: (ref: FocusRef) => void
-    tokens: number
-    truncated: boolean
-    /** The server retrieves sources per step instead of sending the client digest. */
-    retrieval?: boolean
     /** True while library lists (resources) are still loading. */
     loading?: boolean
     disabled?: boolean
@@ -42,28 +37,17 @@ export function AssistantKnowledgePanel({
     focusLimit,
     onAddFocus,
     onRemoveFocus,
-    tokens,
-    truncated,
-    retrieval = false,
     loading = false,
     disabled = false,
 }: AssistantKnowledgePanelProps) {
-    const { t, i18n } = useTranslation()
+    const { t } = useTranslation()
     const headingId = useId()
 
     return (
         <div className="flex flex-col gap-5">
             <div className="rounded-lg border border-arcane-500/25 bg-arcane-500/[.07] p-3" data-testid="assistant-context-meter">
-                <div className="flex items-center justify-between gap-2">
-                    <span className="font-ui text-label font-semibold text-parchment-100">{t('appAssistant.knowledge.meterTitle')}</span>
-                    {!retrieval && <span className="font-mono text-caption text-arcane-300">{t('appAssistant.knowledge.tokens', { count: tokens, formatted: tokens.toLocaleString(i18n.language) })}</span>}
-                </div>
-                <p className="mt-1 font-ui text-caption leading-relaxed text-parchment-300">
-                    {t(retrieval ? 'appAssistantTools.retrievalHint' : 'appAssistant.knowledge.meterHint')}
-                </p>
-                {!retrieval && truncated && (
-                    <Badge tone="arcane" className="mt-2">{t('appAssistant.knowledge.partial')}</Badge>
-                )}
+                <span className="font-ui text-label font-semibold text-parchment-100">{t('appAssistant.knowledge.meterTitle')}</span>
+                <p className="mt-1 font-ui text-caption leading-relaxed text-parchment-300">{t('appAssistantTools.retrievalHint')}</p>
             </div>
 
             <section aria-labelledby={`${headingId}-sources`} className="flex flex-col gap-1.5">
@@ -101,7 +85,7 @@ export function AssistantKnowledgePanel({
                     <Eyebrow tone="arcane" id={`${headingId}-focus`}>{t('appAssistant.focus.title')}</Eyebrow>
                     <span className="font-mono text-caption text-parchment-400">{focus.length}/{focusLimit}</span>
                 </div>
-                <p className="px-1 font-ui text-caption leading-relaxed text-parchment-300">{t(retrieval ? 'appAssistantTools.focusHint' : 'appAssistant.focus.hint')}</p>
+                <p className="px-1 font-ui text-caption leading-relaxed text-parchment-300">{t('appAssistantTools.focusHint')}</p>
                 {focus.length > 0 && (
                     <ul className="flex flex-col gap-1.5">
                         {focus.map((chip) => (

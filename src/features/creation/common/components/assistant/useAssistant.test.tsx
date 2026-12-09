@@ -56,7 +56,7 @@ vi.mock('@/infrastructure/api', () => {
 import { i18n } from '@/app/i18n'
 import { ApiError } from '@/infrastructure/api'
 import { appAssistantAdapter } from '@/features/appAssistant/appAssistantAdapter'
-import { enabledTools, savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
+import { allSourceTools, savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
 import { lorebookAssistantAdapter } from '@/features/lorebook/lorebookAssistantAdapter'
 import { DEFAULT_LOREBOOK_SETTINGS } from '@/features/lorebook/lorebookTransforms'
 import { assistantConversationFixture, assistantTurnFixture } from '@/test/assistantFixtures'
@@ -101,14 +101,14 @@ function binding(kind: Kind, targetId: string | null = null): AssistantBindings[
         targetId, title: 'Lore', mode: 'ask', draftKey: DRAFT_KEY, draftVersion: 0,
         current: targetId ? { ...LOREBOOK, id: targetId, name: 'Saved lore', writeStamp: WRITE_STAMP } : LOREBOOK,
     }
-    return { context: '## Library cards\n- Mira', locale: 'en', page: '#/gallery/lorebooks' }
+    return { locale: 'en', page: '#/gallery/lorebooks', tools: allSourceTools }
 }
 
 /** The same target with edits that do not move it to another document. */
 function edited(kind: Kind): AssistantBindings[Kind] {
     if (kind === 'card') return { ...binding('card'), current: { name: 'Edited' } } as AssistantBindings[Kind]
     if (kind === 'lorebook') return { ...binding('lorebook'), current: { ...LOREBOOK, name: 'Edited' } } as AssistantBindings[Kind]
-    return { ...binding('app'), context: 'changed' } as AssistantBindings[Kind]
+    return { ...binding('app'), page: '#/library' } as AssistantBindings[Kind]
 }
 
 const CREATE: Record<Kind, Record<string, unknown>> = {
@@ -222,7 +222,7 @@ afterEach(() => {
 })
 
 describe('app tool turns', () => {
-    const appBinding = { context: '', locale: 'en' as const, page: null, tools: enabledTools }
+    const appBinding = { locale: 'en' as const, page: null, tools: allSourceTools }
     it('waits for the durable stop fence before aborting the browser stream', async () => {
         let confirmStop!: () => void
         mocks.stopAppAssistantTurn.mockReturnValue(new Promise<void>(resolve => { confirmStop = resolve }))
@@ -421,6 +421,32 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
 
         expect(result.current.turns).toHaveLength(0)
         expect(result.current.notice).toMatchObject({ kind: 'error', message: 'AI generation credit limit reached.', canRetry: false })
+    })
+
+    it('takes back text that was only a preamble, then streams the reply', async () => {
+        const stream = controllableStream()
+        const { result } = await mount(kind)
+
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Summarize it') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        act(() => stream.emit!({ type: 'assistant_delta', delta: 'Let me look that up.' }))
+        await waitFor(() => expect(last(result.current.turns)?.message.content).toBe('Let me look that up.'))
+
+        act(() => stream.emit!({ type: 'assistant_reset' }))
+        await waitFor(() => expect(result.current.turns.map((turn) => turn.message.content)).toEqual(['Summarize it']))
+        expect(result.current.status).toBe('streaming')
+
+        act(() => stream.emit!({ type: 'assistant_delta', delta: 'Here it is.' }))
+        await waitFor(() => expect(last(result.current.turns)?.message.content).toBe('Here it is.'))
+        expect(last(result.current.turns)?.isStreaming).toBe(true)
+
+        await act(async () => {
+            stream.emit!(finalEvent(kind, stream.requestId!))
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.status).toBe('idle')
     })
 
     it('a local timeout keeps the partial reply flagged as interrupted and offers reload', async () => {
@@ -1243,7 +1269,7 @@ describe('a request that did not finish', () => {
     it('ends the stream when the server has no turn to stop yet', async () => {
         mocks.stopAppAssistantTurn.mockRejectedValue(new ApiError(404, 'ASSISTANT_TURN_NOT_FOUND', { code: 'ASSISTANT_TURN_NOT_FOUND' }))
         const stream = controllableStream()
-        const { result } = await mount('app', { binding: { ...binding('app'), tools: enabledTools } as AssistantBindings[Kind] })
+        const { result } = await mount('app', { binding: binding('app') })
         let sending!: Promise<void>
         act(() => { sending = result.current.send('Read this novel') })
         await waitFor(() => expect(stream.emit).toBeDefined())
@@ -1277,8 +1303,7 @@ describe('requests refused before they were admitted', () => {
     })
 
     it.each([
-        ['ASSISTANT_TOOLS_DISABLED', 403, 'creation.common.assistant.notices.toolsChanged'],
-        ['PROFILE_TOOLS_REQUIRED', 422, 'appAssistantTools.toolsRequired'],
+        ['ASSISTANT_TOOLSET_DISABLED', 403, 'creation.common.assistant.notices.toolsChanged'],
         ['ASSISTANT_TARGET_CAS_REQUIRED', 422, 'creation.common.assistant.notices.targetMismatch'],
     ])('explains %s and builds the next try again', async (code, status, key) => {
         mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>

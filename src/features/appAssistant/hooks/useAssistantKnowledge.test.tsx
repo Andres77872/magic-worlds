@@ -41,7 +41,7 @@ describe('useAssistantKnowledge (Workspace R1)', () => {
     })
 
     it('reads lorebook resources from the committed workspace', async () => {
-        const { result } = renderHook(() => useAssistantKnowledge(null), { wrapper })
+        const { result } = renderHook(() => useAssistantKnowledge(), { wrapper })
 
         await waitFor(() => expect(result.current.library.resources).toHaveLength(1))
         expect(api.getLorebookResources).toHaveBeenCalledWith(0, 100)
@@ -49,7 +49,7 @@ describe('useAssistantKnowledge (Workspace R1)', () => {
     })
 
     it('never offers the previous workspace resources after a switch', async () => {
-        const { result, rerender } = renderHook(() => useAssistantKnowledge(null), { wrapper })
+        const { result, rerender } = renderHook(() => useAssistantKnowledge(), { wrapper })
         await waitFor(() => expect(result.current.library.resources).toHaveLength(1))
 
         api.getLorebookResources.mockReturnValue(new Promise(() => {}))
@@ -61,20 +61,16 @@ describe('useAssistantKnowledge (Workspace R1)', () => {
         expect(api.getLorebookResources).toHaveBeenCalledTimes(2)
     })
 
-    it('composes the digest only for a text reply, and counts sources either way', async () => {
-        const { result, rerender } = renderHook(({ digest }) => useAssistantKnowledge(null, digest),
-            { wrapper, initialProps: { digest: null as { inputTokens: number | null } | null } })
+    it('counts what each source holds for the switches beside it', async () => {
+        const { result } = renderHook(() => useAssistantKnowledge(), { wrapper })
         await waitFor(() => expect(result.current.counts.resources).toBe(1))
-        expect(result.current.knowledge).toBeNull()
-
-        rerender({ digest: { inputTokens: null } })
-        expect(result.current.knowledge?.markdown).toContain('[Resource res-a]')
-        expect(result.current.counts.resources).toBe(1)
+        expect(result.current.counts).toMatchObject({ library: 0, lorebooks: 0, novels: 0 })
+        expect(result.current.counts.guide).toBeGreaterThan(0)
     })
 
     it('waits for a committed workspace before reading', () => {
         workspace = createWorkspaceTestState({ api, selectedWorkspaceId: null })
-        const { result } = renderHook(() => useAssistantKnowledge(null), { wrapper })
+        const { result } = renderHook(() => useAssistantKnowledge(), { wrapper })
 
         expect(api.getLorebookResources).not.toHaveBeenCalled()
         expect(result.current.library.resources).toHaveLength(0)

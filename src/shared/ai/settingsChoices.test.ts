@@ -68,24 +68,24 @@ describe('several activities on one line', () => {
     })
 
     it('says mixed and names no model when they are on different ones', () => {
-        // The fixture: adventure on "My writer", group on "My endpoint", character stopped on the default.
+        // The fixture: adventure on "My writer", group on "My endpoint", character on the default.
         const choice = readGroupChoice(snapshotOf(member), ['chat_adventure', 'chat_character', 'chat_group'])
         expect(choice).toMatchObject({ several: 'mixed', current: null, origin: null, pickedId: null, problem: null, canChoose: true })
     })
 
     it('shows a problem they all share (a default none of them can run on)', () => {
-        const choice = readGroupChoice(snapshotOf(member), ['card_assistant', 'lorebook_assistant'])
+        const choice = readGroupChoice(snapshotOf(member), ['card_generation', 'lorebook_extraction'])
         expect(choice).toMatchObject({ several: undefined, current: null,
             problem: { code: 'PROFILE_INCOMPATIBLE', source: 'user_default', model: named(member, 'App plain') } })
     })
 
     it('offers only what can run every one of them, and says why the rest cannot', () => {
         const choice = readGroupChoice(snapshotOf(member), ['novel', 'novel_assistant'])
-        // "App novelist" and "App plain" run Story Studio but not its assistant.
-        expect(ids(choice.app)).toEqual([named(member, 'App writer').profile_id])
+        // "App novelist" runs Story Studio but not its assistant.
+        expect(ids(choice.app)).toEqual(ids([named(member, 'App plain'), named(member, 'App writer')]))
         expect(ids(choice.own)).toEqual(ids([named(member, 'My endpoint'), named(member, 'My writer')]))
         const refused = Object.fromEntries(choice.unavailable.map(item => [item.model.name, item.refusal.code]))
-        expect(refused).toEqual({ 'App tiny': 'MODEL_CONTEXT_INSUFFICIENT', 'App novelist': 'PROFILE_INCOMPATIBLE', 'App plain': 'PROFILE_INCOMPATIBLE' })
+        expect(refused).toEqual({ 'App tiny': 'MODEL_CONTEXT_INSUFFICIENT', 'App novelist': 'PROFILE_INCOMPATIBLE' })
     })
 
     it('is saving while any of them is, and skips an activity this account does not have', () => {

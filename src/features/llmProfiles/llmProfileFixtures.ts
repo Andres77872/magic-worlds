@@ -28,11 +28,11 @@ const model = (key: string, name: string, extra: Partial<LlmCatalogModel> = {}):
     catalog_model_key: key, provider_target_key: 'fixture-router', routing_revision: 'fixture-catalog', provider_model_id: key,
     display_name: name, vendor_name: 'Fixture Labs', metadata, status: 'active', context_window: 200_000, max_output_tokens: 32_000,
     supported_parameters: ['temperature', 'top_p'], compatible_endpoints: ['chat_completions'],
-    capabilities: ['chat', 'streaming', 'tools', 'json'], verified_features: [], credential_modes: ['platform', 'user_byok'], ...extra,
+    capabilities: ['chat', 'streaming', 'json'], verified_features: [], credential_modes: ['platform', 'user_byok'], ...extra,
 })
 
 export const catalogModels: LlmCatalogModel[] = [
-    model('fixture-storyteller', 'Storyteller Large', { capabilities: ['chat', 'streaming', 'tools', 'json', 'reasoning'],
+    model('fixture-storyteller', 'Storyteller Large', { capabilities: ['chat', 'streaming', 'json', 'reasoning'],
         supported_parameters: ['temperature', 'top_p', 'reasoning_effort'], compatible_endpoints: ['chat_completions', 'responses'] }),
     model('fixture-swift', 'Swift Small', { context_window: 128_000, max_output_tokens: 16_000 }),
     model('fixture-scribe', 'Scribe Mini', { context_window: 32_000, max_output_tokens: 8_000, capabilities: ['chat', 'streaming'] }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { savedRun } from '@/features/appAssistant/appAssistantTools.fixtures'
 import { isAppAssistantRun, isAppContentHit, isAppEvidence, isAppToolCapabilities, isAppToolPreferences } from './appAssistantToolsContract'
-import { toolCapabilities, enabledTools } from '@/features/appAssistant/appAssistantTools.fixtures'
+import { toolCapabilities, allSourceTools } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 describe('app tool wire contracts', () => {
     it('measures a search hit as the server does, in characters rather than UTF-16 units', () => {
@@ -41,13 +41,13 @@ describe('app tool wire contracts', () => {
     it('validates the versioned capabilities and preference ceiling', () => {
         expect(isAppToolCapabilities(toolCapabilities)).toBe(true)
         expect(isAppToolCapabilities({ ...toolCapabilities, novels_edit: true })).toBe(false)
-        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: enabledTools.toolsets })).toBe(true)
-        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: { ...enabledTools.toolsets, novel_edit: true } })).toBe(false)
+        expect(isAppToolPreferences({ version: 1, toolsets: allSourceTools.toolsets })).toBe(true)
+        expect(isAppToolPreferences({ version: 1, toolsets: { ...allSourceTools.toolsets, novel_edit: true } })).toBe(false)
         expect(isAppToolCapabilities({ ...toolCapabilities, sources: toolCapabilities.sources.filter(source => source !== 'conversations') })).toBe(true)
-        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: { ...enabledTools.toolsets, conversations_read: true } })).toBe(true)
+        expect(isAppToolPreferences({ version: 1, toolsets: { ...allSourceTools.toolsets, conversations_read: true } })).toBe(true)
         // The server always sends every toolset, conversation reads included.
-        const withoutConversations = Object.fromEntries(Object.entries(enabledTools.toolsets).filter(([name]) => name !== 'conversations_read'))
-        expect(isAppToolPreferences({ version: 1, enabled: true, toolsets: withoutConversations })).toBe(false)
+        const withoutConversations = Object.fromEntries(Object.entries(allSourceTools.toolsets).filter(([name]) => name !== 'conversations_read'))
+        expect(isAppToolPreferences({ version: 1, toolsets: withoutConversations })).toBe(false)
     })
     it('requires the role, message and sequence for a conversation citation', () => {
         const original = savedRun.evidence[0]

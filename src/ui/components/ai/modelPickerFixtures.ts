@@ -7,7 +7,7 @@ const REVISION = id('f')
 
 function appModel(digit: string, name: string, vendor: string, main: string, context: number): AiModel {
     return { profile_id: id(digit), revision_id: REVISION, scope: 'system', name, description: '', vendor, main_model: main,
-        supports_tools: true, context_tokens: context, credential_mode: 'platform', key_endpoint: null }
+        context_tokens: context, credential_mode: 'platform', key_endpoint: null }
 }
 
 export const storyteller = appModel('1', 'Sonnet Storyteller', 'Anthropic', 'claude-sonnet', 200_000)
@@ -15,10 +15,10 @@ export const quick = appModel('2', 'Haiku Quick', 'Anthropic', 'claude-haiku', 2
 export const narrator = appModel('3', 'GPT Narrator', 'OpenAI', 'gpt-narrator', 400_000)
 export const scribe = appModel('4', 'Pocket Scribe', 'Mistral', 'mistral-small', 8_000)
 export const mix: AiModel = { profile_id: id('5'), revision_id: REVISION, scope: 'user', name: 'My OpenRouter mix', description: '',
-    vendor: 'OpenRouter', main_model: 'openrouter/auto', supports_tools: true, context_tokens: 128_000, credential_mode: 'user_byok',
+    vendor: 'OpenRouter', main_model: 'openrouter/auto', context_tokens: 128_000, credential_mode: 'user_byok',
     key_endpoint: { provider_target_key: 'openrouter', routing: 'openrouter.r1', custom: false, label: 'openrouter' } }
 export const llama: AiModel = { profile_id: id('6'), revision_id: REVISION, scope: 'user', name: 'Cabin Llama', description: '',
-    vendor: null, main_model: 'llama-3-70b', supports_tools: true, context_tokens: null, credential_mode: 'user_byok',
+    vendor: null, main_model: 'llama-3-70b', context_tokens: null, credential_mode: 'user_byok',
     key_endpoint: { provider_target_key: `custom:${id('6')}`, routing: 'custom.r1', custom: true, label: 'llm.cabin.example' } }
 
 function activity(feature: LlmFeature, name: string, group: AiActivity['group'], rest: Partial<AiActivity> = {}): AiActivity {
@@ -49,7 +49,7 @@ export const storyContext: AiContext = {
     ],
     unfit: {
         [scribe.profile_id]: {
-            chat_character: { code: 'PROFILE_INCOMPATIBLE', role: 'metadata', missing: ['tools'] },
+            chat_character: { code: 'PROFILE_INCOMPATIBLE', role: 'primary', missing: ['streaming'] },
             novel: { code: 'MODEL_CONTEXT_INSUFFICIENT', role: 'primary' },
             card_generation: { code: 'PROFILE_INCOMPATIBLE', role: 'primary', missing: ['json_schema'] },
             callbot: { code: 'MODEL_CONTEXT_INSUFFICIENT', role: 'primary' },

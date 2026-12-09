@@ -1149,51 +1149,14 @@ export const es = {
                     title: 'Lo que sabe el asistente',
                     open: 'Mostrar lo que sabe el asistente',
                     meterTitle: 'Contexto de cada pregunta',
-                    tokens_one: '≈{{formatted}} token',
-                    tokens_other: '≈{{formatted}} tokens',
-                    meterHint: 'Se envía con cada pregunta y luego se descarta. Desactiva fuentes para respuestas más centradas.',
-                    partial: 'Parcial: algunos registros quedaron fuera para caber',
                     sourcesTitle: 'Fuentes',
                     toggle: 'Incluir {{source}}',
                     loading: 'Cargando…',
                     privacy: appAssistantTools.es.retention,
-                    routesHeading: 'Crear algo nuevo',
-                    libraryHeading: 'Tarjetas de la biblioteca',
-                    characters_one: 'Personajes ({{count}})',
-                    characters_other: 'Personajes ({{count}})',
-                    personas_one: 'Personas ({{count}})',
-                    personas_other: 'Personas ({{count}})',
-                    worlds_one: 'Mundos ({{count}})',
-                    worlds_other: 'Mundos ({{count}})',
-                    items_one: 'Objetos ({{count}})',
-                    items_other: 'Objetos ({{count}})',
-                    adventures_one: 'Aventuras ({{count}})',
-                    adventures_other: 'Aventuras ({{count}})',
-                    lorebooksHeading_one: 'Lorebooks ({{count}})',
-                    lorebooksHeading_other: 'Lorebooks ({{count}})',
-                    resourcesHeading_one: 'Recursos ({{count}})',
-                    resourcesHeading_other: 'Recursos ({{count}})',
-                    novelsHeading_one: 'Novelas ({{count}})',
-                    novelsHeading_other: 'Novelas ({{count}})',
-                    focusHeading: 'En foco (detalle completo)',
-                    defaultPersona: 'persona predeterminada',
-                    disabled: 'desactivado',
                     entryCount_one: '{{count}} entrada',
                     entryCount_other: '{{count}} entradas',
-                    moreEntries_one: '…y {{count}} entrada más',
-                    moreEntries_other: '…y {{count}} entradas más',
-                    moreChapters_one: '…y {{count}} capítulo más',
-                    moreChapters_other: '…y {{count}} capítulos más',
                     chapterCount_one: '{{count}} capítulo',
                     chapterCount_other: '{{count}} capítulos',
-                    chars_one: '{{count}} carácter de texto',
-                    chars_other: '{{count}} caracteres de texto',
-                    linkedLorebooks_one: 'en {{count}} lorebook',
-                    linkedLorebooks_other: 'en {{count}} lorebooks',
-                    omitted_one: '{{count}} registro más omitido para ajustarse al presupuesto de contexto.',
-                    omitted_other: '{{count}} registros más omitidos para ajustarse al presupuesto de contexto.',
-                    empty: 'Nada todavía.',
-                    origin: 'El usuario abrió el asistente desde',
                 },
                 sources: {
                     guide: { label: 'Guía de la app', count_one: '{{count}} sección de la guía', count_other: '{{count}} secciones de la guía' },
@@ -1204,7 +1167,6 @@ export const es = {
                 },
                 focus: {
                     title: 'Foco',
-                    hint: 'Fija los registros que el asistente debe leer completos, no solo como un resumen de una línea.',
                     add: 'Añadir al foco',
                     remove: 'Quitar {{name}} del foco',
                     pickerEyebrow: 'Asistente',
@@ -1572,13 +1534,13 @@ export const es = {
                         appAssistant: {
                             title: 'Herramientas del asistente',
                             tagline: 'Encuentra respuestas en la Guía y en tu espacio de trabajo, o pide un cambio en una carta o lorebook que elijas.',
-                            scope: 'Las herramientas requieren un modelo compatible y permiten trabajar con una carta o un lorebook por solicitud. Las novelas, los recursos y las conversaciones son de solo lectura en Asistente. Usa Story Studio para editar novelas.',
+                            scope: 'Las herramientas permiten trabajar con una carta o un lorebook por solicitud. Las novelas, los recursos y las conversaciones son de solo lectura en Asistente. Usa Story Studio para editar novelas.',
                             today: {
                                 answers: 'Preguntas sobre la app, tu biblioteca, lorebooks, recursos y novelas, con respuestas que enlazan a lo que mencionan',
                                 sources: 'Elegir qué sabe el asistente y fijar hasta seis registros en los que centrarse',
                                 editors: 'Los editores de cartas y de lorebooks tienen sus propios asistentes que pueden cambiar lo que tienes abierto',
                                 controls: 'Detener, reintentar, copiar y elegir el modelo de cada respuesta',
-                                tools: 'Herramientas opcionales que buscan en cartas, lorebooks, novelas y conversaciones y editan una carta o un lorebook elegido, con fuentes citadas y propuestas que puedes revisar y aplicar',
+                                tools: 'Herramientas que buscan en cartas, lorebooks, novelas y conversaciones y editan una carta o un lorebook elegido, con fuentes citadas y propuestas que puedes revisar y aplicar',
                             },
                             phases: {
                                 shared: {
@@ -1591,11 +1553,11 @@ export const es = {
                                 },
                                 search: {
                                     title: 'Encontrar y leer lo que necesita',
-                                    body: 'Con las herramientas activadas, el Asistente busca en la Guía y en las fuentes que autorizas, incluidas las conversaciones y novelas guardadas, lee registros de tu espacio y enlaza a las fuentes en la app.',
+                                    body: 'El Asistente busca en la Guía y en las fuentes que autorizas, incluidas las conversaciones y novelas guardadas, lee registros de tu espacio y enlaza a las fuentes en la app.',
                                 },
                                 rollout: {
                                     title: 'Lanzamiento gradual y probado',
-                                    body: 'Confirmar el acceso según el plan, la compatibilidad con modelos que admiten herramientas y la recuperación cuando un turno se detiene o falla.',
+                                    body: 'Confirmar el acceso según el plan y la recuperación cuando un turno se detiene o falla.',
                                 },
                                 extensions: {
                                     title: 'Más herramientas',
@@ -1732,7 +1694,7 @@ export const es = {
                         },
                         appAssistant: {
                             title: 'Asistente de la app',
-                            current: 'El Asistente responde preguntas y enlaza al contenido de tu espacio de trabajo. Las herramientas opcionales permiten buscar en tus cartas, lorebooks, novelas y conversaciones, crear o editar una carta seleccionada o preparar una propuesta de lorebook para revisión.',
+                            current: 'El Asistente responde preguntas y enlaza al contenido de tu espacio de trabajo. Sus herramientas permiten buscar en tus cartas, lorebooks, novelas y conversaciones, crear o editar una carta seleccionada o preparar una propuesta de lorebook para revisión.',
                             next: 'Terminar de probar el acceso según el plan y el modelo, y la recuperación de turnos interrumpidos sin duplicar cambios.',
                             decision: 'Cuánto tiempo se conserva el contenido enviado con cada pregunta. La edición de novelas se hace en Story Studio.',
                         },
@@ -1758,7 +1720,7 @@ export const es = {
                     done: {
                         assistantConversations: {
                             title: 'Busca en tus conversaciones y novelas desde Asistente',
-                            body: 'Con las herramientas activadas, el Asistente puede buscar y leer tus conversaciones y novelas guardadas, y citar los mensajes y pasajes que usó.',
+                            body: 'El Asistente puede buscar y leer tus conversaciones y novelas guardadas cuando autorizas esas fuentes, y citar los mensajes y pasajes que usó.',
                         },
                         chatModels: {
                             title: 'Elige modelos para un chat',
@@ -1774,7 +1736,7 @@ export const es = {
                         },
                         assistantTools: {
                             title: 'Busca y haz cambios puntuales desde Asistente',
-                            body: 'Las herramientas opcionales buscan en la Guía y en el espacio de trabajo, editan una carta seleccionada o preparan una propuesta de lorebook para revisión.',
+                            body: 'Sus herramientas buscan en la Guía y en el espacio de trabajo, editan una carta seleccionada o preparan una propuesta de lorebook para revisión.',
                         },
                         novelWorkspace: {
                             title: 'Planifica, escribe y revisa en Story Studio',
@@ -1843,7 +1805,7 @@ export const es = {
                         },
                         assistant: {
                             title: 'Asistente',
-                            body: 'Pregunta sobre Magic Worlds o tu espacio de trabajo. Activa las herramientas cuando necesites buscar en las fuentes o hacer un cambio puntual.',
+                            body: 'Pregunta sobre Magic Worlds o tu espacio de trabajo. Elige las fuentes en las que puede buscar y cambia a Editar selección para un cambio puntual.',
                         },
                         chatroom: {
                             title: 'Chatroom',
@@ -2043,8 +2005,8 @@ export const es = {
                             body: 'Elige las fuentes que el Asistente puede consultar. Fija un registro para centrar la pregunta y sigue los enlaces de la respuesta para consultar las fuentes originales.',
                         },
                         tools: {
-                            title: 'Activa las herramientas para buscar y leer',
-                            body: 'Con un modelo compatible, marca Activar herramientas y las fuentes que quieras usar. El Asistente puede buscar en la Guía, en tus cartas, lorebooks, novelas y conversaciones guardadas, y citar los registros que leyó.',
+                            title: 'Elige qué puede buscar y leer',
+                            body: 'Activa las fuentes y las herramientas de lectura que quieras usar. El Asistente puede buscar en la Guía, en tus cartas, lorebooks, novelas y conversaciones guardadas, y citar los registros que leyó.',
                         },
                         edit: {
                             title: 'Elige una carta o lorebook que quieras cambiar',

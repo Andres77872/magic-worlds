@@ -423,9 +423,16 @@ describe('the prediction between a click and the answer', () => {
         expect(activityOf(withPendingPicks(member, new Map([['novel', toPick(gone)]])), 'novel').problem)
             .toEqual({ code: 'PROFILE_UNAVAILABLE', profile_id: gone, source: 'user_feature' })
 
-        // Giving up the pick for adventures falls to the default, which cannot run them.
-        const back = activityOf(withPendingPicks(member, new Map([['chat_adventure', toPick(null)]])), 'chat_adventure')
+        // Giving up the pick for adventures falls to the default, which runs them.
+        const followed = activityOf(withPendingPicks(member, new Map([['chat_adventure', toPick(null)]])), 'chat_adventure')
+        expect(followed.pick).toEqual({ kind: 'inherit' })
+        expect(followed).toMatchObject({ problem: null, effective: { profile_id: member.preferences.default_profile_id, source: 'user_default' } })
+        // Giving up a pick for card generation falls to the same default, which cannot run it.
+        const picked = withPendingPicks(member, new Map([['card_generation', toPick(named('App writer').profile_id)]]))
+        expect(activityOf(picked, 'card_generation')).toMatchObject({ problem: null, effective: { source: 'user_feature' } })
+        const back = activityOf(withPendingPicks(picked, new Map([['card_generation', toPick(null)]])), 'card_generation')
         expect(back.pick).toEqual({ kind: 'inherit' })
+        expect(back.effective).toBeNull()
         expect(back.problem).toMatchObject({ profile_id: member.preferences.default_profile_id, source: 'user_default' })
         // A call never follows the default: it falls to the app's choice.
         const call = activityOf(withPendingPicks(member, new Map([['callbot', toPick(null)]])), 'callbot')

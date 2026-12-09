@@ -1,7 +1,7 @@
 export const appAssistantTools = {
     en: {
-        title: 'Assistant tools', enabled: 'Enable tools', enabledHelp: 'Find and inspect saved content. Enable editing separately.',
-        unavailable: 'Tools are unavailable on this server.', loading: 'Checking available tools…', failed: 'Tool settings could not be loaded or saved.',
+        title: 'Assistant tools',
+        unavailable: 'The assistant is unavailable on this server.', loading: 'Checking available tools…', failed: 'Tool settings could not be loaded or saved.',
         guide_read: 'App guide', cards_read: 'Read and search cards', cards_edit: 'Create and edit cards',
         lorebooks_read: 'Read and search lorebooks', lorebooks_edit: 'Create and edit lorebooks',
         resources_read: 'Read saved resources', novels_read: 'Read and search novels',
@@ -20,7 +20,6 @@ export const appAssistantTools = {
         historyOmitted: 'Earlier exchanges omitted: {{count}}',
         partial: 'Partial coverage', verifiedSummary: 'Saved summary', approvedFact: 'Approved fact', published: 'Published', draft: 'Draft', savedSource: 'Saved source',
         steps: 'Tool activity', contains: 'contains', pins: 'references', uses: 'uses', used_by: 'used by',
-        metadataOnly: 'Novel metadata only. Enable tools to read saved, AI-eligible scenes.',
         snapshot: 'saved snapshot',
         retrievalHint: 'The assistant retrieves saved content with enabled read tools. Checked sources and coverage appear with each reply.',
         focusHint: 'Focus starts a task with these saved records. Longer content may need further reads.',
@@ -28,11 +27,10 @@ export const appAssistantTools = {
         retention: 'Questions, replies and tool source snapshots are retained with this chat. Execution records may also retain request data. Turning a source off restricts future requests; delete the chat to remove its tool snapshots.',
         scope: 'Novel reading scope', whole: 'Full novel analysis', through: 'Through a saved scene', anchor: 'Last scene to include',
         novel: 'Novel', sceneLoading: 'Loading saved scenes…', sceneFailed: 'Saved scenes could not be loaded.',
-        toolsRequired: 'Choose a model that supports tools, or disable tools for a text-only answer.',
     },
     es: {
-        title: 'Herramientas del asistente', enabled: 'Activar herramientas', enabledHelp: 'Busca y consulta contenido guardado. Activa la edición por separado.',
-        unavailable: 'Las herramientas no están disponibles en este servidor.', loading: 'Consultando herramientas disponibles…', failed: 'No se pudieron cargar o guardar los ajustes de herramientas.',
+        title: 'Herramientas del asistente',
+        unavailable: 'El asistente no está disponible en este servidor.', loading: 'Consultando herramientas disponibles…', failed: 'No se pudieron cargar o guardar los ajustes de herramientas.',
         guide_read: 'Guía de la app', cards_read: 'Leer y buscar tarjetas', cards_edit: 'Crear y editar tarjetas',
         lorebooks_read: 'Leer y buscar libros de lore', lorebooks_edit: 'Crear y editar libros de lore',
         resources_read: 'Leer recursos guardados', novels_read: 'Leer y buscar novelas',
@@ -51,7 +49,6 @@ export const appAssistantTools = {
         historyOmitted: 'Intercambios anteriores omitidos: {{count}}',
         partial: 'Cobertura parcial', verifiedSummary: 'Resumen guardado', approvedFact: 'Hecho aprobado', published: 'Publicado', draft: 'Borrador', savedSource: 'Fuente guardada',
         steps: 'Actividad de herramientas', contains: 'contiene', pins: 'hace referencia a', uses: 'usa', used_by: 'usado por',
-        metadataOnly: 'Solo metadatos de la novela. Activa las herramientas para leer escenas guardadas aptas para IA.',
         snapshot: 'copia guardada',
         retrievalHint: 'El asistente consulta contenido guardado con las herramientas de lectura activadas. Las fuentes verificadas y la cobertura aparecen en cada respuesta.',
         focusHint: 'El foco inicia la tarea con estos registros guardados. El contenido largo puede necesitar más consultas.',
@@ -59,6 +56,5 @@ export const appAssistantTools = {
         retention: 'Las preguntas, respuestas y copias de fuentes de herramientas se conservan con este chat. Los registros de ejecución también pueden conservar datos de solicitudes. Desactivar una fuente limita solicitudes futuras; elimina el chat para borrar sus copias de herramientas.',
         scope: 'Alcance de lectura de novelas', whole: 'Análisis de la novela completa', through: 'Hasta una escena guardada', anchor: 'Última escena que se incluye',
         novel: 'Novela', sceneLoading: 'Cargando escenas guardadas…', sceneFailed: 'No se pudieron cargar las escenas guardadas.',
-        toolsRequired: 'Elige un modelo compatible con herramientas o desactívalas para recibir solo texto.',
     },
 } as const

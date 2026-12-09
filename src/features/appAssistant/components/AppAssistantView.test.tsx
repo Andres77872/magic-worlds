@@ -37,8 +37,6 @@ function props(overrides: Partial<AppAssistantViewProps> = {}): AppAssistantView
             focusLimit: 6,
             onAddFocus: vi.fn(),
             onRemoveFocus: vi.fn(),
-            tokens: 1500,
-            truncated: false,
         },
         onSend: vi.fn(),
         onStop: vi.fn(),
@@ -214,7 +212,6 @@ describe('AppAssistantView', () => {
         const view = props()
         render(<AppAssistantView {...view} />)
         const panel = screen.getByRole('complementary', { name: 'What the assistant knows' })
-        expect(within(panel).getByText('≈1,500 tokens')).toBeInTheDocument()
         expect(within(panel).getByText('3 lorebooks')).toBeInTheDocument()
 
         const lorebooks = within(panel).getByRole('switch', { name: 'Include Lorebooks' })

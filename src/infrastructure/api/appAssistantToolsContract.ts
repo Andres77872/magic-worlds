@@ -20,7 +20,7 @@ const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0
 const keys = (v: Record<string, unknown>, required: string[], optional: string[] = []) =>
     required.every(k => Object.prototype.hasOwnProperty.call(v,k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k))
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {
-    return object(v) && keys(v,['version','enabled','toolsets']) && count(v.version) && typeof v.enabled === 'boolean' && object(v.toolsets)
+    return object(v) && keys(v,['version','toolsets']) && count(v.version) && object(v.toolsets)
         && keys(v.toolsets, toolsets)
         && Object.values(v.toolsets).every(value => typeof value === 'boolean')
 }

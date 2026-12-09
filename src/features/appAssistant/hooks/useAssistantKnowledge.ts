@@ -1,8 +1,9 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
- * useAssistantKnowledge — gathers what the assistant may read and remembers the
- * viewer's choices. Library lists come from DataProvider (already loaded for
- * the galleries); lorebook resources are the one list it fetches itself.
+ * useAssistantKnowledge — the viewer's library as the assistant page shows it, and
+ * the viewer's choices of what a turn may read. Library lists come from DataProvider
+ * (already loaded for the galleries); lorebook resources are the one list it fetches
+ * itself. The assistant reads the content itself on the server, through its tools.
  *
  * Source switches and the focus shelf are per-viewer conveniences, so they live
  * in localStorage (focus is scoped per API origin + user + workspace — never by
@@ -13,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth, useData } from '@/app/hooks'
 import { useWorkspace, useWorkspaceStorageScope } from '@/app/hooks/useWorkspace'
 import { ASSISTANT_FOCUS_STORAGE_BASE, workspaceStorageKey } from '@/shared/workspaceStorage'
-import type { LorebookResource, PageType } from '@/shared'
+import type { LorebookResource } from '@/shared'
 import {
     isAdventuresFeatureEnabled,
     isLorebookResourcesFeatureEnabled,
@@ -21,15 +22,11 @@ import {
     isNovelsFeatureEnabled,
 } from '@/shared/featureFlags'
 import { normalizeLorebookResource } from '@/features/lorebook/lorebookResources'
-import { isRouteFeatureEnabled } from '@/app/router/linkAvailability'
-import { pageHash } from '@/features/gallery/galleryLinks'
 import { isPersonaCard } from '@/utils/characterRoles'
 import {
-    composeKnowledge,
     findFocusRecord,
     KNOWLEDGE_SOURCE_KEYS,
     knowledgeCounts,
-    type AppKnowledge,
     type FocusRef,
     type KnowledgeLibrary,
     type KnowledgeSourceKey,
@@ -87,8 +84,6 @@ function normalizeResourceList(raw: unknown): LorebookResource[] {
 }
 
 export interface UseAssistantKnowledgeResult {
-    /** The digest a text reply sends; null when none was asked for (a tools turn sends none). */
-    knowledge: AppKnowledge | null
     /** Records per source, for the source switches. */
     counts: Record<KnowledgeSourceKey, number>
     library: KnowledgeLibrary
@@ -103,13 +98,7 @@ export interface UseAssistantKnowledgeResult {
     resourcesLoading: boolean
 }
 
-/**
- * `digest` asks for the Markdown a text reply sends (assistant tools off); a
- * tools turn reads saved content on the server, so it passes null and nothing
- * is composed. `inputTokens` is the selected LLM profile's input budget (unknown
- * until it resolves): the digest is fitted to its share of it by whole records.
- */
-export function useAssistantKnowledge(originPage: PageType | null, digest: { inputTokens: number | null } | null = null): UseAssistantKnowledgeResult {
+export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const { isAuthenticated, accountKey } = useAuth()
@@ -196,17 +185,6 @@ export function useAssistantKnowledge(originPage: PageType | null, digest: { inp
 
     const liveFocus = useMemo(() => focus.filter((ref) => findFocusRecord(library, ref)), [focus, library])
 
-    const wantsDigest = digest !== null
-    const inputTokens = digest?.inputTokens ?? null
-    const knowledge = useMemo(() => wantsDigest ? composeKnowledge({
-        t,
-        library,
-        enabled,
-        focus: liveFocus,
-        isPageVisible: (page, hash) => isRouteFeatureEnabled(page, hash ?? pageHash(page)),
-        originPage,
-        inputTokens,
-    }) : null, [wantsDigest, t, library, enabled, liveFocus, originPage, inputTokens, featureFlagGeneration])
     const counts = useMemo(() => knowledgeCounts(library, t), [library, t])
 
     const focusChips = useMemo<FocusChip[]>(() => liveFocus.map((ref) => ({ ...ref, name: findFocusRecord(library, ref)?.name ?? ref.id })), [liveFocus, library])
@@ -231,7 +209,6 @@ export function useAssistantKnowledge(originPage: PageType | null, digest: { inp
     ], [library, t])
 
     return {
-        knowledge,
         counts,
         library,
         sources,

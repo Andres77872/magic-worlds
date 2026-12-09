@@ -4,7 +4,7 @@ import { parseAiContext } from '@/infrastructure/api/aiContext'
 import memberWire from '@/test/fixtures/aiContext.member.json'
 import type { ChatModelChoices } from '@/shared/types/llm.types'
 import { chatModelKey, createChatModelsStore, type ChatModelKind, type ChatRef } from './chatModels'
-import { PickNotSavedError, type ModelContextSnapshot } from './modelContext'
+import { PickNotSavedError, toPick, withPendingPicks, type ModelContextSnapshot } from './modelContext'
 import { readChatModelChoice, readModelChoice } from './useModelChoice'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -276,7 +276,7 @@ describe('another account', () => {
 describe('what a chat runs on', () => {
     const member = parseAiContext(JSON.parse(JSON.stringify(memberWire)))
     const ready: ModelContextSnapshot = { accountKey: 'user:alice:1', context: member, status: 'ready', offline: false, saving: new Set() }
-    // In the fixture adventure chats run on the caller's pick for them; character chats stopped on a default that cannot run them.
+    // In the fixture adventure chats run on the caller's pick for them.
     const activity = readModelChoice(ready, 'chat_adventure')
     const other = [...activity.app, ...activity.own].find(model => model.profile_id !== activity.current?.profile_id)!
     const keeps = (llmProfileId: string | null, more: Partial<ReturnType<ReturnType<typeof harness>['store']['read']>> = {}) =>
@@ -302,13 +302,16 @@ describe('what a chat runs on', () => {
     })
 
     it('runs on its own model where the activity itself has stopped, and shows the activity\'s stop when it keeps none', () => {
-        const stopped = readModelChoice(ready, 'chat_character')
+        // Character chats are set to a model whose context is too small for them.
+        const tiny = member.models.find(model => model.name === 'App tiny')!
+        const halted = { ...ready, context: withPendingPicks(member, new Map([['chat_character', toPick(tiny.profile_id)]])) }
+        const stopped = readModelChoice(halted, 'chat_character')
         expect(stopped.current).toBeNull()
         const fits = [...stopped.app, ...stopped.own][0]
-        expect(readChatModelChoice(ready, 'chat_character', keeps(fits.profile_id))).toMatchObject({ current: fits, problem: null })
+        expect(readChatModelChoice(halted, 'chat_character', keeps(fits.profile_id))).toMatchObject({ current: fits, problem: null })
         // Giving the chat's model up leads to a choice that cannot run: the row says why.
-        expect(readChatModelChoice(ready, 'chat_character', keeps(fits.profile_id)).fallback?.refusal).toMatchObject({ code: stopped.problem!.code })
-        expect(readChatModelChoice(ready, 'chat_character', keeps(null)).problem).toEqual(stopped.problem)
+        expect(readChatModelChoice(halted, 'chat_character', keeps(fits.profile_id)).fallback?.refusal).toMatchObject({ code: stopped.problem!.code })
+        expect(readChatModelChoice(halted, 'chat_character', keeps(null)).problem).toEqual(stopped.problem)
     })
 
     it('stops on a chat model that is gone, and names the way back', () => {

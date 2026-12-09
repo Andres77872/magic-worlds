@@ -131,13 +131,15 @@ describe('the panel', () => {
         expect(picked.choice.reset).toHaveBeenCalledTimes(1)
         picked.unmount()
 
-        const adventure = renderPicker(choiceFor('chat_adventure'))
-        const groups = within(adventure.open()).getAllByRole('group')
-        // The default cannot run adventures: the way back says why and cannot be taken.
+        // Card generation with a pick of its own, on an account whose default has no JSON output.
+        const ownPick = withPendingPicks(member, new Map([['card_generation', { kind: 'profile', profile_id: named('App writer').profile_id }]]))
+        const cards = renderPicker(choiceFor('card_generation', ownPick))
+        const groups = within(cards.open()).getAllByRole('group')
+        // The default cannot generate cards: the way back says why and cannot be taken.
         expect(within(groups[1]).getByRole('option')).toHaveAttribute('aria-disabled', 'true')
-        expect(within(groups[1]).getByRole('option')).toHaveTextContent('App plainNeeds tool calling')
+        expect(within(groups[1]).getByRole('option')).toHaveTextContent('App plainNeeds JSON output')
         fireEvent.click(within(groups[1]).getByRole('option'))
-        expect(adventure.choice.reset).not.toHaveBeenCalled()
+        expect(cards.choice.reset).not.toHaveBeenCalled()
     })
 
     it('stores the app\'s choice through its own row, and marks that row once it is what is stored', async () => {
