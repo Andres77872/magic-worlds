@@ -31,7 +31,7 @@ interface Options {
 /** Primed source settings alone are not author content. */
 const authored = (draft: NovelAssistantDraft) => Boolean(draft.message || draft.title || draft.conversationId || draft.pending || draft.creation || draft.refinement)
 const signature = (draft: NovelAssistantDraft) => { const preset = activeAssistantPreset(draft); return canonicalJson([assistantSourceOptions(draft.settings, draft.message), draft.selection,draft.refinement??null,preset?presetReference(preset):null]) }
-/** Refusals the author can fix (Source choices, or using a changed preset again); other failures keep the generic notice. */
+/** Refusals the author can fix (What it reads, or using a changed preset again); other failures keep the generic notice. */
 const BUDGET_NOTICES: Record<string, string> = { STORY_CONTEXT_OUTPUT_RESERVE_TOO_SMALL: 'reserveTooSmall', STORY_CONTEXT_BUDGET_EXCEEDED: 'budgetExceeded',
     STORY_ASSISTANT_PRESET_CHANGED: 'presetChanged', STORY_ASSISTANT_PRESET_MISMATCH: 'presetChanged' }
 
@@ -102,12 +102,15 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
     const valid = isAssistantContextRequest({ ...assistantSourceOptions(draft.settings, draft.message), sourceVersion: '0'.repeat(64) })
         &&(!draft.refinement||draft.settings.task==='suggest'&&draft.settings.anchorSceneId===draft.refinement.parent.sceneId
             &&!(!('variant'in draft.refinement)&&draft.refinement.parent.command==='continue'&&draft.settings.scope==='selection'))
-    async function prepare() {
-        if (!current() || busy || readOnly || draftRef.current.write.pending) return
-        if(draftRef.current.storageFailed&&!preserve()){setNotice(t('novelEditor.assistant.storageFailed'));return}
-        if(!valid){if(draftRef.current.write.refinement)setNotice(t('novelEditor.assistant.refineHelp'));return}
+    /** Compiles the prompt for the current draft without sending it. True once that prompt is the one a send would use. */
+    async function prepare(): Promise<boolean> {
+        if (!current() || busy || readOnly || draftRef.current.write.pending) return false
+        if(draftRef.current.storageFailed&&!preserve()){setNotice(t('novelEditor.assistant.storageFailed'));return false}
+        if(!valid){if(draftRef.current.write.refinement)setNotice(t('novelEditor.assistant.refineHelp'));return false}
         const captured = structuredClone(draftRef.current.write)
-        if (!captured.conversationId && !(captured.creation?.title ?? captured.title).trim()) { setNotice(t('novelEditor.assistant.titleRequired')); return }
+        // A conversation the author did not name takes its name from the first message, as the other assistants do.
+        const title = (captured.creation?.title ?? captured.title).trim() || novelAssistantAdapter.title({ storyId: source.storyId, title: story.title, preview: null }, captured.message.trim().split('\n')[0])
+        if (!captured.conversationId && !title) { setNotice(t('novelEditor.assistant.titleRequired')); return false }
         const owner = ++ticket.current, controller = new AbortController()
         abort.current?.abort(); abort.current = controller
         setWorkController(controller); setNotice(null); setPrepared(false)
@@ -115,31 +118,33 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         try {
             let id = captured.conversationId
             if (!id) {
-                const creation = captured.creation ?? { requestId: makeRequestId('novel-chat'), title: captured.title.trim() }
+                const creation = captured.creation ?? { requestId: makeRequestId('novel-chat'), title }
                 const retained=save({creation})
-                if (!retained||retained.storageFailed) return
+                if (!retained||retained.storageFailed) return false
                 const created = await assistant.prepareConversation(creation.title, creation.requestId)
-                if (!owned() || !created) return
+                if (!owned() || !created) return false
                 if (created.kind !== 'novel' || created.story_id !== source.storyId) throw new Error('Conversation scope changed')
                 id = created.conversation_id
                 const retainedConversation=save({conversationId:id,title:created.title??creation.title})
-                if(!retainedConversation||retainedConversation.storageFailed)return
+                if(!retainedConversation||retainedConversation.storageFailed)return false
             } else if (assistant.activeConversation?.conversation_id !== id) {
                 await assistant.selectConversation(id)
-                if (!owned()) return
+                if (!owned()) return false
             }
             const value = await source.preview(id, assistantSourceOptions(captured.settings, captured.message), captured.selection, controller.signal,captured.refinement??null,activeAssistantPreset(captured))
-            if (!owned()) return
+            if (!owned()) return false
             await assistant.reloadConversation({ currentHead: true })
-            if (!owned()) return
+            if (!owned()) return false
             setReview({ value, draftId: captured.id, signature: signature(captured), knownVersion })
             setPrepared(true)
+            return true
         } catch (failure) {
-            if (!owned()) return
+            if (!owned()) return false
             // The conversation this draft wrote to is gone: the next review starts another one for it.
             const gone = failure instanceof ApiError && failure.status === 404 && failure.code === 'assistant_conversation_not_found'
                 && draftRef.current.write.conversationId === captured.conversationId && Boolean(save({ conversationId: null, creation: null, outcome: null }))
             setNotice(t('novelEditor.assistant.' + (gone ? 'conversationGone' : failure instanceof ApiError && failure.code && BUDGET_NOTICES[failure.code] || 'reviewFailed')))
+            return false
         }
         finally { if (owned()) setWorkController(null) }
     }
@@ -174,6 +179,31 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         try { await assistant.send(pending.body.message, { requestId: pending.requestId, llm: pending.llm }) }
         finally { if (firstSend.current === pending.requestId) firstSend.current = null }
     }
+    // The draft a Send is preparing: its prompt is sent as soon as it is the current one, with no second step.
+    const sendWhenReady = useRef<string | null>(null)
+    const sendKey = draft.id + '\n' + form
+    /** Prepares the prompt and sends it. A prompt the author already reviewed, and still current, is sent as it is. */
+    async function send() {
+        if (reviewCurrent) { await sendReviewed(); return }
+        sendWhenReady.current = sendKey
+        if (!await prepare() && sendWhenReady.current === sendKey) sendWhenReady.current = null
+    }
+    /** Prepares the prompt only, so the author can read what would be sent. */
+    function reviewPrompt() { sendWhenReady.current = null; return prepare() }
+    // Runs after the shared chat hook has taken this render's review, which the turn body is built from.
+    useEffect(() => {
+        const waiting = sendWhenReady.current
+        if (!waiting) return
+        // An edit, another draft or a closed panel withdraws the send: nothing leaves that the author did not ask for.
+        if (waiting !== sendKey || !open) { sendWhenReady.current = null; return }
+        if (!reviewCurrent) {
+            // The prompt was prepared for this draft and still cannot be sent (the conversation moved on): stop waiting.
+            if (prepared && !working && review?.draftId === draft.id && review.signature === form) sendWhenReady.current = null
+            return
+        }
+        sendWhenReady.current = null
+        void sendReviewed()
+    })
     async function controlPending(requestStop: boolean) {
         let pending = draftRef.current.write.pending
         if (!pending || !current() || draftRef.current.write.storyId !== source.storyId || controlRun.current && !controlRun.current.signal.aborted
@@ -401,7 +431,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
     // Runs once per mounted Studio, after device drafts are read and the panel is idle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, busy, journals.items])
-    return { assistant, draft, record, journals, save, preserve, recover, newDraft, selectConversation, deleteConversation, prepare, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
+    return { assistant, draft, record, journals, save, preserve, recover, newDraft, selectConversation, deleteConversation, prepare: reviewPrompt, send, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
         resume: async () => { const pending = draftRef.current.write.pending; if (pending && !pending.stopRequested && !pending.terminal && !readOnly && !busy && current()&&preserve()) await assistant.resumeRetainedTurn(pending) },
         review: review?.value ?? null, reviewCurrent, reviewSent: Boolean(review && review.value === sentReview), valid, busy, working, notice,
         close: () => { ticket.current++; abort.current?.abort(); setWorkController(null); assistant.closePanel() },

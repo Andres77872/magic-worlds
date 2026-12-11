@@ -13,7 +13,7 @@ const pick = (field: string, option: string) => { fireEvent.click(screen.getByRo
 
 it('sets the matching task and an instruction that follows the parameters until the author rewrites it', () => {
     render(<Harness />)
-    pick('Action', 'Point of view or tense')
+    pick('Task', 'Point of view or tense')
     expect(latest.settings).toMatchObject({ task: 'suggest', action: { kind: 'transform', pov: 'first', tense: null } })
     expect(latest.message).toBe('Rewrite this in first person.')
     expect(screen.getByText('Suggest · returns a proposal for review')).toBeInTheDocument()
@@ -23,24 +23,24 @@ it('sets the matching task and an instruction that follows the parameters until 
     expect(screen.getByRole('status')).toHaveTextContent('Choose a point of view or a tense to change.')
     // A half-chosen action survives in the device draft but cannot be prepared.
     expect(isAssistantSourceSettings(latest.settings)).toBe(true)
-    pick('Action', 'Summary')
+    pick('Task', 'Summary')
     expect(latest.settings).toMatchObject({ task: 'ask', action: { kind: 'summary' } })
     expect(latest.message).toBe('Summarize the sources scene by scene.')
-    pick('Action', 'Free question or instruction')
+    pick('Task', 'Your own question or instruction')
     expect('action' in latest.settings).toBe(false)
     expect(latest.message).toBe('')
 })
 
 it('keeps the author’s own words and trims the speaker only when preparing', () => {
     render(<Harness message="Make Mara sound tired." />)
-    pick('Action', 'Dialogue')
+    pick('Task', 'Dialogue')
     expect(latest.message).toBe('Make Mara sound tired.')
     expect(screen.getByRole('status')).toHaveTextContent('Name the speaker.')
     fireEvent.change(screen.getByRole('textbox', { name: /Speaker/ }), { target: { value: '  Mara ' } })
     expect(latest.settings.action).toEqual({ kind: 'dialogue', speaker: 'Mara ' })
     expect(isAssistantSourceSettings(latest.settings)).toBe(true)
     expect(assistantSourceOptions(latest.settings, latest.message).action).toEqual({ kind: 'dialogue', speaker: 'Mara' })
-    pick('Action', 'Line edit')
+    pick('Task', 'Line edit')
     fireEvent.click(screen.getByRole('button', { name: 'Rhythm' }))
     expect(latest.settings.action).toEqual({ kind: 'line_edit', focus: ['clarity', 'repetition', 'rhythm'] })
     // A stored action for the other task is not a recoverable draft.
@@ -49,7 +49,7 @@ it('keeps the author’s own words and trims the speaker only when preparing', (
 
 it('asks for book copy in the chosen form, and the instruction follows the form', () => {
     render(<Harness />)
-    pick('Action', 'Book copy')
+    pick('Task', 'Book copy')
     expect(latest.settings).toMatchObject({ task: 'ask', action: { kind: 'copy', form: 'blurb' } })
     expect(latest.message).toBe('Write a back-cover blurb for this novel.')
     expect(screen.getByText('Ask · answers in prose')).toBeInTheDocument()
@@ -63,7 +63,7 @@ it('asks for book copy in the chosen form, and the instruction follows the form'
 
 it('translates into a named language and accepts only the characters a language name uses', () => {
     render(<Harness />)
-    pick('Action', 'Translation')
+    pick('Task', 'Translation')
     expect(latest.settings).toMatchObject({ task: 'suggest', action: { kind: 'translate', language: '' } })
     expect(latest.message).toBe('Translate this into the chosen language.')
     expect(screen.getByRole('status')).toHaveTextContent('Name the language to translate into.')
