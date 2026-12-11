@@ -26,6 +26,8 @@ interface AssistantComposerProps {
     gate?: () => true | Promise<boolean>
     /** Shown above the input (the entry of a missing key). */
     notice?: ReactNode
+    /** Without the band's own border, surface and padding, for a container that already frames it (a drawer footer). */
+    bare?: boolean
 }
 
 /**
@@ -33,7 +35,7 @@ interface AssistantComposerProps {
  * type=submit button mid-click fires a phantom submit under React 19's
  * synchronous discrete-event commits, so both buttons stay type="button".
  */
-export function AssistantComposer({ streaming, disabled, placeholder, onSend, onStop, className, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice }: AssistantComposerProps) {
+export function AssistantComposer({ streaming, disabled, placeholder, onSend, onStop, className, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice, bare = false }: AssistantComposerProps) {
     const { t } = useTranslation()
     const [localInput, setLocalInput] = useState('')
     const input = value ?? localInput
@@ -72,7 +74,7 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
     }
 
     return (
-        <div className={cx('border-t border-parchment-50/[.08] bg-ink-700 p-3', className)}>
+        <div className={cx(!bare && 'border-t border-parchment-50/[.08] bg-ink-700 p-3', className)}>
             {notice}
             <div className="flex items-end gap-2">
                 <Textarea

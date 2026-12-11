@@ -4083,7 +4083,7 @@ export const es = {
                             invalid: 'El asistente no pudo convertir eso en un cambio válido, así que no se guardó nada. Inténtalo de nuevo o reformula la solicitud.',
                             requestInvalid: 'El asistente no pudo aceptar esta solicitud tal como se envió. Revisa lo que está abierto en el editor y vuelve a intentarlo.',
                             targetMismatch: 'Esta conversación ya no coincide con lo que está abierto en el editor. Revisa la conversación o inicia una nueva.',
-                            reviewStale: 'La novela, esta conversación o el modelo cambiaron después de revisar el mensaje, así que no se envió. Prepara el mensaje de nuevo.',
+                            reviewStale: 'La novela, esta conversación o el modelo cambiaron después de revisar el mensaje, así que no se envió. Envíalo de nuevo.',
                             readOnly: 'Esta novela es de solo lectura, así que el asistente no puede trabajar en ella.',
                             conversationDeleted: 'Esa conversación fue eliminada. Inicia una nueva para continuar.',
                             toolsChanged: 'Cambió la configuración de acceso del asistente a tu biblioteca. Revísala y vuelve a preguntar.',

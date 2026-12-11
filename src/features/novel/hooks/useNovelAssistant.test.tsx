@@ -315,7 +315,7 @@ it('keeps a question in memory when storage is unavailable and ignores a late pr
     await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
     let resolve!: (value: NovelAssistantTurnPreview) => void
     f.preview.mockImplementation(() => new Promise(done => { resolve = done }))
-    let pending!: Promise<void>
+    let pending!: Promise<unknown>
     act(() => { pending = f.result.current.prepare() })
     await waitFor(() => expect(f.preview).toHaveBeenCalledOnce())
     f.retire()
@@ -562,7 +562,7 @@ it('frees the draft to be reviewed again when the server never took the reviewed
     expect(f.result.current.draft.message).toBe(question)
     expect(f.result.current.reviewCurrent).toBe(false)
     expect(f.result.current.assistant.notice).toMatchObject({ kind: 'error', canRetry: false, canReload: true })
-    expect(f.result.current.assistant.notice?.message).toMatch(/prepare the prompt again/i)
+    expect(f.result.current.assistant.notice?.message).toMatch(/send it again/i)
     expect(listAssistantDrafts({ userHash: mocks.auth.userHash, workspaceId: 'workspace' })[0].write.pending).toBeNull()
 
     // The next review is sent as a new request.
@@ -617,3 +617,35 @@ it('unbinds the draft from a conversation that was deleted, here or elsewhere', 
     expect(f.result.current.notice).toMatch(/no longer exists/i)
 })
 
+
+it('sends in one step and names an unnamed conversation after its first message', async () => {
+    const f = fixture(); f.seed()
+    act(() => { f.result.current.save({ title: '' }) })
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    await act(async () => { await f.result.current.send() })
+    await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce())
+    expect(mocks.createAssistantConversation.mock.calls[0][0]).toMatchObject({ kind: 'novel', title: question.trim().split('\n')[0] })
+    expect(f.preview).toHaveBeenCalledOnce()
+    expect(f.result.current.draft.pending?.body).toMatchObject({ message: question, expected_prompt_hash: original.promptHash })
+})
+
+it('withdraws a one-step send when the message changes while its prompt is prepared', async () => {
+    const f = fixture(); f.seed()
+    await waitFor(() => expect(f.result.current.assistant.ready).toBe(true))
+    let resolve!: (value: NovelAssistantTurnPreview) => void
+    f.preview.mockImplementation(() => new Promise(done => { resolve = done }))
+    let sending!: Promise<void>
+    act(() => { sending = f.result.current.send() })
+    await waitFor(() => expect(f.preview).toHaveBeenCalledOnce())
+    act(() => { f.result.current.save({ message: 'A changed question' }) })
+    await act(async () => { resolve(structuredClone(original)); await sending })
+    expect(f.result.current.reviewCurrent).toBe(false)
+    expect(f.result.current.draft).toMatchObject({ message: 'A changed question', pending: null })
+    expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+    // Reading the prompt afterwards is not a send either.
+    f.preview.mockImplementation(async () => structuredClone(original))
+    act(() => { f.result.current.save({ message: question }) })
+    await act(async () => { await f.result.current.prepare() })
+    expect(f.result.current.reviewCurrent).toBe(true)
+    expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+})

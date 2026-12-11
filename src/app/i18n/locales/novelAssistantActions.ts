@@ -1,7 +1,7 @@
 export const novelAssistantActions={
     en:{
-        label:'Action',help:'Pick a named task or keep a free question. Writing actions return a proposal you review; the others answer in prose with citations.',
-        none:'Free question or instruction',
+        label:'Task',help:'Ask anything, or pick a task. Writing tasks return a suggestion you review; the others answer with quotes from your novel.',
+        none:'Your own question or instruction',
         kinds:{transform:'Point of view or tense',line_edit:'Line edit',dialogue:'Dialogue',bridge:'Bridge passages',translate:'Translation',brainstorm:'Brainstorm',outline:'Outline or synopsis',summary:'Summary',copy:'Book copy'},
         kindHelp:{
             transform:'Suggests the target rewritten in another point of view or tense, keeping its events, dialogue and order.',
@@ -51,8 +51,8 @@ export const novelAssistantActions={
         },
     },
     es:{
-        label:'Acción',help:'Elige una tarea con nombre o deja una pregunta libre. Las acciones de escritura devuelven una propuesta que revisas; las demás responden en prosa con citas.',
-        none:'Pregunta o instrucción libre',
+        label:'Tarea',help:'Pregunta lo que quieras o elige una tarea. Las tareas de escritura devuelven una sugerencia que revisas; las demás responden con citas de tu novela.',
+        none:'Tu propia pregunta o instrucción',
         kinds:{transform:'Punto de vista o tiempo verbal',line_edit:'Corrección de estilo',dialogue:'Diálogo',bridge:'Puente entre pasajes',translate:'Traducción',brainstorm:'Lluvia de ideas',outline:'Esquema o sinopsis',summary:'Resumen',copy:'Textos del libro'},
         kindHelp:{
             transform:'Sugiere el objetivo reescrito en otro punto de vista o tiempo verbal, conservando sus hechos, diálogos y orden.',

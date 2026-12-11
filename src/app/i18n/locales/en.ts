@@ -4073,7 +4073,7 @@ export const en = {
                             invalid: 'The assistant could not turn that into a valid change, so nothing was saved. Try again or rephrase the request.',
                             requestInvalid: 'The assistant could not accept this request as it was sent. Check what is open in the editor, then try again.',
                             targetMismatch: 'This conversation no longer matches what is open in the editor. Check the conversation, or start a new one.',
-                            reviewStale: 'The novel, this conversation or the model changed after the prompt was reviewed, so it was not sent. Prepare the prompt again.',
+                            reviewStale: 'The novel, this conversation or the model changed after the prompt was reviewed, so it was not sent. Send it again.',
                             readOnly: 'This novel is read-only, so the assistant cannot work on it.',
                             conversationDeleted: 'That conversation was deleted. Start a new one to continue.',
                             toolsChanged: 'Your library access settings for the assistant changed. Review them, then ask again.',

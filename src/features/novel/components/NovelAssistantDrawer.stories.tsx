@@ -28,8 +28,10 @@ function initial(refining=false): NovelAssistantDraft {
         settings: { ...settings, limits: Object.fromEntries(Object.entries(limits).map(([key, value]) => [key, String(value)])) as NovelAssistantDraft['settings']['limits'] } }
 }
 /** Controlled fictional replies only. These examples never call an API, provider or credential vault. */
-function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPrompt=false,historyHandoff=false }: { interrupted?: boolean; savedReply?: boolean;refinedPrompt?:boolean;historyHandoff?:boolean }) {
-    const [open, setOpen] = useState(!historyHandoff), [draft, setDraft] = useState(()=>initial(refinedPrompt)), [reviewed, setReviewed] = useState(true)
+function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPrompt=false,historyHandoff=false,fresh=false }: { interrupted?: boolean; savedReply?: boolean;refinedPrompt?:boolean;historyHandoff?:boolean;
+    /** The panel as it opens the first time: no conversation, nothing typed. */
+    fresh?:boolean }) {
+    const [open, setOpen] = useState(!historyHandoff), [draft, setDraft] = useState(()=>fresh?newAssistantDraft(index.id, preview.context.request.anchorSceneId, null):initial(refinedPrompt)), [reviewed, setReviewed] = useState(!fresh)
     const [historyOpen,setHistoryOpen]=useState(historyHandoff),[focusRevision,setFocusRevision]=useState(0)
     const fixture=useMemo(()=>novelAssistantReviewFixture(),[])
     const activePreview=draft.refinement?refined.preview as unknown as NovelAssistantTurnPreview:preview
@@ -68,17 +70,18 @@ function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPr
         ...(usageChecked ? { outcome: { conversationId: 7, result: stopped } } : {}) } : pendingDraft
     const model: ReturnType<typeof useNovelAssistant> = {
         draft: activeDraft, record: { schema: 1, write: activeDraft },
-        assistant: { open, openPanel: noop, closePanel: noop, ready: true, unavailable: false, recheck: noop, status: 'idle', conversations: [conversation], activeConversation: conversation,
+        assistant: { open, openPanel: noop, closePanel: noop, ready: true, unavailable: false, recheck: noop, status: 'idle', conversations: fresh ? [] : [conversation], activeConversation: fresh ? null : conversation,
             turns: savedReply ? [{ message: reply, appliedChanges: [], isStreaming: false, isInterrupted: false }] : [], notice: null, pendingTarget: null,
             applyPendingTarget: noop, dismissPendingTarget: noop, send: done, prepareConversation: async () => conversation, resumeRetainedTurn: done, stop: noop, retry: noop, newConversation: noop,
             selectConversation: done, deleteConversation: async () => true, reloadConversation: async () => true, clearNotice: noop },
         journals: { items: [], owns: () => true, save: () => null, remove: noop }, save,preserve:()=>true, recover: done, newDraft: () => { setDraft(initial()); setReviewed(false) }, selectConversation: done, deleteConversation: done,
-        prepare: async () => { if (matches) setReviewed(true); else setNotice('This fictional example supports its original compiled question and source choices. It makes no model request.') },
+        prepare: async () => { if (matches) { setReviewed(true); return true } setNotice('This fictional example supports its original compiled question and source choices. It makes no model request.'); return false },
+        send: async () => setNotice('Controlled example: no request was sent. Your message and choices remain available.'),
         sendReviewed: async () => setNotice('Controlled example: no request was sent. The reviewed sources and your question remain available.'), checkResult: async()=>{if(stopRequested)setUsageChecked(true)}, resume: done, stop: async()=>setStopRequested(true), checkActive: done, stopActive: done, stopping: false,
         refineGeneration:async(generation,signal,selection)=>chooseRefinement(await source.refinementForGeneration(generation,signal,selection)),
         refineVariant:async()=>false,draftStep:()=>false,refreshSummaries:()=>false,applyPreset:()=>'blocked' as const,
         refine:async()=>chooseRefinement({refinement:structuredClone(refined.parent) as unknown as NonNullable<NovelAssistantRecord['refinement']>,selection:null}),
-        review: activePreview, reviewCurrent: current && !interrupted, reviewSent: false, valid: true, busy: false, working: false, notice, close: () => setOpen(false),
+        review: fresh && !reviewed ? null : activePreview, reviewCurrent: current && !interrupted, reviewSent: false, valid: true, busy: false, working: false, notice, close: () => setOpen(false),
     }
     return <>
         <Button onClick={() => setOpen(true)}>Open writing assistant</Button>
@@ -92,6 +95,7 @@ function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPr
 const meta = { title: 'Novel/Writing assistant', component: StudioAssistantDemo, tags: ['autodocs'], parameters: { layout: 'fullscreen', docs: { description: { component: 'Novel-bound conversations, retained composer input, exact profile/history/source inspection, and separate evidence/proposal review. These controlled fictional examples use Python-compiled packets and make no API, provider or credential request. The prepared feature remains uninstalled.' } } }, args: { interrupted: false, savedReply: false } } satisfies Meta<typeof StudioAssistantDemo>
 export default meta
 type Story = StoryObj<typeof meta>
+export const FirstOpen: Story = { args: { fresh: true } }
 export const ReviewedPrompt: Story = {}
 export const InterruptedRequest: Story = { args: { interrupted: true } }
 export const SavedSuggestion: Story = { args: { savedReply: true } }

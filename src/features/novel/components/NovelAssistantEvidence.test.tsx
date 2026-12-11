@@ -169,3 +169,12 @@ it('renders the saved answer as Markdown, the same way the conversation shows it
     expect(within(dialog).getByText('New chapter').tagName).toBe('STRONG')
     expect(within(dialog).queryByText(/\*\*New chapter\*\*/)).not.toBeInTheDocument()
 })
+
+it('puts a reply’s review under that reply when the conversation is drawn by the caller, without a second list of replies',async()=>{
+    const test=setup()
+    render(<NovelAssistantEvidence {...test.props}>{actions=><ul>{test.props.turns.map(turn=><li key={turn.message.message_id} data-testid="reply">{turn.message.content}{actions(turn)}</li>)}</ul>}</NovelAssistantEvidence>)
+    expect(screen.queryByRole('region',{name:'Saved reply evidence'})).toBeNull()
+    expect(within(screen.getByTestId('reply')).getByRole('button',{name:'Review suggestion'})).toBeInTheDocument()
+    const dialog=await inspect()
+    expect(within(dialog).getByText(/Saved suggestion status/)).toBeInTheDocument()
+})

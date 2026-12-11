@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AssistantTurn } from '@/features/creation/common/components/assistant/assistantModel'
 import { AssistantMarkdown } from '@/features/creation/common/components/assistant/AssistantMarkdown'
@@ -27,7 +27,12 @@ import type { BulkScenes } from './NovelBulkScenes'
 import type { PlanItems } from '../hooks/usePlanItems'
 import {ApiError} from '@/infrastructure/api'
 
-export function NovelAssistantEvidence({ turns, story, source, readOnly, onReviewSuggestion,onRefineSuggestion,onAuthorVersions,refineDisabled=false,facts,tasks,stash,onDraftStep,structure,summaries,outline,copy,referenceLabels=[],together }: {
+export function NovelAssistantEvidence({ turns, story, source, readOnly, onReviewSuggestion,onRefineSuggestion,onAuthorVersions,refineDisabled=false,facts,tasks,stash,onDraftStep,structure,summaries,outline,copy,referenceLabels=[],together,children }: {
+    /**
+     * Draws the conversation itself, with each reply's actions under that reply (`actions(turn)`), in place of the separate
+     * list of replies below it.
+     */
+    children?: (actions: (turn: AssistantTurn) => ReactNode) => ReactNode
     turns: AssistantTurn[]; story: StoryOutline; source: NovelAssistantSource; readOnly: boolean
     /** Where proposed facts from a reply are staged for the author's review. */
     facts?: PlanItems<'fact'>
@@ -120,8 +125,14 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
         && record.result.proposal?.sceneId === step.sceneId && record.context.request.message.trim() === step.instruction)
     const sceneTitle = (sceneId: string) => story.chapters.flatMap(chapter => chapter.scenes).find(scene => scene.id === sceneId)?.title || null
     const original = proposal ? selected!.context.packet.sources.find(row => row.sceneId === proposal.sceneId)?.passages.map(row => row.quote).join('\n\n') ?? '' : ''
+    const badges = (record: NovelAssistantRecord) => <>{record.result.facts?.length ? <Badge tone="arcane">{text('facts.count', { count: record.result.facts.length })}</Badge> : null}{record.result.issues?.length ? <Badge tone="warning">{text('issues.count', { count: record.result.issues.length })}</Badge> : null}{record.result.notes?.length ? <Badge tone="arcane">{text('notes.count', { count: record.result.notes.length })}</Badge> : null}{record.result.plan ? <Badge tone="ember">{text('plan.count', { count: record.result.plan.steps.length })}</Badge> : null}{record.result.structure?.length ? <Badge tone="arcane">{text('structure.count', { count: record.result.structure.length })}</Badge> : null}</>
+    const actions = (turn: AssistantTurn) => {
+        const row = records.find(item => item.id === turn.message.message_id)
+        return row ? <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant={row.record.result.proposal ? 'primary' : 'secondary'} onClick={() => void inspect(row.record, row.id)}>{text(row.record.result.proposal ? 'readProposal' : 'inspectEvidence')}</Button>{badges(row.record)}</div> : null
+    }
     return <>
-        {(records.length > 0 || together?.changeset || together?.failure) && <section aria-label={text('evidence')} className="space-y-3"><h3 className="font-display text-h3">{text('evidence')}</h3><NovelAssistantTogether records={records.map(row => row.record)} story={story} together={together} readOnly={readOnly} />{records.map(({ id, record }) => <Card key={id} className="space-y-2 p-3"><p className="whitespace-pre-wrap text-body">{record.context.request.message}</p><div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="secondary" onClick={() => void inspect(record, id)}>{text(record.result.proposal ? 'readProposal' : 'inspectEvidence')}</Button>{record.result.facts?.length ? <Badge tone="arcane">{text('facts.count', { count: record.result.facts.length })}</Badge> : null}{record.result.issues?.length ? <Badge tone="warning">{text('issues.count', { count: record.result.issues.length })}</Badge> : null}{record.result.notes?.length ? <Badge tone="arcane">{text('notes.count', { count: record.result.notes.length })}</Badge> : null}{record.result.plan ? <Badge tone="ember">{text('plan.count', { count: record.result.plan.steps.length })}</Badge> : null}{record.result.structure?.length ? <Badge tone="arcane">{text('structure.count', { count: record.result.structure.length })}</Badge> : null}</div></Card>)}</section>}
+        {children && <>{children(actions)}<NovelAssistantTogether records={records.map(row => row.record)} story={story} together={together} readOnly={readOnly} /></>}
+        {!children && (records.length > 0 || together?.changeset || together?.failure) && <section aria-label={text('evidence')} className="space-y-3"><h3 className="font-display text-h3">{text('evidence')}</h3><NovelAssistantTogether records={records.map(row => row.record)} story={story} together={together} readOnly={readOnly} />{records.map(({ id, record }) => <Card key={id} className="space-y-2 p-3"><p className="whitespace-pre-wrap text-body">{record.context.request.message}</p><div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="secondary" onClick={() => void inspect(record, id)}>{text(record.result.proposal ? 'readProposal' : 'inspectEvidence')}</Button>{badges(record)}</div></Card>)}</section>}
         <Modal open={Boolean(selected)} onClose={close} title={text(proposal ? 'proposal' : 'evidence')} size="lg" footer={selected && proposal ? <div className="w-full space-y-3">
             {working && <p role="status">{t('novelEditor.loading.historyLoading')}</p>}
             {failed && <Callout tone="warning" role="alert">{failed === 'sources'?text('proposalChanged'):failed === 'review' ? text('proposalReviewFailed') : failed==='refine'?text('refineFailed'):failed==='save'?text('stashFailed'):t('novelEditor.loading.historyFailed')}</Callout>}
