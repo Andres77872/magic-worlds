@@ -358,6 +358,35 @@ describe('AdventureCreator guided payload', () => {
     })
 })
 
+describe('AdventureCreator name', () => {
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingTemplate = null
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.loadData.mockResolvedValue(undefined)
+    })
+
+    it('never saves a name that ends in a space when the premise is cut after one', async () => {
+        const createAdventureTemplate = vi.fn().mockResolvedValue({ id: 'tmpl-2', name: 'Quest' })
+        const { apiService } = await import('@/infrastructure/api')
+        ;(apiService.createAdventureTemplate as ReturnType<typeof vi.fn>).mockImplementation(createAdventureTemplate)
+        // The 80th character of this premise is the space after "in".
+        const premise = "A storm-battered lighthouse on the rocky coast of Gull's Reach has gone dark in the middle of the night."
+        expect(premise[79]).toBe(' ')
+
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: premise } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
+
+        await waitFor(() => expect(createAdventureTemplate).toHaveBeenCalledTimes(1))
+        const payload = createAdventureTemplate.mock.calls[0][0]
+        expect(payload.name).toBe("A storm-battered lighthouse on the rocky coast of Gull's Reach has gone dark in")
+        expect(payload.description).toBe(premise)
+    })
+})
+
 describe('AdventureCreator workspace origin', () => {
     beforeEach(() => {
         vi.clearAllMocks()

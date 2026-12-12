@@ -132,6 +132,7 @@ export function withProviderOptions(config: LlmProfileConfig, options: Record<st
 
 // Mirrors magic-worlds-api RESERVED_PROVIDER_OPTIONS (fields owned by the graph or the transport).
 const SERVER_RESERVED = ['model', 'messages', 'stream', 'stream_options', 'tools', 'tool_choice', 'functions', 'function_call',
+    'top_k', 'thinking', 'output_config', 'max_output_tokens', 'config', 'extra_data',
     'parallel_tool_calls', 'response_format', 'json_mode', 'json_output', 'max_tokens', 'max_completion_tokens',
     'temperature', 'top_p', 'reasoning_effort', 'reasoning', 'n', 'user', 'engine', 'endpoint', 'api_key',
     'private_key', 'base_url', 'headers', 'extra_headers', 'extra_body', 'callback', 'fallback', 'timeout',

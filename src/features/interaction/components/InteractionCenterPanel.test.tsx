@@ -684,7 +684,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Open the door' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         act(() => {
-            // The server stores a failed reply empty, outside the model's context.
+            // The reply failed before anything was shown: the server keeps no text of it, outside the model's context.
             Object.assign(stored[1], { isStreaming: false, metadata: { interrupted: true, error_category: 'execution_failed' } })
             handlers.onError?.('Generation failed', {})
         })
@@ -1105,6 +1105,20 @@ describe('InteractionCenterPanel message deletion', () => {
         await waitFor(() => expect(updateMessage).toHaveBeenCalledWith(7, 101, 'The door swings wide.'))
         expect(await screen.findByText('The door swings wide.')).toBeInTheDocument()
         expect(screen.getByRole('img', { name: 'Generated scene' })).toHaveAttribute('src', '/generated-images/a1.png')
+    })
+
+    it('says why a reply that did not complete cannot be edited', async () => {
+        // The server refuses to edit a reply that failed or was stopped (CHAT_MESSAGE_NOT_COMPLETED).
+        const updateMessage = vi.fn(async () => { throw new ApiError(409, 'CHAT_MESSAGE_NOT_COMPLETED', { code: 'CHAT_MESSAGE_NOT_COMPLETED' }) })
+        renderPanel(makeConfig({ updateMessage }))
+
+        const reply = screen.getByText('The door opens.').closest('article')!
+        fireEvent.click(within(reply).getByRole('button', { name: 'Edit message' }))
+        fireEvent.change(within(reply).getByRole('textbox'), { target: { value: 'The door swings wide.' } })
+        fireEvent.click(within(reply).getByRole('button', { name: 'Save' }))
+
+        expect(await screen.findByText('Only a reply that finished can be edited. This one failed or was stopped, so it is not part of the conversation.')).toBeInTheDocument()
+        expect(screen.getByText('The door opens.')).toBeInTheDocument()
     })
 
     it('sends turns with the scene image model picked in the composer', async () => {

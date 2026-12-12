@@ -143,9 +143,10 @@ function ttsRequestId(assistantMessageId: number, turnId: string): string {
     return `tts-${assistantMessageId}-${turnId}`
 }
 
-// A reply that never became part of the conversation: the server stores failed
-// and stopped replies empty and keeps them out of the model's context, so the
-// streamed text is dropped and the turn renders as a notice, not a message.
+// A reply that never became part of the conversation: the server keeps failed
+// and stopped replies out of the model's context. Unless their terminal frame
+// says the server kept the text the reader saw (`partialReply`), it kept none,
+// so the streamed text is dropped and the turn renders as a notice.
 function unsavedReply(turn: ExtendedTurnEntry, category?: 'cancelled'): ExtendedTurnEntry {
     return {
         ...turn,
@@ -156,6 +157,23 @@ function unsavedReply(turn: ExtendedTurnEntry, category?: 'cancelled'): Extended
         imagePrompt: undefined,
         narratorIdentity: undefined,
         metadata: { ...turn.metadata, interrupted: true, ...(category ? { error_category: category } : {}) },
+    }
+}
+
+// A failed or stopped reply whose terminal frame says the server kept the text
+// the reader saw with it (`partial`): that text stays, marked incomplete, and is
+// still out of the model's context. Nothing shown, nothing to keep: a notice.
+function partialReply(turn: ExtendedTurnEntry, category: 'cancelled' | 'execution_failed'): ExtendedTurnEntry {
+    const segments = finalizeResponseSegments(turn.segments)?.filter((segment) => segment.content.trim())
+    if (!segments?.length) return unsavedReply(turn, category === 'cancelled' ? category : undefined)
+    return {
+        ...turn,
+        isStreaming: false,
+        content: segmentsToPlainText(segments),
+        segments,
+        forwardOptions: undefined,
+        imagePrompt: undefined,
+        metadata: { ...turn.metadata, interrupted: true, partial: true, error_category: category },
     }
 }
 
@@ -454,13 +472,20 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     }, [])
 
     // Finalize the in-flight AI turn after a failure (server `error` frame, lost
-    // connection, or the generation watchdog). The server keeps nothing of a
-    // failed reply, so neither does the transcript: the turn becomes a notice.
-    const failStreamingTurn = useCallback((message: string, retryable = true) => {
+    // connection, or the generation watchdog). The failed reply never reaches
+    // the model. When the server kept the text the reader saw (`partial` on its
+    // `error` frame) the transcript keeps it too; otherwise the turn becomes a notice.
+    const failStreamingTurn = useCallback((message: string, retryable = true, partial = false) => {
         clearGenerationWatchdog()
         const id = streamingIdRef.current
         if (id) {
-            setTurnState(turnsRef.current.map((t) => (t.id === id ? unsavedReply(t as ExtendedTurnEntry) : t)))
+            setTurnState(turnsRef.current.map((t) => {
+                if (t.id !== id) return t
+                const entry = t as ExtendedTurnEntry
+                if (!partial) return unsavedReply(entry)
+                // Keyed by its stored id, as `done` does, so the history re-read updates it in place.
+                return { ...partialReply(entry, 'execution_failed'), ...(entry.assistantMessageId ? { id: String(entry.assistantMessageId) } : {}) }
+            }))
         }
         streamingIdRef.current = null
         jsonPreviewRef.current = null
@@ -675,7 +700,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 const content = segmentsToPlainText(resolved, t)
                 updateStreamingTurn((t) => ({ ...t, segments: resolved, content: content || t.content }))
             },
-            onDone: ({ interrupted, userMessageId, assistantMessageId, turnId, imageScheduled }) => {
+            onDone: ({ interrupted, partial, userMessageId, assistantMessageId, turnId, imageScheduled }) => {
                 deltaBatchRef.current?.flush()
                 if (!streamingIdRef.current) return
                 clearGenerationWatchdog()
@@ -690,8 +715,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                     if (t.id === id) {
                         const entry = t as ExtendedTurnEntry
                         const ids = { id: assistantMessageId ? String(assistantMessageId) : t.id, assistantMessageId, turnId }
-                        // A stopped reply is stored empty and never reaches the model.
-                        if (interrupted) return { ...unsavedReply(entry, 'cancelled'), ...ids }
+                        // A stopped reply never reaches the model; the server kept what the reader saw of it only when `partial`.
+                        if (interrupted) return { ...(partial ? partialReply(entry, 'cancelled') : unsavedReply(entry, 'cancelled')), ...ids }
                         return {
                             ...entry,
                             ...ids,
@@ -753,22 +778,28 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                     turnId: detail.turnId,
                 })
                 deltaBatchRef.current?.flush()
+                // The server stored the kept text as of its last successful send, so this
+                // view may hold a chunk it never stored: re-read the history, as `done` does.
+                const kept = detail.partial === true && streamingIdRef.current !== null
+                const settle = () => { if (kept && isPageFocused()) void hydrateTurnsFromApi() }
                 // Workspace R1: a missing/foreign session or an archived/removed workspace
                 // cannot be retried from here; explain it without offering Try again.
                 // The socket closes for good on those (no reconnect); the panel turns read-only.
                 const workspaceMessage = chatWorkspaceErrorMessage(detail.code, t)
                 if (workspaceMessage) {
                     attemptRef.current = null
-                    failStreamingTurn(workspaceMessage, false)
+                    failStreamingTurn(workspaceMessage, false, kept)
                     setReportedNotice({ key: workspaceNoticeKey, message: workspaceMessage })
+                    settle()
                     return
                 }
                 if (isLlmRequestSpent(detail) && !['LLM_EXECUTION_UPSTREAM_FAILED', 'LLM_EXECUTION_FINISHED'].includes(detail.code || '')) attemptRef.current = null
                 if (attemptRef.current && (!detail.requestId || detail.requestId === attemptRef.current.requestId)) attemptRef.current.llmRetry = detail.llmRetry
-                failStreamingTurn(llmRecoveryMessage(detail, t) ?? (message || t('interaction.center.generateFailed')))
+                failStreamingTurn(llmRecoveryMessage(detail, t) ?? (message || t('interaction.center.generateFailed')), true, kept)
                 // While the hook confirms the request is spent, the notice explains
                 // without offering a retry that could race the confirmation.
                 if (detail.retryPending) setError(llmRecoveryMessage(detail, t) ?? message, false, true)
+                settle()
             },
         },
         token,
@@ -915,7 +946,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const canGenerateResponse = turns.length > 0 && turns[turns.length - 1].type === 'user' && !isLoading && !isMutatingTurns
 
     // The transcript shows what the model sees: inactive versions and unsaved
-    // replies collapse. Only the latest reply can be regenerated or switched —
+    // replies collapse, except the text a failed or stopped reply kept, shown
+    // marked incomplete. Only the latest reply can be regenerated or switched —
     // every later turn was written against the reply an older message kept.
     const transcript = useMemo(() => transcriptItems(turns), [turns])
     const tail = turns[turns.length - 1] as ExtendedTurnEntry | undefined
@@ -1248,7 +1280,9 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         } catch (error) {
             console.error('Failed to edit turn:', error)
             setTurnState(previousTurns)
-            setError(t('interaction.center.editFailed'))
+            // A reply that failed or was stopped is not part of the conversation and cannot be edited.
+            const notCompleted = error instanceof ApiError && error.code === 'CHAT_MESSAGE_NOT_COMPLETED'
+            setError(t(notCompleted ? 'interaction.center.editNotCompleted' : 'interaction.center.editFailed'))
         }
     }, [adoptProjection, config, sessionId, setError, setTurnState, t])
 
@@ -1617,7 +1651,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                 const currentCallSessionId = turnVoiceSessionId(turn)
                                 const prevCallSessionId = prevTurn ? turnVoiceSessionId(prevTurn) : null
                                 const showCallDivider = isCallTurn(turn) && (!prevTurn || !isCallTurn(prevTurn) || (currentCallSessionId !== null && currentCallSessionId !== prevCallSessionId))
-                                const turnKey = item.kind !== 'unsaved' && item.versions ? 'latest-reply-versions' : turn.id
+                                const turnKey = item.kind === 'message' && item.versions ? 'latest-reply-versions' : turn.id
                                 if (item.kind === 'unsaved') {
                                     return (
                                         <Fragment key={turnKey}>
@@ -1638,6 +1672,40 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                     )
                                 }
                                 const isDeleteTarget = pendingDeleteTurn?.id === turn.id
+                                if (item.kind === 'partial') {
+                                    // The text the reader saw of a failed or stopped reply: copy and delete only.
+                                    return (
+                                        <Fragment key={turnKey}>
+                                            {showCallDivider && (
+                                                <CallDivider
+                                                    voiceSessionId={currentCallSessionId}
+                                                    onViewTranscript={handleOpenCallTranscript}
+                                                />
+                                            )}
+                                            <ChatTurn
+                                                turn={turn}
+                                                aiLabel={config.aiLabel}
+                                                aiSpeaker={aiSpeaker}
+                                                showForwardOptions={false}
+                                                showImage={false}
+                                                onForwardOptionClick={handleForwardOptionClick}
+                                                onDeleteClick={handleDeleteTurn}
+                                                onConfirmDeleteClick={handleConfirmDeleteTurn}
+                                                onCancelDeleteClick={handleCancelDeleteTurn}
+                                                loreMatcher={loreMatcher}
+                                                confirmingDelete={isDeleteTarget}
+                                                deleting={isDeleteTarget && isDeletingTurn}
+                                                actionsDisabled={readOnly || isLoading || isClearingTurns || isSwitchingVersion || (isDeletingTurn && !isDeleteTarget)}
+                                                incomplete={{
+                                                    reason: unsavedReplyReason(turn),
+                                                    detail: item.tail ? (readOnly ? workspaceNotice : inlineError?.message) : undefined,
+                                                    onRetry: item.tail && !readOnly ? handleRetryGeneration : undefined,
+                                                    retrying: isLoading || isMutatingTurns || Boolean(inlineError && !inlineError.retryable),
+                                                }}
+                                            />
+                                        </Fragment>
+                                    )
+                                }
                                 return (
                                     <Fragment key={turnKey}>
                                         {showCallDivider && (

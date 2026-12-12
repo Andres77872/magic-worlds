@@ -161,6 +161,8 @@ const NOTICE_KEYS: Record<string, string> = {
     ASSISTANT_TOOLSET_DISABLED: 'creation.common.assistant.notices.toolsChanged',
     ASSISTANT_CONTENT_NOT_FOUND: 'creation.common.assistant.notices.contentMissing',
     MODEL_CONTEXT_INSUFFICIENT: 'creation.common.assistant.notices.contextTooLarge',
+    // The turn needed more model steps, reads or tool-result text than one answer allows.
+    ASSISTANT_TOOL_LIMIT: 'creation.common.assistant.notices.toolLimit',
     PROFILE_REQUEST_INVALID: 'creation.common.assistant.notices.requestInvalid',
     ASSISTANT_CONVERSATION_BUSY: 'creation.common.assistant.notices.busy',
     ASSISTANT_CONVERSATION_DELETED: 'creation.common.assistant.notices.conversationDeleted',

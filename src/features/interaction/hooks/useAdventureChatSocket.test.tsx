@@ -264,6 +264,25 @@ describe('useAdventureChatSocket image lifecycle dispatch', () => {
     })
   })
 
+  it('tells whether the server kept the text the reader saw of a stopped or failed turn', () => {
+    const onDone = vi.fn(), onError = vi.fn()
+    const { result } = renderHook(() => useAdventureChatSocket(7, { onDone, onError }))
+    result.current.sendChat('Open the door', 'req-1')
+
+    socketHandlers?.onMessage({ type: 'done', interrupted: true, partial: true, request_id: 'req-1', turn_id: 'turn-1', assistant_message_id: 101 })
+    expect(onDone).toHaveBeenLastCalledWith({ interrupted: true, partial: true, userMessageId: undefined, assistantMessageId: 101, turnId: 'turn-1' })
+    socketHandlers?.onMessage({ type: 'done', interrupted: true, partial: 'yes', request_id: 'req-1', turn_id: 'turn-1', assistant_message_id: 101 })
+    expect(onDone.mock.calls[1][0]).not.toHaveProperty('partial')
+
+    result.current.sendChat('Look around', 'req-2')
+    socketHandlers?.onMessage({ type: 'error', message: 'Chat execution failed.', category: 'upstream', code: 'LLM_EXECUTION_STREAM_INCOMPLETE',
+      partial: true, request_id: 'req-2', turn_id: 'turn-2' })
+    expect(onError).toHaveBeenLastCalledWith('Chat execution failed.', expect.objectContaining({ partial: true, requestId: 'req-2' }))
+    socketHandlers?.onMessage({ type: 'error', message: 'Chat execution failed.', category: 'upstream', code: 'LLM_EXECUTION_STREAM_INCOMPLETE',
+      request_id: 'req-2', turn_id: 'turn-2' })
+    expect(onError.mock.calls[1][1]).not.toHaveProperty('partial')
+  })
+
   it('keeps the same socket across a token refresh for the same session', async () => {
     const { result, rerender, unmount } = renderHook(
       ({ authKey }: { authKey: string | null }) => useAdventureChatSocket(7, {}, authKey),

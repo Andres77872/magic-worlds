@@ -288,7 +288,16 @@ export interface ChatState {
     error?: string
 }
 
-/** One durable conversation row returned by the stored `/messages` APIs. */
+/**
+ * One durable conversation row returned by the stored `/messages` APIs.
+ *
+ * A `failed` or `interrupted` assistant row has empty `content` and never
+ * reaches the model. When the reader had already seen part of it, its
+ * `metadata` carries `partial: true` with that text in the keys a completed
+ * reply displays (`response_format`, `response_segments`,
+ * `response_display_text`). A `completed` row whose follow-up metadata call
+ * failed has `metadata.turn_metadata_status: 'missing'` and no `turn_metadata`.
+ */
 export interface StoredConversationMessage {
     message_id: number
     turn_id: string
@@ -338,8 +347,13 @@ export type ChatSocketServerMessage = ChatFrameIdentity & (
     | ({ type: 'tts_complete'; adventure_id: number; assistant_message_id: number; turn_id: string; job_id: string; status: 'completed'; url?: string; assets: ChatTtsAsset[]; status_url?: string; result_url?: string } & ChatTtsSegmentFrameFields)
     | ({ type: 'tts_failed'; adventure_id: number; assistant_message_id: number; turn_id: string; job_id: string | null; status: Extract<TtsLifecycleStatus, 'failed' | 'invalid' | 'unavailable' | 'quota_exceeded' | 'rate_limited' | 'timeout' | 'content_blocked'>; error: ChatTtsError; status_url?: string | null; result_url?: string | null } & ChatTtsSegmentFrameFields)
     | { type: 'action'; [key: string]: unknown } // reserved for future actions
-    | { type: 'done'; interrupted?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean }
-    | { type: 'error'; message: string; category?: string; code?: string }
+    /**
+     * `partial` (with `interrupted`): the server stored the text the reader saw of the stopped turn with it.
+     * A completed turn whose follow-up metadata call failed has no `metadata` frame and `image_scheduled` false.
+     */
+    | { type: 'done'; interrupted?: boolean; partial?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean }
+    /** `partial`: the server stored the text the reader saw of the failed turn with it. */
+    | { type: 'error'; message: string; category?: string; code?: string; partial?: boolean }
     | { type: 'pong' }
     | VoiceSafetyNoticeFrame
 )

@@ -47,6 +47,17 @@ describe('novel assistant evidence and staged proposal boundary',()=>{
         expect(verifyNovelAssistantPreview(wire.preview,7,index,request)).toBe(true)
         expect(verifyAssistantTurn(final(),'novel',7,'novel-contract-1')).toBe(true)
     })
+    it('accepts the static file preview: the packet as its input, the turn state in the private domain',()=>{
+        const {novel_context,novel_history,novel_input_estimate,novel_generation_trace,...graphMetadata}=wire.preview.payload.agt.metadata
+        const domain={novel_context,novel_history,novel_input_estimate,novel_generation_trace}
+        const preview={...structuredClone(wire.preview),payload:{agt:{...wire.preview.payload.agt,metadata:graphMetadata},
+            messages:wire.preview.payload.messages,inputs:{context:canonicalJson(wire.preview.context.packet)},domain}}
+        expect(verifyNovelAssistantPreview(preview,7,index,request)).toBe(true)
+        // The state must still be the preview's own, and the two shapes do not mix.
+        expect(verifyNovelAssistantPreview({...preview,payload:{...preview.payload,domain:{...domain,novel_input_estimate:novel_input_estimate+1}}},7,index,request)).toBe(false)
+        expect(verifyNovelAssistantPreview({...preview,payload:{...preview.payload,inputs:'context'}},7,index,request)).toBe(false)
+        expect(verifyNovelAssistantPreview({...preview,payload:{agt:preview.payload.agt,messages:preview.payload.messages,domain}},7,index,request)).toBe(false)
+    })
     it('keeps historical evidence readable after current prose or headings change',()=>{
         const changed=structuredClone(index);changed.sourceVersion='0'.repeat(64);changed.metadataRevision++
         expect(verifyAssistantContext(wire.records.ask.context,changed,wire.records.ask.context.request as StoryAssistantContextRequest)).toBe(false)

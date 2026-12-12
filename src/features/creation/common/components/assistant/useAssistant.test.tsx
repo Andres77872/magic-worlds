@@ -1321,6 +1321,17 @@ describe('requests refused before they were admitted', () => {
         expect(streamCalls()[1][3].requestId).not.toBe(streamCalls()[0][3].requestId)
     })
 
+    it('explains a turn that ran past its tool limit instead of the generic failure', async () => {
+        mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
+            emit({ type: 'error', status_code: 422, error: { code: 'ASSISTANT_TOOL_LIMIT' } }))
+        const { result } = renderHook(() => useAssistant({ adapter: ADAPTERS.app, binding: binding('app') as AssistantBindings['app'],
+            isAuthenticated: true, onAuthRequired: vi.fn() }))
+        await waitFor(() => expect(result.current.ready).toBe(true))
+        await act(async () => { await result.current.send('Compare every world in my library') })
+        expect(result.current.notice).toMatchObject({ kind: 'error', message: i18n.t('creation.common.assistant.notices.toolLimit') })
+        expect(i18n.t('creation.common.assistant.notices.toolLimit')).not.toBe(i18n.t('creation.common.assistant.notices.generic'))
+    })
+
     it('shows a sentence, not the code, for a request the server could not read', async () => {
         mocks.streamAssistantMessage.mockRejectedValueOnce(new ApiError(422, 'PROFILE_REQUEST_INVALID', { code: 'PROFILE_REQUEST_INVALID' }))
         const { result } = setup('card')

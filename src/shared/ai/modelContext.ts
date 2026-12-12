@@ -54,8 +54,8 @@ export interface ContextApi {
     pickAiModelFor(features: readonly LlmFeature[], profileId: string | null): Promise<AiContext>
     pickAiRecommended(features: readonly LlmFeature[]): Promise<AiContext>
     pickAiDefault(profileId: string | null): Promise<AiContext>
-    getLlmPreferences(systemAdmin: boolean): Promise<AppAssignment>
-    saveLlmPreferences(payload: Omit<AppAssignment, 'row_version'>, version: number, systemAdmin: boolean): Promise<unknown>
+    getLlmPreferences(): Promise<AppAssignment>
+    saveLlmPreferences(payload: Omit<AppAssignment, 'row_version'>, version: number): Promise<unknown>
 }
 
 interface Session {
@@ -399,11 +399,11 @@ export function createModelContextStore(deps: ModelContextDeps) {
             const started = epoch
             // Read first: the version held here may be older than the one another root tab saved.
             if (!isCurrent(started)) throw new PickNotSavedError()
-            const saved = await deps.api.getLlmPreferences(true)
+            const saved = await deps.api.getLlmPreferences()
             if (!isCurrent(started)) return
             await deps.api.saveLlmPreferences(saved.default_profile_id
                 ? { default_profile_id: saved.default_profile_id, feature_profiles: { ...saved.feature_profiles, [feature]: profileId } }
-                : { default_profile_id: profileId, feature_profiles: saved.feature_profiles }, saved.row_version, true)
+                : { default_profile_id: profileId, feature_profiles: saved.feature_profiles }, saved.row_version)
             if (!isCurrent(started)) return
             await revalidate(true)
         },
@@ -417,7 +417,7 @@ export function createModelContextStore(deps: ModelContextDeps) {
             syncAccount()
             const started = epoch
             if (!isCurrent(started)) throw new PickNotSavedError()
-            const saved = await deps.api.getLlmPreferences(true)
+            const saved = await deps.api.getLlmPreferences()
             if (!isCurrent(started)) return
             const feature_profiles = { ...saved.feature_profiles }
             if (target !== 'default') {
@@ -426,7 +426,7 @@ export function createModelContextStore(deps: ModelContextDeps) {
             }
             await deps.api.saveLlmPreferences({
                 default_profile_id: target === 'default' ? profileId : saved.default_profile_id, feature_profiles,
-            }, saved.row_version, true)
+            }, saved.row_version)
             if (!isCurrent(started)) return
             await revalidate(true)
         },

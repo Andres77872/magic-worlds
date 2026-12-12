@@ -144,8 +144,7 @@ describe('the app’s assignment', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Model for App assistant: / }))
         fireEvent.click(within(await screen.findByRole('dialog', { name: 'Model for App assistant' })).getByRole('option', { name: /App plain/ }))
         await waitFor(() => expect(server.api.saveLlmPreferences).toHaveBeenCalledTimes(1))
-        const [payload, , systemAdmin] = server.api.saveLlmPreferences.mock.calls[0]
-        expect(systemAdmin).toBe(true)
+        const [payload] = server.api.saveLlmPreferences.mock.calls[0]
         expect(payload.feature_profiles.app_assistant).toBe(server.named('App plain').profile_id)
         // What was assigned before is kept.
         expect(payload.feature_profiles.novel).toBe(server.named('App novelist').profile_id)
