@@ -50,3 +50,18 @@ it('tells the user what to change when a request passes a size or time limit', (
     expect(message('PROVIDER_TIMEOUT', 504)).toContain('time limit')
     expect(message('LLM_EXECUTION_UPSTREAM_REJECTED', 422)).toBe(llmProfilesEn.recovery.LLM_EXECUTION_UPSTREAM_REJECTED)
 })
+
+it('explains the refusals a chat socket sends for the conversation itself, in EN and ES', () => {
+    const t = i18next.t.bind(i18next)
+    // The socket sends these with the fixed text "Chat execution failed."; each has its own copy.
+    const chat = ['CHAT_CONVERSATION_BUSY', 'CHAT_CONTEXT_STALE', 'CHAT_TURN_LEASE_LOST', 'CHAT_RETRY_CONFLICT',
+        'CHAT_RESPONSE_CONTRACT_INVALID', 'CHAT_EXECUTION_RECORD_INVALID', 'CHAT_CANCEL_RECONCILIATION_FAILED']
+    for (const code of chat) {
+        const frame = { category: 'conflict', code, requestId: 'request-1' }
+        expect(llmRecoveryMessage(frame, t), code).toBe((llmProfilesEn.recovery as Record<string, string>)[code])
+        expect((llmProfilesEs.recovery as Record<string, string>)[code], code).toBeTruthy()
+    }
+    expect(llmRecoveryMessage({ code: 'CHAT_CONVERSATION_BUSY' }, t)).toContain('Wait for')
+    expect(llmRecoveryMessage({ code: 'CHAT_CONTEXT_STALE' }, t)).toContain('Reload')
+    expect(llmRecoveryMessage({ code: 'CHAT_CANCEL_RECONCILIATION_FAILED' }, t)).toContain('Reload')
+})

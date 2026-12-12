@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleStop, Loader2, RotateCcw } from 'lucide-react'
 import { Button, cx } from '../../../ui/primitives'
 
-interface UnsavedReplyNoticeProps {
+export interface UnsavedReplyNoticeProps {
     /** `stopped` when the player cancelled it; `failed` for every other ending. */
     reason: 'stopped' | 'failed'
     /** Who was replying ("Game Master" or the character). */
@@ -12,22 +12,32 @@ interface UnsavedReplyNoticeProps {
     /** Hidden while a retry can't start (a request is running or being checked). */
     onRetry?: () => void
     retrying?: boolean
+    /**
+     * The server kept the text the reader saw of this reply: the notice sits
+     * under that text (inside its turn) and says it is kept, rather than
+     * standing in for a reply that has nothing to show.
+     */
+    kept?: boolean
 }
 
 /**
- * Stands in for a reply that never became part of the conversation. Failed and
- * stopped replies are stored empty and never reach the model, so they are not
- * shown as messages: the reader gets this notice and a retry that replaces it.
+ * Explains a reply that never became part of the conversation. Failed and
+ * stopped replies never reach the model. One that showed nothing is not shown
+ * as a message: the reader gets this notice and a retry that replaces it. One
+ * that kept the text the reader saw shows that text, with this notice under it.
  */
-export function UnsavedReplyNotice({ reason, aiLabel, detail, onRetry, retrying = false }: UnsavedReplyNoticeProps) {
+export function UnsavedReplyNotice({ reason, aiLabel, detail, onRetry, retrying = false, kept = false }: UnsavedReplyNoticeProps) {
     const { t } = useTranslation()
     const stopped = reason === 'stopped'
     const Glyph = stopped ? CircleStop : CircleAlert
     return (
         <div
             role="status"
-            data-testid="unsaved-reply"
-            className="mb-8 ml-12 flex max-w-[640px] flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-parchment-50/10 bg-ink-700/60 px-4 py-3"
+            data-testid={kept ? undefined : 'unsaved-reply'}
+            className={cx(
+                'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-parchment-50/10 bg-ink-700/60 px-4 py-3',
+                kept ? 'w-full' : 'mb-8 ml-12 max-w-[640px]',
+            )}
         >
             <Glyph
                 size={16}
@@ -39,8 +49,9 @@ export function UnsavedReplyNotice({ reason, aiLabel, detail, onRetry, retrying 
                 <span className="text-label font-semibold text-parchment-100">
                     {stopped ? t('interaction.center.replyStopped') : t('interaction.center.replyFailed', { name: aiLabel })}
                 </span>
+                {kept && detail && <span className="text-caption text-parchment-400">{detail}</span>}
                 <span className="text-caption text-parchment-400">
-                    {detail || t('interaction.center.replyNotSaved')}
+                    {kept ? t('interaction.center.replyKept') : detail || t('interaction.center.replyNotSaved')}
                 </span>
             </div>
             {onRetry && (

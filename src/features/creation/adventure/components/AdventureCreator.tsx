@@ -340,7 +340,9 @@ function AdventureCreatorForm() {
         // selectors instead would silently delete the invented persona, cast and world.
         const saved = generatedScene?.saved
         return {
-            name: scenario.trim().slice(0, 80) || t('creation.adventure.untitledFallback'),
+            // The title is the start of the premise. The cut can land right after a space, and
+            // a name with a space at its end cannot be played: the chat refuses the card.
+            name: scenario.trim().slice(0, 80).trim() || t('creation.adventure.untitledFallback'),
             description: scenario,
             triggers,
             persona: saved ? saved.persona : personaObj ? toCharacterCard(personaObj) : null,

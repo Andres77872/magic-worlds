@@ -18,7 +18,7 @@ it('sends the complete preference replacement with a quoted version and no-store
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...preferences, row_version: 8 }), { status: 200 }))
     await apiService.saveLlmPreferences(preferences, 7)
     const [url, config] = fetchMock.mock.calls[0]
-    expect(url).toContain('/user/llm/preferences'); expect(config.method).toBe('PUT'); expect(config.cache).toBe('no-store')
+    expect(url).toContain('/admin/llm/policy'); expect(config.method).toBe('PUT'); expect(config.cache).toBe('no-store')
     expect(new Headers(config.headers).get('If-Match')).toBe('"7"'); expect(JSON.parse(config.body)).toEqual(preferences)
 })
 it('runs a published personal profile with the credential for this request', async () => {

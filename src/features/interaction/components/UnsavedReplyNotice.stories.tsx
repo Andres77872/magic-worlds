@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Stands in for a reply that never became part of the conversation. Failed and stopped replies are stored empty and never reach the model, so the transcript shows this notice instead of a message; Try again replaces it with a fresh reply.',
+          'Explains a reply that never became part of the conversation. Failed and stopped replies never reach the model. One that showed nothing gets this notice instead of a message; Try again replaces it with a fresh reply. One that kept the text the reader saw shows that text with the `kept` notice under it (see ChatTurn › Incomplete).',
       },
     },
   },
@@ -18,6 +18,7 @@ const meta = {
     reason: { control: 'inline-radio', options: ['failed', 'stopped'] },
     detail: { control: 'text', description: 'A specific explanation from the failed request.' },
     retrying: { control: 'boolean' },
+    kept: { control: 'boolean', description: 'The server kept the text the reader saw; the notice sits under it.' },
     onRetry: { action: 'retry' },
   },
   args: { reason: 'failed', aiLabel: 'Kai', retrying: false },
@@ -32,3 +33,4 @@ export const WithDetail: Story = {
   args: { detail: 'The model could not complete this request. Try again to start a new request.' },
 }
 export const Retrying: Story = { args: { retrying: true } }
+export const KeptText: Story = { args: { kept: true, reason: 'stopped' } }

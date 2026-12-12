@@ -142,6 +142,43 @@ it('keeps a stopped JSON generation unsaved and never exposes its prefix', () =>
     expect(turn.segments).toBeUndefined()
 })
 
+describe('a reply that ended early with the text the reader saw', () => {
+    const kept = {
+        interrupted: true, partial: true, error_category: 'execution_failed', response_format: 'mw_json_segments_v1',
+        response_segments: [{ kind: 'narrator', content: 'Mira turns.' }, { kind: 'speech', speaker_id: 'char-1', speaker_name: 'Mira', content: 'Stay close' }],
+        response_display_text: 'Mira turns.\n\nMira: Stay close',
+    }
+
+    it('reads back its segments with the row still out of the conversation', () => {
+        const [turn] = storedMessagesToTurns([message({ role: 'assistant', status: 'failed', content: '', metadata: kept })])
+        expect(turn).toMatchObject({ type: 'ai', isStreaming: false, content: 'Mira turns.\n\nMira: Stay close',
+            segments: kept.response_segments, metadata: expect.objectContaining({ interrupted: true, partial: true }) })
+        expect(turn).not.toHaveProperty('forwardOptions')
+        expect(turn).not.toHaveProperty('imagePrompt')
+    })
+
+    it('leaves out kept segments it cannot read', () => {
+        const [turn] = storedMessagesToTurns([message({ role: 'assistant', status: 'interrupted', content: '', metadata: { ...kept,
+            response_segments: [null, { kind: 'aside', content: 'x' }, { kind: 'narrator', content: 7 }, { kind: 'narrator', content: 'The gate' }] } })])
+        expect(turn.segments).toEqual([{ kind: 'narrator', content: 'The gate' }])
+        expect(turn.content).toBe('The gate')
+
+        const [unreadable] = storedMessagesToTurns([message({ role: 'assistant', status: 'failed', content: '', metadata: { ...kept, response_segments: 'The gate' } })])
+        expect(unreadable.segments).toBeUndefined()
+        expect(unreadable.content).toBe('')
+    })
+})
+
+it('reads a completed reply whose suggestions are missing as finished, with none', () => {
+    const [turn] = storedMessagesToTurns([message({ role: 'assistant', content: '{"segments":[{"kind":"narrator","content":"The gate opens."}]}',
+        metadata: { response_format: 'mw_json_segments_v1', response_segments: [{ kind: 'narrator', content: 'The gate opens.' }],
+            response_display_text: 'The gate opens.', response_segments_status: 'completed', turn_metadata_status: 'missing' } })])
+    expect(turn).toMatchObject({ content: 'The gate opens.', isStreaming: false, segments: [{ kind: 'narrator', content: 'The gate opens.' }] })
+    expect(turn.metadata?.interrupted).toBeUndefined()
+    expect(turn).not.toHaveProperty('forwardOptions')
+    expect(turn).not.toHaveProperty('imagePrompt')
+})
+
 it('reloads edited free text and clears derived structure', () => {
     const [turn] = storedMessagesToTurns([message({ role: 'assistant', content: 'An edited reply.\n\nStill readable.', metadata: { edited: true } })])
     expect(turn.content).toBe('An edited reply.\n\nStill readable.')

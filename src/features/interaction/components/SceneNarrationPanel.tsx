@@ -13,6 +13,7 @@ import { Button } from '@/ui/primitives'
 import { VoiceClipPlayer } from '@/ui/components/audio'
 import { isGeneratingClipStatus } from '../utils/chatTtsTurnState'
 import { isCallReply } from '../utils/callTurnMarkup'
+import { isUnsavedReply } from '../utils/chatTurnVisibility'
 
 interface Props {
     api: ApiService
@@ -164,11 +165,15 @@ export function SceneNarrationPanel({ api, basePath, sessionId, turn, readOnly =
     </section>
 }
 
-/** Keep the current alternative alongside cast controls; never enter the fragment queue. */
+/**
+ * Keep the current alternative alongside cast controls; never enter the fragment queue.
+ * The server narrates only a completed reply, so a failed or stopped one (even one that
+ * kept the text the reader saw) is passed over.
+ */
 export function SessionSceneNarration({ turns, revision, ...props }: Omit<Props, 'turn'> & { turns: TurnEntry[]; revision?: string }) {
     useFeatureFlags()
     if (!isVoicesFeatureEnabled()) return null
-    const latest = [...turns].reverse().find(turn => turn.type === 'ai' && !turn.isStreaming && !isCallReply(turn) && turn.assistantMessageId && turn.turnId)
+    const latest = [...turns].reverse().find(turn => turn.type === 'ai' && !turn.isStreaming && !isUnsavedReply(turn) && !isCallReply(turn) && turn.assistantMessageId && turn.turnId)
     if (!latest?.assistantMessageId || !latest.turnId) return null
     return <SceneNarrationPanel key={`${props.sessionId}:${latest.assistantMessageId}:${latest.turnId}:${revision}:${latest.content}:${JSON.stringify(latest.segments)}`}
         {...props} turn={{ assistant_message_id: latest.assistantMessageId, turn_id: latest.turnId }} />
