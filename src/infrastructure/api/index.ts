@@ -806,12 +806,13 @@ class ApiService {
         return this.changesModels(this.profileRequest(`${systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'}/${encodeURIComponent(id)}/archive`, 'POST', {}, version))
     }
 
-    getLlmPreferences(systemAdmin = false): Promise<LlmPreferencesView> {
-        return this.profileRequest(systemAdmin ? '/admin/llm/policy' : '/user/llm/preferences')
+    /** The app's own assignment, for everyone (root). A person's picks go through `pickAiModel*`. */
+    getLlmPreferences(): Promise<LlmPreferencesView> {
+        return this.profileRequest('/admin/llm/policy')
     }
 
-    saveLlmPreferences(payload: LlmPreferences, version: number, systemAdmin = false): Promise<LlmPreferencesView> {
-        return this.changesModels(this.profileRequest(systemAdmin ? '/admin/llm/policy' : '/user/llm/preferences', 'PUT', payload, version))
+    saveLlmPreferences(payload: LlmPreferences, version: number): Promise<LlmPreferencesView> {
+        return this.changesModels(this.profileRequest('/admin/llm/policy', 'PUT', payload, version))
     }
 
     /**

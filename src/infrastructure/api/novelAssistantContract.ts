@@ -204,11 +204,17 @@ export function verifyNovelAssistantRecord(v:unknown,storyId:string,executionId?
         :candidate.selection===null&&p.sources[0].complete&&['replace_scene','append_scene'].includes(String(candidate.operation))
 }
 
-/** The profile-free source packet and the actual symbolic execution payload are both inspectable. */
+/** The turn's frozen state: the payload's private `domain` (the static file), or its graph's metadata (an earlier server). */
+function frozenNovelState(payload:Record<string,unknown>):unknown {
+    if(exact(payload,['agt','messages','inputs','domain']))return isRecord(payload.inputs)?payload.domain:undefined
+    return exact(payload,['agt','messages'])&&isRecord(payload.agt)?payload.agt.metadata:undefined
+}
+
+/** The profile-free source packet and the actual execution payload are both inspectable. */
 export function verifyNovelAssistantPreview(v:unknown,conversationId:number,index:StoryStudioIndex,request:StoryAssistantContextRequest,refinement:NovelRefinementReference|null=null,preset:NovelPresetReference|null=null):v is NovelAssistantTurnPreview {
     if(!isRecord(v)||!exact(v,['schemaVersion','kind','conversationId','conversationVersion','storyId','context','profile','payload','promptHash','inputEstimate','history',...(refinement?['refinement']:[]),...(preset?['preset']:[])])
         ||v.schemaVersion!==1||v.kind!=='novel_turn_preview'||v.conversationId!==conversationId||!Number.isSafeInteger(v.conversationVersion)||Number(v.conversationVersion)<0||v.storyId!==index.id
-        ||!verifyAssistantContext(v.context,index,request)||!isRecord(v.profile)||!isRecord(v.payload)||!exact(v.payload,['agt','messages'])||!isRecord(v.payload.agt)
+        ||!verifyAssistantContext(v.context,index,request)||!isRecord(v.profile)||!isRecord(v.payload)||!isRecord(v.payload.agt)
         ||typeof v.promptHash!=='string'||!/^[a-f0-9]{64}$/.test(v.promptHash)||!Number.isSafeInteger(v.inputEstimate)||Number(v.inputEstimate)<0
         ||!isRecord(v.history)||!exact(v.history,['included','excluded'])||!Array.isArray(v.history.included)||!v.history.included.every(id=>Number.isSafeInteger(id)&&id>0)
         ||!Array.isArray(v.history.excluded)||!v.history.excluded.every(r=>isRecord(r)&&exact(r,['messageId','reason'])&&Number.isSafeInteger(r.messageId)&&Number(r.messageId)>0&&['scope','source_changed','source_unavailable','budget'].includes(String(r.reason))))return false
@@ -217,12 +223,12 @@ export function verifyNovelAssistantPreview(v:unknown,conversationId:number,inde
     if(!isRecord(provider_options)||!isRecord(profile.roles)||Object.keys(profile.roles).join(',')!=='primary'||!isRecord(profile.roles.primary)||!isRecord(profile.roles.primary.settings))return false
     const settings=profile.roles.primary.settings
     if(Number(settings.max_output_tokens)>request.limits.outputTokens||Number(v.inputEstimate)>Math.min(Number(settings.max_input_tokens),request.limits.contextWindow-request.limits.outputTokens)
-        ||v.history.included.length%2!==0||new Set(v.history.included).size!==v.history.included.length||v.history.included.length+3>Number(settings.max_messages))return false
+        ||v.history.included.length%2!==0||new Set(v.history.included).size!==v.history.included.length||v.history.included.length+1>Number(settings.max_messages))return false
     const messages = v.payload.messages
     if (!Array.isArray(messages) || messages.length !== v.history.included.length + 1) return false
     if (!messages.every((message, index) => isRecord(message) && exact(message, ['role', 'content'])
         && message.role === (index % 2 === 0 ? 'user' : 'assistant') && typeof message.content === 'string')) return false
-    const metadata=v.payload.agt.metadata
+    const metadata=frozenNovelState(v.payload)
     if(refinement&&(!verifyNovelRefinementSource(v.refinement,index.id,request.anchorSceneId)||request.task!=='suggest'
         ||canonicalJson(refinementSourceReference(v.refinement))!==canonicalJson(refinement)))return false
     if(preset&&(!isPresetSnapshot(v.preset,request)||canonicalJson(presetReference(v.preset))!==canonicalJson(preset)))return false

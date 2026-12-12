@@ -78,7 +78,25 @@ function record(value: unknown): Record<string, unknown> {
         : {}
 }
 
-/** Project durable conversation rows into the view model consumed by the chat UI. */
+const SEGMENT_KINDS: ReadonlySet<unknown> = new Set(['narrator', 'speech', 'thought'])
+
+/** The stored response segments the chat can show; entries it cannot read are left out. */
+function readSegments(value: unknown): ChatResponseSegment[] | undefined {
+    if (!Array.isArray(value)) return undefined
+    return value.filter((segment): segment is ChatResponseSegment => {
+        const entry = record(segment)
+        return SEGMENT_KINDS.has(entry.kind) && typeof entry.content === 'string'
+    })
+}
+
+/**
+ * Project durable conversation rows into the view model consumed by the chat UI.
+ *
+ * A failed or stopped reply never reaches the model (`metadata.interrupted`).
+ * When the server kept the text the reader saw of it (`metadata.partial`), its
+ * segments come back like a completed reply's, for the transcript to show it
+ * marked incomplete.
+ */
 export function storedMessagesToTurns(messages: StoredConversationMessage[]): TurnEntry[] {
     return [...messages]
         .sort((left, right) => left.sequence_no - right.sequence_no)
@@ -99,9 +117,7 @@ export function storedMessagesToTurns(messages: StoredConversationMessage[]): Tu
                     return url && !clip.url ? { ...clip, url } : clip
                 })
                 .sort((left, right) => left.segment_index - right.segment_index)
-            const segments = Array.isArray(metadata.response_segments)
-                ? metadata.response_segments as ChatResponseSegment[]
-                : undefined
+            const segments = readSegments(metadata.response_segments)
             const displayText = typeof metadata.response_display_text === 'string'
                 ? metadata.response_display_text.trim()
                 : ''

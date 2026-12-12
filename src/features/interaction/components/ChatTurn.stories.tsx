@@ -114,6 +114,22 @@ export const WithVersions: Story = {
   },
 }
 
+/**
+ * A reply that failed after the reader saw part of it: the text stays, marked incomplete,
+ * outside the model's context. Only copy and delete are offered; Try again starts a new reply.
+ */
+export const Incomplete: Story = {
+  args: {
+    turn: {
+      ...structuredTurn,
+      forwardOptions: undefined,
+      segments: structuredTurn.segments?.slice(0, 2),
+      metadata: { interrupted: true, partial: true, error_category: 'execution_failed' },
+    },
+    incomplete: { reason: 'failed', onRetry: () => {} },
+  },
+}
+
 function ConversationPreview() {
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLTextAreaElement | null>(null)

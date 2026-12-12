@@ -2,7 +2,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Phone } from 'lucide-react'
+import { CircleAlert, CircleStop, Phone } from 'lucide-react'
 import type { ChatNarratorIdentity, ChatResponseSegment, ForwardOption, TurnEntry } from '../../../shared'
 import { Badge, cx, Eyebrow, Icon } from '../../../ui/primitives'
 import type { TriggerMatcher } from '@/features/lorebook'
@@ -20,6 +20,7 @@ import { ChatTurnImages } from './ChatTurnImages'
 import type { ChatTurnImagesView } from '../hooks/useChatImages'
 import { TurnNarration } from './TurnNarration'
 import type { VoiceRefreshTarget } from './NarrationVoiceNotes'
+import { UnsavedReplyNotice, type UnsavedReplyNoticeProps } from './UnsavedReplyNotice'
 
 // Extend TurnEntry with the live-only fields the chat panel adds while streaming
 interface ExtendedTurnEntry extends TurnEntry {
@@ -76,12 +77,20 @@ interface ChatTurnProps {
     onNarrationPlayingChange?: (turnId: string, playing: boolean) => void
     /** Open the saved voice-call transcript for this turn's call session. */
     onOpenCallTranscript?: (voiceSessionId: string) => void
+    /**
+     * A failed or stopped reply that kept the text the reader saw. Its row is
+     * out of the model's context; narration, scene images and versions need a
+     * completed reply on the server, and an edit would drop the kept text. So
+     * the text is marked incomplete and only copy and delete are offered; the
+     * notice under it says how it ended (and, at the tail, offers Try again).
+     */
+    incomplete?: Omit<UnsavedReplyNoticeProps, 'aiLabel' | 'kept'>
 }
 
 // Memoized: the panel re-renders on every streaming delta and composer
 // keystroke — untouched turns keep their object identity and must not re-run
 // their markdown rendering.
-export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onRegenerateClick, onDeleteClick, onConfirmDeleteClick, onCancelDeleteClick, onEditClick, onRequestNarration, onAttestNarration, narrationUnavailable = false, aiLabel, showForwardOptions = true, showImage = true, images, actionsDisabled = false, confirmingDelete = false, deleting = false, loreMatcher, aiSpeaker, versions, onSelectVersion, versionsDisabled = false, onRefreshVoice, onEditNarratorVoice, refreshDisabled, onNarrationPlayingChange, onOpenCallTranscript }: ChatTurnProps) {
+export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onRegenerateClick, onDeleteClick, onConfirmDeleteClick, onCancelDeleteClick, onEditClick, onRequestNarration, onAttestNarration, narrationUnavailable = false, aiLabel, showForwardOptions = true, showImage = true, images, actionsDisabled = false, confirmingDelete = false, deleting = false, loreMatcher, aiSpeaker, versions, onSelectVersion, versionsDisabled = false, onRefreshVoice, onEditNarratorVoice, refreshDisabled, onNarrationPlayingChange, onOpenCallTranscript, incomplete }: ChatTurnProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const resolvedAiLabel = aiLabel ?? t('interaction.chat.gameMaster')
@@ -90,6 +99,8 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
     const callReply = isCallReply(turn)
     const callTurn = isCallTurn(turn)
     const callSessionId = turnVoiceSessionId(turn)
+    // An incomplete reply is never edited, regenerated, narrated or illustrated.
+    const isIncomplete = Boolean(incomplete)
 
     const handleEditStart = () => {
         if (callTurn) return
@@ -114,7 +125,7 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
     const readableContent = display.segments?.length ? segmentsToPlainText(display.segments, t) : display.content
 
     return (
-        <article className={cx('mb-8 flex gap-3', isUser && 'flex-row-reverse')}>
+        <article className={cx('mb-8 flex gap-3', isUser && 'flex-row-reverse')} data-testid={isIncomplete ? 'partial-reply' : undefined}>
             <ChatAvatar isUser={isUser} aiName={aiSpeaker?.name} aiImageUrl={aiSpeaker?.imageUrl} thinking={turn.isStreaming} />
 
             <div className={cx('flex min-w-0 max-w-[640px] flex-1 flex-col gap-2', isUser ? 'items-end' : 'items-start')}>
@@ -122,6 +133,11 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                     <Eyebrow tone={isUser ? 'ember' : 'arcane'} className="min-w-0 truncate">
                         {isUser ? t('interaction.chat.player') : turn.narratorIdentity?.name || resolvedAiLabel}
                     </Eyebrow>
+                    {incomplete && (
+                        <Badge tone="neutral" icon={<Icon icon={incomplete.reason === 'stopped' ? CircleStop : CircleAlert} size={11} />}>
+                            {t('interaction.chat.incomplete')}
+                        </Badge>
+                    )}
                     {callTurn && (
                         callSessionId && onOpenCallTranscript ? (
                             <button
@@ -157,7 +173,7 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                     ) : (
                         <ChatMessage content={readableContent} isUser={isUser} isStreaming={turn.isStreaming} segments={display.segments} narratorIdentity={turn.narratorIdentity} aiLabel={resolvedAiLabel} loreMatcher={loreMatcher} soloSpeakerId={aiSpeaker?.id} />
                     )}
-                    {!isUser && !isEditing && showImage && (
+                    {!isUser && !isEditing && showImage && !isIncomplete && (
                         <ChatTurnImages
                             messageId={turn.assistantMessageId}
                             images={images}
@@ -167,11 +183,13 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                     )}
                 </div>
 
+                {incomplete && <UnsavedReplyNotice {...incomplete} aiLabel={resolvedAiLabel} kept />}
+
                 {/* Utilities follow their content, leaving the speaker line and prose quiet.
                     Keep them visible for keyboard, touch, and first-time readers. */}
                 {!isEditing && (
                     <div className="flex max-w-full flex-wrap items-center gap-0.5">
-                        {versions && onSelectVersion && versions.ids.length > 1 && (
+                        {versions && onSelectVersion && versions.ids.length > 1 && !isIncomplete && (
                             <ReplyVersionSwitcher
                                 index={versions.index}
                                 count={versions.ids.length}
@@ -179,7 +197,7 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                                 onSelect={(index) => onSelectVersion(versions.ids[index])}
                             />
                         )}
-                        {isVoicesFeatureEnabled() && !isUser && (callReply ? hasNarration : (onRequestNarration || hasNarration)) && (
+                        {isVoicesFeatureEnabled() && !isUser && !isIncomplete && (callReply ? hasNarration : (onRequestNarration || hasNarration)) && (
                             <TurnNarration
                                 mode={callReply ? 'call' : 'narration'}
                                 status={turn.ttsStatus}
@@ -203,8 +221,8 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                             isStreaming={turn.isStreaming}
                             actionsDisabled={actionsDisabled}
                             messageContent={readableContent}
-                            onEditClick={!callTurn && onEditClick ? handleEditStart : undefined}
-                            onRegenerateClick={onRegenerateClick}
+                            onEditClick={!callTurn && !isIncomplete && onEditClick ? handleEditStart : undefined}
+                            onRegenerateClick={isIncomplete ? undefined : onRegenerateClick}
                             onDeleteClick={onDeleteClick}
                             confirmingDelete={confirmingDelete}
                             deleting={deleting}
@@ -214,7 +232,7 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                     </div>
                 )}
 
-                {showForwardOptions && (
+                {showForwardOptions && !isIncomplete && (
                     <ForwardOptions
                         options={turn.forwardOptions}
                         onOptionClick={onForwardOptionClick}
