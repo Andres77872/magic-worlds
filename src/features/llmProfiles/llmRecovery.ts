@@ -12,23 +12,36 @@ export const LLM_RECOVERY_CODES: readonly string[] = [
     'LLM_EXECUTION_IN_PROGRESS', 'LLM_EXECUTION_RECOVERY_REQUIRED', 'LLM_EXECUTION_FINISHED', 'LLM_EXECUTION_UPSTREAM_FAILED',
     'LLM_EXECUTION_UNAVAILABLE', 'LLM_EXECUTION_INTENT_CHANGED', 'PROFILE_REVISION_CHANGED', 'BYOK_CREDENTIAL_REQUIRED', 'PLATFORM_CREDITS_EXHAUSTED',
     'BYOK_CREDENTIAL_REJECTED', 'BYOK_CREDENTIAL_INVALID', 'PROVIDER_AUTHENTICATION_REJECTED',
+    // A personal key the model service cannot attach: the model's setup does not allow it, or no model takes it.
+    'BYOK_BINDING_INVALID', 'BYOK_CREDENTIAL_FORBIDDEN',
     'PROVIDER_PERMISSION_DENIED', 'PROVIDER_RATE_LIMITED', 'PROVIDER_QUOTA_EXCEEDED',
     'PROVIDER_UNAVAILABLE', 'BYOK_TRANSPORT_UNSUPPORTED', 'CUSTOM_PROVIDER_URL_FORBIDDEN', 'LLM_CREDENTIAL_HTTPS_REQUIRED',
     // A request over the model's context window or the profile's own budgets, and a reply that ran out of time.
     'PROVIDER_CONTEXT_EXCEEDED', 'EXECUTION_INPUT_LIMIT_EXCEEDED', 'EXECUTION_MESSAGE_LIMIT_EXCEEDED', 'PROVIDER_TIMEOUT',
+    // What is always sent (instructions and the current message) alone is over the profile's budgets.
+    'COMPLETE_CONTEXT_EXCEEDS_TOKEN_LIMIT', 'COMPLETE_CONTEXT_EXCEEDS_MESSAGE_LIMIT',
     // The app's own transport bounds and a reply that did not arrive whole.
     'LLM_EXECUTION_INPUT_LIMIT', 'LLM_EXECUTION_RESPONSE_LIMIT', 'LLM_EXECUTION_UPSTREAM_REJECTED',
     'LLM_EXECUTION_STREAM_INCOMPLETE', 'LLM_EXECUTION_STREAM_INVALID',
     // Admission: concurrency and daily limits, and a request whose record changed under it.
     'LLM_EXECUTION_CAPACITY_EXHAUSTED', 'BYOK_DAILY_CAPACITY_EXHAUSTED', 'LLM_WRITER_DAILY_CAPACITY_EXHAUSTED',
     'LLM_EXECUTION_ERASED', 'LLM_EXECUTION_SCOPE_CHANGED', 'LLM_EXECUTION_LEASE_LOST', 'LLM_EXECUTION_RESULT_INVALID',
-    'LLM_EXECUTION_RETRY_ALREADY_EXISTS',
+    'LLM_EXECUTION_RETRY_ALREADY_EXISTS', 'LLM_EXECUTION_REFUND_INVALID',
+    // A chat's own records: saved messages it could not read, a reply it could not save as complete.
+    'CHAT_RECORD_INVALID', 'CHAT_TERMINAL_INVALID',
+    // A chat socket's refusals for the conversation itself: another reply running, a conversation that
+    // changed, a reply the server lost or whose record it could not read, a retry that no longer fits,
+    // a reply in the wrong format, and a stop whose outcome could not be confirmed.
+    'CHAT_CONVERSATION_BUSY', 'CHAT_CONTEXT_STALE', 'CHAT_TURN_LEASE_LOST', 'CHAT_RETRY_CONFLICT',
+    'CHAT_RESPONSE_CONTRACT_INVALID', 'CHAT_EXECUTION_RECORD_INVALID', 'CHAT_CANCEL_RECONCILIATION_FAILED',
     // Transport to the model service.
     'BYOK_SECURE_TRANSPORT_REQUIRED', 'PROVIDER_TARGET_UNAVAILABLE', 'PROVIDER_TARGET_REVISION_CHANGED',
     'LLM_EXECUTION_UPSTREAM_INVALID', 'LLM_EXECUTION_CATALOG_UNAVAILABLE', 'PROFILE_STREAMING_UNSUPPORTED',
     // The chosen model cannot run this activity.
     'PROVIDER_MODEL_UNAVAILABLE', 'MODEL_CONTEXT_INSUFFICIENT', 'PLATFORM_CONNECTION_UNAVAILABLE', 'FEATURE_BYOK_DISABLED',
     'PROFILE_INCOMPATIBLE', 'PROFILE_UNAVAILABLE', 'PROFILE_PARAMETER_UNSUPPORTED', 'CATALOG_UNAVAILABLE',
+    // The model service refused an option the request asks for, or the reply did not match the required format.
+    'PROVIDER_FEATURE_UNSUPPORTED', 'INVALID_REQUEST_OPTIONS', 'STRUCTURED_OUTPUT_INVALID', 'LLM_JSON_OUTPUT_INVALID',
 ]
 const CODES = new Set(LLM_RECOVERY_CODES)
 

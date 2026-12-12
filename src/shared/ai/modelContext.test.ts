@@ -605,8 +605,8 @@ describe('root assigning the app\'s model', () => {
         const { api, store, mount, settle } = harness()
         mount(); await settle()
         await store.assign('novel', writer)
-        expect(api.getLlmPreferences).toHaveBeenCalledWith(true)
-        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: writer, feature_profiles: {} }, 4, true)
+        expect(api.getLlmPreferences).toHaveBeenCalledWith()
+        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: writer, feature_profiles: {} }, 4)
         // The document is read again: the assignment changed what everyone runs on.
         expect(api.getAiContext).toHaveBeenCalledTimes(2)
     })
@@ -617,7 +617,7 @@ describe('root assigning the app\'s model', () => {
         api.getLlmPreferences.mockResolvedValueOnce({ default_profile_id: plain, feature_profiles: { callbot: plain }, row_version: 9 })
         mount(); await settle()
         await store.assign('novel', writer)
-        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain, novel: writer } }, 9, true)
+        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain, novel: writer } }, 9)
     })
 
     it('gives the server\'s reason and stores nothing more when it refuses', async () => {
@@ -638,8 +638,8 @@ describe('root changing the app\'s assignment', () => {
         api.getLlmPreferences.mockResolvedValueOnce({ default_profile_id: plain, feature_profiles: { callbot: plain }, row_version: 9 })
         mount(); await settle()
         await store.setPolicy('novel', writer)
-        expect(api.getLlmPreferences).toHaveBeenCalledWith(true)
-        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain, novel: writer } }, 9, true)
+        expect(api.getLlmPreferences).toHaveBeenCalledWith()
+        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain, novel: writer } }, 9)
         expect(api.getAiContext).toHaveBeenCalledTimes(2)
     })
 
@@ -648,7 +648,7 @@ describe('root changing the app\'s assignment', () => {
         api.getLlmPreferences.mockResolvedValueOnce({ default_profile_id: plain, feature_profiles: { callbot: plain, novel: writer }, row_version: 9 })
         mount(); await settle()
         await store.setPolicy('novel', null)
-        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain } }, 9, true)
+        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: plain, feature_profiles: { callbot: plain } }, 9)
     })
 
     it('changes the default for everyone without touching the activities', async () => {
@@ -656,7 +656,7 @@ describe('root changing the app\'s assignment', () => {
         api.getLlmPreferences.mockResolvedValueOnce({ default_profile_id: plain, feature_profiles: { novel: writer }, row_version: 3 })
         mount(); await settle()
         await store.setPolicy('default', writer)
-        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: writer, feature_profiles: { novel: writer } }, 3, true)
+        expect(api.saveLlmPreferences).toHaveBeenCalledWith({ default_profile_id: writer, feature_profiles: { novel: writer } }, 3)
     })
 
     it('gives the server\'s reason and reads nothing again when it refuses', async () => {

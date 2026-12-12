@@ -107,6 +107,20 @@ it('does not query the API when voices are disabled, and refreshes after a cast 
     expect(generate).not.toHaveBeenCalled()
 })
 
+it('offers the scene of the latest completed reply, never one that failed or was stopped', async () => {
+    setTestFeatureFlags({ voices: true })
+    const turns = [
+        { id: 'ai-9', type: 'ai' as const, content: 'The light is lit.', timestamp: '', assistantMessageId: 9, turnId: 'reply-9' },
+        { id: 'user-10', type: 'user' as const, content: 'Open the door', timestamp: '' },
+        { id: 'ai-11', type: 'ai' as const, content: 'The gate', timestamp: '', assistantMessageId: 11, turnId: 'reply-11',
+            segments: [{ kind: 'narrator' as const, content: 'The gate' }], metadata: { interrupted: true, partial: true, error_category: 'execution_failed' } },
+    ]
+    render(<SessionSceneNarration api={api} basePath="adventure-sessions" sessionId={7} turns={turns} />)
+    await screen.findByRole('button', { name: 'Scene narration' })
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    expect(get.mock.calls.every(([, , turn]) => turn.assistant_message_id === 9 && turn.turn_id === 'reply-9')).toBe(true)
+})
+
 it('provides Spanish availability and cost copy', async () => {
     render(<I18nextProvider i18n={i18n.cloneInstance({ lng: 'es' })}><SceneNarrationPanel {...props} /></I18nextProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'Narración de escena' }))

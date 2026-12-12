@@ -41,9 +41,10 @@ export interface AdventureChatHandlers {
     onSegments?: (frame: Extract<ChatSocketServerMessage, { type: 'segments' }>) => void
     /**
      * The turn finished streaming (`interrupted` when stopped early).
+     * `partial` (with `interrupted`): the server kept the text the reader saw with the stopped turn.
      * `imageScheduled` (newer servers) says a scene image is on its way.
      */
-    onDone?: (done: { interrupted: boolean; userMessageId?: number; assistantMessageId?: number; turnId?: string; imageScheduled?: boolean }) => void
+    onDone?: (done: { interrupted: boolean; partial?: boolean; userMessageId?: number; assistantMessageId?: number; turnId?: string; imageScheduled?: boolean }) => void
     onImageJob?: (frame: Extract<ChatSocketServerMessage, { type: 'image_job' }>) => void
     onImageComplete?: (frame: Extract<ChatSocketServerMessage, { type: 'image_complete' }>) => void
     onImageFailed?: (frame: Extract<ChatSocketServerMessage, { type: 'image_failed' }>) => void
@@ -66,6 +67,8 @@ export interface AdventureChatSocketErrorDetail {
     turnId?: string
     retryPending?: boolean
     llmRetry?: Pick<LlmRequest, 'retry_of_execution_id' | 'selection' | 'expected_revision_id'>
+    /** The server kept the text the reader saw with the failed turn. */
+    partial?: boolean
 }
 
 /**
@@ -304,6 +307,7 @@ export function useAdventureChatSocket(
                         if (message.request_id) llmIntents.settle(latest.current.feature, latest.current.intentKey(message.request_id))
                         current.onDone?.({
                             interrupted: Boolean(message.interrupted),
+                            ...(message.interrupted && message.partial === true ? { partial: true } : {}),
                             userMessageId: message.user_message_id,
                             assistantMessageId: message.assistant_message_id,
                             turnId: message.turn_id,
@@ -337,14 +341,16 @@ export function useAdventureChatSocket(
                     case 'voice_safety_notice':
                         current.onVoiceSafetyNotice?.(message)
                         break
-                    case 'error':
+                    case 'error': {
                         if (['BYOK_CREDENTIAL_REJECTED', 'PROVIDER_AUTHENTICATION_REJECTED'].includes(message.code || '')) turnRef.current?.rejectCredential?.()
                         if (message.code === 'BYOK_CREDENTIAL_REQUIRED' && latest.current.resendWithKey(socket, message.request_id)) break
+                        // The server kept the text the reader saw with the failed turn.
+                        const kept = message.partial === true ? { partial: true } : {}
                         if (['LLM_EXECUTION_UPSTREAM_FAILED', 'LLM_EXECUTION_FINISHED', 'BYOK_CREDENTIAL_REJECTED', 'PROVIDER_AUTHENTICATION_REJECTED', 'PROVIDER_PERMISSION_DENIED', 'PROVIDER_RATE_LIMITED', 'PROVIDER_QUOTA_EXCEEDED', 'PROVIDER_UNAVAILABLE', 'BYOK_TRANSPORT_UNSUPPORTED'].includes(message.code || '') && turnRef.current?.target) {
                             // The request is spent either way; a linked retry reads the turn's own target.
                             if (message.request_id) llmIntents.settle(latest.current.feature, latest.current.intentKey(message.request_id))
                             if (latest.current.confirmTerminal(socket, message.message, { category: message.category, code: message.code,
-                                requestId: message.request_id, turnId: message.turn_id })) break
+                                requestId: message.request_id, turnId: message.turn_id, ...kept })) break
                         }
                         if (message.request_id && isLlmRequestSpent(message)) llmIntents.settle(latest.current.feature, latest.current.intentKey(message.request_id))
                         current.onError?.(message.message, {
@@ -352,8 +358,10 @@ export function useAdventureChatSocket(
                             code: message.code,
                             requestId: message.request_id,
                             turnId: message.turn_id,
+                            ...kept,
                         })
                         break
+                    }
                     // 'pong' | 'image' | 'action': ignored (forward-compatible).
                 }
             },
