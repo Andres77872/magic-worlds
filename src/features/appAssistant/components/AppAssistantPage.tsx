@@ -37,7 +37,7 @@ import { withAssistantConversation } from '@/features/creation/common/components
 import { AssistantLinkContext } from '@/features/creation/common/components/assistant/assistantLinkContext'
 import { conversationTargetId } from '@/features/creation/common/components/assistant/assistantModel'
 import { Toast } from '@/ui/primitives'
-import { adventureName, estimateFocusTokens, KNOWLEDGE_SOURCE_KEYS } from '../appKnowledge'
+import { adventureName, KNOWLEDGE_SOURCE_KEYS } from '../appKnowledge'
 import { assistantTag } from '../assistantTags'
 import { appAssistantAdapter } from '../appAssistantAdapter'
 import { availableAssistantSuggestions } from '../assistantSuggestions'
@@ -48,18 +48,11 @@ import { AssistantFocusPicker } from './AssistantFocusPicker'
 import { AssistantReplyLink } from './AssistantReplyLink'
 import { AppAssistantView } from './AppAssistantView'
 import { AppAssistantToolsPanel } from './AppAssistantToolsPanel'
+import { AssistantMcp } from './AssistantMcp'
 import { useAppAssistantTools } from '../hooks/useAppAssistantTools'
 import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
 import type { AppAssistantTools, AssistantContentKind, AssistantSource } from '@/shared/types/appAssistantTools.types'
 import { invalidateRemotePreview } from '../hoverCards/hoverCardCache'
-
-const toolActivityCopy: Partial<Record<string, string>> = {
-    mw_search_conversations: 'searchingChats',
-    mw_read_conversation: 'readingChat',
-    mw_search_novels: 'searchingNovels',
-    mw_prepare_edit: 'target',
-    app_reply: 'answering',
-}
 
 const contextSources = new Set<AssistantSource>(KNOWLEDGE_SOURCE_KEYS)
 
@@ -98,10 +91,9 @@ export function AppAssistantPage() {
     const [initialConversationId] = useState(() => conversationIdFromHash(currentHash))
 
     const toolSettings = useAppAssistantTools(isAuthenticated ? workspaceApi : null, accountKey + ':' + selectedWorkspaceId)
-    const knowledge = useAssistantKnowledge()
+    const knowledge = useAssistantKnowledge(toolSettings.policy.toolsets, toolSettings.capabilities?.sources ?? [])
     const latestTools = useRef(toolSettings)
     useLayoutEffect(() => { latestTools.current = toolSettings }, [toolSettings])
-    const [toolProgress, setToolProgress] = useState('')
     const tools = useMemo<AppAssistantTools>(() => {
         const base = toolSettings.policy
         const enabledContextSources: ReadonlySet<AssistantSource> = knowledge.enabled
@@ -148,11 +140,10 @@ export function AppAssistantPage() {
         onAuthRequired: openLoginModal,
         initialConversationId,
         onActiveConversationChange: syncHash,
-        onToolProgress: setToolProgress,
         // The server refused the turn because a tool group was changed elsewhere (another
         // tab or device): show the settings as they are saved now.
         onRefused: ({ code }) => {
-            if (code === 'ASSISTANT_TOOLSET_DISABLED') toolSettings.refresh()
+            if (code === 'ASSISTANT_TOOLSET_DISABLED' || code === 'ASSISTANT_TOOL_UNAVAILABLE') toolSettings.refresh()
         },
         onAppRun: run => {
             const target = toolSettings.policy.target
@@ -213,15 +204,14 @@ export function AppAssistantPage() {
 
     // Hover cards pin records to the same focus shelf the panel edits (a persona
     // may be stored under either kind, so match it the way the cards do).
-    const { library, focus: focusRefs, setFocus, removeFocus } = knowledge
+    const { library, focus: focusRefs, setFocus, removeFocus, canFocus } = knowledge
     const toggleFocus = useCallback((ref: HoverCardRef) => {
-        if (!isContentTypeFeatureEnabled(ref.kind)) return
+        if (!isContentTypeFeatureEnabled(ref.kind) || !canFocus(ref)) return
         const key = focusMatchKey(ref)
         const current = focusRefs.find((entry) => focusMatchKey(entry) === key)
         if (current) removeFocus(current)
         else if (focusRefs.length < FOCUS_LIMIT) setFocus([...focusRefs, ref])
-    }, [focusRefs, setFocus, removeFocus, featureFlagGeneration])
-    const focusTokens = useCallback((ref: HoverCardRef) => estimateFocusTokens(library, ref, t), [library, t])
+    }, [focusRefs, setFocus, removeFocus, canFocus, featureFlagGeneration])
     // A record previews over the thread: a card in its preview modal, and a
     // lorebook (which has none) in its preview window.
     const viewRecord = useCallback((ref: HoverCardRef) => {
@@ -320,7 +310,6 @@ export function AppAssistantPage() {
         ? <ModelPicker feature="app_assistant" disabled={assistant.status === 'streaming'} />
         : undefined
     const keyGate = useKeyGate('app_assistant')
-    const activity = toolActivityCopy[toolProgress] ?? 'steps'
 
     return (
         <HoverCardsProvider
@@ -328,7 +317,7 @@ export function AppAssistantPage() {
             focus={focusRefs}
             focusLimit={FOCUS_LIMIT}
             focusBusy={assistant.status === 'streaming'}
-            focusTokens={focusTokens}
+            canFocus={canFocus}
             onToggleFocus={toggleFocus}
             onView={viewRecord}
         >
@@ -362,11 +351,14 @@ export function AppAssistantPage() {
                     keyBar={<KeyBar features="app_assistant" className="mb-2" />}
                     sendGate={keyGate.ensure}
                     sendDisabled={toolSettings.busy || tools.mode === 'edit' && !tools.target}
-                    activity={t('appAssistantTools.' + activity)}
+                    activity={assistant.activity}
                     toolControl={<><AppAssistantToolsPanel key={accountKey + ':' + selectedWorkspaceId}
                         policy={tools} capabilities={toolSettings.capabilities} loading={toolSettings.busy} failed={toolSettings.failed}
                         disabled={assistant.status === 'streaming' || readOnly} onChange={toolSettings.change}
                         onSearch={searchTargets} onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />
+                        {workspaceApi && toolSettings.capabilities?.enabled && !readOnly &&
+                          <AssistantMcp key={accountKey + ':' + selectedWorkspaceId + ':mcp'} api={workspaceApi}
+                            policy={tools} capabilities={toolSettings.capabilities} disabled={toolSettings.busy || toolSettings.failed} />}
                         {assistant.activeConversation?.kind === 'app' && toolSettings.capabilities?.lorebooks_edit &&
                           <LorebookProposals key={`${accountKey}:${selectedWorkspaceId}:${assistant.activeConversation.conversation_id}`}
                             conversationId={assistant.activeConversation.conversation_id} workspaceId={selectedWorkspaceId}
@@ -386,11 +378,10 @@ export function AppAssistantPage() {
                     readOnly={readOnly}
                     onSend={(text) => {
                         if (readOnly || toolSettings.busy || tools.mode === 'edit' && !tools.target) return
-                        setToolProgress('')
                         void assistant.send(text)
                     }}
                     onStop={assistant.stop}
-                    onRetry={readOnly ? undefined : () => { setToolProgress(''); assistant.retry() }}
+                    onRetry={readOnly ? undefined : assistant.retry}
                     onReload={() => void assistant.reloadConversation()}
                     onDismissNotice={assistant.clearNotice}
                     onNewConversation={assistant.newConversation}

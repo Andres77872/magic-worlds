@@ -3,12 +3,13 @@
  * HighlightText so search matches are marked in place. Account-access notes
  * render apart from the instructions they qualify instead of prefixing them.
  */
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, CirclePause, ShieldCheck } from 'lucide-react'
-import { Badge, Button, Card, Icon, IconTile, Tag, cx } from '@/ui/primitives'
+import { ArrowUpRight, Check, CirclePause, Copy, ShieldCheck } from 'lucide-react'
+import { Badge, Button, Callout, Card, Icon, IconTile, Tag, cx } from '@/ui/primitives'
+import { writeClipboardText } from '@/ui/components/common/clipboard'
 import { HighlightText } from '../HighlightText'
-import type { DocsTone, GuideItem } from '../docsContent'
+import type { DocsContent, DocsTone, GuideItem } from '../docsContent'
 
 export function AvailabilityNote({ note, className }: { note: string; className?: string }) {
     return (
@@ -54,13 +55,67 @@ export function StepList({ items }: { items: GuideItem[] }) {
     )
 }
 
-export function FeatureGrid({ items, tone, wide, sectionNote }: { items: GuideItem[]; tone: DocsTone; wide?: boolean; sectionNote?: string }) {
+export function FeatureGrid({ items, tone, columns = 'md:grid-cols-2', sectionNote }: {
+    items: GuideItem[]
+    tone: DocsTone
+    columns?: string
+    sectionNote?: string
+}) {
     return (
-        <div className={cx('grid gap-x-8', wide ? 'lg:grid-cols-2' : 'md:grid-cols-2')}>
+        <div className={cx('grid gap-x-8', columns)}>
             {items.map((item) => (
                 <FeatureCard key={item.title} item={item} tone={item.tone ?? tone} note={item.note === sectionNote ? undefined : item.note} />
             ))}
         </div>
+    )
+}
+
+export function ConnectorAddress({ mcp }: { mcp: DocsContent['mcp'] }) {
+    const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+    const copy = async () => {
+        try {
+            await writeClipboardText(mcp.address.body)
+            setStatus('copied')
+        } catch {
+            setStatus('failed')
+        }
+    }
+
+    return (
+        <Callout
+            className="flex-wrap"
+            icon={<Icon icon={mcp.address.icon} size={18} />}
+            action={
+                <Button size="sm" variant="secondary" onClick={copy}
+                    iconLeft={<Icon icon={status === 'copied' ? Check : Copy} size={16} />}>
+                    <span aria-live="polite">{status === 'copied' ? mcp.copied : mcp.copy}</span>
+                </Button>
+            }
+        >
+            <span className="font-semibold text-fg"><HighlightText text={mcp.address.title} /></span>
+            <span className="mt-1 block select-all font-mono text-label wrap-anywhere">
+                <HighlightText text={mcp.address.body} />
+            </span>
+            {status === 'failed' && <p role="status" className="mt-1 text-amber-500">{mcp.copyFailed}</p>}
+        </Callout>
+    )
+}
+
+export function ConnectorApps({ items }: { items: GuideItem[] }) {
+    return (
+        <ul className="m-0 grid list-none gap-4 p-0 @3xl:grid-cols-3">
+            {items.map(({ title, body, icon }) => (
+                <li key={title} className="min-w-0">
+                    <Card className="h-full p-4">
+                        <h3 className="m-0 flex items-center gap-2 font-display text-xl font-semibold text-fg">
+                            <Icon icon={icon} size={18} className="shrink-0 text-ember-300" />
+                            <HighlightText text={title} />
+                        </h3>
+                        <p className="m-0 mt-2 font-ui text-body text-fg-muted"><HighlightText text={body} /></p>
+                    </Card>
+                </li>
+            ))}
+        </ul>
     )
 }
 

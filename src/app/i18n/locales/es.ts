@@ -1079,10 +1079,10 @@ export const es = {
             appAssistant: {
                 eyebrow: 'Asistente',
                 title: 'Asistente',
-                avatarName: 'Guía',
                 newConversation: 'Nueva conversación',
-                composerPlaceholder: 'Pregunta sobre la app o tu biblioteca…',
-                disclaimer: 'El asistente lee la guía de la app y las fuentes que permitas. Puede equivocarse, así que comprueba los detalles importantes.',
+                composerPlaceholder: 'Pregunta al asistente…',
+                followUpPlaceholder: 'Escribe otra pregunta…',
+                disclaimer: 'El asistente puede equivocarse. Verifica los detalles importantes.',
                 signedOut: {
                     title: 'Tu guía de Magic Worlds',
                     body: 'Inicia sesión para preguntar cómo funciona cualquier función o para recibir ayuda con tus personajes, mundos, lorebooks, recursos y novelas.',
@@ -1090,7 +1090,7 @@ export const es = {
                 },
                 welcome: {
                     title: 'Pregunta lo que quieras sobre tus mundos',
-                    body: 'Conozco la guía del producto y puedo leer tu biblioteca: tarjetas, lorebooks, recursos y novelas. Pregunta cómo funciona algo, dónde encontrarlo o qué crear después.',
+                    body: 'Descubre cómo usar la app, explora tu biblioteca o planea tu próxima aventura con las fuentes que elijas.',
                 },
                 summary: {
                     cards_one: '{{count}} tarjeta',
@@ -1171,7 +1171,7 @@ export const es = {
                     remove: 'Quitar {{name}} del foco',
                     pickerEyebrow: 'Asistente',
                     pickerTitle: 'Elige en qué enfocarte',
-                    pickerHint: 'Elige hasta {{limit}} registros. Su texto completo se envía con cada pregunta.',
+                    pickerHint: 'Elige hasta {{limit}} registros. El asistente empieza por estas fuentes y puede leer más páginas si hace falta.',
                     search: 'Busca en tu biblioteca',
                     filter: 'Filtrar por tipo',
                     all: 'Todo',
@@ -1189,7 +1189,7 @@ export const es = {
                     loading: 'Cargando tarjeta',
                     focus: 'Enfocar',
                     inFocus: 'En foco',
-                    focusAdd: 'Añadir al foco: se lee completa con cada pregunta (unos {{tokens}} tokens)',
+                    focusAdd: 'Usar esta fuente al inicio de cada pregunta.',
                     focusRemove: 'En foco. Selecciónala para quitarla.',
                     focusFull: 'El foco está lleno ({{limit}}/{{limit}}). Quita uno primero.',
                     focusBusy: 'El foco se puede cambiar cuando termine la respuesta.',
@@ -1348,6 +1348,12 @@ export const es = {
                         eyebrow: 'Preguntas y cambios',
                         title: 'Usa el Asistente de la app',
                         intro: 'Abre Asistente en la barra lateral para preguntar sobre la app o sobre el contenido del espacio de trabajo actual. Antes de enviar la solicitud, elige las fuentes que puede consultar.',
+                    },
+                    mcp: {
+                        label: 'Conexiones MCP',
+                        eyebrow: 'Apps conectadas',
+                        title: 'Conecta Magic Worlds a otra app',
+                        intro: 'Sigue los pasos de la app que uses. Cuando se te indique, inicia sesión con tu cuenta de Magic Worlds y autoriza el acceso. No necesitas claves.',
                     },
                     voicePresets: {
                         label: 'Voces guardadas',
@@ -2015,6 +2021,41 @@ export const es = {
                         scope: {
                             title: 'Abre Story Studio para editar una novela',
                             body: 'El Asistente puede leer contenido guardado de novelas y recursos cuando sus fuentes están activadas y permiten el acceso. Usa el asistente de la novela en Story Studio para revisar sugerencias para el manuscrito.',
+                        },
+                    },
+                    mcp: {
+                        address: 'Dirección del conector de Magic Worlds',
+                        copy: 'Copiar dirección',
+                        copied: 'Dirección copiada',
+                        copyFailed: 'Selecciona la dirección de arriba y cópiala manualmente.',
+                        openAssistant: 'Abrir el Asistente',
+                        codexPlugin: {
+                            title: 'Instala el plugin',
+                            body: 'En Codex o ChatGPT, abre Plugins y conecta Magic Worlds. Si no aparece, elige + → Agregar servidor MCP personalizado. Ponle el nombre Magic Worlds, pega la dirección y crea e instala el plugin. En un chat nuevo, escribe @ y elige Magic Worlds.',
+                        },
+                        codexLocal: {
+                            title: 'Agrega un servidor en Codex',
+                            body: 'En Codex, abre Ajustes → Servidores MCP → Agregar servidor. Escribe magic-worlds como nombre, elige Streamable HTTP y pega la dirección. Guarda, pulsa Reiniciar y elige Autenticar junto a magic-worlds.',
+                        },
+                        claude: {
+                            title: 'Agrega un conector en Claude',
+                            body: 'Ve a Personalizar → Conectores → Agregar → Agregar conector personalizado. Pega la dirección y pulsa Continuar. Si te pregunta, elige la opción de Claude. Pulsa Agregar y luego Conectar. En el chat, activa Magic Worlds en + → Conectores.',
+                        },
+                        ask: {
+                            title: 'Haz tu primera pregunta',
+                            body: 'Prueba con «¿Qué tarjetas tengo en Magic Worlds? Agrúpalas por espacio de trabajo». Para centrarte en una historia, indica el espacio o pregunta «¿Qué dice mi libro de lore sobre la llave perdida?».',
+                        },
+                        shared: {
+                            title: '¿Qué puede ver la app?',
+                            body: 'Por defecto, la app conectada puede usar las herramientas del Asistente activas en cada espacio de trabajo. El acceso a tarjetas incluye borradores. Solo puede leer mensajes guardados si habilitas el acceso a las conversaciones.',
+                        },
+                        access: {
+                            title: 'Cambia o retira el acceso',
+                            body: 'Elige un espacio y abre Asistente → Conexiones MCP. En pantallas pequeñas, toca primero el icono de ajustes. Elige las herramientas que quieres compartir y pulsa Guardar permisos o, para dejar de compartir, Revocar acceso. El cambio se aplica a todas tus conexiones MCP en este espacio.',
+                        },
+                        review: {
+                            title: 'Revisa los cambios propuestos',
+                            body: 'Activa la lectura y la edición de tarjetas o libros de lore en el Asistente y comparte esas herramientas en Conexiones MCP. Pide un cambio en el chat. En Conexiones MCP, pulsa Actualizar. Revisa el cambio y apruébalo o recházalo. Si lo apruebas, vuelve al mismo chat y pide que lo aplique.',
                         },
                     },
                     voicePresets: {
@@ -4051,7 +4092,9 @@ export const es = {
                         dismissSnapshot: 'Descartar instantánea de {{label}}',
                         composerPlaceholder: 'Pide un cambio...',
                         stopResponse: 'Detener respuesta',
+                        stopping: 'Deteniendo la respuesta…',
                         sendMessage: 'Enviar mensaje',
+                        jumpToLatest: 'Ir al último mensaje',
                         retry: 'Reintentar',
                         checkConversation: 'Revisar conversación',
                         dismissNotice: 'Descartar aviso',
@@ -4075,6 +4118,7 @@ export const es = {
                             generic: 'El asistente no pudo completar esa solicitud.',
                             streamEnded: 'El flujo del asistente terminó antes de devolver un resultado.',
                             stopped: 'Detenido. El asistente aún podría terminar y guardar su respuesta.',
+                            appStopped: 'Respuesta detenida. No se guardaron cambios.',
                             busy: 'El asistente aún está terminando una solicitud anterior.',
                             deleteBusy: 'Esa conversación aún está procesando un mensaje. Inténtalo de nuevo en breve.',
                             unavailable: 'Este asistente está desactivado en este servidor.',
@@ -4086,6 +4130,8 @@ export const es = {
                             reviewStale: 'La novela, esta conversación o el modelo cambiaron después de revisar el mensaje, así que no se envió. Envíalo de nuevo.',
                             readOnly: 'Esta novela es de solo lectura, así que el asistente no puede trabajar en ella.',
                             conversationDeleted: 'Esa conversación fue eliminada. Inicia una nueva para continuar.',
+                            toolUnavailable: 'El asistente perdió acceso a una herramienta. Revisa las fuentes y los permisos antes de volver a preguntar.',
+                            runChanged: 'La solicitud cambió durante la ejecución. Revisa la conversación antes de volver a intentarlo.',
                             toolsChanged: 'Cambió la configuración de acceso del asistente a tu biblioteca. Revísala y vuelve a preguntar.',
                             contentMissing: 'Algo a lo que apunta esta pregunta ya no está en tu biblioteca. Quítalo del foco de la pregunta y vuelve a preguntar.',
                             contextTooLarge: 'El modelo elegido no puede abarcar tanto contenido de la biblioteca en una respuesta. Acota la pregunta o su foco, o elige un modelo con más contexto.',

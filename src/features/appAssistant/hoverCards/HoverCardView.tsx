@@ -34,8 +34,6 @@ export type HoverCardData =
 
 export interface HoverCardFocusState {
     inFocus: boolean
-    /** Rough cost of reading the record in full with every question. */
-    tokens: number
     /** Why the pin cannot change right now (reply streaming, shelf full). */
     blockedReason: string | null
 }
@@ -118,7 +116,7 @@ export function HoverCardView({
     className,
     ...rest
 }: HoverCardViewProps) {
-    const { t, i18n } = useTranslation()
+    const { t } = useTranslation()
     const model = data.status === 'ready' ? data.model : null
     const kindLabel = t(`appAssistant.focusKinds.${kind}`)
     const title = model?.title || label || kindLabel
@@ -272,7 +270,7 @@ export function HoverCardView({
                                 title={focus.blockedReason
                                     ?? (focus.inFocus
                                         ? t('appAssistant.hoverCard.focusRemove')
-                                        : t('appAssistant.hoverCard.focusAdd', { tokens: focus.tokens.toLocaleString(i18n.language) }))}
+                                        : t('appAssistant.hoverCard.focusAdd'))}
                             >
                                 <Button
                                     size="xs"

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Info, X } from 'lucide-react'
-import { Button, cx, IconButton } from '@/ui/primitives'
+import { Button, cx, Icon, IconButton } from '@/ui/primitives'
 import type { AssistantNotice } from './assistantModel'
 
 interface AssistantBannerProps {
@@ -19,15 +19,15 @@ export function AssistantBanner({ notice, onRetry, onReload, onDismiss }: Assist
         <div
             role={isError ? 'alert' : 'status'}
             className={cx(
-                'flex items-start gap-2 border-t px-3.5 py-2',
+                'flex flex-wrap items-center gap-x-2 gap-y-1 border-t px-3 py-2',
                 isError ? 'border-blood-500/30 bg-blood-500/10' : 'border-amber-500/30 bg-amber-500/10',
             )}
         >
-            {isError
-                ? <AlertTriangle size={14} className="mt-0.5 shrink-0 text-blood-500" />
-                : <Info size={14} className="mt-0.5 shrink-0 text-amber-500" />}
-            <p className="min-w-0 flex-1 font-ui text-[12px] leading-relaxed text-parchment-100">{notice.message}</p>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex min-w-0 grow basis-56 items-start gap-2">
+                <Icon icon={isError ? AlertTriangle : Info} size={16} className={cx('mt-0.5 shrink-0', isError ? 'text-blood-300' : 'text-amber-500')} />
+                <p className="font-ui text-label leading-relaxed wrap-anywhere text-parchment-100">{notice.message}</p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                 {notice.canRetry && onRetry && (
                     <Button variant="ghost" size="sm" className="px-2 py-1 text-ember-300" onClick={onRetry}>
                         {t('creation.common.assistant.retry')}
@@ -40,7 +40,7 @@ export function AssistantBanner({ notice, onRetry, onReload, onDismiss }: Assist
                 )}
                 {onDismiss && (
                     <IconButton label={t('creation.common.assistant.dismissNotice')} size="sm" onClick={onDismiss}>
-                        <X size={13} />
+                        <Icon icon={X} size={14} />
                     </IconButton>
                 )}
             </div>

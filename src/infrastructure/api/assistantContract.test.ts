@@ -40,7 +40,56 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
+it('distinguishes a confirmed app stop from a committed turn or a foreign request', async () => {
+    const completed = { request_id: requestId, status: 'completed', stop_requested: false, turn: turn('app') }
+    fetchMock.mockResolvedValueOnce(json({ request_id: requestId, status: 'running', stop_requested: true }))
+        .mockResolvedValueOnce(json(completed))
+        .mockResolvedValueOnce(json({ ...completed, request_id: 'different' }))
+        .mockResolvedValueOnce(json({ ...completed, stop_requested: true }))
+    await expect(apiService.stopAppAssistantTurn(2, requestId)).resolves.toBe(true)
+    await expect(apiService.stopAppAssistantTurn(2, requestId)).resolves.toBe(false)
+    await expect(apiService.stopAppAssistantTurn(2, requestId)).rejects.toMatchObject({ code: 'assistant_execution_contract' })
+    await expect(apiService.stopAppAssistantTurn(2, requestId)).rejects.toMatchObject({ code: 'assistant_execution_contract' })
+})
+
 describe('app tool transport', () => {
+    it('manages permissions and reviews through the signed-in workspace alone', async () => {
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const api = apiService.withWorkspace(workspace)
+        const settings = { workspace_id: workspace, groups: ['cards_read', 'cards_edit'], version: 1, novel_scope: null, mixed: false }
+        const change = {
+            preparation_id: 'prep', group: 'cards_edit', review_hash: 'f'.repeat(64), state: 'pending',
+            target: { kind: 'world', id: 'world1' }, changes: [{ field: 'name', before: 'Sea', after: 'Ocean' }],
+        }
+        fetchMock.mockResolvedValueOnce(json(settings)).mockResolvedValueOnce(json({ operations: [change] }))
+            .mockResolvedValueOnce(json({ preparation_id: 'prep', state: 'approved' }))
+            .mockResolvedValueOnce(json({ ...settings, groups: [], version: 2 }))
+        const access = await api.getMcpAccess()
+        const [operation] = await api.listMcpOperations()
+        await api.decideMcpOperation(operation, true, false)
+        expect(await api.saveMcpAccess({ ...access, groups: [] })).toEqual({ ...settings, groups: [], version: 2 })
+        expect(fetchMock.mock.calls.map(([url, init]) => {
+            expect(init.headers['X-Workspace-Id']).toBe(workspace)
+            return [init.method ?? 'GET', url.replace('https://api.test.invalid', '')]
+        })).toEqual([
+            ['GET', '/assistant/mcp/access'], ['GET', '/assistant/mcp/operations'],
+            ['POST', '/assistant/mcp/operations/prep/decision'], ['PUT', '/assistant/mcp/access'],
+        ])
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+            group: change.group, review_hash: change.review_hash, approve: true, confirm_deletions: false,
+        })
+        expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ groups: [], novel_scope: null, expected_version: 1 })
+    })
+
+    it('rejects MCP settings for another workspace on both read and write', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const foreign = { workspace_id: '22222222-2222-4222-8222-222222222222', groups: [], version: 1, novel_scope: null, mixed: false }
+        fetchMock.mockResolvedValueOnce(json(foreign))
+        await expect(api.getMcpAccess()).rejects.toMatchObject({ status: 502 })
+        await expect(api.saveMcpAccess(foreign)).rejects.toMatchObject({ status: 409 })
+        expect(fetchMock).toHaveBeenCalledOnce()
+    })
+
     it('sends the scoped read policy and checks the returned search records', async () => {
         fetchMock.mockResolvedValueOnce(json({ items: [{ ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }] }))
         const workspace = '11111111-1111-4111-8111-111111111111'

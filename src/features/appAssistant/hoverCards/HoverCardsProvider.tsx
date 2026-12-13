@@ -24,15 +24,15 @@ export interface HoverCardsProviderProps {
     focusLimit: number
     /** Focus is locked while a reply streams (it is read when a question is sent). */
     focusBusy: boolean
-    /** Rough token cost of reading a record in full. */
-    focusTokens: (ref: HoverCardRef) => number
+    /** Only a record the current policy can read can join the focus shelf. */
+    canFocus: (ref: HoverCardRef) => boolean
     onToggleFocus: (ref: HoverCardRef) => void
     /** Preview a record over the thread (a card's View action, and its nested links). */
     onView: (ref: HoverCardRef) => void
     children: ReactNode
 }
 
-export function HoverCardsProvider({ library, focus, focusLimit, focusBusy, focusTokens, onToggleFocus, onView, children }: HoverCardsProviderProps) {
+export function HoverCardsProvider({ library, focus, focusLimit, focusBusy, canFocus, onToggleFocus, onView, children }: HoverCardsProviderProps) {
     const [controller] = useState(() => new HoverCardController())
     const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
     const hasChain = snapshot.stack.length > 0
@@ -71,8 +71,8 @@ export function HoverCardsProvider({ library, focus, focusLimit, focusBusy, focu
         full: focus.length >= focusLimit,
         busy: focusBusy,
         limit: focusLimit,
-        tokens: focusTokens,
-    }), [focusKeys, focus.length, focusLimit, focusBusy, focusTokens])
+        canFocus,
+    }), [focusKeys, focus.length, focusLimit, focusBusy, canFocus])
 
     const cards = [...snapshot.torn, ...snapshot.stack]
     return (

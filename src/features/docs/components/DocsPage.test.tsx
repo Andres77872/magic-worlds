@@ -110,6 +110,49 @@ describe('DocsPage', () => {
         expect(pageText).toContain('El audio bruto del micrófono')
     })
 
+    it.each([
+        ['en', 'MCP connections', 'Copy address', 'Address copied', 'What cards do I have in Magic Worlds?'],
+        ['es', 'Conexiones MCP', 'Copiar dirección', 'Dirección copiada', '¿Qué tarjetas tengo en Magic Worlds?'],
+    ])('finds the MCP walkthrough and copies the connector address in %s', async (language, label, copy, copied, prompt) => {
+        await i18n.changeLanguage(language)
+        const writeText = vi.fn().mockResolvedValue(undefined)
+        vi.stubGlobal('navigator', { clipboard: { writeText } })
+        render(<DocsPage />)
+
+        fireEvent.click(screen.getByRole('button', { name: label }))
+        expect(replaceHash).toHaveBeenCalledWith('#/docs?section=mcp')
+        const section = document.getElementById('mcp')!
+        const choices = within(section).getByRole('list')
+        const step = (key: string) => within(choices).getByRole('heading', { name: i18n.t(`docs.guides.mcp.${key}.title`) }).closest('li')
+        expect(step('codexPlugin')).toHaveTextContent('ChatGPT')
+        expect(step('codexLocal')).toHaveTextContent('Streamable HTTP')
+        expect(step('claude')).toHaveTextContent('Claude')
+        expect(section).toHaveTextContent(prompt)
+        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.save'))
+        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.revoke'))
+        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.refresh'))
+        const search = screen.getByRole('searchbox')
+        for (const value of ['Codex', 'ChatGPT', 'Claude', 'MCP', 'api-magic-worlds.arz.ai']) {
+            fireEvent.change(search, { target: { value } })
+            expect(section).toBeVisible()
+            expect(Array.from(section.querySelectorAll('mark'), mark => mark.textContent?.toLowerCase())).toContain(value.toLowerCase())
+        }
+        fireEvent.click(within(section).getByRole('button', { name: copy }))
+        expect(await within(section).findByRole('button', { name: copied })).toBeVisible()
+        expect(writeText).toHaveBeenCalledWith('https://api-magic-worlds.arz.ai/mcp')
+        fireEvent.click(within(section).getByRole('button', { name: i18n.t('docs.guides.mcp.openAssistant') }))
+        expect(setPage).toHaveBeenCalledWith('assistant')
+    })
+
+    it('keeps the MCP guide readable when the plan excludes Assistant', () => {
+        setTestFeatureFlags({ appAssistant: false })
+        render(<DocsPage />)
+        const section = document.getElementById('mcp')!
+        expect(section).toHaveTextContent(i18n.t('docs.availability.disabled', { features: 'Assistant' }))
+        expect(within(section).getByRole('button', { name: 'Copy address' })).toBeVisible()
+        expect(within(section).queryByRole('button', { name: 'Open Assistant' })).toBeNull()
+    })
+
     it('documents the saved-voice controls and preview costs', () => {
         const t = i18n.getFixedT('en')
         render(<DocsPage />)

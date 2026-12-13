@@ -116,7 +116,7 @@ export function AssistantConversationRail({ conversations, targetNames, activeId
                                         <span className={cx('block truncate font-ui text-label', active ? 'font-semibold text-ember-300' : 'text-parchment-100')}>{title}</span>
                                         <span className="mt-1 flex min-w-0 items-center gap-1.5">
                                             <Tag className="shrink-0">{kindLabel}</Tag>
-                                            <span className="truncate font-mono text-micro text-parchment-500" title={formatApiDateTime(conversation.updated_at)}>
+                                            <span className="truncate font-ui text-caption text-parchment-300" title={formatApiDateTime(conversation.updated_at)}>
                                                 {formatRelativeTime(conversation.updated_at)}
                                             </span>
                                         </span>

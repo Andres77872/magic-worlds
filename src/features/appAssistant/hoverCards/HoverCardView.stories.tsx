@@ -55,7 +55,7 @@ const meta = {
         data: { status: 'ready', model: LYRA },
         locked: false,
         torn: false,
-        focus: { inFocus: false, tokens: 420, blockedReason: null },
+        focus: { inFocus: false, blockedReason: null },
         nameIndex,
         renderLink: (_ref, text, key) => (
             <a key={key} href="#" className="text-ember-300 underline decoration-ember-400/45 underline-offset-[3px]">{text}</a>
@@ -77,12 +77,12 @@ export const Transient: Story = {}
 /** After a second the card holds, so the reader can move into it and hover its links. */
 export const Locked: Story = { args: { locked: true } }
 
-/** Already on the focus shelf: the assistant reads it in full with every question. */
-export const InFocus: Story = { args: { locked: true, focus: { inFocus: true, tokens: 420, blockedReason: null } } }
+/** The server includes an initial read for this record while its source stays enabled. */
+export const InFocus: Story = { args: { locked: true, focus: { inFocus: true, blockedReason: null } } }
 
 /** The shelf is full, so the pin explains why it cannot be added. */
 export const FocusFull: Story = {
-    args: { locked: true, focus: { inFocus: false, tokens: 420, blockedReason: t('appAssistant.hoverCard.focusFull', { limit: 6 }) } },
+    args: { locked: true, focus: { inFocus: false, blockedReason: t('appAssistant.hoverCard.focusFull', { limit: 6 }) } },
 }
 
 /** Dragged off its link: it stays open until its close button. */
@@ -95,7 +95,7 @@ export const Adventure: Story = {
         label: 'A grand gathering of wizards…',
         locked: true,
         data: { status: 'ready', model: model({ kind: 'adventure', id: 'a-conclave' }) },
-        focus: { inFocus: false, tokens: 610, blockedReason: null },
+        focus: { inFocus: false, blockedReason: null },
         editorHref: hoverCardEditorHref({ kind: 'adventure', id: 'a-conclave' }),
     },
 }
@@ -106,7 +106,7 @@ export const Lorebook: Story = {
         kind: 'lorebook',
         label: 'Aetheric Resonance — Hard Magic System',
         data: { status: 'ready', model: model({ kind: 'lorebook', id: 'l-resonance' }) },
-        focus: { inFocus: false, tokens: 1850, blockedReason: null },
+        focus: { inFocus: false, blockedReason: null },
         editorHref: hoverCardEditorHref({ kind: 'lorebook', id: 'l-resonance' }),
     },
 }
@@ -136,7 +136,7 @@ function InteractiveReply() {
             focus={focus}
             focusLimit={6}
             focusBusy={false}
-            focusTokens={() => 420}
+            canFocus={() => true}
             onToggleFocus={toggle}
             onView={fn()}
         >

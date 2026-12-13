@@ -15,6 +15,7 @@ import { useAuth, useData } from '@/app/hooks'
 import { useWorkspace, useWorkspaceStorageScope } from '@/app/hooks/useWorkspace'
 import { ASSISTANT_FOCUS_STORAGE_BASE, workspaceStorageKey } from '@/shared/workspaceStorage'
 import type { LorebookResource } from '@/shared'
+import type { AssistantToolsets, AssistantSource } from '@/shared/types/appAssistantTools.types'
 import {
     isAdventuresFeatureEnabled,
     isLorebookResourcesFeatureEnabled,
@@ -92,13 +93,14 @@ export interface UseAssistantKnowledgeResult {
     toggleSource: (key: KnowledgeSourceKey, on: boolean) => void
     focus: FocusRef[]
     focusChips: FocusChip[]
+    canFocus: (ref: FocusRef) => boolean
     setFocus: (refs: FocusRef[]) => void
     removeFocus: (ref: FocusRef) => void
     candidates: FocusCandidate[]
     resourcesLoading: boolean
 }
 
-export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
+export function useAssistantKnowledge(toolsets: AssistantToolsets, allowed: readonly AssistantSource[]): UseAssistantKnowledgeResult {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const { isAuthenticated, accountKey } = useAuth()
@@ -110,6 +112,18 @@ export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
         return Array.isArray(stored) ? stored.filter((key): key is KnowledgeSourceKey => KNOWLEDGE_SOURCE_KEYS.includes(key)) : []
     })
     const enabled = useMemo(() => new Set(sources.filter((key) => !disabled.includes(key))), [sources, disabled])
+
+    // The same projection drives the picker, hover actions, chips and outbound IDs.
+    // Temporarily disabling a source leaves the workspace's saved pins intact.
+    const canFocus = useCallback(({ kind }: FocusRef) => {
+        const source = kind === 'novel' ? 'novels' : kind === 'resource' ? 'resources'
+            : kind === 'lorebook' ? 'lorebooks' : 'library'
+        if (!enabled.has(source) || !allowed.includes(source)) return false
+        if (source === 'novels') return toolsets.novels_read
+        if (source === 'lorebooks') return toolsets.lorebooks_read
+        if (source === 'resources') return toolsets.resources_read
+        return toolsets.cards_read
+    }, [allowed, enabled, toolsets])
 
     const toggleSource = useCallback((key: KnowledgeSourceKey, on: boolean) => {
         setDisabled((current) => {
@@ -136,11 +150,11 @@ export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
         setFocus(focus.filter((entry) => entry.kind !== ref.kind || entry.id !== ref.id))
     }, [focus, setFocus])
 
-    // Resources are not part of DataProvider; fetch one page of the committed
-    // workspace's resources while the source is usable (Workspace R1: knowledge
-    // and context never mix workspaces).
+    // Resource metadata is separate from the workspace library. Fetch it only
+    // while the reader and application both allow access to that source.
     const { status: workspaceStatus, selectedWorkspaceId, api: workspaceApi, capture, isCurrent } = useWorkspace()
-    const wantsResources = isAuthenticated && enabled.has('resources') && workspaceStatus === 'ready' && selectedWorkspaceId !== null
+    const wantsResources = isAuthenticated && enabled.has('resources') && allowed.includes('resources') && toolsets.resources_read
+        && workspaceStatus === 'ready' && selectedWorkspaceId !== null
     // `owner` records whose list arrived (account + workspace); until it matches, the list is loading.
     const owner = `${accountKey}:${selectedWorkspaceId}`
     const [resources, setResources] = useState<{ owner: string | null; items: LorebookResource[] }>({ owner: null, items: [] })
@@ -183,7 +197,7 @@ export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
         stories: isAuthenticated && isNovelsFeatureEnabled() ? stories : [],
     }), [isAuthenticated, characters, worlds, items, templateAdventures, lorebooks, stories, wantsResources, resources, owner, featureFlagGeneration])
 
-    const liveFocus = useMemo(() => focus.filter((ref) => findFocusRecord(library, ref)), [focus, library])
+    const liveFocus = useMemo(() => focus.filter((ref) => canFocus(ref) && findFocusRecord(library, ref)), [focus, canFocus, library])
 
     const counts = useMemo(() => knowledgeCounts(library, t), [library, t])
 
@@ -206,10 +220,11 @@ export function useAssistantKnowledge(): UseAssistantKnowledgeResult {
         ...library.stories.map((story): FocusCandidate => ({
             kind: 'novel', id: story.id, name: story.title, detail: t('appAssistant.knowledge.chapterCount', { count: story.chapterCount ?? story.chapters?.length ?? 0 }),
         })),
-    ], [library, t])
+    ].filter(canFocus), [library, t, canFocus])
 
     return {
         counts,
+        canFocus,
         library,
         sources,
         enabled,

@@ -1,0 +1,101 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
+import { allSourceTools, toolCapabilities } from '../appAssistantTools.fixtures'
+import { AssistantMcp } from './AssistantMcp'
+
+const access: McpAccess = { workspace_id: 'first', groups: [], version: 0, novel_scope: null, mixed: false }
+const policy = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_edit: true, lorebooks_edit: true } }
+
+function service(settings: McpAccess = access, operations: McpOperation[] = []) {
+    return {
+        getMcpAccess: vi.fn().mockResolvedValue(settings),
+        saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
+        listMcpOperations: vi.fn().mockResolvedValue(operations), decideMcpOperation: vi.fn().mockResolvedValue(undefined),
+    }
+}
+
+describe('Assistant MCP connections', () => {
+    it('shows a single workspace selection and can revoke inherited access without choosing an app', async () => {
+        const api = service({ ...access, groups: ['guide_read', 'cards_read'] })
+        render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        expect(await dialog.findByRole('switch', { name: 'Read and search cards' })).toBeChecked()
+        expect(dialog.getByText(/all your MCP connections in this workspace/)).toBeVisible()
+        expect(dialog.queryByRole('combobox')).not.toBeInTheDocument()
+        expect(dialog.getByRole('button', { name: 'Save permissions' })).toBeDisabled()
+        expect(api.saveMcpAccess).not.toHaveBeenCalled()
+        fireEvent.click(dialog.getByRole('button', { name: 'Revoke access' }))
+        await waitFor(() => expect(dialog.getByRole('button', { name: 'Revoke access' })).toBeDisabled())
+        expect(api.saveMcpAccess).toHaveBeenCalledExactlyOnceWith(access)
+    })
+
+    it('shares a scene boundary only after the owner chooses it and clears it when novel access is removed', async () => {
+        const api = service({ ...access, groups: ['novels_read'] })
+        const scope = { story_id: 'story', anchor_scene_id: 'scene', reveal_policy: 'through_anchor' as const }
+        render(<AssistantMcp api={api} policy={{ ...policy, novel_scope: scope }} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Use the current Assistant reading scope' }))
+        expect(api.saveMcpAccess).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }))
+        await screen.findByText('Permissions saved.')
+        expect(api.saveMcpAccess).toHaveBeenCalledWith({ ...access, groups: ['novels_read'], novel_scope: scope })
+        fireEvent.click(screen.getByRole('switch', { name: 'Read and search novels' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }))
+        await screen.findByText('Permissions saved.')
+        expect(api.saveMcpAccess).toHaveBeenLastCalledWith({ ...access, version: 1 })
+    })
+
+    it('explains previous differences and lets the owner save the common selection explicitly', async () => {
+        const previous: McpAccess = { ...access, mixed: true, groups: ['cards_read'] }
+        const api = service(previous)
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const warning = await screen.findByText(/Your connections have different permissions/)
+        expect(screen.getByRole('switch', { name: 'Read and search cards' })).toBeChecked()
+        expect(screen.getByRole('switch', { name: 'Create and edit cards' })).not.toBeChecked()
+        await screen.findByText('No changes to review.')
+        expect(api.saveMcpAccess).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }))
+        await screen.findByText('Permissions saved.')
+        expect(api.saveMcpAccess).toHaveBeenCalledExactlyOnceWith(previous)
+        expect(warning).not.toBeInTheDocument()
+    })
+
+    it('shares only the selected groups, requires reads for editing, and revokes with the latest version', async () => {
+        const api = service()
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        expect(api.getMcpAccess).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        expect(await dialog.findAllByRole('switch')).toHaveLength(8)
+        const edit = dialog.getByRole('switch', { name: 'Create and edit cards' })
+        expect(edit).toBeDisabled()
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
+        fireEvent.click(edit)
+        fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+        await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith({ ...access, groups: ['cards_read', 'cards_edit'] }))
+        await dialog.findByText('No changes to review.')
+        fireEvent.click(dialog.getByRole('button', { name: 'Revoke access' }))
+        await waitFor(() => expect(api.saveMcpAccess).toHaveBeenLastCalledWith({ ...access, version: 1 }))
+    })
+
+    it('requires separate confirmation for the exact deletion and displays untrusted content as text', async () => {
+        const change: McpOperation = {
+            group: 'lorebooks_edit', preparation_id: 'plan', state: 'pending', review_hash: 'c'.repeat(64),
+            target: { kind: 'lorebook', id: 'book' },
+            changes: [{ op: 'delete', id: 'entry', before: '<b>Old notes</b>', after: null }],
+        }
+        const api = service({ ...access, groups: ['lorebooks_read', 'lorebooks_edit'] }, [change])
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const approve = await screen.findByRole('button', { name: 'Approve changes' })
+        expect(approve).toBeDisabled()
+        expect(screen.getByText(/<b>Old notes<\/b>/)).toBeVisible()
+        fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
+        fireEvent.click(approve)
+        await screen.findByText(/Approved\./)
+        expect(api.decideMcpOperation).toHaveBeenCalledWith(change, true, true)
+    })
+})

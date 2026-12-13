@@ -30,7 +30,7 @@ export interface HoverCardFocusApi {
     full: boolean
     busy: boolean
     limit: number
-    tokens: (ref: HoverCardRef) => number
+    canFocus: (ref: HoverCardRef) => boolean
 }
 
 interface HoverCardProps {
@@ -102,12 +102,12 @@ function useHoverCardData(ref: HoverCardRef, library: KnowledgeLibrary, t: TFunc
 }
 
 function focusStateFor(model: HoverCardModel | null, focus: HoverCardFocusApi, t: TFunction): HoverCardFocusState | null {
-    if (!model?.inLibrary) return null
+    if (!model?.inLibrary || !focus.canFocus(model.ref)) return null
     const inFocus = focus.isInFocus(model.ref)
     const blockedReason = focus.busy
         ? t('appAssistant.hoverCard.focusBusy')
         : !inFocus && focus.full ? t('appAssistant.hoverCard.focusFull', { limit: focus.limit }) : null
-    return { inFocus, tokens: focus.tokens(model.ref), blockedReason }
+    return { inFocus, blockedReason }
 }
 
 export function HoverCard({ entry, controller, library, nameIndex, focus, onToggleFocus, onView }: HoverCardProps) {

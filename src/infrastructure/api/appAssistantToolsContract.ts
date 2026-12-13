@@ -1,5 +1,7 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
+import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
+
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /**
  * A server-built field (title, id, page of evidence) with the size the server gives it.
@@ -19,6 +21,26 @@ const href = (v: unknown): v is string => text(v, 512) && v.startsWith('#/')
 const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0
 const keys = (v: Record<string, unknown>, required: string[], optional: string[] = []) =>
     required.every(k => Object.prototype.hasOwnProperty.call(v,k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k))
+export function isMcpAccess(v: unknown): v is McpAccess {
+    return object(v) && keys(v, ['workspace_id', 'version', 'mixed', 'groups', 'novel_scope'])
+        && id(v.workspace_id) && count(v.version) && typeof v.mixed === 'boolean'
+        && Array.isArray(v.groups) && v.groups.every(group => typeof group === 'string' && toolsets.includes(group))
+        && new Set(v.groups).size === v.groups.length && (v.novel_scope === null ||
+            v.groups.includes('novels_read') && object(v.novel_scope) && id(v.novel_scope.story_id) && id(v.novel_scope.anchor_scene_id)
+            && v.novel_scope.reveal_policy === 'through_anchor')
+}
+export function isMcpOperation(v: unknown): v is McpOperation {
+    return object(v) && id(v.preparation_id) && hash(v.review_hash)
+        && (v.title === undefined || prose(v.title)) && (v.state === 'pending' || v.state === 'approved')
+        && object(v.target) && (v.target.id === null || id(v.target.id))
+        && (v.group === 'cards_edit' && typeof v.target.kind === 'string'
+            && ['character','persona','world','item','adventure_template'].includes(v.target.kind)
+            || v.group === 'lorebooks_edit' && v.target.kind === 'lorebook')
+        && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every(change =>
+            object(change) && 'before' in change && 'after' in change
+            && (change.field === undefined || prose(change.field)) && (change.id === undefined || id(change.id))
+            && (change.op === undefined || ['add', 'update', 'delete'].includes(String(change.op))))
+}
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {
     return object(v) && keys(v,['version','toolsets']) && count(v.version) && object(v.toolsets)
         && keys(v.toolsets, toolsets)

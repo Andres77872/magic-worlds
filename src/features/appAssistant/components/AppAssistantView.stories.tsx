@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
-import type { AssistantTurn } from '@/features/creation/common/components/assistant/assistantModel'
+import type { AssistantActivity, AssistantTurn } from '@/features/creation/common/components/assistant/assistantModel'
 import type { AssistantChatMessage, AssistantConversation } from '@/shared/types/assistant.types'
 import { APP_ASSISTANT_SUGGESTIONS } from '../assistantSuggestions'
 import { AppAssistantView } from './AppAssistantView'
@@ -42,6 +42,25 @@ const THREAD: AssistantTurn[] = [
     ].join('\n')),
 ]
 
+const STEPS: AssistantActivity['steps'] = [
+    { type: 'tool_progress', step: 1, tool: 'mw_search_content', response: 'Finding coastal worlds' },
+    { type: 'tool_progress', step: 2, tool: 'mw_read_card', response: 'Reading Mira Vell’s card' },
+    { type: 'tool_progress', step: 3, tool: 'mw_get_content', response: 'Checking Saltmarsh lore' },
+]
+
+const ANSWER = THREAD[1].message
+const RUN = {
+    schema_version: 1,
+    request_id: 'saltmarsh',
+    answer: ANSWER.content,
+    sources: ['library', 'lorebooks'],
+    evidence: [],
+    maps: [],
+    actions: [],
+    coverage: { complete: true },
+    steps: STEPS.map(({ tool, response }) => ({ tool, response })),
+}
+
 const CARD_THREAD: AssistantTurn[] = [
     turn(1, 'user', 'Make her an archivist who can hear the drowned bells.'),
     turn(2, 'assistant', 'Done. Mira is now the Bell guild archivist; her backstory ties her hearing to the night the harbor flooded.', {
@@ -81,7 +100,7 @@ const meta = {
             },
         },
     },
-    decorators: [(Story) => <div className="flex h-[760px] flex-col bg-ink-800"><Story /></div>],
+    decorators: [(Story) => <div className="app-stone -m-6 flex h-dvh flex-col"><Story /></div>],
     args: {
         signedIn: true,
         onLogin: fn(),
@@ -121,13 +140,25 @@ type Story = StoryObj<typeof meta>
 export const Welcome: Story = {}
 
 export const Conversation: Story = {
-    args: { activeConversation: CONVERSATIONS[0], turns: THREAD },
+    args: {
+        activeConversation: CONVERSATIONS[0],
+        turns: [THREAD[0], { ...THREAD[1], message: { ...ANSWER, metadata: { app_run: RUN } } }],
+    },
+}
+
+export const UsingTools: Story = {
+    args: {
+        activeConversation: CONVERSATIONS[0],
+        turns: [THREAD[0]],
+        status: 'streaming',
+        activity: { current: STEPS[2], steps: STEPS },
+    },
 }
 
 export const Streaming: Story = {
     args: {
         status: 'streaming',
-        activeConversation: CONVERSATIONS[1],
+        activeConversation: CONVERSATIONS[2],
         turns: [
             turn(1, 'user', 'How do resources work?'),
             turn(2, 'assistant', 'Resources are reusable `.md` or `.txt` sources. Create one in [Resources](#/gallery/resources), then', { isStreaming: true }),

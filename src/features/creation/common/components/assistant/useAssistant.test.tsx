@@ -214,7 +214,7 @@ beforeEach(() => {
     mocks.getAssistantTurn.mockResolvedValue(null)
     mocks.deleteAssistantConversation.mockResolvedValue(undefined)
     mocks.streamAssistantMessage.mockResolvedValue(undefined)
-    mocks.stopAppAssistantTurn.mockResolvedValue(undefined)
+    mocks.stopAppAssistantTurn.mockResolvedValue(true)
 })
 
 afterEach(() => {
@@ -223,21 +223,129 @@ afterEach(() => {
 
 describe('app tool turns', () => {
     const appBinding = { locale: 'en' as const, page: null, tools: allSourceTools }
+    it('merges each announced call with its description, even across a batch of identical tools', async () => {
+        const stream = controllableStream()
+        const { result } = await mount('app')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Review my library') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        const first = { type: 'tool_progress' as const, step: 1, tool: 'mw_search_content', request_id: stream.requestId }
+        const second = { ...first, step: 2 }
+        act(() => {
+            stream.emit!({ ...first, request_id: 'another-request' })
+            stream.emit!({ ...first, step: 0 })
+        })
+        expect(result.current.activity).toBeUndefined()
+        act(() => stream.emit!(first))
+        expect(result.current.activity).toEqual({ current: first, steps: [first] })
+        act(() => {
+            stream.emit!(second)
+            stream.emit!({ ...first, response: 'Listing characters' })
+            stream.emit!({ ...second, response: 'Listing worlds' })
+            stream.emit!({ type: 'progress', stage: 'generating' })
+        })
+        expect(result.current.activity?.current).toMatchObject({ stage: 'generating' })
+        expect(result.current.activity?.steps.map(item => item.response)).toEqual(['Listing characters', 'Listing worlds'])
+        expect(result.current.notice).toBeNull()
+        act(() => {
+            stream.emit!({ type: 'tool_progress', tool: 'app_reply', step: 3 })
+            stream.emit!({ type: 'assistant_delta', delta: 'Your library' })
+        })
+        await waitFor(() => expect(last(result.current.turns)?.message.content).toBe('Your library'))
+        expect(result.current.activity?.steps).toHaveLength(2)
+        await act(async () => {
+            stream.emit!(finalEvent('app', stream.requestId!))
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.activity).toBeUndefined()
+        expect(result.current.status).toBe('idle')
+    })
+
+    it('leaves progress from a failed attempt out of its retry and ignores late events after Stop', async () => {
+        const stream = controllableStream()
+        const { result } = await mount('app')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Compare them') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        const step = { type: 'tool_progress' as const, tool: 'mw_read_card', step: 1, response: 'Reading Mira' }
+        act(() => stream.emit!(step))
+        expect(result.current.activity?.steps).toEqual([step])
+        await act(async () => {
+            stream.emit!({ type: 'error', detail: 'Busy', error: { retryable: true } })
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.activity).toBeUndefined()
+        const late = stream.emit!
+        act(() => result.current.retry())
+        await waitFor(() => expect(stream.emit).not.toBe(late))
+        expect(result.current.activity).toBeUndefined()
+        act(() => stream.emit!(step))
+        await act(async () => { result.current.stop() })
+        await waitFor(() => expect(result.current.status).toBe('idle'))
+        act(() => stream.emit!(step))
+        expect(result.current.activity).toBeUndefined()
+    })
+
     it('waits for the durable stop fence before aborting the browser stream', async () => {
         let confirmStop!: () => void
-        mocks.stopAppAssistantTurn.mockReturnValue(new Promise<void>(resolve => { confirmStop = resolve }))
+        mocks.stopAppAssistantTurn.mockReturnValue(new Promise<boolean>(resolve => { confirmStop = () => resolve(true) }))
         const stream = controllableStream()
         const { result } = await mount('app', { binding: appBinding })
         let sending!: Promise<void>
         act(() => { sending = result.current.send('Read this novel') })
         await waitFor(() => expect(stream.emit).toBeDefined())
         act(() => result.current.stop())
+        expect(result.current.activity?.stopping).toBe(true)
+        act(() => stream.emit!({ type: 'tool_progress', step: 1, tool: 'mw_search_novels' }))
+        act(() => result.current.stop())
+        expect(mocks.stopAppAssistantTurn).toHaveBeenCalledOnce()
         expect(mocks.stopAppAssistantTurn).toHaveBeenCalledWith(2, stream.requestId)
         expect(scopeOf(mocks.stopAppAssistantTurn, 0)?.workspaceId).toBe(TEST_WORKSPACE_ID)
         expect(stream.signal?.aborted).toBe(false)
         await act(async () => { confirmStop(); await sending })
         expect(stream.signal?.aborted).toBe(true)
+        expect(result.current.activity).toBeUndefined()
     })
+    it.each(['eof', 'incomplete'])('waits for a pending stop when the stream ends first (%s)', async end => {
+        let confirm!: (stopped: boolean) => void
+        mocks.stopAppAssistantTurn.mockReturnValue(new Promise<boolean>(resolve => { confirm = resolve }))
+        const stream = controllableStream()
+        const { result } = await mount('app')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Read the card') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => {
+            stream.emit!({ type: 'assistant_delta', delta: 'Partial reply' })
+            result.current.stop()
+            if (end === 'eof') stream.resolve!()
+            else stream.reject!(new ApiError(502, 'Incomplete', { code: 'stream_incomplete', action: 'reload_conversation' }))
+        })
+        expect(result.current.activity?.stopping).toBe(true)
+        await act(async () => { confirm(true); await sending })
+        expect(result.current.status).toBe('idle')
+        expect(result.current.notice).toEqual({ kind: 'info', message: i18n.t('creation.common.assistant.notices.appStopped'), canReload: true })
+        expect(last(result.current.turns)).toMatchObject({ isInterrupted: true, message: { content: 'Partial reply' } })
+        expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
+    })
+
+    it('recovers a completed receipt when the save beat Stop and the final frame was lost', async () => {
+        mocks.stopAppAssistantTurn.mockResolvedValue(false)
+        const stream = controllableStream()
+        const { result } = await mount('app')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Save my card') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        const turn = assistantTurnFixture('app', stream.requestId!)
+        mocks.getAssistantTurn.mockResolvedValue(turn)
+        await act(async () => { result.current.stop(); stream.resolve!(); await sending })
+        expect(stream.signal?.aborted).toBe(false)
+        expect(result.current.notice).toBeNull()
+        expect(last(result.current.turns)?.message).toEqual(turn.assistant_message)
+        expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce()
+    })
+
     it('reports a failed stop request while keeping the running stream available', async () => {
         mocks.stopAppAssistantTurn.mockRejectedValue(new ApiError(503, 'Stop unavailable'))
         const stream = controllableStream()
@@ -247,6 +355,7 @@ describe('app tool turns', () => {
         await waitFor(() => expect(stream.emit).toBeDefined())
         await act(async () => { result.current.stop() })
         expect(stream.signal?.aborted).toBe(false)
+        expect(result.current.activity?.stopping).toBe(false)
         expect(result.current.notice?.kind).toBe('error')
         await act(async () => { stream.emit!(finalEvent('app',stream.requestId!)); stream.resolve!(); await sending })
     })
@@ -1304,6 +1413,7 @@ describe('requests refused before they were admitted', () => {
 
     it.each([
         ['ASSISTANT_TOOLSET_DISABLED', 403, 'creation.common.assistant.notices.toolsChanged'],
+        ['ASSISTANT_TOOL_UNAVAILABLE', 403, 'creation.common.assistant.notices.toolUnavailable'],
         ['ASSISTANT_TARGET_CAS_REQUIRED', 422, 'creation.common.assistant.notices.targetMismatch'],
     ])('explains %s and builds the next try again', async (code, status, key) => {
         mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
@@ -1319,6 +1429,17 @@ describe('requests refused before they were admitted', () => {
         act(() => result.current.retry())
         await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
         expect(streamCalls()[1][3].requestId).not.toBe(streamCalls()[0][3].requestId)
+    })
+
+    it('asks to check a changed server attempt without dispatching a second write', async () => {
+        mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
+            emit({ type: 'error', status_code: 409, error: { code: 'ASSISTANT_RUN_CHANGED' } }))
+        const { result } = await mount('app')
+        await act(async () => { await result.current.send('Update the selected world') })
+        expect(result.current.notice).toMatchObject({
+            kind: 'error', canReload: true, canRetry: false, message: i18n.t('creation.common.assistant.notices.runChanged'),
+        })
+        expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce()
     })
 
     it('explains a turn that ran past its tool limit instead of the generic failure', async () => {

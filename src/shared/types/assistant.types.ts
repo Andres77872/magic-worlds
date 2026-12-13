@@ -187,8 +187,9 @@ export type AssistantTurnRequest<K extends AssistantKind = AssistantKind> = Assi
 }
 
 export type AssistantStreamEvent<K extends AssistantKind = AssistantKind> =
-    | { type: 'progress'; request_id?: string; stage: 'generating' | 'validating' | 'saving' }
-    | { type: 'tool_progress'; request_id?: string; tool: string; step: number; response: string }
+    | { type: 'progress'; request_id?: string; stage: 'generating' | 'validating' | 'saving'; result_count?: number }
+    /** The name can arrive before the description. Both refer to the same one-based step in this request. */
+    | { type: 'tool_progress'; request_id?: string; tool: string; step: number; response?: string }
     | { type: 'user_message'; request_id?: string; conversation?: AssistantConversation; user_message?: AssistantChatMessage }
     | { type: 'assistant_delta'; request_id?: string; delta: string }
     /** The text streamed so far was a preamble to the model's tools, not the answer: drop it. */

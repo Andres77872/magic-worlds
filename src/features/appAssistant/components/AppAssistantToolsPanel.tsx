@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Field, Input, Select, SwitchRow } from '@/ui/primitives'
-import type { AppAssistantTools, AppContentHit, AppToolCapabilities, AssistantContentKind, AssistantSource, AssistantToolsets } from '@/shared/types/appAssistantTools.types'
+import { TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, AppContentHit, AppToolCapabilities, AssistantContentKind, AssistantToolsets } from '@/shared/types/appAssistantTools.types'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isContentTypeFeatureEnabled } from '@/shared/featureFlags'
 
@@ -13,16 +14,7 @@ export interface AppAssistantToolsPanelProps {
     novels?: Array<{ id: string; title: string }>
 }
 const CARD_KINDS = ['character','persona','world','item','adventure_template'] as const
-const TOOLSET_SOURCES: Record<keyof AssistantToolsets, AssistantSource> = {
-    guide_read: 'guide',
-    cards_read: 'library',
-    cards_edit: 'library',
-    lorebooks_read: 'lorebooks',
-    lorebooks_edit: 'lorebooks',
-    resources_read: 'resources',
-    novels_read: 'novels',
-    conversations_read: 'conversations',
-}
+
 const TOOLSETS = Object.keys(TOOLSET_SOURCES) as Array<keyof AssistantToolsets>
 
 export function AppAssistantToolsPanel({ policy, capabilities, disabled, loading, failed, onChange, onSearch, onScenes, novels = [] }: AppAssistantToolsPanelProps) {

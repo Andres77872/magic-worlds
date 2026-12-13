@@ -29,7 +29,7 @@ function renderThread(overrides: Partial<HoverCardsProviderProps> = {}) {
         focus: [],
         focusLimit: 6,
         focusBusy: false,
-        focusTokens: () => 420,
+        canFocus: () => true,
         onToggleFocus: vi.fn(),
         onView: vi.fn(),
         ...overrides,
@@ -157,6 +157,13 @@ describe('assistant hover cards', () => {
         )
         expect(within(card).getByRole('button', { name: 'In focus' })).toHaveAttribute('aria-pressed', 'true')
         expect(link('Dan')).toHaveTextContent('(In focus)')
+    })
+
+    it('keeps a preview available without offering focus when a source is off', async () => {
+        renderThread({ canFocus: () => false })
+        const card = await openCard('Lyra Brisaveloz')
+        expect(within(card).queryByRole('button', { name: 'Focus' })).not.toBeInTheDocument()
+        expect(within(card).getByRole('button', { name: 'View' })).toBeEnabled()
     })
 
     it('blocks focus changes while a reply streams', async () => {
