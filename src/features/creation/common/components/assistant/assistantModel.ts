@@ -11,6 +11,7 @@ import type {
     AssistantConversation,
     AssistantConversationScope,
     AssistantKind,
+    AssistantStreamEvent,
     AssistantTargetCas,
     AssistantTargetOf,
     AssistantTurnRequest,
@@ -18,6 +19,13 @@ import type {
 import type { AssistantTurnBase } from './appliedActions'
 
 export type AssistantStatus = 'idle' | 'initializing' | 'switching' | 'streaming'
+
+/** Ephemeral progress belongs to the running request. History uses the verified app_run instead. */
+export interface AssistantActivity {
+    current?: Extract<AssistantStreamEvent, { type: 'tool_progress' | 'progress' }>
+    stopping?: boolean
+    steps: Extract<AssistantStreamEvent, { type: 'tool_progress' }>[]
+}
 
 /**
  * Raised by an adapter (never by the server) when the editor holds changes the

@@ -1,5 +1,6 @@
-import { useContext } from 'react'
+import { memo, useContext } from 'react'
 import { Markdown } from '@/ui/components'
+import { cx } from '@/ui/primitives'
 import { AssistantLinkContext } from './assistantLinkContext'
 
 interface AssistantMarkdownProps {
@@ -10,7 +11,7 @@ interface AssistantMarkdownProps {
 /** Three pulsing arcane dots — the assistant is composing. */
 export function StreamingDots() {
     return (
-        <span className="ml-1 inline-flex items-center gap-1 align-middle">
+        <span aria-hidden className="ml-1 inline-flex items-center gap-1 align-middle">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-arcane-400" />
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-arcane-400" style={{ animationDelay: '150ms' }} />
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-arcane-400" style={{ animationDelay: '300ms' }} />
@@ -25,14 +26,19 @@ export function StreamingDots() {
  * mis-style text like "**name** updated". Delegates rendering to the shared
  * {@link Markdown} component, keeping only the streaming-dots wrapper.
  */
-export function AssistantMarkdown({ content, isStreaming }: AssistantMarkdownProps) {
+// Only reparse the reply being written as the stream updates the thread.
+export const AssistantMarkdown = memo(function AssistantMarkdown({ content, isStreaming }: AssistantMarkdownProps) {
     const linkComponent = useContext(AssistantLinkContext) ?? undefined
     return (
         <Markdown
             content={content}
-            className="text-[15px] leading-[1.6]"
+            className={cx(
+                'w-full text-base leading-relaxed wrap-anywhere text-parchment-100 [&_table]:block [&_table]:overflow-x-auto',
+                // Let the dots follow the last paragraph without adding a blank line.
+                isStreaming && '[&>p:nth-last-child(2)]:inline',
+            )}
             trailing={isStreaming ? <StreamingDots /> : null}
             linkComponent={linkComponent}
         />
     )
-}
+})

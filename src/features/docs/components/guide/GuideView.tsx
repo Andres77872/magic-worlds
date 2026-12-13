@@ -3,14 +3,14 @@
  * Section order, tone and copy come from `docsContent.ts`; this file only maps
  * a section id to its block layout.
  */
-import { Compass, FolderOpen, Server } from 'lucide-react'
+import { ArrowUpRight, Compass, FolderOpen, Server } from 'lucide-react'
 import type { PageType } from '@/shared'
-import { SectionHeader } from '@/ui/primitives'
+import { Button, Icon, SectionHeader } from '@/ui/primitives'
 import { DOC_MAP_GROUPS, guideItemsFor, type DocsContent, type NavSection } from '../docsContent'
 import type { RoadmapInitiativeId } from '../roadmapContent'
 import { GuideNav } from './GuideNav'
 import { GuideSection } from './GuideSection'
-import { FeatureGrid, MapPanel, PracticeList, StepList, UtilityRow } from './GuideBlocks'
+import { ConnectorAddress, ConnectorApps, FeatureGrid, MapPanel, PracticeList, StepList, UtilityRow } from './GuideBlocks'
 import { RoadmapTeaser } from './RoadmapTeaser'
 
 interface GuideViewProps {
@@ -55,6 +55,20 @@ export function GuideView({
         switch (section.id) {
             case 'start':
                 return <StepList items={docs.quickStart} />
+            case 'mcp':
+                return (
+                    <div className="@container flex min-w-0 flex-col gap-5">
+                        <ConnectorAddress mcp={docs.mcp} />
+                        <ConnectorApps items={docs.mcp.apps} />
+                        <FeatureGrid items={docs.mcp.tips} tone={section.tone} columns="@xl:grid-cols-2" />
+                        {!section.note && (
+                            <Button variant="secondary" size="sm" className="self-start"
+                                iconRight={<Icon icon={ArrowUpRight} size={16} />} onClick={() => onOpenPage('assistant', true)}>
+                                {docs.mcp.openAssistant}
+                            </Button>
+                        )}
+                    </div>
+                )
             case 'roadmap':
                 return (
                     <RoadmapTeaser
@@ -104,7 +118,7 @@ export function GuideView({
                 return <PracticeList label={docs.callout.bestPracticesLabel} practices={docs.bestPractices} />
             default:
                 return <FeatureGrid items={guideItemsFor(docs, section.id)} tone={section.tone}
-                    sectionNote={section.note} wide={WIDE_SECTIONS.has(section.id)} />
+                    sectionNote={section.note} columns={WIDE_SECTIONS.has(section.id) ? 'lg:grid-cols-2' : undefined} />
         }
     }
 

@@ -8,7 +8,7 @@
 
 | Area | Maintained entry point | Status and reading boundary |
 |---|---|---|
-| Assistants | [Contract](app_assistant/README.md), [main assistant improvement](assistant_improvement/README.md) | Four implemented kinds: card, lorebook, app and novel (novel added 2026-10-18). Registry, plan-grant and execution gates still apply. Shared card/lorebook tools, retrieval and toolset switches for the main assistant are proposed only (roadmap AIMP-01–05) |
+| Assistants | [Contract](app_assistant/README.md), [main assistant improvement](assistant_improvement/README.md), [app assistant migration and cleanup](111226_refactor/README.md) | One agent run handles each general assistant attempt. Magic Worlds owns access, tools and document changes. MWA-8 records the local end-to-end checks. Editor assistants keep their own flows. |
 | Billing / membership | [Billing](billing/README.md), [setup](billing/SETUP.md) | Membership/accounting implemented; checkout acceptance open |
 | Membership feature flags | [Requirements and implementation dossier](feature_flag_on_membership/README.md), [critical feature map](feature_flag_on_membership/02_feature_flag_map.md) | Implemented locally; acceptance and deployment limits in status 13. Optional-off temporary plan grants, backend/frontend enforcement, Redis 900-second cache and all-member invalidation. Frontend env flags are removed; graduation deletes permission checks |
 | Cards | [Capabilities and enrichment backlog](cards_enrich/README.md) | Items, guided fields and basic advisory quality hints implemented; a quality rubric, context attribution, adventure item state and director contracts remain planned |

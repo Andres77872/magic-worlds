@@ -10,6 +10,16 @@ export interface AssistantToolsets {
     guide_read: boolean; cards_read: boolean; cards_edit: boolean; lorebooks_read: boolean
     lorebooks_edit: boolean; resources_read: boolean; novels_read: boolean; conversations_read: boolean
 }
+export const TOOLSET_SOURCES: Record<keyof AssistantToolsets, AssistantSource> = {
+    guide_read: 'guide',
+    cards_read: 'library',
+    cards_edit: 'library',
+    lorebooks_read: 'lorebooks',
+    lorebooks_edit: 'lorebooks',
+    resources_read: 'resources',
+    novels_read: 'novels',
+    conversations_read: 'conversations',
+}
 export interface AppAssistantTools {
     version: 1; sources: AssistantSource[]; toolsets: AssistantToolsets
     mode: 'ask' | 'edit'; target: AssistantEditTarget | null; focus: AssistantContentRef[]
@@ -22,6 +32,23 @@ export interface AppToolCapabilities {
     cards_edit: boolean; lorebooks_edit: boolean; novels_edit: false
 }
 export interface AppToolPreferences { version: number; toolsets: AssistantToolsets }
+
+export interface McpAccess {
+    workspace_id: string
+    version: number
+    mixed: boolean
+    groups: Array<keyof AssistantToolsets>
+    novel_scope: AppAssistantTools['novel_scope']
+}
+export interface McpOperation {
+    preparation_id: string
+    title?: string
+    group: 'cards_edit' | 'lorebooks_edit'
+    state: 'pending' | 'approved'
+    target: AssistantEditTarget
+    review_hash: string
+    changes: Array<{ field?: string; op?: string; id?: string; before: unknown; after: unknown }>
+}
 export interface AppEvidence {
     id: string; ref: AssistantContentRef | AssistantConversationRef | { kind: 'guide'; id: string }; title: string
     text: string; revision: string; href: string; basis: string

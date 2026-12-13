@@ -1,10 +1,8 @@
-# 13 · Issues para YouTrack
+# 13 · Propuesta original de organización en YouTrack
 
-Un proyecto por repositorio. Cada issue es un bloque de trabajo del [plan](09_plan.md), no una microtarea. Los avances y los problemas nuevos que aparezcan se registran como comentarios en el issue del bloque, o como issue "A revisar" si son un tema aparte.
+> **Archivo de la propuesta.** El [plan consolidado de MWA-8](README.md) define la entrega del asistente general. Esta tabla histórica no representa el estado de YouTrack ni instrucciones para abrir incidencias.
 
-**Estado (12-dic):** creados en `https://arz.youtrack.cloud` los issues de `magic-agents` (MA-1 a MA-10), `magic-llm` (ML-1 a ML-7), `api.magic_llm` (AM-1 a AM-7) y `magic-worlds-api` (MWA-1 a MWA-10). Algunos bloques de las tablas de abajo se agruparon en un solo issue. Faltan los proyectos de `magic-worlds` y `magic-ui`: sus issues siguen pendientes.
-
-Rama de trabajo en los seis repositorios: `agent-runtime-refactor-111226`.
+Estas tablas conservan el desglose propuesto el 11 de diciembre para el [plan](09_plan.md). Los números indican el orden dentro de cada tabla. Al crear las incidencias se agruparon varios bloques y cambió la numeración. Por ejemplo, los puntos 8 y 9 de la tabla de la API se recogieron juntos en MWA-8.
 
 ## `magic-agents` (MA)
 
@@ -58,14 +56,14 @@ Rama de trabajo en los seis repositorios: `agent-runtime-refactor-111226`.
 | 3 | Grafos estáticos, bloque 1: prompt de imagen, canciones, extracción de lorebook | 2 | 12 |
 | 4 | Grafos estáticos, bloque 2: moderación y llamadas de voz | 3 | 12 |
 | 5 | Grafos estáticos, bloque 3: tarjetas y escenas (`story_inline` desaparece) | 4 | 12 |
-| 6 | Grafos estáticos, bloque 4: asistentes de tarjeta, lorebook, novela y app | 4 | 12; D-9 |
+| 6 | Grafos estáticos, bloque 4 de la propuesta original | 4 | 12. Para la app, ver el [alcance vigente](README.md#alcance). |
 | 7 | Grafos estáticos, bloque 5: trío de chat | 4 | 12; D-10; BE-24 |
 | 8 | Nodos custom del proyecto y consolidación de 26 grafos a unos 12 | 6 | 12 |
 | 9 | Borrar la fontanería de agente y pasar al contrato nuevo del runtime | 7 | BE-01 a BE-14 |
 | 10 | Mejoras propias: texto parcial guardado, timeout por llamada, cliente HTTP compartido, reservas expiradas | 7 | D-5; BE-20, BE-21, BE-25, BE-27 |
 | 11 | A revisar: worktrees con trabajo sin commit antes de borrar ramas | — | 07 |
 
-## `magic-worlds` (pendiente de proyecto)
+## `magic-worlds` (MW)
 
 | # | Issue | Fase | Referencias |
 |---|---|---|---|
@@ -74,7 +72,7 @@ Rama de trabajo en los seis repositorios: `agent-runtime-refactor-111226`.
 | 3 | Limpieza de símbolos muertos | 1 | 07 |
 | 4 | Adaptar el cliente a los eventos del runtime cuando cambie el backend | 7 | 12 |
 
-## `magic-ui` (pendiente de proyecto)
+## `magic-ui` (MU)
 
 | # | Issue | Fase | Referencias |
 |---|---|---|---|

@@ -315,7 +315,7 @@ El catálogo de 90 usa `inner` en 33 grafos y `hook` en 43: el patrón de subgra
 | `magic-worlds-api` | Quitar `<think>` del texto | Salida `reasoning` |
 | `magic-worlds-api` | Ocultar la salida de nodos internos | Visibilidad de salida |
 | `magic-worlds-api` | Validar y reparar JSON de tarjetas | Puerto `schema` del `llm` |
-| `magic-worlds-api` | Bucle del asistente de la app, hasta 10 peticiones | `llm` con herramientas `mcp` y `node_tool` |
+| `magic-worlds-api` | Bucle del asistente de la app observado el 11 de diciembre | [Contrato propuesto para el asistente](README.md#grafo-y-permisos) |
 | `magic-worlds-api` | Lorebook por palabras clave | `codex` |
 | `magic-worlds-api` | Moderación de voz | Nodo custom `guardrail_llm` |
 | `magic-worlds-api` | Lease, heartbeat y recuperación | Ejecuciones reanudables |

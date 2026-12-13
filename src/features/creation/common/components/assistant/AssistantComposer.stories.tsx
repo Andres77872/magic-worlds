@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The assistant input band. Enter sends and Shift+Enter breaks the line. There is no character limit. While a reply streams, the ember Send square swaps for a blood-tinted **Stop**. Deliberately not a `<form>` — swapping Stop back to a `type=submit` button mid-click fires a phantom submit under React 19\'s synchronous discrete-event commits.',
+          'The assistant input grows with the draft. Enter sends and Shift+Enter adds a line. While a reply streams, the ember send arrow becomes a stop button and the next draft stays editable.',
       },
     },
   },
@@ -38,6 +38,10 @@ type Story = StoryObj<typeof meta>
 
 /** Ready to send — type and press Enter, or click the ember square. */
 export const Default: Story = {}
+
+export const Multiline: Story = {
+  args: { value: 'Find the first mention of the drowned bells.\nWho heard them?\nWhat changed at the harbor that night?' },
+}
 
 /** A reply is streaming: Send becomes Stop, typing stays available for the next ask. */
 export const Streaming: Story = {

@@ -3,6 +3,7 @@ import { Badge, Card } from '@/ui/primitives'
 import { splitAppHash } from '@/features/gallery/galleryLinks'
 import type { AppAssistantRun, AppEvidence } from '@/shared/types/appAssistantTools.types'
 import { AssistantReplyLink } from './AssistantReplyLink'
+import { AppAssistantActivity } from './AppAssistantActivity'
 
 const evidenceLabels: Readonly<Record<string, string>> = {
     verified_summary: 'verifiedSummary',
@@ -27,7 +28,9 @@ function evidenceHref(source: AppEvidence): string {
 export function AppAssistantRunDetails({ run }: { run: AppAssistantRun }) {
     const { t } = useTranslation()
     const copy = (key: string) => t('appAssistantTools.' + key)
-    return <div className="space-y-3 px-1">
+    if (!run.actions.length && !run.coverage.history_omitted && run.coverage.complete &&
+        !run.evidence.length && !run.maps.length && !run.steps.length) return null
+    return <div className="space-y-2 wrap-anywhere font-ui text-label text-parchment-200">
         {run.actions.map(action => <Card key={action.action_id} className="space-y-2 p-3">
             <Badge tone="live">{copy('committed')}</Badge>
             <p className="font-ui text-label text-parchment-100">
@@ -60,11 +63,6 @@ export function AppAssistantRunDetails({ run }: { run: AppAssistantRun }) {
                 {!map.coverage.complete && <Badge tone="arcane" className="mt-2">{copy('partial')}</Badge>}
             </details>
         })}
-        {run.steps.length > 0 && <details className="rounded-lg border border-parchment-50/10 p-3">
-            <summary className="cursor-pointer font-ui text-label text-parchment-200">{copy('steps')}</summary>
-            <ol className="mt-3 list-inside list-decimal space-y-2 font-ui text-label text-parchment-200">
-                {run.steps.map((step,index) => <li key={index}>{step.response}</li>)}
-            </ol>
-        </details>}
+        <AppAssistantActivity steps={run.steps} />
     </div>
 }

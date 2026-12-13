@@ -24,11 +24,45 @@ describe('shared assistant composer', () => {
         const input = screen.getByRole('textbox')
         fireEvent.change(input, { target: { value: 'A question' } })
         fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+        fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+        fireEvent.keyDown(input, { key: 'Enter', repeat: true })
         fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
         expect(send).not.toHaveBeenCalled()
         fireEvent.keyDown(input, { key: 'Enter' })
         expect(send).toHaveBeenCalledExactlyOnceWith('A question')
         expect(input).toHaveValue('')
+    })
+
+    it('keeps the follow-up editable through Stop, then sends it once and returns focus to the field', () => {
+        const send = vi.fn()
+        const stop = vi.fn()
+        const { rerender } = render(<AssistantComposer streaming onSend={send} onStop={stop} />)
+        const input = screen.getByRole('textbox')
+        const draft = 'Where did she go?\nWho followed?'
+        fireEvent.change(input, { target: { value: draft } })
+        fireEvent.keyDown(input, { key: 'Enter' })
+        fireEvent.click(screen.getByRole('button', { name: 'Stop response' }))
+        expect(stop).toHaveBeenCalledOnce()
+        expect(send).not.toHaveBeenCalled()
+        rerender(<AssistantComposer streaming={false} onSend={send} onStop={stop} />)
+        expect(input).toHaveValue(draft)
+        fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+        expect(send).toHaveBeenCalledExactlyOnceWith(draft)
+        expect(input).toHaveFocus()
+        expect(input).toHaveValue('')
+        expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    })
+
+    it('does not send a draft from a closed composer when a pending key check finishes', async () => {
+        const send = vi.fn()
+        let decide!: (ready: boolean) => void
+        const { unmount } = render(<AssistantComposer streaming={false} onSend={send} onStop={() => {}}
+            gate={() => new Promise<boolean>(resolve => { decide = resolve })} />)
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Look up Mira' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+        unmount()
+        await act(async () => decide(true))
+        expect(send).not.toHaveBeenCalled()
     })
 
     it('keeps the message typed while a gate decides, then sends what is typed when it says yes', async () => {

@@ -1,17 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Send, Square } from 'lucide-react'
-import { Textarea, IconButton, cx } from '@/ui/primitives'
+import { ArrowUp, Square } from 'lucide-react'
+import { Button, Icon, IconButton, cx } from '@/ui/primitives'
 
 interface AssistantComposerProps {
     streaming: boolean
+    stopping?: boolean
     disabled?: boolean
     placeholder?: string
     onSend: (text: string) => void
     onStop: () => void
-    /** Extra classes for the outer band (e.g. a page-level framed composer). */
-    className?: string
     /** Controlled text lets a feature retain unsent drafts across navigation. */
     value?: string
     onValueChange?: (value: string) => void
@@ -35,23 +34,39 @@ interface AssistantComposerProps {
  * type=submit button mid-click fires a phantom submit under React 19's
  * synchronous discrete-event commits, so both buttons stay type="button".
  */
-export function AssistantComposer({ streaming, disabled, placeholder, onSend, onStop, className, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice, bare = false }: AssistantComposerProps) {
+export function AssistantComposer({ streaming, stopping, disabled, placeholder, onSend, onStop, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice, bare = false }: AssistantComposerProps) {
     const { t } = useTranslation()
     const [localInput, setLocalInput] = useState('')
     const input = value ?? localInput
     const setInput = (next: string) => { if (value === undefined) setLocalInput(next); onValueChange?.(next) }
     const inputRef = useRef<HTMLTextAreaElement | null>(null)
     const resolvedPlaceholder = placeholder ?? t('creation.common.assistant.composerPlaceholder')
+    const sendLabel = submitLabel ?? t('creation.common.assistant.sendMessage')
+
+    // Native content sizing also follows line wrapping when the panel changes width.
+    // Keep the same behavior for browsers without field-sizing.
+    useLayoutEffect(() => {
+        const field = inputRef.current
+        if (!field || globalThis.CSS?.supports?.('field-sizing', 'content')) return
+        const resize = () => {
+            field.style.height = 'auto'
+            field.style.height = `${field.scrollHeight}px`
+        }
+        resize()
+        const observer = new ResizeObserver(resize)
+        observer.observe(field)
+        return () => observer.disconnect()
+    }, [input, resolvedPlaceholder])
 
     // What is typed and whether it may leave, as they are when a gate answers (the text may be edited while it waits).
     const latest = useRef({ input, blocked: streaming || Boolean(disabled) })
-    useEffect(() => { latest.current = { input, blocked: streaming || Boolean(disabled) } })
+    useLayoutEffect(() => { latest.current = { input, blocked: streaming || Boolean(disabled) } })
     const gating = useRef(false)
 
     const deliver = (text: string) => {
         if (clearOnSubmit) setInput('')
         onSend(text)
-        requestAnimationFrame(() => inputRef.current?.focus())
+        inputRef.current?.focus({ preventScroll: true })
     }
     const submit = () => {
         const text = input.trim()
@@ -62,50 +77,61 @@ export function AssistantComposer({ streaming, disabled, placeholder, onSend, on
         void ready.then(go => {
             gating.current = false
             const now = latest.current.input.trim()
-            if (go && now && !latest.current.blocked) deliver(now)
+            if (go && now && inputRef.current && !latest.current.blocked) deliver(now)
         })
     }
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            submit()
-        }
+        // During a response the only action is Stop. Enter can still add a line
+        // to the follow-up, including on touch keyboards without a Shift key.
+        if (streaming || event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+        event.preventDefault()
+        if (!event.repeat) submit()
     }
 
     return (
-        <div className={cx(!bare && 'border-t border-parchment-50/[.08] bg-ink-700 p-3', className)}>
+        <div className={cx(!bare && 'shrink-0 border-t border-line-faint p-3')}>
             {notice}
-            <div className="flex items-end gap-2">
-                <Textarea
+            <div className={cx(
+                'flex items-end gap-2 rounded-xl border border-line-strong bg-surface-raised p-2 pl-4 shadow-md transition-colors',
+                'focus-within:border-ember-500 focus-within:shadow-input-focus',
+            )}>
+                <textarea
                     ref={inputRef}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleKeyDown}
-                    rows={2}
+                    rows={1}
+                    enterKeyHint={streaming ? 'enter' : 'send'}
                     placeholder={resolvedPlaceholder}
                     aria-label={resolvedPlaceholder}
-                    className="max-h-32 min-h-11 resize-none bg-ink-800 py-2.5 text-body"
+                    className={cx(
+                        'block min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 field-sizing-content resize-none overflow-y-auto',
+                        'border-0 bg-transparent py-2.5 font-ui text-base leading-6 text-fg placeholder:text-fg-faint',
+                        'focus-visible:shadow-none',
+                    )}
                 />
                 {streaming ? (
                     <IconButton
                         onClick={onStop}
+                        disabled={stopping}
                         size="lg"
-                        label={t('creation.common.assistant.stopResponse')}
-                        className="border border-blood-500/40 bg-blood-500/10 text-blood-500 hover:bg-blood-500/25"
+                        label={t(stopping ? 'creation.common.assistant.stopping' : 'creation.common.assistant.stopResponse')}
+                        className="border border-blood-500/40 bg-blood-500/10 hover:bg-blood-500/20"
                     >
-                        <Square size={16} strokeWidth={1.75} fill="currentColor" />
+                        <Square aria-hidden size={16} strokeWidth={1.75} fill="currentColor" className="text-blood-300" />
                     </IconButton>
                 ) : (
-                    <IconButton
+                    <Button
                         onClick={submit}
-                        size="lg"
+                        size="sm"
                         disabled={disabled || !input.trim()}
-                        label={submitLabel ?? t('creation.common.assistant.sendMessage')}
-                        className="bg-ember-500 text-on-ember hover:bg-ember-400 hover:text-on-ember hover:shadow-glow-ember"
+                        aria-label={sendLabel}
+                        title={sendLabel}
+                        className="size-11 shrink-0 disabled:bg-ink-500 disabled:text-parchment-200 disabled:opacity-100"
                     >
-                        {submitIcon ?? <Send size={17} strokeWidth={1.75} />}
-                    </IconButton>
+                        {submitIcon ?? <Icon icon={ArrowUp} size={21} className="shrink-0" />}
+                    </Button>
                 )}
             </div>
         </div>

@@ -1,6 +1,5 @@
 /**
- * Focus picker — choose library records the assistant should read in full
- * (descriptions, lore entries, resource text) rather than as one-line digests.
+ * Choose records the server should read at the start of the turn.
  * Works on the already-loaded library, so it opens instantly and never fetches.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'

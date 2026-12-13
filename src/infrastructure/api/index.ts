@@ -60,7 +60,8 @@ import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
 import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
-import { isAppToolCapabilities, isAppContentHit, isAppToolPreferences } from './appAssistantToolsContract'
+import { isAppToolCapabilities, isAppContentHit, isAppToolPreferences, isMcpAccess, isMcpOperation } from './appAssistantToolsContract'
+import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
 import type { AppAssistantTools, AppContentHit, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
 import type { NovelAssistantTurnState } from '@/shared/types/novelAssistantControl.types'
@@ -4697,6 +4698,40 @@ class ApiService {
         return value
     }
 
+    async getMcpAccess(signal?: AbortSignal): Promise<McpAccess> {
+        const value = await this.authenticatedRequest<unknown>('/assistant/mcp/access', this.getStoredToken(), { signal })
+        if (!isMcpAccess(value) || value.workspace_id !== this.workspaceScope?.workspaceId)
+            throw new ApiError(502, 'Invalid MCP permissions.')
+        return value
+    }
+
+    async saveMcpAccess(access: McpAccess): Promise<McpAccess> {
+        if (access.workspace_id !== this.workspaceScope?.workspaceId) throw new ApiError(409, 'Workspace changed.')
+        const value = await this.authenticatedRequest<unknown>('/assistant/mcp/access',
+            this.getStoredToken(), { method: 'PUT', body: { expected_version: access.version,
+                groups: access.groups, novel_scope: access.novel_scope } as unknown as BodyInit })
+        if (!isMcpAccess(value) || value.workspace_id !== access.workspace_id)
+            throw new ApiError(502, 'Invalid MCP permissions.')
+        return value
+    }
+
+    async listMcpOperations(signal?: AbortSignal): Promise<McpOperation[]> {
+        const data = await this.authenticatedRequest<{ operations: unknown }>(
+            '/assistant/mcp/operations', this.getStoredToken(), { signal })
+        if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation))
+            throw new ApiError(502, 'Invalid MCP review list.')
+        return data.operations
+    }
+
+    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean) {
+        const data = await this.authenticatedRequest<{ preparation_id: string; state: string }>(
+            '/assistant/mcp/operations/' + encodeURIComponent(operation.preparation_id) + '/decision', this.getStoredToken(),
+            { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
+                approve, confirm_deletions: confirmDeletions } as unknown as BodyInit })
+        if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'approved' : 'cancelled'))
+            throw new ApiError(502, 'Invalid MCP review decision.')
+    }
+
     async getAppToolPreferences(signal?: AbortSignal): Promise<AppToolPreferences> {
         this.assertAssistantKindEnabled('app')
         const value = await this.authenticatedRequest<unknown>('/assistant/tools/preferences', this.getStoredToken(), { signal })
@@ -4727,11 +4762,17 @@ class ApiService {
         return value.items
     }
 
-    async stopAppAssistantTurn(conversationId: number, requestId: string): Promise<void> {
+    async stopAppAssistantTurn(conversationId: number, requestId: string): Promise<boolean> {
         this.assertAssistantKindEnabled('app')
-        await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/turns/${encodeURIComponent(requestId)}/stop`, this.getStoredToken(), {
-            method: 'POST', body: {} as unknown as BodyInit,
-        })
+        const result = await this.authenticatedRequest<AssistantTurnStatus<'app'> & { stop_requested: boolean }>(
+            `/assistant/conversations/${conversationId}/turns/${encodeURIComponent(requestId)}/stop`, this.getStoredToken(),
+            { method: 'POST', body: {} as unknown as BodyInit })
+        if (result?.request_id !== requestId || typeof result.stop_requested !== 'boolean'
+            || result.stop_requested !== (result.status !== 'completed')
+            || !['admitted', 'running', 'failed', 'cancelled', 'completed'].includes(result.status))
+            throw new ApiError(502, 'Invalid assistant stop response.', { code: 'assistant_execution_contract' })
+        if (result.status === 'completed') this.assertAssistantTurn(result.turn, 'app', conversationId, requestId)
+        return result.stop_requested
     }
 
     // One conversation, turn, and reconcile protocol for every kind: `card` and

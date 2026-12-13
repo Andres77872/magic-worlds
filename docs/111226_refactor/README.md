@@ -1,183 +1,297 @@
-# Refactor del runtime de agentes (11-dic-2026)
+# Un solo agent loop para el asistente general de Magic Worlds
 
-Auditoría y plan para convertir el runtime en una plataforma de agentes flexible y agnóstica: un runtime de grafos con un catálogo corto de nodos primitivos y nodos custom (subgrafos) para todo lo demás. Cualquier agente se arma conectando nodos y ningún proyecto lleva su propia integración.
+**[MWA-8](https://arz.youtrack.cloud/issue/MWA-8) · 12 de diciembre de 2026 · Implementado y verificado en desarrollo local**
 
-Se busca consolidar y estandarizar, alinear con los estándares de agentes y traer al runtime lo que hoy se integra a mano en cada proyecto.
+Cada intento de `kind=app` se resuelve en **una ejecución de `api.magic_llm`**. El motor compartido consulta al modelo, ejecuta las herramientas autorizadas y continúa hasta obtener una salida final. Magic Worlds decide qué puede leer o cambiar el usuario y guarda los cambios en su propia base.
 
-Cubre cinco repositorios: `magic-worlds` (frontend), `magic-worlds-api` (backend), `api.magic_llm` (runtime HTTP), `magic-agents` (motor de grafos) y `magic-llm` (proveedores).
+La aplicación local ya usa este recorrido. Se retiró el ciclo local y se migraron los reintentos anteriores. La publicación y el despliegue a otros entornos siguen fuera de esta verificación.
 
-**Estado:** auditoría y plan terminados; el plan está ejecutado y probado de punta a punta (ver "Estado de la ejecución"). Los documentos numerados describen el estado anterior al refactor y el plan, no el resultado.
+[Alcance](#alcance) · [Ejemplo](#un-turno-completo) · [Grafo y permisos](#grafo-y-permisos) · [Tarjetas](#crear-o-editar-una-tarjeta) · [Limpieza](#implementación-y-limpieza) · [Resultados](#pruebas-de-cierre) · [Archivos](#archivos-modificados)
 
-**Alcance:** todos los proyectos son de uso personal y de un solo propietario. El plan no contempla periodos de convivencia, cobro, protección frente a abuso ni seguridad multiusuario. Ninguna capacidad se pierde; se borra solo código muerto, duplicado o roto. Abrir `magic-ui` como producto queda fuera hasta que el runtime funcione bien.
+## Alcance
 
-## Estado de la ejecución (11-dic-2026)
-
-Cada repo tiene un commit con este trabajo en su rama `agent-runtime-refactor-111226`, sin push: `magic-llm` `f3f8d58`, `magic-agents` `89a6989`, `api.magic_llm` `b72a62f`, `magic-worlds-api` `5fcd38c`, `magic-ui` `4940a8f` y este repo. El detalle de cada bloque está en los comentarios de YouTrack (MA, ML, AM, MWA, MU, MW).
-
-### Suites
-
-| Repo | Sin base de datos ni proveedores | Con MySQL de prueba (contenedor local) |
-|---|---|---|
-| `magic-llm` | 2.552 pasan | no aplica |
-| `magic-agents` | 3.399 pasan, 1 omitida | no aplica |
-| `api.magic_llm` | 3.221 pasan, 232 omitidas | 3.364 pasan, 82 omitidas, 0 fallan |
-| `magic-worlds-api` | 15.291 pasan, 744 omitidas | 16.005 pasan, 20 omitidas |
-| `magic-worlds` | 6.579 pasan; `pnpm build` termina bien | no aplica |
-| `magic-ui` | 5.185 pasan, 10 fallan (antes del trabajo: 4.736 pasan, 23 fallan); `tsc` sin errores; `pnpm build` termina bien | no aplica |
-
-### Hecho
-
-- Formato de grafo v2, registro de nodos, nodos custom por referencia, motor reactivo único, `interrupt` y biblioteca estándar en `magic-agents`.
-- `/v1/chat/completions` conforme al estándar, con los extras bajo `magic_llm`; Responses API, cara MCP y A2A en `api.magic_llm`.
-- Los 23 grafos de producción de Magic Worlds, Agent Studio y la prueba de perfil se envían tal cual con `inputs` y `clients`. El renderizado por petición está borrado.
-- Navegación (`search`, `scrape`, `read`) e imagen (`generate_image`, `edit_image`) de `api.magic_llm` son nodos de la biblioteca de `magic-agents`. Para ello el runtime ganó `loop` con `until`, bytes en `fetch`, el nodo `store`, `end` con error tipado, `now()` y registro durable con reintentos y varios bucles.
-- La firma de pensamiento de Gemini viaja de ida y vuelta en `tool_calls[].extra_content.google.thought_signature` (antes el turno con resultado de herramienta devolvía 502).
-- Los modelos del catálogo (`@<id>/<nombre>`) se envían al proveedor con su nombre propio (antes el proveedor devolvía 404). Sus turnos siguen sin cobrarse, igual que en `master`: es una decisión abierta (AM-7).
-- Los turnos de modelo de catálogo vuelven a informar el proveedor y el modelo en `usage_details.by_model` y a guardar `time_process_ms` (dos regresiones del refactor, vistas al comparar con los registros dorados).
-- Un recibo de herramienta se guarda una sola vez aunque el turno se repita, lleguen dos escritores o el resultado llegue después (fallo anterior al refactor que solo se veía con MySQL real).
-- Migración 21 aplicada en `magic_messages` y paso `2026_12_studio_graphs` aplicado en `magic_worlds`, las dos con el OK del dueño.
-
-### Probado de punta a punta
-
-Stack real: SPA → `magic-worlds-api` → `api.magic_llm` → proveedores, sobre la base de desarrollo. Cuenta de prueba en plan `debug`, modelo Claude Haiku 5.5 (el único Claude del catálogo).
-
-| Función de Magic Worlds | Grafo | Resultado |
-|---|---|---|
-| Chat 1:1 con personaje | `character_chat` | Pasa |
-| Chat de grupo (2 personajes) | `character_group_chat` | Pasa |
-| Aventura (narrador, diálogo, acciones sugeridas, bitácora) | `adventure_chat` | Pasa tras corregir el nombre de la aventura (ver hallazgos) |
-| Generación de carta con IA | `card_generation` | Pasa |
-| Asistente de carta | `card_assistant_*` | Pasa |
-| Asistente de la app, modo preguntar | `app_assistant` | Pasa (7 pasos de herramienta) |
-| Asistente de la app, modo editar una carta | `app_assistant` | Pasa (guarda el cambio) |
-| Asistente de lorebook, preguntar y proponer | `lorebook_assistant_*` | Pasa (propuesta revisada y aplicada) |
-| Extracción de lore de un recurso | `lorebook_resource_extraction` | Pasa tras elegir modelo para la actividad |
-| Escritor de escena de novela | `story_scene_writer` | Pasa (466 palabras, aceptadas) |
-| Imagen de escena en el chat | `image_prompt_generation` + fal | Pasa |
-| Asistente de novela | `novel_assistant` | Falla con Haiku 5.5 (ver hallazgos) |
-| Canción tema | `theme_song_prompt_*` | No se pudo probar (ver hallazgos) |
-| Llamada de voz y moderación de voz | `callbot_chat`, `speech_moderation` | Sin probar |
-
-`api.magic_llm` directo: `chat/completions` con y sin stream, ronda completa de herramientas y `/v1/responses` con y sin stream responden bien con un modelo de OpenAI, uno de Gemini y uno de Claude del catálogo.
-
-`magic-ui` contra `api.magic_llm` real (sesión de root, agente de prueba privado `e2e-refactor-test`):
-
-| Función de magic-ui | Resultado |
+| Componente | Responsabilidad implementada |
 |---|---|
-| Chat con modelo directo, razonamiento, regenerar (versión 2 de 2), recargar la conversación | Pasa |
-| Studio: paleta y puertos desde `GET /graphs/nodes` (24 tipos de nodo) | Pasa |
-| Studio: abrir un borrador v1 (se convierte en pantalla con `POST /graphs/migrate`, con aviso) | Pasa |
-| Studio: importar un grafo v2 pegado, validar (`POST /graphs/validate`), exportar | Pasa |
-| Studio: guardar versión (v1, v2), comparar versiones, marcar estable | Pasa |
-| Studio: ejecución de prueba que se pausa en `interrupt`, responder, reanudar (`POST /runs/{id}/resume`), traza | Pasa |
-| Docs: abrir el ejemplo "Your first agent" en Studio y ejecutarlo (OpenAI, endpoint Responses) | Pasa |
-| Chat con el agente estable: pausa en `interrupt`, respuesta, texto del LLM transmitido tras reanudar | Pasa |
-| Executions: lista y detalle de la ejecución pausada y reanudada (`Completed`) | Pasa |
-| Nodo `store` (ejemplo "Notes in a Store"): la segunda ejecución de la conversación ve la nota de la primera (`note/1`, `note/2`) | Pasa |
-| `interrupt` de elección y de aprobación (ejemplo "Ask a person before replying") | Pasa tras corregir el ejemplo (ver hallazgos) |
-| Paleta: nodos de la biblioteca estándar y agentes propios como nodos custom (`GET /graphs/library`) | Se listan; sin ejecutar uno |
+| `magic-worlds` | Envía la pregunta, las fuentes, los identificadores elegidos y el destino. Muestra progreso, citas, propuestas y recibos. Solo contacta con su API. |
+| `magic-worlds-api` | Conserva grafos, instrucciones, perfiles, usuarios, permisos, catálogo, consultas, edición, revisión, almacenamiento y cobro. Sirve las operaciones de selección e invocación. |
+| `api.magic_llm` | Autentica la sesión delegada, resuelve una conexión por proyecto, transporta una credencial efímera y entrega eventos, consumo y resultado. [Contrato HTTP](../../../../PycharmProjects/api.magic_llm/docs/public_agent_completions.md). |
+| `magic-agents` | [Conecta el nodo de lenguaje](../../../../PycharmProjects/magic-agents/magic_agents/remote_tools.py) con el servicio de la ejecución. Distingue herramientas ejecutables y decisiones terminales. |
+| `magic-llm` | [AsyncAgentLoop](../../../../PycharmProjects/magic-llm/magic_llm/agent/async_agent_loop.py) conserva el catálogo base y usa la selección de cada ronda en modo normal y streaming. |
 
-Los 10 tests que fallan en `magic-ui`: 8 ya fallaban antes (`chat-display-image-tools`, 7; `usePlaygroundChat.admission`, 1) y 2 señalan los cinco ejemplos de Jina (ver hallazgos).
+Los nombres `mw_*`, `app_reply` y sus esquemas pertenecen a Magic Worlds. La extensión compartida es opcional. Otro proyecto puede utilizar su propio catálogo y su propio destino, u omitir la conexión.
 
-Catálogo de ejemplos de `magic-ui` (97 grafos v2) en el runtime real con `scripts/validate-catalog.py`, modelos y HTTP guionizados: **92 pasan, 5 fallan**. El informe está en `src/App/Docs/catalog/validation-report.json`.
+El [contrato de los cuatro asistentes](../app_assistant/README.md) distingue el asistente general de los editores `card`, `lorebook` y `novel`. Estos editores, la generación directa, los chats, las aventuras, la voz, Agent Studio, `api.auth` y el [MCP público](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/mcp.md) conservan sus recorridos. `app` solo puede consultar los contenidos que habilitan el catálogo del proyecto y los permisos del usuario.
 
-### Hallazgos de las pruebas
+## Un turno completo
 
-- **Corregido.** Una aventura cuyo título quedaba cortado justo después de un espacio no se podía jugar: el chat rechaza un nombre con espacio al final. El creador ahora recorta el nombre (`AdventureCreator.tsx`, con prueba). El backend sigue aceptando al guardar nombres que el chat rechaza, y las aventuras ya guardadas así siguen rotas.
-- **Asistente de novela con Claude Haiku 5.5.** El modelo anida `response` dentro de `reply` al llamar a `novel_reply` y el backend rechaza la respuesta. GPT y Gemini la envían bien. El esquema y el prompt son los mismos que antes del refactor. Como los dos perfiles de la app son Haiku, hoy el asistente de novela no funciona con ningún perfil ofrecido.
-- **Perfil por defecto apunta a un modelo que ya no está en el catálogo** (Claude Sonnet 5.5; el catálogo tiene 10 modelos). Toda actividad sin modelo elegido falla con `PROVIDER_MODEL_UNAVAILABLE`, y la interfaz solo dice "Task failed". El escritor de letras de la canción tema usa siempre el modelo de la app, así que no se puede probar hasta que root elija otro.
-- **Asistente de la app, modo preguntar.** Si se le pide crear una carta llama a `mw_prepare_edit`, que en ese modo no se ofrece, y el usuario ve un error genérico. El prompt menciona la herramienta en los dos modos; ya era así antes del refactor.
-- **Búsqueda del asistente de la app.** El modelo busca con `*` y la búsqueda es literal, así que responde que la biblioteca está vacía. Código sin cambios respecto a `master`.
-- **Cinco ejemplos de Docs no funcionan en la API** (`read-a-web-page`, `search-rerank-answer`, `company-research`, `content-repurposing`, `web-research-agent`). Usan `{{env.CRAWLER_TOKEN_ACCESS_JINA}}` y la API reserva `CRAWLER_*` desde el 7-dic (commit `512f756`, anterior al refactor): la plantilla se rechaza. Decisión del dueño: otra variable para la clave de Jina en los grafos o sacar esa de la lista reservada.
-- **Corregido.** El ejemplo nuevo "Ask a person before replying" mostraba el borrador antes de aprobarlo y lo repetía después: un LLM entrega su respuesta al usuario aunque `stream` esté apagado. Ahora el redactor vive en un sub-flujo y el borrador solo se ve en la petición de aprobación.
-- **Corregido.** `validate-catalog.py` leía el chat sin aplicar la ventana (`max_messages`), no resolvía nodos de la biblioteca y esperaba `reasoning_effort` (el runtime envía `reasoning_config`). El ejemplo `meeting-actions` recuperaba un JSON inválido con un Hook `onFinish`; ahora ese caso es el error tipado `LLM_JSON_OUTPUT_INVALID` y se recupera con un Hook `onError`.
-- **Together no informa el uso en streaming** (`@4/zai-org/GLM-5.3-Flash`): todos los frames llegan con `usage: null` y la ejecución queda con 0 tokens. Sin streaming sí lo informa. `stream_options.include_usage` no lo cambia (ML-7).
-- **Una ejecución quedó en `Running` sin cerrarse** (`run-d2e2069f…`, agente `agt-7a136962…`, de horas antes de estas pruebas). Nada la cierra (AM-7).
-- **Un agente sin versión estable sale sin título en la galería de magic-ui.** El título se publica al marcar una versión estable; hasta entonces la tarjeta solo muestra el id.
-- **Horas del historial de chat en magic-ui.** `GET /chat/history` envía la fecha en UTC sin zona y la interfaz la lee como hora local: una conversación creada a las 21:54 del 11-dic aparece como "Dec 12, 03:54 AM" al recargar. `history.py` y el componente no cambiaron en el refactor.
+En la app real se preguntó por el peligro de un mundo guardado. La pregunta incluía el nombre del mundo y omitía la respuesta.
 
-### Pendiente
+1. La SPA envió `POST /assistant/conversations/{id}/messages/stream` con la sesión, `X-Workspace-Id` y `X-Request-Id`. [La API de Magic Worlds](../../../../PycharmProjects/magic-worlds-api/src/routes/assistant.py) comprobó la identidad, el grupo, el espacio y la conversación, y admitió una operación.
+2. [AppWorkflow](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/app_workflow.py) preparó el historial autorizado, las fuentes, los límites del perfil y el catálogo. Envió un único `POST /v1/chat/completions` con el grafo.
+3. En la primera ronda el modelo pidió `mw_search_content`. En la segunda pidió `mw_read_card` con la referencia encontrada. El motor vinculó cada resultado con su `tool_call_id`.
+4. En la tercera ronda el modelo devolvió `app_reply`. Magic Worlds comprobó la fuente, guardó la respuesta y liquidó el crédito. Después de recargar seguían presentes la cita y el dato del borrador, «el viento de cobre apaga los faros a las 03:17».
 
-- Escrituras en la base (migrar agentes guardados a v2, filas v1 de Studio, reparación de `%%`): esperan el OK del dueño.
-- AM-6: siguen integradas las herramientas de recursos y las rutas `/rag/*arxiv`, por decisión.
-- Desplegar `magic-agents` antes que `api.magic_llm` (la API importa `magic_agents.library`) y `magic-worlds-api` junto con o antes que `api.magic_llm` (los validadores antiguos rechazan `extra_content`).
-- D-5 (edad máxima de reintento), que permite borrar `legacy_frozen_payloads.py`.
-- Sin probar en vivo: nodos de biblioteca con Serper, Jina y fal, llamada de voz, reanudación de una ejecución pausada por `/v1/chat/completions` con clave de API (probada solo desde magic-ui).
+Las tres rondas corresponden a este caso. El modelo también puede responder directamente o solicitar varias lecturas en paralelo.
 
-## Conclusiones
+## Grafo y permisos
 
-1. **El runtime todavía no cumple su objetivo.** Los grafos son JSON, pero Python los parchea todos antes de enviarlos, y `magic-worlds-api` lleva unas 5.900 líneas de fontanería de agente que deberían ser del runtime. `ColWrite-api` y `callbot` ni siquiera lo usan.
-2. **Falta normalización y faltan primitivas.** Cada tipo de nodo se define hoy en más de diez sitios entre el motor, la API y el editor, sin puertos tipados ni registro. Faltan entradas declaradas, visibilidad de salida, salida estructurada, herramientas mixtas en un mismo `llm` y ejecuciones reanudables. Cada bloque de código en un proyecto corresponde a una de ellas.
-3. **El bucle de agente de cuatro nodos ya existe y se usa**, pero incompleto: no mezcla herramientas del runtime con herramientas del cliente y pierde el razonamiento. El presupuesto de pasos y tiempo ya es declarativo (`agent_config`).
-   - **El catálogo de primitivas se queda corto a propósito:** los nodos actuales más `interrupt`. Búsqueda web, imagen, voz, guardrails, subagentes o compactación son nodos custom: subgrafos con interfaz declarada, usables como nodo o como herramienta. `inner` ya lo hace, pero solo incrustado, con una entrada y sin aparecer en el catálogo.
-4. **Ningún endpoint `/v1/*` cumple hoy el contrato de OpenAI de punta a punta.** Hay 45 desviaciones, 12 de ellas críticas. Arreglarlo obliga a cambiar servidor y consumidor a la vez.
-5. **Buena parte del "código muerto" no lo es.** Es trabajo pendiente con decisiones abiertas, o lo usa otro proyecto. Lo que sí se puede borrar está inventariado elemento por elemento.
-6. **Hay defectos vivos que van antes que cualquier limpieza:** el chat con modelo directo está roto, un bug guarda `%` como `%%`, los reintentos duplican texto ya emitido fuera de la API y un `llm` que no puede extraer JSON deja el grafo esperando al timeout.
-7. **El uso real es Magic Worlds.** La base registra 405 ejecuciones de grafos inline hasta el 11-dic, frente a 5 del agente guardado más reciente. De los 92 agentes guardados, 78 son fixtures de prueba y 4 están vacíos. La ruta de modelo directo no se usa.
-8. **Los JSON se migran en una sola pasada.** Son 26 en el repositorio y 10 reales en la base. Trece de los catorce alias de campo no aparecen en ningún grafo.
-9. **Mantener el runtime propio es defendible.** No existe un servidor genérico de "agente = JSON" en Python sin dependencia de un proveedor. Conviene alinearlo con los estándares, no reemplazarlo.
+El [grafo estático](../../../../PycharmProjects/magic-worlds-api/src/agent_graphs/runtime/app_assistant.v3.json) contiene el alias `tools` y los nueve nombres ejecutables en `agent_config.remote_tools`. El [registro](../../../../PycharmProjects/magic-worlds-api/src/agent_graphs/builtin_agents.v1.json) fija la huella del archivo. [Las entradas](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/app.py) aportan `locale`, `page` y los esquemas máximos autorizados para la pregunta.
 
-## Documentos
+- **Identidad.** El usuario autenticado y el proyecto de origen determinan la admisión, el historial de ejecuciones conectadas y la clave de idempotencia. `TOOL_CONNECTIONS` en el servicio de agentes asigna el alias al destino del proyecto. Se admite HTTP en loopback y HTTPS para otros destinos. El transporte rechaza redirecciones.
+- **Credencial efímera.** Magic Worlds genera un secreto por intento, ligado a su ejecución y a la reserva vigente. [El transporte](../../../../PycharmProjects/magic-worlds-api/src/services/llm_execution_transport.py) envía `tool_credentials.token` separado de `agt`, `inputs`, mensajes y credenciales del proveedor. Solo el transporte de herramientas lo utiliza como bearer ante el destino autorizado. [El registro temporal](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/app_tool_store.py) guarda la huella y los recibos del intento. Al terminar se vacía `tool_state`.
+- **Selección.** Antes de cada ronda, `POST /internal/assistant/tools/select` limita las funciones según permisos, fuentes, preparación y presupuesto. El motor valida el lote completo antes de ejecutarlo. Hay hasta diez rondas, diez llamadas contando la decisión final, ocho lecturas contando las fijadas y 180 segundos por ejecución.
+- **Invocación.** `POST /internal/assistant/tools/invoke` [comprueba](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/app_remote.py) el intento, ejecución, permisos, destino y argumentos. Una repetición autorizada con los mismos argumentos recupera su recibo. Reutilizar la identidad con argumentos distintos produce conflicto. El orden de finalización de las lecturas puede variar.
+- **Progreso y parada.** La SPA recibe `tool_progress`, `progress`, `assistant_delta` y `assistant_reset`. Una parada aceptada impide confirmar cambios y se propaga al motor. Si la transacción ya terminó, la interfaz recupera el recibo. Se distingue un consumo parcial informado, un cero explícito y la ausencia de medición.
 
-| # | Documento | Qué contiene |
+### Operaciones del asistente general
+
+| Tratamiento | Herramientas | Efecto en Magic Worlds |
 |---|---|---|
-| 01 | [Arquitectura actual](01_arquitectura_actual.md) | Cómo funciona hoy la integración, capa por capa, y quién consume qué |
-| 02 | [Hallazgos](02_hallazgos.md) | La auditoría completa: 102 hallazgos con identificador, gravedad y evidencia |
-| 03 | [Estándares de la industria](03_estandares_industria.md) | Formatos declarativos, Responses, MCP, patrones agénticos, caché, observabilidad; con fuentes |
-| 04 | [Conformidad con OpenAI](04_conformidad_openai.md) | Matriz de desviaciones por endpoint, diseño de extensiones y casos de conformidad |
-| 05 | [Limpieza de `api.magic_llm`](05_limpieza_api_magic_llm.md) | Qué es muerto, pendiente o duplicado, con orden seguro de borrado |
-| 06 | [Limpieza de `magic-agents` y `magic-llm`](06_limpieza_magic_agents_magic_llm.md) | Lo mismo para el motor y los proveedores, con consumidores y versiones |
-| 07 | [Limpieza de Magic Worlds](07_limpieza_magic_worlds.md) | Backend y frontend: código, rutas huérfanas, documentación y pendientes |
-| 08 | [Primitivas objetivo](08_primitivas_objetivo.md) | El diseño: todo es un nodo, catálogo de primitivas, nodos custom, biblioteca estándar, bucle de cuatro nodos, catálogo de ejemplos y protocolos |
-| 09 | [Plan](09_plan.md) | Decisiones cerradas y abiertas (13), correcciones a los manifiestos, ocho fases, dependencias y riesgos |
-| 10 | [Pruebas y validaciones](10_pruebas_y_validaciones.md) | Línea base, pruebas nuevas por hallazgo, humo de extremo a extremo y criterios de salida |
-| 11 | [Refactor de los JSON](11_refactor_de_los_json.md) | Inventario de todos los grafos, uso real, formato versión 2 y migración |
-| 12 | [Magic Worlds como prueba de integración](12_magic_worlds_prueba_de_integracion.md) | Qué necesita cada uno de los 26 grafos, subgrafos repetidos, orden de migración y criterio de aceptación |
+| Lectura HTTP | `mw_search_guide`, `mw_search_content`, `mw_map_content`, `mw_read_card`, `mw_get_content` | Consultar guía y contenido visible, respetando borradores, páginas, mapas y referencias. |
+| Lectura HTTP | `mw_search_conversations`, `mw_read_conversation`, `mw_search_novels` | Respetar el acceso al historial y el límite de escena. Las novelas siguen en lectura. |
+| Preparación HTTP | `mw_prepare_edit` | Cargar únicamente el destino seleccionado en modo edición. Conservar su versión sin escribir. |
+| Salida final | `mw_replace_card`, `mw_patch_card`, `mw_no_card_change` | Entregar a la aplicación la decisión sobre la tarjeta preparada. |
+| Salida final | `mw_propose_lorebook`, `mw_no_lorebook_change` | La propuesta requiere revisión y aplicación expresa del autor. |
+| Salida final | `app_reply` o texto directo | Validar la respuesta y sus fuentes. Conservar el texto ya mostrado. |
 
-**Por dónde empezar:** las decisiones abiertas de [09](09_plan.md) y, después, la fase 0.
+Las nueve operaciones HTTP vuelven al motor con su resultado. Las seis salidas declaradas terminan la ejecución y devuelven el control a Magic Worlds. Los endpoints públicos de inspección `/assistant/tools` y `/assistant/tools/read` conservan su contrato.
 
-**Aviso sobre 05, 06 y 07:** se escribieron con el criterio de la primera pasada. Sus veredictos valen salvo en las filas de "Correcciones a los manifiestos" de [09](09_plan.md).
+### Crear o editar una tarjeta
 
-## Recuento de limpieza
+En **Asistente**, el autor activa la lectura y edición de tarjetas, elige **Editar selección** y escoge una tarjeta guardada o el tipo de tarjeta nueva. `mw_prepare_edit` recupera ese destino y su revisión. El modelo puede aportar campos o dejar el documento intacto. El servidor fija propietario, espacio e identificador.
 
-Recuento de los manifiestos tal como se escribieron. La segunda pasada cambió 14 veredictos, casi todos de "borrar" a "mantener" ([09](09_plan.md), "Correcciones a los manifiestos").
+Una creación con `mw_replace_card` produce una tarjeta privada. Un reemplazo sobre una tarjeta guardada conserva su identidad. `mw_patch_card` requiere una tarjeta existente. [El comando de documento](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/document_commands.py) vuelve a comparar la revisión y la huella bajo bloqueo. Si el documento cambió, evita sobrescribirlo. La mutación, el mensaje final, el recibo y la liquidación se confirman [en una sola transacción](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/assistant_turn_store.py).
 
-| Repositorio | Borrar | Deprecar y borrar | Fusionar | Pendiente (no borrar) | Mantener |
-|---|---|---|---|---|---|
-| `api.magic_llm` | 41 | — | 5 | 2 | 7 |
-| `magic-agents` | 14 | 6 | 5 | 5 | 7 |
-| `magic-llm` | 6 | 1 | 4 | 2 | 7 |
-| `magic-worlds-api` | 4 | — | 4 | 8 | 4 |
-| `magic-worlds` | 2 | — | 5 | 5 | 3 |
+En el **editor de tarjetas**, la conversación `card` ya lleva el tipo y la tarjeta vinculada, cuando existe. [Su propio grafo](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/card.py) devuelve una decisión final. Ambos recorridos comparten validación y persistencia. Para un lorebook la aplicación guarda primero la propuesta y exige revisión y aplicación expresa. Las novelas, los recursos y las conversaciones quedan en lectura.
 
-## Identificadores
+## Implementación y limpieza
 
-| Prefijo | Qué es | Dónde se define |
-|---|---|---|
-| `MA-`, `RT-`, `ML-`, `BE-`, `FE-`, `SEC-` | Hallazgos por capa: motor, runtime HTTP, proveedores, backend, frontend, seguridad | 02 |
-| `A1`, `B3`, `C7`… (letra de sección y número) | Desviaciones del contrato de OpenAI | 04 |
-| `G-`, `L-`, `F-`, `R-`, `M-`, `P-` | Elementos del manifiesto de `api.magic_llm`: Gen B, restos, funciones, rutas, duplicados, pendientes | 05 |
-| `LA-`, `LL-` | Elementos del manifiesto de `magic-agents` y de `magic-llm` | 06 |
-| `D-` | Decisiones del propietario | 09 |
-| `T-`, `H-` | Pruebas nuevas y pruebas de humo | 10 |
+- Se retiraron el bucle de `AppWorkflow._produce`, los envíos `_step`, la reconstrucción local de `tool_messages` y la suma de consumo por pasos. [El coordinador](../../../../PycharmProjects/magic-worlds-api/src/services/assistants/execution.py) usa el ciclo de vida de una admisión. Se eliminaron `execute_admitted_app` y `APP_STEP_CONTRACT`.
+- Desaparecieron `step_source` y `legacy_app_step_source`. Los turnos de `app_assistant` rechazan un grafo antiguo y un envío sin autorización de herramientas. El diagnóstico de perfiles usa un grafo independiente, sin acceso a los documentos del usuario. No hay selector de versión, segundo envío por ronda ni retorno automático a la integración retirada. Los lectores de registros congelados que necesitan otras actividades siguen separados.
+- La SPA dejó de construir una copia del contenido para estimar el prompt. Selector, fichas, enlaces y referencias enviadas usan los mismos permisos. Se corrigieron el mapa de usos de tarjetas y la carrera entre la parada y la siguiente solicitud de herramienta.
+- Si falta la confirmación final del motor, la API consulta `GET /runs/{run_id}` bajo la misma delegación. Solo acepta el resultado completo del intento esperado. Un trabajador que recupere la reserva rota la credencial y puede leer el resultado. Un registro ajeno o incompleto impide guardar. Un nuevo intento explícito queda vinculado al original.
 
-## Cómo se hizo
+### Datos existentes y despliegue
 
-- Lectura en solo lectura de los grafos y las ejecuciones guardados en la base.
-- Lectura de código en los cinco repositorios, con subagentes por capa y una segunda revisión de los hallazgos principales.
-- Historia de git por archivo para distinguir código muerto de trabajo pendiente.
-- Búsqueda de consumidores en todos los proyectos de `/home/andres/PycharmProjects` y `/home/andres/WebstormProjects`.
-- Ejecución de las suites que no necesitan credenciales en `magic-llm`, `magic-agents` y `api.magic_llm`.
-- Contraste con la documentación oficial vigente en diciembre de 2026.
+En `magic_worlds` de desarrollo se aplicó el [ejecutor de migraciones](../../../../PycharmProjects/magic-worlds-api/docs/database.md) con `--apply-dev`. No había turnos activos en el corte. [app_tools](../../../../PycharmProjects/magic-worlds-api/scripts/upgrades/steps/app_tools.py) normalizó 29 políticas. [app_intents](../../../../PycharmProjects/magic-worlds-api/scripts/upgrades/steps/app_intents.py) comprobó siete reintentos históricos elegibles contra su intención original. El nuevo intento usa el grafo actual y conserva perfil, presupuesto, destino y vínculo al original. Los planes, recibos y saldos anteriores permanecen intactos. Los recuentos de filas se conservaron. Repetir el ejecutor en `2026_12_app_intents` no aplicó pasos adicionales.
 
-Cada afirmación lleva su evidencia (archivo y línea, o comando) y su estado: confirmada o sospecha.
+Para publicar en otro entorno, distribuir primero `magic-llm`, después `magic-agents` y luego `api.magic_llm`. Verificar qué módulos se cargan y [configurar el destino privado por proyecto](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/app_assistant_tools.md#private-connection-for-the-general-assistant). Pausar admisiones de `app`, terminar o reconciliar reservas por identificador, respaldar y verificar la migración antes de iniciar el backend y la SPA compatibles. Comprobar búsqueda, edición y parada en un espacio de prueba. Si fallan, mantener las admisiones detenidas y reconciliar los recibos antes de volver a una versión compatible con los datos.
 
-## Límites de la auditoría
+## Pruebas de cierre
 
-- La base MySQL se leyó en solo lectura para el documento 11. Los documentos 05 a 07 se escribieron antes y dan como sospecha cosas que 11 ya resuelve (tablas del contrato sin montar, grafos guardados, uso real). No se accedió a Redis ni a Qdrant.
-- El uso por agente sale de `tb_run` y `tb_interaction`; no se revisaron logs de acceso por ruta.
-- No se ejecutó nada contra un servidor vivo ni contra un proveedor real.
-- Las suites de `magic-worlds-api` y `magic-worlds` se ejecutaron en la segunda pasada y pasan ([10](10_pruebas_y_validaciones.md)). Las 723 pruebas del backend que necesitan una base aislada no se ejecutaron, ni `pnpm build`.
-- Segunda pasada (11-dic): todos los hallazgos `MA-`, `RT-`, `ML-`, `BE-` y `FE-` se releyeron contra el código; los cambios están al final de [02](02_hallazgos.md).
-- Los documentos 04 a 07 los redactó cada uno un subagente. Sus puntos principales se revisaron una segunda vez; el resto de sus tablas, no.
-- Cada documento termina con su propia lista de lo que no se revisó.
+### App local con sesión y proveedor reales
+
+Se usó el navegador, la SPA, `api.auth`, ambas API de aplicación, el motor, MySQL y el perfil configurado con Claude Sonnet 5.5. Los documentos de prueba son privados de un espacio de QA. Se restauraron el espacio original, el enfoque y los permisos. Se conservaron las conversaciones de prueba y las dos creaciones para poder revisar los recibos.
+
+| Caso | Resultado observado |
+|---|---|
+| Guía y biblioteca | Consulta de guía con fuente. La búsqueda y lectura del mundo devolvieron la hora guardada. Una admisión, tres rondas, dos operaciones, una respuesta, una cita y un crédito. El total informado fue de 16.112 tokens. |
+| Mundo «Archipiélago Nimbo 8472» | Creación privada, parche de la descripción sobre el mismo identificador y decisión posterior sin cambios. El mapa de usos funcionó después de corregir la consulta a `story_card_ref.card_kind`. |
+| Lorebook «Bitácora Nimbo 8472» | La propuesta quedó pendiente sin crear el libro. Se comprobó la selección del destino, se aplicó la propuesta expresamente y se verificó una sola entrada. Otra petición devolvió una decisión sin cambios. |
+| Conversación y novela | La búsqueda del mismo texto de prueba produjo dos fragmentos distintos, uno de la conversación y otro de la novela. Se verificaron citas, enlaces y recarga sin editar el manuscrito. |
+| Fuentes y enfoque | Al apagar la biblioteca desaparecieron las tarjetas del selector y del enfoque activo. Se excluyó el intercambio que dependía de la fuente retirada. Al reactivarla volvió la selección previa. |
+| Lecturas paralelas | Tras aislar el historial por proyecto, dos búsquedas y dos lecturas en tres rondas devolvieron dos citas. La tarjeta indicó 03:17 y el lorebook 06:23. En una pestaña nueva se verificó que cada cita abría el documento y el fragmento correctos. Se registraron 18.643 tokens y un crédito. |
+| Parada y recuperación | Se corrigió una carrera entre la revocación y la siguiente solicitud de herramienta. Las dos últimas paradas de prueba quedaron como `cancelled` en ambos servicios. Conservaron 4.709 y 4.601 tokens parciales respectivamente, con cargo neto cero. |
+
+En total se recorrieron las **nueve operaciones y las seis decisiones terminales**. De 18 intentos, 13 terminaron con éxito, tres se cancelaron y dos fallaron durante el diagnóstico del mapa y de la parada. La consulta fallida se completó mediante un reintento vinculado. Se consumieron 13 créditos incluidos en el plan y se reembolsaron cinco. No quedaron reservas abiertas ni autorizaciones de herramientas activas para estas pruebas.
+
+Los 13 turnos completados sumaron 29 rondas del modelo. El consumo de cada turno coincidió entre las dos API y los registros del proveedor. Se revisaron los 18 planes de Magic Worlds y 2.235 eventos persistidos en la API de agentes. Ningún plan contenía el campo `tool_credentials`. Los eventos tampoco contenían ese campo, la ruta de la conexión privada ni la cabecera de delegación.
+
+### Pruebas automatizadas con datos aislados
+
+- [Dos servicios por TCP](../../../../PycharmProjects/magic-worlds-api/tests/integration/test_app_assistant_stack.py). Se ejecutaron los routers reales, el motor y MySQL de Magic Worlds con identidad de prueba, registro del motor en memoria y respuestas de modelo controladas por HTTP. Dos cuentas buscaron mundos del mismo nombre en espacios distintos. Cada una obtuvo su dato privado y su cita. Al suprimir el último evento se recuperó el resultado con una consulta por ejecución, sin repetir la generación.
+- En esa misma prueba se perdió el último evento en nueve decisiones de documento. Se crearon cinco tarjetas privadas (personaje, persona, mundo, objeto y plantilla de aventura), se aplicó un parche, se conservó una tarjeta sin cambios y se probaron propuesta, aplicación y ausencia de cambios de lorebook. La repetición devolvió el mismo recibo y dejó un crédito por intento exitoso.
+- Un recurso de dos páginas se leyó con una clave personal de prueba. La lectura del turno guardado funcionó sin clave. El POST sin clave devolvió 409 y el POST con clave recuperó el resultado. Hubo una ejecución y cero créditos de plataforma. Retirar el permiso del plan antes de la lectura o antes de guardar impidió escribir y liberó la reserva.
+- [Autorización y recuperación en MySQL](../../../../PycharmProjects/magic-worlds-api/tests/integration/test_app_tool_connection_database.py). Se probaron cruces de identidad, intento vencido, repetición concurrente, orden inverso, alteración de argumentos, revocación, límites, parada, pérdida de trabajador y de confirmación. Una respuesta incompleta o de otra ejecución no autorizó la escritura. [Las pruebas de edición](../../../../PycharmProjects/magic-worlds-api/tests/integration/test_app_assistant_tools_database.py) cubren también un destino editado por otro escritor. Se forzó un fallo de transacción después de insertar tarjeta y recibo. Tanto con clave personal como con cargo de plataforma se revirtieron los cambios, quedó registrado el fallo y el saldo se conservó.
+- [Servicio de inventario independiente](../../../../PycharmProjects/api.magic_llm/tests/test_routes/test_tool_connections.py). Dos proyectos usaron el mismo usuario, alias y clave simultáneamente. Cada uno consultó únicamente sus ejecuciones conectadas. El otro proyecto recibió 404. Se verificaron streaming, respuesta completa, reanudación con una credencial nueva, redirecciones rechazadas y ausencia de un secreto sintético en solicitudes al proveedor, eventos, errores, registros y persistencia. [MySQL del servicio de agentes](../../../../PycharmProjects/api.magic_llm/tests/integration/test_run_execution_lookup_database.py) confirmó la separación.
+- [Diagnóstico de perfiles](../../../../PycharmProjects/magic-worlds-api/tests/integration/test_llm_profile_execution_database.py). Un control demasiado amplio rechazó la prueba de perfil de `app_assistant` junto con las solicitudes antiguas. Se acotó el bloqueo al turno con herramientas y se probó el diagnóstico de perfil de plataforma y personal sin credencial de herramientas.
+- [Migración y reintentos](../../../../PycharmProjects/magic-worlds-api/tests/integration/test_assistant_terminal_attempts_database.py). Se verificaron el esquema nuevo, las actualizaciones desde revisiones anteriores, la repetición del migrador, el borrado de cuenta y la conservación del intento original.
+
+El siguiente comando pasó las 19 pruebas de integración seleccionadas. Se ejecuta desde `magic-worlds-api` con ambos entornos Python preparados y el socket de una instancia MySQL desechable dedicada a las pruebas.
+
+```bash
+MAGIC_LLM_TEST_SOURCE="$(cd ../api.magic_llm && pwd)" \
+LLM_PROFILE_TEST_MYSQL_SOCKET=/ruta/al/mysql-de-pruebas.sock \
+REQUIRE_DB_TESTS=1 .venv/bin/python -B -m pytest -q \
+  tests/integration/test_app_assistant_stack.py \
+  tests/integration/test_app_tool_connection_database.py
+```
+
+### Regresión y versiones
+
+**32.100 pruebas aprobadas, 82 omitidas, 380 excluidas y 54 fallos esperados.** Ningún fallo inesperado en las ejecuciones finales. Las revisiones identifican las bases de los cinco directorios de trabajo. Los resultados incluyen los cambios locales sin commit.
+
+| Repositorio | Base | Aprobadas | Resto de la selección |
+|---|---|---:|---|
+| `magic-worlds` | `27ed5947` | 6.606 | 33 omitidas. Compilación y tipos de Storybook correctos. |
+| `magic-worlds-api` | `151a5d0` | 16.098 | 3 omitidas y 12 excluidas. MySQL 8.4 y Redis aislados. |
+| `api.magic_llm` | `6fc4b38` | 3.424 | 45 omitidas, 34 excluidas y 54 fallos esperados. Incluye persistencia en MySQL. |
+| `magic-agents` | `31214eb` | 3.413 | Una omitida y cuatro excluidas. |
+| `magic-llm` | `e770be7` | 2.559 | 330 excluidas. |
+
+El cliente usó Node 24.16.0 y pnpm 11.5.1. La API de Magic Worlds usó Python 3.13.18. El entorno Python 3.14.4 de `api.magic_llm` importó directamente los directorios de trabajo de `magic-llm` (módulo 0.1.57) y `magic-agents` (módulo 0.0.67). Los metadatos de instalación editable aún indican 0.1.38 y 0.0.49 respectivamente. Se verificaron las rutas de importación y la presencia de `tool_policy` y `RemoteToolPolicy`.
+
+Entre las pruebas omitidas o excluidas figuran la impresión de PDF sin Chromium, los contratos externos de autenticación y voz, otros proveedores y servicios opcionales. Pytest emitió avisos en la API de Magic Worlds y en el servicio de agentes. Vite avisó del tamaño de algunos paquetes. En los archivos TypeScript afectados, ESLint mantuvo los mismos 38 errores de `no-explicit-any` y cinco avisos de dependencias de hooks que la revisión base. Los resultados se limitan al entorno local y a las selecciones indicadas.
+
+## Archivos modificados
+
+<details>
+<summary>Rutas por repositorio de esta entrega</summary>
+
+Se indican las rutas relativas de los archivos editados o creados para este cambio. Algunos ya tenían cambios locales. En la configuración local ignorada de `api.magic_llm/.env` también se añadió el mapa `TOOL_CONNECTIONS`. Su valor queda fuera del repositorio.
+
+**magic-worlds** (24)
+
+```text
+docs/111226_refactor/README.md
+docs/FEATURE_STATUS.md
+docs/README.md
+docs/ROADMAP.md
+docs/app_assistant/README.md
+docs/mcp_server/02_cards_and_assistants.md
+src/app/i18n/locales/en.ts
+src/app/i18n/locales/es.ts
+src/features/appAssistant/appKnowledge.test.ts
+src/features/appAssistant/appKnowledge.ts
+src/features/appAssistant/components/AppAssistantPage.lorebookReview.test.tsx
+src/features/appAssistant/components/AppAssistantPage.tsx
+src/features/appAssistant/components/AssistantFocusPicker.tsx
+src/features/appAssistant/hooks/useAssistantKnowledge.test.tsx
+src/features/appAssistant/hooks/useAssistantKnowledge.ts
+src/features/appAssistant/hoverCards/HoverCard.tsx
+src/features/appAssistant/hoverCards/HoverCardView.stories.tsx
+src/features/appAssistant/hoverCards/HoverCardView.tsx
+src/features/appAssistant/hoverCards/HoverCards.test.tsx
+src/features/appAssistant/hoverCards/HoverCardsProvider.tsx
+src/features/creation/common/components/assistant/useAssistant.test.tsx
+src/features/creation/common/components/assistant/useAssistant.ts
+src/infrastructure/api/assistantContract.test.ts
+src/infrastructure/api/index.ts
+```
+
+**magic-worlds-api** (63)
+
+```text
+docs/README.md
+docs/api_usage/app_assistant_tools.md
+docs/api_usage/assistant.md
+docs/api_usage/mcp.md
+docs/architecture.md
+docs/configuration.md
+docs/database.md
+docs/operations.md
+scripts/upgrades/runner.py
+scripts/upgrades/steps/__init__.py
+scripts/upgrades/steps/app_intents.py
+scripts/upgrades/steps/app_tools.py
+src/agent_graphs/README.md
+src/agent_graphs/builtin_agents.v1.json
+src/agent_graphs/runtime/app_assistant.v3.json
+src/database/mysql/app_assistant_store.py
+src/database/mysql/app_tool_store.py
+src/database/mysql/assistant_turn_store.py
+src/database/mysql/bootstrap.py
+src/database/mysql/db.sql
+src/database/mysql/llm_execution_admission.py
+src/models/app_assistant.py
+src/models/app_assistant_result.py
+src/routes/assistant.py
+src/services/assistants/app_content.py
+src/services/assistants/app_remote.py
+src/services/assistants/app_workflow.py
+src/services/assistants/execution.py
+src/services/builtin_agent_graphs.py
+src/services/legacy_frozen_payloads.py
+src/services/llm_execution_tools.py
+src/services/llm_execution_transport.py
+src/services/llm_workflow_execution.py
+tests/agent_graphs/test_builtin_agent_registry.py
+tests/assistant_route_fixture.py
+tests/fixtures/app_tool_client.py
+tests/fixtures/llm_transport.py
+tests/integration/test_app_assistant_search_database.py
+tests/integration/test_app_assistant_stack.py
+tests/integration/test_app_assistant_tools_database.py
+tests/integration/test_app_tool_connection_database.py
+tests/integration/test_assistant_preferences_upgrade_database.py
+tests/integration/test_assistant_profile_execution_database.py
+tests/integration/test_assistant_terminal_attempts_database.py
+tests/integration/test_file_store_upgrade_database.py
+tests/integration/test_job_model_upgrade_database.py
+tests/integration/test_llm_profile_execution_database.py
+tests/integration/test_llm_tools_execution_database.py
+tests/integration/test_lorebook_review_database.py
+tests/integration/test_model_defaults_upgrade_database.py
+tests/integration/test_novel_stash_upgrade_database.py
+tests/integration/test_schema_cleanup_upgrade_database.py
+tests/integration/test_studio_graphs_upgrade_database.py
+tests/models/test_assistant_turn_transactions.py
+tests/models/test_user_data_wipe.py
+tests/routes/test_assistant_routes.py
+tests/services/test_app_assistant_tools.py
+tests/services/test_assistant_upstream_contract.py
+tests/services/test_llm_execution_tools.py
+tests/services/test_llm_execution_transport.py
+tests/services/test_tool_call_extra_content.py
+tests/test_runtime_config.py
+tests/test_schema_bootstrap.py
+```
+
+**api.magic_llm** (20)
+
+```text
+.env.example
+docs/public_agent_completions.md
+src/db/interaction.py
+src/db/native_execution.py
+src/main.py
+src/models/completion.py
+src/routes/completions.py
+src/routes/runs.py
+src/routes/strict_json.py
+src/services/interaction_admission.py
+src/util/agt_flow.py
+src/util/execution_recovery.py
+src/util/request_credentials.py
+src/util/reserved_env.py
+src/util/tool_connections.py
+tests/fixtures/interaction_admission.py
+tests/fixtures/native_runtime.py
+tests/fixtures/tool_connection_server.py
+tests/integration/test_run_execution_lookup_database.py
+tests/test_routes/test_tool_connections.py
+```
+
+**magic-agents** (7)
+
+```text
+docs/nodes/llm.md
+magic_agents/agt_flow.py
+magic_agents/hooks/hook_relay.py
+magic_agents/models/factory/Nodes/LlmNodeModel.py
+magic_agents/node_system/NodeLLM.py
+magic_agents/remote_tools.py
+tests/nodes/llm/test_mixed_tools.py
+```
+
+**magic-llm** (4)
+
+```text
+docs/agents/production-integration.md
+magic_llm/__init__.py
+magic_llm/agent/async_agent_loop.py
+tests/test_agent_loop_control.py
+```
+
+</details>
+
+<details>
+<summary>Archivo de la investigación del 11 de diciembre</summary>
+
+El [registro original de ejecución](https://github.com/Andres77872/magic-worlds/blob/71bd63e97bae6945b9c4be4b8286b18352e32cac/docs/111226_refactor/README.md) conserva las revisiones, resultados y limitaciones de aquella ronda. Los documentos 01 a 13 son antecedentes. La implementación descrita arriba sustituye D-9 y fija el alcance de MWA-8.
+
+- [Arquitectura](01_arquitectura_actual.md), [hallazgos](02_hallazgos.md), [estándares](03_estandares_industria.md) y [conformidad](04_conformidad_openai.md).
+- Inventarios de [la API compartida](05_limpieza_api_magic_llm.md), [el motor](06_limpieza_magic_agents_magic_llm.md) y [Magic Worlds](07_limpieza_magic_worlds.md).
+- [Diseño inicial](08_primitivas_objetivo.md), [propuesta](09_plan.md), [pruebas](10_pruebas_y_validaciones.md), [grafos](11_refactor_de_los_json.md), [integración](12_magic_worlds_prueba_de_integracion.md) y [agrupación original en YouTrack](13_issues_youtrack.md).
+
+</details>

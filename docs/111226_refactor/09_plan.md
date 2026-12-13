@@ -1,4 +1,6 @@
-# 09 · Plan del refactor
+# 09 · Propuesta del refactor del 11 de diciembre
+
+> **Archivo de la investigación.** El [plan consolidado de MWA-8](README.md) sustituye la decisión D-9 y define el alcance, las pruebas y la limpieza del asistente general.
 
 Orden de trabajo por fases. Los identificadores remiten a [02_hallazgos.md](02_hallazgos.md) y a los manifiestos 05 a 07. El diseño está en [08_primitivas_objetivo.md](08_primitivas_objetivo.md), la migración de los JSON en [11_refactor_de_los_json.md](11_refactor_de_los_json.md) y las pruebas (`T-nn`, `H-nn`) en [10_pruebas_y_validaciones.md](10_pruebas_y_validaciones.md).
 
@@ -48,7 +50,7 @@ Lo que ya decidiste durante la auditoría. El plan las da por fijas.
 | D-6 | **Fixtures de la base** | 78 agentes de prueba, 17 títulos repetidos, 4 agentes vacíos | Conservar un juego como corpus de regresión. Borrar los repetidos y los vacíos. |
 | D-7 | **Cómo resuelve el runtime un `client` por referencia** | Magic Worlds decide el modelo por usuario y actividad, con claves propias; el runtime no conoce esos datos | El grafo nombra roles (`ref: "primary"`). La petición trae los enlaces: motor, modelo, ajustes y credenciales por rol. Un agente guardado puede traer enlaces por defecto. El runtime no tiene catálogo de perfiles propio. |
 | D-8 | **Dónde viven la biblioteca estándar y el catálogo de ejemplos** | Hoy hay siete conjuntos de ejemplos entre `magic-ui` y `magic-agents` | En `magic-agents`, como JSON versionado que su suite ejecuta. `magic-ui` los lee para su documentación; no mantiene copia. |
-| D-9 | **Bucle del asistente de la app** | Las herramientas disponibles cambian en cada paso según el estado del backend | El backend conserva el bucle de pasos, sin cirugía de grafo: lista de herramientas como entrada y resultados como `role: "tool"`, que el runtime ya acepta. |
+| D-9 | Ciclo del asistente de la app | Decisión sustituida | [Un solo ciclo en el motor compartido](README.md#un-turno-completo) |
 | D-10 | **Lorebook en el chat** | No está comprobado que `codex` reproduzca los presupuestos del producto | La activación se queda en el backend y el resultado entra como entrada declarada. |
 | D-11 | **Referencia a un nodo custom: con o sin revisión** | Las revisiones existen en la base; hoy todas son `seed` | Sin revisión usa la estable; se puede fijar una. La ejecución registra cuál usó. |
 | D-12 | **Campo `iterate` del `llm`** | Lo llevan los 26 grafos de Magic Worlds. No está probado que sea redundante: los ejecutores ya reinician la respuesta en tres sitios. | No quitarlo en la migración. Escribir primero la prueba; si es redundante, se retira después. |
@@ -221,7 +223,7 @@ Detalle en [08](08_primitivas_objetivo.md), secciones "Nodos custom" y "Catálog
 | 7.1 | Magic Worlds: comprobar que los 26 grafos, ya migrados por bloques en las fases 2 a 4, cumplen el criterio de [12](12_magic_worlds_prueba_de_integracion.md); consolidarlos en unos 12 | BE-09, BE-10 |
 | 7.2 | Turno de chat: lectura de tarjetas como herramienta; lo que cambia por turno, después del historial | BE-24 |
 | 7.3 | Eventos del runtime en lugar de `RoleplayJsonStream`, `ThinkingFilter` y el ensamblado de tool calls | BE-02 a BE-04, BE-11 |
-| 7.4 | Asistente de la app: pasos sin cirugía de grafo (D-9) | BE-07 |
+| 7.4 | Alcance sustituido por la [implementación y limpieza de MWA-8](README.md#implementación-y-limpieza) | BE-07 |
 | 7.5 | Un fallo de metadatos no anula el turno; texto parcial guardado (D-5) | BE-21, FE-02 |
 | 7.6 | Timeout por llamada; cliente HTTP compartido; reservas expiradas | BE-20, BE-25, BE-27 |
 | 7.7 | Frontend: corte por inactividad, parser tolerante, copias de error | FE-01, FE-05, FE-10 |

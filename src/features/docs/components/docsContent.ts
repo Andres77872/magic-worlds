@@ -17,6 +17,7 @@ import {
     Compass,
     CirclePlay,
     Copy,
+    Monitor,
     FilePlus2,
     FileText,
     FolderOpen,
@@ -40,6 +41,7 @@ import {
     Phone,
     PhoneOff,
     Play,
+    Plug,
     Radio,
     Route,
     Save,
@@ -148,6 +150,15 @@ export interface DocsContent {
     playGuide: GuideItem[]
     modelGuide: GuideItem[]
     assistantGuide: GuideItem[]
+    mcp: {
+        address: GuideItem
+        apps: GuideItem[]
+        tips: GuideItem[]
+        copy: string
+        copied: string
+        copyFailed: string
+        openAssistant: string
+    }
     voicePresetGuide: GuideItem[]
     voiceGuide: GuideItem[]
     writingGuide: GuideItem[]
@@ -191,6 +202,7 @@ type SectionId =
     | 'play'
     | 'aiSettings'
     | 'assistant'
+    | 'mcp'
     | 'voicePresets'
     | 'voice'
     | 'writing'
@@ -244,6 +256,7 @@ const SECTION_SOURCES: readonly SectionSource[] = [
     { id: 'play', key: 'play', icon: Swords },
     { id: 'ai-settings', key: 'aiSettings', icon: Sparkles, tone: 'arcane' },
     { id: 'assistant', key: 'assistant', icon: Bot, tone: 'arcane' },
+    { id: 'mcp', key: 'mcp', icon: Plug, tone: 'arcane' },
     { id: 'voice-presets', key: 'voicePresets', icon: AudioLines },
     { id: 'voice', key: 'voice', icon: Mic },
     { id: 'writing', key: 'writing', icon: BookOpenText, tone: 'arcane' },
@@ -347,6 +360,22 @@ const ASSISTANT_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'scope', icon: ShieldCheck },
 ]
 
+// The connector is reached from the other app, even when Docs runs on localhost.
+const MCP_ADDRESS = 'https://api-magic-worlds.arz.ai/mcp'
+
+const MCP_APPS: readonly GuideItemSource[] = [
+    { key: 'codexPlugin', icon: Plug },
+    { key: 'codexLocal', icon: Monitor },
+    { key: 'claude', icon: Bot },
+]
+
+const MCP_TIPS: readonly GuideItemSource[] = [
+    { key: 'ask', icon: MessageCircle },
+    { key: 'shared', icon: BookOpen },
+    { key: 'access', icon: ShieldCheck },
+    { key: 'review', icon: Pencil },
+]
+
 const VOICE_PRESET_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'reusable', icon: AudioLines },
     { key: 'studio', icon: Wand2 },
@@ -412,6 +441,7 @@ const BEST_PRACTICE_KEYS = [
 const SECTION_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
     play: ['adventures'],
     assistant: ['appAssistant'],
+    mcp: ['appAssistant'],
     'voice-presets': ['voices'],
     voice: ['calls'],
     writing: ['lorebooks', 'novels'],
@@ -537,6 +567,15 @@ export function getDocsContent(t: TFunction, planAccess: DocsPlanAccess = 'known
         playGuide: guideItems('docs.guides.play', PLAY_GUIDE_SOURCES),
         modelGuide: guideItems('docs.guides.aiSettings', MODEL_GUIDE_SOURCES),
         assistantGuide: guideItems('docs.guides.assistant', ASSISTANT_GUIDE_SOURCES),
+        mcp: {
+            address: { title: t('docs.guides.mcp.address'), body: MCP_ADDRESS, icon: Link2 },
+            apps: guideItems('docs.guides.mcp', MCP_APPS),
+            tips: guideItems('docs.guides.mcp', MCP_TIPS),
+            copy: t('docs.guides.mcp.copy'),
+            copied: t('docs.guides.mcp.copied'),
+            copyFailed: t('docs.guides.mcp.copyFailed'),
+            openAssistant: t('docs.guides.mcp.openAssistant'),
+        },
         voicePresetGuide: guideItems('docs.guides.voicePresets', VOICE_PRESET_GUIDE_SOURCES),
         voiceGuide: guideItems('docs.guides.voice', VOICE_GUIDE_SOURCES),
         writingGuide: guideItems('docs.guides.writing', WRITING_GUIDE_SOURCES),
@@ -587,6 +626,8 @@ export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[]
             return docs.modelGuide
         case 'assistant':
             return docs.assistantGuide
+        case 'mcp':
+            return [docs.mcp.address, ...docs.mcp.apps, ...docs.mcp.tips]
         case 'voice-presets':
             return docs.voicePresetGuide
         case 'voice':

@@ -1,6 +1,8 @@
-# 12 · Magic Worlds como prueba de integración del runtime
+# 12 · Inventario de integración del 11 de diciembre
 
-Magic Worlds es el proyecto más grande que usa agentes. Este documento fija qué necesita cada uno de sus grafos del runtime y en qué orden se migran, de modo que cada fase del [plan](09_plan.md) se cierre con funciones reales del producto y no solo con pruebas del runtime.
+> **Archivo de la investigación.** Para el asistente general rigen las [pruebas de cierre de MWA-8](README.md#pruebas-de-cierre). Las demás migraciones de este inventario quedan fuera de ese alcance.
+
+Este inventario recoge las necesidades de los grafos y el orden de migración que proponía el [diseño inicial](09_plan.md).
 
 Inventario hecho el 11 de diciembre de 2026 sobre `magic-worlds-api` en `5f29444` (9-dic). Las rutas son relativas a `magic-worlds-api/src`. Los identificadores `BE-`, `MA-` remiten a [02_hallazgos.md](02_hallazgos.md).
 
@@ -40,7 +42,7 @@ Un grafo está migrado cuando cumple las cuatro condiciones:
 | `runtime/card_assistant_*_{patch,no_patch}.v2` (8) | Asistente del editor de tarjetas | 7 u 8 | Elige variante según tipo de tarjeta y si está guardada (`assistants/card.py:563-580`); renderiza `target_json` (`core.py:366-391`); fuerza `stream`; recorta historial. Salida: exige exactamente un tool call (`core.py:145`) | Entrada declarada `target_json`. Lista de herramientas como entrada (la de parche solo si la tarjeta está guardada). Quedan 4 grafos, o 1 con el esquema de tarjeta como entrada |
 | `runtime/lorebook_assistant.v2` (1) | Asistente de lorebook | 8; se envían 6 o 7 | Construye una herramienta desde el esquema de otra, borra 1 o 2 nodos de herramienta y **sustituye el prompt del JSON por una constante de Python** (`assistants/lorebook_review.py:19-67`) | Sobre todo reescribir el JSON: hoy su prompt y una de sus herramientas nunca se envían. Después, lista de herramientas como entrada |
 | `runtime/novel_assistant.v2` (1) | Asistente de Story Studio | 6 | Renderiza el paquete de contexto; antepone pares de historial con su propio bucle de presupuesto (`assistants/novel.py:95-144`); añade una instrucción al system prompt (`138-140`) | Entradas declaradas. Mensajes como entrada, con la política de contexto del runtime |
-| `runtime/app_assistant.v2` (1) | Asistente de la app | 5; se inyectan N `node_tool` por turno | Inyecta herramientas según la política y el estado (`assistants/app_tools.py:37-120`), tomando las de documento de los grafos de tarjeta y lorebook. Por paso (máximo 10, 8 lecturas): quita herramientas, renumera handles, mete los resultados en un mensaje de usuario y reenvía (`assistants/app_workflow.py:27-42`, `201-300`) | Lista de herramientas como entrada y continuación con `role: "tool"`. El backend sigue decidiendo qué herramientas hay en cada paso (decisión D-9) |
+| `runtime/app_assistant.v2` (1) | Asistente de la app | 5 más las herramientas de cada turno | En la versión auditada, el backend reconstruía el grafo y reenviaba la petición por paso. | [Estado actual y objetivo de MWA-8](README.md) |
 | `runtime/image_prompt_generation.v2` (1) | Prompt de retrato de tarjeta | 6 | Sustituye 4 marcadores; parchea el esquema: `maxLength` y `enum` (`prompt_agent.py:228-277`) | Entradas declaradas. Puerto `schema` alimentado por una entrada |
 | `runtime/theme_song_prompt_{ace_step,minimax_music_3}.v2` (2) | Letra y estilo de canciones | 6 | Elige grafo por modelo; sustituye 4 marcadores (`prompt_agent.py:225-269`) | Entradas declaradas. Un grafo con el esquema como entrada |
 | `runtime/lorebook_resource_extraction.v2` (1) | Extracción de recursos a lorebook | 6 | Renderiza el mensaje de usuario desde una plantilla en `metadata` (`lorebook_resources.py:559-604`). JSON estricto sin esquema (BE-31) | Entradas declaradas. Puerto `schema` |
@@ -78,7 +80,7 @@ Cada bloque cierra una fase del plan. Se empieza por los grafos que menos piden 
 | 3 | Moderación de voz, llamadas de voz | 3 | Propagación de fallos; salida `reasoning`; eventos tipados |
 | 4 | Tarjetas (4), escenas (`story_inline` desaparece) | 4 | Salida JSON con deltas por campo; `stream` como opción de la petición |
 | 5 | Asistentes de tarjeta (8 → 4 o 1), lorebook, novela | 4 | Lista de herramientas como entrada; herramientas del cliente con vista previa de argumentos |
-| 6 | Asistente de la app | 4 | Continuación con `role: "tool"`; presupuesto de pasos |
+| 6 | Asistente de la app | 4 | [Prueba del turno completo](README.md#pruebas-de-cierre) |
 | 7 | Trío de chat | 4 | Herramientas mixtas; visibilidad de salida; contexto después del historial |
 | 8 | `structured_writer`, `card_reader` y la biblioteca de herramientas como nodos custom | 6 | `inner` por referencia |
 | 9 | Borrar la fontanería del backend | 7 | — |
@@ -110,6 +112,6 @@ Cada bloque cierra una fase del plan. Se empieza por los grafos que menos piden 
 
 | Caso | Por qué | Propuesta |
 |---|---|---|
-| Asistente de la app: las herramientas disponibles cambian en cada paso según el estado del backend | El bucle del runtime no puede consultar ese estado | El backend conserva el bucle de pasos, pero sin cirugía de grafo: cada paso es una petición con la lista de herramientas como entrada y los resultados como `role: "tool"` (D-9) |
+| Asistente de la app | La selección de herramientas depende del estado del turno. | D-9 sustituida por el [contrato de herramientas por ronda](README.md#grafo-y-permisos). |
 | Lorebook mediante el nodo `codex` | No está comprobado que `codex` reproduzca los presupuestos y la regla del primer libro | Dejar la activación en el backend y pasar el resultado como entrada (D-10) |
 | Metadatos de traza dentro del grafo | No son parte del agente | Registro en el backend, asociado al id de ejecución |

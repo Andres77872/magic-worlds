@@ -6,19 +6,20 @@
  * and continues in its editor. Everything arrives through props so Storybook
  * can render every state without the API.
  *
- * Arcane marks the assistant's side (avatar ring, context panel, "thinking");
+ * Arcane marks the assistant's side (header, context panel, "thinking");
  * ember stays with the reader's own actions (send, active thread, new chat).
  */
 import type { MouseEvent, ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, History, LogIn, MessageSquarePlus, MessagesSquare, RefreshCw, SlidersHorizontal, Unplug } from 'lucide-react'
-import { Avatar, Button, Drawer, Eyebrow, Icon, IconButton, IconTile, Tag, cx } from '@/ui/primitives'
+import { ArrowRight, History, LogIn, MessageSquarePlus, MessagesSquare, RefreshCw, SlidersHorizontal, Sparkles, Unplug } from 'lucide-react'
+import { Button, Drawer, Eyebrow, Icon, IconButton, IconTile, Tag, cx } from '@/ui/primitives'
 import { AssistantBanner } from '@/features/creation/common/components/assistant/AssistantBanner'
 import { AssistantComposer } from '@/features/creation/common/components/assistant/AssistantComposer'
 import { AssistantMessageList } from '@/features/creation/common/components/assistant/AssistantMessageList'
 import {
     conversationTargetId,
+    type AssistantActivity,
     type AssistantNotice,
     type AssistantStatus,
     type AssistantTurn,
@@ -30,6 +31,7 @@ import { AssistantConversationRail } from './AssistantConversationRail'
 import { AssistantKnowledgePanel, type AssistantKnowledgePanelProps } from './AssistantKnowledgePanel'
 import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
 import { AppAssistantRunDetails } from './AppAssistantRunDetails'
+import { AppAssistantActivity } from './AppAssistantActivity'
 
 export interface AppAssistantViewProps {
     signedIn: boolean
@@ -61,7 +63,7 @@ export interface AppAssistantViewProps {
     sendGate?: () => true | Promise<boolean>
     toolControl?: ReactNode
     sendDisabled?: boolean
-    activity?: string | null
+    activity?: AssistantActivity
     onSend: (text: string) => void
     onStop: () => void
     /** Omitted while read-only: a retry would send the turn again. */
@@ -121,16 +123,14 @@ function Welcome({ suggestions, knowledgeSummary, disabled, onSend }: {
 }) {
     const { t } = useTranslation()
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-8 sm:px-6 sm:py-12">
-            <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 text-center">
-                <Avatar name={t('appAssistant.avatarName')} size={64} ring="arcane" />
-                <Eyebrow tone="arcane">{t('appAssistant.eyebrow')}</Eyebrow>
-                <h2 className="font-display text-h2 font-semibold leading-tight text-parchment-50">{t('appAssistant.welcome.title')}</h2>
-                <p className="max-w-prose font-narrative text-narrative text-parchment-300">{t('appAssistant.welcome.body')}</p>
+        <div className="@container min-h-0 flex-1 overflow-y-auto px-4 sm:px-6">
+            <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center gap-3 py-6 text-center">
+                <h2 className="font-display text-h2 font-semibold text-balance text-parchment-50">{t('appAssistant.welcome.title')}</h2>
+                <p className="max-w-lg font-narrative text-roleplay text-balance text-parchment-200">{t('appAssistant.welcome.body')}</p>
                 {knowledgeSummary && (
-                    <p className="font-mono text-caption text-arcane-300" data-testid="assistant-knowledge-summary">{knowledgeSummary}</p>
+                    <p className="font-ui text-label text-balance text-arcane-300" data-testid="assistant-knowledge-summary">{knowledgeSummary}</p>
                 )}
-                <ul className="mt-4 grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-2">
+                <ul className="mt-3 grid w-full grid-cols-1 gap-2.5 text-left @lg:grid-cols-2">
                     {suggestions.map((suggestion) => (
                         <li key={suggestion.key}>
                             <button
@@ -138,15 +138,15 @@ function Welcome({ suggestions, knowledgeSummary, disabled, onSend }: {
                                 disabled={disabled}
                                 onClick={() => onSend(t(`appAssistant.suggestions.${suggestion.key}.prompt`))}
                                 className={cx(
-                                    'group flex h-full w-full items-start gap-3 rounded-lg border border-parchment-50/[.08] bg-ink-700 p-4 text-left transition-all',
-                                    'hover:-translate-y-[3px] disabled:pointer-events-none disabled:opacity-60',
-                                    suggestion.tone === 'arcane' ? 'hover:shadow-card-hover-arcane' : 'hover:shadow-card-hover',
+                                    'group flex h-full w-full items-center gap-3 rounded-lg border border-line bg-surface-raised/70 p-3 text-left transition-colors',
+                                    'hover:bg-surface-overlay disabled:pointer-events-none disabled:opacity-60',
+                                    suggestion.tone === 'arcane' ? 'hover:border-arcane-500/50' : 'hover:border-ember-500/50',
                                 )}
                             >
-                                <IconTile icon={suggestion.icon} tone={suggestion.tone} size="sm" glow />
+                                <Icon icon={suggestion.icon} className={cx('ml-1 shrink-0', suggestion.tone === 'arcane' ? 'text-arcane-300' : 'text-ember-400')} />
                                 <span className="min-w-0">
                                     <span className="block font-ui text-label font-semibold text-parchment-50">{t(`appAssistant.suggestions.${suggestion.key}.label`)}</span>
-                                    <span className="mt-0.5 block font-ui text-caption leading-relaxed text-parchment-400">{t(`appAssistant.suggestions.${suggestion.key}.hint`)}</span>
+                                    <span className="mt-0.5 block font-ui text-caption leading-snug text-parchment-300">{t(`appAssistant.suggestions.${suggestion.key}.hint`)}</span>
                                 </span>
                             </button>
                         </li>
@@ -198,7 +198,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
     const foreign = active !== null && active.kind !== 'app' ? active : null
     const activeTag = active ? assistantTag(active) : null
     const activeLabel = active ? conversationLabel(active, props.targetNames) : null
-    const showWelcome = !props.turns.length && props.status !== 'switching' && !foreign
+    const showWelcome = !props.turns.length && !busy && !foreign
     const offline = Boolean(props.unavailable)
 
     if (!props.signedIn) {
@@ -258,15 +258,15 @@ export function AppAssistantView(props: AppAssistantViewProps) {
             </aside>
 
             <section aria-label={t('appAssistant.title')} className="flex min-w-0 flex-1 flex-col">
-                <header className="flex items-center gap-3 border-b border-parchment-50/[.08] px-4 py-3 sm:px-6">
+                <header className="flex shrink-0 items-center gap-1.5 border-b border-line-faint px-2 py-2 sm:gap-3 sm:px-6 sm:py-3">
                     <IconButton label={t('appAssistant.history.open')} className="lg:hidden" onClick={() => setHistoryOpen(true)}>
-                        <History size={18} />
+                        <Icon icon={History} />
                     </IconButton>
-                    <Avatar name={t('appAssistant.avatarName')} size={38} ring="arcane" status={streaming ? 'think' : 'none'} />
+                    <IconTile icon={Sparkles} size="sm" tone="arcane" className={cx('mr-1 sm:mr-0', streaming && 'animate-think')} />
                     <div className="min-w-0 flex-1">
-                        <h1 className="truncate font-display text-[21px] font-semibold leading-tight text-parchment-50">{t('appAssistant.title')}</h1>
-                        <p className="flex min-w-0 items-center gap-2 font-ui text-caption text-parchment-400">
-                            {activeTag && (
+                        <h1 className="truncate font-display text-h3 font-semibold text-parchment-50">{t('appAssistant.title')}</h1>
+                        <p className="flex min-w-0 items-center gap-2 font-ui text-caption text-parchment-300">
+                            {foreign && activeTag && (
                                 <Tag className="shrink-0 gap-1">
                                     <Icon icon={ASSISTANT_TAG_ICONS[activeTag]} size={12} />
                                     {/* Narrow headers keep the room for the name; the icon still tags the kind. */}
@@ -279,10 +279,10 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                         </p>
                     </div>
                     <IconButton label={t('appAssistant.history.newChat')} disabled={busy || offline} className="lg:hidden" onClick={props.onNewConversation}>
-                        <MessageSquarePlus size={18} />
+                        <Icon icon={MessageSquarePlus} />
                     </IconButton>
                     <IconButton label={t('appAssistant.knowledge.open')} className="xl:hidden" onClick={() => setContextOpen(true)}>
-                        <SlidersHorizontal size={18} />
+                        <Icon icon={SlidersHorizontal} />
                     </IconButton>
                 </header>
 
@@ -304,6 +304,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                                 suggestions={[]}
                                 onSuggestion={props.onSend}
                                 conversationKey={activeId}
+                                renderActivity={pending => <AppAssistantActivity pending={pending} activity={props.activity} />}
                                 renderDetails={turn => {
                                     const run = turn.message.metadata?.app_run
                                     return isAppAssistantRun(run, undefined, turn.message.content) ? <AppAssistantRunDetails run={run} /> : null
@@ -313,7 +314,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                     )}
                 </div>
 
-                <div className="mx-auto w-full max-w-3xl px-3 pb-3 sm:px-4 sm:pb-4">
+                <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-1 pb-2 sm:px-4 sm:pb-3">
                     {props.notice && (
                         <div className="mb-2 overflow-hidden rounded-lg">
                             <AssistantBanner
@@ -333,17 +334,18 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                     ) : (
                         <>
                             <AssistantComposer
+                                bare
                                 streaming={streaming}
+                                stopping={props.activity?.stopping}
                                 disabled={props.status === 'switching' || offline || Boolean(props.readOnly) || props.sendDisabled}
-                                placeholder={offline ? t('appAssistant.notices.unavailable') : t('appAssistant.composerPlaceholder')}
+                                placeholder={offline ? t('appAssistant.notices.unavailable')
+                                    : t(streaming ? 'appAssistant.followUpPlaceholder' : 'appAssistant.composerPlaceholder')}
                                 onSend={props.onSend}
                                 onStop={props.onStop}
                                 gate={props.sendGate}
                                 notice={props.keyBar}
-                                className="rounded-xl border shadow-md"
                             />
-                            {props.activity && streaming && <p role="status" className="mt-2 font-ui text-caption text-arcane-300">{props.activity}</p>}
-                            <p className="mt-2 text-center font-ui text-micro text-parchment-500">{t('appAssistant.disclaimer')}</p>
+                            <p className="mt-2 text-center font-ui text-caption text-balance text-parchment-400">{t('appAssistant.disclaimer')}</p>
                         </>
                     )}
                 </div>

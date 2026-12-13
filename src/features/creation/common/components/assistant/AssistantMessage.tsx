@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Check, Sparkles } from 'lucide-react'
 import { CopyTextButton } from '@/ui/components'
-import { Badge, Eyebrow } from '@/ui/primitives'
+import { Badge, Icon } from '@/ui/primitives'
 import { formatApiTime } from '@/utils/time'
 import { formatAppliedChange } from './appliedActions'
 import { AssistantMarkdown } from './AssistantMarkdown'
@@ -22,44 +22,33 @@ export function AssistantMessage({ turn }: { turn: AssistantTurn }) {
         return (
             <div className="flex flex-col items-end gap-1">
                 <div className="flex items-center gap-2">
-                    {time && <span className="font-mono text-[11px] text-parchment-500">{time}</span>}
-                    <Eyebrow tone="ember" className="text-[10px]">{t('creation.common.assistant.you')}</Eyebrow>
+                    {time && <span className="font-mono text-meta text-parchment-400">{time}</span>}
+                    <span className="font-ui text-label font-semibold text-ember-400">{t('creation.common.assistant.you')}</span>
                     {canCopy && <CopyTextButton text={message.content} onError={(error) => console.error('Failed to copy assistant message:', error)} />}
                 </div>
-                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-[4px] border border-ember-500/30 bg-ember-500/[.14] px-3.5 py-2.5 font-ui text-[14px] leading-relaxed text-parchment-50">
+                <div className="max-w-[85%] rounded-xl rounded-br-xs border border-ember-500/25 bg-ember-500/10 px-4 py-2.5 font-ui text-body whitespace-pre-wrap wrap-anywhere text-parchment-50">
                     {message.content}
                 </div>
             </div>
         )
     }
 
-    if (message.status === 'failed') {
-        return (
-            <div className="flex flex-col items-start gap-1">
-                <div className="flex items-center gap-2">
-                    <Eyebrow tone="arcane" className="text-[10px]">{t('creation.common.assistant.label')}</Eyebrow>
-                    {canCopy && <CopyTextButton text={message.content} onError={(error) => console.error('Failed to copy assistant message:', error)} />}
-                </div>
-                {isInterrupted ? <AssistantMarkdown content={message.content} isStreaming={false} /> : (
-                    <div className="rounded-lg border border-blood-500/40 bg-blood-500/10 px-3 py-2 font-ui text-[13px] leading-relaxed text-parchment-100">
-                        {message.content}
-                    </div>
-                )}
-                {isInterrupted && <span className="font-ui text-[11px] italic text-parchment-400">{t('streaming.interrupted')}</span>}
-            </div>
-        )
-    }
-
+    const failed = message.status === 'failed'
     return (
-        <div className="flex flex-col items-start gap-1">
-            <div className="flex items-center gap-2">
-                <Eyebrow tone="arcane" className="text-[10px]">{t('creation.common.assistant.label')}</Eyebrow>
-                {time && <span className="font-mono text-[11px] text-parchment-500">{time}</span>}
+        <div className="flex flex-col items-start gap-1 wrap-anywhere">
+            <div className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+                <Icon icon={Sparkles} size={16} className="text-arcane-400" />
+                <span className="font-ui text-label font-semibold text-arcane-300">{t('creation.common.assistant.label')}</span>
+                {time && <span className="font-mono text-meta text-parchment-400">{time}</span>}
                 {canCopy && <CopyTextButton text={message.content} onError={(error) => console.error('Failed to copy assistant message:', error)} />}
             </div>
-            <AssistantMarkdown content={message.content} isStreaming={isStreaming} />
-            {isInterrupted && <span className="font-ui text-[11px] italic text-parchment-400">{t('creation.common.assistant.stopped')}</span>}
-            {appliedChanges.length > 0 && (
+            {failed && !isInterrupted ? (
+                <div className="rounded-lg border border-blood-500/40 bg-blood-500/10 px-3 py-2 font-ui text-label leading-relaxed text-parchment-100">
+                    {message.content}
+                </div>
+            ) : <AssistantMarkdown content={message.content} isStreaming={isStreaming} />}
+            {isInterrupted && <span className="font-ui text-caption italic text-parchment-400">{t(failed ? 'streaming.interrupted' : 'creation.common.assistant.stopped')}</span>}
+            {!failed && appliedChanges.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
                     {appliedChanges.map((change, index) => {
                         const { label, title } = formatAppliedChange(change, t)

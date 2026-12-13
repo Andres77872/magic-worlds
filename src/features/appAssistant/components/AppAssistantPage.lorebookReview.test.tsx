@@ -14,7 +14,7 @@ import type { AppAssistantToolsPanel } from './AppAssistantToolsPanel'
 import { AppAssistantPage } from './AppAssistantPage'
 
 const api = vi.hoisted(() => Object.fromEntries(['getCharacters','getWorlds','getItems','getAdventureTemplates','getAdventureSessions',
-    'getCharacterChats','getLorebooks','getStories','getAppAssistantTools','getAppToolPreferences','listLorebookProposals',
+    'getCharacterChats','getPlayCounts','getLorebooks','getStories','getAppAssistantTools','getAppToolPreferences','listLorebookProposals',
     'applyLorebookProposal','getLorebook'].map(key => [key, vi.fn()])))
 vi.mock('@/infrastructure/api', async original => ({
     ...await original<typeof import('@/infrastructure/api')>(), apiService: { ...api, withWorkspace: () => api },
@@ -52,6 +52,7 @@ it('keeps the created target and unsent question throughout the post-Apply libra
     signInTestUser('reviewer')
     setTestFeatureFlags({lorebooks:true,appAssistant:true})
     for (const fn of Object.values(api)) fn.mockResolvedValue([])
+    api.getPlayCounts.mockResolvedValue({ worlds:0, items:0, chats:0, adventures:0, novels:0, lorebooks:0 })
     api.getAppAssistantTools.mockResolvedValue({enabled:true,version:1,sources:['lorebooks'],lorebooks_edit:true})
     api.getAppToolPreferences.mockResolvedValue({version:1,toolsets:{...DEFAULT_ASSISTANT_TOOLS.toolsets,lorebooks_read:true,lorebooks_edit:true}})
     const proposal = {version:1,request_id:'r1',draft_key:'new',draft_version:null,book_id:null,review_hash:'c'.repeat(64),base_stamp:null,

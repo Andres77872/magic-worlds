@@ -5,7 +5,6 @@ import type { Adventure, Character, Item, Lorebook, LorebookResource, Story, Wor
 import { getDocsContent } from '@/features/docs/components/docsContent'
 import {
     clip,
-    estimateFocusTokens,
     findFocusRecord,
     focusLink,
     knowledgeCounts,
@@ -91,16 +90,5 @@ describe('pinned records', () => {
         expect(findFocusRecord(library(), { kind: 'resource', id: 'r1' })?.name).toBe('Harbor charter')
         expect(findFocusRecord(library(), { kind: 'novel', id: 's1' })?.name).toBe('Fog Bells')
         expect(findFocusRecord(library(), { kind: 'world', id: 'missing' })).toBeNull()
-    })
-
-    it('sizes a pinned record by all of its content, and a missing one as nothing', () => {
-        const short = estimateFocusTokens(library(), { kind: 'lorebook', id: 'l1' }, t)
-        const long = 'The tide archive. '.repeat(2_000).trim()
-        const entries = Array.from({ length: 40 }, (_, index) => ({ ...library().lorebooks[0].entries[0], id: `e${index}`, title: `Entry ${index}`, content: long }))
-        const grown = estimateFocusTokens(library({ lorebooks: [{ ...lorebook, entries }] }), { kind: 'lorebook', id: 'l1' }, t)
-        expect(short).toBeGreaterThan(0)
-        // Every entry counts whole: no entry is clipped or left out of the figure.
-        expect(grown).toBeGreaterThan(40 * long.length / 8)
-        expect(estimateFocusTokens(library(), { kind: 'lorebook', id: 'missing' }, t)).toBe(0)
     })
 })

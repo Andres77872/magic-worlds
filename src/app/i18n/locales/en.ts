@@ -1069,10 +1069,10 @@ export const en = {
             appAssistant: {
                 eyebrow: 'Assistant',
                 title: 'Assistant',
-                avatarName: 'Guide',
                 newConversation: 'New conversation',
-                composerPlaceholder: 'Ask about the app or your library…',
-                disclaimer: 'The assistant reads the app guide and the sources you allow. It can be wrong, so check important details.',
+                composerPlaceholder: 'Ask the assistant…',
+                followUpPlaceholder: 'Write a follow-up…',
+                disclaimer: 'The assistant can make mistakes. Check important details.',
                 signedOut: {
                     title: 'Your guide to Magic Worlds',
                     body: 'Log in to ask how any feature works, or to get help with your own characters, worlds, lorebooks, resources, and novels.',
@@ -1080,7 +1080,7 @@ export const en = {
                 },
                 welcome: {
                     title: 'Ask anything about your worlds',
-                    body: 'I know the product guide and can read your library: cards, lorebooks, resources, and novels. Ask how something works, where to find it, or what to build next.',
+                    body: 'Find your way around the app, explore your library, or plan your next adventure using the sources you choose.',
                 },
                 summary: {
                     cards_one: '{{count}} card',
@@ -1161,7 +1161,7 @@ export const en = {
                     remove: 'Remove {{name}} from focus',
                     pickerEyebrow: 'Assistant',
                     pickerTitle: 'Choose what to focus on',
-                    pickerHint: 'Pick up to {{limit}} records. Their full text is sent with each question.',
+                    pickerHint: 'Pick up to {{limit}} records. The assistant starts with these sources and can read more pages as needed.',
                     search: 'Search your library',
                     filter: 'Filter by kind',
                     all: 'All',
@@ -1179,7 +1179,7 @@ export const en = {
                     loading: 'Loading card',
                     focus: 'Focus',
                     inFocus: 'In focus',
-                    focusAdd: 'Add to focus: read in full with every question (about {{tokens}} tokens)',
+                    focusAdd: 'Add this source to the start of each question.',
                     focusRemove: 'In focus. Select to remove it.',
                     focusFull: 'Focus is full ({{limit}}/{{limit}}). Remove one first.',
                     focusBusy: 'Focus can change once the reply finishes.',
@@ -1338,6 +1338,12 @@ export const en = {
                         eyebrow: 'Questions and changes',
                         title: 'Use the app Assistant',
                         intro: 'Open Assistant from the sidebar to ask about the app or the content in your current workspace. Choose the sources it can use before you send a request.',
+                    },
+                    mcp: {
+                        label: 'MCP connections',
+                        eyebrow: 'Connected apps',
+                        title: 'Connect Magic Worlds to another app',
+                        intro: 'Follow the steps for the app you use. Sign in with your Magic Worlds account and approve access when prompted. You don’t need any keys.',
                     },
                     voicePresets: {
                         label: 'Saved voices',
@@ -2005,6 +2011,41 @@ export const en = {
                         scope: {
                             title: 'Open Story Studio to edit a novel',
                             body: 'Assistant can read eligible saved novel content and resources when those sources are enabled. Use the novel’s assistant in Story Studio to review suggested manuscript changes.',
+                        },
+                    },
+                    mcp: {
+                        address: 'Magic Worlds connector address',
+                        copy: 'Copy address',
+                        copied: 'Address copied',
+                        copyFailed: 'Select the address above and copy it manually.',
+                        openAssistant: 'Open Assistant',
+                        codexPlugin: {
+                            title: 'Install the plugin',
+                            body: 'In Codex or ChatGPT, open Plugins and connect Magic Worlds. If it’s missing, choose + → Add custom MCP server. Name it Magic Worlds, paste the address, then create and install the plugin. In a new chat, type @ and select Magic Worlds.',
+                        },
+                        codexLocal: {
+                            title: 'Add a server in Codex',
+                            body: 'In Codex, open Settings → MCP servers → Add server. Name it magic-worlds, choose Streamable HTTP and paste the address. Save, select Restart, then choose Authenticate next to magic-worlds.',
+                        },
+                        claude: {
+                            title: 'Add a connector in Claude',
+                            body: 'Go to Customize → Connectors → Add → Add custom connector. Paste the address and select Continue. Choose Claude’s built-in option if asked, then Add and Connect. In a chat, turn on Magic Worlds under + → Connectors.',
+                        },
+                        ask: {
+                            title: 'Try your first question',
+                            body: 'Ask “What cards do I have in Magic Worlds? Group them by workspace.” To focus on one story, name its workspace or ask “What does my lorebook say about the lost key?”',
+                        },
+                        shared: {
+                            title: 'What can the app see?',
+                            body: 'By default, the connected app can use the Assistant tools enabled in each active workspace. Card access includes drafts. Saved messages are available only if you enable conversation access.',
+                        },
+                        access: {
+                            title: 'Change or stop sharing',
+                            body: 'Choose a workspace and open Assistant → MCP connections. On small screens, tap the sliders first. Choose the tools to share and select Save permissions, or select Revoke access to stop sharing. This applies to all your MCP connections in this workspace.',
+                        },
+                        review: {
+                            title: 'Review a suggested edit',
+                            body: 'Enable reading and editing for cards or lorebooks in Assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh and review the change. Approve or reject it. If you approve it, return to the same chat and ask to apply it.',
                         },
                     },
                     voicePresets: {
@@ -4041,7 +4082,9 @@ export const en = {
                         dismissSnapshot: 'Dismiss {{label}} snapshot',
                         composerPlaceholder: 'Ask for a change...',
                         stopResponse: 'Stop response',
+                        stopping: 'Stopping response…',
                         sendMessage: 'Send message',
+                        jumpToLatest: 'Jump to latest message',
                         retry: 'Retry',
                         checkConversation: 'Check conversation',
                         dismissNotice: 'Dismiss notice',
@@ -4065,6 +4108,7 @@ export const en = {
                             generic: 'The assistant could not complete that request.',
                             streamEnded: 'The assistant stream ended before returning a result.',
                             stopped: 'Stopped. The assistant may still finish and save its reply.',
+                            appStopped: 'Response stopped. No changes were saved.',
                             busy: 'The assistant is still finishing a previous request.',
                             deleteBusy: 'That conversation is still processing a message. Try again shortly.',
                             unavailable: 'This assistant is switched off on this server.',
@@ -4076,6 +4120,8 @@ export const en = {
                             reviewStale: 'The novel, this conversation or the model changed after the prompt was reviewed, so it was not sent. Send it again.',
                             readOnly: 'This novel is read-only, so the assistant cannot work on it.',
                             conversationDeleted: 'That conversation was deleted. Start a new one to continue.',
+                            toolUnavailable: 'The assistant lost access to a tool. Check the selected sources and tool permissions, then ask again.',
+                            runChanged: 'This request changed while it was running. Check the conversation before trying again.',
                             toolsChanged: 'Your library access settings for the assistant changed. Review them, then ask again.',
                             contentMissing: 'Something this question points at is no longer in your library. Remove it from the question\'s focus, then ask again.',
                             contextTooLarge: 'The selected model cannot hold this much library content in one answer. Narrow the question or its focus, or choose a model with a larger context.',

@@ -1,7 +1,7 @@
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Sparkles, Wand2 } from 'lucide-react'
-import { Chip, Eyebrow, IconTile } from '@/ui/primitives'
+import { ArrowDown, Sparkles, Wand2 } from 'lucide-react'
+import { Chip, Eyebrow, Icon, IconButton, IconTile } from '@/ui/primitives'
 import { AssistantMessage } from './AssistantMessage'
 import { StreamingDots } from './AssistantMarkdown'
 import type { AssistantSuggestion } from './suggestions'
@@ -16,6 +16,8 @@ interface AssistantMessageListProps {
     conversationKey: number | null
     emptyTitle?: string
     emptyDescription?: string
+    /** Replaces the generic thinking indicator. Pending ends with the first reply text. */
+    renderActivity?: (pending: boolean) => ReactNode
     renderDetails?: (turn: AssistantTurn) => ReactNode
 }
 
@@ -69,16 +71,18 @@ function EmptyState({
     )
 }
 
-export function AssistantMessageList({ turns, status, suggestions, onSuggestion, conversationKey, emptyTitle, emptyDescription, renderDetails }: AssistantMessageListProps) {
+export function AssistantMessageList({ turns, status, suggestions, onSuggestion, conversationKey, emptyTitle, emptyDescription, renderActivity, renderDetails }: AssistantMessageListProps) {
     const { t } = useTranslation()
     const scrollRef = useRef<HTMLDivElement | null>(null)
+    const contentRef = useRef<HTMLDivElement | null>(null)
     const atBottomRef = useRef(true)
+    const [showJump, setShowJump] = useState(false)
     // Mask stale turns while switching; on (re)open only skeleton an empty list.
     const showSkeleton = status === 'switching' || (status === 'initializing' && !turns.length)
-    const showEmpty = !showSkeleton && !turns.length && status !== 'initializing'
+    const showEmpty = !showSkeleton && !turns.length && status === 'idle'
     const thinking = status === 'streaming' && !turns.some((turn) => turn.isStreaming)
     const latestReply = [...turns].reverse().find((turn) => turn.message.role === 'assistant')
-    const announcement = status === 'streaming' ? t('streaming.generating')
+    const announcement = status === 'streaming' ? (thinking && renderActivity ? '' : t('streaming.generating'))
         : showSkeleton || !latestReply ? ''
             : latestReply.isInterrupted || latestReply.message.status === 'failed' ? t('streaming.interrupted')
                 : latestReply.message.status === 'completed' ? t('streaming.replyCompleted') : ''
@@ -87,37 +91,66 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
         const node = scrollRef.current
         if (!node) return
         atBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48
+        setShowJump(!atBottomRef.current)
     }
 
-    // Follow the stream only while the reader is at the bottom; instant scroll
-    // avoids smooth-scroll racing rapid delta updates.
-    useLayoutEffect(() => {
-        const node = scrollRef.current
-        if (node && atBottomRef.current) scrollToBottom(node)
-    }, [turns, thinking])
-
-    // A different conversation always starts pinned to its latest message.
-    useLayoutEffect(() => {
+    const jumpToLatest = () => {
         atBottomRef.current = true
+        if (scrollRef.current) scrollToBottom(scrollRef.current)
+    }
+
+    // Both the stream and the auto-growing composer can move the bottom. Let a
+    // reader scroll back without pulling them down on the next chunk or resize.
+    useLayoutEffect(() => {
         const node = scrollRef.current
-        if (node) scrollToBottom(node)
+        const content = contentRef.current
+        if (!node || !content) return
+        const observer = new ResizeObserver(() => {
+            if (atBottomRef.current) scrollToBottom(node)
+            handleScroll()
+        })
+        observer.observe(node)
+        observer.observe(content)
+        return () => observer.disconnect()
+    }, [])
+
+    // Opening a conversation or sending a new question resumes following.
+    useLayoutEffect(() => {
+        jumpToLatest()
     }, [conversationKey])
+    useLayoutEffect(() => {
+        if (status === 'streaming') jumpToLatest()
+    }, [status])
 
     return (
-        <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-3">
+        <div className="relative flex min-h-0 flex-1 flex-col">
             <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-            {showSkeleton && <LoadingSkeleton />}
-            {showEmpty && <EmptyState suggestions={suggestions} onSuggestion={onSuggestion} emptyTitle={emptyTitle} emptyDescription={emptyDescription} />}
-            {!showSkeleton && turns.map((turn) => (
-                <Fragment key={turn.message.message_id}>
-                    <AssistantMessage turn={turn} />
-                    {renderDetails?.(turn)}
-                </Fragment>
-            ))}
-            {thinking && (
-                <div className="flex items-center gap-2">
-                    <Eyebrow tone="arcane" className="text-[10px]">{t('creation.common.assistant.thinking')}</Eyebrow>
-                    <StreamingDots />
+            {/* Native scroll anchoring can move an unchanged reader before the resize
+                observer runs, making a reflow look like a manual scroll away. */}
+            <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
+                <div ref={contentRef} className="space-y-4 px-3.5 py-3">
+                    {showSkeleton && <LoadingSkeleton />}
+                    {showEmpty && <EmptyState suggestions={suggestions} onSuggestion={onSuggestion} emptyTitle={emptyTitle} emptyDescription={emptyDescription} />}
+                    {!showSkeleton && turns.map((turn) => (
+                        <Fragment key={turn.message.message_id}>
+                            <AssistantMessage turn={turn} />
+                            {renderDetails?.(turn)}
+                        </Fragment>
+                    ))}
+                    {status === 'streaming' && renderActivity?.(thinking)}
+                    {thinking && !renderActivity && (
+                        <div className="flex items-center gap-2">
+                            <Eyebrow tone="arcane" className="text-micro">{t('creation.common.assistant.thinking')}</Eyebrow>
+                            <StreamingDots />
+                        </div>
+                    )}
+                </div>
+            </div>
+            {showJump && !showSkeleton && (
+                <div className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-md border border-line bg-surface-overlay shadow-md">
+                    <IconButton label={t('creation.common.assistant.jumpToLatest')} onClick={jumpToLatest}>
+                        <Icon icon={ArrowDown} />
+                    </IconButton>
                 </div>
             )}
         </div>

@@ -37,6 +37,7 @@ import {
     conversationKey,
     conversationTargetId,
     scopeTargetId,
+    type AssistantActivity,
     type AssistantAdapter,
     type AssistantBindings,
     type AssistantBoundTarget,
@@ -59,7 +60,6 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     binding: AssistantBindings[K]
     /** Applies a target the assistant saved (or the reader chose to apply). */
     onTarget?: (target: T, meta: AssistantTargetMeta) => void
-    onToolProgress?: (tool: string) => void
     /** A live turn (including recovery) committed; opening history does not invoke it. */
     onAppRun?: (run: AppAssistantRun) => void
     /**
@@ -105,6 +105,7 @@ export interface UseAssistantResult<T> {
     /** Asks the server again (reloads the history). */
     recheck: () => void
     status: AssistantStatus
+    activity?: AssistantActivity
     conversations: AssistantConversation[]
     activeConversation: AssistantConversation | null
     turns: AssistantTurn[]
@@ -143,6 +144,7 @@ type RetainedTurn<K extends AssistantKind> = {
 type SentTurn = { requestId: string; collections: readonly string[] }
 
 const STALE_TARGET = 'ASSISTANT_TARGET_SNAPSHOT_STALE'
+const requiresCurrentHead = (code: unknown) => code === STALE_TARGET || code === 'ASSISTANT_RUN_CHANGED'
 /** The server could not use the turn's input or the model's action; it sends no further detail. */
 const ACTION_INVALID = 'ASSISTANT_ACTION_INVALID'
 /**
@@ -159,6 +161,8 @@ const TARGET_MISMATCH: ReadonlySet<unknown> = new Set([
 ])
 const NOTICE_KEYS: Record<string, string> = {
     ASSISTANT_TOOLSET_DISABLED: 'creation.common.assistant.notices.toolsChanged',
+    ASSISTANT_TOOL_UNAVAILABLE: 'creation.common.assistant.notices.toolUnavailable',
+    ASSISTANT_RUN_CHANGED: 'creation.common.assistant.notices.runChanged',
     ASSISTANT_CONTENT_NOT_FOUND: 'creation.common.assistant.notices.contentMissing',
     MODEL_CONTEXT_INSUFFICIENT: 'creation.common.assistant.notices.contextTooLarge',
     // The turn needed more model steps, reads or tool-result text than one answer allows.
@@ -249,7 +253,6 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     adapter,
     binding,
     onTarget,
-    onToolProgress,
     onAppRun,
     onRefused,
     isAuthenticated,
@@ -270,6 +273,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     const [unavailable, setUnavailable] = useState(false)
     const [loadAttempt, setLoadAttempt] = useState(0)
     const [rawStatus, setStatus] = useState<AssistantStatus>('idle')
+    const [activity, setActivity] = useState<AssistantActivity>()
     const [conversations, setConversations] = useState<AssistantConversation[]>([])
     const [activeConversation, setActiveConversationState] = useState<AssistantConversation | null>(null)
     const [messages, setMessages] = useState<AssistantChatMessage[]>([])
@@ -287,11 +291,9 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     // Prop mirrors so long-lived callbacks always read the latest values.
     const bindingRef = useRef(binding)
     const onTargetRef = useRef(onTarget)
-    const onToolProgressRef = useRef(onToolProgress)
     const onAppRunRef = useRef(onAppRun)
     const reportedAppRuns = useRef(new Set<string>())
     useLayoutEffect(() => { onAppRunRef.current = onAppRun }, [onAppRun])
-    useLayoutEffect(() => { onToolProgressRef.current = onToolProgress }, [onToolProgress])
     const reportAppRun = useCallback((message: AssistantChatMessage, requestId: string | undefined, workspace: string) => {
         const run = message.metadata?.app_run
         if (!isAppAssistantRun(run, requestId, message.content)) return
@@ -328,6 +330,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     const activeRequestRef = useRef<string | null>(null)
     // Why the running turn was aborted: the reader pressed Stop, or the editor moved to another target.
     const abortReasonRef = useRef<'stopped' | 'target' | null>(null)
+    const appStopRef = useRef<{ controller: AbortController; confirmed: Promise<boolean> } | null>(null)
     const lastSentRef = useRef<string | null>(null)
     const lastRequestIdRef = useRef<SentTurn | null>(null)
     // An unfinished turn's request ID and frozen body; Retry resumes that request instead of starting another.
@@ -378,6 +381,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         retryRequestRef.current = null
         setActiveConversation(null)
         setMessages([])
+        setActivity(undefined)
         setPendingTarget(null)
         setLiveActions(new Map())
         setInterruptedIds(new Set())
@@ -626,6 +630,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         // moved on (a draft form was saved meanwhile), the turn is asked again from scratch.
         const retryIntent = kept && (kept.conversationId === undefined || kept.conversationId === reusable) ? kept : null
         setNotice(null)
+        setActivity(undefined)
         setStatus('streaming')
         abortReasonRef.current = null
 
@@ -646,6 +651,18 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
 
         let receivedFinal = false
         let receivedError = false
+        // The stream may close before the stop response arrives. Only the server
+        // knows whether cancellation or the atomic save won the race.
+        const stoppedByServer = async () => {
+            const pending = appStopRef.current
+            if (pending?.controller !== controller || receivedFinal || !(await pending.confirmed)) return false
+            if (streamControllerRef.current !== controller || activeRequestRef.current !== requestId) return true
+            retryRequestRef.current = null
+            lastRequestIdRef.current = null
+            setInterruptedIds(prev => new Set(prev).add(placeholderId))
+            setNotice({ kind: 'info', message: tRef.current('creation.common.assistant.notices.appStopped'), canReload: true })
+            return true
+        }
         let receivedText = false
         let userAcknowledged = false
         const retained = retryIntent && !retryIntent.llm?.retry_of_execution_id ? retryIntent.requestId : null
@@ -739,7 +756,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     }
                     if (event.type !== 'assistant_delta') updates.flush()
                     if (event.type === 'progress') {
-                        setNotice({ kind: 'info', message: tRef.current(`streaming.${event.stage}`) })
+                        if (kind === 'app') setActivity(prev => ({ ...prev, current: event, steps: prev?.steps ?? [] }))
+                        else setNotice({ kind: 'info', message: tRef.current(`streaming.${event.stage}`) })
                         return
                     }
                     if (event.type === 'user_message') {
@@ -761,7 +779,17 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         return
                     }
                     if (event.type === 'tool_progress') {
-                        onToolProgressRef.current?.(event.tool)
+                        if (kind !== 'app' || typeof event.tool !== 'string' || !Number.isSafeInteger(event.step) || event.step < 1) return
+                        // A batch can announce several calls before the first one runs. Update by
+                        // step, not by name (two searches can use the same tool). The answer is
+                        // already streaming as text and is never another entry in the activity log.
+                        setActivity(prev => {
+                            const steps = prev?.steps ?? []
+                            if (event.tool === 'app_reply') return { ...prev, current: event, steps }
+                            const next = steps.filter(item => item.step !== event.step)
+                            next.push(event)
+                            return { ...prev, current: event, steps: next.sort((a, b) => a.step - b.step) }
+                        })
                         return
                     }
                     if (event.type === 'final') {
@@ -791,7 +819,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     if (event.type === 'error') {
                         receivedError = true
                         const code = event.error?.code
-                        const staleTarget = code === STALE_TARGET
+                        const staleTarget = requiresCurrentHead(code)
                         // Refused before the server accepted the message: nothing was
                         // admitted, so another try rebuilds its body from the editor as
                         // it is then instead of resending the input that was refused.
@@ -820,6 +848,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 },
                 { requestId, timeoutMs, signal: controller.signal, ...(retryIntent?.llm || options.llm ? { llm: retryIntent?.llm ?? options.llm } : {}) },
             )
+            if (appStopRef.current && await stoppedByServer()) return
             // A stream that resolves after an abort still ends the turn as aborted.
             controller.signal.throwIfAborted()
             if (activeRequestRef.current !== requestId) return
@@ -840,6 +869,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             }
         } catch (err) {
             updates.flush()
+            if (appStopRef.current && await stoppedByServer()) return
             if (activeRequestRef.current !== requestId) return
             if (abortReasonRef.current === 'target') {
                 // The editor moved to another target: this thread belongs to the old one.
@@ -850,7 +880,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             // A deliberate stop, a stale target, a disabled assistant, or a spent
             // request starts fresh; anything else may still finish.
             const stopped = isAbortError(err) && abortReasonRef.current === 'stopped'
-            const stale = err instanceof ApiError && err.code === STALE_TARGET ? err : null
+            const stale = err instanceof ApiError && requiresCurrentHead(err.code) ? err : null
             const unsaved = err instanceof ApiError && err.code === ASSISTANT_UNSAVED_TARGET ? err : null
             // A request the server refused as built was never admitted; like an unsent
             // turn, the next try is built again from the editor as it is then.
@@ -909,10 +939,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         } finally {
             updates.flush()
             updates.cancel()
+            if (appStopRef.current?.controller === controller) appStopRef.current = null
             if (activeRequestRef.current === requestId) {
                 activeRequestRef.current = null
                 streamControllerRef.current = null
                 abortReasonRef.current = null
+                setActivity(undefined)
                 setStreamingMessageId(null)
                 setStatus('idle')
             }
@@ -921,7 +953,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         setActiveConversation, upsertConversation, resetConversationState, reportError, reportAppRun])
 
     const stop = useCallback(() => {
-        if (!streamControllerRef.current) return
+        if (!streamControllerRef.current || activity?.stopping) return
         const controller = streamControllerRef.current
         const conversation = activeConversationRef.current
         const requestId = activeRequestRef.current
@@ -931,16 +963,28 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             abortReasonRef.current = 'stopped'
             controller.abort(new DOMException('Stopped by user', 'AbortError'))
         }
-        // An app turn runs several model steps on the server: tell it to stop before the stream ends.
+        // A completed turn still owns its receipt. Let its final frame or reconciliation deliver it.
         if (kind === 'app' && conversation && requestId && workspace) {
-            void workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(abort).catch((err: unknown) => {
+            if (appStopRef.current?.controller === controller) return
+            setActivity(prev => ({ ...prev, steps: prev?.steps ?? [], stopping: true }))
+            const confirmed = workspaceClient(workspace).stopAppAssistantTurn(conversation.conversation_id, requestId).then(stopping => {
+                if (stopping) abort()
+                return stopping
+            }).catch((err: unknown) => {
+                if (streamControllerRef.current !== controller) return false
+                appStopRef.current = null
                 // A turn the server has not admitted yet has nothing to stop there: ending
                 // the stream is all a stop can do. Any other failure leaves the turn running.
                 if (err instanceof ApiError && err.status === 404) abort()
-                else reportError(err)
+                else {
+                    setActivity(prev => prev && { ...prev, stopping: false })
+                    reportError(err)
+                }
+                return false
             })
+            appStopRef.current = { controller, confirmed }
         } else abort()
-    }, [kind, reportError])
+    }, [kind, reportError, activity?.stopping])
 
     const resumeRetainedTurn = useCallback(async (request: { conversationId: number; requestId: string; body: AssistantTurnRequest; llm: LlmRequest }) => {
         const current = activeConversationRef.current
@@ -1075,6 +1119,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         unavailable,
         recheck,
         status,
+        activity: status === 'streaming' ? activity : undefined,
         conversations,
         activeConversation,
         turns,

@@ -132,7 +132,7 @@ Clasificación: **B** es fontanería genérica que debería ser del runtime; **C
 | BE-13 | C | Registro de agentes integrados. Cada petición envía un grafo completo; el mayor ocupa unos 50 KB | `builtin_agent_catalog`, `builtin_agent_graphs` | 604 | Agentes guardados, por id |
 | BE-14 | C | Ruta lateral de moderación con caché de planes; no pasa por la admisión; apagada por defecto | `speech/moderation_transport.py` | 564 | `client` por referencia; nodo custom `guardrail_llm` |
 
-**Por qué el bucle del asistente de la app es local** (BE-07):
+**BE-07 · Diagnóstico del 11 de diciembre.** Estos puntos explican el ciclo local observado durante la auditoría. El [plan vigente](README.md#alcance) recoge el estado posterior y la sustitución pendiente.
 
 1. Las herramientas necesitan la base de datos, la autorización y la transacción del backend.
 2. El runtime no mezcla herramientas ejecutables y de solo esquema (MA-10).
