@@ -423,7 +423,7 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         expect(result.current.notice).toBeNull()
     })
 
-    it('marks a failed reply and retries the frozen body under the same request id', async () => {
+    it('shows an error without inventing a reply and retries the frozen body under the same request id', async () => {
         const stream = controllableStream()
         const { result, rerender, props } = await mount(kind)
 
@@ -436,7 +436,7 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
             await sending
         })
         expect(result.current.notice).toMatchObject({ kind: 'error', message: 'Model overloaded', canRetry: true })
-        expect(last(result.current.turns)?.message.status).toBe('failed')
+        expect(result.current.turns.map(turn => turn.message.role)).toEqual(['user'])
 
         rerender({ ...props, binding: edited(kind) })
         act(() => result.current.retry())
@@ -444,6 +444,25 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         const [first, second] = streamCalls()
         expect(second[1]).toEqual(first[1])
         expect(second[3].requestId).toBe(first[3].requestId)
+    })
+
+    it('only marks an interrupted reply when there is still visible text', async () => {
+        mocks.streamAssistantMessage.mockImplementationOnce(async (_id, _body, emit) => {
+            emit({ type: 'assistant_delta', delta: 'Discarded preamble' })
+            emit({ type: 'assistant_reset' })
+            emit({ type: 'error', error: { code: 'TOOL_CONNECTION_UNAVAILABLE' }, status_code: 502 })
+        }).mockImplementationOnce(async (_id, _body, emit) => {
+            emit({ type: 'assistant_delta', delta: 'One result' })
+            emit({ type: 'error', error: { code: 'TOOL_CONNECTION_UNAVAILABLE' }, status_code: 502 })
+        })
+        const { result } = await mount(kind)
+        await act(async () => result.current.send('Search my library'))
+        expect(result.current.notice?.message).toBe(i18n.t('llmProfiles.recovery.TOOL_CONNECTION_UNAVAILABLE'))
+        expect(result.current.turns.some(turn => turn.message.role === 'assistant')).toBe(false)
+        await act(async () => result.current.send('Try again'))
+        expect(last(result.current.turns)).toMatchObject({
+            isInterrupted: true, message: { content: 'One result', status: 'failed' },
+        })
     })
 
     it('retry resumes an unfinished turn under its request ID until that request is spent', async () => {
@@ -481,7 +500,11 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         expect(new Set(ids()).size).toBe(3)
     })
 
-    it('links a confirmed terminal retry, preserves its body, and deduplicates the acknowledged user', async () => {
+    it.each([
+        ['LLM_EXECUTION_UPSTREAM_FAILED', 502],
+        ['TOOL_CONNECTION_UNAVAILABLE', 502],
+        ['TOOL_AUTHORIZATION_FAILED', 403],
+    ] as const)('links a confirmed retry for %s and keeps one copy of the user message', async (code, status) => {
         const command = { retry_of_execution_id: '44444444-4444-4444-8444-444444444444', selection: { mode: 'inherit' as const } }
         const { result } = await mount(kind)
         let retryEvent: ((event: AssistantStreamEvent) => void) | undefined
@@ -489,7 +512,7 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         const user = message({ message_id: 20, content: 'Generate it', metadata: { request_id: 'origin' } })
         mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) => {
             emit({ type: 'user_message', user_message: user })
-            const error = new ApiError(502, 'Failed', { code: 'LLM_EXECUTION_UPSTREAM_FAILED', retryable: true })
+            const error = new ApiError(status, 'Failed', { code, retryable: true })
             error.llmRetry = command
             throw error
         }).mockImplementationOnce((_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) => {
@@ -498,6 +521,8 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         })
         await act(async () => result.current.send('Generate it'))
         expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce()
+        expect(result.current.notice).toMatchObject({ message: i18n.t(`llmProfiles.recovery.${code}`), canRetry: true })
+        expect(result.current.turns.map(turn => turn.message.role)).toEqual(['user'])
         act(() => result.current.retry())
         await waitFor(() => expect(retryEvent).toBeDefined())
         const [first, second] = streamCalls()

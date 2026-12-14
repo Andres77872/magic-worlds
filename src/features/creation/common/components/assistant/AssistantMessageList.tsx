@@ -81,11 +81,19 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
     const showSkeleton = status === 'switching' || (status === 'initializing' && !turns.length)
     const showEmpty = !showSkeleton && !turns.length && status === 'idle'
     const thinking = status === 'streaming' && !turns.some((turn) => turn.isStreaming)
-    const latestReply = [...turns].reverse().find((turn) => turn.message.role === 'assistant')
-    const announcement = status === 'streaming' ? (thinking && renderActivity ? '' : t('streaming.generating'))
-        : showSkeleton || !latestReply ? ''
-            : latestReply.isInterrupted || latestReply.message.status === 'failed' ? t('streaming.interrupted')
-                : latestReply.message.status === 'completed' ? t('streaming.replyCompleted') : ''
+    const latest = turns[turns.length - 1]
+    let announcement = ''
+    if (status === 'streaming') {
+        if (!thinking || !renderActivity) announcement = t('streaming.generating')
+    } else if (!showSkeleton && latest?.message.role === 'assistant') {
+        if (latest.isInterrupted) {
+            announcement = t(latest.message.status === 'failed' ? 'streaming.interrupted' : 'creation.common.assistant.stopped')
+        } else if (latest.message.status === 'failed') {
+            announcement = t('creation.common.assistant.notices.generic')
+        } else if (latest.message.status === 'completed') {
+            announcement = t('streaming.replyCompleted')
+        }
+    }
 
     const handleScroll = () => {
         const node = scrollRef.current

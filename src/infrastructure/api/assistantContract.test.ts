@@ -260,12 +260,16 @@ describe.each(KINDS)('%s assistant turn contract', (kind) => {
         expect(events).toHaveBeenCalledWith({ type: 'error', status_code: 409, request_id: requestId, error: { code: 'ASSISTANT_TARGET_SNAPSHOT_STALE' } })
     })
 
-    it('offers a linked retry only after a terminal status read from the turn route', async () => {
-        const failure = { detail: { code: 'LLM_EXECUTION_UPSTREAM_FAILED' } }
+    it.each([
+        ['LLM_EXECUTION_UPSTREAM_FAILED', 502],
+        ['TOOL_CONNECTION_UNAVAILABLE', 502],
+        ['TOOL_AUTHORIZATION_FAILED', 403],
+    ])('offers a linked retry for %s only after a terminal status read from the turn route', async (code, status) => {
+        const failure = { detail: { code }, status_code: status }
         fetchMock.mockResolvedValueOnce(new Response(`event: error\ndata: ${JSON.stringify(failure)}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } }))
             .mockResolvedValueOnce(json({ request_id: requestId, status: 'failed', recovery_required: true,
                 execution_id: '44444444-4444-4444-8444-444444444444' }))
-        await expect(send(kind)).rejects.toMatchObject({ llmRetry: {
+        await expect(send(kind)).rejects.toMatchObject({ code, status, llmRetry: {
             retry_of_execution_id: '44444444-4444-4444-8444-444444444444', selection: { mode: 'inherit' },
         } })
         expect(fetchMock).toHaveBeenCalledTimes(2)

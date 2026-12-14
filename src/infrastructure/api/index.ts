@@ -554,6 +554,16 @@ export function areWorkspaceWritesBlocked(): boolean {
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
+// A failed assistant turn may already own a saved user message. Check its
+// receipt before offering a linked retry, even when the tool service failed
+// before it could stream any assistant text.
+const ASSISTANT_RETRY_STATUS = new Map<string, number>([
+    ['LLM_EXECUTION_FINISHED', 409],
+    ['LLM_EXECUTION_UPSTREAM_FAILED', 502],
+    ['TOOL_CONNECTION_UNAVAILABLE', 502],
+    ['TOOL_AUTHORIZATION_FAILED', 403],
+])
+
 function blockedWorkspaceWriteError(): ApiError {
     return new ApiError(409, 'This page is out of date. Reload to continue.', {
         category: 'client_stale', code: 'workspace_client_stale', retryable: false,
@@ -4807,8 +4817,9 @@ class ApiService {
                 code = (event as { error?: { code?: unknown } }).error?.code
             }
             if (code === 'BYOK_CREDENTIAL_REQUIRED' && !started) throw new ApiError(409, 'A key is required to continue this request.', { code, retryable: false })
-            if (code === 'LLM_EXECUTION_FINISHED' || code === 'LLM_EXECUTION_UPSTREAM_FAILED') {
-                throw new ApiError(code === 'LLM_EXECUTION_FINISHED' ? 409 : 502, code, { code, retryable: true })
+            if (typeof code === 'string') {
+                const status = ASSISTANT_RETRY_STATUS.get(code)
+                if (status) throw new ApiError(status, code, { code, retryable: true })
             }
             if (event.type !== 'progress') started = true
             if (event.type === 'final' || isLlmRequestSpent({ code })) outcome.finished = true
@@ -4873,7 +4884,7 @@ class ApiService {
         } catch (error) {
             this.assertCurrentOwner(owner)
             if (error instanceof ApiError && !signal?.aborted
-                && ['LLM_EXECUTION_UPSTREAM_FAILED', 'LLM_EXECUTION_FINISHED'].includes(error.code || '')) {
+                && ASSISTANT_RETRY_STATUS.has(error.code || '')) {
                 const status = await this.authenticatedRequest<unknown>(
                     `/assistant/conversations/${conversationId}/turns/${encodeURIComponent(requestId)}`,
                     this.getStoredToken(), { method: 'GET', signal, timeoutMs: 5000 },
