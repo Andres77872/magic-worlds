@@ -1,4 +1,4 @@
-import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
+import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppContentPage, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
 import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
 
@@ -116,4 +116,10 @@ export function isAppAssistantRun(v: unknown, requestId?: string, answer?: strin
 export function isAppContentHit(v: unknown): v is AppContentHit {
     return object(v) && keys(v,['ref','title','description','revision','href','match']) && isAssistantContentRef(v.ref) && text(v.title, 255)
         && (v.description === null || text(v.description, 220)) && text(v.revision, 128) && href(v.href) && text(v.match, 64)
+}
+export function isAppContentPage(v: unknown, kind: AssistantContentRef['kind']): v is AppContentPage {
+    return object(v) && Array.isArray(v.items) && v.items.every(item => isAppContentHit(item) && item.ref.kind === kind)
+        && object(v.coverage) && typeof v.coverage.complete === 'boolean'
+        && v.coverage.returned === v.items.length && count(v.coverage.considered) && Number(v.coverage.considered) >= v.items.length
+        && (v.next_cursor === null || !v.coverage.complete && prose(v.next_cursor) && v.next_cursor.length > 0)
 }

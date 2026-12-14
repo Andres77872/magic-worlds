@@ -2019,7 +2019,7 @@ export const en = {
                         },
                         ask: {
                             title: 'Try your first question',
-                            body: 'Ask “What cards do I have in Magic Worlds? Group them by workspace.” To focus on one story, name its workspace or ask “What does my lorebook say about the lost key?”',
+                            body: 'Ask “Which workspaces can I use?” Then name one, for example “List the cards in My library.” Every content request uses one workspace.',
                         },
                         shared: {
                             title: 'What can the app see?',

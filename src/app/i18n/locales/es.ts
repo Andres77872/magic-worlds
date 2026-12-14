@@ -2029,7 +2029,7 @@ export const es = {
                         },
                         ask: {
                             title: 'Haz tu primera pregunta',
-                            body: 'Prueba con «¿Qué tarjetas tengo en Magic Worlds? Agrúpalas por espacio de trabajo». Para centrarte en una historia, indica el espacio o pregunta «¿Qué dice mi libro de lore sobre la llave perdida?».',
+                            body: 'Pregunta «¿Qué espacios de trabajo puedo usar?». Luego indica uno, por ejemplo «Lista las tarjetas de Mi biblioteca». Cada consulta de contenido se hace en un solo espacio.',
                         },
                         shared: {
                             title: '¿Qué puede ver la app?',

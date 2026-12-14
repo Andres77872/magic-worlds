@@ -94,27 +94,33 @@ export function AppAssistantPage() {
     const knowledge = useAssistantKnowledge(toolSettings.policy.toolsets, toolSettings.capabilities?.sources ?? [])
     const latestTools = useRef(toolSettings)
     useLayoutEffect(() => { latestTools.current = toolSettings }, [toolSettings])
-    const tools = useMemo<AppAssistantTools>(() => {
-        const base = toolSettings.policy
+    // The inspector always reads in ask mode. Selecting a destination must not
+    // invalidate a cursor or clear the page the author was choosing from.
+    const { version, toolsets, novel_scope, include_archived } = toolSettings.policy
+    const readPolicy = useMemo<AppAssistantTools>(() => {
         const enabledContextSources: ReadonlySet<AssistantSource> = knowledge.enabled
         const sources = (toolSettings.capabilities?.sources ?? [...knowledge.enabled])
             .filter(source => !contextSources.has(source) || enabledContextSources.has(source))
+        return { version, toolsets, novel_scope, include_archived, sources, mode: 'ask', target: null,
+            focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
+    }, [version, toolsets, novel_scope, include_archived, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
+    const tools = useMemo<AppAssistantTools>(() => {
+        const base = toolSettings.policy
+        const { sources } = readPolicy
         const target = base.target
         const canEdit = target && (target.kind === 'lorebook'
             ? sources.includes('lorebooks') && base.toolsets.lorebooks_read && base.toolsets.lorebooks_edit && toolSettings.capabilities?.lorebooks_edit
             : sources.includes('library') && base.toolsets.cards_read && base.toolsets.cards_edit && toolSettings.capabilities?.cards_edit)
-        return { ...base, sources,
-            ...(target && !canEdit ? { mode: 'ask' as const, target: null } : {}),
-            focus: knowledge.focus.map(ref => ({ kind: (ref.kind === 'adventure' ? 'adventure_template' : ref.kind) as AssistantContentKind, id: ref.id })) }
-    }, [toolSettings.policy, toolSettings.capabilities, knowledge.enabled, knowledge.focus])
+        return target && !canEdit ? readPolicy : { ...readPolicy, mode: base.mode, target }
+    }, [toolSettings.policy, toolSettings.capabilities, readPolicy])
     useEffect(() => {
         if (!toolSettings.busy && toolSettings.policy.target && !tools.target)
             toolSettings.change({ ...toolSettings.policy, mode: 'ask', target: null })
     }, [toolSettings, tools.target])
-    const searchTargets = useCallback(async (kind: AssistantContentKind, query: string, signal: AbortSignal) => {
-        if (!workspaceApi) return []
-        return workspaceApi.searchAssistantContent(kind, query, tools, signal)
-    }, [workspaceApi, tools])
+    const searchTargets = useCallback(async (kind: AssistantContentKind, query: string, signal: AbortSignal, cursor?: string) => {
+        if (!workspaceApi) throw new Error('Missing assistant workspace')
+        return workspaceApi.searchAssistantContent(kind, query, readPolicy, signal, cursor)
+    }, [workspaceApi, readPolicy])
     const readNovelScenes = useCallback(async (storyId: string, signal: AbortSignal) => {
         if (!workspaceApi) return []
         const index = await workspaceApi.getStoryStudioIndex(storyId, { signal })

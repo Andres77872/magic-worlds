@@ -93,6 +93,10 @@ function snapshotVoice(value: unknown): StoredCharacterVoice | undefined {
 export function snapshotToCharacter(card: SnapshotCard, fallbackId: string): Character {
     return {
         id: card.id || card.uuid || fallbackId,
+        source_card_id: card.source_card_id,
+        source_card_version_id: card.source_card_version_id,
+        source_card_version_number: card.source_card_version_number,
+        newer_version_available: card.newer_version_available,
         name: card.name || '',
         role: card.role === 'persona' ? 'persona' : 'character',
         is_default_persona: Boolean(card.is_default_persona),
@@ -132,6 +136,9 @@ function withoutStaleProjection(previous: SnapshotCard | null | undefined, card:
 export function snapshotToWorld(card: SnapshotCard, fallbackId: string): World {
     return {
         id: card.id || card.uuid || fallbackId,
+        source_card_id: card.source_card_id,
+        source_card_version_id: card.source_card_version_id,
+        source_card_version_number: card.source_card_version_number,
         name: card.name || '',
         type: card.type || '',
         description: card.description || '',
@@ -196,10 +203,14 @@ export function applySnapshotScenarioEdit(snapshot: AdventureSnapshot, scenario:
  * id as `source_card_id` so the clone stays traceable to (but independent of) the original.
  */
 export function libraryCardToSnapshotCard(card: Character | World, kind: 'character' | 'world'): SnapshotCard {
+    const source = card.source_card_id || card.id
     const base: SnapshotCard = {
-        id: card.id,
-        source_card_id: card.id,
+        id: source,
+        source_card_id: source,
+        source_card_version_id: card.source_card_version_id ?? card.latest_version_id,
+        source_card_version_number: card.source_card_version_number ?? card.latest_version_number,
         name: card.name,
+        alias: 'alias' in card && typeof card.alias === 'string' ? card.alias : null,
         role: kind === 'character' ? ((card as Character).role === 'persona' ? 'persona' : 'character') : undefined,
         is_default_persona: kind === 'character' ? Boolean((card as Character).is_default_persona) : undefined,
         description: card.description ?? '',
@@ -219,6 +230,36 @@ export function libraryCardToSnapshotCard(card: Character | World, kind: 'charac
         base.voice = snapshotVoice(character.voice)
     }
     return base
+}
+
+/** Initial setup can be edited before the first save. Only the newly created
+ * session knows the versions it cloned. Keep those pins on matching members
+ * and preserve edits, including removals and explicit voice clears. */
+export function initialSnapshotEdits(draft: AdventureSnapshot, saved?: AdventureSnapshot | null): AdventureSnapshot {
+    if (!saved) return draft
+    function merge(card: SnapshotCard, members: SnapshotCard[]) {
+        const id = card.source_card_id ?? card.id
+        if (!id) return card
+        const matching = members.filter(member => (member.source_card_id ?? member.id) === id)
+        if (matching.length !== 1) return card
+        const cloned = matching[0]
+        return {
+            ...card,
+            source_card_id: cloned.source_card_id ?? id,
+            source_card_version_id: cloned.source_card_version_id,
+            source_card_version_number: cloned.source_card_version_number,
+            ...(card.voice === undefined && cloned.voice != null ? { voice: cloned.voice } : {}),
+        }
+    }
+    const { template } = draft
+    const original = saved.template
+    return { ...draft, template: {
+        ...template,
+        name: template.name ?? original.name,
+        persona: template.persona && original.persona ? merge(template.persona, [original.persona]) : template.persona,
+        characters: template.characters?.map(card => merge(card, original.characters ?? [])),
+        world: template.world?.map(card => merge(card, original.world ?? [])) ?? template.world,
+    } }
 }
 
 /** Returns a new snapshot with a card appended to the cast / world list. Pure. */

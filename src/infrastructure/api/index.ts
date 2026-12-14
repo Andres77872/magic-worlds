@@ -60,9 +60,9 @@ import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
 import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
-import { isAppToolCapabilities, isAppContentHit, isAppToolPreferences, isMcpAccess, isMcpOperation } from './appAssistantToolsContract'
-import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
-import type { AppAssistantTools, AppContentHit, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
+import { isAppToolCapabilities, isAppContentPage, isAppToolPreferences, isMcpAccess, isMcpOperation } from './appAssistantToolsContract'
+import type { McpAccess, McpOperation, McpOperationPage } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, AppContentPage, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
 import type { NovelAssistantTurnState } from '@/shared/types/novelAssistantControl.types'
 import { trackResourceTaskRequest } from './resourceTaskEvents'
@@ -4630,12 +4630,15 @@ class ApiService {
         return value
     }
 
-    async listMcpOperations(signal?: AbortSignal): Promise<McpOperation[]> {
-        const data = await this.authenticatedRequest<{ operations: unknown }>(
-            '/assistant/mcp/operations', this.getStoredToken(), { signal })
-        if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation))
+    async listMcpOperations(signal?: AbortSignal, cursor?: string): Promise<McpOperationPage> {
+        const query = cursor ? '?' + new URLSearchParams({ cursor }).toString() : ''
+        const data = await this.authenticatedRequest<{ operations: unknown; next_cursor?: unknown }>(
+            '/assistant/mcp/operations' + query, this.getStoredToken(), { signal })
+        const next = data?.next_cursor ?? null
+        if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation)
+            || (next !== null && (typeof next !== 'string' || !next || next === cursor)))
             throw new ApiError(502, 'Invalid MCP review list.')
-        return data.operations
+        return { operations: data.operations, next_cursor: next }
     }
 
     async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean) {
@@ -4670,11 +4673,11 @@ class ApiService {
         })
     }
 
-    async searchAssistantContent(kind: AssistantContentKind, query: string, policy: AppAssistantTools, signal?: AbortSignal): Promise<AppContentHit[]> {
-        const value = await this.inspectAssistantContent('mw_search_content', { kind, query }, policy, signal)
-        if (!value || typeof value !== 'object' || !('items' in value) || !Array.isArray(value.items) || !value.items.every(isAppContentHit))
+    async searchAssistantContent(kind: AssistantContentKind, query: string, policy: AppAssistantTools, signal?: AbortSignal, cursor?: string): Promise<AppContentPage> {
+        const value = await this.inspectAssistantContent('mw_search_content', { kind, query, cursor }, policy, signal)
+        if (!isAppContentPage(value, kind) || value.next_cursor === cursor)
             throw new ApiError(502, 'Invalid assistant search results.', { code: 'assistant_tools_contract', retryable: false })
-        return value.items
+        return value
     }
 
     async stopAppAssistantTurn(conversationId: number, requestId: string): Promise<boolean> {

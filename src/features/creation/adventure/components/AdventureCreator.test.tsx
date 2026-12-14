@@ -459,10 +459,7 @@ describe('AdventureCreator in an archived workspace', () => {
 })
 
 describe('AdventureCreator voice write refusals (I-36)', () => {
-    // The mapping below is dormant: the BFF judges only the voices a save sets (enforce_voice_writes
-    // skips absent ones), and this form sends none. These tests pin the FE wiring only; if this premise
-    // ever changes, the refusals become reachable and need a contract test against the BFF route.
-    it('sends no persona or cast voice, so the BFF has no voice to refuse', async () => {
+    it('does not make a voice pick from the live library', async () => {
         const voice = { schema_version: 2, provider: 'elevenlabs', voice_key: `vk_${'c'.repeat(32)}`, voice_name: 'Calm', preset_name: 'Calm' }
         mocks.characters = [
             { id: 'c1', name: 'Lyra', role: 'character', voice, stats: {} },
@@ -488,6 +485,54 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
         } finally {
             mocks.characters = []
         }
+    })
+
+    it('keeps the saved scene on a library rename, a namesake, and an unrelated new cast selection', async () => {
+        const voice = { schema_version: 2, provider: 'elevenlabs', voice_key: 'vk_' + 'a'.repeat(32), voice_name: 'Amber' }
+        const twin = { source_card_id: 'c1', name: 'Alma', description: 'The original', voice,
+            image_url: '/images/assets/cover', effective_voice: { status: 'projected' } }
+        const local = { name: 'Orla', description: 'Invented here' }
+        const worlds = [{ source_card_id: 'w1', name: 'Bay', description: 'East' },
+            { source_card_id: 'w2', name: 'Cove', description: 'West' }]
+        mocks.editingTemplate = { ...mocks.editingTemplate, characters: [twin, local], worlds, world: worlds[0] }
+        mocks.updateAdventureTemplate.mockResolvedValue({ id: 'tmpl-1' })
+        mocks.characters = [
+            { id: 'c2', role: 'character', name: 'Alma', description: 'A different card' },
+            { id: 'c1', role: 'character', name: 'Renamed in library' },
+            { id: 'c3', role: 'character', name: 'New arrival' },
+        ]
+        try {
+            render(<AdventureCreator />)
+            const cast = within(screen.getByRole('button', { name: /Invented here/ }).closest('section')!)
+            expect(cast.getByRole('button', { name: /A different card/ })).toHaveAttribute('aria-pressed', 'false')
+            expect(cast.getByRole('button', { name: /Alma.*The original/ })).toHaveAttribute('aria-pressed', 'true')
+            expect(cast.queryByRole('button', { name: /Renamed in library/ })).toBeNull()
+            expect(screen.getByRole('button', { name: /Bay.*East/ })).toHaveAttribute('aria-pressed', 'true')
+            fireEvent.click(cast.getByRole('button', { name: /New arrival/ }))
+            update()
+            await waitFor(() => expect(mocks.updateAdventureTemplate).toHaveBeenCalledOnce())
+            const body = mocks.updateAdventureTemplate.mock.calls[0][1]
+            expect(body.characters).toEqual([
+                { source_card_id: 'c1', name: 'Alma', description: 'The original', voice, image_url: '/images/assets/cover' },
+                local, expect.objectContaining({ source_card_id: 'c3', name: 'New arrival' }),
+            ])
+            expect(body.world).toEqual(worlds)
+        } finally {
+            mocks.characters = []
+        }
+    })
+
+    it('removes just the selected copy when the same source appears twice', async () => {
+        const first = { source_card_id: 'c1', name: 'Alma', description: 'The original' }
+        const second = { ...first, description: 'The mirror' }
+        mocks.editingTemplate = { ...mocks.editingTemplate, characters: [first, second] }
+        mocks.updateAdventureTemplate.mockResolvedValue({ id: 'tmpl-1' })
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /The mirror/ }))
+        expect(screen.getByRole('button', { name: /The original/ })).toHaveAttribute('aria-pressed', 'true')
+        update()
+        await waitFor(() => expect(mocks.updateAdventureTemplate).toHaveBeenCalledOnce())
+        expect(mocks.updateAdventureTemplate.mock.calls[0][1].characters).toEqual([first])
     })
 
     /** The mocked ApiError takes no metadata: set the refusal fields the client would. */

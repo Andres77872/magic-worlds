@@ -65,7 +65,7 @@ describe('app tool transport', () => {
             .mockResolvedValueOnce(json({ preparation_id: 'prep', state: 'approved' }))
             .mockResolvedValueOnce(json({ ...settings, groups: [], version: 2 }))
         const access = await api.getMcpAccess()
-        const [operation] = await api.listMcpOperations()
+        const { operations: [operation] } = await api.listMcpOperations()
         await api.decideMcpOperation(operation, true, false)
         expect(await api.saveMcpAccess({ ...access, groups: [] })).toEqual({ ...settings, groups: [], version: 2 })
         expect(fetchMock.mock.calls.map(([url, init]) => {
@@ -80,6 +80,15 @@ describe('app tool transport', () => {
         })
         expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ groups: [], novel_scope: null, expected_version: 1 })
     })
+    it('round-trips an opaque MCP review cursor in the same workspace', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        fetchMock.mockResolvedValueOnce(json({ operations: [], next_cursor: 'a+/b=' }))
+            .mockResolvedValueOnce(json({ operations: [] }))
+        const page = await api.listMcpOperations()
+        const last = await api.listMcpOperations(undefined, page.next_cursor!)
+        expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('cursor')).toBe('a+/b=')
+        expect(last.next_cursor).toBeNull()
+    })
 
     it('rejects MCP settings for another workspace on both read and write', async () => {
         const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
@@ -91,10 +100,20 @@ describe('app tool transport', () => {
     })
 
     it('sends the scoped read policy and checks the returned search records', async () => {
-        fetchMock.mockResolvedValueOnce(json({ items: [{ ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }] }))
+        const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }
+        const page = { items: [hit], next_cursor: 'c1', coverage: { complete: false, returned: 1, considered: 2 } }
+        fetchMock.mockResolvedValueOnce(json(page))
+            .mockResolvedValueOnce(json({ items: [], next_cursor: null, coverage: { complete: true, returned: 0, considered: 2 } }))
+            .mockResolvedValueOnce(json(page))
+            .mockResolvedValueOnce(json({ ...page, next_cursor: 42 }))
         const workspace = '11111111-1111-4111-8111-111111111111'
-        const rows = await apiService.withWorkspace(workspace).searchAssistantContent('world', 'Saltmarsh', allSourceTools)
-        expect(rows[0].title).toBe('Saltmarsh')
+        const api = apiService.withWorkspace(workspace)
+        const rows = await api.searchAssistantContent('world', 'Saltmarsh', allSourceTools)
+        expect(rows).toEqual(page)
+        await api.searchAssistantContent('world', 'Saltmarsh', allSourceTools, undefined, rows.next_cursor!)
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body).arguments).toEqual({ kind: 'world', query: 'Saltmarsh', cursor: 'c1' })
+        await expect(api.searchAssistantContent('world', 'Saltmarsh', allSourceTools, undefined, 'c1')).rejects.toMatchObject({ status: 502 })
+        await expect(api.searchAssistantContent('world', 'Saltmarsh', allSourceTools)).rejects.toMatchObject({ status: 502 })
         const [url, init] = fetchMock.mock.calls[0]
         expect(url).toBe('https://api.test.invalid/assistant/tools/read')
         expect(init.headers['X-Workspace-Id']).toBe(workspace)

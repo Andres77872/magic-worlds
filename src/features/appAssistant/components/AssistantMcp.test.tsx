@@ -11,11 +11,34 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
     return {
         getMcpAccess: vi.fn().mockResolvedValue(settings),
         saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
-        listMcpOperations: vi.fn().mockResolvedValue(operations), decideMcpOperation: vi.fn().mockResolvedValue(undefined),
+        listMcpOperations: vi.fn().mockResolvedValue({ operations, next_cursor: null }), decideMcpOperation: vi.fn().mockResolvedValue(undefined),
     }
 }
 
 describe('Assistant MCP connections', () => {
+    it('pages the review queue, retains the current page on failure and only decides on the visible change', async () => {
+        const change = (title: string): McpOperation => ({
+            title, group: 'cards_edit', preparation_id: title, state: 'pending', review_hash: title.repeat(64),
+            target: { kind: 'world', id: title }, changes: [{ field: 'name', before: 'Before', after: 'After' }],
+        })
+        const first = change('a'), second = change('b')
+        const api = service({ ...access, groups: ['cards_read', 'cards_edit'] }, [first])
+        api.listMcpOperations.mockResolvedValueOnce({ operations: [first], next_cursor: 'second' })
+            .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ operations: [second], next_cursor: null })
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+        expect(await screen.findByRole('alert')).toBeVisible()
+        expect(screen.getByRole('heading', { name: 'a' })).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+        await screen.findByRole('heading', { name: 'b' })
+        expect(api.listMcpOperations).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'second')
+        fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+        await screen.findByText('No changes left on this page.')
+        expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(second, false, false)
+        fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+        expect(await screen.findByRole('heading', { name: 'a' })).toBeVisible()
+    })
     it('shows a single workspace selection and can revoke inherited access without choosing an app', async () => {
         const api = service({ ...access, groups: ['guide_read', 'cards_read'] })
         render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
@@ -36,7 +59,7 @@ describe('Assistant MCP connections', () => {
         const scope = { story_id: 'story', anchor_scene_id: 'scene', reveal_policy: 'through_anchor' as const }
         render(<AssistantMcp api={api} policy={{ ...policy, novel_scope: scope }} capabilities={toolCapabilities} />)
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Use the current Assistant reading scope' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Share only the selected novel through the chosen scene' }))
         expect(api.saveMcpAccess).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }))
         await screen.findByText('Permissions saved.')

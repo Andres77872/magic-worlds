@@ -56,6 +56,7 @@ import { normalizeLorebookList } from '../../features/lorebook/lorebookTransform
 import {
     adventureFieldsFromSnapshot,
     asSnapshot,
+    initialSnapshotEdits,
     writableAdventureSnapshot,
     libraryCardToSnapshotCard,
 } from '../../features/interaction/utils/adventureSnapshot'
@@ -243,22 +244,16 @@ interface RawAdventureSession {
     template_snapshot?: unknown
 }
 
-/** Build an in-progress Adventure from a session + (optional) originating template. */
-function buildInProgressAdventure(session: RawAdventureSession, template: Adventure | undefined, snapshot: AdventureSnapshot | undefined): Adventure {
+/** A started session's stored copy is authoritative, including cleared fields. */
+function buildInProgressAdventure(session: RawAdventureSession): Adventure {
+    const snapshot = resolveAdventureSnapshot(session.template_snapshot)
     const fields = adventureFieldsFromSnapshot(snapshot)
-    // With a snapshot, trust its (possibly empty) arrays — a user who cleared the
-    // cast must not have the template's cards reappear on reload. Only fall back to
-    // the template when there is no snapshot at all (truly legacy / template deleted).
     return {
         id: String(session.adventure_id),
-        scenario: (snapshot ? fields.scenario : template?.scenario) ?? `Adventure Session ${session.adventure_id}`,
-        persona: snapshot ? fields.persona : template?.persona,
-        characters: snapshot ? fields.characters : (template?.characters ?? []),
-        world: snapshot ? fields.world : template?.world,
-        worlds: snapshot ? fields.worlds : (template?.world ? [template.world] : []),
-        // Cover image + theme: prefer the session's own snapshot, fall back to the template.
-        image_url: snapshot?.template?.image_url ?? template?.image_url,
-        theme_song_url: snapshot?.template?.theme_song_url ?? template?.theme_song_url,
+        ...fields,
+        scenario: fields.scenario ?? `Adventure Session ${session.adventure_id}`,
+        image_url: snapshot?.template.image_url,
+        theme_song_url: snapshot?.template.theme_song_url,
         snapshot,
         // Conversation rows are loaded lazily from the stored `/messages` API.
         turns: [],
@@ -669,18 +664,13 @@ export function DataProvider({ children }: DataProviderProps) {
                 const libraryPersona = characters.find((card) => card.id === personaId)
                 if (libraryPersona) requireSessionPersona(libraryPersona)
                 const session = await api.createAdventureSession(draft.draft!.templateId, personaId)
-                adventure = { ...draft, ...buildInProgressAdventure(session, draft, resolveAdventureSnapshot(session.template_snapshot)), draft: undefined, draftId: draft.draftId }
+                adventure = { ...draft, ...buildInProgressAdventure(session), draft: undefined, draftId: draft.draftId }
                 createdDraftsRef.current.set(key, adventure)
             }
             if (draft.draft?.snapshotEdited && draft.snapshot) {
-                // Local setup carries the scenario but not always the template's
-                // required name. Keep the name from the newly created server clone.
-                const snapshotToSave = { ...draft.snapshot, template: {
-                    ...draft.snapshot.template,
-                    name: draft.snapshot.template.name ?? adventure.snapshot?.template.name,
-                } }
+                const snapshotToSave = initialSnapshotEdits(draft.snapshot, adventure.snapshot)
                 const response = await api.updateAdventureSnapshot(Number(adventure.id), writableAdventureSnapshot(snapshotToSave))
-                const snapshot = resolveAdventureSnapshot(response?.template_snapshot) ?? draft.snapshot
+                const snapshot = resolveAdventureSnapshot(response?.template_snapshot) ?? snapshotToSave
                 adventure = { ...adventure, ...adventureFieldsFromSnapshot(snapshot), snapshot }
                 createdDraftsRef.current.set(key, adventure)
             }
@@ -768,11 +758,10 @@ export function DataProvider({ children }: DataProviderProps) {
                 ? {
                       ...adv,
                       snapshot: persistedSnapshot,
-                      scenario: fields.scenario ?? adv.scenario,
-                      persona: fields.persona ?? adv.persona,
-                      characters: fields.characters,
-                      world: fields.world ?? adv.world,
-                      worlds: fields.worlds,
+                      ...fields,
+                      scenario: fields.scenario ?? '',
+                      image_url: persistedSnapshot.template.image_url,
+                      theme_song_url: persistedSnapshot.template.theme_song_url,
                   }
                 : adv
         setInProgressAdventures((prev) => prev.map(patch))
@@ -1562,11 +1551,7 @@ export function DataProvider({ children }: DataProviderProps) {
 
             // Transform sessions to in-progress adventures. Cards come from the
             // session's own stored cloned snapshot (server-side clone).
-            const transformedInProgress = asArray(loadedSessions).map((session: any) => {
-                const template = transformedTemplates.find((t: { id: string }) => t.id === session.adventure_template)
-                const snapshot = resolveAdventureSnapshot(session.template_snapshot)
-                return buildInProgressAdventure(session, template, snapshot)
-            })
+            const transformedInProgress = (asArray(loadedSessions) as RawAdventureSession[]).map(buildInProgressAdventure)
 
             // Existing chats display the frozen context the server actually uses.
             const transformedChats: CharacterChatSession[] = asArray(loadedChats)

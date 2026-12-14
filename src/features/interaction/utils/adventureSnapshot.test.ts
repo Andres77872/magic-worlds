@@ -5,6 +5,7 @@ import {
     adventureFieldsFromSnapshot,
     applySnapshotCardEdit,
     applySnapshotScenarioEdit,
+    initialSnapshotEdits,
     characterEntries,
     findSnapshotEntry,
     libraryCardToSnapshotCard,
@@ -284,6 +285,40 @@ describe('adventureSnapshot stored voices (D11, D32)', () => {
         expect(fields.persona?.voice).toBe(snapshot.template.persona!.voice)
         expect(fields.characters[0].voice).toBe(snapshot.template.characters![0].voice)
         expect(fields.characters[1].voice).toBe(snapshot.template.characters![1].voice)
+    })
+
+    it('renames only one of two namesakes without changing its version, voice, media or the stored snapshot', () => {
+        const original = storedSnapshot()
+        const cast = original.template.characters!
+        cast[0].name = 'Mira'
+        Object.assign(cast[1], { source_card_id: 'c2', source_card_version_id: 'v7', source_card_version_number: 7,
+            image_url: '/images/c2', theme_song_url: '/music/c2' })
+        const changed = applySnapshotCardEdit(original, { kind: 'character', index: 1 }, { ...cast[1], name: 'Alma' })
+        const saved = writableAdventureSnapshot(changed).template.characters!
+        expect(saved.map(entry => entry.name)).toEqual(['Mira', 'Alma'])
+        expect(saved[1]).toMatchObject({ source_card_id: 'c2', source_card_version_id: 'v7', source_card_version_number: 7,
+            image_url: '/images/c2', theme_song_url: '/music/c2', voice: cast[1].voice })
+        expect(saved[1]).not.toHaveProperty('effective_voice')
+        expect(cast[1].name).toBe('Mira')
+        expect(adventureFieldsFromSnapshot(changed).characters[1].source_card_version_number).toBe(7)
+    })
+
+    it('keeps the new session’s pins when setup is edited before its first message', () => {
+        const server = storedSnapshot()
+        const member = server.template.characters![1]
+        Object.assign(member, { source_card_id: 'c2', source_card_version_id: 'v7', source_card_version_number: 7 })
+        const draft = { ...server, template: { ...server.template, persona: null, characters: [
+            { source_card_id: 'c2', name: 'Alma' }, { source_card_id: 'new', name: member.name },
+        ] } }
+        const saved = writableAdventureSnapshot(initialSnapshotEdits(draft, server))
+        expect(saved.template.persona).toBeNull()
+        expect(saved.template.characters![0]).toMatchObject({ name: 'Alma', source_card_version_id: 'v7',
+            source_card_version_number: 7, voice: member.voice })
+        expect(saved.template.characters![1].voice).toBeUndefined()
+        expect(saved.template.characters![1].source_card_version_id).toBeUndefined()
+        expect(initialSnapshotEdits({ ...draft, template: { characters: [{ id: 'c2', voice: null }] } }, server)
+            .template.characters![0].voice).toBeNull()
+        expect(member.name).toBe('Mira')
     })
 
     it('a snapshot PUT keeps untouched voices byte-identical', () => {

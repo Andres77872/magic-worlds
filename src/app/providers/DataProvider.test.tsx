@@ -769,6 +769,32 @@ describe('DataProvider session persona boundaries and adventure recovery', () =>
         expect(context.current.editingInProgress?.persona).toBeUndefined()
     })
 
+    it('never refills a session from a renamed live template, even after clearing its persona or worlds', async () => {
+        const live = { id: 't1', name: 'Different', description: 'New library premise', image_url: '/new-image',
+            theme_song_url: '/new-song', characters: [{ name: 'Library name' }] }
+        const session = { ...savedSession, template_snapshot: { ...savedSnapshot,
+            template: { ...savedSnapshot.template, world: [{ id: 'w1', name: 'Bay' }] } } }
+        vi.mocked(apiService.getAdventureTemplates).mockResolvedValueOnce([live])
+        vi.mocked(apiService.getAdventureSessions).mockResolvedValueOnce([session])
+        await mount()
+        const original = context.current.inProgressAdventures[0]
+        expect(original.characters[0].name).toBe('Dorn the Bold')
+        expect(original.image_url).toBeUndefined()
+        expect(original.theme_song_url).toBeUndefined()
+        expect(original.world?.name).toBe('Bay')
+        act(() => context.current.editInProgress(original))
+        const cleared = { ...savedSnapshot, template: { ...savedSnapshot.template, persona: null, characters: [], world: [] } }
+        vi.mocked(apiService.updateAdventureSnapshot).mockResolvedValue({ template_snapshot: cleared })
+        await act(async () => { await context.current.saveInProgressSnapshot('11', cleared) })
+        for (const adventure of [context.current.inProgressAdventures[0], context.current.editingInProgress!]) {
+            expect(adventure.characters).toEqual([])
+            expect(adventure.worlds).toEqual([])
+            expect(adventure.world).toBeUndefined()
+            expect(adventure.persona).toBeUndefined()
+        }
+        expect(context.current.templateAdventures[0].image_url).toBe(live.image_url)
+    })
+
     it('keeps the server template name when saving cast edits made before the first adventure message', async () => {
         const namedSnapshot = { ...savedSnapshot, template: { ...savedSnapshot.template, name: 'Gathering of wizards' } }
         vi.mocked(apiService.createAdventureSession).mockResolvedValue({ ...savedSession, template_snapshot: namedSnapshot })
