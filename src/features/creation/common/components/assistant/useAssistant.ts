@@ -654,6 +654,16 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
 
         let receivedFinal = false
         let receivedError = false
+        let receivedText = false
+        const keepPartial = (reason: 'failed' | 'stopped') => {
+            // Only a delta since the last reset belongs to the visible reply.
+            // Error text belongs to the notice, never to the conversation.
+            if (!receivedText) return
+            if (reason === 'failed') {
+                setMessages(prev => prev.map(item => item.message_id === placeholderId ? { ...item, status: 'failed' } : item))
+            }
+            setInterruptedIds(prev => new Set(prev).add(placeholderId))
+        }
         // The stream may close before the stop response arrives. Only the server
         // knows whether cancellation or the atomic save won the race.
         const stoppedByServer = async () => {
@@ -662,11 +672,10 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             if (streamControllerRef.current !== controller || activeRequestRef.current !== requestId) return true
             retryRequestRef.current = null
             lastRequestIdRef.current = null
-            setInterruptedIds(prev => new Set(prev).add(placeholderId))
+            keepPartial('stopped')
             setNotice({ kind: 'info', message: tRef.current('creation.common.assistant.notices.appStopped'), canReload: true })
             return true
         }
-        let receivedText = false
         let userAcknowledged = false
         const retained = retryIntent && !retryIntent.llm?.retry_of_execution_id ? retryIntent.requestId : null
         retryRequestRef.current = null
@@ -836,11 +845,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         if (refused) refuse(code)
                         const message = llmRecoveryMessage(event.error, tRef.current) || assistantCodeMessage(code, tRef.current, turnBody)
                             || event.detail || event.error?.message || tRef.current('creation.common.assistant.notices.generic')
-                        setMessages((prev) => prev.some((item) => item.message_id === placeholderId)
-                            ? prev.map((item) => item.message_id === placeholderId ? { ...item, status: 'failed' } : item)
-                            : [...prev, { message_id: placeholderId, conversation_id: id, sequence_no: prev.length + 1,
-                                role: 'assistant', status: 'failed', content: message }])
-                        setInterruptedIds((prev) => new Set(prev).add(placeholderId))
+                        keepPartial('failed')
                         setStreamingMessageId(null)
                         setNotice({
                             kind: 'error', message,
@@ -861,6 +866,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 const recovered = await reloadConversation({ applyTarget: true })
                 if (activeRequestRef.current !== requestId) return
                 if (!recovered) {
+                    keepPartial('failed')
                     keepForRetry()
                     setNotice({
                         kind: 'error',
@@ -895,7 +901,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             if (unsaved || refused) refuse((unsaved ?? refused)?.code)
             if (isAbortError(err)) {
                 if (stopped) {
-                    setInterruptedIds((prev) => new Set(prev).add(placeholderId))
+                    keepPartial('stopped')
                     setNotice({
                         kind: 'info',
                         message: tRef.current('creation.common.assistant.notices.stopped'),
@@ -918,7 +924,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 lastRequestIdRef.current = null
                 setNotice({ kind: 'error', message: assistantErrorMessage(superseded, tRef.current), canReload: true })
             } else if (err instanceof ApiError && err.status === 409) {
-                setInterruptedIds((prev) => new Set(prev).add(placeholderId))
+                keepPartial('failed')
                 setNotice({
                     kind: 'error',
                     message: llmRecoveryMessage(err, tRef.current) ?? tRef.current('creation.common.assistant.notices.busy'),
@@ -928,11 +934,11 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             } else if (err instanceof ApiError && err.action === 'reload_conversation') {
                 if (err.code === 'stream_incomplete' && await reloadConversation({ applyTarget: true })) return
                 if (activeRequestRef.current !== requestId) return
-                setInterruptedIds((prev) => new Set(prev).add(placeholderId))
+                keepPartial('failed')
                 setNotice({ kind: 'error', message: err.message, canReload: true })
             } else {
                 if (refused) lastRequestIdRef.current = null
-                setInterruptedIds((prev) => new Set(prev).add(placeholderId))
+                keepPartial('failed')
                 setNotice({
                     kind: 'error',
                     message: assistantErrorMessage(err, tRef.current, turnBody),

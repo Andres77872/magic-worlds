@@ -103,6 +103,24 @@ describe('AppAssistantView', () => {
         expect(input).toHaveValue('')
     })
 
+    it('announces only the current reply and reserves the partial-text notice for a real interruption', () => {
+        const history = [turn(1, 'user', 'Hi'), turn(2, 'assistant', 'Hello'), turn(3, 'user', 'Summarize my library')]
+        const message = i18n.t('llmProfiles.recovery.TOOL_CONNECTION_UNAVAILABLE')
+        const view = props({ turns: history, notice: { kind: 'error', message, canRetry: true } })
+        const { rerender } = render(<AppAssistantView {...view} />)
+        expect(screen.getAllByText(message)).toHaveLength(1)
+        expect(screen.queryByText(i18n.t('streaming.replyCompleted'))).not.toBeInTheDocument()
+        expect(screen.queryByText(i18n.t('streaming.interrupted'))).not.toBeInTheDocument()
+        const failed = turn(4, 'assistant', 'Assistant turn failed.')
+        failed.message.status = 'failed'
+        rerender(<AppAssistantView {...view} notice={null} turns={[...history, failed]} />)
+        expect(screen.queryByText(i18n.t('streaming.interrupted'))).not.toBeInTheDocument()
+        const partial = { ...failed, isInterrupted: true, message: { ...failed.message, content: 'The library contains' } }
+        rerender(<AppAssistantView {...view} turns={[...history, partial]} />)
+        expect(screen.getByText('The library contains')).toBeVisible()
+        expect(screen.getAllByRole('status').some(node => node.textContent === i18n.t('streaming.interrupted'))).toBe(true)
+    })
+
     it('shows work in the thread before reply text and keeps the detail available while writing', () => {
         const question = turn(1, 'user', 'What could I add to my library?')
         const view = props({ status: 'streaming', turns: [question] })
