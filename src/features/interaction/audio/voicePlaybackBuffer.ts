@@ -123,6 +123,11 @@ export class VoicePlaybackBuffer {
         return this.currentState
     }
 
+    /** Out-of-order chunks still waiting in pendingChunks do not advance this cursor. */
+    receivedAudioSeq(voiceSessionId: string, turnId: string): number {
+        return this.isActiveTurn(voiceSessionId, turnId) ? this.expectedSeq - 1 : 0
+    }
+
     /** Subscribes to state changes (emitted only on change); returns the unsubscribe. */
     addStateListener(listener: VoicePlaybackStateListener): () => void {
         this.listeners.add(listener)

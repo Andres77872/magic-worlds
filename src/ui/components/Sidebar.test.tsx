@@ -158,7 +158,7 @@ describe('Sidebar API status', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
         const menu = screen.getByRole('menu', { name: 'Account' })
         expect(within(menu).getByRole('menuitem', { name: 'Docs' })).toBeInTheDocument()
-        expect(within(menu).getByRole('menuitem', { name: 'Log in' })).toBeInTheDocument()
+        expect(within(menu).getByRole('menuitem', { name: 'Sign in' })).toBeInTheDocument()
     })
 
     it('opens a floating view of what is working from the status control', async () => {
@@ -203,7 +203,7 @@ describe('Sidebar API status', () => {
         expect(document.querySelector('#sidebar-group-activity')).toBeNull()
 
         const prompt = screen.getByTestId('sidebar-guest-prompt')
-        fireEvent.click(within(prompt).getByRole('button', { name: 'Create free account' }))
+        fireEvent.click(within(prompt).getByRole('button', { name: 'Create account' }))
         expect(openLoginModal).toHaveBeenLastCalledWith('register')
         fireEvent.click(within(prompt).getByRole('button', { name: 'Sign in' }))
         expect(openLoginModal).toHaveBeenLastCalledWith('login')
@@ -227,25 +227,23 @@ describe('Sidebar API status', () => {
         expect(within(menu).queryByRole('menuitem', { name: 'Voice admin' })).not.toBeInTheDocument()
     })
 
-    it('shows the voice admin utility for root users only', async () => {
-        renderSidebar({
-            ...baseAuth,
-            isAuthenticated: true,
-            user: { ...mockUser, user_type: 'root' },
-        })
+    it.each(['Voice admin', 'App models', 'App image models', 'Membership & plans', 'Credit tokens'])(
+        'opens %s from the root menu and marks it as current', async name => {
+            renderSidebar({
+                ...baseAuth,
+                isAuthenticated: true,
+                user: { ...mockUser, user_type: 'root' },
+            })
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
-        const voiceAdmin = within(screen.getByRole('menu', { name: 'Account' })).getByRole('menuitem', {
-            name: 'Voice admin',
-        })
-        fireEvent.click(voiceAdmin)
+            const trigger = await screen.findByRole('button', { name: 'Account menu' })
+            fireEvent.click(trigger)
+            const account = () => within(screen.getByRole('menu', { name: 'Account' }))
+            fireEvent.click(account().getByRole('menuitem', { name }))
 
-        // Navigating closes the menu; reopen to confirm it is now the current page.
-        fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-        expect(
-            within(screen.getByRole('menu', { name: 'Account' })).getByRole('menuitem', { name: 'Voice admin' }),
-        ).toHaveAttribute('aria-current', 'page')
-    })
+            expect(trigger).toHaveAttribute('aria-expanded', 'false')
+            fireEvent.click(trigger)
+            expect(account().getByRole('menuitem', { name })).toHaveAttribute('aria-current', 'page')
+        })
 
     it('opens the global Library from the navigation rail', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
@@ -366,6 +364,14 @@ describe('Sidebar API status', () => {
         expect(
             within(screen.getByRole('menu', { name: 'Account' })).getByRole('menuitem', { name: 'Docs' }),
         ).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('provides direct sign-in while the guest rail is collapsed', () => {
+        const openLoginModal = vi.fn()
+        renderSidebar({ ...baseAuth, openLoginModal })
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+        expect(openLoginModal).toHaveBeenCalledExactlyOnceWith('login')
     })
 
     it('collapses and expands the desktop sidebar', async () => {

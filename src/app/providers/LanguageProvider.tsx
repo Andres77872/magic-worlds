@@ -66,6 +66,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
             const normalized = normalizeLanguage(i18n.language) ?? DEFAULT_LANGUAGE
             setLanguageState(normalized)
             syncDocumentLanguage(normalized)
+            document.title = i18n.t('common.documentTitle')
         }
         sync()
         i18n.on('languageChanged', sync)

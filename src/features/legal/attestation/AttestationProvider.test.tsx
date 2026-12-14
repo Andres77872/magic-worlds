@@ -129,7 +129,7 @@ describe('AttestationProvider', () => {
         renderProvider()
 
         const dialog = await screen.findByRole('dialog')
-        expect(dialog).toHaveTextContent('Magic Worlds is for adults')
+        expect(dialog).toHaveTextContent('Reverie is for adults')
         // The click-wrap names the exact version being accepted (R2-FE-01).
         expect(screen.getByTestId('attestation-terms-version')).toHaveTextContent('Terms of Service, version tos-v1')
         expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()

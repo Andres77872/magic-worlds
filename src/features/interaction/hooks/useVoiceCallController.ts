@@ -7,14 +7,14 @@ import { i18n } from '@/app/i18n'
 import { registerActiveVoiceCall } from '@/features/call/activeVoiceCall'
 import { reduceLiveTranscript, type LiveTranscriptLine } from '@/features/call/liveTranscript'
 import { voiceErrorCode } from '@/infrastructure/api/voiceSocket'
+import { authSession, type AuthSessionSnapshot } from '@/infrastructure/api/authSession'
 import type {
+    CallTranscriptSegment,
     VoiceAudioFormat,
     VoiceCallLimits,
     VoiceCallState,
     VoiceEndReason,
     VoiceErrorCategory,
-    VoiceSegmentUploadRequest,
-    VoiceSegmentUploadResponse,
     VoiceSocketClientFrame,
     VoiceSocketServerFrame,
 } from '@/shared/types/voice.types'
@@ -24,7 +24,7 @@ import { isSubstitutionReason, readEffectiveVoice } from '@/shared/voice/effecti
 import { VoicePlaybackBuffer, type VoicePlaybackState } from '../audio/voicePlaybackBuffer'
 import { DEFAULT_CALL_AUDIO_FORMAT, isPlayableCallChunk } from '../audio/audioFormat'
 import type { CapturedVoiceSegment } from '../audio/voiceVadWorklet'
-import { segmentUploadVad } from '../audio/speechEndLag'
+import { VoiceSegmentQueue } from '../audio/voiceSegmentQueue'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
 import { type MicrophoneCaptureApi, type MicrophoneCaptureStatus, type VoiceVadTuning, useMicrophoneCapture } from './useMicrophoneCapture'
 import { type VoiceCallSocketApi, useVoiceCallSocket } from './useVoiceCallSocket'
@@ -151,10 +151,6 @@ const BARGE_IN_SETTLE_MS = 2_000
 const NOTICE_TTL_MS = 8_000
 /** WS-C2 playback progress cadence while a reply plays (R-22). */
 const PLAYBACK_PROGRESS_MS = 500
-/** Spacing between queued pre-ready uploads so they reach the server in order. */
-const QUEUED_UPLOAD_SPACING_MS = 120
-/** Pause before the one resend of an upload that failed at the network level. */
-const UPLOAD_RETRY_DELAY_MS = 300
 /**
  * The worklet reports the mic level ~30×/s; re-rendering the call screen that often is
  * wasted work. Publish at most ~12×/s, and only when the level visibly changed.
@@ -257,14 +253,20 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const callWorkspace = useSessionWorkspace(options.workspaceId)
     const apiRef = useRef(callWorkspace.api)
     const workspaceIdRef = useRef(callWorkspace.workspaceId)
+    const workspaceActiveRef = useRef(callWorkspace.active)
+    const callOwnerRef = useRef<(Pick<AuthSessionSnapshot, 'authEpoch' | 'accountKey' | 'userHash'> & {
+        workspace: string | null
+        chat: number | null
+    }) | null>(null)
     // D26: null outside the attestation provider (isolated renders and tests).
     const attestation = useAttestation()
     const attestationRef = useRef(attestation)
     useEffect(() => { attestationRef.current = attestation }, [attestation])
-    useEffect(() => {
+    useLayoutEffect(() => {
         apiRef.current = callWorkspace.api
         workspaceIdRef.current = callWorkspace.workspaceId
-    }, [callWorkspace.api, callWorkspace.workspaceId])
+        workspaceActiveRef.current = callWorkspace.active
+    }, [callWorkspace.active, callWorkspace.api, callWorkspace.workspaceId])
     /** An end the server has not acknowledged yet (keeps the call registered for a retry). */
     const pendingEndRef = useRef<{ sessionId: number; voiceSessionId: string } | null>(null)
     const registrationRef = useRef<(() => void) | null>(null)
@@ -286,9 +288,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const [voiceSessionId, setVoiceSessionId] = useState<string | null>(null)
     const [activeTurnId, setActiveTurnId] = useState<string | null>(null)
     const [limits, setLimits] = useState<VoiceCallLimits | null>(null)
-    const [transcript, setTranscript] = useState<string | null>(null)
-    const [assistantText, setAssistantText] = useState('')
     const [transcriptLines, dispatchTranscript] = useReducer(reduceLiveTranscript, [])
+    const lastLine = transcriptLines[transcriptLines.length - 1]
+    const userLine = lastLine?.role === 'user' ? lastLine : transcriptLines[transcriptLines.length - 2]
+    const transcript = userLine?.role === 'user' && userLine.turnId === lastLine.turnId ? userLine.text : null
+    const assistantText = lastLine?.role === 'assistant' ? lastLine.text : ''
     const [error, setError] = useState<VoiceCallControllerError | null>(null)
     const [endReason, setEndReason] = useState<VoiceEndReason | null>(null)
     const [uploadQueueDepth, setUploadQueueDepth] = useState(0)
@@ -306,13 +310,15 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const unsupportedTurnRef = useRef<string | null>(null)
     /** The turn whose reply text `assistantText` shows (captions are cut to `kept_chars` on truncation). */
     const captionTurnIdRef = useRef<string | null>(null)
+    const interruptedAudioRef = useRef(new Set<string>())
+    const recoveringTurnRef = useRef<string | null>(null)
+    const historyReadRef = useRef(0)
     const playbackProgressRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
     const clientCallIdRef = useRef(options.clientCallId ?? createClientCallId())
     const voiceSessionIdRef = useRef<string | null>(null)
     const activeTurnIdRef = useRef<string | null>(null)
-    const pendingSegmentsRef = useRef<CapturedVoiceSegment[]>([])
-    const inFlightUploadsRef = useRef<Map<number, AbortController>>(new Map())
+    const uploadsRef = useRef<VoiceSegmentQueue | null>(null)
     const profilePreparationRef = useRef<AbortController | null>(null)
     const handledRejectionsRef = useRef<Set<number>>(new Set())
     const serverTurnActiveRef = useRef(false)
@@ -383,12 +389,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
 
     /** Settle the turn phase once nothing is uploading and no server turn is running. */
     const settleTurnPhase = useCallback(() => {
-        if (inFlightUploadsRef.current.size === 0 && !serverTurnActiveRef.current) setTurnPhase('none')
+        if (!uploadsRef.current?.size && !serverTurnActiveRef.current) setTurnPhase('none')
     }, [setTurnPhase])
-
-    const updateUploadQueueDepth = useCallback(() => {
-        if (mountedRef.current) setUploadQueueDepth(pendingSegmentsRef.current.length + inFlightUploadsRef.current.size)
-    }, [])
 
     const clearCallTimer = useCallback(() => {
         if (callTimerRef.current) {
@@ -480,13 +482,6 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (sentinel) void sentinel.release().catch(() => undefined)
     }, [])
 
-    const abortUploads = useCallback(() => {
-        inFlightUploadsRef.current.forEach((controller) => controller.abort())
-        inFlightUploadsRef.current.clear()
-        pendingSegmentsRef.current = []
-        updateUploadQueueDepth()
-    }, [updateUploadQueueDepth])
-
     const stopPlaybackProgress = useCallback(() => {
         if (playbackProgressRef.current) {
             clearInterval(playbackProgressRef.current)
@@ -498,6 +493,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const startPlaybackProgress = useCallback((turnId: string) => {
         stopPlaybackProgress()
         playbackProgressRef.current = setInterval(() => {
+            if (reconnectingRef.current) return
             const played = playbackRef.current?.playedMs?.(turnId)
             if (typeof played !== 'number') return
             socketRef.current?.playback?.(turnId, played)
@@ -509,7 +505,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         profilePreparationRef.current = null
         stopPlaybackProgress()
         captureRef.current?.stop()
-        abortUploads()
+        callOwnerRef.current = null
+        historyReadRef.current += 1
+        recoveringTurnRef.current = null
+        uploadsRef.current?.close()
+        uploadsRef.current = null
         if (stopOptions?.cancelPlayback !== false) playbackRef.current?.cancel({
             voice_session_id: voiceSessionIdRef.current ?? undefined,
             turn_id: activeTurnIdRef.current ?? undefined,
@@ -530,7 +530,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // the id (the end request) read it before calling this.
         voiceSessionIdRef.current = null
         if (mountedRef.current) setVoiceSessionId(null)
-    }, [abortUploads, clearBargeIn, clearCallTimer, clearReadyTimeout, releaseWakeLock, stopPlaybackProgress])
+    }, [clearBargeIn, clearCallTimer, clearReadyTimeout, releaseWakeLock, stopPlaybackProgress])
 
     const mapError = useCallback((unknownError: unknown, fallback: VoiceCallControllerError): VoiceCallControllerError => {
         if (typeof unknownError !== 'object' || unknownError === null) return fallback
@@ -573,89 +573,37 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         settleTurnPhase()
     }, [setControllerError, settleTurnPhase])
 
-    const uploadSegment = useCallback(async (segment: CapturedVoiceSegment) => {
-        const currentVoiceSessionId = voiceSessionIdRef.current
-        const currentSessionId = sessionIdRef.current
-        if (!currentVoiceSessionId || currentSessionId === null || reconnectingRef.current && lifecycleRef.current !== 'live') {
-            pendingSegmentsRef.current.push(segment)
-            updateUploadQueueDepth()
-            return
-        }
+    const ownsCall = useCallback((voiceId: string) => {
+        const owner = callOwnerRef.current
+        return !!owner && mountedRef.current && lifecycleRef.current === 'live'
+            && voiceSessionIdRef.current === voiceId && sessionIdRef.current === owner.chat
+            && owner.workspace === workspaceIdRef.current && workspaceActiveRef.current
+            && authSession.isCurrent(owner)
+    }, [])
 
-        socketRef.current?.noteSegmentSeq(segment.seq)
-        const sentAtMs = performance.now()
-        const controller = new AbortController()
-        inFlightUploadsRef.current.set(segment.seq, controller)
-        updateUploadQueueDepth()
-        setTurnPhase('uploading')
-        const body: VoiceSegmentUploadRequest = {
-            voice_session_id: currentVoiceSessionId,
-            client_call_id: clientCallIdRef.current,
-            seq: segment.seq,
-            started_at_ms: segment.started_at_ms,
-            duration_ms: segment.duration_ms,
-            encoding: segment.encoding,
-            sample_rate: segment.sample_rate,
-            channels: segment.channels,
-            audio_sha256: segment.audio_sha256,
-            // Measured at the first send; the one network resend below reuses this body.
-            vad: segmentUploadVad(segment, { sentAtMs }),
-            audio: segment.audio,
-        }
-
-        try {
-            const api = apiRef.current
-            if (!api) throw new Error('Voice call workspace is unavailable.')
-            const send = async (request: VoiceSegmentUploadRequest): Promise<VoiceSegmentUploadResponse> => {
-                try {
-                    return await api.uploadVoiceSegment(currentSessionId, request, { signal: controller.signal })
-                } catch (networkError) {
-                    // fetch rejects with a TypeError when no response arrived (a dropped or
-                    // stale connection). One resend is safe: the Idempotency-Key makes a
-                    // segment the server already has a `duplicate`, never a second turn.
-                    if (!(networkError instanceof TypeError) || controller.signal.aborted) throw networkError
-                    await delay(UPLOAD_RETRY_DELAY_MS)
-                    if (controller.signal.aborted || lifecycleRef.current !== 'live') throw networkError
-                    return api.uploadVoiceSegment(currentSessionId, request, { signal: controller.signal })
-                }
-            }
-            const response = await send(body)
-            // `cancelled` means a newer utterance superseded this one (its words
-            // were merged into that turn); `accepted`/`duplicate` turns are driven
-            // by socket frames. Only rejections need handling here.
-            if (response.status === 'rejected') handleRejection(segment.seq, response.reason)
-        } catch (uploadError) {
-            if (controller.signal.aborted || lifecycleRef.current !== 'live') return
-            console.error('[voice-call][VOICE_UPLOAD_FAILED] voice segment upload failed', { seq: segment.seq })
-            setNoticeUnlessShowing(mapError(uploadError, { category: 'provider_submission', code: 'VOICE_UPLOAD_FAILED', message: 'Voice segment upload failed.', fatal: false }))
-        } finally {
-            inFlightUploadsRef.current.delete(segment.seq)
-            updateUploadQueueDepth()
-            // The POST resolves only after the server turn finished, so with no
-            // other upload in flight the turn is over even if a frame was lost.
-            if (inFlightUploadsRef.current.size === 0) {
-                serverTurnActiveRef.current = false
-                serverTurnIdRef.current = null
-                if (lifecycleRef.current === 'live') setTurnPhase('none')
-            }
-        }
-    }, [handleRejection, mapError, setNoticeUnlessShowing, setTurnPhase, updateUploadQueueDepth])
-
-    const flushPendingSegments = useCallback(async () => {
-        const pending = pendingSegmentsRef.current.splice(0).sort((a, b) => a.seq - b.seq)
-        updateUploadQueueDepth()
-        // Sequential dispatch keeps arrival order == seq order; the server merges
-        // an utterance that was split across segments into one turn.
-        for (const [index, segment] of pending.entries()) {
-            if (index > 0) await delay(QUEUED_UPLOAD_SPACING_MS)
-            if (lifecycleRef.current !== 'live') return
-            void uploadSegment(segment)
-        }
-    }, [updateUploadQueueDepth, uploadSegment])
+    const startUploads = useCallback((voiceId: string) => {
+        const api = apiRef.current
+        const chat = sessionIdRef.current
+        if (!api || chat === null || !ownsCall(voiceId)) return
+        uploadsRef.current?.ready({
+            voiceSessionId: voiceId,
+            clientCallId: clientCallIdRef.current,
+            current: () => ownsCall(voiceId),
+            send: (body, signal) => {
+                socketRef.current?.noteSegmentSeq(body.seq)
+                setTurnPhase('uploading')
+                return api.uploadVoiceSegment(chat, body, { signal })
+            },
+            rejected: handleRejection,
+            failed: (failure) => setNoticeUnlessShowing(mapError(failure, {
+                category: 'provider_submission', code: 'VOICE_UPLOAD_FAILED', message: 'Voice segment upload failed.', fatal: false,
+            })),
+        })
+    }, [handleRejection, mapError, ownsCall, setNoticeUnlessShowing, setTurnPhase])
 
     const sendBargeIn = useCallback((): boolean => {
         const currentVoiceSessionId = voiceSessionIdRef.current
-        if (!currentVoiceSessionId) return false
+        if (!currentVoiceSessionId || reconnectingRef.current || !ownsCall(currentVoiceSessionId)) return false
         // WS-C1: name the interrupted turn and how much of it played, read before the
         // cancel resets the player. With no turn playing the frame is the bare one.
         const interruptedTurnId = activeTurnIdRef.current
@@ -679,7 +627,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             recompute()
         }, BARGE_IN_SETTLE_MS)
         return socketRef.current?.bargeIn(frame) ?? false
-    }, [recompute, stopPlaybackProgress])
+    }, [ownsCall, recompute, stopPlaybackProgress])
 
     /** Interrupt the character when the user talks over audible playback. */
     const maybeAutoBargeIn = useCallback(() => {
@@ -725,6 +673,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     useEffect(() => playbackRef.current?.addStateListener(handlePlaybackState), [handlePlaybackState])
 
     const handleReady = useCallback((frame: VoiceReadyFrame) => {
+        if (lifecycleRef.current !== 'connecting' && voiceSessionIdRef.current !== frame.voice_session_id) return
         clearReadyTimeout()
         voiceSessionIdRef.current = frame.voice_session_id
         setVoiceSessionId(frame.voice_session_id)
@@ -746,54 +695,139 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         startCallTimer()
         setLifecycle('live')
         void acquireWakeLock()
-        void flushPendingSegments()
-    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, flushPendingSegments, setLifecycle, startCallTimer])
+        startUploads(frame.voice_session_id)
+    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, startUploads, setLifecycle, startCallTimer])
+
+    const recoverTranscript = useCallback(async (voiceId: string, turn: string | null, finished: boolean) => {
+        const api = apiRef.current
+        const chat = sessionIdRef.current
+        if (!api || chat === null || !ownsCall(voiceId)) return
+        const generation = ++historyReadRef.current
+        const current = () => generation === historyReadRef.current && ownsCall(voiceId) && !reconnectingRef.current
+        try {
+            let segments: CallTranscriptSegment[] = []
+            try {
+                const saved = await api.getVoiceCallTranscript(voiceId)
+                if (!current() || saved.call.voice_session_id !== voiceId || String(saved.call.chat_id) !== String(chat)) return
+                segments = saved.segments
+            } catch (error) {
+                // A new call may have no stored lines yet. An older BFF may
+                // expose a text-only answer solely through the same chat.
+                if ((error as { status?: number } | null)?.status !== 404) throw error
+            }
+            if (!current()) return
+            // Deliver confirmed lines even if the optional chat read fails.
+            if (segments.length) dispatchTranscript({ type: 'recover', segments })
+            if (!finished || !turn) return
+            const hasReply = segments.some((s) => s.turn_id === turn && s.role === 'assistant' && s.text)
+            // Before admission, two segments can become one message. Only
+            // the chat knows whether an earlier text was folded into this one.
+            const userIndex = segments.findIndex((s) => s.turn_id === turn && s.role === 'user')
+            const preceding = segments[userIndex - 1]
+            const mayBeMerged = preceding?.role === 'user' && !preceding.turn_id && preceding.text
+            if (hasReply && !mayBeMerged) return
+            const { messages } = await api.getCharacterChatMessages(chat)
+            if (!current()) return
+            const recovered: CallTranscriptSegment[] = []
+            for (const message of messages) {
+                if (message.call?.voice_session_id !== voiceId || message.turn_id !== turn
+                    || message.status !== 'completed' || message.role === 'system') continue
+                if (message.role === 'assistant' && hasReply) continue
+                recovered.push({ segment_id: String(message.message_id), seq: message.sequence_no,
+                    role: message.role, turn_id: turn, text: message.content })
+            }
+            if (recovered.length) dispatchTranscript({ type: 'recover', segments: [...segments, ...recovered] })
+        } catch {
+            if (current()) setNoticeUnlessShowing({
+                category: 'internal', code: 'VOICE_TRANSCRIPT_UNAVAILABLE', message: 'Call transcript could not be refreshed.', fatal: false,
+            })
+        }
+    }, [ownsCall, setNoticeUnlessShowing])
 
     const handleStateSnapshot = useCallback((frame: VoiceStateSnapshotFrame) => {
-        // The call survived a dropped connection. Frames sent while we were away
-        // are gone; if the server is back to listening, drop the half-played turn.
-        reconnectingRef.current = false
-        if (frame.state === 'listening' && (serverTurnActiveRef.current || playbackStatusRef.current !== 'idle')) {
-            playbackRef.current?.cancel({ voice_session_id: frame.voice_session_id, turn_id: activeTurnIdRef.current ?? undefined })
-            serverTurnActiveRef.current = false
-            serverTurnIdRef.current = null
-            activeTurnIdRef.current = null
-            if (mountedRef.current) setActiveTurnId(null)
+        const voiceId = frame.voice_session_id
+        if (!ownsCall(voiceId) || !reconnectingRef.current) return
+        const previous = activeTurnIdRef.current ?? serverTurnIdRef.current
+        const turn = frame.turn_id ?? previous ?? captionTurnIdRef.current
+        const identified = Boolean(frame.turn_id) && typeof frame.audio_final === 'boolean' && typeof frame.audio_interrupted === 'boolean'
+        const received = turn ? playbackRef.current?.receivedAudioSeq?.(voiceId, turn) ?? 0 : 0
+        const gap = !identified || frame.audio_interrupted || received !== frame.last_audio_seq
+        const finished = frame.turn_finished ?? (frame.state === 'listening')
+        // Discard only the affected playback. A network loss is never a
+        // voluntary barge-in and must not shorten the committed reply.
+        const discard = (turnId: string) => {
+            interruptedAudioRef.current.add(turnId)
+            playbackRef.current?.cancel({ voice_session_id: voiceId, turn_id: turnId })
+            if (activeTurnIdRef.current === turnId) {
+                stopPlaybackProgress()
+                activeTurnIdRef.current = null
+                setActiveTurnId(null)
+            }
         }
-        if (frame.state === 'listening') settleTurnPhase()
-        recompute()
-        void flushPendingSegments()
-    }, [flushPendingSegments, recompute, settleTurnPhase])
+        if (previous && previous !== turn) discard(previous)
+        if (turn) {
+            if (captionTurnIdRef.current !== turn) {
+                captionTurnIdRef.current = turn
+                if (!finished) dispatchTranscript({ type: 'assistant_start', turnId: turn })
+            }
+            if (gap) {
+                discard(turn)
+                if (frame.audio_interrupted || frame.last_audio_seq > 0 || received > 0) {
+                    setNoticeUnlessShowing({ category: 'internal', code: 'VOICE_AUDIO_INTERRUPTED', message: 'Audio interrupted.', fatal: false })
+                }
+            } else if (frame.audio_final) {
+                playbackRef.current?.finalize({ type: 'voice_audio_final', voice_session_id: voiceId, turn_id: turn, last_seq: frame.last_audio_seq })
+            } else if (previous !== turn) {
+                playbackRef.current?.startTurn(voiceId, turn)
+                activeTurnIdRef.current = turn
+                setActiveTurnId(turn)
+            }
+            if (finished) dispatchTranscript({ type: 'assistant_end', turnId: turn, status: 'completed' })
+        }
+        recoveringTurnRef.current = finished ? null : turn
+        serverTurnActiveRef.current = !finished && !gap
+        serverTurnIdRef.current = serverTurnActiveRef.current ? turn : null
+        reconnectingRef.current = false
+        clearBargeIn()
+        setTurnPhase(serverTurnActiveRef.current ? 'thinking' : 'none')
+        void recoverTranscript(voiceId, turn, finished)
+        uploadsRef.current?.resume(voiceId, identified ? frame.last_segment_seq : undefined)
+    }, [clearBargeIn, ownsCall, recoverTranscript, setNoticeUnlessShowing, setTurnPhase, stopPlaybackProgress])
 
     const handleSocketStatus = useCallback((status: VoiceSocketStatus) => {
         if (lifecycleRef.current !== 'live' || status !== 'connecting' || reconnectingRef.current) return
         reconnectingRef.current = true
+        uploadsRef.current?.pause()
         recompute()
     }, [recompute])
 
     const handleSegmentAck = useCallback((frame: VoiceSegmentAckFrame) => {
+        if (!ownsCall(frame.voice_session_id)) return
+        uploadsRef.current?.acknowledge(frame.seq)
         if (frame.status === 'rejected') {
             handleRejection(frame.seq, frame.reason)
             return
         }
         if (turnPhaseRef.current === 'uploading') setTurnPhase('transcribing')
-    }, [handleRejection, setTurnPhase])
+    }, [handleRejection, ownsCall, setTurnPhase])
 
     const handleTranscriptFinal = useCallback((frame: TranscriptFinalFrame) => {
+        if (!ownsCall(frame.voice_session_id)) return
+        uploadsRef.current?.acknowledge(frame.seq)
         clearNotice()
         serverTurnActiveRef.current = true
         serverTurnIdRef.current = frame.turn_id
-        setTranscript(frame.text)
         dispatchTranscript({ type: 'user_final', turnId: frame.turn_id, text: frame.text })
         setTurnPhase('thinking')
-    }, [clearNotice, setTurnPhase])
+    }, [clearNotice, ownsCall, setTurnPhase])
 
     const handleTurnStart = useCallback((frame: VoiceTurnStartFrame) => {
+        if (!ownsCall(frame.voice_session_id)) return
+        if (frame.segment_seq !== undefined) uploadsRef.current?.acknowledge(frame.segment_seq)
         serverTurnActiveRef.current = true
         serverTurnIdRef.current = frame.turn_id
         activeTurnIdRef.current = frame.turn_id
         setActiveTurnId(frame.turn_id)
-        setAssistantText('')
         dispatchTranscript({ type: 'assistant_start', turnId: frame.turn_id })
         captionTurnIdRef.current = frame.turn_id
         if (unsupportedTurnRef.current !== null) {
@@ -802,9 +836,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         }
         playbackRef.current?.startTurn(frame.voice_session_id, frame.turn_id)
         setTurnPhase('thinking')
-    }, [setTurnPhase])
+    }, [ownsCall, setTurnPhase])
 
     const handleAudioChunk = useCallback((frame: VoiceAudioChunkFrame) => {
+        if (!ownsCall(frame.voice_session_id) || reconnectingRef.current || interruptedAudioRef.current.has(frame.turn_id)) return
+        if (serverTurnIdRef.current && frame.turn_id !== serverTurnIdRef.current) return
         const playable = isPlayableCallChunk(frame)
         // Every chunk carries the key (WS-S2): an explicit null (or a missing key) clears an earlier reason.
         const reason = isSubstitutionReason(frame.substitution_reason) ? frame.substitution_reason : null
@@ -829,25 +865,26 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             setActiveTurnId(frame.turn_id)
         }
         if (turnPhaseRef.current !== 'streaming') setTurnPhase('streaming')
-    }, [setTurnPhase])
+    }, [ownsCall, setTurnPhase])
 
     const handleAudioFinal = useCallback((frame: VoiceAudioFinalFrame) => {
+        if (!ownsCall(frame.voice_session_id) || interruptedAudioRef.current.has(frame.turn_id)) return
         playbackRef.current?.finalize(frame)
-    }, [])
+    }, [ownsCall])
 
     /** WS-S3/S4: the server cut the reply where playback stopped; the captions follow (code points, as the BFF counts). */
     const truncateCaption = useCallback((turnId: string | undefined, truncated: boolean | undefined, keptChars: number | undefined) => {
         if (truncated !== true || !turnId) return
         if (typeof keptChars !== 'number' || !Number.isInteger(keptChars) || keptChars < 0) return
         dispatchTranscript({ type: 'assistant_truncate', turnId, keptChars })
-        if (turnId !== captionTurnIdRef.current) return
-        setAssistantText((current) => {
-            const points = Array.from(current)
-            return points.length > keptChars ? points.slice(0, keptChars).join('') : current
-        })
     }, [])
 
     const handleTurnEnd = useCallback((frame: VoiceTurnEndFrame) => {
+        if (!ownsCall(frame.voice_session_id)) return
+        if (recoveringTurnRef.current === frame.turn_id) {
+            recoveringTurnRef.current = null
+            void recoverTranscript(frame.voice_session_id, frame.turn_id, frame.status === 'completed')
+        }
         truncateCaption(frame.turn_id, frame.truncated, frame.kept_chars)
         dispatchTranscript({ type: 'assistant_end', turnId: frame.turn_id, status: frame.status })
         // The end of a turn that was already superseded must not settle the new one.
@@ -859,9 +896,10 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             setNoticeUnlessShowing({ category: 'internal', code: 'VOICE_TURN_FAILED', message: 'Voice turn failed.', fatal: false })
         }
         settleTurnPhase()
-    }, [clearBargeIn, setNoticeUnlessShowing, settleTurnPhase, truncateCaption])
+    }, [clearBargeIn, ownsCall, recoverTranscript, setNoticeUnlessShowing, settleTurnPhase, truncateCaption])
 
     const handleCancelled = useCallback((frame: VoiceCancelledFrame) => {
+        if (!ownsCall(frame.voice_session_id)) return
         truncateCaption(frame.turn_id, frame.truncated, frame.kept_chars)
         if (frame.turn_id && (frame.reason === 'barge_in' || frame.truncated === true)) dispatchTranscript({ type: 'assistant_interrupted', turnId: frame.turn_id })
         playbackRef.current?.cancel(frame)
@@ -878,7 +916,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clearBargeIn()
         settleTurnPhase()
         recompute()
-    }, [clearBargeIn, recompute, settleTurnPhase, truncateCaption])
+    }, [clearBargeIn, ownsCall, recompute, settleTurnPhase, truncateCaption])
 
     const handleSocketError = useCallback((frame: VoiceErrorFrame) => {
         const nextError: VoiceCallControllerError = {
@@ -936,8 +974,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
                 bytes: segment.byte_length,
             })
         }
-        void uploadSegment(segment)
-    }, [uploadSegment])
+        uploadsRef.current?.capture(segment)
+    }, [])
 
     // Declared before the socket hook on purpose: React runs unmount cleanups in declaration
     // order, and the socket hook's closes the socket. Leaving the call screen ends the call over
@@ -949,6 +987,12 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [])
 
     const socket = useVoiceCallSocket(sessionId, {
+        getAudioCursor: (voiceId) => {
+            if (!ownsCall(voiceId)) return undefined
+            const turn = captionTurnIdRef.current ?? activeTurnIdRef.current
+            return turn ? { turn_id: turn, last_received_audio_seq: playbackRef.current?.receivedAudioSeq?.(voiceId, turn) ?? 0 }
+                : { last_received_audio_seq: 0 }
+        },
         onReady: handleReady,
         onStateSnapshot: handleStateSnapshot,
         onSocketStatus: handleSocketStatus,
@@ -956,8 +1000,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         onTranscriptFinal: handleTranscriptFinal,
         onTurnStart: handleTurnStart,
         onAssistantDelta: (frame) => {
-            if (frame.turn_id !== activeTurnIdRef.current) return
-            setAssistantText((current) => `${current}${frame.content}`)
+            if (!ownsCall(frame.voice_session_id) || frame.turn_id !== captionTurnIdRef.current) return
             dispatchTranscript({ type: 'assistant_delta', turnId: frame.turn_id, content: frame.content })
         },
         onAudioChunk: handleAudioChunk,
@@ -998,6 +1041,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             setControllerError({ category: 'unsupported_media', code: 'VOICE_NO_INPUT', message: 'No microphone signal detected.', fatal: false })
         } else if (capture.errorCode === 'device_lost') {
             setControllerError({ category: 'unsupported_media', code: 'VOICE_DEVICE_LOST', message: 'The microphone was disconnected.', fatal: false })
+        } else if (capture.errorCode === 'segment_failed') {
+            setControllerError({ category: 'unsupported_media', code: 'VOICE_SEGMENT_FAILED', message: 'Could not process audio.', fatal: false })
         }
     }, [capture.errorCode, setControllerError])
 
@@ -1012,8 +1057,10 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         firstPlaybackAtRef.current = null
         setControllerError(null)
         setEndReason(null)
-        setTranscript(null)
-        setAssistantText('')
+        interruptedAudioRef.current.clear()
+        captionTurnIdRef.current = null
+        activeTurnIdRef.current = null
+        setActiveTurnId(null)
         dispatchTranscript({ type: 'reset' })
         if (!featureEnabled) {
             setLifecycle('disabled')
@@ -1034,17 +1081,35 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // getUserMedia; backend consent is still saved before voice_start/segments.
         // A new call supersedes any earlier one server-side.
         pendingEndRef.current = null
+        const { authEpoch, accountKey, userHash } = authSession.getSnapshot()
+        const owner = { authEpoch, accountKey, userHash, workspace: workspaceIdRef.current, chat: sessionId }
+        callOwnerRef.current = owner
+        uploadsRef.current?.close()
+        let previousDepth = 0
+        uploadsRef.current = new VoiceSegmentQueue((depth) => {
+            if (!mountedRef.current) return
+            setUploadQueueDepth(depth)
+            if (depth === 0 && previousDepth > 0 && lifecycleRef.current === 'live' && callOwnerRef.current === owner) {
+                // The last POST may be the only completion signal after a lost end frame.
+                serverTurnActiveRef.current = false
+                serverTurnIdRef.current = null
+                setTurnPhase('none')
+            }
+            previousDepth = depth
+        })
         setLifecycle('requesting_permission')
         const captureStarted = await captureRef.current?.start()
         // Ended (or switched away) while the permission prompt was open.
-        if (lifecycleRef.current !== 'requesting_permission') {
-            captureRef.current?.stop()
+        if (callOwnerRef.current !== owner || lifecycleRef.current !== 'requesting_permission') {
             return false
         }
         if (!captureStarted) {
-            const category = captureRef.current?.status === 'permission_denied'
+            const category = captureRef.current?.lastErrorCode() === 'permission_denied'
                 ? 'permission_denied'
                 : 'unsupported_media'
+            uploadsRef.current?.close()
+            uploadsRef.current = null
+            callOwnerRef.current = null
             console.error(`[voice-call][${voiceErrorCode(category)}] microphone capture failed`, { status: captureRef.current?.status })
             setControllerError({ category, code: voiceErrorCode(category), message: category === 'permission_denied' ? 'Microphone permission was denied.' : 'Voice capture is not supported.', fatal: true })
             setLifecycle('error')
@@ -1057,8 +1122,9 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             if (!api) throw new Error('Voice call workspace is unavailable.')
             if (currentSessionId === null) {
                 currentSessionId = await options.ensureSession!()
-                if (!mountedRef.current) { stopLocalResources({ closeSocket: true }); return false }
+                if (!mountedRef.current || callOwnerRef.current !== owner || !workspaceActiveRef.current || !authSession.isCurrent(owner)) return false
                 sessionIdRef.current = currentSessionId
+                owner.chat = currentSessionId
                 setCreatedSessionId(currentSessionId)
             }
             // A 428 (D26) opens the attestation prompt and retries the consent once.
@@ -1067,10 +1133,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
                 ? api.saveVoiceConsent(consentSessionId, { consentVersion: 'voice-v3' })
                 : api.saveVoiceConsent(consentSessionId)
             const consent = await (attestationRef.current?.withAttestation(saveConsent) ?? saveConsent())
-            if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission') { stopLocalResources({ closeSocket: true }); return false }
+            if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission' || callOwnerRef.current !== owner) return false
             setLimits(consent.limits)
             applySegmentLimit(consent.limits)
         } catch (consentError) {
+            if (callOwnerRef.current !== owner) return false
             stopLocalResources({ closeSocket: true })
             if (isSessionPersonaError(consentError)) {
                 setControllerError({ category: 'conflict', code: 'SESSION_PERSONA_INVALID', message: i18n.t('ui.personaPicker.invalidPersona'), fatal: true })
@@ -1088,7 +1155,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         let llm: VoiceStartFrame['llm']
         try {
             const materialize = await prepareLlmDispatch('callbot', preparation.signal)
-            if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission') return false
+            if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission' || callOwnerRef.current !== owner) return false
             const prepared = materialize()
             if (prepared.credentials) throw new Error('FEATURE_BYOK_DISABLED')
             llm = { selection: prepared.selection, expected_revision_id: prepared.expected_revision_id }
@@ -1121,7 +1188,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             setLifecycle('error')
         }, VOICE_READY_TIMEOUT_MS)
         return true
-    }, [applySegmentLimit, clearReadyTimeout, featureEnabled, mapError, options.authKey, options.clientCallId, options.consentGranted, options.consentVersion, options.ensureSession, sessionId, setControllerError, setLifecycle, stopLocalResources])
+    }, [applySegmentLimit, clearReadyTimeout, featureEnabled, mapError, options.authKey, options.clientCallId, options.consentGranted, options.consentVersion, options.ensureSession, sessionId, setControllerError, setLifecycle, setTurnPhase, stopLocalResources])
 
     /** Local teardown of a call the user (or a workspace switch) ends; false when it already ended. */
     const teardownForEnd = useCallback((): boolean => {
@@ -1182,9 +1249,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     // A committed switch away from the call's workspace closes its socket; end the call
     // too (normally the coordinator already did, before committing).
     useEffect(() => {
-        if (callWorkspace.active || !REGISTERED_LIFECYCLES.has(lifecycleRef.current)) return
+        const owner = callOwnerRef.current
+        if (!REGISTERED_LIFECYCLES.has(lifecycleRef.current)) return
+        if (callWorkspace.active && owner?.workspace === callWorkspace.workspaceId && owner.chat === sessionId) return
         void endForSwitchRef.current().catch(() => undefined)
-    }, [callWorkspace.active])
+    }, [callWorkspace.active, callWorkspace.workspaceId, sessionId])
 
     const bargeIn = useCallback((): boolean => {
         if (lifecycleRef.current !== 'live') return false
@@ -1203,6 +1272,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         stopLocalResources({ closeSocket: true })
         setLifecycle('error')
     }, [setControllerError, setLifecycle, stopLocalResources])
+
+    useEffect(() => authSession.subscribe(() => {
+        const owner = callOwnerRef.current
+        if (owner && !authSession.isCurrent(owner)) endForLostAuth()
+    }), [endForLostAuth])
 
     useEffect(() => {
         const onAuthExpired = () => {
@@ -1329,10 +1403,6 @@ function createClientCallId(): string {
     return makeRequestId('voice')
 }
 
-
-function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 const VOICE_ERROR_CATEGORIES = new Set<string>([
     'disabled',

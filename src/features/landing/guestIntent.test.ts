@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearGuestIntent, rememberGuestIntent, takeGuestIntent } from './guestIntent'
 
 describe('guestIntent', () => {
@@ -15,6 +15,26 @@ describe('guestIntent', () => {
         rememberGuestIntent('world', 0)
 
         expect(takeGuestIntent(16 * 60 * 1000)).toBeNull()
+    })
+
+    it('remembers a same-page choice once even when session storage is blocked', () => {
+        const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+        try {
+            rememberGuestIntent('character', 10)
+            expect(takeGuestIntent(20)).toBe('character')
+            expect(takeGuestIntent(30)).toBeNull()
+            rememberGuestIntent('world')
+            clearGuestIntent()
+            expect(takeGuestIntent()).toBeNull()
+        } finally {
+            blocked.mockRestore()
+        }
+    })
+
+    it('rejects a choice from the future', () => {
+        rememberGuestIntent('character', 30)
+        expect(takeGuestIntent(20)).toBeNull()
+        expect(takeGuestIntent(40)).toBeNull()
     })
 
     it('ignores cleared and tampered values', () => {

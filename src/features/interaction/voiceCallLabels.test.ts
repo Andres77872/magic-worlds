@@ -24,6 +24,14 @@ describe('voiceCallLabels (Workspace R1)', () => {
 describe('voiceCallLabels (voice error codes, 09 §4.6)', () => {
     const es = i18n.getFixedT('es')
 
+    it.each(['PROVIDER_CONTEXT_EXCEEDED', 'EXECUTION_INPUT_LIMIT_EXCEEDED', 'EXECUTION_MESSAGE_LIMIT_EXCEEDED',
+        'COMPLETE_CONTEXT_EXCEEDS_TOKEN_LIMIT', 'COMPLETE_CONTEXT_EXCEEDS_MESSAGE_LIMIT'])('explains the call model limit %s', (code) => {
+        for (const translate of [t, es]) {
+            expect(callErrorCopy(translate, { category: 'provider_submission', code, message: 'raw' }))
+                .toBe(translate(`llmProfiles.recovery.${code}`))
+        }
+    })
+
     it('gives voice_unavailable and moderation_unavailable their own copy instead of the category fallback', () => {
         const fallback = callErrorCopy(t, { category: 'tts_unavailable', message: 'raw', fatal: false })
         const unavailable = callErrorCopy(t, { category: 'tts_unavailable', code: 'voice_unavailable', message: 'raw', fatal: false })

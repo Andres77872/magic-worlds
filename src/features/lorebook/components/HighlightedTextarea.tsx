@@ -18,7 +18,7 @@ import { useOpenLoreEntry } from '../hooks/useOpenLoreEntry'
 
 // Typography/box classes shared by the textarea and the backdrop — they MUST match
 // exactly or the underlines drift off the glyphs. (Mirrors ChatComposer's textarea.)
-const BOX = 'block max-h-[160px] min-h-[44px] w-full px-4 pb-1.5 pt-3 font-narrative text-body leading-relaxed'
+const BOX = 'block max-h-[min(10rem,25dvh,25cqh)] min-h-11 w-full px-4 pb-1.5 pt-3 font-narrative text-base leading-relaxed'
 
 interface HighlightedTextareaProps {
     value: string
@@ -29,6 +29,8 @@ interface HighlightedTextareaProps {
     onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
     placeholder?: string
     ariaLabel?: string
+    ariaDescribedBy?: string
+    enterKeyHint?: 'enter' | 'send'
     maxLength?: number
     rows?: number
 }
@@ -42,6 +44,8 @@ export function HighlightedTextarea({
     onKeyDown,
     placeholder,
     ariaLabel,
+    ariaDescribedBy,
+    enterKeyHint,
     maxLength,
     rows = 1,
 }: HighlightedTextareaProps) {
@@ -120,10 +124,12 @@ export function HighlightedTextarea({
                 maxLength={maxLength}
                 placeholder={placeholder}
                 aria-label={ariaLabel}
+                aria-describedby={ariaDescribedBy}
+                enterKeyHint={enterKeyHint}
                 style={{ color: 'transparent', caretColor: 'var(--color-parchment-50)' }}
                 className={cx(
                     BOX,
-                    'relative z-[1] resize-none border-0 bg-transparent placeholder:text-parchment-400',
+                    'relative z-[1] resize-none border-0 bg-transparent placeholder:text-parchment-300 [field-sizing:content] placeholder-shown:[field-sizing:fixed]',
                     'focus:outline-none focus:ring-0',
                     armed && 'cursor-pointer',
                 )}

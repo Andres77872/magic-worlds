@@ -10,6 +10,9 @@ import { Sidebar } from '../../ui/components/Sidebar'
 import { MobileTopBar } from '../../ui/components/MobileTopBar'
 import { SidebarNavDrawer } from '../../ui/components/SidebarNavDrawer'
 import { LoginModal } from '../../ui/components/LoginModal'
+import { GuestLandingPage } from '@/features/landing/components/GuestLandingPage'
+import { clearGuestIntent } from '@/features/landing/guestIntent'
+import { hasAcceptedPreview, isPreviewPublicPage, rememberPreviewAcceptance } from '@/features/legal/previewAccess'
 import { AppWarningModal } from '../../ui/components/AppWarningModal'
 import { CookieConsentBanner } from '../../ui/components/CookieConsentBanner'
 import { ServicesDownBanner } from '../../ui/components/ServicesDownBanner'
@@ -78,7 +81,6 @@ const DocsPage = lazy(() => import('../../features/docs/components/DocsPage').th
 const LegalPage = lazy(() => import('../../features/legal/components/LegalPage').then(m => ({ default: m.LegalPage })))
 const AdminVoicesPage = lazy(() => import('../../features/admin/voices/components/AdminVoicesPage').then(m => ({ default: m.AdminVoicesPage })))
 const VoiceStudioPage = lazy(() => import('../../features/voices/components/VoiceStudioPage').then(m => ({ default: m.VoiceStudioPage })))
-const AdminAgentsPage = lazy(() => import('../../features/admin/agents/components/AdminAgentsPage').then(m => ({ default: m.AdminAgentsPage })))
 const AdminCreditCodesPage = lazy(() => import('../../features/admin/creditCodes/components/AdminCreditCodesPage').then(m => ({ default: m.AdminCreditCodesPage })))
 const AdminMembershipPage = lazy(() => import('../../features/admin/membership/components/AdminMembershipPage').then(m => ({ default: m.AdminMembershipPage })))
 const NotFoundPage = lazy(() => import('../../features/errorPages/components/NotFoundPage').then(m => ({ default: m.NotFoundPage })))
@@ -107,8 +109,14 @@ export function AppRouter() {
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     // The hash can name a mode or card type with a grant of its own (group chats, adventures).
     const pageEnabled = isRouteFeatureEnabled(currentPage, currentHash)
-    // The novel studio's focus mode asks the shell to step aside: no rail, no top bar.
-    const chromeHidden = useAppChromeHidden() && currentPage === 'story'
+    // The public home owns its header. Studio focus mode also hides the app chrome.
+    const guestHome = currentPage === 'landing' && !isAuthenticated
+    const chromeHidden = (useAppChromeHidden() && currentPage === 'story') || guestHome
+    const [acknowledged, setAcknowledged] = useState(hasAcceptedPreview)
+    const acknowledge = () => {
+        rememberPreviewAcceptance()
+        setAcknowledged(true)
+    }
 
     // Workspace R1 (document 08): private pages wait for the handshake and show
     // explicit unavailable/stale states; public and account pages never wait.
@@ -124,8 +132,14 @@ export function AppRouter() {
         : `${currentPage}:${currentPage === 'story' ? accountKey : authEpoch}${needsWorkspace ? `:${workspace.workspaceEpoch ?? 0}` : ''}`
 
     useEffect(() => {
+        // Navigating elsewhere takes precedence over a pending invitation.
+        if (currentPage !== 'landing' && currentPage !== 'google-callback') clearGuestIntent()
         mainRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' })
     }, [currentPage])
+
+    useEffect(() => {
+        if (sessionPhase === 'expired' || sessionPhase === 'logging_out') clearGuestIntent()
+    }, [sessionPhase])
 
     const workspaceStale = workspace.status === 'stale'
     const workspaceBlocked = workspaceStale || workspace.status === 'unavailable'
@@ -141,10 +155,18 @@ export function AppRouter() {
                     ? 'loading'
                     : null
     // The library spinner belongs to pages that show library data.
-    const showDataSpinner = loadingState.isLoading && (needsWorkspace || !isAuthenticated)
+    const showDataSpinner = !guestHome && loadingState.isLoading && (needsWorkspace || !isAuthenticated)
     // A URL naming content in another workspace is verified before the page loads.
     const routeStatus = needsWorkspace && workspaceGate === null ? coordinator?.routeStatus ?? 'ready' : 'ready'
     const switchFailure = coordinator?.switchFailure ?? null
+
+    // Keep the public reader, policies and one-time links open. Gate other tools before mount.
+    if (!acknowledged && !guestGate && !isPreviewPublicPage(currentPage, isAuthenticated)) {
+        return <AppWarningModal onAccept={acknowledge} onLeave={() => {
+            closeLoginModal()
+            setPage(isAuthenticated ? 'about' : 'landing')
+        }} />
+    }
 
     return (
         // `isolate` makes this div a stacking context so the -z-10 ambience
@@ -158,15 +180,15 @@ export function AppRouter() {
                 <div className="app-stone absolute inset-0" />
                 <GlowBackdrop variant="page" />
             </div>
-            <Sidebar
-                className={chromeHidden ? 'hidden' : 'hidden lg:flex'}
+            {!chromeHidden && <Sidebar
+                className="hidden lg:flex"
                 renderTasks={({ collapsed }) => <SidebarTasksMenu collapsed={collapsed} />}
-            />
+            />}
             {/* `relative`: <main> is the scroller, so it must also be the containing
                 block — an absolute descendant with no positioned ancestor (an
                 `sr-only` label) would otherwise anchor to the document, escape
                 this scroll and give the whole page a second scrollbar. */}
-            <main ref={mainRef} data-app-main className="relative flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto">
+            <main ref={mainRef} data-app-main className={cx('relative flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto', guestHome && 'scroll-pt-24')}>
                 {!chromeHidden && <MobileTopBar onOpenNav={() => setMobileNavOpen(true)} />}
                 <ServicesDownBanner />
                 {/* A stale build keeps the update banner up even after "Not now". */}
@@ -209,7 +231,7 @@ export function AppRouter() {
                                 <FeatureAccessGate onSignIn={() => openLoginModal('login')} />
                             ) : (
                                 <>
-                                    {currentPage === 'landing' && <LandingPage />}
+                                    {currentPage === 'landing' && (guestHome ? <GuestLandingPage /> : <LandingPage />)}
                                     {currentPage === 'library' && <LibraryPage />}
                                     {currentPage === 'gallery-lorebooks' && <LorebookGalleryPage />}
                                     {currentPage === 'gallery-resources' && <LorebookResourcesGalleryPage />}
@@ -267,7 +289,6 @@ export function AppRouter() {
                                     {currentPage === 'google-callback' && <GoogleCallbackPage />}
                                     {currentPage === 'voice-studio' && <VoiceStudioPage />}
                                     {currentPage === 'admin-voices' && <AdminVoicesPage />}
-                                    {currentPage === 'admin-agents' && <AdminAgentsPage />}
                                     {currentPage === 'admin-credit-codes' && <AdminCreditCodesPage />}
                                     {currentPage === 'admin-membership' && <AdminMembershipPage />}
                                     {currentPage === 'docs' && <DocsPage />}
@@ -284,7 +305,7 @@ export function AppRouter() {
                 )}
             </main>
 
-            <SidebarNavDrawer open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+            {!chromeHidden && <SidebarNavDrawer open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />}
             {/* Origin links, creator returns and creation-origin cleanup for the switch coordinator. */}
             <WorkspaceNavigationBridge />
 
@@ -293,8 +314,8 @@ export function AppRouter() {
                 isOpen={isLoginModalOpen}
                 onClose={closeLoginModal}
                 initialMode={loginModalMode}
+                onAcknowledge={acknowledged ? undefined : acknowledge}
             />
-            <AppWarningModal />
             <WorkspaceStaleDialog
                 open={workspaceStale && needsWorkspace && workspace.selectedWorkspaceId !== null && !staleDialogDismissed}
                 onReload={reloadPage}

@@ -36,7 +36,17 @@ function readSession(raw: string | null): StoredSession | null {
     return null
 }
 
-let stored = localStorage.getItem(AUTH_STORAGE_KEY)
+// If storage becomes unreadable, synchronize as signed out. Never keep using a
+// credential whose owner can no longer be verified against the shared record.
+function readStoredLogin(): string | null {
+    try {
+        return localStorage.getItem(AUTH_STORAGE_KEY)
+    } catch {
+        return null
+    }
+}
+
+let stored = readStoredLogin()
 let credential = readSession(stored)
 let sessionPhase: AuthSessionPhase = credential ? 'authenticated' : 'signed_out'
 let authEpoch = 0
@@ -72,7 +82,7 @@ function changeOwner(owner: string | null) {
  * A mounted tab can follow rotations of its own login. A different login retires that tab's UI and requests.
  */
 function synchronize() {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+    const raw = readStoredLogin()
     if (raw === stored) return
     stored = raw
     const next = readSession(raw)

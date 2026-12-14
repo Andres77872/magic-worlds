@@ -102,9 +102,13 @@ describe('VoicePlaybackBuffer', () => {
             const sourceBuffer = mediaSource.sourceBuffers[0]
 
             expect(buffer.appendChunk(chunk(2, 'Ag=='))).toBe(true)
+            expect(buffer.receivedAudioSeq('voice-1', 'turn-1')).toBe(0)
             expect(sourceBuffer.appendBuffer).not.toHaveBeenCalled()
 
             expect(buffer.appendChunk(chunk(1, 'AQ=='))).toBe(true)
+            expect(buffer.receivedAudioSeq('voice-1', 'turn-1')).toBe(2)
+            expect(buffer.receivedAudioSeq('voice-1', 'turn-2')).toBe(0)
+            expect(buffer.receivedAudioSeq('voice-2', 'turn-1')).toBe(0)
             expect(sourceBuffer.appendBuffer).toHaveBeenCalledTimes(2)
             const first = new Uint8Array(sourceBuffer.appendBuffer.mock.calls[0][0] as ArrayBuffer)
             const second = new Uint8Array(sourceBuffer.appendBuffer.mock.calls[1][0] as ArrayBuffer)

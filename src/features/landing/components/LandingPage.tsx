@@ -1,22 +1,10 @@
-import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-/**
- * Landing — an adaptive front door.
- *
- * Guests and fresh accounts get the marketing experience: a hero, a "what you
- * can build" gallery (guests) or the actionable create menu (fresh accounts), a
- * "how it works" explainer, a row of sample worlds, and a closing invitation. A
- * guest's create click opens sign-up and, once the account exists, lands in that
- * creator (`guestIntent.ts`). Returning users get a zoned dashboard in a deliberate top-to-bottom
- * narrative: resume the last thread (cinematic carousel) → make something new
- * (fast-create band) → continue what's active (adventures / chats / novels rails)
- * → start a new adventure → your cast → and the quieter reference shelves
- * (lorebooks, worlds, items). A global search sweeps across everything they own.
- */
-
-import { useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { ArrowRight, BookOpenText, Feather, Gem, Globe, MessageCircle, Swords, Users, Wand2 } from 'lucide-react'
+import { useContext, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { BookOpenText, Gem, Globe, MessageCircle, Swords, Wand2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
+import { WorkspaceContext } from '@/app/providers/workspaceContext'
+import { useAttestation } from '@/features/legal/attestation/attestationContext'
+import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isPageFocused, usePageFocus } from '@/app/hooks/usePageFocus'
 import type { Adventure, Character, CharacterChatSession, Item, Lorebook, Story, StoryCreateRequest, World } from '@/shared'
 import { MODE_META } from '@/shared/modes'
@@ -27,8 +15,7 @@ import { CallStartErrorToast, useStartCall } from '@/features/call'
 import { buildOwnedCardsHash, buildPersonaCreatorHash } from '@/features/gallery/galleryLinks'
 import type { GalleryType } from '@/features/gallery/galleryConfig'
 import { newLorebookDraftHash } from '@/features/lorebook/lorebookDraftJournal'
-import { isCallsFeatureEnabled } from '@/shared/featureFlags'
-import { isAdventuresFeatureEnabled, isLorebooksFeatureEnabled, isNovelsFeatureEnabled } from '@/shared/featureFlags'
+import { isAdventuresFeatureEnabled, isCallsFeatureEnabled, isLorebooksFeatureEnabled, isNovelsFeatureEnabled } from '@/shared/featureFlags'
 import { chatDisplayTitle } from '@/utils/chatTitle'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Toast } from '@/ui/primitives'
@@ -45,22 +32,16 @@ import { CastRail } from './CastRail'
 import { LibraryRail } from './LibraryRail'
 import { LorebookRail } from './LorebookRail'
 import { SearchResults } from './SearchResults'
-import { heroArt } from '@/assets/marketing'
-import { LandingHero, type HeroCta } from './LandingHero'
-import { AccessMenu } from './AccessMenu'
-import { FeatureGallery } from './FeatureGallery'
-import { HowItWorksSection } from './HowItWorksSection'
-import { TwoWaysToPlay } from './TwoWaysToPlay'
-import { ShowcaseWorlds } from './ShowcaseWorlds'
-import { ClosingCTA } from './ClosingCTA'
+import { EmptyHome } from './EmptyHome'
+import { FirstChatSetup } from './FirstChatSetup'
 import { LandingFooter } from './LandingFooter'
 import { toScene, sceneMatchesFilter, genresFromScenes } from './sceneModel'
 import { type ResumeSession } from './resumeModel'
 import { searchDashboard, type DashboardSearchGroup } from './searchModel'
 import { itemCardProps, worldCardProps } from './libraryCards'
-import { type CreateAction } from './landingContent'
+import { CREATE_ACTIONS, isCreateActionEnabled, type CreateAction } from './landingContent'
 import { useDashboardModel } from '../hooks/useDashboardModel'
-import { clearGuestIntent, rememberGuestIntent, takeGuestIntent } from '../guestIntent'
+import { takeGuestIntent } from '../guestIntent'
 import { defaultPersonaForCharacter } from '@/utils/characterRoles'
 import { scrollBehavior } from '@/utils/motion'
 import { errorMessage } from '@/utils/errors'
@@ -78,9 +59,12 @@ const BEGIN_ZONE_ID = 'begin-zone'
 
 const EMPTY_ADVENTURES: Adventure[] = []
 
-
+/** Authenticated home. The public reader is a separate, lighter route. */
 export function LandingPage() {
-    useFeatureFlags()
+    const { phase } = useFeatureFlags()
+    const attestation = useAttestation()
+    const workspace = useContext(WorkspaceContext)
+    const workspaceBlocked = !!workspace && workspace.status !== 'ready'
     const { t } = useTranslation()
     const { setPage } = useNavigation()
     /** "View all" of one card type: the Library with that type filter. */
@@ -88,6 +72,7 @@ export function LandingPage() {
     const { isAuthenticated, isLoginModalOpen, openLoginModal } = useAuth()
     const pageFocused = usePageFocus()
     const entryRefreshStartedRef = useRef(false)
+    const [entrySettled, setEntrySettled] = useState(false)
     const {
         characters,
         worlds,
@@ -95,6 +80,7 @@ export function LandingPage() {
         templateAdventures,
         inProgressAdventures,
         isLoading,
+        loadingState,
         editCharacter,
         setEditingCharacter,
         deleteCharacter,
@@ -147,7 +133,9 @@ export function LandingPage() {
     useEffect(() => {
         if (!pageFocused || !isPageFocused() || entryRefreshStartedRef.current) return
         entryRefreshStartedRef.current = true
-        void loadData({ silent: true, entryPage: 'landing' })
+        // After sign-in the first workspace read can be silent. Do not infer
+        // an empty library from the signed-out arrays while it is in flight.
+        void loadData({ silent: true, entryPage: 'landing' }).then(() => setEntrySettled(true))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pageFocused])
 
@@ -166,7 +154,8 @@ export function LandingPage() {
     >(null)
     const [personaPickError, setPersonaPickError] = useState<string | null>(null)
     const [isPersonaPickConfirming, setIsPersonaPickConfirming] = useState(false)
-    const showcaseRef = useRef<HTMLElement>(null)
+    const [setupOpen, setSetupOpen] = useState(false)
+    const [unavailableNotice, setUnavailableNotice] = useState(false)
     // Voice-call entry from character cards (mirrors the gallery). Gated by the
     // voice flag; the hook carries its own persona-picker for callers w/o a default.
     const voiceEnabled = isCallsFeatureEnabled()
@@ -177,7 +166,7 @@ export function LandingPage() {
     // Workspace R1: an archived workspace's dashboard stays browsable; starting,
     // creating and deleting are new work there, so those entries are hidden and
     // any that stay reachable explain why instead of failing on the server.
-    const readOnly = useWorkspaceReadOnly()
+    const readOnly = useWorkspaceReadOnly() || workspaceBlocked
     const [archivedNotice, setArchivedNotice] = useState(false)
 
     // Every action that mutates or starts requires auth — open the modal if not.
@@ -278,12 +267,6 @@ export function LandingPage() {
         if (novelsEnabled) setNovelModalOpen(true)
     })
     const handleCreate = (key: CreateAction['key']) => {
-        // Guests sign up first; the remembered intent opens this creator afterwards.
-        if (!isAuthenticated) {
-            rememberGuestIntent(key)
-            openLoginModal('register')
-            return
-        }
         if (key === 'character') createCharacter()
         else if (key === 'world') createWorld()
         else if (key === 'item') createItem()
@@ -292,18 +275,28 @@ export function LandingPage() {
         else if (key === 'lorebook') createLorebook()
     }
 
-    // Finish the create action a guest started before signing up — once, after the
-    // first load. A dismissed login modal forgets it, so it never fires later.
-    useEffect(() => {
-        if (!isAuthenticated) {
-            if (!isLoginModalOpen) clearGuestIntent()
+    // Resolve a guest's explicit choice once the account, grants and workspace
+    // have settled. An unavailable Terms version can leave the gate 'required'
+    // with no blocking prompt, so only wait for the actual login flow.
+    const waitingForAccount = attestation?.gate === 'checking' || attestation?.loginPromptOpen
+    const resumeInvitation = useEffectEvent(() => {
+        const intent = takeGuestIntent()
+        if (!intent) return
+        const action = CREATE_ACTIONS.find(item => item.key === intent)
+        if (!action || !isCreateActionEnabled(action) || loadingState.error || workspaceBlocked) {
+            setUnavailableNotice(true)
             return
         }
-        if (isLoading) return
-        const intent = takeGuestIntent()
-        if (intent) handleCreate(intent)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAuthenticated, isLoading, isLoginModalOpen])
+        handleCreate(intent)
+    })
+    useEffect(() => {
+        if (!isAuthenticated || isLoginModalOpen || isLoading || !entrySettled || waitingForAccount || phase === 'loading') return
+        // Navigation or StrictMode may discard this mount. Leave the record for
+        // the committed destination instead of consuming it in that case.
+        let current = true
+        queueMicrotask(() => { if (current) resumeInvitation() })
+        return () => { current = false }
+    }, [isAuthenticated, isLoginModalOpen, isLoading, entrySettled, waitingForAccount, phase])
 
     const handleNovelCreate = async (request: StoryCreateRequest) => {
         if (!novelsEnabled) return
@@ -389,11 +382,9 @@ export function LandingPage() {
         [deferredQuery, searchSessions, scenes, aiCharacters, personaCards, worlds, items, stories, novelsEnabled],
     )
 
-    // Content-based mode: an authenticated-but-empty account still gets the
-    // welcoming front-door (it doubles as the empty state).
+    // Only visible content belongs on the dashboard.
     const hasScenes = visibleTemplates.length > 0
     const hasContent = hasScenes || (adventuresEnabled && inProgressAdventures.length > 0) || characters.length > 0 || worlds.length > 0 || items.length > 0 || characterChats.length > 0 || (novelsEnabled && stories.length > 0) || (lorebooksEnabled && lorebooks.length > 0)
-    const mode: 'guest' | 'returning' = isAuthenticated && hasContent ? 'returning' : 'guest'
 
     const closePersonaPick = () => {
         if (isPersonaPickConfirming) return
@@ -434,9 +425,6 @@ export function LandingPage() {
         }
     }
 
-    const scrollToShowcase = () => {
-        showcaseRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-    }
     // By id, not ref: the hero captures this callback, and a ref read inside it
     // would trip the React Compiler's render-safety analysis on the hero object.
     const scrollToBegin = () => {
@@ -446,11 +434,10 @@ export function LandingPage() {
         })
     }
 
-    if (isLoading) {
+    if (isLoading || (!hasContent && !entrySettled && !workspaceBlocked)) {
         return <LandingLoading />
     }
 
-    // Both the front door and the dashboard can be reached in an archived workspace.
     const archivedToast = (
         <Toast
             open={archivedNotice}
@@ -460,62 +447,6 @@ export function LandingPage() {
         />
     )
 
-    // ---------- GUEST: marketing front-door ----------
-    if (mode === 'guest') {
-        // With adventures off, the character creator is the front door: it takes
-        // over the hero primary, the showcase "try" action and the closing CTA.
-        const primaryCta = () => handleCreate(adventuresEnabled ? 'adventure' : 'character')
-        const characterLabel = isAuthenticated ? t('landing.hero.authedSecondary') : t('landing.hero.guestCharacter')
-        const heroPrimary: HeroCta = !adventuresEnabled
-            ? { label: characterLabel, icon: Users, onClick: primaryCta }
-            : isAuthenticated
-                ? { label: t('landing.hero.authedPrimary'), icon: Wand2, onClick: primaryCta }
-                : { label: t('landing.hero.guestPrimary'), icon: Feather, onClick: primaryCta }
-        const heroSecondary: HeroCta = isAuthenticated && adventuresEnabled
-            ? { label: t('landing.hero.authedSecondary'), icon: Users, onClick: createCharacter }
-            : { label: t('landing.hero.guestSecondary'), iconRight: ArrowRight, onClick: scrollToShowcase }
-
-        return (
-            <div className="flex w-full flex-col">
-                <LandingHero
-                    eyebrow={t('landing.hero.eyebrow')}
-                    title={t('landing.hero.title')}
-                    subtitle={t('landing.hero.subtitle')}
-                    primary={heroPrimary}
-                    secondary={heroSecondary}
-                    signIn={isAuthenticated ? undefined : {
-                        prompt: t('auth.register.footerText'),
-                        action: t('auth.register.footerAction'),
-                        onClick: () => openLoginModal('login'),
-                    }}
-                    stat={t('landing.hero.stat')}
-                    heroImage={{ src: heroArt, alt: t('landing.hero.imageAlt') }}
-                />
-                {/* One create surface per audience: the illustrated tour sells it to
-                    guests; a fresh account gets the actionable menu instead. */}
-                {isAuthenticated ? (
-                    <AccessMenu
-                        eyebrow={t('landing.access.authedEyebrow')}
-                        title={t('landing.access.authedTitle')}
-                        onAction={handleCreate}
-                    />
-                ) : (
-                    <FeatureGallery />
-                )}
-                <HowItWorksSection />
-                {adventuresEnabled && <TwoWaysToPlay />}
-                <ShowcaseWorlds sectionRef={showcaseRef} onTry={primaryCta} />
-                <ClosingCTA
-                    onAction={primaryCta}
-                    actionLabel={adventuresEnabled ? undefined : characterLabel}
-                />
-                {archivedToast}
-                <LandingFooter onNavigate={setPage} />
-            </div>
-        )
-    }
-
-    // ---------- RETURNING: zoned dashboard ----------
     // Section 1 hero falls back to a featured "begin" scene only when there are
     // no resumable threads at all; otherwise the carousel is the opener.
     const heroScene = resumeSessions.length === 0 ? chipFiltered[0] : undefined
@@ -544,10 +475,15 @@ export function LandingPage() {
 
     const hasDiscreteShelf = railLorebooks.length > 0 || railWorlds.length > 0 || railItems.length > 0
 
-    return (
-        <div className="flex w-full flex-col">
-            {/* Load failures surface via the global DataLoadErrorBanner (AppRouter);
-                the page still renders whatever loaded. */}
+    const home = !hasContent ? (
+        <EmptyHome
+            unavailable={!!loadingState.error || workspaceBlocked}
+            readOnly={readOnly}
+            onSetup={() => setSetupOpen(true)}
+            onAction={handleCreate}
+        />
+    ) : (
+        <>
             {/* ZONE 1 — hero: greeting + global search + the cinematic opener.
                 Ambient candlelight comes from the app shell (AppRouter), not a
                 section-scoped glow, so it never crops at this boundary. */}
@@ -596,7 +532,11 @@ export function LandingPage() {
             ) : (
                 <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-12 px-5 pb-16 pt-12 sm:gap-14 sm:px-8">
                     {/* 2 — fast creation access */}
-                    {!readOnly && <CreateBand onAction={handleCreate} />}
+                    {!readOnly && (
+                        <CreateBand onAction={handleCreate}
+                            onSetup={!loadingState.error && !characterChats.length ? () => setSetupOpen(true) : undefined}
+                        />
+                    )}
 
                     {/* 3 — continue active adventures */}
                     {adventuresEnabled && (
@@ -731,9 +671,23 @@ export function LandingPage() {
                     )}
                 </div>
             )}
+        </>
+    )
 
+    return (
+        <div className="flex w-full flex-col">
+            {home}
+            {/* Saving the first card replaces the empty home (including the opener)
+                with the dashboard. Keep the dialog mounted across that change. */}
+            {setupOpen && !readOnly && <FirstChatSetup onClose={() => {
+                setSetupOpen(false)
+                requestAnimationFrame(() => {
+                    if (document.activeElement === document.body) document.getElementById('landing-chat-setup')?.focus()
+                })
+            }} />}
             {archivedToast}
-
+            <Toast open={unavailableNotice} tone="error" title={t('landing.access.creatorUnavailable')}
+                onClose={() => setUnavailableNotice(false)} />
             <LandingFooter onNavigate={setPage} />
 
             {novelsEnabled && <NovelPendingCreations/>}

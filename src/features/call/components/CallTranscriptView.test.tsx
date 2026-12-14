@@ -91,6 +91,17 @@ describe('CallTranscriptView', () => {
         expect(requestedMedia.filter(Boolean)).toEqual([])
     })
 
+    it('reads a saved text-only reply without fetching a clip', async () => {
+        getVoiceCallTranscript.mockResolvedValue({
+            call: CALL,
+            segments: [{ segment_id: 's1', seq: 1, role: 'assistant', text: 'A complete answer.', audio_url: null }],
+        })
+        render(<CallTranscriptView call={CALL} characters={[]} onBack={vi.fn()} />)
+        expect(await screen.findByText('A complete answer.')).toBeInTheDocument()
+        expect(screen.queryByTestId('voice-clip-player')).not.toBeInTheDocument()
+        expect(requestedMedia.filter(Boolean)).toEqual([])
+    })
+
     it('strips speech markup from character lines by default (R1-FE-05)', async () => {
         getVoiceCallTranscript.mockResolvedValue({
             call: CALL,

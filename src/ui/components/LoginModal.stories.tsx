@@ -39,12 +39,12 @@ const withAuth: Decorator = function Provided(Story) {
   )
 }
 
-function LoginModalDemo() {
+function LoginModalDemo({ firstVisit = false }: { firstVisit?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <Button onClick={() => setOpen(true)}>Open login</Button>
-      <LoginModal isOpen={open} onClose={() => setOpen(false)} />
+      <LoginModal isOpen={open} onAcknowledge={firstVisit ? () => {} : undefined} onClose={() => setOpen(false)} />
     </>
   )
 }
@@ -56,7 +56,7 @@ const meta = {
   decorators: [withAuth],
   parameters: {
     layout: 'centered',
-    docs: { description: { component: 'Login / register modal built on the Modal primitive — mode toggle, password reveal, and an alpha-version notice. Auth is mocked here, so submitting is a no-op.' } },
+    docs: { description: { component: 'Sign in, register or request a recovery email. The first visit includes the age check. Authentication is mocked.' } },
   },
   argTypes: {
     isOpen: { control: false },
@@ -69,3 +69,5 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = { render: () => <LoginModalDemo /> }
+
+export const FirstVisit: Story = { render: () => <LoginModalDemo firstVisit /> }

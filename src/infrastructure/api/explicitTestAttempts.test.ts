@@ -2,6 +2,7 @@ import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { storyStreamFetch } from '@/test-utils/storyStreamFetch'
 import { apiService } from './index'
 import { authSession } from './authSession'
 import { configureLlmPreparation } from './llmPreparation'
@@ -19,60 +20,46 @@ let clearPreparation: (() => void) | undefined
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const state = (status = 'failed', recovery = true) => ({ execution_id: PARENT, request_id: 'original', status, recovery_required: recovery })
 const selection = { mode: 'profile' as const, profile_id: PROFILE }
-const studioResult = { output_mode: 'markdown', graph_version: 'mw-story-writer-v3', text_output: 'OK', json_output: null,
-    llm_execution: { execution_id: CHILD, profile_id: PROFILE, revision_id: REVISION, resolution_source: 'explicit', credential_mode: 'user_byok', replayed: false } }
+const story = { sceneId: 'scene-1', baseRevision: 1, command: 'continue' as const }
+const storyResult = (requestId: string, platform = false) => ({
+    generation: { id: CHILD, chapterId: 'chapter-1', sceneId: story.sceneId, requestId, output: 'Saved text' },
+    scene: { id: story.sceneId }, stagedCardUpdates: [],
+    llm_execution: { execution_id: CHILD, profile_id: PROFILE, revision_id: REVISION,
+        resolution_source: platform ? 'system_default' : 'user_feature', credential_mode: platform ? 'platform' : 'user_byok', replayed: true },
+})
 
-beforeEach(() => { fetchMock.mockReset(); llmIntents.clear(); authSession.authenticate('root-fixture', 'FAKE_APP_TOKEN'); grantFixtureFeatures(true); vi.stubGlobal('fetch', fetchMock) })
+beforeEach(() => { fetchMock.mockReset(); llmIntents.clear(); authSession.authenticate('root-fixture', 'FAKE_APP_TOKEN'); grantFixtureFeatures(true); vi.stubGlobal('fetch', storyStreamFetch(fetchMock)) })
 afterEach(() => { clearPreparation?.(); clearPreparation = undefined; llmIntents.clear(); authSession.continueSignedOut(); vi.unstubAllGlobals() })
 
-it('confirms the owned Studio parent, then prepares a fresh key for a new linked request', async () => {
+it('links a published profile retry to the owned failed attempt with a fresh key', async () => {
     fetchMock.mockResolvedValueOnce(response({ detail: { code: 'LLM_EXECUTION_UPSTREAM_FAILED' } }, 502)).mockResolvedValueOnce(response(state()))
-    const body = { input_text: 'Original input', source: 'current' as const,
-        llm: { selection, expected_revision_id: REVISION, credentials: { api_key: FIRST } } }
-    const error = await apiService.testAgent('story_writer', body, 'original', 'novel').catch(error => error)
+    const target = { kind: 'published' as const, revisionId: REVISION }
+    const error = await apiService.testLlmProfile(PROFILE, target, 'novel', 'original', false, { api_key: FIRST }).catch(error => error)
     expect(error.llmRetry).toEqual({ retry_of_execution_id: PARENT, selection, expected_revision_id: REVISION })
     expect(fetchMock.mock.calls[1][0]).toContain('/llm/features/novel/executions/original')
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'GET', cache: 'no-store' })
     expect(JSON.stringify(fetchMock.mock.calls[1])).not.toContain(FIRST)
-    const prepare = vi.fn(async () => () => ({ selection, expected_revision_id: REVISION, credentials: { api_key: FRESH } }))
-    clearPreparation = configureLlmPreparation(prepare)
-    fetchMock.mockResolvedValueOnce(response(studioResult))
-    await apiService.testAgent('story_writer', { ...body, llm: error.llmRetry }, 'child', 'novel')
-    expect(prepare).toHaveBeenCalledWith('novel', undefined, selection, PARENT)
-    const wire = JSON.parse(fetchMock.mock.calls[2][1].body)
-    expect(wire).toEqual({ input_text: 'Original input', source: 'current', llm: { ...error.llmRetry, credentials: { api_key: FRESH } } })
+    fetchMock.mockResolvedValueOnce(response({ execution_id: CHILD, profile_id: PROFILE, revision_id: REVISION,
+        payer_mode: 'user_byok', feature: 'novel', roles: ['primary'], target: 'published', replayed: false, output: 'OK' }))
+    await apiService.testLlmProfile(PROFILE, target, 'novel', 'child', false, { api_key: FRESH }, error.llmRetry.retry_of_execution_id)
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ feature: 'novel', expected_revision_id: REVISION,
+        retry_of_execution_id: PARENT, credentials: { api_key: FRESH } })
     expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-Request-Id')).toBe('child')
     expect(JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + JSON.stringify(error.llmRetry)).not.toMatch(/FAKE_EXPLICIT_(FIRST|FRESH)_CANARY/)
 })
 
-it('prepares the retained Studio target before replay and never resends its old key', async () => {
-    fetchMock.mockResolvedValueOnce(response({ detail: { code: 'LLM_EXECUTION_FINISHED' } }, 409)).mockResolvedValueOnce(response(state('running', false)))
-    const body = { input_text: 'Original input', source: 'current' as const,
-        llm: { selection, expected_revision_id: REVISION, credentials: { api_key: FIRST } } }
-    const error = await apiService.testAgent('story_writer', body, 'original', 'novel').catch(error => error)
-    expect(error.llmRetry).toBeUndefined()
-    const prepare = vi.fn(async () => () => ({ selection, expected_revision_id: REVISION, credentials: { api_key: FRESH } }))
-    clearPreparation = configureLlmPreparation(prepare)
-    fetchMock.mockResolvedValueOnce(response(studioResult))
-    await apiService.testAgent('story_writer', { input_text: body.input_text, source: body.source }, 'original', 'novel')
-    expect(prepare).toHaveBeenCalledWith('novel', undefined, selection, undefined, 'original')
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).llm).toEqual({ selection, expected_revision_id: REVISION, credentials: { api_key: FRESH } })
-    expect(fetchMock.mock.calls[2][1].body).not.toContain(FIRST)
-    expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-Request-Id')).toBe('original')
-})
-
 it('refuses a different revision before dispatching a child key', async () => {
     clearPreparation = configureLlmPreparation(async () => () => ({ selection, expected_revision_id: CHILD, credentials: { api_key: FRESH } }))
-    await expect(apiService.testAgent('story_writer', { input_text: 'Original input', source: 'current',
-        llm: { selection, expected_revision_id: REVISION, retry_of_execution_id: PARENT } }, 'child', 'novel')).rejects.toThrow('LLM_EXECUTION_INTENT_CHANGED')
+    await expect(apiService.generateStory('story-1', { ...story,
+        llm: { selection, expected_revision_id: REVISION, retry_of_execution_id: PARENT } }, { requestId: 'child' })).rejects.toThrow('LLM_EXECUTION_INTENT_CHANGED')
     expect(fetchMock).not.toHaveBeenCalled()
 })
 
 it('preserves inherited platform intent without adding a CAS that the original request never supplied', async () => {
     clearPreparation = configureLlmPreparation(async () => () => ({ selection: { mode: 'inherit' }, expected_revision_id: REVISION }))
-    fetchMock.mockResolvedValueOnce(response({ ...studioResult, llm_execution: { ...studioResult.llm_execution, credential_mode: 'platform', resolution_source: 'system_default' } }))
-    await apiService.testAgent('story_writer', { input_text: 'Original input', source: 'current',
-        llm: { selection: { mode: 'inherit' }, retry_of_execution_id: PARENT } }, 'child', 'novel')
+    fetchMock.mockResolvedValueOnce(response(storyResult('child', true)))
+    await apiService.generateStory('story-1', { ...story,
+        llm: { selection: { mode: 'inherit' }, retry_of_execution_id: PARENT } }, { requestId: 'child' })
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).llm).toEqual({ selection: { mode: 'inherit' }, retry_of_execution_id: PARENT })
 })
 
@@ -102,11 +89,11 @@ it('recovers inherited BYOK with the same original selection after a newer revis
     }))
     clearPreparation = configureLlmPreparation(prepare)
     fetchMock.mockResolvedValueOnce(response({ detail: { code: 'LLM_EXECUTION_RECOVERY_REQUIRED' } }, 409))
-    const original = { input_text: 'Original input', source: 'current' as const,
+    const original = { ...story,
         llm: { selection: { mode: 'inherit' as const }, expected_revision_id: REVISION, credentials: { api_key: FIRST } } }
-    await expect(apiService.testAgent('story_writer', original, 'original', 'novel')).rejects.toMatchObject({ code: 'LLM_EXECUTION_RECOVERY_REQUIRED' })
-    fetchMock.mockResolvedValueOnce(response(studioResult))
-    await apiService.testAgent('story_writer', { input_text: original.input_text, source: original.source }, 'original', 'novel')
+    await expect(apiService.generateStory('story-1', original, { requestId: 'original' })).rejects.toMatchObject({ code: 'LLM_EXECUTION_RECOVERY_REQUIRED' })
+    fetchMock.mockResolvedValueOnce(response(storyResult('original')))
+    await apiService.generateStory('story-1', story, { requestId: 'original' })
     expect(prepare).toHaveBeenCalledWith('novel', undefined, original.llm.selection, undefined, 'original')
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).llm).toEqual({
         selection: { mode: 'inherit' }, expected_revision_id: REVISION, credentials: { api_key: FRESH },

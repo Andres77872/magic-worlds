@@ -294,13 +294,14 @@ export function AttestationProvider({ children }: { children: ReactNode }) {
     const pageTermsVersion = termsVersion(status)
     const value = useMemo<AttestationContextValue>(() => ({
         gate,
+        loginPromptOpen: loginMethod !== null,
         status,
         termsVersion: pageTermsVersion,
         requestAttestation,
         withAttestation,
         expectSignupAttestation,
         cancelSignupAttestation,
-    }), [cancelSignupAttestation, expectSignupAttestation, gate, pageTermsVersion, requestAttestation, status, withAttestation])
+    }), [cancelSignupAttestation, expectSignupAttestation, gate, loginMethod, pageTermsVersion, requestAttestation, status, withAttestation])
 
     return (
         <AttestationContext.Provider value={value}>

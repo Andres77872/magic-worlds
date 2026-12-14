@@ -1,18 +1,7 @@
 /**
- * Cookie-consent storage helpers (pure, no React).
- *
- * Magic Worlds uses only FIRST-PARTY storage plus one strictly-necessary,
- * HttpOnly auth cookie (`mw_refresh_token`). There are no third-party,
- * advertising, or cross-site tracking cookies and no analytics scripts are
- * loaded. This module persists the user's banner choice so the consent banner
- * is shown only until a decision is made.
- *
- * The `analytics` category controls NOTHING today (the app ships no analytics).
- * It exists so the banner records a real choice and is future-proofed: any
- * analytics/marketing code added later MUST be gated behind
- * `hasConsent(consent, 'analytics')` before it loads.
+ * v1 persists browser choices from the former banner. No analytics are active.
+ * A future optional purpose needs a new version and its own informed choice.
  */
-
 export type CookieCategory = 'essential' | 'analytics'
 
 export type CookieDecision = 'all' | 'essential'
@@ -39,7 +28,6 @@ export function makeConsent(decision: CookieDecision, categories: Record<CookieC
 }
 
 export function readConsent(): CookieConsent | null {
-    if (typeof localStorage === 'undefined') return null
     try {
         const raw = localStorage.getItem(COOKIE_CONSENT_KEY)
         if (!raw) return null
@@ -61,30 +49,19 @@ export function readConsent(): CookieConsent | null {
     }
 }
 
-export function writeConsent(consent: CookieConsent): void {
-    if (typeof localStorage === 'undefined') return
+export function writeConsent(consent: CookieConsent): boolean {
     try {
         localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(consent))
+        return true
     } catch {
-        // localStorage can be unavailable in private browsing or locked-down embeds.
+        return false
     }
 }
 
 export function clearConsent(): void {
-    if (typeof localStorage === 'undefined') return
     try {
         localStorage.removeItem(COOKIE_CONSENT_KEY)
     } catch {
         // ignore
     }
-}
-
-/**
- * Whether a category may be used. `essential` is always allowed (strictly
- * necessary); optional categories require a stored opt-in. Future analytics
- * code must call this before loading any tracker.
- */
-export function hasConsent(consent: CookieConsent | null, category: CookieCategory): boolean {
-    if (category === 'essential') return true
-    return consent?.categories?.[category] === true
 }

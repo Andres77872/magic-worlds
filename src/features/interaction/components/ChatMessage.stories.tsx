@@ -27,14 +27,14 @@ const meta = {
     docs: {
       description: {
         component:
-          'A single chat turn. The **player** turn is an ember candlelit bubble (UI sans). Roleplay JSON segments use Spectral serif: narration is muted and italic, dialogue is brighter and medium weight, and fictional thoughts carry an explicit label. Speech aligns with the prose without quote borders. Group replies retain roster identity; solo replies share the turn header. **Bold** stays emphasis. See Design System → Foundations → Narrative Prose.',
+          'The content inside a dialogue bubble. Player messages keep their line breaks in the UI typeface. Roleplay segments use Spectral serif. narration is muted and italic, dialogue is brighter and medium weight, and fictional thoughts carry an explicit label. Speech aligns with the prose without quote borders. Group replies retain roster identity. Solo replies share the turn header. **Bold** stays emphasis. See Design System → Foundations → Narrative Prose.',
       },
     },
   },
   decorators: [(Story) => <div className="w-[640px] max-w-full"><Story /></div>],
   argTypes: {
     content: { control: 'text' },
-    isUser: { control: 'boolean', description: 'true = player ember bubble · false = Game Master prose.' },
+    isUser: { control: 'boolean', description: 'true = player text · false = Game Master prose.' },
     isStreaming: { control: 'boolean', description: 'Shows the arcane "thinking" dots after the prose.' },
   },
   args: { content: GM_PROSE, isUser: false, isStreaming: false },
@@ -43,7 +43,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The player's voice — an ember candlelit bubble. */
+/** The player’s voice. */
 export const PlayerTurn: Story = {
   args: { isUser: true, content: 'I push the door open and step into the rain-warm dark, hand resting on my blade.' },
 }

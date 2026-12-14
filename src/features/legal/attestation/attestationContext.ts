@@ -16,6 +16,8 @@ export type AttestationGate = 'idle' | 'checking' | 'satisfied' | 'required' | '
 
 export interface AttestationContextValue {
     gate: AttestationGate
+    /** A required account prompt is still waiting for an answer. */
+    loginPromptOpen?: boolean
     /**
      * The signed-in account's `GET /user/attestations` answer, once known: the
      * server-owned versions (08 §4.5) the Terms page shows. Null while signed

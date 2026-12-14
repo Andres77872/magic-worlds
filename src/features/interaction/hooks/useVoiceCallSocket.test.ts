@@ -1,9 +1,10 @@
 import { renderHook, act } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VoiceSocketClientFrame, VoiceSocketServerFrame } from '@/shared/types/voice.types'
+import type { VoiceSocketClientFrame } from '@/shared/types/voice.types'
 import { useVoiceCallSocket } from './useVoiceCallSocket'
+import type { VoiceSocketHandlers } from '@/infrastructure/api/voiceSocket'
 
-let socketHandlers: { onMessage: (message: VoiceSocketServerFrame) => void; onStatusChange?: (status: string) => void } | null = null
+let socketHandlers: VoiceSocketHandlers | null = null
 const socketInstances: Array<{
     sessionId: number
     workspaceId: string
@@ -31,7 +32,7 @@ vi.mock('@/infrastructure/api', () => ({
 
         readonly workspaceId: string
 
-        constructor(_sessionId: number, workspaceId: string, handlers: { onMessage: (message: VoiceSocketServerFrame) => void; onStatusChange?: (status: string) => void }, _basePath: string) {
+        constructor(_sessionId: number, workspaceId: string, handlers: VoiceSocketHandlers, _basePath: string) {
             this.sessionId = _sessionId
             this.workspaceId = workspaceId
             this.basePath = _basePath
@@ -147,6 +148,19 @@ describe('useVoiceCallSocket', () => {
         expect(socketInstances).toHaveLength(1)
         expect(firstReady).not.toHaveBeenCalled()
         expect(secondReady).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads the latest player cursor and ignores messages from a retired socket', () => {
+        const onEnded = vi.fn()
+        const { rerender } = renderHook(({ chat, seq }) => useVoiceCallSocket(chat, {
+            getAudioCursor: () => ({ turn_id: 'turn-1', last_received_audio_seq: seq }), onEnded,
+        }), { initialProps: { chat: 7, seq: 1 } })
+        const previous = socketHandlers!
+        rerender({ chat: 7, seq: 4 })
+        expect(previous.getAudioCursor?.('voice-1')).toEqual({ turn_id: 'turn-1', last_received_audio_seq: 4 })
+        rerender({ chat: 8, seq: 0 })
+        act(() => previous.onMessage({ type: 'voice_ended', voice_session_id: 'voice-1', reason: 'user' }))
+        expect(onEnded).not.toHaveBeenCalled()
     })
 
     it('routes typed frames and transport status to the handlers', () => {

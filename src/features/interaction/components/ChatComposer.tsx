@@ -1,10 +1,10 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
-import { memo, useCallback, useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eraser, Send, Square, Volume2 } from 'lucide-react'
-import { Button, cx, IconButton } from '@/ui/primitives'
+import { Eraser, ImageOff, Images, Send, SlidersHorizontal, Square, Volume2 } from 'lucide-react'
+import { Button, cx, Icon, IconButton, useMediaQuery } from '@/ui/primitives'
 import { HighlightedTextarea, matcherIsEmpty, type TriggerMatcher } from '@/features/lorebook'
 
 
@@ -28,6 +28,8 @@ interface ChatComposerProps {
     placeholder: string
     /** Scene image toggle and model chip, shown next to the narrate toggle. */
     imageControl?: ReactNode
+    /** Keep the image setting visible even when the controls are folded. */
+    imageStatus?: 'on' | 'off' | 'unavailable' | 'failed'
     /** Compact control shown in the toolbar after the icon buttons (e.g. the model chip). */
     accessory?: ReactNode
     /** Shown above the input, inside the composer's column (the entry of a missing key). */
@@ -66,6 +68,7 @@ export const ChatComposer = memo(function ChatComposer({
     onReset,
     canReset,
     imageControl,
+    imageStatus,
     accessory,
     notice,
     placeholder,
@@ -78,128 +81,179 @@ export const ChatComposer = memo(function ChatComposer({
     const textareaRef = inputRef ?? localTextareaRef
     const showLoreHighlights = !matcherIsEmpty(loreMatcher)
 
-    // Auto-grow: reset to `auto` so the box can shrink, then clamp to scrollHeight.
-    // The element's max-height caps growth; longer text scrolls internally.
-    const autoGrow = useCallback(() => {
-        const el = textareaRef.current
-        if (!el) return
-        el.style.height = 'auto'
-        el.style.height = `${el.scrollHeight}px`
-    }, [textareaRef])
+    const toolsId = useId()
+    const hintId = useId()
+    const toolsRef = useRef<HTMLButtonElement>(null)
+    const controlsRef = useRef<HTMLDivElement>(null)
+    const [toolsOpen, setToolsOpen] = useState(false)
+    const touchKeyboard = useMediaQuery('(pointer: coarse) and (hover: none)')
+    const voicesEnabled = isVoicesFeatureEnabled()
+    const sendLabel = t('interaction.composer.sendMessage')
+    const hint = t(touchKeyboard ? 'interaction.composer.touchHint' : 'interaction.composer.keyboardHint')
+    const settingsLabel = [
+        t('interaction.composer.tools'),
+        imageStatus && t(imageStatus === 'off' ? 'interaction.composer.generatedImagesOff' : 'interaction.composer.generatedImagesOn'),
+        imageStatus === 'unavailable' && t('aiModels.image.notSet'),
+        imageStatus === 'failed' && t('aiModels.image.failed'),
+        voicesEnabled && autoNarrate && t('interaction.composer.autoNarrateOn'),
+    ].filter(Boolean).join(' · ')
 
-    // Recompute height on any external value change too (forward-option chips
-    // call setInput; send clears it) — those don't fire the textarea's onInput.
-    useEffect(() => {
-        autoGrow()
-    }, [value, autoGrow])
+    // Native sizing also follows line wrapping when the panel changes width.
+    // Older engines need a measurement for externally inserted drafts too.
+    useLayoutEffect(() => {
+        const field = textareaRef.current
+        if (!field || globalThis.CSS?.supports?.('field-sizing', 'content')) return
+        const resize = () => {
+            field.style.height = 'auto'
+            if (field.value) field.style.height = `${field.scrollHeight}px`
+        }
+        resize()
+        const observer = new ResizeObserver(resize)
+        observer.observe(field)
+        return () => observer.disconnect()
+    }, [textareaRef, value, placeholder, showLoreHighlights])
 
-    const submit = useCallback(() => {
-        // Mirror the parent guard so Enter while streaming / empty / mutating is a no-op.
+    useLayoutEffect(() => {
+        if (toolsOpen) controlsRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }, [toolsOpen])
+
+    const submit = () => {
         if (!value.trim() || isLoading || isMutating) return
         onSubmit()
-        // Parent clears `value`; reset the inline height and keep focus so the
-        // player can immediately keep typing.
-        requestAnimationFrame(() => {
-            const el = textareaRef.current
-            if (el) el.style.height = 'auto'
-            el?.focus()
-        })
-    }, [value, isLoading, isMutating, onSubmit, textareaRef])
+        textareaRef.current?.focus({ preventScroll: true })
+    }
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            submit()
-        }
+        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+        // A phone keyboard often has no Shift. Keep Return for new lines there,
+        // and while the next message is being drafted during a reply.
+        if (isLoading || isMutating || (touchKeyboard && !event.ctrlKey && !event.metaKey)) return
+        event.preventDefault()
+        if (!event.repeat) submit()
+    }
+
+    const closeTools = (event: KeyboardEvent<HTMLDivElement>) => {
+        // A model picker in a portal owns its own Escape and focus restoration.
+        if (event.key !== 'Escape' || !toolsOpen || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return
+        event.preventDefault()
+        setToolsOpen(false)
+        toolsRef.current?.focus()
+    }
+
+    const inputProps = {
+        value,
+        onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onValueChange(event.target.value),
+        onKeyDown: handleKeyDown,
+        rows: 1,
+        placeholder,
+        enterKeyHint: touchKeyboard ? 'enter' as const : 'send' as const,
     }
 
     return (
-        <div className="mx-auto w-full max-w-[760px] px-4 py-3 md:px-6">
+        <div className="@container mx-auto w-full max-w-[760px] px-[min(4%,1.5rem)] py-[min(1.5dvh,0.75rem)]">
             {notice}
-            <div
-                className={cx(
-                    'rounded-xl border border-parchment-50/[.13] bg-ink-700 transition-all',
-                    'focus-within:border-ember-500 focus-within:shadow-input-focus',
-                )}
-            >
+            <span id={hintId} className="sr-only">{hint}</span>
+            <div className={cx(
+                'rounded-xl border border-line-strong bg-ink-700 shadow-md transition-colors',
+                'focus-within:border-ember-500 focus-within:shadow-input-focus',
+            )}>
                 {showLoreHighlights ? (
                     <HighlightedTextarea
-                        value={value}
+                        {...inputProps}
                         matcher={loreMatcher!}
                         textareaRef={textareaRef}
-                        onChange={(e) => onValueChange(e.target.value)}
-                        onInput={autoGrow}
-                        onKeyDown={handleKeyDown}
-                        rows={1}
-                        placeholder={placeholder}
                         ariaLabel={t('interaction.composer.messageLabel')}
+                        ariaDescribedBy={hintId}
                     />
                 ) : (
                     <textarea
+                        {...inputProps}
                         ref={textareaRef}
-                        value={value}
-                        onChange={(e) => onValueChange(e.target.value)}
-                        onInput={autoGrow}
-                        onKeyDown={handleKeyDown}
-                        rows={1}
-                        placeholder={placeholder}
                         aria-label={t('interaction.composer.messageLabel')}
+                        aria-describedby={hintId}
                         className={cx(
-                            'block max-h-[160px] min-h-[44px] w-full resize-none border-0 bg-transparent px-4 pb-1.5 pt-3',
-                            'font-narrative text-body text-parchment-50 placeholder:text-parchment-400',
+                            'block max-h-[min(10rem,25dvh,25cqh)] min-h-11 w-full resize-none border-0 bg-transparent px-4 pb-1.5 pt-3 [field-sizing:content] placeholder-shown:[field-sizing:fixed]',
+                            'font-narrative text-base leading-relaxed text-parchment-50 placeholder:text-parchment-300',
                             'focus:outline-none focus:ring-0',
                         )}
                     />
                 )}
 
-                <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-1">
-                    <div className="flex items-center gap-1">
-                        {isVoicesFeatureEnabled() && <IconButton
-                            label={
-                                autoNarrate
-                                    ? t('interaction.composer.autoNarrateOn')
-                                    : t('interaction.composer.autoNarrateOff')
-                            }
-                            size="sm"
-                            tone={autoNarrate ? 'active' : 'default'}
-                            aria-pressed={autoNarrate}
-                            onClick={onToggleAutoNarrate}
-                            disabled={isMutating}
-                        >
-                            <Volume2 size={17} strokeWidth={1.75} />
-                        </IconButton>}
+                {/* Use the column width, including when desktop side panels are docked. */}
+                <div className="flex flex-wrap items-center gap-1.5 p-2 pt-1 @xl:flex-nowrap @max-2xs:gap-[4px] @max-2xs:p-[6px]" onKeyDown={closeTools}>
+                    <Button
+                        ref={toolsRef}
+                        size="sm"
+                        variant="secondary"
+                        aria-label={settingsLabel}
+                        title={settingsLabel}
+                        aria-controls={toolsId}
+                        aria-expanded={toolsOpen}
+                        onClick={() => setToolsOpen(open => !open)}
+                        className="min-h-[44px] min-w-[44px] shrink-0 px-2! aria-expanded:border-ember-400 aria-expanded:text-ember-300 @max-2xs:gap-[4px] @max-2xs:px-[6px]! @xl:hidden"
+                    >
+                        <Icon icon={SlidersHorizontal} size={18} />
+                        {imageStatus === 'on' && <Icon icon={Images} size={16} className="text-ember-300" />}
+                        {(imageStatus === 'unavailable' || imageStatus === 'failed') && <Icon icon={ImageOff} size={16} className="text-blood-300" />}
+                        {voicesEnabled && autoNarrate && <Icon icon={Volume2} size={16} className="text-ember-300" />}
+                    </Button>
+                    <div
+                        id={toolsId}
+                        ref={controlsRef}
+                        role="group"
+                        aria-label={t('interaction.composer.tools')}
+                        className={cx(
+                            'min-w-0 items-center gap-1 @xl:flex @max-2xs:gap-[4px]',
+                            '@max-2xs:[&>button:not([aria-haspopup])]:size-[44px]!',
+                            '@max-xl:order-last @max-xl:basis-full @max-xl:border-t @max-xl:border-line @max-xl:pt-1',
+                            '[&>[aria-haspopup]]:min-w-0 [&>[aria-haspopup]]:max-w-64 [&>[aria-haspopup]]:shrink pointer-coarse:[&>[aria-haspopup]]:min-h-[44px]',
+                            toolsOpen ? 'flex' : 'hidden',
+                        )}
+                    >
+                        {voicesEnabled && (
+                            <IconButton
+                                label={t(autoNarrate ? 'interaction.composer.autoNarrateOn' : 'interaction.composer.autoNarrateOff')}
+                                size="sm"
+                                tone={autoNarrate ? 'active' : 'default'}
+                                aria-pressed={autoNarrate}
+                                onClick={onToggleAutoNarrate}
+                                disabled={isMutating}
+                            >
+                                <Icon icon={Volume2} size={18} />
+                            </IconButton>
+                        )}
                         {imageControl}
                         <IconButton
                             label={t('interaction.composer.clearMessages')}
                             size="sm"
                             tone="danger"
+                            className="@max-xl:ml-auto"
                             onClick={onReset}
                             disabled={isLoading || isMutating || !canReset}
                         >
-                            <Eraser size={16} strokeWidth={1.75} />
+                            <Icon icon={Eraser} size={17} />
                         </IconButton>
-                        {accessory && <div className="ml-1 flex min-w-0 items-center">{accessory}</div>}
                     </div>
-
+                    {accessory && (
+                        <div className="flex min-w-0 flex-1 items-center [&>*]:min-w-0 [&>*]:shrink pointer-coarse:[&>button]:min-h-[44px]">
+                            {accessory}
+                        </div>
+                    )}
                     {isLoading ? (
-                        <IconButton
-                            label={t('interaction.composer.stopResponse')}
-                            size="sm"
-                            tone="danger"
-                            onClick={onStop}
-                        >
-                            <Square size={15} fill="currentColor" />
+                        <IconButton label={t('interaction.composer.stopResponse')} size="lg" tone="danger"
+                            className="ml-auto bg-blood-500/10 text-blood-300! @max-2xs:size-[44px]!" onClick={onStop}>
+                            <Square size={16} fill="currentColor" aria-hidden />
                         </IconButton>
                     ) : (
                         <Button
                             size="sm"
                             onClick={submit}
                             disabled={!value.trim() || isMutating}
-                            aria-label={t('interaction.composer.sendMessage')}
-                            title={t('interaction.composer.sendMessage')}
-                            className="h-11 min-w-11 shrink-0"
+                            aria-label={sendLabel}
+                            title={`${sendLabel} · ${hint}`}
+                            className="ml-auto size-[44px] shrink-0 px-0!"
                         >
-                            <Send size={17} strokeWidth={1.75} />
+                            <Icon icon={Send} size={18} />
                         </Button>
                     )}
                 </div>

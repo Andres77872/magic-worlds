@@ -1,3 +1,4 @@
+import { APP_WARNING_ACCEPTANCE_KEY } from '@/features/legal/previewAccess'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
@@ -33,6 +34,7 @@ vi.mock('../hooks', () => ({
 }))
 vi.mock('../../features/library/components/LibraryPage', () => ({ LibraryPage: () => <h1>Library page</h1> }))
 vi.mock('../../features/profile/components/ProfilePage', () => ({ ProfilePage: () => <h1>Profile page</h1> }))
+vi.mock('../../features/landing/components/GuestLandingPage', () => ({ GuestLandingPage: () => <h1>Landing page</h1> }))
 vi.mock('../../features/landing/components/LandingPage', () => ({ LandingPage: () => <h1>Landing page</h1> }))
 vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => null }))
 vi.mock('../../ui/components/MobileTopBar', () => ({ MobileTopBar: () => null }))
@@ -53,6 +55,10 @@ vi.mock('../../features/floatingWindows', () => ({ FloatingWindowsLayer: () => n
 import { AppRouter } from './AppRouter'
 
 const originalScrollTo = Element.prototype.scrollTo
+
+// These route tests run on a device that has already entered the app.
+beforeEach(() => localStorage.setItem(APP_WARNING_ACCEPTANCE_KEY, 'accepted'))
+afterEach(() => localStorage.removeItem(APP_WARNING_ACCEPTANCE_KEY))
 
 describe('AppRouter workspace gating (Workspace R1)', () => {
     beforeEach(() => {

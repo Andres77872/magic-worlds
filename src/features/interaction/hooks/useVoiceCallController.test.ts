@@ -9,6 +9,7 @@ import type { MicrophoneCaptureApi, UseMicrophoneCaptureOptions } from './useMic
 import type { VoiceCallSocketApi, VoiceCallSocketHandlers } from './useVoiceCallSocket'
 import { deriveVoiceCallState, useVoiceCallController } from './useVoiceCallController'
 import { SessionPersonaError } from '@/utils/characterRoles'
+import { signInTestUser } from '@/test-utils/authSession'
 import { configureLlmPreparation } from '@/infrastructure/api/llmPreparation'
 import { activeVoiceCallWorkspaceId, endActiveVoiceCall, hasActiveVoiceCall } from '@/features/call/activeVoiceCall'
 import { createElement, type ReactNode } from 'react'
@@ -17,7 +18,7 @@ import { AttestationContext, type AttestationContextValue } from '@/features/leg
 const MAIN_WORKSPACE = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
 const OTHER_WORKSPACE = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d'
 
-type PlaybackMock = Pick<VoicePlaybackBuffer, 'startTurn' | 'appendChunk' | 'finalize' | 'cancel' | 'dispose' | 'unlock' | 'resume' | 'addStateListener'>
+type PlaybackMock = Pick<VoicePlaybackBuffer, 'startTurn' | 'appendChunk' | 'finalize' | 'cancel' | 'dispose' | 'unlock' | 'resume' | 'addStateListener' | 'receivedAudioSeq'>
 
 const mocks = vi.hoisted(() => ({
     apiService: {
@@ -25,6 +26,8 @@ const mocks = vi.hoisted(() => ({
         uploadVoiceSegment: vi.fn(),
         endVoiceCall: vi.fn(),
         getVoiceCapabilities: vi.fn(),
+        getVoiceCallTranscript: vi.fn(),
+        getCharacterChatMessages: vi.fn(),
         // The call's scoped client shares these methods; the scope is asserted on this spy.
         withWorkspace: vi.fn(),
     },
@@ -96,6 +99,24 @@ function turnStart(turnId = 'turn-1') {
     return { type: 'voice_turn_start' as const, voice_session_id: 'voice-1', turn_id: turnId, user_message_id: 10, assistant_message_id: 11 }
 }
 
+function snapshot(overrides: Partial<Parameters<NonNullable<VoiceCallSocketHandlers['onStateSnapshot']>>[0]> = {}) {
+    return {
+        type: 'voice_state_snapshot' as const, voice_session_id: 'voice-1', status: 'active', state: 'listening' as const,
+        turn_id: 'turn-1', last_segment_seq: 1, last_audio_seq: 3, server_time_ms: 10,
+        audio_final: true, audio_interrupted: false, turn_finished: true, ...overrides,
+    }
+}
+
+function storedReply(text = 'All the words.') {
+    return {
+        call: { voice_session_id: 'voice-1', chat_id: 7 },
+        segments: [
+            { role: 'user', seq: 1, turn_id: 'turn-1', text: 'Hello' },
+            { role: 'assistant', seq: 1, turn_id: 'turn-1', text },
+        ],
+    }
+}
+
 function emitPlayback(status: VoicePlaybackState['status'], turnId: string | null = 'turn-1') {
     act(() => mocks.playbackListener?.({ status, voiceSessionId: 'voice-1', turnId }))
 }
@@ -151,6 +172,8 @@ describe('useVoiceCallController', () => {
         mocks.apiService.endVoiceCall.mockResolvedValue({ status: 'ended', voice_session_id: 'voice-1', reason: 'user' })
         // The controller never reads capabilities (I-68): a read would show up on this spy.
         mocks.apiService.getVoiceCapabilities.mockRejectedValue(Object.assign(new Error('Not Found'), { status: 404 }))
+        mocks.apiService.getVoiceCallTranscript.mockResolvedValue(storedReply())
+        mocks.apiService.getCharacterChatMessages.mockResolvedValue({ messages: [] })
         mocks.socketApi = {
             socketStatus: 'closed',
             start: vi.fn(),
@@ -163,6 +186,7 @@ describe('useVoiceCallController', () => {
             status: 'idle',
             error: null,
             errorCode: null,
+            lastErrorCode: vi.fn(() => null),
             source: null,
             isMuted: false,
             nextSeq: 1,
@@ -175,6 +199,7 @@ describe('useVoiceCallController', () => {
             configure: vi.fn(),
         }
         mocks.playback = {
+            receivedAudioSeq: vi.fn(() => 0),
             startTurn: vi.fn(),
             appendChunk: vi.fn(() => true),
             finalize: vi.fn(),
@@ -220,12 +245,13 @@ describe('useVoiceCallController', () => {
     it('does not create a draft chat when microphone permission is denied', async () => {
         const ensureSession = vi.fn(async () => 19)
         vi.mocked(mocks.microphoneApi!.start).mockResolvedValue(false)
-        mocks.microphoneApi!.status = 'permission_denied'
+        vi.mocked(mocks.microphoneApi!.lastErrorCode).mockReturnValue('permission_denied')
         const { result } = renderController({ sessionId: null, ensureSession })
         await act(async () => { await expect(result.current.startCall()).resolves.toBe(false) })
         expect(ensureSession).not.toHaveBeenCalled()
         expect(mocks.apiService.saveVoiceConsent).not.toHaveBeenCalled()
         expect(result.current.error).toMatchObject({ category: 'permission_denied', fatal: true })
+        expect(mocks.socketApi!.start).not.toHaveBeenCalled()
     })
 
     it('stops at consent_required without saving consent or opening capture', async () => {
@@ -382,6 +408,63 @@ describe('useVoiceCallController', () => {
             seq: 1,
         }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
         expect(mocks.socketApi!.noteSegmentSeq).toHaveBeenCalledWith(2)
+    })
+
+    it('releases each queued upload on its own receipt or transcript, before the earlier POST completes', async () => {
+        mocks.apiService.uploadVoiceSegment.mockImplementation(() => new Promise(() => undefined))
+        await renderLiveCall()
+        act(() => {
+            for (const seq of [1, 2, 3]) mocks.microphoneOptions?.onSegment?.(createSegment(seq))
+        })
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1)
+        const ack = { type: 'voice_segment_ack' as const, voice_session_id: 'voice-1', seq: 1, status: 'received' as const }
+        act(() => mocks.socketHandlers?.onSegmentAck?.({ ...ack, voice_session_id: 'other' }))
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1)
+        act(() => mocks.socketHandlers?.onSegmentAck?.(ack))
+        act(() => mocks.socketHandlers?.onSegmentAck?.({ ...ack, status: 'accepted' }))
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(2)
+        act(() => mocks.socketHandlers?.onTranscriptFinal?.({
+            type: 'transcript_final', voice_session_id: 'voice-1', seq: 2, turn_id: 'turn-2', text: 'Next.',
+        }))
+        expect(mocks.apiService.uploadVoiceSegment.mock.calls.map(([, body]) => body.seq)).toEqual([1, 2, 3])
+    })
+
+    it.each(['llm_timeout', 'tts_timeout', undefined])('never resends HTTP 504 for %s', async (category) => {
+        vi.useFakeTimers()
+        mocks.apiService.uploadVoiceSegment.mockRejectedValueOnce({ status: 504, category })
+        const { result } = await renderLiveCall()
+        act(() => mocks.microphoneOptions?.onSegment?.(createSegment()))
+        await act(async () => vi.advanceTimersByTimeAsync(1000))
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1)
+        expect(result.current.uploadQueueDepth).toBe(0)
+    })
+
+    it('defers a timed-out STT retry across a disconnect with its original WAV and identity', async () => {
+        vi.useFakeTimers()
+        mocks.apiService.uploadVoiceSegment.mockRejectedValueOnce({ status: 504, category: 'stt_timeout' })
+        const { result } = await renderLiveCall()
+        act(() => mocks.microphoneOptions?.onSegment?.(createSegment()))
+        await act(async () => vi.advanceTimersByTimeAsync(100))
+        act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
+        await act(async () => vi.advanceTimersByTimeAsync(1000))
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1)
+        expect(result.current.uploadQueueDepth).toBe(1)
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot({ turn_id: undefined, last_audio_seq: 0 })))
+        const sent = mocks.apiService.uploadVoiceSegment.mock.calls
+        expect(sent).toHaveLength(2)
+        expect(sent[1][1]).toBe(sent[0][1])
+        expect(result.current.uploadQueueDepth).toBe(0)
+    })
+
+    it('discards a stale delayed resend once a newer utterance is waiting', async () => {
+        vi.useFakeTimers()
+        mocks.apiService.uploadVoiceSegment.mockRejectedValueOnce(new TypeError('offline'))
+        const { result } = await renderLiveCall()
+        await act(async () => mocks.microphoneOptions?.onSegment?.(createSegment(1)))
+        await act(async () => mocks.microphoneOptions?.onSegment?.(createSegment(2)))
+        await act(async () => vi.advanceTimersByTimeAsync(1000))
+        expect(mocks.apiService.uploadVoiceSegment.mock.calls.map(([, body]) => body.seq)).toEqual([1, 2])
+        expect(result.current.error?.code).toBe('VOICE_SEGMENT_SUPERSEDED')
     })
 
     it('derives speaking from playback, not from server frames (FE-05)', async () => {
@@ -617,6 +700,127 @@ describe('useVoiceCallController', () => {
         act(() => mocks.socketHandlers?.onStateSnapshot?.({ type: 'voice_state_snapshot', voice_session_id: 'voice-1', state: 'listening', status: 'active', last_segment_seq: 1, last_audio_seq: 0, server_time_ms: 5 }))
         expect(mocks.playback!.cancel).toHaveBeenCalledWith({ voice_session_id: 'voice-1', turn_id: 'turn-1' })
         expect(result.current.state).toBe('listening')
+    })
+
+    it.each([0, 1, 2])('stops the incomplete reply after %i consecutive chunks, restores text and accepts the next turn', async (seq) => {
+        const { result } = await renderLiveCall()
+        vi.mocked(mocks.playback!.receivedAudioSeq).mockReturnValue(seq)
+        act(() => {
+            mocks.socketHandlers?.onTurnStart?.(turnStart())
+            mocks.socketHandlers?.onAssistantDelta?.({ type: 'voice_assistant_delta', voice_session_id: 'voice-1', turn_id: 'turn-1', content: 'All' })
+            mocks.socketHandlers?.onSocketStatus?.('connecting')
+            mocks.microphoneOptions?.onSegment?.(createSegment(2))
+        })
+        expect(mocks.socketHandlers?.getAudioCursor?.('voice-1')).toEqual({ turn_id: 'turn-1', last_received_audio_seq: seq })
+        expect(result.current.bargeIn()).toBe(false)
+        expect(mocks.apiService.uploadVoiceSegment).not.toHaveBeenCalled()
+        act(() => mocks.socketHandlers?.onStateSnapshot?.(snapshot({ voice_session_id: 'other' })))
+        expect(result.current.state).toBe('reconnecting')
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot()))
+        expect(mocks.playback!.cancel).toHaveBeenCalledWith({ voice_session_id: 'voice-1', turn_id: 'turn-1' })
+        expect(mocks.apiService.uploadVoiceSegment).toHaveBeenCalledTimes(1)
+        expect(mocks.socketApi!.bargeIn).not.toHaveBeenCalled()
+        expect(result.current.assistantText).toBe('All the words.')
+        expect(result.current.transcriptLines.map((line) => line.text)).toEqual(['Hello', 'All the words.'])
+        expect(result.current.state).toBe('listening')
+        act(() => {
+            mocks.socketHandlers?.onTurnStart?.(turnStart('turn-2'))
+            mocks.socketHandlers?.onAudioChunk?.(chunk('turn-2', 1))
+            mocks.socketHandlers?.onAudioChunk?.(chunk('turn-1', 2))
+        })
+        expect(result.current.activeTurnId).toBe('turn-2')
+        expect(mocks.playback!.appendChunk).toHaveBeenCalledExactlyOnceWith(chunk('turn-2', 1))
+    })
+
+    it('keeps the available transcript if the older chat fallback fails', async () => {
+        const saved = storedReply()
+        saved.segments.pop()
+        mocks.apiService.getVoiceCallTranscript.mockResolvedValueOnce(saved)
+        mocks.apiService.getCharacterChatMessages.mockRejectedValueOnce(new TypeError('offline'))
+        const { result } = await renderLiveCall()
+        act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot({ last_audio_seq: 0 })))
+        expect(result.current.transcript).toBe('Hello')
+        expect(result.current.transcriptLines.map((line) => line.text)).toEqual(['Hello'])
+        expect(result.current.state).toBe('listening')
+        expect(result.current.error?.code).toBe('VOICE_TRANSCRIPT_UNAVAILABLE')
+    })
+
+    it('recovers a missed merged intervention only from completed messages on this call and turn', async () => {
+        const saved = storedReply()
+        mocks.apiService.getVoiceCallTranscript.mockResolvedValueOnce({
+            ...saved,
+            segments: [{ seq: 0, turn_id: null, role: 'user', text: 'Wait.' }, ...saved.segments],
+        })
+        const message = {
+            message_id: 5, call: { voice_session_id: 'voice-1' }, role: 'user', status: 'completed',
+            turn_id: 'turn-1', sequence_no: 1, content: 'Wait. Hello',
+        }
+        mocks.apiService.getCharacterChatMessages.mockResolvedValueOnce({ messages: [
+            message,
+            { ...message, call: { voice_session_id: 'different' }, content: 'Other call' },
+            { ...message, status: 'pending', content: 'Pending' },
+            { ...message, turn_id: 'other', content: 'Other turn' },
+        ] })
+        const { result } = await renderLiveCall()
+        act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot()))
+        expect(mocks.apiService.getCharacterChatMessages).toHaveBeenCalledExactlyOnceWith(7)
+        expect(result.current.transcript).toBe('Wait. Hello')
+        expect(result.current.transcriptLines.map((line) => line.text)).toEqual(['Wait. Hello', 'All the words.'])
+    })
+
+    it('finishes playback when only the final frame was lost', async () => {
+        await renderLiveCall()
+        vi.mocked(mocks.playback!.receivedAudioSeq).mockReturnValue(3)
+        act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
+        act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot()))
+        expect(mocks.playback!.cancel).not.toHaveBeenCalled()
+        expect(mocks.playback!.finalize).toHaveBeenCalledExactlyOnceWith({
+            type: 'voice_audio_final', voice_session_id: 'voice-1', turn_id: 'turn-1', last_seq: 3,
+        })
+    })
+
+    it('keeps contiguous playback without appending a late read over the following turn', async () => {
+        let resolve!: (reply: ReturnType<typeof storedReply>) => void
+        mocks.apiService.getVoiceCallTranscript.mockImplementation(() => new Promise((done) => { resolve = done }))
+        const { result } = await renderLiveCall()
+        vi.mocked(mocks.playback!.receivedAudioSeq).mockReturnValue(3)
+        act(() => mocks.socketHandlers?.onTurnStart?.(turnStart()))
+        act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
+        act(() => mocks.socketHandlers?.onStateSnapshot?.(snapshot({ state: 'assistant_speaking', audio_final: false, turn_finished: false })))
+        expect(mocks.playback!.cancel).not.toHaveBeenCalled()
+        expect(mocks.playback!.finalize).not.toHaveBeenCalled()
+        act(() => {
+            mocks.socketHandlers?.onAudioChunk?.(chunk('turn-1', 4))
+            mocks.socketHandlers?.onTurnStart?.(turnStart('turn-2'))
+            mocks.socketHandlers?.onAssistantDelta?.({ type: 'voice_assistant_delta', voice_session_id: 'voice-1', turn_id: 'turn-2', content: 'New reply' })
+        })
+        await act(async () => resolve(storedReply()))
+        expect(result.current.assistantText).toBe('New reply')
+        expect(result.current.transcriptLines.map((line) => line.text)).toEqual(['Hello', 'All the words.', 'New reply'])
+    })
+
+    it.each(['workspace', 'hangup', 'account'])('drops buffered audio and ignores late resume after %s changes', async (change) => {
+        const { result, rerender } = await renderLiveCall()
+        act(() => {
+            mocks.socketHandlers?.onSocketStatus?.('connecting')
+            mocks.microphoneOptions?.onSegment?.(createSegment())
+        })
+        if (change === 'workspace') {
+            mocks.workspace.selectedWorkspaceId = OTHER_WORKSPACE
+            rerender()
+        } else if (change === 'account') {
+            act(() => signInTestUser('another-caller'))
+        } else {
+            await act(async () => result.current.endCall())
+        }
+        await act(async () => mocks.socketHandlers?.onStateSnapshot?.(snapshot()))
+        expect(mocks.apiService.uploadVoiceSegment).not.toHaveBeenCalled()
+        expect(result.current.uploadQueueDepth).toBe(0)
+        expect(mocks.microphoneApi!.stop).toHaveBeenCalled()
+        expect(mocks.socketApi!.start).toHaveBeenCalledTimes(1)
     })
 
     it('counts down the remaining call time from the server limit', async () => {

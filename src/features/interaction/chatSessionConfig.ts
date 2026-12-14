@@ -6,6 +6,8 @@
  * ~700-line engine stays single-sourced.
  */
 
+import type { TFunction } from 'i18next'
+import { i18n } from '@/app/i18n'
 import type {
     StoredConversationMessage,
     ChatResponseSegment,
@@ -218,9 +220,14 @@ export function adventureChatConfig({ workspaceId, api }: ChatSessionScope): Cha
     }
 }
 
-export function characterChatConfig({ workspaceId, api }: ChatSessionScope, characterName: string, opts?: { group?: boolean }): ChatSessionConfig {
-    const name = characterName?.trim() || (opts?.group ? 'the group' : 'this character')
-    const subject = opts?.group ? 'the group' : name
+export function characterChatConfig(
+    { workspaceId, api }: ChatSessionScope,
+    characterName: string,
+    opts?: { group?: boolean; t?: TFunction },
+): ChatSessionConfig {
+    const t = opts?.t ?? i18n.t
+    const name = characterName?.trim() || t('characterChat.fallbackTitle')
+    const subject = opts?.group ? t('characterChat.conversation.group') : name
     return {
         workspaceId,
         api,
@@ -255,14 +262,14 @@ export function characterChatConfig({ workspaceId, api }: ChatSessionScope, char
         showImages: true,
         autoNarrateKeyPrefix: 'mw:autonarrate:char:',
         copy: {
-            emptyTitle: opts?.group ? `Group chat with ${name}` : `Chat with ${name}`,
-            emptyBody: opts?.group ? `Say hello to ${name} to begin the conversation.` : `Say hello to ${name} to begin your conversation.`,
-            emptyHint: opts?.group ? 'Speak naturally — the cast will answer in character.' : 'Speak naturally — this is a one-on-one conversation.',
-            waitingTitle: `Waiting for ${subject}`,
-            waitingHint: 'Click to generate a reply (optional)',
-            placeholder: opts?.group ? 'Message the group…' : `Message ${name}…`,
-            loadingHint: opts?.group ? 'The group is responding…' : `${name} is typing…`,
-            resetConfirm: `Clear your chat with ${name}? All messages, saved call transcripts, and call audio will be deleted.`,
+            emptyTitle: t(opts?.group ? 'characterChat.conversation.groupTitle' : 'characterChat.conversation.title', { name }),
+            emptyBody: t('characterChat.conversation.start', { name }),
+            emptyHint: t(opts?.group ? 'characterChat.conversation.groupHint' : 'characterChat.conversation.hint'),
+            waitingTitle: t('characterChat.conversation.waiting', { name: subject }),
+            waitingHint: t('characterChat.conversation.generate'),
+            placeholder: t(opts?.group ? 'characterChat.conversation.groupPlaceholder' : 'characterChat.conversation.placeholder', { name }),
+            loadingHint: t('characterChat.conversation.responding', { name: subject }),
+            resetConfirm: t('characterChat.conversation.reset', { name }),
         },
     }
 }

@@ -3,7 +3,6 @@ import {
     COOKIE_CONSENT_KEY,
     COOKIE_CONSENT_VERSION,
     clearConsent,
-    hasConsent,
     makeConsent,
     readConsent,
     writeConsent,
@@ -47,12 +46,5 @@ describe('cookieConsent helpers', () => {
         writeConsent(makeConsent('all', { essential: true, analytics: true }))
         clearConsent()
         expect(readConsent()).toBeNull()
-    })
-
-    it('hasConsent: essential always allowed, analytics needs an opt-in', () => {
-        expect(hasConsent(null, 'essential')).toBe(true)
-        expect(hasConsent(null, 'analytics')).toBe(false)
-        expect(hasConsent(makeConsent('essential', { essential: true, analytics: false }), 'analytics')).toBe(false)
-        expect(hasConsent(makeConsent('all', { essential: true, analytics: true }), 'analytics')).toBe(true)
     })
 })

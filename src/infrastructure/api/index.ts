@@ -127,7 +127,6 @@ import { verifyLorebookExtraction, verifyLorebookExtractionStatus, matchesLorebo
 import type { LorebookApplyReceipt, LorebookProposal } from '@/shared/types/lorebook.types'
 import { isLorebookProposal, isLorebookReceipt } from './lorebookReviewContract'
 import type { LorebookExtractionCommand, LorebookExtractionOptions, LorebookExtractionResult, LorebookExtractionStatus } from '@/shared/types/lorebookExtraction.types'
-import { verifyAgentList, verifyAgentDetail, verifyCustomAgentDetail, verifyAgentVersions, verifyAgentTest } from './workflowContract'
 import type { TextGenerationEvent, TextGenerationOptions } from '@/shared/types/textGeneration.types'
 /**
  * API infrastructure - centralized API request handling
@@ -204,16 +203,6 @@ import type {
     AttestationStatus,
     AttestationSubmission,
 } from '../../shared/types/attestation.types'
-import type {
-    AgentCreateRequest,
-    AgentDetail,
-    CustomAgentDetail,
-    AgentSummary,
-    AgentTestRequest,
-    AgentTestResponse,
-    AgentUpdateDraftRequest,
-    AgentVersionsResponse,
-} from '../../shared/types/agent.types'
 import type {
     AvatarVariantId,
     BrowserAuthResponse,
@@ -994,7 +983,7 @@ class ApiService {
         owner: ReturnType<typeof authSession.getSnapshot>): Promise<void> {
         this.assertCurrentOwner(owner)
         if (!(error instanceof ApiError) || error.category === 'timeout'
-            || error.code === 'workflow_execution_contract' || error.code === 'llm_execution_state_contract'
+            || error.code === 'llm_execution_state_contract'
             || !(error.status === 0 || error.status >= 500 || ['LLM_EXECUTION_UPSTREAM_FAILED', 'LLM_EXECUTION_FINISHED'].includes(error.code || ''))) return
         const retained = await this.getLlmExecutionState(feature, requestId).catch(() => null)
         this.assertCurrentOwner(owner)
@@ -1725,8 +1714,7 @@ class ApiService {
      * sending, including completed-result replay and explicit recovery.
      */
     private async withLlmIntent<T>(feature: LlmFeature, requestId: string, supplied: LlmRequest | undefined, signal: AbortSignal | undefined,
-        send: (llm: LlmRequest) => Promise<T>, finished: (value: T) => boolean = () => true,
-        settleError: (error: unknown) => boolean = isLlmRequestSpent): Promise<T> {
+        send: (llm: LlmRequest) => Promise<T>, finished: (value: T) => boolean = () => true): Promise<T> {
         assertLlmFeatureEnabled(feature)
         const owner = authSession.getSnapshot()
         // Workspace R1: retained retry/recovery profile reads ride this client's captured origin.
@@ -1759,7 +1747,7 @@ class ApiService {
             return value
         } catch (error) {
             if (error instanceof ApiError && ['BYOK_CREDENTIAL_REJECTED', 'PROVIDER_AUTHENTICATION_REJECTED'].includes(error.code || '')) rejectCredential()
-            if (settleError(error)) llmIntents.settle(feature, requestId)
+            if (isLlmRequestSpent(error)) llmIntents.settle(feature, requestId)
             throw error
         } finally {
             delete llm.credentials
@@ -2958,89 +2946,6 @@ class ApiService {
             method: 'POST',
             body: { card_ids: cardIds } as unknown as BodyInit,
         })
-    }
-
-    // --- Agent Studio (root-only) ------------------------------------------
-
-    async listAgents(): Promise<AgentSummary[]> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<AgentSummary[]>('/admin/agents', token, { method: 'GET' }).then((result) => this.workflowResult(result, verifyAgentList))
-    }
-
-    async getAgent(workflowKey: string): Promise<AgentDetail> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<AgentDetail>(`/admin/agents/${encodeURIComponent(workflowKey)}`, token, {
-            method: 'GET',
-        }).then((result) => this.workflowResult(result, verifyAgentDetail))
-    }
-
-    async createAgent(body: AgentCreateRequest): Promise<CustomAgentDetail> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<CustomAgentDetail>('/admin/agents', token, {
-            method: 'POST',
-            body: body as unknown as BodyInit,
-        }).then((result) => this.workflowResult(result, verifyCustomAgentDetail))
-    }
-
-    async updateAgentDraft(workflowKey: string, body: AgentUpdateDraftRequest, rowVersion: number): Promise<CustomAgentDetail> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<CustomAgentDetail>(`/admin/agents/${encodeURIComponent(workflowKey)}/draft`, token, {
-            method: 'PUT',
-            headers: { 'If-Match': `"${rowVersion}"` },
-            body: body as unknown as BodyInit,
-        }).then((result) => this.workflowResult(result, verifyCustomAgentDetail))
-    }
-
-    async publishAgent(workflowKey: string, rowVersion: number): Promise<CustomAgentDetail> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<CustomAgentDetail>(`/admin/agents/${encodeURIComponent(workflowKey)}/publish`, token, {
-            method: 'POST',
-            headers: { 'If-Match': `"${rowVersion}"` },
-        }).then((result) => this.workflowResult(result, verifyCustomAgentDetail))
-    }
-
-    async listAgentVersions(workflowKey: string): Promise<AgentVersionsResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<AgentVersionsResponse>(
-            `/admin/agents/${encodeURIComponent(workflowKey)}/versions`,
-            token,
-            { method: 'GET' },
-        ).then((result) => this.workflowResult(result, verifyAgentVersions))
-    }
-
-    async rollbackAgentVersion(workflowKey: string, versionId: string, rowVersion: number): Promise<CustomAgentDetail> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<CustomAgentDetail>(
-            `/admin/agents/${encodeURIComponent(workflowKey)}/rollback/${encodeURIComponent(versionId)}`,
-            token,
-            { method: 'POST', headers: { 'If-Match': `"${rowVersion}"` } },
-        ).then((result) => this.workflowResult(result, verifyCustomAgentDetail))
-    }
-
-    async deleteAgent(workflowKey: string, rowVersion: number): Promise<void> {
-        const token = this.getStoredToken()
-        await this.authenticatedRequest(`/admin/agents/${encodeURIComponent(workflowKey)}`, token, {
-            method: 'DELETE',
-            headers: { 'If-Match': `"${rowVersion}"` },
-        })
-    }
-
-    /** Root test run; sending the same request ID again resumes it with the target it first froze. */
-    async testAgent(workflowKey: string, body: Omit<AgentTestRequest, 'llm'> & { llm?: LlmRequest }, requestId: string,
-        feature: LlmFeature = 'card_generation'): Promise<AgentTestResponse> {
-        assertLlmFeatureEnabled(feature)
-        const owner = authSession.getSnapshot()
-        return this.withLlmIntent(feature, requestId, body.llm, undefined, async (llm) => {
-            try {
-                const result = await this.authenticatedRequest<AgentTestResponse>(`/admin/agents/${encodeURIComponent(workflowKey)}/test`, this.getStoredToken(), {
-                    method: 'POST', cache: 'no-store', headers: { 'X-Request-Id': requestId }, body: { ...body, llm } as unknown as BodyInit,
-                })
-                return this.workflowResult(result, verifyAgentTest)
-            } catch (error) {
-                await this.confirmTerminalLlmAttempt(error, feature, requestId, llm, owner)
-                throw error
-            }
-        }, undefined, () => false)
     }
 
     private workflowResult<T>(value: unknown, verify: (value: unknown) => value is T): T {

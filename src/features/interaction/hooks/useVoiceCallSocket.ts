@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { VoiceSocket, type VoiceSocketStatus } from '@/infrastructure/api'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
-import type { VoiceSocketClientFrame, VoiceSocketServerFrame } from '@/shared/types/voice.types'
+import type { VoiceAudioCursor, VoiceSocketClientFrame, VoiceSocketServerFrame } from '@/shared/types/voice.types'
 
 type VoiceStartFrame = Extract<VoiceSocketClientFrame, { type: 'voice_start' }>
 type VoiceBargeInFrame = Extract<VoiceSocketClientFrame, { type: 'voice_barge_in' }>
@@ -23,6 +23,7 @@ type VoiceEndedFrame = Extract<VoiceSocketServerFrame, { type: 'voice_ended' }>
 export interface VoiceCallSocketHandlers {
     /** Transport status; `connecting` after ready means the call is being resumed. */
     onSocketStatus?: (status: VoiceSocketStatus) => void
+    getAudioCursor?: (voiceSessionId: string) => VoiceAudioCursor | undefined
     onReady?: (frame: VoiceReadyFrame) => void
     onStateSnapshot?: (frame: VoiceStateSnapshotFrame) => void
     onStatus?: (frame: VoiceStatusFrame) => void
@@ -90,11 +91,14 @@ export function useVoiceCallSocket(
         if (sessionId === null || Number.isNaN(sessionId) || authDisabled || !workspaceId) return
 
         const socket = new VoiceSocket(sessionId, workspaceId, {
+            getAudioCursor: (voiceSessionId) => handlersRef.current.getAudioCursor?.(voiceSessionId),
             onStatusChange: (nextStatus) => {
+                if (socketRef.current !== socket) return
                 setSocketStatus(nextStatus)
                 handlersRef.current.onSocketStatus?.(nextStatus)
             },
             onMessage: (message) => {
+                if (socketRef.current !== socket) return
                 const current = handlersRef.current
                 switch (message.type) {
                     case 'voice_ready':
@@ -149,8 +153,8 @@ export function useVoiceCallSocket(
         }
 
         return () => {
-            socket.close()
             socketRef.current = null
+            socket.close()
             setSocketStatus('closed')
         }
     }, [sessionId, authDisabled, basePath, workspaceId])

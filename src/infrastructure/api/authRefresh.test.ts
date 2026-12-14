@@ -51,6 +51,16 @@ describe('auth refresh recovery API wrapper', () => {
         vi.restoreAllMocks()
     })
 
+    it('retires the signed-in session when its shared credential can no longer be read', () => {
+        const original = authSession.getSnapshot()
+        expect(original.sessionPhase).toBe('authenticated')
+        const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+        expect(authSession.getSnapshot()).toMatchObject({ sessionPhase: 'signed_out', token: '', user: null })
+        expect(authSession.isCurrent(original)).toBe(false)
+        blocked.mockRestore()
+        expect(authSession.getSnapshot().sessionPhase).toBe('signed_out')
+    })
+
     it('refreshes protected GET 401 once, stores the new access token, and retries with updated Bearer', async () => {
         const expired = vi.fn()
         const refreshed: Array<Record<string, unknown>> = []

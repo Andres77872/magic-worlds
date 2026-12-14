@@ -37,6 +37,7 @@ Lo que ya decidiste durante la auditoría. El plan las da por fijas.
 | Sin periodos de convivencia | Runtime, JSON y proyectos cambian en la misma ventana |
 | Abrir `magic-ui` como producto queda para después | Fuera del plan |
 | Magic Worlds es la prueba de integración del runtime | [12](12_magic_worlds_prueba_de_integracion.md); cada fase se cierra con grafos reales |
+| D-4 · Retirar Agent Studio de Magic Worlds ([MWA-2](https://arz.youtrack.cloud/issue/MWA-2)) | Se retiraron la consola y las rutas. El migrador comprueba que las tres tablas estén vacías antes de eliminarlas. Los grafos de producción y las pruebas de perfiles siguen disponibles. |
 
 ### Abiertas
 
@@ -45,7 +46,6 @@ Lo que ya decidiste durante la auditoría. El plan las da por fijas.
 | D-1 | **Contrato sin montar de `api.magic_llm`** ("Gen B": plan `llm_execution`, `client_binding`). Es tu decisión D4 abierta. | Unas 3.400 líneas que ninguna ruta monta; `magic-agents` no tiene ninguna referencia a `client_binding`. Los manifiestos se contradecían: 05 decía borrar, 06 decía pendiente. | Borrar el código. Su idea se cumple con D-7. |
 | D-2 | **Subagentes YAML de `magic-llm`** | 1.026 líneas y 125 pruebas; apagados por defecto y la API nunca los activa | Un subagente es un nodo custom usado como herramienta. La capa YAML se queda en `magic-llm` hasta que exista `inner` por referencia; después se decide si se borra. |
 | D-3 | **Ruta de modelo directo de `api.magic_llm`** | Sigue rota desde el 21-nov: `TypeError` en `direct_execution_persistence.py:288` en sus cuatro entradas. Concentra las desviaciones más graves del contrato de OpenAI. | No repararla. Sustituirla por el grafo de cuatro nodos: una petición con un modelo del catálogo ejecuta ese grafo. |
-| D-4 | **Estudio de agentes de `magic-worlds-api`** | 1.206 líneas; sus tablas tienen 0 filas. Pero su compilador lo usa producción: valida los grafos de tarjetas y escenas y construye el grafo de prueba de perfiles. | Retirar servicio, registro, rutas de administración y tablas. Antes, mover el validador y el constructor de prueba fuera de `agent_studio`. |
 | D-5 | **Texto parcial al detener o fallar** en Magic Worlds | Hoy se guarda vacío a propósito | Guardarlo marcado como interrumpido, fuera del contexto del modelo |
 | D-6 | **Fixtures de la base** | 78 agentes de prueba, 17 títulos repetidos, 4 agentes vacíos | Conservar un juego como corpus de regresión. Borrar los repetidos y los vacíos. |
 | D-7 | **Cómo resuelve el runtime un `client` por referencia** | Magic Worlds decide el modelo por usuario y actividad, con claves propias; el runtime no conoce esos datos | El grafo nombra roles (`ref: "primary"`). La petición trae los enlaces: motor, modelo, ajustes y credenciales por rol. Un agente guardado puede traer enlaces por defecto. El runtime no tiene catálogo de perfiles propio. |
@@ -73,7 +73,7 @@ Esos tres documentos se escribieron con el criterio de la primera pasada. Sus ve
 | 06 LL-03: `AgentLoop` síncrono | Borrar | Mantener las entradas síncronas; el cuerpo duplicado pasa a envolver el bucle asíncrono |
 | 06 LL-04: métodos síncronos de motor | Deprecar y borrar | Mantener: los usan `magic-reports` y `DeepResearch` |
 | 06 LL-06: tokenizadores `from_file` y `from_hf` | Borrar | Mantener: único tokenizador exacto para modelos que no son de OpenAI |
-| 07 BE-K4: Estudio de agentes | Borrar el paquete | Ver D-4: el compilador es dependencia de producción |
+| 07 BE-K4: Estudio de agentes | Borrar el paquete | D-4 resuelta. La prueba de perfiles conserva su compilador y la generación valida los grafos de producción. |
 | 07 BE-D4, FE-D2: ruta de preferencias | Borrar | Borrar solo los manejadores de ruta; el repositorio lo usa `/admin/llm/policy` |
 | 07 FE-D1: `assignmentIssuesFrom` | Borrar | Borrar junto con añadir sus códigos a `LLM_RECOVERY_CODES` |
 | 07: worktrees "superados" | Borrar | Mantener hasta exportar cada diff: tienen de 12 a 29 archivos únicos sin commit |

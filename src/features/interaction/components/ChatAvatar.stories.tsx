@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { characters } from '@/ui/components/lists/fixtures'
 import { ChatAvatar } from './ChatAvatar'
 
 const meta = {
@@ -6,7 +7,7 @@ const meta = {
   component: ChatAvatar,
   tags: ['autodocs'],
   parameters: {
-    docs: { description: { component: 'Turn avatar — the player gets an ember ring, the AI an arcane ring: the Game Master glyph, or a 1:1 character\'s own portrait and initial. The ring pulses while a reply is written.' } },
+    docs: { description: { component: 'The player’s role has an ember ring. The game master and individual characters use arcane. The ring pulses while a reply is written.' } },
   },
   argTypes: { isUser: { control: 'boolean' }, thinking: { control: 'boolean' }, aiName: { control: 'text' } },
   args: { isUser: false },
@@ -16,7 +17,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const GameMaster: Story = { args: { isUser: false } }
-export const Player: Story = { args: { isUser: true } }
+export const Player: Story = { args: { isUser: true, persona: characters[2] } }
 export const Character: Story = { args: { aiName: 'Kai' } }
 export const Writing: Story = { args: { aiName: 'Kai', thinking: true } }
 

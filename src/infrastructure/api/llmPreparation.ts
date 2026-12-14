@@ -5,7 +5,7 @@ import { assertLlmCredentialTransport } from './llmCredentialTransport'
 /**
  * `workspaceId` is the origin workspace of a content execution (Workspace R1):
  * retained retry/recovery profile reads of chat, assistant, story and card
- * executions need it as their `X-Workspace-Id`; profile/Studio tests omit it.
+ * executions need it as their `X-Workspace-Id`; profile tests omit it.
  */
 type Preparation = (feature: LlmFeature, signal?: AbortSignal, selection?: LlmSelection, retryOfExecutionId?: string, recoveryRequestId?: string, workspaceId?: string) => Promise<() => LlmRequest>
 let prepare: Preparation | null = null

@@ -32,6 +32,18 @@ describe('voiceVadWorklet WAV encoding', () => {
         expect(Array.from(new Int16Array(wav.slice(44)))).toEqual([32_767, -32_768, 2])
     })
 
+    it('rejects a segment if SHA-256 cannot be computed', async () => {
+        vi.stubGlobal('crypto', { subtle: undefined })
+        try {
+            const onSegment = vi.fn()
+            const vad = new VoiceVadWorkletSegmenter({ onSegment })
+            await expect(vad.emitPcm16([1, 2, 3])).rejects.toThrow('SHA-256')
+            expect(onSegment).not.toHaveBeenCalled()
+        } finally {
+            vi.unstubAllGlobals()
+        }
+    })
+
     it('hashes exactly the bytes it uploads', async () => {
         const segment = await buildPcm16WavSegment({ seq: 1, startedAtMs: 0, samples: Int16Array.from([1, 2, 3, -4]) })
         const uploaded = await segment.audio.arrayBuffer()
@@ -73,6 +85,43 @@ describe('VoiceVadWorkletSegmenter speech_end pairing (R0-BE-37)', () => {
 
         segmenter.noteSpeechEnd(pauseEnd(800), 2_800)
         expect(segment?.speech_end_perf_ms).toBe(2_000)
+    })
+
+    it('measures the whole silence before an immediate upload, even when the VAD event comes later', async () => {
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(2100)
+        try {
+            const sent: number[] = []
+            const segmenter = new VoiceVadWorkletSegmenter({ onSegment: (s) => sent.push(s.speech_end_perf_ms!) })
+            const segment = await segmenter.handleMessage({ ...segmentMessage(), ended_by_silence: true, silence_tail_ms: 550 })
+            expect(sent).toEqual([1550])
+            segmenter.noteSpeechEnd(pauseEnd(550), 2200)
+            expect(segment?.speech_end_perf_ms).toEqual(1550)
+        } finally {
+            clock.mockRestore()
+        }
+    })
+
+    it('delivers two captures in sequence when the newer hash finishes first, even across a restart', async () => {
+        const order = { pending: Promise.resolve() }
+        const seen: number[] = []
+        const onSegment = (s: CapturedVoiceSegment) => { seen.push(s.seq) }
+        const pending: ((digest: ArrayBuffer) => void)[] = []
+        const digest = vi.spyOn(crypto.subtle, 'digest').mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
+        try {
+            const first = new VoiceVadWorkletSegmenter({ onSegment, order })
+            const oldest = first.handleMessage(segmentMessage())
+            const second = new VoiceVadWorkletSegmenter({ onSegment, order, startSeq: first.nextSeq })
+            const newest = second.handleMessage(segmentMessage([3, 4]))
+            await vi.waitFor(() => expect(pending).toHaveLength(2))
+            pending[1](new ArrayBuffer(32))
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            expect(seen).toEqual([])
+            pending[0](new ArrayBuffer(32))
+            await Promise.all([oldest, newest])
+            expect(seen).toEqual([1, 2])
+        } finally {
+            digest.mockRestore()
+        }
     })
 
     it('pairs back-to-back segments with their own speech_end, in order', async () => {

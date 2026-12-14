@@ -72,8 +72,8 @@ export function Modal({
                 )}
             >
                 {(title || showClose) && (
-                    <div className="flex items-center justify-between border-b border-parchment-50/10 px-6 py-4">
-                        <div className="flex items-center gap-2.5">
+                    <div className="flex items-center justify-between border-b border-parchment-50/10 px-4 py-4 sm:px-6">
+                        <div className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere]">
                             {icon}
                             {title && (
                                 <h2 id={titleId} className="font-display text-h3 font-semibold text-parchment-50">
@@ -89,7 +89,7 @@ export function Modal({
                     </div>
                 )}
                 {/* `relative` keeps absolute content (`sr-only` labels) inside this scroller. */}
-                <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">{children}</div>
+                <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:p-6">{children}</div>
                 {footer && (
                     <div className="flex flex-col items-stretch gap-2 border-t border-parchment-50/10 px-6 py-4 sm:flex-row sm:items-center sm:justify-end">
                         {footer}

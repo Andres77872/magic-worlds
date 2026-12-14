@@ -38,7 +38,6 @@ const PAGE_TO_HASH: Record<PageType, string> = {
     billing: '#/billing',
     'voice-studio': '#/voices',
     'admin-voices': '#/admin/voices',
-    'admin-agents': '#/admin/agents',
     'admin-credit-codes': '#/admin/credit-codes',
     'admin-membership': '#/admin/membership',
     docs: '#/docs',

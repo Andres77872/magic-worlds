@@ -14,7 +14,7 @@ src/
 │   ├── bootstrap/          # Pre-render bootstrap (api.auth email deep links)
 │   └── router/             # AppRouter.tsx — hand-rolled router (no React Router), switches on Navigation page state
 ├── features/               # Feature modules (one folder each):
-│   │                       #   admin (root consoles: voices, agents, creditCodes = credit tokens, membership =
+│   │                       #   admin (root consoles: voices, creditCodes = credit tokens, membership =
 │   │                       #   plans / members / usage), aiSettings (AI settings: what each activity uses, custom
 │   │                       #   models, image models, voice, keys and usage), appAssistant (in-app assistant), auth (email verify,
 │   │                       #   password reset, Google callback), billing (plans & credits), call (voice calls),

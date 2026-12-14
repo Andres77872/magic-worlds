@@ -277,6 +277,22 @@ describe('BackgroundTasksProvider', () => {
         expect(screen.queryByText('Task completed')).toBeNull()
     })
 
+    it('includes the model recovery advice when a single extraction fails', async () => {
+        const extraction = { ...baseTask, operation: 'lorebook_extraction' as const }
+        vi.mocked(apiService.listTasks).mockImplementation(async (opts) => {
+            const item: BackgroundTaskPublic = phase === 1 ? extraction : {
+                ...extraction, status: 'failed',
+                error: { category: 'processing', code: 'PROVIDER_MODEL_UNAVAILABLE', detail: 'Task failed.' },
+            }
+            return { items: opts?.statuses?.includes(item.status) ? [item] : [], limit: 20, offset: 0 }
+        })
+        renderProvider()
+        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+        phase = 2
+        await act(async () => { await vi.advanceTimersByTimeAsync(4_000) })
+        expect(screen.getByText(/Choose another model/)).toBeInTheDocument()
+    })
+
     it('does not toast for tasks that were already terminal on the first poll', async () => {
         phase = 2
         renderProvider()

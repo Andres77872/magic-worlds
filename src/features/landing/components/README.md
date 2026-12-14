@@ -1,39 +1,31 @@
-# Landing — the adaptive front door
+# Reverie home
 
-One route, two experiences, picked in `LandingPage.tsx` by auth + content:
+The same `#/` route serves public reading, an empty workspace and the signed-in dashboard. [AppRouter](../../../app/router/AppRouter.tsx) chooses the guest page directly and loads the private dashboard on demand. The [local verification record](../../../../docs/landing_refactor/12_local_verification.md) describes the checks behind this split.
 
-- **Guest / empty account** — the marketing front door: `LandingHero` (+ `HeroPreviewCard`),
-  then one create surface per audience — `FeatureGallery` (illustrated tour) for guests,
-  `AccessMenu` (actionable create cards) for a fresh account — `HowItWorksSection`,
-  `TwoWaysToPlay`, `ShowcaseWorlds`, `ClosingCTA`. Copy and sample data live in `landingContent.ts`.
-  A guest's create click opens sign-up and remembers the action (`../guestIntent.ts`), so the
-  new account lands in that creator. Guests also get a plain "already have an account?" link
-  under the hero CTAs.
-- **Returning user** — a zoned dashboard ordered by intent (resume → start new → manage → create),
-  each zone visually distinct per the Reverie zone grammar.
+## Public reading
 
-## Dashboard zones (top → bottom)
+[GuestLandingPage](GuestLandingPage.tsx) provides the only header on the guest home. Signed-in pages and other routes keep their usual navigation. Header jumps focus a heading within the main scrolling element and respect reduced motion. On short screens the header scrolls away to leave space for content.
 
-| Zone | Component(s) | Treatment |
-|---|---|---|
-| 1 · Hero | `GreetingHeader` (global search) + `HeroSessionGallery` or `HeroScene` | Cinematic band, max-w 1240px; ambient candlelight comes from the app shell (`GlowBackdrop variant="page"` in `AppRouter`), not a section glow. Returning users with active sessions get a one-slide-per-view paged carousel (chevrons + dots, hidden scrollbar) of the last 10 chats/adventures; users without sessions get the featured begin-mode hero. Artwork blur-bleed, gradient + monogram fallback. |
-| 2 · Begin | `BeginZone` (+ `FilterChips`) and `CastRail` | Image-forward `GalleryCard` grid of templates (capped — the gallery exhausts); chips scope this zone only. The cast rail carries the arcane Chat affordance. |
-| 3 · Library | `LibraryShelf` (+ `StoryCard`) | The quiet band: hairline divider, muted eyebrow, Chip tabs (personas / worlds / items / novels) over one compact rail. |
-| 4 · Create | `CreateBand` | Raised workbench panel: ember hairline shimmer + `IconTile` tiles from `CREATE_ACTIONS`. |
+- [LandingHero](LandingHero.tsx) and [HeroPreviewCard](HeroPreviewCard.tsx) show the introduction and the beginning of Lyra’s exchange. The reading action opens [SampleReader](SampleReader.tsx).
+- [ShowcaseWorlds](ShowcaseWorlds.tsx) lists the six scripts. To add a scene, supply a stable ID and place in [landingContent](landingContent.ts), full and thumbnail illustrations in the [marketing index](../../../assets/marketing/index.ts), and the complete `landing.showcase.worlds.<id>` entry in both [English](../../../app/i18n/locales/en.ts) and [Spanish](../../../app/i18n/locales/es.ts). Each entry needs genre, hook, setting, opening, reply, action, answer and ending. An incomplete entry is unavailable in that language.
+- The last opened scene is local UI state. Reading never creates an account, imports a character or sends a turn. Leave the illustration secondary to the text. The player and AI character have visible labels.
+- [HowItWorksSection](HowItWorksSection.tsx) explains the two roles. [FeatureGallery](FeatureGallery.tsx) connects the creative tools to the same inn and key. The FAQ and [LandingFooter](LandingFooter.tsx) explain usage, storage and recovery. [ClosingCTA](ClosingCTA.tsx) offers ordinary registration.
+- The reader’s separate invitation is the only guest action that calls [rememberGuestIntent](../guestIntent.ts). The account dialog suspends the scene. Cancelling returns to the invitation and drops the intent. A direct sign-in from the header has no editor destination.
 
-While the search field has a query, zones 2–4 are replaced by `SearchResults` — grouped,
-cross-section matches rendered with each zone's own card language.
+The public name is Reverie. The [entry check](../../legal/previewAccess.ts) applies before using the app. Local acknowledgement is independent from account and voice attestations. Never use a script ID as a saved card ID.
 
-## View-models (pure, unit-tested)
+## Authenticated home
 
-- `sceneModel.ts` — adventure template → discovery "scene" (title/tags/filter/search helpers).
-- `resumeModel.ts` — in-progress adventures + character chats → one recency-sorted
-  `ResumeSession` list (titles, snippets, mono meta) used by the hero gallery
-  and search results.
-- `searchModel.ts` — `searchDashboard()` sweeps every in-memory list into capped, ordered groups.
-- `libraryCards.ts` — typed entity → `GalleryCard` props, mirroring `galleryConfig.tsx` so the
-  dashboard and galleries present identical cards.
+[LandingPage](LandingPage.tsx) waits for the active workspace read before deciding it is empty. A pending account prompt or an unresolved grant delays a remembered invitation. Failed, unavailable and archived workspaces have their own explanations.
 
-Conventions: components stay presentational (callbacks in, no data fetching); `LandingPage`
-owns auth gating (`requireAuth`), persona picking, and navigation; copy follows the Reverie
-voice (sentence case, no emoji, ember = play/create, arcane = the AI side).
+[EmptyHome](EmptyHome.tsx) offers [AccessMenu](AccessMenu.tsx) for direct creation plus [FirstChatSetup](FirstChatSetup.tsx) for an optional chat. A workspace with cards and no chats can reopen that guide from [CreateBand](CreateBand.tsx). Keep the modal outside the empty/populated branch. Saving the first card changes the branch while the person is still selecting the second role.
+
+The guide completes the character catalogue, checks valid saved personas and AI characters and offers editable examples for missing roles. The scoped client saves one requested card per action. A returned card is checked against the role and workspace. The confirmation opens a local draft through [DataProvider](../../../app/providers/DataProvider.tsx). The shared [chat composer](../../interaction/components/ChatComposer.tsx) handles the actual send. No assistant or provider runs during setup.
+
+## Returning dashboard
+
+[useDashboardModel](../hooks/useDashboardModel.ts) derives the visible shelves and sessions under the current grants. The greeting and search lead to the session carousel or featured adventure, creation shortcuts, active work, the adventure section, cast and library shelves. Search replaces the shelves with grouped matches. The existing scene, resume, search and library mapping modules stay responsible for their respective views.
+
+## Checks
+
+Run `pnpm exec vitest run src/features/landing src/app/router`, `pnpm typecheck:stories` and `pnpm build`. Review the guest and signed-in paths separately. Storybook includes the sample reader, an empty workspace, a missing character and a ready pair. These stories never write to a real workspace.

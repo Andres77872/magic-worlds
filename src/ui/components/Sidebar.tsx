@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from '@/utils/browserPreferences'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * App sidebar — Reverie. A slim, full-height rail (replaces the top header):
@@ -30,7 +31,7 @@ import {
     MessagesSquare,
     Phone,
     Sparkles,
-    UserPlus,
+    LogIn,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { PageType } from '../../shared'
@@ -250,22 +251,22 @@ function GuestNavPrompt({
                         {t('sidebar.guest.title')}
                     </p>
                     <p className="m-0 font-ui text-caption leading-snug text-parchment-300">{t('sidebar.guest.body')}</p>
-                    <Button variant="primary" size="sm" full iconLeft={<Icon icon={UserPlus} size={15} />} onClick={() => open('register')}>
-                        {t('guestGate.signUp')}
-                    </Button>
-                    <Button variant="ghost" size="sm" full onClick={() => open('login')}>
+                    <Button variant="secondary" size="sm" full iconLeft={<Icon icon={LogIn} size={15} />} onClick={() => open('login')}>
                         {t('guestGate.signIn')}
+                    </Button>
+                    <Button variant="ghost" size="sm" full onClick={() => open('register')}>
+                        {t('guestGate.signUp')}
                     </Button>
                 </div>
             )}
             {!panel && (
                 <Tooltip
-                    label={t('guestGate.signUp')}
+                    label={t('guestGate.signIn')}
                     disabled={!tooltipOnDesktop}
                     wrapperClassName={cx('mt-1 flex h-10 w-full items-center justify-center', !collapsed && 'lg:hidden')}
                 >
-                    <RailButton label={t('guestGate.signUp')} active collapsed={collapsed} onClick={() => open('register')}>
-                        <Icon icon={UserPlus} size={20} />
+                    <RailButton label={t('guestGate.signIn')} collapsed={collapsed} onClick={() => open('login')}>
+                        <Icon icon={LogIn} size={20} />
                     </RailButton>
                 </Tooltip>
             )}
@@ -318,7 +319,7 @@ export function SidebarShell({
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
         if (typeof window === 'undefined') return {}
         try {
-            const parsed = JSON.parse(window.localStorage.getItem(SIDEBAR_GROUPS_STORAGE_KEY) ?? '{}')
+            const parsed = JSON.parse(readPreference(SIDEBAR_GROUPS_STORAGE_KEY) ?? '{}')
             return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {}
         } catch {
             return {}
@@ -326,7 +327,7 @@ export function SidebarShell({
     })
 
     useEffect(() => {
-        window.localStorage.setItem(SIDEBAR_GROUPS_STORAGE_KEY, JSON.stringify(collapsedGroups))
+        writePreference(SIDEBAR_GROUPS_STORAGE_KEY, JSON.stringify(collapsedGroups))
     }, [collapsedGroups])
 
     const toggleGroup = (id: string) => {
@@ -358,14 +359,14 @@ export function SidebarShell({
                     <button
                         onClick={goHome}
                         aria-label={t('sidebar.homeButton')}
-                        title="Magic Worlds"
+                        title="Reverie"
                         className={cx(
                             'inline-flex h-10 items-center gap-3 rounded-lg bg-ember-500/15 font-ui text-sm font-semibold text-ember-400 transition-colors hover:text-ember-300',
                             controlLayout(panel, collapsed),
                         )}
                     >
                         <Icon icon={Flame} size={20} />
-                        <span className={controlLabel(panel, collapsed)}>Magic Worlds</span>
+                        <span className={controlLabel(panel, collapsed)}>Reverie</span>
                     </button>
                 </Tooltip>
 
@@ -548,11 +549,11 @@ export function Sidebar({
     useFeatureFlags()
     const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
         if (typeof window === 'undefined') return false
-        return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
+        return readPreference(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true'
     })
 
     useEffect(() => {
-        window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, sidebarCollapsed ? 'true' : 'false')
+        writePreference(SIDEBAR_COLLAPSED_STORAGE_KEY, sidebarCollapsed ? 'true' : 'false')
     }, [sidebarCollapsed])
 
     return (

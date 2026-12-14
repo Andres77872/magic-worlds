@@ -181,8 +181,11 @@ const NOTICE_KEYS: Record<string, string> = {
 }
 
 /** Copy for the assistant's own failure codes; null for codes without one. */
-function assistantCodeMessage(code: unknown, t: TFunction): string | null {
+function assistantCodeMessage(code: unknown, t: TFunction, turn?: AssistantTurnRequest): string | null {
     if (typeof code !== 'string') return null
+    if (code === 'ASSISTANT_TOOL_UNAVAILABLE' && turn?.kind === 'app' && turn.tools.mode === 'ask') {
+        return t('creation.common.assistant.notices.toolUnavailableInAsk')
+    }
     if (NOTICE_KEYS[code]) return t(NOTICE_KEYS[code])
     if (SUPERSEDED.has(code)) return t('creation.common.assistant.notices.reviewStale')
     if (TARGET_MISMATCH.has(code)) return t('creation.common.assistant.notices.targetMismatch')
@@ -198,10 +201,10 @@ function isRefusal(status: number | undefined, code: unknown): boolean {
     return status !== undefined && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)
 }
 
-function assistantErrorMessage(error: unknown, t: TFunction): string {
+function assistantErrorMessage(error: unknown, t: TFunction, turn?: AssistantTurnRequest): string {
     const recovery = llmRecoveryMessage(error, t)
     if (recovery) return recovery
-    const coded = error instanceof ApiError ? assistantCodeMessage(error.code, t) : null
+    const coded = error instanceof ApiError ? assistantCodeMessage(error.code, t, turn) : null
     if (coded) return coded
     if (error instanceof ApiError) {
         if (error.isTransient) return t('creation.common.assistant.notices.transient')
@@ -831,7 +834,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         if (staleTarget || refused) lastRequestIdRef.current = null
                         else if (!isLlmRequestSpent(event.error)) keepForRetry()
                         if (refused) refuse(code)
-                        const message = llmRecoveryMessage(event.error, tRef.current) || assistantCodeMessage(event.error?.code, tRef.current)
+                        const message = llmRecoveryMessage(event.error, tRef.current) || assistantCodeMessage(code, tRef.current, turnBody)
                             || event.detail || event.error?.message || tRef.current('creation.common.assistant.notices.generic')
                         setMessages((prev) => prev.some((item) => item.message_id === placeholderId)
                             ? prev.map((item) => item.message_id === placeholderId ? { ...item, status: 'failed' } : item)
@@ -932,7 +935,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setInterruptedIds((prev) => new Set(prev).add(placeholderId))
                 setNotice({
                     kind: 'error',
-                    message: assistantErrorMessage(err, tRef.current),
+                    message: assistantErrorMessage(err, tRef.current, turnBody),
                     canRetry: (err instanceof ApiError ? err.retryable !== false : true) && retryable(),
                 })
             }

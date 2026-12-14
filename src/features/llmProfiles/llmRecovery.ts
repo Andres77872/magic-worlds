@@ -28,7 +28,7 @@ export const LLM_RECOVERY_CODES: readonly string[] = [
     'LLM_EXECUTION_ERASED', 'LLM_EXECUTION_SCOPE_CHANGED', 'LLM_EXECUTION_LEASE_LOST', 'LLM_EXECUTION_RESULT_INVALID',
     'LLM_EXECUTION_RETRY_ALREADY_EXISTS', 'LLM_EXECUTION_REFUND_INVALID',
     // A chat's own records: saved messages it could not read, a reply it could not save as complete.
-    'CHAT_RECORD_INVALID', 'CHAT_TERMINAL_INVALID',
+    'CHAT_RECORD_INVALID', 'CHAT_TERMINAL_INVALID', 'ADVENTURE_TITLE_INVALID',
     // A chat socket's refusals for the conversation itself: another reply running, a conversation that
     // changed, a reply the server lost or whose record it could not read, a retry that no longer fits,
     // a reply in the wrong format, and a stop whose outcome could not be confirmed.

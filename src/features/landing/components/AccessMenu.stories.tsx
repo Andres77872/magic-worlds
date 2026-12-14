@@ -7,7 +7,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'The in-page way to start creating on the guest / empty-account front door — a row of large IconTile cards. Returning users get the CreateBand workbench instead.' } },
+    docs: { description: { component: 'Standalone creation actions for an empty workspace. Each button opens its own tool.' } },
   },
   argTypes: {
     eyebrow: { control: 'text' },

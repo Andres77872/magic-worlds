@@ -81,12 +81,14 @@ describe('LanguageProvider', () => {
         const updateSpy = vi.spyOn(apiService, 'updateUserPreferences')
 
         renderLanguageProvider()
+        expect(document.title).toBe('Reverie · AI roleplay and storytelling')
         fireEvent.click(screen.getByRole('button', { name: /switch spanish/i }))
 
         await waitFor(() => expect(screen.getByTestId('language')).toHaveTextContent('es'))
         expect(screen.getByTestId('intl')).toHaveTextContent('es-MX')
         expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('es')
         expect(document.documentElement.lang).toBe('es')
+        expect(document.title).toBe('Reverie · Rol e historias con IA')
         expect(updateSpy).not.toHaveBeenCalled()
     })
 
@@ -100,6 +102,7 @@ describe('LanguageProvider', () => {
         await waitFor(() => expect(screen.getByTestId('language')).toHaveTextContent('es'))
         expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('es')
         expect(document.documentElement.lang).toBe('es')
+        expect(document.title).toBe('Reverie · Rol e historias con IA')
         expect(updateSpy).not.toHaveBeenCalled()
     })
 

@@ -218,6 +218,7 @@ describe('voiceVadProcessor.worklet', () => {
         expect(messages[endIndex - 1].type).toBe('segment')
         const end = messages[endIndex]
         expect(end.ended_by_silence).toBe(true)
+        expect(messages[endIndex - 1]).toMatchObject({ ended_by_silence: true, silence_tail_ms: end.silence_tail_ms })
         // The quiet waited after the last voiced audio: 550 ms, in whole render quanta.
         const quantumMs = (QUANTUM / rate) * 1_000
         expect(Math.abs((end.silence_tail_ms as number) - 550)).toBeLessThanOrEqual(quantumMs + 1)

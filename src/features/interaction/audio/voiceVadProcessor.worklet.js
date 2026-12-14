@@ -401,8 +401,15 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         if (!announced || length === 0) return
 
         const samples = this.segment.slice(0, sent)
+        // Hashing can finish before the next MessagePort event. Give the
+        // upload its timing with the bytes, even on that fast path.
+        const ending = {
+            ended_by_silence: endedBySilence,
+            silence_tail_ms: Math.round((silenceTailSamples / TARGET_SAMPLE_RATE) * 1000),
+        }
         this.port.postMessage({
             type: 'segment',
+            ...ending,
             samples,
             sample_rate: TARGET_SAMPLE_RATE,
             started_at_ms: Math.max(0, this.elapsedMs() - Math.round((length / TARGET_SAMPLE_RATE) * 1000)),
@@ -416,8 +423,7 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
             state: 'speech_end',
             at_ms: this.elapsedMs(),
             rms: roundMetric(rms),
-            ended_by_silence: endedBySilence,
-            silence_tail_ms: Math.round((silenceTailSamples / TARGET_SAMPLE_RATE) * 1000),
+            ...ending,
         })
     }
 

@@ -1,3 +1,4 @@
+import { APP_WARNING_ACCEPTANCE_KEY } from '@/features/legal/previewAccess'
 import { setTestFeatureFlags, setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +58,10 @@ import { NavigationCoordinatorContext } from '../providers/NavigationProvider'
 import { AppRouter } from './AppRouter'
 
 const originalScrollTo = Element.prototype.scrollTo
+
+// These route tests run on a device that has already entered the app.
+beforeEach(() => localStorage.setItem(APP_WARNING_ACCEPTANCE_KEY, 'accepted'))
+afterEach(() => localStorage.removeItem(APP_WARNING_ACCEPTANCE_KEY))
 
 function coordinator(overrides: Partial<NavigationCoordinatorValue> = {}): NavigationCoordinatorValue {
     return {

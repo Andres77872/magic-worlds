@@ -9,7 +9,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'What a signed-out visitor sees instead of a page that only lists their own content (or, for community and shared cards, needs an account to read): candlelit art previewing the page, a plain explanation, account perks, one ember "create account" action and a quieter sign-in.' } },
+    docs: { description: { component: 'A signed-out visitor can sign in to open the requested page, create an account or return to Explore.' } },
   },
   argTypes: {
     kind: { control: 'inline-radio', options: ['library', 'play', 'media', 'notifications', 'community'] },

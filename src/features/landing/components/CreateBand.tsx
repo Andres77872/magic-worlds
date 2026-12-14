@@ -2,25 +2,34 @@
  * CreateBand — the dashboard's fast creation-access band, sitting right under
  * the resume carousel. An open section holding
  * six compact creation actions — character, world, item, adventure,
- * novel, lorebook — each an IconTile over a title + one-breath hook. The guest
- * front door uses the larger AccessMenu variant of the same actions.
+ * novel, lorebook — each an IconTile over a title + one-breath hook. The empty
+ * workspace uses the larger AccessMenu variant of the same actions.
  */
 
 import { useTranslation } from 'react-i18next'
-import { Eyebrow, IconTile, cx } from '@/ui/primitives'
+import { MessageCircle } from 'lucide-react'
+import { Button, Icon, Eyebrow, IconTile, cx } from '@/ui/primitives'
 import { CREATE_ACTIONS, isCreateActionEnabled, type CreateAction } from './landingContent'
 
 export interface CreateBandProps {
     onAction: (key: CreateAction['key']) => void
+    onSetup?: () => void
 }
 
-export function CreateBand({ onAction }: CreateBandProps) {
+export function CreateBand({ onAction, onSetup }: CreateBandProps) {
     const { t } = useTranslation()
     return (
         <section data-testid="create-band" className="border-t border-line-faint pt-6">
-            <div className="flex flex-col gap-1.5">
-                <Eyebrow tone="ember">{t('landing.create.eyebrow')}</Eyebrow>
-                <h2 className="m-0 font-display text-h3 font-semibold text-parchment-50">{t('landing.create.title')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-col gap-1.5">
+                    <Eyebrow tone="ember">{t('landing.create.eyebrow')}</Eyebrow>
+                    <h2 className="m-0 font-display text-h3 font-semibold text-parchment-50">{t('landing.create.title')}</h2>
+                </div>
+                {onSetup && (
+                    <Button variant="secondary" id="landing-chat-setup" aria-haspopup="dialog" onClick={onSetup} iconLeft={<Icon icon={MessageCircle} size={16} />}>
+                        {t('landing.setup.open')}
+                    </Button>
+                )}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                 {CREATE_ACTIONS.filter(isCreateActionEnabled).map((action) => (

@@ -44,14 +44,14 @@ describe('MaintenancePage', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Una pausa entre capítulos.' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true')
         expect(document.documentElement.lang).toBe('es')
-        expect(document.title).toBe('En mantenimiento · Magic Worlds')
+        expect(document.title).toBe('En mantenimiento · Reverie')
 
         fireEvent.click(screen.getByRole('button', { name: 'English' }))
 
         expect(screen.getByRole('heading', { level: 1, name: 'A pause between chapters.' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
         expect(document.documentElement.lang).toBe('en')
-        expect(document.title).toBe('Under maintenance · Magic Worlds')
+        expect(document.title).toBe('Under maintenance · Reverie')
         expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en')
         expect(fetch).not.toHaveBeenCalled()
     })

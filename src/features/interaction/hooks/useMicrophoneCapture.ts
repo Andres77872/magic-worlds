@@ -47,6 +47,8 @@ export interface MicrophoneCaptureApi {
     /** Developer-facing (English) description of the last failure. */
     error: string | null
     errorCode: MicrophoneCaptureErrorCode | null
+    /** Available inside the same async start attempt, before React commits its status. */
+    lastErrorCode: () => MicrophoneCaptureErrorCode | null
     source: VoiceVadSource | null
     isMuted: boolean
     nextSeq: number
@@ -166,6 +168,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
     // Seqs reserved by segmenters of earlier captures in this session (internal restarts must
     // continue the numbering — the server rejects a reused seq).
     const seqCursorRef = useRef(1)
+    const segmentOrderRef = useRef({ pending: Promise.resolve() })
     // Bumped by every teardown: async work from an older capture checks it and bails.
     const captureGenRef = useRef(0)
     // Bumped by a user-facing start()/stop(): segments of an ended session are dropped.
@@ -364,6 +367,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
 
         const sessionGen = sessionGenRef.current
         const segmenter = new VoiceVadWorkletSegmenter({
+            order: segmentOrderRef.current,
             onSegment: (segment) => {
                 // A segment still hashing when the user hung up belongs to the ended session.
                 if (sessionGen === sessionGenRef.current) emitSegment(segment)
@@ -393,6 +397,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
                 return
             }
             void segmenter.handleMessage(data as VoiceVadWorkletMessage).catch(() => {
+                if (sessionGen !== sessionGenRef.current) return
                 fail('segment_failed', 'Microphone segment processing failed.', 'error')
             })
         }
@@ -547,7 +552,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
             safeSetStatus('consent_required')
             return false
         }
-        if (!navigator.mediaDevices?.getUserMedia) {
+        if (!navigator.mediaDevices?.getUserMedia || !globalThis.crypto?.subtle?.digest) {
             fail('unsupported', 'Microphone capture is not supported in this browser.', 'unsupported')
             return false
         }
@@ -560,6 +565,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         deviceRestartAttemptedRef.current = false
         seqCursorRef.current = 1
         nextSeqRef.current = 1
+        segmentOrderRef.current = { pending: Promise.resolve() }
         lastLevelEmitRef.current = { at: Number.NEGATIVE_INFINITY, value: 0 }
         if (mountedRef.current) {
             setNextSeq(1)
@@ -607,6 +613,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         status,
         error,
         errorCode,
+        lastErrorCode: () => errorCodeRef.current,
         source,
         isMuted,
         nextSeq,

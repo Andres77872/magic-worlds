@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIVE_TRANSCRIPT_MAX_LINES, reduceLiveTranscript, type LiveTranscriptEvent, type LiveTranscriptLine } from './liveTranscript'
+import { reduceLiveTranscript, type LiveTranscriptEvent, type LiveTranscriptLine } from './liveTranscript'
 
 function run(events: LiveTranscriptEvent[], start: readonly LiveTranscriptLine[] = []): readonly LiveTranscriptLine[] {
     return events.reduce(reduceLiveTranscript, start)
@@ -74,7 +74,38 @@ describe('reduceLiveTranscript', () => {
         expect(run([{ type: 'reset' }], lines)).toEqual([])
     })
 
-    it('settles an older streaming reply when a new one starts and caps the length', () => {
+    it('recovers missing turns once and keeps the active response and voluntary cuts', () => {
+        const history: LiveTranscriptEvent = { type: 'recover', segments: [
+            { segment_id: '1', seq: 1, turn_id: 'a', role: 'user', text: 'Hi' },
+            { segment_id: '2', seq: 1, turn_id: 'a', role: 'assistant', text: 'Hello again.' },
+            { segment_id: '3', seq: 2, turn_id: 'b', role: 'assistant', text: 'A cut response' },
+            { segment_id: '4', seq: 3, turn_id: null, role: 'user', text: 'Unadmitted' },
+        ] }
+        const lines = run([
+            { type: 'assistant_start', turnId: 'a' },
+            { type: 'assistant_delta', turnId: 'a', content: 'Hel' },
+            { type: 'assistant_start', turnId: 'b' },
+            { type: 'assistant_delta', turnId: 'b', content: 'A cut' },
+            { type: 'assistant_interrupted', turnId: 'b' },
+            { type: 'assistant_start', turnId: 'c' },
+            { type: 'assistant_delta', turnId: 'c', content: 'New' },
+            history, history, { type: 'assistant_delta', turnId: 'a', content: 'again.' },
+        ])
+        expect(summary(lines)).toEqual(['user:a:Hi', 'assistant:a:Hello again.', 'assistant:b:A cut:cut', 'assistant:c:New:…'])
+    })
+
+    it('keeps the full merged intervention even though the receipt contains only the last segment', () => {
+        const lines = run([
+            { type: 'user_final', turnId: 't2', text: 'Please wait. I am here.' },
+            { type: 'recover', segments: [
+                { segment_id: '1', seq: 1, turn_id: null, role: 'user', text: 'Please wait.' },
+                { segment_id: '2', seq: 2, turn_id: 't2', role: 'user', text: 'I am here.' },
+            ] },
+        ])
+        expect(summary(lines)).toEqual(['user:t2:Please wait. I am here.'])
+    })
+
+    it('settles an older streaming reply without dropping earlier lines in a long call', () => {
         const lines = run([
             { type: 'assistant_start', turnId: 't1' },
             { type: 'assistant_start', turnId: 't2' },
@@ -82,10 +113,11 @@ describe('reduceLiveTranscript', () => {
         expect(lines.map((line) => line.streaming)).toEqual([false, true])
         expect(run([{ type: 'settle' }], lines).map((line) => line.streaming)).toEqual([false, false])
         let many: readonly LiveTranscriptLine[] = []
-        for (let index = 0; index < LIVE_TRANSCRIPT_MAX_LINES + 10; index++) {
+        for (let index = 0; index < 210; index++) {
             many = reduceLiveTranscript(many, { type: 'user_final', turnId: `u${index}`, text: `line ${index} ${'x'.repeat(index % 3)}#${index}` })
         }
-        expect(many).toHaveLength(LIVE_TRANSCRIPT_MAX_LINES)
-        expect(many[many.length - 1].turnId).toBe(`u${LIVE_TRANSCRIPT_MAX_LINES + 9}`)
+        expect(many).toHaveLength(210)
+        expect(many[0].turnId).toBe('u0')
+        expect(many[many.length - 1].turnId).toBe('u209')
     })
 })

@@ -39,7 +39,6 @@ export type PageType =
     | 'billing'
     | 'voice-studio'
     | 'admin-voices'
-    | 'admin-agents'
     | 'admin-credit-codes'
     | 'admin-membership'
     | 'docs'

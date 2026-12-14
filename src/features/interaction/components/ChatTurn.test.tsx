@@ -99,6 +99,32 @@ Choose carefully.`
     expect(document.body).not.toHaveTextContent('"segments"')
   })
 
+  it('keeps the editor open for IME and returns focus to the same turn after cancel or save', async () => {
+    const onEditClick = vi.fn()
+    render(<ChatTurn {...baseProps} onEditClick={onEditClick}
+      turn={{ id: 'edited', type: 'user', timestamp: '', content: 'Hello Lyra' }}
+    />)
+    const edit = () => screen.getByRole('button', { name: 'Edit message' })
+    expect(screen.getByRole('article', { name: 'You' })).toHaveTextContent('Hello Lyra')
+    fireEvent.click(edit())
+    const editor = screen.getByRole('textbox', { name: 'Edit message' })
+    expect(editor).toHaveFocus()
+    fireEvent.change(editor, { target: { value: 'Where is my sister?' } })
+    fireEvent.keyDown(editor, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true, keyCode: 229 })
+    expect(editor).toHaveFocus()
+    fireEvent.keyDown(editor, { key: 'Escape' })
+    await waitFor(() => expect(edit()).toHaveFocus())
+    expect(onEditClick).not.toHaveBeenCalled()
+    fireEvent.click(edit())
+    const reopened = screen.getByRole('textbox')
+    expect(reopened).toHaveValue('Hello Lyra')
+    fireEvent.change(reopened, { target: { value: 'Where is my sister?' } })
+    fireEvent.keyDown(reopened, { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(edit()).toHaveFocus())
+    expect(onEditClick).toHaveBeenCalledExactlyOnceWith('edited', 'Where is my sister?')
+  })
+
   it('keeps copy available when only mutating actions are disabled', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {

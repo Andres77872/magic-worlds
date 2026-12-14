@@ -44,11 +44,11 @@ export function MobileTopBar({ onOpenNav }: MobileTopBarProps) {
                     window.requestAnimationFrame(scrollMainToTop)
                 }}
                 aria-label={t('sidebar.homeButton')}
-                title="Magic Worlds"
+                title="Reverie"
                 className="inline-flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 font-ui text-sm font-semibold text-ember-400 transition-colors hover:text-ember-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
             >
                 <Icon icon={Flame} size={20} />
-                <span className="truncate">Magic Worlds</span>
+                <span className="truncate">Reverie</span>
             </button>
 
             <div className="flex shrink-0 items-center gap-1.5">

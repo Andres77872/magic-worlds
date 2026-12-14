@@ -338,12 +338,6 @@ export function SidebarAccountMenu({
                                         onClick={() => navigate('admin-voices')}
                                     />
                                 )}
-                                <AccountMenuRow
-                                    icon={Bot}
-                                    label={t('sidebar.agentAdmin')}
-                                    current={currentPage === 'admin-agents'}
-                                    onClick={() => navigate('admin-agents')}
-                                />
                                 <AccountMenuRow icon={Bot} label={t('llmProfiles.rootTitle')}
                                     current={currentPage === 'admin-llm-profiles'} onClick={() => navigate('admin-llm-profiles')} />
                                 <AccountMenuRow icon={ImageIcon} label={t('imageProfiles.rootTitle')}

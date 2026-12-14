@@ -9,7 +9,7 @@ import {useAuth, useData} from '../../../app/hooks'
 import {useWorkspace} from '@/app/hooks/useWorkspace'
 import {isPageFocused, usePageFocus} from '@/app/hooks/usePageFocus'
 import {Archive, ArrowDown, Eraser, Loader2, PauseCircle, RotateCcw, Sparkles, VolumeX, X} from 'lucide-react'
-import {Button, Callout, Icon, IconButton} from '../../../ui/primitives'
+import {Button, Callout, Icon, IconButton, cx} from '../../../ui/primitives'
 import {ConfirmDialog} from '@/ui/components'
 import {ChatComposer} from './ChatComposer'
 import {ChatTurn} from './ChatTurn'
@@ -80,6 +80,8 @@ interface InteractionCenterPanelProps {
      * frame — so without this seed, group-turn avatars vanish on hydration/reload.
      */
     speakerRoster?: ChatSpeakerRosterEntry[]
+    /** The role the player chose for this character chat. */
+    persona?: { name: string; image_url?: string | null }
     /**
      * Opens the narrator voice picker (adventures only). The "Voice replaced"
      * note on a narrator clip calls it, because the narrator is edited through
@@ -196,7 +198,7 @@ function storedMessageId(turn?: TurnEntry | null): number | undefined {
     return undefined
 }
 
-export function InteractionCenterPanel({sessionId: initialSessionId, ensureSession, turns, setTurns, config, speakerRoster, llmFeature, onEditNarratorVoice, isGroupChat = false, imageRequest: imageRequestOverride}: InteractionCenterPanelProps) {
+export function InteractionCenterPanel({sessionId: initialSessionId, ensureSession, turns, setTurns, config, speakerRoster, persona, llmFeature, onEditNarratorVoice, isGroupChat = false, imageRequest: imageRequestOverride}: InteractionCenterPanelProps) {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const voicesEnabled = isVoicesFeatureEnabled()
@@ -219,6 +221,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // is picked for it is held under the draft's own key and becomes the chat's when the chat exists.
     const draftKey = useId()
     const hasSession = Number.isSafeInteger(sessionId) && sessionId > 0
+    const firstChat = !hasSession && !!ensureSession && chatFeature === 'chat_character' && !isGroupChat
     const chatRef = useMemo((): ChatRef | null => isChatImageBasePath(config.basePath)
         ? { basePath: config.basePath, sessionId: hasSession ? sessionId : null, draftKey, workspaceId: config.workspaceId } : null,
     [config.basePath, config.workspaceId, draftKey, hasSession, sessionId])
@@ -832,22 +835,59 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // (or near) the bottom, or right after they send/request something. A reader
     // who scrolled up to re-read must not be yanked down by every delta — they
     // get a floating "new messages" pill instead.
+    const panelRef = useRef<HTMLDivElement | null>(null)
     const scrollContainerRef = useRef<HTMLDivElement | null>(null)
     const nearBottomRef = useRef(true)
     const forceScrollRef = useRef(false)
-    const [hasNewBelow, setHasNewBelow] = useState(false)
+    const [readingFrom, setReadingFrom] = useState<{ count: number; last?: TurnEntry } | null>(null)
 
     const handleMessagesScroll = () => {
         const el = scrollContainerRef.current
         if (!el) return
-        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+        const remaining = el.scrollHeight - el.scrollTop - el.clientHeight
+        const nearBottom = remaining <= Math.min(120, el.clientHeight / 5)
+        if (nearBottom === nearBottomRef.current) return
         nearBottomRef.current = nearBottom
-        if (nearBottom) setHasNewBelow(false)
+        const current = turnsRef.current
+        setReadingFrom(nearBottom ? null : { count: current.length, last: current[current.length - 1] })
     }
+
+    // Some mobile keyboards shrink only the visual viewport. Keep the bottom
+    // controls above the keyboard without changing the app shell or pinch zoom.
+    useEffect(() => {
+        const panel = panelRef.current
+        const viewport = window.visualViewport
+        if (!viewport || !panel) return
+        const fitViewport = () => {
+            const covered = window.innerHeight - viewport.height - viewport.offsetTop
+            panel.style.maxHeight = viewport.scale === 1 && covered > 0 ? `calc(100% - ${covered}px)` : ''
+        }
+        fitViewport()
+        viewport.addEventListener('resize', fitViewport)
+        viewport.addEventListener('scroll', fitViewport)
+        return () => {
+            viewport.removeEventListener('resize', fitViewport)
+            viewport.removeEventListener('scroll', fitViewport)
+        }
+    }, [])
+
+    // Keep the last line in view as the composer grows or the viewport shrinks.
+    // Only follow resizes for someone who was already following the conversation.
+    useEffect(() => {
+        const el = scrollContainerRef.current
+        if (!el) return
+        const observer = new ResizeObserver(() => {
+            if (nearBottomRef.current) el.scrollTop = el.scrollHeight
+            else handleMessagesScroll()
+        })
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [])
 
     const jumpToLatest = () => {
         nearBottomRef.current = true
-        setHasNewBelow(false)
+        setReadingFrom(null)
+        scrollContainerRef.current?.focus({ preventScroll: true })
         scrollToBottom(scrollBehavior())
     }
 
@@ -856,9 +896,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         if (forceScrollRef.current || nearBottomRef.current) {
             forceScrollRef.current = false
             scrollToBottom()
-            return
         }
-        setHasNewBelow(true)
     }, [turns])
 
     // Reconcile after a connection opens or the reader returns to this tab.
@@ -951,6 +989,9 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // every later turn was written against the reply an older message kept.
     const transcript = useMemo(() => transcriptItems(turns), [turns])
     const tail = turns[turns.length - 1] as ExtendedTurnEntry | undefined
+    // Background refreshes (audio, images, metadata) are not new messages.
+    const hasNewBelow = readingFrom && (turns.length > readingFrom.count ||
+        ((readingFrom.last?.isStreaming || tail?.isStreaming) && tail?.content !== readingFrom.last?.content))
     const tailIsUnsaved = isUnsavedReply(tail)
     // A greeting answers no player message (no latest exchange), so there is
     // nothing to regenerate it from. A failed tail offers its own retry.
@@ -1318,6 +1359,9 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const showImageControl = config.showImages && isAuthenticated && !readOnly && !imageProfiles.unavailable
         && socketCapabilities?.chat_images !== false
     const { enabled: imagesEnabled, profileId: imageProfileId, saving: imageModelSaving, setEnabled: setImagesEnabled, setProfileId: storeImageProfileId } = imageSettings
+    const imageStatus = !showImageControl ? undefined : !imagesEnabled ? 'off'
+        : imageProfiles.failed ? 'failed'
+        : imageProfiles.loaded && !composerImageChoice?.image_profile_id && !imageProfiles.defaultId ? 'unavailable' : 'on'
     // The chat's image model is stored with the chat. A refusal is said here; the control already shows the previous model again.
     const setImageProfileId = (profileId: string | null) => {
         storeImageProfileId(profileId).catch((error: unknown) => {
@@ -1597,7 +1641,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
 
     return (
         <ChatImageActionsContext.Provider value={imageActions}>
-        <div className="flex h-full flex-col bg-ink-800">
+        <div ref={panelRef} className="flex h-full min-w-0 flex-col bg-ink-800 [container-type:size]">
             {/* Polite live region: announces each completed AI turn once to screen readers. */}
             <div className="sr-only" aria-live="polite" aria-atomic="true">
                 {liveAnnouncement}
@@ -1628,20 +1672,42 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 </div>
             )}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={scrollContainerRef} onScroll={handleMessagesScroll} className="flex-1 overflow-y-auto">
-                <div className="mx-auto w-full max-w-[760px] px-4 py-6 md:px-6">
+            {!readOnly && turns.length > 0 && (
+                <button
+                    type="button"
+                    className="absolute left-3 top-2 z-10 rounded-md bg-ink-600 font-ui text-sm text-fg shadow-md not-focus:sr-only focus:px-4 focus:py-2"
+                    onClick={() => composerRef.current?.focus()}
+                >
+                    {t('interaction.center.skipToComposer')}
+                </button>
+            )}
+            <div
+                ref={scrollContainerRef}
+                onScroll={handleMessagesScroll}
+                role="region"
+                aria-label={t('interaction.center.history')}
+                tabIndex={0}
+                className="min-h-0 flex-1 scroll-pb-16 overflow-y-auto overscroll-contain focus-visible:-outline-offset-2"
+            >
+                <div className="mx-auto w-full max-w-[760px] px-[min(4%,1.5rem)] pt-4 md:pt-6">
                     {turns.length === 0 ? (
-                        <div className="flex flex-col items-center gap-4 py-16 text-center">
+                        <div className={cx('flex flex-col items-center text-center', firstChat ? 'gap-3 sm:gap-4 [@media(min-height:44rem)]:py-16' : 'gap-4 py-16')}>
                             <h3 className="font-display text-[28px] font-semibold text-parchment-50">
                                 {config.copy.emptyTitle}
                             </h3>
                             <p className="max-w-md font-narrative text-[17px] leading-relaxed text-parchment-200">
-                                {config.copy.emptyBody}
+                                {firstChat ? t('interaction.center.draftIntro') : config.copy.emptyBody}
                             </p>
                             <div className="mt-2 flex items-center gap-2 text-label text-parchment-300">
                                 <Sparkles size={15} strokeWidth={1.75} className="shrink-0 text-arcane-300" aria-hidden />
-                                <span>{config.copy.emptyHint}</span>
+                                <span>{firstChat ? t('interaction.center.draftUsage') : config.copy.emptyHint}</span>
                             </div>
+                            {firstChat && !readOnly && !input && !isLoading && (
+                                <Button variant="secondary" className="max-w-full whitespace-normal!"
+                                    onClick={() => handleForwardOptionClick(t('interaction.center.draftGreeting'))}>
+                                    {t('interaction.center.draftExample')}
+                                </Button>
+                            )}
                         </div>
                     ) : (
                         <>
@@ -1686,6 +1752,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                                 turn={turn}
                                                 aiLabel={config.aiLabel}
                                                 aiSpeaker={aiSpeaker}
+                                                persona={persona}
                                                 showForwardOptions={false}
                                                 showImage={false}
                                                 onForwardOptionClick={handleForwardOptionClick}
@@ -1723,6 +1790,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                             versionsDisabled={readOnly || isLoading || isClearingTurns || isDeletingTurn}
                                             aiLabel={config.aiLabel}
                                             aiSpeaker={aiSpeaker}
+                                            persona={persona}
                                             showForwardOptions={config.showForwardOptions}
                                             showImage={config.showImages}
                                             images={turn.assistantMessageId ? chatImages.views.get(turn.assistantMessageId) : undefined}
@@ -1776,25 +1844,25 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                             )}
                         </>
                     )}
-                    <div ref={messagesEndRef} />
+                    <div ref={messagesEndRef} className="h-1" />
                 </div>
             </div>
-            {hasNewBelow && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+            {turns.length > 0 && readingFrom && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-[min(0.75rem,12px)] z-10 flex justify-center">
                     <Button
                         variant="secondary"
                         size="sm"
-                        className="pointer-events-auto bg-ink-700/95 shadow-md backdrop-blur-sm"
+                        className="pointer-events-auto min-h-[44px] max-w-full whitespace-normal! bg-ink-700! shadow-md"
                         iconLeft={<ArrowDown size={14} />}
                         onClick={jumpToLatest}
                     >
-                        {t('interaction.center.newMessages')}
+                        {t(hasNewBelow ? 'interaction.center.newMessages' : 'interaction.center.jumpToLatest')}
                     </Button>
                 </div>
             )}
             </div>
 
-            <div className="bg-ink-800">
+            <div className="max-h-[75%] shrink-0 overflow-y-auto overscroll-contain bg-ink-800 pb-[env(safe-area-inset-bottom)]">
                 {readOnly ? (
                     <div className="mx-auto w-full max-w-[760px] px-4 pb-4 pt-2 md:px-6">
                         <Callout tone="warning" role="status" icon={<Icon icon={Archive} size={16} />} data-testid="chat-read-only">
@@ -1815,6 +1883,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                     onReset={handleReset}
                     canReset={turns.length > 0}
                     imageControl={imageControl}
+                    imageStatus={imageStatus}
                     accessory={<ModelPicker feature={chatFeature} chat={chatRef ?? undefined} disabled={isLoading || isMutatingTurns} />}
                     notice={<KeyBar features={chatFeature} className="mb-2" />}
                     placeholder={config.copy.placeholder}
@@ -1855,7 +1924,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                         className="mx-auto mb-3 w-full max-w-[760px] px-4 md:px-6"
                     />
                 )}
-                {isLoading && (
+                {isLoading && !tail?.isStreaming && (
                     <div className="mx-auto flex w-full max-w-[760px] items-center gap-2 px-4 pb-3 text-[13px] text-arcane-300 md:px-6">
                         <Loader2 size={14} className="animate-spin" />
                         <span>{config.copy.loadingHint}</span>

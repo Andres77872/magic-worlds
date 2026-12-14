@@ -1,46 +1,43 @@
-/**
- * "What you can build" — an illustrated gallery on the guest front-door that
- * shows each creation surface with its generated candlelit illustration. Purely
- * presentational (mirrors HowItWorksSection's section shell); no actions/gating.
- */
-
+import { useState } from 'react'
+import { Gem, Globe, Music, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { featureArt } from '@/assets/marketing'
-import { Card, Eyebrow, Illustration } from '@/ui/primitives'
-import { FEATURE_GALLERY, isFeatureGalleryItemEnabled } from './landingContent'
+import { Eyebrow, Icon, Illustration, cx } from '@/ui/primitives'
 
+const tools = [
+    { key: 'character', icon: Users },
+    { key: 'world', icon: Globe },
+    { key: 'item', icon: Gem },
+    { key: 'media', icon: Music },
+] as const
+
+/** The reader can recognize Lyra's world here without importing a private card. */
 export function FeatureGallery() {
     const { t } = useTranslation()
+    const [available, setAvailable] = useState(true)
     return (
-        <section className="w-full px-5 py-14 sm:px-8 sm:py-16">
-            <div className="mx-auto max-w-[1160px]">
-                <div className="mb-9 flex flex-col gap-2 text-center sm:mb-11">
-                    <Eyebrow tone="arcane">{t('landing.gallery.eyebrow')}</Eyebrow>
-                    <h2 className="font-display text-h1 font-semibold leading-[1.05] text-parchment-50">
-                        {t('landing.gallery.title')}
-                    </h2>
+        <section className={cx('mx-auto grid w-full items-center gap-7 px-5 py-14 sm:px-8 lg:gap-14 lg:py-20',
+            available ? 'max-w-[1200px] lg:grid-cols-2' : 'max-w-3xl')}>
+            {available && (
+                <div onErrorCapture={() => setAvailable(false)}>
+                    <Illustration src={featureArt.world} alt={t('landing.gallery.alt')} aspect="aspect-[3/2]" ring="ember" />
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                    {FEATURE_GALLERY.filter(isFeatureGalleryItemEnabled).map((item) => (
-                        <Card key={item.key} className="overflow-hidden p-0">
-                            <Illustration
-                                src={featureArt[item.key]}
-                                alt={t(`landing.gallery.alt.${item.key}`)}
-                                aspect="aspect-[3/2]"
-                                ring="none"
-                                className="rounded-none"
-                            />
-                            <div className="p-5">
-                                <h3 className="font-ui text-[16px] font-semibold tracking-[-0.01em] text-parchment-50">
-                                    {t(item.titleKey)}
-                                </h3>
-                                <p className="mt-1.5 font-narrative text-[14.5px] leading-[1.5] text-parchment-400">
-                                    {t(item.descKey)}
-                                </p>
-                            </div>
-                        </Card>
+            )}
+            <div>
+                <Eyebrow>{t('landing.gallery.eyebrow')}</Eyebrow>
+                <h2 className="mt-2 font-display text-h2 font-semibold text-fg">{t('landing.gallery.title')}</h2>
+                <ul className="mt-6 space-y-4">
+                    {tools.map(tool => (
+                        <li key={tool.key} className="flex items-start gap-3">
+                            <Icon icon={tool.icon} size={18} className="mt-1 shrink-0 text-ember-400" />
+                            <p className="font-narrative text-base text-fg-muted">
+                                <strong className="font-ui font-semibold text-fg">{t(`landing.gallery.${tool.key}.title`)}</strong>{' '}
+                                {t(`landing.gallery.${tool.key}.body`)}
+                            </p>
+                        </li>
                     ))}
-                </div>
+                </ul>
+                <p className="mt-5 text-label text-fg-subtle">{t('landing.gallery.availability')}</p>
             </div>
         </section>
     )

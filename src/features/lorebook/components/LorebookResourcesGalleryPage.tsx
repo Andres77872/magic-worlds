@@ -24,6 +24,7 @@ import { useLorebookResourceGallery } from '../hooks/useLorebookResourceGallery'
 import { useLorebookExtraction } from '../hooks/useLorebookExtraction'
 import { applyLorebookExtraction } from '../lorebookExtractionSession'
 import { resourceExtractionErrorKey } from '@/infrastructure/api/lorebookExtractionErrors'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { ResourceGrid } from './resources/ResourceGrid'
 import { ResourceDetailView } from './resources/ResourceDetailView'
 import { useLorebookResourceRoute } from './resources/useLorebookResourceRoute'
@@ -161,7 +162,7 @@ export function LorebookResourcesGalleryPage() {
                 } catch (err) {
                     if (!current()) return
                     const key = resourceFileErrorKey(err)
-                    setError(sourceSaved ? t(resourceExtractionErrorKey(err)) : key ? t(key, { name: file.name }) : err instanceof Error ? err.message : t('lorebookResourcesGallery.errors.saveFailed'))
+                    setError(sourceSaved ? extractionError(err) : key ? t(key, { name: file.name }) : err instanceof Error ? err.message : t('lorebookResourcesGallery.errors.saveFailed'))
                 }
             }
             if (uploadedCount > 0) setNotice(t('lorebookResourcesGallery.notices.uploaded'))
@@ -169,6 +170,11 @@ export function LorebookResourcesGalleryPage() {
             setSaving(false)
             if (fileInputRef.current) fileInputRef.current.value = ''
         }
+    }
+
+    function extractionError(error: unknown) {
+        const recovery = llmRecoveryMessage(error, t)
+        return recovery ? `${t('lorebookResourcesGallery.errors.savedSource')} ${recovery}` : t(resourceExtractionErrorKey(error))
     }
 
     const saveResource = async (resource: LorebookResource, options: { extractMetadata?: boolean } = {}): Promise<boolean> => {
@@ -212,7 +218,7 @@ export function LorebookResourcesGalleryPage() {
             return true
         } catch (err) {
             if (!current()) return false
-            setError(sourceSaved ? t(resourceExtractionErrorKey(err)) : err instanceof Error ? err.message : t('lorebookResourcesGallery.errors.saveFailed'))
+            setError(sourceSaved ? extractionError(err) : err instanceof Error ? err.message : t('lorebookResourcesGallery.errors.saveFailed'))
             // A successful source save must leave creation mode even if extraction failed.
             return sourceSaved
         } finally {
@@ -241,7 +247,7 @@ export function LorebookResourcesGalleryPage() {
             return true
         } catch (err) {
             if (!current()) return false
-            setError(t(resourceExtractionErrorKey(err)))
+            setError(extractionError(err))
             return false
         } finally {
             setSaving(false)

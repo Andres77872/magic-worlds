@@ -53,7 +53,7 @@ export type VoiceVadProcessorMessage =
     | { type: 'vad'; state: 'speech_start'; at_ms: number; rms: number }
     | VoiceVadSpeechEndMessage
     | { type: 'level'; rms: number }
-    | { type: 'segment'; samples: Int16Array; sample_rate: number; started_at_ms: number; speech_ms: number; silence_ms: number }
+    | { type: 'segment'; samples: Int16Array; sample_rate: number; started_at_ms: number; speech_ms: number; silence_ms: number; ended_by_silence: boolean; silence_tail_ms: number }
 
 /**
  * Worklet → main thread, right after the segment it closed. `ended_by_silence` is false for
@@ -120,6 +120,8 @@ export interface VoiceVadWorkletMessage {
     speechMs?: number
     silence_ms?: number
     silenceMs?: number
+    ended_by_silence?: boolean
+    silence_tail_ms?: number
 }
 
 export function createPcm16WavBlob(samplesInput: Int16Array | readonly number[], sampleRate = 16_000): Blob {
@@ -209,6 +211,7 @@ export async function buildPcm16WavSegment(input: Pcm16SegmentInput): Promise<Ca
 }
 
 export class VoiceVadWorkletSegmenter {
+    private readonly order: { pending: Promise<void> }
     private seqCursor: number
     private readonly onSegment: (segment: CapturedVoiceSegment) => void
     private readonly source: VoiceVadSource
@@ -219,6 +222,8 @@ export class VoiceVadWorkletSegmenter {
 
     constructor(options: {
         onSegment: (segment: CapturedVoiceSegment) => void
+        /** Shared across device restarts within one call. */
+        order?: { pending: Promise<void> }
         source?: VoiceVadSource
         aggressiveness?: VoiceVadAggressiveness
         sampleRate?: number
@@ -227,6 +232,7 @@ export class VoiceVadWorkletSegmenter {
         startSeq?: number
     }) {
         this.seqCursor = Math.max(1, Math.floor(options.startSeq ?? 1))
+        this.order = options.order ?? { pending: Promise.resolve() }
         this.onSegment = options.onSegment
         this.source = options.source ?? 'audio_worklet'
         this.aggressiveness = options.aggressiveness ?? 'balanced'
@@ -247,7 +253,10 @@ export class VoiceVadWorkletSegmenter {
         if (message.type !== 'segment' && message.type !== 'voice_segment') return null
         // Queued before anything else (and before the hash's await), in arrival order, so the
         // `speech_end` posted right after this segment pairs with it whatever happens below.
-        const slot: SpeechEndSlot = { atMs: null, segment: null }
+        const tail = message.silence_tail_ms
+        const atMs = message.ended_by_silence && typeof tail === 'number' && Number.isFinite(tail) && tail >= 0
+            ? performance.now() - tail : null
+        const slot: SpeechEndSlot = { atMs, segment: null }
         this.awaitingSpeechEnd.push(slot)
         if (this.awaitingSpeechEnd.length > MAX_AWAITING_SPEECH_END) this.awaitingSpeechEnd.shift()
         const samples = message.samples ?? message.pcm16
@@ -275,7 +284,7 @@ export class VoiceVadWorkletSegmenter {
         receivedAtMs: number = performance.now(),
     ): void {
         const slot = this.awaitingSpeechEnd.shift()
-        if (!slot) return
+        if (!slot || slot.atMs !== null) return
         const tail = message.silence_tail_ms
         if (message.ended_by_silence !== true || typeof tail !== 'number' || !Number.isFinite(tail) || tail < 0) return
         const atMs = receivedAtMs - tail
@@ -291,7 +300,7 @@ export class VoiceVadWorkletSegmenter {
         // Reserve before the await: two segments posted back to back must not share a seq.
         const seq = this.seqCursor
         this.seqCursor += 1
-        const segment = await buildPcm16WavSegment({
+        const building = buildPcm16WavSegment({
             seq,
             startedAtMs: options.startedAtMs ?? performance.now(),
             samples,
@@ -301,12 +310,19 @@ export class VoiceVadWorkletSegmenter {
             source: options.source ?? this.source,
             aggressiveness: options.aggressiveness ?? this.aggressiveness,
         })
-        if (slot) {
-            slot.segment = segment
-            if (slot.atMs !== null) segment.speech_end_perf_ms = slot.atMs
-        }
-        this.onSegment(segment)
-        return segment
+        // Hash in parallel, publish in capture order. Even a failed hash must
+        // wait for earlier audio before a subsequent segment may overtake it.
+        const previous = this.order.pending
+        const delivered = Promise.all([previous, building]).then(([, segment]) => {
+            if (slot) {
+                slot.segment = segment
+                if (slot.atMs !== null) segment.speech_end_perf_ms = slot.atMs
+            }
+            this.onSegment(segment)
+            return segment
+        })
+        this.order.pending = delivered.then(() => undefined, () => previous)
+        return delivered
     }
 }
 
@@ -320,20 +336,10 @@ interface SpeechEndSlot {
 const MAX_AWAITING_SPEECH_END = 16
 
 async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
-    if (globalThis.crypto?.subtle) {
-        const digest = await globalThis.crypto.subtle.digest('SHA-256', buffer)
-        return hexFromBytes(new Uint8Array(digest))
-    }
-    return fallbackHashHex(new Uint8Array(buffer))
-}
-
-function fallbackHashHex(bytes: Uint8Array): string {
-    let hash = 0x811c9dc5
-    for (const byte of bytes) {
-        hash ^= byte
-        hash = Math.imul(hash, 0x01000193) >>> 0
-    }
-    return hash.toString(16).padStart(8, '0').repeat(8).slice(0, 64)
+    // The server recomputes this exact digest on both first attempts and retries.
+    if (!globalThis.crypto?.subtle?.digest) throw new Error('SHA-256 is required to upload a voice segment.')
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', buffer)
+    return hexFromBytes(new Uint8Array(digest))
 }
 
 function hexFromBytes(bytes: Uint8Array): string {

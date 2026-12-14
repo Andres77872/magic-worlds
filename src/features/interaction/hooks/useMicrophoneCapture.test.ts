@@ -25,13 +25,30 @@ describe('useMicrophoneCapture', () => {
         })
         const { result } = renderHook(() => useMicrophoneCapture({ consentGranted: true }), { reactStrictMode })
 
+        const attempt = result.current
         await act(async () => {
-            await expect(result.current.start()).resolves.toBe(false)
+            await expect(attempt.start()).resolves.toBe(false)
+            expect(attempt.lastErrorCode()).toBe('permission_denied')
         })
 
         expect(result.current.status).toBe('permission_denied')
         expect(result.current.error).toContain('denied')
         expect(result.current.errorCode).toBe('permission_denied')
+    })
+
+    it('refuses capture before asking for microphone access when it cannot hash the WAV', async () => {
+        const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia)
+        vi.stubGlobal('crypto', { ...globalThis.crypto, subtle: undefined })
+        try {
+            const { result } = renderHook(() => useMicrophoneCapture({ consentGranted: true }))
+            await act(async () => {
+                await expect(result.current.start()).resolves.toBe(false)
+            })
+            expect(result.current.lastErrorCode()).toBe('unsupported')
+            expect(getUserMedia).not.toHaveBeenCalled()
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 
     it('fails closed when the required PCM AudioWorklet path is unavailable', async () => {

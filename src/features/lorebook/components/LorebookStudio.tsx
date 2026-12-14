@@ -9,6 +9,7 @@ import { organizationWorkspaceId, useScopedApi } from '@/shared/hooks/useScopedA
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY, useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { useLorebookExtraction } from '../hooks/useLorebookExtraction'
 import { applyLorebookExtraction } from '../lorebookExtractionSession'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { generateUUID } from '@/utils/uuid'
 import { buildLinkedEditorHash, pageHash } from '@/features/gallery/galleryLinks'
 import { ApiError } from '@/infrastructure/api'
@@ -509,12 +510,16 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                 await compareLatest()
                 return
             }
-            if (!draft.id && error instanceof ApiError && error.status >= 400 && error.status < 500) {
+            if (!sourceSaved && !draft.id && error instanceof ApiError && error.status >= 400 && error.status < 500) {
                 // A rejected create didn't commit. Correcting the input should
                 // send the new body, still under this same draft identity.
                 recordCreation(null, null)
             }
-            setSaveError(sourceSaved ? t('lorebookStudio.resources.errors.extractionAfterSave') : error instanceof Error ? error.message : t('lorebookStudio.shell.errors.saveFailed'))
+            if (sourceSaved) {
+                const recovery = llmRecoveryMessage(error, t)
+                setSaveError(recovery ? `${t('lorebookStudio.resources.errors.savedSource')} ${recovery}`
+                    : t('lorebookStudio.resources.errors.extractionAfterSave'))
+            } else setSaveError(error instanceof Error ? error.message : t('lorebookStudio.shell.errors.saveFailed'))
         } finally {
             setSaving(false)
         }

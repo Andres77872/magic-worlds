@@ -1,9 +1,9 @@
 import { Ban, Code2, Mail, Server } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PageType } from '@/shared'
-import { wordmarks } from '@/assets/marketing'
+import { LandingWordmark } from './LandingWordmark'
 import { Badge, Icon } from '@/ui/primitives'
-import { CONTACT_EMAIL, getLegalPageLinks } from '@/features/legal'
+import { CONTACT_EMAIL, getLegalPageLinks } from '@/features/legal/components/legalContent'
 import { useCookieConsent } from '@/app/hooks/useCookieConsent'
 import { GITHUB_URL } from './landingContent'
 
@@ -13,22 +13,23 @@ interface LandingFooterProps {
 
 export function LandingFooter({ onNavigate }: LandingFooterProps) {
     const { t } = useTranslation()
-    const { reopen } = useCookieConsent()
+    const { openPreferences } = useCookieConsent()
     const legalPageLinks = getLegalPageLinks(t)
     return (
         <footer className="border-t border-parchment-50/[.08] bg-ink-900/40 px-5 py-10 sm:px-8">
             <div className="mx-auto grid w-full max-w-[1160px] gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="max-w-[560px]">
-                    <img src={wordmarks.light} alt="Magic Worlds" className="h-10 w-auto" />
-                    <p className="mt-3 font-narrative text-[16px] leading-relaxed text-parchment-300">
+                    <LandingWordmark className="h-10 w-auto" />
+                    <p className="mt-3 font-narrative text-base leading-relaxed text-parchment-300">
                         {t('landing.footer.tagline')}
                     </p>
+                    <p className="mt-2 text-label text-fg-subtle">{t('cookieConsent.body')}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
-                        <Badge tone="ember">{t('landing.footer.freeForNow')}</Badge>
-                        <Badge tone="neutral" icon={<Icon icon={Server} size={11} />}>
+                        <Badge className="max-w-full whitespace-normal!" tone="ember">{t('landing.footer.freeForNow')}</Badge>
+                        <Badge className="max-w-full whitespace-normal!" tone="neutral" icon={<Icon icon={Server} size={11} />}>
                             {t('landing.footer.serverSaved')}
                         </Badge>
-                        <Badge tone="nsfw" icon={<Icon icon={Ban} size={11} />}>
+                        <Badge className="max-w-full whitespace-normal!" tone="nsfw" icon={<Icon icon={Ban} size={11} />}>
                             {t('landing.footer.noNsfw')}
                         </Badge>
                     </div>
@@ -51,7 +52,7 @@ export function LandingFooter({ onNavigate }: LandingFooterProps) {
                         ))}
                         <button
                             type="button"
-                            onClick={reopen}
+                            onClick={openPreferences}
                             className="w-fit rounded-md py-1 pr-2 text-left font-ui text-[14px] font-semibold text-parchment-200 transition-colors hover:text-ember-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
                         >
                             {t('cookieConsent.manage')}
