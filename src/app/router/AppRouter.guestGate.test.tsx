@@ -1,3 +1,4 @@
+import { APP_WARNING_ACCEPTANCE_KEY } from '@/features/legal/previewAccess'
 import { authSession } from '@/infrastructure/api/authSession'
 import { setAllTestFeatureFlags, setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -37,15 +38,15 @@ vi.mock('../../features/library/components/LibraryPage', () => ({ LibraryPage: (
 vi.mock('../../features/notifications/components/NotificationsPage', () => ({ NotificationsPage: () => <h1>Notifications page</h1> }))
 vi.mock('../../features/characterChat/components/ChatroomPage', () => ({ ChatroomPage: () => <h1>Chatroom page</h1> }))
 vi.mock('../../features/gallery/media/components/MediaGalleryPage', () => ({ MediaGalleryPage: () => <h1>Media page</h1> }))
+vi.mock('../../features/landing/components/GuestLandingPage', () => ({ GuestLandingPage: () => <h1>Landing page</h1> }))
 vi.mock('../../features/landing/components/LandingPage', () => ({ LandingPage: () => <h1>Landing page</h1> }))
 vi.mock('../../features/gallery/components/CommunityGalleryPage', () => ({ CommunityGalleryPage: () => <h1>Community page</h1> }))
 vi.mock('../../features/gallery/components/SharedCardPage', () => ({ SharedCardPage: () => <h1>Shared card page</h1> }))
 vi.mock('../../features/novel/components/NovelDeviceLibrary', () => ({ NovelDeviceLibrary: () => null }))
-vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => null }))
-vi.mock('../../ui/components/MobileTopBar', () => ({ MobileTopBar: () => null }))
+vi.mock('../../ui/components/Sidebar', () => ({ Sidebar: () => <aside>Sidebar</aside> }))
+vi.mock('../../ui/components/MobileTopBar', () => ({ MobileTopBar: () => <div>Mobile navigation</div> }))
 vi.mock('../../ui/components/SidebarNavDrawer', () => ({ SidebarNavDrawer: () => null }))
 vi.mock('../../ui/components/LoginModal', () => ({ LoginModal: () => null }))
-vi.mock('../../ui/components/AppWarningModal', () => ({ AppWarningModal: () => null }))
 vi.mock('../../ui/components/CookieConsentBanner', () => ({ CookieConsentBanner: () => null }))
 vi.mock('../../ui/components/ServicesDownBanner', () => ({ ServicesDownBanner: () => null }))
 vi.mock('../../ui/components/AppUpdateBanner', () => ({ AppUpdateBanner: () => null }))
@@ -58,6 +59,10 @@ vi.mock('../../features/floatingWindows', () => ({ FloatingWindowsLayer: () => n
 import { AppRouter } from './AppRouter'
 
 const originalScrollTo = Element.prototype.scrollTo
+
+// These route tests run on a device that has already entered the app.
+beforeEach(() => localStorage.setItem(APP_WARNING_ACCEPTANCE_KEY, 'accepted'))
+afterEach(() => localStorage.removeItem(APP_WARNING_ACCEPTANCE_KEY))
 
 describe('AppRouter guest gate', () => {
     beforeEach(() => {
@@ -73,13 +78,41 @@ describe('AppRouter guest gate', () => {
         Element.prototype.scrollTo = originalScrollTo
     })
 
+    it('offers a single public home, then gates the signed-in library before it can mount', async () => {
+        localStorage.removeItem(APP_WARNING_ACCEPTANCE_KEY)
+        mocks.page = 'landing'
+        const view = render(<AppRouter />)
+        expect(await screen.findByRole('heading', { name: 'Landing page' })).toBeVisible()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.queryByText('Sidebar')).toBeNull()
+        expect(screen.queryByText('Mobile navigation')).toBeNull()
+        expect(localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY)).toBeNull()
+        mocks.page = 'library'
+        mocks.isAuthenticated = true
+        view.rerender(<AppRouter />)
+        expect(screen.getByRole('dialog', { name: 'Before you continue' })).toBeVisible()
+        expect(screen.queryByRole('heading', { name: 'Library page' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: /I’m 18 or older/ }))
+        expect(await screen.findByRole('heading', { name: 'Library page' })).toBeVisible()
+        expect(localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY)).toBe('accepted')
+    })
+
+    it('leaves a direct tool link without recording acceptance', () => {
+        localStorage.removeItem(APP_WARNING_ACCEPTANCE_KEY)
+        mocks.page = 'character'
+        render(<AppRouter />)
+        fireEvent.click(screen.getByRole('button', { name: 'Leave without confirming' }))
+        expect(mocks.setPage).toHaveBeenCalledWith('landing')
+        expect(localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY)).toBeNull()
+    })
+
     it('invites a guest to sign up instead of rendering the Library', async () => {
         render(<AppRouter />)
 
         expect(await screen.findByRole('heading', { name: 'Your library lives here' })).toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: 'Library page' })).not.toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Create free account' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
         expect(mocks.openLoginModal).toHaveBeenLastCalledWith('register')
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
         expect(mocks.openLoginModal).toHaveBeenLastCalledWith('login')

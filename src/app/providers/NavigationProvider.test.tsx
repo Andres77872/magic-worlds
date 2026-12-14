@@ -138,8 +138,8 @@ describe('NavigationProvider origin stack', () => {
         expect(screen.getByTestId('resource-edit')).toHaveTextContent('new:md')
     })
 
-    it('resolves the removed assets hub hash to not found', () => {
-        window.history.replaceState(null, '', '#/gallery/assets')
+    it.each(['#/gallery/assets', '#/admin/agents'])('opens the not-found page for a retired bookmark %s', hash => {
+        window.history.replaceState(null, '', hash)
         renderNavigation()
 
         expect(screen.getByTestId('page')).toHaveTextContent('not-found')

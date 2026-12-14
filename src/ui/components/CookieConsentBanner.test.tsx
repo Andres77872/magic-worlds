@@ -1,81 +1,60 @@
-import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useCookieConsent } from '@/app/hooks/useCookieConsent'
 import { CookieConsentProvider } from '@/app/providers/CookieConsentProvider'
-import { COOKIE_CONSENT_KEY, readConsent } from '@/app/providers/cookieConsent'
-import { NavigationContext } from '@/app/providers/NavigationProvider'
+import { makeConsent, readConsent, writeConsent } from '@/app/providers/cookieConsent'
 import { CookieConsentBanner } from './CookieConsentBanner'
 
-type NavValue = NonNullable<ComponentProps<typeof NavigationContext.Provider>['value']>
-
-const setPage = vi.fn()
-const navStub: NavValue = { currentPage: 'landing', previousPage: undefined, setPage, goBack: vi.fn(), cardEdit: null, resourceEdit: null, replaceHash: vi.fn(), currentHash: '', registerNavigationInterceptor: () => () => {} }
-
-function renderBanner(children: ReactNode = <CookieConsentBanner />) {
-    return render(
-        <NavigationContext.Provider value={navStub}>
-            <CookieConsentProvider>{children}</CookieConsentProvider>
-        </NavigationContext.Provider>,
-    )
+function Footer() {
+    const { openPreferences } = useCookieConsent()
+    return <button onClick={openPreferences}>Cookies and storage</button>
 }
 
-describe('CookieConsentBanner', () => {
-    beforeEach(() => {
-        localStorage.clear()
-        setPage.mockClear()
-    })
-    afterEach(() => {
-        cleanup()
-        localStorage.clear()
-    })
+function mount() {
+    render(<CookieConsentProvider><Footer /><CookieConsentBanner /></CookieConsentProvider>)
+}
 
-    it('shows the banner when no decision is stored', () => {
-        renderBanner()
-        expect(screen.getByRole('region', { name: /cookie/i })).toBeInTheDocument()
-    })
+afterEach(() => localStorage.clear())
 
-    it('persists "all" and hides the banner when accepting every category', () => {
-        renderBanner()
-        fireEvent.click(screen.getByRole('button', { name: /accept all/i }))
-
-        const stored = readConsent()
-        expect(stored?.decision).toBe('all')
-        expect(stored?.categories.analytics).toBe(true)
-        expect(screen.queryByRole('region', { name: /cookie/i })).toBeNull()
+describe('Storage preferences', () => {
+    it('leaves a new visitor free to read and only shows details on request', () => {
+        mount()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.queryByRole('region')).toBeNull()
+        fireEvent.click(screen.getByText('Cookies and storage'))
+        expect(screen.getByRole('dialog')).toHaveTextContent('There are no analytics or ads')
+        expect(screen.getByRole('link', { name: 'View privacy policy' })).toHaveAttribute('href', '#/privacy')
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(readConsent()).toBeNull()
     })
 
-    it('persists "essential" when declining optional storage', () => {
-        renderBanner()
-        fireEvent.click(screen.getByRole('button', { name: /essential only/i }))
-
-        const stored = readConsent()
-        expect(stored?.decision).toBe('essential')
-        expect(stored?.categories.analytics).toBe(false)
+    it('keeps the dialog open and explains an unsuccessful change when storage is blocked', () => {
+        writeConsent(makeConsent('all', { essential: true, analytics: true }))
+        mount()
+        fireEvent.click(screen.getByText('Cookies and storage'))
+        const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('blocked') })
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Keep essential only' }))
+            expect(screen.getByRole('alert')).toHaveTextContent(/couldn’t save/)
+            expect(readConsent()?.decision).toBe('all')
+        } finally {
+            blocked.mockRestore()
+        }
     })
 
-    it('opens the preferences dialog from Customize', () => {
-        renderBanner()
-        fireEvent.click(screen.getByRole('button', { name: /customize/i }))
-        expect(screen.getByRole('dialog')).toBeInTheDocument()
-    })
-
-    it('routes to the privacy policy from the banner link', () => {
-        renderBanner()
-        fireEvent.click(screen.getByRole('button', { name: /policy/i }))
-        expect(setPage).toHaveBeenCalledWith('privacy')
-    })
-
-    it('does not render when a decision already exists', () => {
-        localStorage.setItem(
-            COOKIE_CONSENT_KEY,
-            JSON.stringify({
-                version: 1,
-                decision: 'all',
-                categories: { essential: true, analytics: true },
-                decidedAt: '2026-06-15T00:00:00.000Z',
-            }),
-        )
-        renderBanner()
-        expect(screen.queryByRole('region', { name: /cookie/i })).toBeNull()
+    it('preserves a previous decision on close and allows withdrawing it explicitly', () => {
+        writeConsent(makeConsent('all', { essential: true, analytics: true }))
+        mount()
+        const footer = screen.getByRole('button', { name: 'Cookies and storage' })
+        fireEvent.click(footer)
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+        expect(readConsent()?.decision).toBe('all')
+        fireEvent.click(footer)
+        fireEvent.click(screen.getByRole('button', { name: 'Keep essential only' }))
+        expect(readConsent()?.categories).toEqual({ essential: true, analytics: false })
+        fireEvent.click(footer)
+        expect(screen.getByRole('dialog')).toHaveTextContent('A session cookie')
+        expect(screen.queryByRole('button', { name: 'Keep essential only' })).toBeNull()
     })
 })

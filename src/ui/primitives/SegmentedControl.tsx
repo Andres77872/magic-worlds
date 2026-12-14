@@ -42,10 +42,12 @@ export function SegmentedControl<T extends string>({
     const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
         const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown'
         const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-        if (!forward && !back) return
+        if (!forward && !back && event.key !== 'Home' && event.key !== 'End') return
         event.preventDefault()
         const delta = forward ? 1 : -1
-        const next = (index + delta + options.length) % options.length
+        const next = event.key === 'Home' ? 0
+            : event.key === 'End' ? options.length - 1
+            : (index + delta + options.length) % options.length
         onChange(options[next].value)
         refs.current[next]?.focus()
     }

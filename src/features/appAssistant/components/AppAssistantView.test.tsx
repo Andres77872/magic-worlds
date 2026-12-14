@@ -59,8 +59,8 @@ describe('AppAssistantView', () => {
     it('invites a signed-out reader to log in', () => {
         const view = props({ signedIn: false })
         render(<AppAssistantView {...view} />)
-        expect(screen.getByRole('heading', { name: 'Your guide to Magic Worlds' })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Log in to chat' }))
+        expect(screen.getByRole('heading', { name: 'Your guide to Reverie' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in to chat' }))
         expect(view.onLogin).toHaveBeenCalled()
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     })

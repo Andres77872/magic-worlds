@@ -32,7 +32,8 @@ const editLorebook = vi.fn()
 const setEditingLorebook = vi.fn()
 const deleteLorebook = vi.fn().mockResolvedValue(undefined)
 const loadData = vi.fn().mockResolvedValue(undefined)
-let authed = true
+let emptyShelves = false
+let dataError: string | undefined
 let loginModalOpen = false
 const openLoginModal = vi.fn()
 
@@ -50,7 +51,7 @@ vi.mock('@/app/hooks/usePlaylist', () => ({
 
 // LandingFooter reaches useCookieConsent through a deep import too.
 vi.mock('@/app/hooks/useCookieConsent', () => ({
-    useCookieConsent: () => ({ reopen: vi.fn() }),
+    useCookieConsent: () => ({ openPreferences: vi.fn() }),
 }))
 
 const CHARACTERS: Character[] = [
@@ -104,13 +105,13 @@ let stories = STORIES
 let characters = CHARACTERS
 
 vi.mock('@/app/hooks', () => ({
-    useAuth: () => ({ isAuthenticated: authed, isLoginModalOpen: loginModalOpen, openLoginModal }),
+    useAuth: () => ({ isAuthenticated: true, isLoginModalOpen: loginModalOpen, openLoginModal }),
     useNavigation: () => ({ setPage }),
     useData: () => ({
         characters,
-        worlds: WORLDS,
+        worlds: emptyShelves ? [] : WORLDS,
         items: [],
-        templateAdventures: TEMPLATES,
+        templateAdventures: emptyShelves ? [] : TEMPLATES,
         inProgressAdventures,
         isLoading: false,
         editCharacter,
@@ -135,18 +136,19 @@ vi.mock('@/app/hooks', () => ({
         stories,
         openStory,
         createStory,
-        lorebooks: LOREBOOKS,
+        lorebooks: emptyShelves ? [] : LOREBOOKS,
         editLorebook,
         setEditingLorebook,
         deleteLorebook,
         ensurePlayCatalog: vi.fn().mockResolvedValue(undefined),
         loadData,
-        loadingState: { isLoading: false },
+        loadingState: { isLoading: false, error: dataError },
     }),
 }))
 
 beforeEach(() => {
-    authed = true
+    dataError = undefined
+    emptyShelves = false
     loginModalOpen = false
     sessionStorage.clear()
     characters = CHARACTERS
@@ -358,82 +360,81 @@ describe('LandingPage (returning dashboard)', () => {
     })
 })
 
-describe('LandingPage (guest)', () => {
-    it('keeps the marketing front door for signed-out visitors', () => {
-        authed = false
-        render(<LandingPage />)
+describe('Signed-in home and invitation', () => {
+    function emptyWorkspace() {
+        characters = []
+        characterChats = []
+        inProgressAdventures = []
+        stories = []
+        emptyShelves = true
+    }
 
-        expect(screen.getByText('Worlds that talk back.')).toBeTruthy()
-        expect(screen.queryByTestId('hero-scene')).toBeNull()
-        expect(screen.queryByTestId('active-adventures')).toBeNull()
+    it('waits for a silent first read and offers independent creation in a confirmed empty workspace', async () => {
+        emptyWorkspace()
+        let done!: () => void
+        loadData.mockReturnValueOnce(new Promise<void>(resolve => { done = resolve }))
+        render(<LandingPage />)
+        expect(screen.queryByRole('button', { name: 'Set up my first chat' })).toBeNull()
+        done()
+        expect(await screen.findByRole('button', { name: 'Set up my first chat' })).toBeVisible()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Build a world' }))
+        expect(setEditingWorld).toHaveBeenCalledWith(null)
+        expect(setPage).toHaveBeenCalledWith('world')
     })
 
-    it('shows one create surface: the illustrated tour, not the duplicate create menu', () => {
-        authed = false
-        render(<LandingPage />)
-
-        expect(screen.getByText('Everything a story needs.')).toBeTruthy()
-        expect(screen.queryByText('Create your own cast and worlds')).toBeNull()
+    it('keeps independent writing in the empty workspace', async () => {
+        emptyWorkspace()
+        const workspace = createWorkspaceTestState({ api: apiService })
+        render(<WorkspaceTestProvider state={workspace}><LandingPage /></WorkspaceTestProvider>)
+        fireEvent.click(await screen.findByRole('button', { name: 'Write a novel' }))
+        expect(await screen.findByRole('dialog')).toBeVisible()
     })
 
-    it('opens sign-up from the hero and remembers what the guest wanted to make', () => {
-        authed = false
+    it('does not mistake an error for a new account', async () => {
+        emptyWorkspace()
+        dataError = 'offline'
         render(<LandingPage />)
+        expect(await screen.findByText(/couldn’t check this workspace/)).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'Set up my first chat' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Create a character' })).toBeNull()
+    })
 
-        fireEvent.click(screen.getAllByRole('button', { name: 'Begin an adventure' })[0])
-
-        expect(openLoginModal).toHaveBeenCalledWith('register')
+    it('offers an optional setup alongside a partial library without reopening it automatically', async () => {
+        emptyWorkspace()
+        characters = [CHARACTERS[0]]
+        const workspace = createWorkspaceTestState({ api: apiService })
+        render(<WorkspaceTestProvider state={workspace}><LandingPage /></WorkspaceTestProvider>)
+        fireEvent.click(screen.getByRole('button', { name: 'Set up a chat' }))
+        expect(await screen.findByRole('button', { name: 'Save character' })).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: 'Leave setup' }))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByTestId('create-band')).toBeVisible()
+        expect(startCharacterChat).not.toHaveBeenCalled()
         expect(setPage).not.toHaveBeenCalled()
-        expect(takeGuestIntent()).toBe('adventure')
     })
 
-    it('leads with the character creator for guests when adventures are off', () => {
-        authed = false
-        setTestFeatureFlags({ adventures: false })
-        render(<LandingPage />)
-
-        fireEvent.click(screen.getAllByRole('button', { name: 'Create your first character' })[0])
-
-        expect(openLoginModal).toHaveBeenCalledWith('register')
-        expect(takeGuestIntent()).toBe('character')
-    })
-
-    it('offers returning visitors a plain sign-in path under the hero', () => {
-        authed = false
-        render(<LandingPage />)
-
-        fireEvent.click(within(screen.getByText('Already have an account?')).getByRole('button', { name: 'Sign in' }))
-
-        expect(openLoginModal).toHaveBeenCalledWith('login')
-    })
-
-    it('forgets the intent when the guest dismisses the login modal', () => {
-        authed = false
-        rememberGuestIntent('world')
-        render(<LandingPage />)
-
-        expect(takeGuestIntent()).toBeNull()
-    })
-
-    it('opens the remembered creator once the guest has signed up', () => {
+    it('opens the remembered creator only once after signup, even in an empty workspace', async () => {
+        emptyWorkspace()
         rememberGuestIntent('character')
-        render(<LandingPage />)
-
-        expect(setEditingCharacter).toHaveBeenCalledWith(null)
-        expect(setPage).toHaveBeenCalledWith('character')
+        loginModalOpen = true
+        const view = render(<LandingPage />)
+        await screen.findByRole('button', { name: 'Set up my first chat' })
+        expect(setPage).not.toHaveBeenCalled()
+        loginModalOpen = false
+        view.rerender(<LandingPage />)
+        await waitFor(() => expect(setEditingCharacter).toHaveBeenCalledWith(null))
+        expect(setPage).toHaveBeenCalledExactlyOnceWith('character')
         expect(takeGuestIntent()).toBeNull()
     })
 
-    it('renders footer policy links and navigates through app state', () => {
-        authed = false
+    it('discards a destination without its grant and stays home', async () => {
+        setTestFeatureFlags({ adventures: false })
+        rememberGuestIntent('adventure')
         render(<LandingPage />)
-
-        expect(screen.getByText('andres@arz.ai')).toBeTruthy()
-        expect(screen.getByText('No illegal or NSFW content')).toBeTruthy()
-
-        fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }))
-
-        expect(setPage).toHaveBeenCalledWith('privacy')
+        expect(await screen.findByText(/This creator isn’t available/)).toBeVisible()
+        expect(setPage).not.toHaveBeenCalled()
+        expect(takeGuestIntent()).toBeNull()
     })
 })
 
@@ -455,6 +456,21 @@ describe('LandingPage in an archived workspace (Workspace R1)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Open chatroom' }))
         expect(setPage).toHaveBeenCalledWith('chatroom')
+    })
+
+    it('keeps an archived empty workspace read-only even after an invitation', async () => {
+        emptyShelves = true
+        characters = []
+        characterChats = []
+        inProgressAdventures = []
+        stories = []
+        rememberGuestIntent('character')
+        renderArchived()
+        expect(await screen.findByRole('heading', { name: 'Your workspace' })).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'Set up my first chat' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Build a world' })).toBeNull()
+        expect(setPage).not.toHaveBeenCalled()
+        expect(takeGuestIntent()).toBeNull()
     })
 
     it('explains instead of starting a chat from the cast rail', async () => {

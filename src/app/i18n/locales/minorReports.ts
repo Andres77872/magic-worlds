@@ -9,7 +9,7 @@
  */
 export const minorReportsEn = {
     title: 'Report a possible minor',
-    intro: 'If you believe someone using Magic Worlds is under 18, tell us. Our team reviews every report.',
+    intro: 'If you believe someone using Reverie is under 18, tell us. Our team reviews every report.',
     subjectKind: {
         label: 'What are you reporting?',
         public_card: 'A public card',
@@ -98,7 +98,7 @@ export const minorReportsEn = {
 
 export const minorReportsEs: typeof minorReportsEn = {
     title: 'Denunciar a un posible menor',
-    intro: 'Si crees que alguien que usa Magic Worlds es menor de 18 años, avísanos. Nuestro equipo revisa cada denuncia.',
+    intro: 'Si crees que alguien que usa Reverie es menor de 18 años, avísanos. Nuestro equipo revisa cada denuncia.',
     subjectKind: {
         label: '¿Qué quieres denunciar?',
         public_card: 'Una carta pública',

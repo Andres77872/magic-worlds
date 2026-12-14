@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Textarea } from '../../../ui/primitives'
+import { Button, Textarea } from '@/ui/primitives'
 
 interface EditModeProps {
     initialContent: string
@@ -13,11 +13,15 @@ export function EditMode({ initialContent, isUser, onSave, onCancel }: EditModeP
     const { t } = useTranslation()
     const [editContent, setEditContent] = useState(initialContent)
 
-    useEffect(() => {
-        setEditContent(initialContent)
-    }, [initialContent])
+    const panelRef = useRef<HTMLDivElement>(null)
+    const hintId = useId()
+
+    useLayoutEffect(() => {
+        panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+    }, [])
 
     const handleSave = () => {
+        if (!editContent.trim()) return
         if (editContent.trim() !== initialContent) {
             onSave(editContent.trim())
         } else {
@@ -26,6 +30,7 @@ export function EditMode({ initialContent, isUser, onSave, onCancel }: EditModeP
     }
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault()
             handleSave()
@@ -36,8 +41,11 @@ export function EditMode({ initialContent, isUser, onSave, onCancel }: EditModeP
     }
 
     return (
-        <div className="flex flex-col gap-2">
+        <div ref={panelRef} className="flex flex-col gap-2">
             <Textarea
+                aria-label={t('interaction.actions.editMessage')}
+                aria-describedby={hintId}
+                className="max-h-[min(14rem,25dvh)] text-base!"
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -50,13 +58,13 @@ export function EditMode({ initialContent, isUser, onSave, onCancel }: EditModeP
                 rows={isUser ? 3 : 8}
             />
             <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={handleSave} disabled={!editContent.trim()}>
+                <Button size="sm" className="pointer-coarse:min-h-11" onClick={handleSave} disabled={!editContent.trim()}>
                     {t('common.save')}
                 </Button>
-                <Button variant="secondary" size="sm" onClick={onCancel}>
+                <Button variant="secondary" size="sm" className="pointer-coarse:min-h-11" onClick={onCancel}>
                     {t('common.cancel')}
                 </Button>
-                <span className="text-[12px] italic text-parchment-400">
+                <span id={hintId} className="text-caption text-parchment-200 pointer-coarse:sr-only">
                     {t('interaction.edit.keyboardHint')}
                 </span>
             </div>

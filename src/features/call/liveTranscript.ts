@@ -2,8 +2,7 @@
  * The running transcript of the live call: every final user line (STT) and every
  * character reply as it streams, in order. Captions show only the current turn;
  * this keeps the whole conversation so the call screen can show it and the end
- * panel can recap it. It is a view of the socket frames only — the saved
- * transcript (Calls history) stays the server's.
+ * panel can recap it. After a disconnect, saved turns fill gaps in the stream.
  *
  * Fed by `useVoiceCallController` through `reduceLiveTranscript`:
  * - `transcript_final` adds the user line. A newer utterance that superseded an
@@ -15,6 +14,7 @@
  * - a failed turn that said nothing drops its empty line.
  */
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
+import type { CallTranscriptSegment } from '@/shared/types/voice.types'
 
 export interface LiveTranscriptLine {
     /** `${role}:${turnId}` — stable React key. */
@@ -30,6 +30,7 @@ export interface LiveTranscriptLine {
 
 export type LiveTranscriptEvent =
     | { type: 'reset' }
+    | { type: 'recover'; segments: readonly CallTranscriptSegment[] }
     | { type: 'user_final'; turnId: string; text: string }
     | { type: 'assistant_start'; turnId: string }
     | { type: 'assistant_delta'; turnId: string; content: string }
@@ -38,9 +39,6 @@ export type LiveTranscriptEvent =
     | { type: 'assistant_interrupted'; turnId: string }
     /** The call is over: nothing streams any more. */
     | { type: 'settle' }
-
-/** A long call keeps its most recent lines; the saved transcript has them all. */
-export const LIVE_TRANSCRIPT_MAX_LINES = 200
 
 const EMPTY: readonly LiveTranscriptLine[] = Object.freeze([])
 
@@ -52,8 +50,35 @@ function lineId(role: LiveTranscriptLine['role'], turnId: string): string {
     return `${role}:${turnId}`
 }
 
-function cap(lines: LiveTranscriptLine[]): LiveTranscriptLine[] {
-    return lines.length > LIVE_TRANSCRIPT_MAX_LINES ? lines.slice(lines.length - LIVE_TRANSCRIPT_MAX_LINES) : lines
+function recoverTranscript(lines: readonly LiveTranscriptLine[], segments: readonly CallTranscriptSegment[]): readonly LiveTranscriptLine[] {
+    const live = new Map(lines.map((line) => [line.id, line]))
+    const confirmed = new Map<string, LiveTranscriptLine>()
+    // The response is ordered by utterance. Group the two roles by turn,
+    // including a live reply whose user line was the only persisted one.
+    const turns = new Set<string>()
+    for (const segment of segments) {
+        const { turn_id: turnId, role, text } = segment
+        if (!turnId || typeof text !== 'string' || !text.trim() || (role !== 'assistant' && role !== 'user')) continue
+        const id = lineId(role, turnId)
+        const prior = live.get(id)
+        turns.add(turnId)
+        // A late read may predate a voluntary cut or contain only a prefix.
+        // The user receipt holds the last segment of a merged utterance.
+        const keepVisible = prior && (prior.interrupted || (prior.text.length > text.length
+            && (role === 'user' || prior.text.startsWith(text))))
+        confirmed.set(id, { id, turnId, role, text: keepVisible ? prior.text : text, streaming: false, interrupted: prior?.interrupted ?? false })
+    }
+    if (!confirmed.size) return lines
+    for (const line of lines) turns.add(line.turnId)
+    const merged: LiveTranscriptLine[] = []
+    for (const turnId of turns) {
+        for (const role of ['user', 'assistant'] as const) {
+            const id = lineId(role, turnId)
+            const line = confirmed.get(id) ?? live.get(id)
+            if (line) merged.push(line)
+        }
+    }
+    return merged
 }
 
 function updateAssistant(
@@ -75,6 +100,8 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
     switch (event.type) {
         case 'reset':
             return lines.length ? EMPTY : lines
+        case 'recover':
+            return recoverTranscript(lines, event.segments)
         case 'settle':
             return lines.some((line) => line.streaming) ? lines.map((line) => (line.streaming ? { ...line, streaming: false } : line)) : lines
         case 'user_final': {
@@ -92,17 +119,17 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
             if (last?.role === 'user' && normalize(text).includes(normalize(last.text))) {
                 return [...lines.slice(0, -1), { ...last, id: lineId('user', event.turnId), turnId: event.turnId, text }]
             }
-            return cap([...lines, { id: lineId('user', event.turnId), turnId: event.turnId, role: 'user', text, streaming: false, interrupted: false }])
+            return [...lines, { id: lineId('user', event.turnId), turnId: event.turnId, role: 'user', text, streaming: false, interrupted: false }]
         }
         case 'assistant_start': {
             if (lines.some((line) => line.role === 'assistant' && line.turnId === event.turnId)) return lines
             // Any older reply still marked streaming is over once a new one starts.
             const settled = lines.map((line) => (line.streaming ? { ...line, streaming: false } : line))
-            return cap([...settled, { id: lineId('assistant', event.turnId), turnId: event.turnId, role: 'assistant', text: '', streaming: true, interrupted: false }])
+            return [...settled, { id: lineId('assistant', event.turnId), turnId: event.turnId, role: 'assistant', text: '', streaming: true, interrupted: false }]
         }
         case 'assistant_delta':
             if (!event.content) return lines
-            return updateAssistant(lines, event.turnId, (line) => (line.interrupted ? line : { ...line, text: `${line.text}${event.content}` }))
+            return updateAssistant(lines, event.turnId, (line) => (line.interrupted || !line.streaming ? line : { ...line, text: `${line.text}${event.content}` }))
         case 'assistant_truncate': {
             if (!Number.isInteger(event.keptChars) || event.keptChars < 0) return lines
             return updateAssistant(lines, event.turnId, (line) => {

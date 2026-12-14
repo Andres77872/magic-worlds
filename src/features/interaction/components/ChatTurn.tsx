@@ -1,10 +1,11 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleStop, Phone } from 'lucide-react'
 import type { ChatNarratorIdentity, ChatResponseSegment, ForwardOption, TurnEntry } from '../../../shared'
-import { Badge, cx, Eyebrow, Icon } from '../../../ui/primitives'
+import { DialogueBubble } from '@/ui/components/common/DialogueBubble'
+import { Badge, cx, Icon } from '@/ui/primitives'
 import type { TriggerMatcher } from '@/features/lorebook'
 import { formatApiTime } from '@/utils/time'
 import { segmentsToPlainText } from '@/utils/chatSegments'
@@ -61,6 +62,7 @@ interface ChatTurnProps {
     deleting?: boolean
     /** Session-lore matcher passed to ChatMessage for inline trigger marking. */
     loreMatcher?: TriggerMatcher | null
+    persona?: { name: string; image_url?: string | null }
     /** The single AI character of a 1:1 chat: its portrait replaces the GM glyph. */
     aiSpeaker?: { id: string; name: string; imageUrl?: string | null }
     /** Stored versions of the latest reply; with a selector, the player can switch between them. */
@@ -90,12 +92,13 @@ interface ChatTurnProps {
 // Memoized: the panel re-renders on every streaming delta and composer
 // keystroke — untouched turns keep their object identity and must not re-run
 // their markdown rendering.
-export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onRegenerateClick, onDeleteClick, onConfirmDeleteClick, onCancelDeleteClick, onEditClick, onRequestNarration, onAttestNarration, narrationUnavailable = false, aiLabel, showForwardOptions = true, showImage = true, images, actionsDisabled = false, confirmingDelete = false, deleting = false, loreMatcher, aiSpeaker, versions, onSelectVersion, versionsDisabled = false, onRefreshVoice, onEditNarratorVoice, refreshDisabled, onNarrationPlayingChange, onOpenCallTranscript, incomplete }: ChatTurnProps) {
+export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onRegenerateClick, onDeleteClick, onConfirmDeleteClick, onCancelDeleteClick, onEditClick, onRequestNarration, onAttestNarration, narrationUnavailable = false, aiLabel, showForwardOptions = true, showImage = true, images, actionsDisabled = false, confirmingDelete = false, deleting = false, loreMatcher, aiSpeaker, persona, versions, onSelectVersion, versionsDisabled = false, onRefreshVoice, onEditNarratorVoice, refreshDisabled, onNarrationPlayingChange, onOpenCallTranscript, incomplete }: ChatTurnProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const resolvedAiLabel = aiLabel ?? t('interaction.chat.gameMaster')
     const isUser = turn.type === 'user'
     const [isEditing, setIsEditing] = useState(false)
+    const editButtonRef = useRef<HTMLButtonElement>(null)
     const callReply = isCallReply(turn)
     const callTurn = isCallTurn(turn)
     const callSessionId = turnVoiceSessionId(turn)
@@ -107,15 +110,17 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
         setIsEditing(true)
     }
 
+    const closeEditor = () => {
+        setIsEditing(false)
+        // The action row re-mounts when the inline editor closes.
+        requestAnimationFrame(() => editButtonRef.current?.focus())
+    }
+
     const handleEditSave = (content: string) => {
         if (onEditClick && content.trim() !== readableContent.trim()) {
             onEditClick(turn.id, content.trim())
         }
-        setIsEditing(false)
-    }
-
-    const handleEditCancel = () => {
-        setIsEditing(false)
+        closeEditor()
     }
 
     const hasNarration = Boolean(turn.ttsUrl || turn.ttsAssets?.length || turn.ttsSegments?.length)
@@ -124,71 +129,73 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
     const display = useMemo(() => callTurnDisplay(turn), [turn])
     const readableContent = display.segments?.length ? segmentsToPlainText(display.segments, t) : display.content
 
-    return (
-        <article className={cx('mb-8 flex gap-3', isUser && 'flex-row-reverse')} data-testid={isIncomplete ? 'partial-reply' : undefined}>
-            <ChatAvatar isUser={isUser} aiName={aiSpeaker?.name} aiImageUrl={aiSpeaker?.imageUrl} thinking={turn.isStreaming} />
+    const speaker = isUser ? t('interaction.chat.player') : turn.narratorIdentity?.name || resolvedAiLabel
 
-            <div className={cx('flex min-w-0 max-w-[640px] flex-1 flex-col gap-2', isUser ? 'items-end' : 'items-start')}>
-                <header className={cx('flex min-h-8 w-full min-w-0 items-center gap-3', isUser && 'flex-row-reverse')}>
-                    <Eyebrow tone={isUser ? 'ember' : 'arcane'} className="min-w-0 truncate">
-                        {isUser ? t('interaction.chat.player') : turn.narratorIdentity?.name || resolvedAiLabel}
-                    </Eyebrow>
-                    {incomplete && (
-                        <Badge tone="neutral" icon={<Icon icon={incomplete.reason === 'stopped' ? CircleStop : CircleAlert} size={11} />}>
-                            {t('interaction.chat.incomplete')}
-                        </Badge>
-                    )}
-                    {callTurn && (
-                        callSessionId && onOpenCallTranscript ? (
-                            <button
-                                type="button"
-                                onClick={() => onOpenCallTranscript(callSessionId)}
-                                className="inline-flex shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-arcane-400"
-                                title={t('interaction.chat.viewCallTranscript')}
-                                data-testid="chat-turn-call-badge"
-                            >
-                                <Badge tone="arcane" icon={<Icon icon={Phone} size={11} />}>
+    return (
+        <article className="@container mb-2 last:mb-0 sm:mb-4" aria-label={speaker} data-testid={isIncomplete ? 'partial-reply' : undefined}>
+            <div className={cx('flex min-w-0 flex-col gap-1', isUser ? 'ml-auto max-w-xl items-end' : 'max-w-2xl items-start')}>
+                <DialogueBubble
+                    speaker={speaker}
+                    isUser={isUser}
+                    editing={isEditing}
+                    avatar={<ChatAvatar isUser={isUser} persona={persona} aiName={aiSpeaker?.name} aiImageUrl={aiSpeaker?.imageUrl} thinking={turn.isStreaming} />}
+                    metadata={<>
+                        {incomplete && (
+                            <Badge tone="neutral" icon={<Icon icon={incomplete.reason === 'stopped' ? CircleStop : CircleAlert} size={11} />}>
+                                {t('interaction.chat.incomplete')}
+                            </Badge>
+                        )}
+                        {callTurn && (
+                            callSessionId && onOpenCallTranscript ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onOpenCallTranscript(callSessionId)}
+                                    className="inline-flex min-h-6 shrink-0 items-center rounded-full pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-arcane-400"
+                                    title={t('interaction.chat.viewCallTranscript')}
+                                    data-testid="chat-turn-call-badge"
+                                >
+                                    <Badge tone="arcane" icon={<Icon icon={Phone} size={11} />}>
+                                        {t('interaction.chat.callBadge')}
+                                    </Badge>
+                                </button>
+                            ) : (
+                                <Badge tone="arcane" icon={<Icon icon={Phone} size={11} />} data-testid="chat-turn-call-badge">
                                     {t('interaction.chat.callBadge')}
                                 </Badge>
-                            </button>
-                        ) : (
-                            <Badge tone="arcane" icon={<Icon icon={Phone} size={11} />} data-testid="chat-turn-call-badge">
-                                {t('interaction.chat.callBadge')}
-                            </Badge>
-                        )
-                    )}
-                    <time dateTime={turn.timestamp} className="shrink-0 font-mono text-caption text-parchment-400">
-                        {formatApiTime(turn.timestamp)}
-                    </time>
-                </header>
-
-                <div className={cx('w-full min-w-0', isUser && 'flex flex-col items-end')}>
+                            )
+                        )}
+                        <time dateTime={turn.timestamp} className="text-caption tabular-nums text-parchment-300">
+                            {formatApiTime(turn.timestamp)}
+                        </time>
+                    </>}
+                >
                     {isEditing ? (
                         <EditMode
+                            key={turn.id}
                             initialContent={readableContent}
                             isUser={isUser}
                             onSave={handleEditSave}
-                            onCancel={handleEditCancel}
+                            onCancel={closeEditor}
                         />
                     ) : (
                         <ChatMessage content={readableContent} isUser={isUser} isStreaming={turn.isStreaming} segments={display.segments} narratorIdentity={turn.narratorIdentity} aiLabel={resolvedAiLabel} loreMatcher={loreMatcher} soloSpeakerId={aiSpeaker?.id} />
                     )}
-                    {!isUser && !isEditing && showImage && !isIncomplete && (
-                        <ChatTurnImages
-                            messageId={turn.assistantMessageId}
-                            images={images}
-                            hasPrompt={Boolean(turn.imagePrompt)}
-                            streaming={turn.isStreaming}
-                        />
-                    )}
-                </div>
+                </DialogueBubble>
 
+                {!isUser && !isEditing && showImage && !isIncomplete && (
+                    <ChatTurnImages
+                        messageId={turn.assistantMessageId}
+                        images={images}
+                        hasPrompt={Boolean(turn.imagePrompt)}
+                        streaming={turn.isStreaming}
+                    />
+                )}
                 {incomplete && <UnsavedReplyNotice {...incomplete} aiLabel={resolvedAiLabel} kept />}
 
                 {/* Utilities follow their content, leaving the speaker line and prose quiet.
                     Keep them visible for keyboard, touch, and first-time readers. */}
                 {!isEditing && (
-                    <div className="flex max-w-full flex-wrap items-center gap-0.5">
+                    <div className={cx('flex max-w-full flex-wrap items-center gap-0.5', isUser ? 'justify-end pr-[44px] @sm:pr-12' : 'pl-[44px] @sm:pl-12')}>
                         {versions && onSelectVersion && versions.ids.length > 1 && !isIncomplete && (
                             <ReplyVersionSwitcher
                                 index={versions.index}
@@ -221,6 +228,7 @@ export const ChatTurn = memo(function ChatTurn({ turn, onForwardOptionClick, onR
                             isStreaming={turn.isStreaming}
                             actionsDisabled={actionsDisabled}
                             messageContent={readableContent}
+                            editButtonRef={editButtonRef}
                             onEditClick={!callTurn && !isIncomplete && onEditClick ? handleEditStart : undefined}
                             onRegenerateClick={isIncomplete ? undefined : onRegenerateClick}
                             onDeleteClick={onDeleteClick}

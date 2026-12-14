@@ -78,7 +78,7 @@ export function CharacterChatSidebar({
 
     return (
         <div className="flex h-full flex-col bg-ink-900">
-            <div className="flex items-center gap-2 border-b border-parchment-50/10 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
                 <Button variant="ghost" size="sm" onClick={onBack} iconLeft={<ArrowLeft size={16} />}>
                     {t('common.back')}
                 </Button>
@@ -87,8 +87,8 @@ export function CharacterChatSidebar({
                 </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto">
-                <Portrait name={heading} src={resolveMediaUrl(lead?.image_url)} height={200}>
+            <div className="flex-1 overflow-y-auto [overflow-wrap:anywhere]">
+                <Portrait name={heading} src={resolveMediaUrl(lead?.image_url)} height={200} className="[&>img]:object-[50%_20%]">
                     {isGroup && (
                         <div className="absolute bottom-3 left-3 z-[2] flex items-center gap-2 rounded-full border border-arcane-500/35 bg-ink-900/70 px-3 py-1.5 text-arcane-200 backdrop-blur">
                             <Icon icon={Users} size={14} />
@@ -235,7 +235,7 @@ export function CharacterChatSidebar({
                             </>
                         )
                     )}
-                    <Button variant="secondary" onClick={() => onEditCharacter(lead)} iconLeft={<Pencil size={15} />} className="w-full">
+                    <Button variant="secondary" onClick={() => onEditCharacter(lead)} iconLeft={<Pencil size={15} />} className="w-full whitespace-normal!">
                         {t('characterChat.sidebar.editCharacter')}
                     </Button>
                 </div>

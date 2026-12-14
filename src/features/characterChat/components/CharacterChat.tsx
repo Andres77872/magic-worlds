@@ -171,9 +171,9 @@ function CharacterChatView({
     // Text-only here — voice is its own CallScreen surface. Stable config per character.
     const chatConfig = useMemo(
         () => (sessionWorkspaceId && sessionApi
-            ? characterChatConfig({ workspaceId: sessionWorkspaceId, api: sessionApi }, chatTitle, { group: isGroup })
+            ? characterChatConfig({ workspaceId: sessionWorkspaceId, api: sessionApi }, chatTitle, { group: isGroup, t })
             : null),
-        [chatTitle, isGroup, sessionApi, sessionWorkspaceId],
+        [chatTitle, isGroup, sessionApi, sessionWorkspaceId, t],
     )
     // Cast identities for segment attribution: persisted turns only keep
     // speaker_id/speaker_name, so portraits resolve from this roster (segment
@@ -191,6 +191,7 @@ function CharacterChatView({
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ink-800 lg:flex-row">
             <InteractionTopBar
                 title={chatTitle}
+                character={isGroup ? undefined : cast[0]}
                 mode="chat"
                 onToggleLeft={() => setSidebarOpen((v) => !v)}
                 leftOpen={sidebarOpen}
@@ -231,6 +232,7 @@ function CharacterChatView({
                         config={chatConfig}
                         llmFeature={chat.kind === 'character_group' ? 'chat_group' : 'chat_character'}
                         speakerRoster={speakerRoster}
+                        persona={chat.persona}
                         isGroupChat={chat.kind === 'character_group'}
                     /> : <LoadingSpinner />}
                 </div>

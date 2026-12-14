@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredConversationMessage } from '../../shared'
 import type { ApiService } from '../../infrastructure/api'
+import { i18n } from '@/app/i18n'
 import { setTestAccessToken } from '@/test-utils/authSession'
 import { chatModels } from '@/shared/ai/chatModels'
 import { adventureChatConfig, characterChatConfig, storedMessagesToTurns } from './chatSessionConfig'
@@ -209,6 +210,14 @@ describe('the models a chat keeps for itself', () => {
     }
 
     beforeEach(() => { setTestAccessToken('chat-history-token'); chatModels.clear() })
+
+    it('keeps the chat and composer in the chosen language after the draft is saved', () => {
+        const { api } = client(async () => ({}))
+        const { copy } = characterChatConfig({ workspaceId: WORKSPACE, api }, 'Iria', { t: i18n.getFixedT('es') })
+        expect(copy.emptyTitle).toBe('Chat con Iria')
+        expect(copy.placeholder).toBe('Escribe a Iria…')
+        expect(copy.loadingHint).toBe('Iria está respondiendo…')
+    })
 
     it('are handed to the shared store by every read of its messages', async () => {
         const { api } = client(async () => ({ adventure_id: 7, version: 1, messages: [], model_choices: { llm_profile_id: TEXT, image_profile_id: IMAGE } }))

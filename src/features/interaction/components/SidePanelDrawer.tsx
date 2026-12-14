@@ -45,6 +45,8 @@ export function SidePanelDrawer({ side, open, onClose, label, children, dockAt =
             <aside
                 className={cx(
                     'w-80 shrink-0 overflow-y-auto bg-ink-900',
+                    // Leave room for the conversation when the root text size is enlarged.
+                    dockAt === 'xl' ? 'max-w-[min(320px,30%)]' : 'max-w-[min(320px,40%)]',
                     side === 'left' ? 'border-r border-parchment-50/[.08]' : 'border-l border-parchment-50/[.08]',
                 )}
             >

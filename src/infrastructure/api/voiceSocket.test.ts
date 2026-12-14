@@ -361,6 +361,90 @@ describe('VoiceSocket', () => {
         expect(onMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'voice_error' }))
     })
 
+    it.each(['opening', 'waiting for a snapshot', 'refreshing'])('ends once at the original deadline even while %s', async (phase) => {
+        vi.useFakeTimers()
+        let resolveRefresh!: (value: string) => void
+        configureVoiceSocketAuthRefresh(() => new Promise((resolve) => { resolveRefresh = resolve }))
+        const onMessage = vi.fn()
+        const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage })
+        socket.connect(startFrame())
+        const first = MockWebSocket.instances[0]
+        first.emitOpen()
+        first.emitMessage(READY_FRAME)
+        first.emitClose(1006)
+        await vi.advanceTimersByTimeAsync(500)
+        const retry = MockWebSocket.instances[1]
+        if (phase !== 'opening') retry.emitOpen()
+        if (phase === 'refreshing') retry.emitClose(4401)
+        await vi.advanceTimersByTimeAsync(14_499)
+        expect(socket.isResuming).toBe(true)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(socket.isResuming).toBe(false)
+        if (phase === 'refreshing') resolveRefresh('late-token')
+        retry.emitOpen()
+        retry.emitMessage(READY_FRAME)
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(MockWebSocket.instances).toHaveLength(2)
+        expect(onMessage).toHaveBeenCalledTimes(2)
+        expect(onMessage).toHaveBeenLastCalledWith(expect.objectContaining({ code: 'VOICE_CONNECTION_LOST', fatal: true }))
+    })
+
+    it('keeps the same call on a transient refresh failure and waits for its matching snapshot', async () => {
+        vi.useFakeTimers()
+        configureVoiceSocketAuthRefresh(vi.fn().mockRejectedValueOnce({ status: 503 }))
+        const onMessage = vi.fn()
+        const socket = new VoiceSocket(7, WORKSPACE_ID, {
+            onMessage, getAudioCursor: () => ({ turn_id: 'turn-2', last_received_audio_seq: 1 }),
+        })
+        socket.connect(startFrame())
+        const first = MockWebSocket.instances[0]
+        first.emitOpen()
+        first.emitMessage(READY_FRAME)
+        first.emitClose(1006)
+        await vi.advanceTimersByTimeAsync(500)
+        MockWebSocket.instances[1].emitOpen()
+        MockWebSocket.instances[1].emitClose(4401)
+        await vi.advanceTimersByTimeAsync(1_000)
+        const next = MockWebSocket.instances[2]
+        next.emitOpen()
+        expect(JSON.parse(next.send.mock.calls[0][0])).toEqual({
+            type: 'voice_resume', voice_session_id: 'voice-1', last_segment_seq: 0, turn_id: 'turn-2', last_received_audio_seq: 1,
+        })
+        const snapshot = { type: 'voice_state_snapshot', state: 'assistant_speaking', status: 'active',
+            voice_session_id: 'voice-1', last_segment_seq: 0, last_audio_seq: 1, server_time_ms: 4 }
+        next.emitMessage({ ...snapshot, voice_session_id: 'voice-2' })
+        next.emitMessage({ ...snapshot, last_audio_seq: -1 })
+        next.emitMessage({ type: 'voice_audio_chunk', voice_session_id: 'voice-1', turn_id: 'turn-2', seq: 3 })
+        expect(socket.isResuming).toBe(true)
+        expect(socket.sendBargeIn('turn-2')).toBe(false)
+        next.emitMessage(snapshot)
+        expect(socket.isResuming).toBe(false)
+        await vi.advanceTimersByTimeAsync(16_000)
+        expect(onMessage.mock.calls.map(([message]) => message.type)).toEqual(['voice_ready', 'voice_state_snapshot'])
+        for (const seq of [3, 2]) next.emitMessage({ type: 'voice_audio_chunk', voice_session_id: 'voice-1', turn_id: 'turn-2', seq })
+        expect(onMessage.mock.calls.slice(-2).map(([message]) => message.seq)).toEqual([3, 2])
+        socket.close()
+    })
+
+    it('does not reopen a call ended manually during auth recovery', async () => {
+        vi.useFakeTimers()
+        let finish!: (value: string) => void
+        configureVoiceSocketAuthRefresh(() => new Promise((resolve) => { finish = resolve }))
+        const onMessage = vi.fn()
+        const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage })
+        socket.connect(startFrame())
+        MockWebSocket.instances[0].emitOpen()
+        MockWebSocket.instances[0].emitMessage(READY_FRAME)
+        MockWebSocket.instances[0].emitClose(1006)
+        await vi.advanceTimersByTimeAsync(500)
+        MockWebSocket.instances[1].emitClose(4401)
+        socket.close()
+        finish('token')
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(MockWebSocket.instances).toHaveLength(2)
+        expect(onMessage).toHaveBeenCalledTimes(1)
+    })
+
     it('gives up once the resume window passes', async () => {
         vi.useFakeTimers()
         const onMessage = vi.fn()

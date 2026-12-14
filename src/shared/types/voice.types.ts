@@ -111,6 +111,12 @@ export interface VoiceSegmentMetadata {
     vad: VoiceSegmentVadMetadata
 }
 
+/** Consecutive MP3 chunks accepted by the player, independent of microphone uploads and played_ms. */
+export interface VoiceAudioCursor {
+    turn_id?: string
+    last_received_audio_seq: number
+}
+
 export type VoiceSocketClientFrame =
     | {
         type: 'voice_start'
@@ -122,7 +128,7 @@ export type VoiceSocketClientFrame =
         /** App-profile intent pinned for this call; voice frames never carry provider credentials. */
         llm?: Pick<LlmRequest, 'selection' | 'expected_revision_id'>
     }
-    | { type: 'voice_resume'; voice_session_id: string; last_segment_seq: number }
+    | ({ type: 'voice_resume'; voice_session_id: string; last_segment_seq: number } & Partial<VoiceAudioCursor>)
     | {
         type: 'voice_barge_in'
         reason: 'barge_in'
@@ -189,6 +195,10 @@ export type VoiceSocketServerFrame =
         status: string
         last_segment_seq: number
         last_audio_seq: number
+        turn_id?: string
+        audio_final?: boolean
+        audio_interrupted?: boolean
+        turn_finished?: boolean
         server_time_ms: number
     }
     | { type: 'voice_status'; state: VoiceCallState; message?: string; retry_after_seconds?: number }

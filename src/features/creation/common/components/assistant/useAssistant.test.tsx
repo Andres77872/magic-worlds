@@ -1413,7 +1413,7 @@ describe('requests refused before they were admitted', () => {
 
     it.each([
         ['ASSISTANT_TOOLSET_DISABLED', 403, 'creation.common.assistant.notices.toolsChanged'],
-        ['ASSISTANT_TOOL_UNAVAILABLE', 403, 'creation.common.assistant.notices.toolUnavailable'],
+        ['ASSISTANT_TOOL_UNAVAILABLE', 403, 'creation.common.assistant.notices.toolUnavailableInAsk'],
         ['ASSISTANT_TARGET_CAS_REQUIRED', 422, 'creation.common.assistant.notices.targetMismatch'],
     ])('explains %s and builds the next try again', async (code, status, key) => {
         mocks.streamAssistantMessage.mockImplementationOnce(async (_id: number, _body: unknown, emit: (event: AssistantStreamEvent) => void) =>
@@ -1429,6 +1429,17 @@ describe('requests refused before they were admitted', () => {
         act(() => result.current.retry())
         await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
         expect(streamCalls()[1][3].requestId).not.toBe(streamCalls()[0][3].requestId)
+    })
+
+    it('explains how to switch modes for an unavailable tool but keeps stream errors separate', async () => {
+        mocks.streamAssistantMessage
+            .mockRejectedValueOnce(new ApiError(403, 'Unavailable', { code: 'ASSISTANT_TOOL_UNAVAILABLE' }))
+            .mockRejectedValueOnce(new ApiError(502, 'Bad stream', { code: 'LLM_EXECUTION_STREAM_INVALID' }))
+        const { result } = await mount('app')
+        await act(async () => { await result.current.send('Create a character card') })
+        expect(result.current.notice?.message).toContain('Edit selected')
+        await act(async () => { await result.current.send('What characters do I have?') })
+        expect(result.current.notice?.message).toBe(i18n.t('llmProfiles.recovery.LLM_EXECUTION_STREAM_INVALID'))
     })
 
     it('asks to check a changed server attempt without dispatching a second write', async () => {

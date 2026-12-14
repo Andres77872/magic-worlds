@@ -92,6 +92,27 @@ describe('LorebookStudio source save and explicit extraction', () => {
         expect(save).toBeEnabled()
     })
 
+    it('keeps an embedded resource and offers model recovery for a known 422 after saving', async () => {
+        mocks.extract.mockRejectedValueOnce(new ApiError(422, 'private detail', { code: 'PROVIDER_MODEL_UNAVAILABLE' }))
+        render(studio())
+        fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
+        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('lorebookStudio.resources.errors.savedSource')
+        expect(alert).toHaveTextContent('llmProfiles.recovery.PROVIDER_MODEL_UNAVAILABLE')
+        expect(alert).not.toHaveTextContent('private detail')
+        expect(screen.getByText('resource-1:pending')).toBeInTheDocument()
+        expect(mocks.setEditing).toHaveBeenCalledWith(expect.objectContaining({ id: 'book-1' }))
+        // The API returns evaluated sources, including their hashes, on update.
+        mocks.update.mockResolvedValueOnce(book('book-1'))
+        mocks.extract.mockResolvedValueOnce(extractionResult({ lorebook_id: 'book-1' }))
+            .mockResolvedValueOnce(extractionResult({ resource_id: 'resource-2', lorebook_id: 'book-1' }))
+        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        await waitFor(() => expect(screen.getByText('resource-2:completed')).toBeInTheDocument())
+        expect(mocks.create).toHaveBeenCalledTimes(1)
+        expect(mocks.reconcile).not.toHaveBeenCalled()
+    })
+
     it('retains the new book and completed resources when a later extraction fails', async () => {
         mocks.extract.mockImplementationOnce(async () => {
             expect(mocks.setEditing).toHaveBeenCalledWith(expect.objectContaining({ id: 'book-1' }))

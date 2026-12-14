@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiService } from '@/infrastructure/api'
 import { i18n } from '@/app/i18n'
 import { AttestationContext, type AttestationContextValue } from '@/features/legal/attestation/attestationContext'
 import { LoginModal } from './LoginModal'
 
+const loginWithGoogle = vi.fn()
 const login = vi.fn()
 const register = vi.fn()
 const clearError = vi.fn()
@@ -13,6 +15,7 @@ let authError: string | null = null
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({
         login,
+        loginWithGoogle,
         register,
         isLoading: false,
         error: authError,
@@ -48,7 +51,7 @@ function tickAttestations() {
 }
 
 function fillCredentials(username = 'aria', password = 'hunter22') {
-    fireEvent.change(screen.getByLabelText(/^username$/i), { target: { value: username } })
+    fireEvent.change(screen.getByLabelText(/^username(?: or verified email)?$/i), { target: { value: username } })
     fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: password } })
 }
 
@@ -194,15 +197,118 @@ describe('LoginModal', () => {
         expect(clearError).toHaveBeenCalled()
     })
 
-    it('also switches modes from the footer link', () => {
-        renderModal()
-        fireEvent.click(screen.getByRole('button', { name: 'Create an account' }))
-        expect(screen.getByRole('radio', { name: 'Create account' })).toHaveAttribute('aria-checked', 'true')
-
-        // Footer link in register mode reads "Sign in" (the submit reads "Create account",
-        // and the tabs have role="tab", so this is unambiguous).
+    it('requires explicit first-use age confirmation before password or Google access', async () => {
+        const acknowledge = vi.fn()
+        login.mockResolvedValue(true)
+        render(<LoginModal isOpen onClose={vi.fn()} onAcknowledge={acknowledge} />)
+        const google = screen.getByRole('button', { name: 'Continue with Google' })
+        const age = screen.getByRole('checkbox', { name: 'I am 18 or older' })
+        expect(age).not.toBeChecked()
+        fireEvent.click(google)
+        expect(age).toHaveFocus()
+        expect(loginWithGoogle).not.toHaveBeenCalled()
+        fillCredentials()
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-        expect(screen.getByRole('radio', { name: 'Sign in' })).toHaveAttribute('aria-checked', 'true')
+        expect(login).not.toHaveBeenCalled()
+        expect(acknowledge).not.toHaveBeenCalled()
+        fireEvent.click(age)
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+        expect(login).toHaveBeenCalledOnce()
+        expect(acknowledge).toHaveBeenCalledOnce()
+    })
+
+    it('explains blocked browser storage before attempting registration or a redirect', async () => {
+        const acknowledge = vi.fn()
+        render(<LoginModal isOpen initialMode="register" onClose={vi.fn()} onAcknowledge={acknowledge} />)
+        fillCredentials()
+        fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'hunter22' } })
+        tickAttestations()
+        const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+            expect(await screen.findByRole('alert')).toHaveTextContent(/Allow site storage/)
+            fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+            expect(register).not.toHaveBeenCalled()
+            expect(loginWithGoogle).not.toHaveBeenCalled()
+            expect(acknowledge).not.toHaveBeenCalled()
+        } finally {
+            blocked.mockRestore()
+        }
+    })
+
+    it('uses the same explicit age choice and a separate Terms choice on first registration', async () => {
+        const acknowledge = vi.fn()
+        const api = attestationApi()
+        register.mockResolvedValue(true)
+        render(<AttestationContext.Provider value={api}>
+            <LoginModal isOpen initialMode="register" onClose={vi.fn()} onAcknowledge={acknowledge} />
+        </AttestationContext.Provider>)
+        fillCredentials()
+        fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'hunter22' } })
+        const submit = screen.getByRole('button', { name: 'Create account' })
+        expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+        fireEvent.click(screen.getByLabelText('I am 18 or older'))
+        fireEvent.click(submit)
+        expect(register).not.toHaveBeenCalled()
+        expect(acknowledge).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('checkbox', { name: /I agree to the Terms/ }))
+        fireEvent.click(submit)
+        expect(acknowledge).toHaveBeenCalledOnce()
+        expect(api.expectSignupAttestation).toHaveBeenCalledOnce()
+        expect(register).toHaveBeenCalledOnce()
+    })
+
+    it('moves focus with the selected mode in both directions and does not submit', () => {
+        renderModal()
+        const signIn = screen.getByRole('radio', { name: 'Sign in' })
+        const create = screen.getByRole('radio', { name: 'Create account' })
+        signIn.focus()
+        for (const [key, expected] of [['ArrowRight', create], ['ArrowLeft', signIn], ['ArrowUp', create], ['ArrowDown', signIn], ['End', create], ['Home', signIn]] as const) {
+            fireEvent.keyDown(document.activeElement!, { key })
+            expect(expected).toHaveFocus()
+            expect(expected).toHaveAttribute('aria-checked', 'true')
+            expect(expected).toHaveAttribute('tabindex', '0')
+        }
+        expect(login).not.toHaveBeenCalled()
+        expect(register).not.toHaveBeenCalled()
+    })
+
+    it('keeps Google available in either mode without submitting password registration', () => {
+        renderModal()
+        fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+        fireEvent.click(screen.getByRole('radio', { name: 'Create account' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+        expect(loginWithGoogle).toHaveBeenCalledTimes(2)
+        expect(register).not.toHaveBeenCalled()
+    })
+
+    it('keeps the identifier through recovery and restores the recovery trigger on Back', () => {
+        renderModal()
+        const username = screen.getByLabelText('Username or verified email')
+        expect(username).toHaveAttribute('autocomplete', 'username')
+        fireEvent.change(username, { target: { value: 'aria' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+        const identifier = screen.getByLabelText('Username or email')
+        expect(identifier).toHaveValue('aria')
+        expect(identifier).toHaveFocus()
+        fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+        expect(screen.getByRole('button', { name: 'Forgot your password?' })).toHaveFocus()
+        expect(screen.getByLabelText('Username or verified email')).toHaveValue('aria')
+    })
+
+    it('announces a neutral response and focuses the return path after a recovery request', async () => {
+        const reset = vi.spyOn(apiService, 'requestPasswordReset').mockResolvedValue({ success: true, message: 'OK' })
+        try {
+            renderModal()
+            fireEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+            fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'aria' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+            expect(await screen.findByRole('status')).toHaveTextContent(/if the account has a verified email/i)
+            expect(reset).toHaveBeenCalledWith('aria')
+            expect(screen.getByRole('button', { name: 'Back to sign in' })).toHaveFocus()
+        } finally {
+            reset.mockRestore()
+        }
     })
 })
 

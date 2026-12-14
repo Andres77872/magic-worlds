@@ -149,7 +149,7 @@ const ChatSegment = memo(function ChatSegment({ segment, soloSpeakerId, continue
 })
 
 function ChatSegments({ segments, soloSpeakerId }: { segments: ChatResponseSegment[]; soloSpeakerId?: string }) {
-    return <div className="flex w-full flex-col gap-3">
+    return <div className="flex w-full flex-col gap-2">
         {segments.map((segment, index) => {
             const previous = segments[index - 1]
             const continuesSpeaker = segment.kind !== 'narrator'
@@ -164,7 +164,7 @@ function ChatSegments({ segments, soloSpeakerId }: { segments: ChatResponseSegme
 
 function StreamingDots() {
     return (
-        <span className="ml-2 inline-flex items-center gap-1 align-middle">
+        <span aria-hidden="true" className="ml-2 inline-flex shrink-0 items-center gap-1 align-middle">
             <span className="h-1.5 w-1.5 rounded-full bg-arcane-400 animate-pulse" />
             <span className="h-1.5 w-1.5 rounded-full bg-arcane-400 animate-pulse" style={{ animationDelay: '150ms' }} />
             <span className="h-1.5 w-1.5 rounded-full bg-arcane-400 animate-pulse" style={{ animationDelay: '300ms' }} />
@@ -190,7 +190,7 @@ function streamingStatusLabel(
 
 function StreamingStatus({ label }: { label: string }) {
     return (
-        <div className="mt-2 inline-flex items-center font-mono text-caption text-parchment-400">
+        <div className="mt-2 inline-flex max-w-full items-center font-ui text-label text-arcane-300">
             <span>{label}</span>
             <StreamingDots />
         </div>
@@ -204,9 +204,8 @@ function StreamingStatus({ label }: { label: string }) {
 export const ChatMessage = memo(function ChatMessage({ content, isUser, isStreaming, segments, narratorIdentity, aiLabel, loreMatcher, soloSpeakerId }: ChatMessageProps) {
     const { t } = useTranslation()
     if (isUser) {
-        // Player voice stays distinct with a light ember wash, without a second outline.
         return (
-            <div className="inline-block rounded-lg bg-ember-500/10 px-4 py-3 font-ui text-body text-parchment-50 whitespace-pre-wrap break-words">
+            <div className="whitespace-pre-wrap font-ui text-base leading-relaxed text-parchment-50 [overflow-wrap:anywhere]">
                 {renderWithTriggers(content, loreMatcher ?? null)}
             </div>
         )
@@ -219,15 +218,9 @@ export const ChatMessage = memo(function ChatMessage({ content, isUser, isStream
     // nested markdown renderers can wire up rehypeLoreTriggers without prop-drilling.
     return (
         <LoreTriggerContext.Provider value={loreMatcher ?? null}>
-        <div className={cx('roleplay-message font-narrative text-roleplay', hasSegments ? 'w-full' : 'chat-prose roleplay-prose')}>
+        <div className={cx('roleplay-message min-w-0 font-narrative text-roleplay', hasSegments ? 'w-full' : 'chat-prose roleplay-prose')}>
             {hasSegments ? <ChatSegments segments={segments!} soloSpeakerId={soloSpeakerId} /> : <RoleplayMarkdown content={content} narrator isStreaming={isStreaming} />}
-            {/* With segments, paint the live "{who} is …" status; otherwise the plain dots. */}
-            {isStreaming &&
-                (hasSegments ? (
-                    <StreamingStatus label={streamingStatusLabel(t, openSegment, narratorIdentity, aiLabel)} />
-                ) : (
-                    <StreamingDots />
-                ))}
+            {isStreaming && <StreamingStatus label={streamingStatusLabel(t, openSegment, narratorIdentity, aiLabel)} />}
         </div>
         </LoreTriggerContext.Provider>
     )

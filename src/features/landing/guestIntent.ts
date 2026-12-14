@@ -9,19 +9,25 @@
  */
 import type { CreateAction } from './components/landingContent'
 
+// A password flow stays in this document even if sessionStorage is blocked.
+// A full external redirect deliberately falls back to the ordinary home then.
+let inMemory: string | null = null
 const STORAGE_KEY = 'magic_worlds:guest-intent:v1'
 const MAX_AGE_MS = 15 * 60 * 1000
 const KEYS: ReadonlySet<string> = new Set<CreateAction['key']>(['character', 'world', 'item', 'adventure', 'novel', 'lorebook'])
 
 export function rememberGuestIntent(key: CreateAction['key'], now = Date.now()): void {
+    const raw = JSON.stringify({ key, at: now })
     try {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ key, at: now }))
+        sessionStorage.setItem(STORAGE_KEY, raw)
+        inMemory = null
     } catch {
-        // Storage unavailable (private mode): the sign-up still works, just without the hand-off.
+        inMemory = raw
     }
 }
 
 export function clearGuestIntent(): void {
+    inMemory = null
     try {
         sessionStorage.removeItem(STORAGE_KEY)
     } catch {
@@ -29,8 +35,8 @@ export function clearGuestIntent(): void {
     }
 }
 
-/** Read-and-clear: a remembered, still-fresh intent, or null. */
 function readStored(): string | null {
+    if (inMemory) return inMemory
     try {
         return sessionStorage.getItem(STORAGE_KEY)
     } catch {
@@ -38,6 +44,7 @@ function readStored(): string | null {
     }
 }
 
+/** Consume a validated, still-fresh invitation at most once. */
 export function takeGuestIntent(now = Date.now()): CreateAction['key'] | null {
     const raw = readStored()
     if (!raw) return null

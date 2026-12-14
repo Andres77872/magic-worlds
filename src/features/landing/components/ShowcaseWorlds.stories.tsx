@@ -7,13 +7,15 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'A curated row of example worlds so a first-time or empty landing feels alive. Selecting one routes through the auth gate.' } },
+    docs: { description: { component: 'Choose a scripted scene to read without signing in. The most recently opened scene keeps a visible label until you leave the page.' } },
   },
-  argTypes: { onTry: { control: false }, sectionRef: { control: false } },
-  args: { onTry: () => {} },
+  argTypes: { onRead: { control: false } },
+  args: { onRead: () => {} },
 } satisfies Meta<typeof ShowcaseWorlds>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+
+export const ReturningFromScene: Story = { args: { lastOpened: 'soren' } }

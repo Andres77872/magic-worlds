@@ -4,6 +4,10 @@ import type { TurnEntry } from '../../../shared'
 import type { ChatTurnImagesView } from '../hooks/useChatImages'
 import { ChatImageActionsContext } from './chatImageActions'
 import { ChatComposer } from './ChatComposer'
+import { ChatImageControl } from './ChatImageControl'
+import { gptProfile, kreaProfile } from '@/features/imageProfiles/imageProfileFixtures'
+import { StoryModelPicker } from '@/ui/components/ai/StoryModelPicker'
+import { characters } from '@/ui/components/lists/fixtures'
 import { ChatTurn } from './ChatTurn'
 import scene from '@/assets/marketing/features/adventures.webp'
 
@@ -59,7 +63,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'padded',
-    docs: { description: { component: 'A full conversation turn with speaker metadata above the prose and unframed utilities below it. Suggested replies form one flat list; player turns use a subtle ember surface, and dialogue uses a quiet left edge.' } },
+    docs: { description: { component: 'Turns mirror the speaker’s portrait, name and time. Ember marks your messages and arcane marks the reply. Playback, editing and suggestions follow the message.' } },
   },
   decorators: [(Story) => <div className="w-[760px] max-w-full"><Story /></div>],
   argTypes: {
@@ -134,15 +138,25 @@ function ConversationPreview() {
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const [autoNarrate, setAutoNarrate] = useState(false)
+  const [images, setImages] = useState(true)
+  const [profile, setProfile] = useState<string | null>(null)
   const selectReply = (message: string) => {
     setDraft(message)
     inputRef.current?.focus()
   }
   return (
     <div>
-      <ChatTurn turn={userTurn} onForwardOptionClick={selectReply} onEditClick={() => {}} onDeleteClick={() => {}} />
+      <ChatTurn turn={userTurn} persona={characters[2]} onForwardOptionClick={selectReply} onEditClick={() => {}} onDeleteClick={() => {}} />
       <ChatTurn turn={structuredTurn} aiLabel="The keeper of the northern archive" onForwardOptionClick={selectReply} onRegenerateClick={() => {}} onEditClick={() => {}} onDeleteClick={() => {}} />
-      <ChatComposer inputRef={inputRef} value={draft} onValueChange={setDraft} onSubmit={() => setDraft('')} onStop={() => {}} isLoading={false} isMutating={false} autoNarrate={autoNarrate} onToggleAutoNarrate={() => setAutoNarrate((value) => !value)} onReset={() => {}} canReset placeholder="What do you do next?" />
+      <ChatComposer
+        inputRef={inputRef} value={draft} onValueChange={setDraft} onSubmit={() => setDraft('')} onStop={() => {}}
+        isLoading={false} isMutating={false} autoNarrate={autoNarrate} onToggleAutoNarrate={() => setAutoNarrate(value => !value)}
+        onReset={() => {}} canReset={false} placeholder="What do you do next?"
+        imageStatus={images ? 'on' : 'off'}
+        imageControl={<ChatImageControl enabled={images} profileId={profile} profiles={[kreaProfile, gptProfile]}
+          defaultId={kreaProfile.profile_id} onToggle={() => setImages(value => !value)} onSelectProfile={setProfile} />}
+        accessory={<StoryModelPicker feature="chat_character" chat={{ kind: 'character' }} />}
+      />
     </div>
   )
 }

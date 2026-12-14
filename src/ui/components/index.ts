@@ -20,6 +20,7 @@ export * from './lists'
 // Common components
 export * from './common/EmptyState'
 export * from './common/ModeBadge'
+export * from './common/DialogueBubble'
 export * from './common/CopyTextButton'
 export { ImageGenerationStatus, type ImageGenerationStage } from './common/ImageGenerationStatus'
 

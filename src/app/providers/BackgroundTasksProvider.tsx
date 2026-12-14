@@ -1,4 +1,5 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { isTaskFeatureEnabled } from '@/shared/featureFlags'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -234,7 +235,7 @@ export function BackgroundTasksProvider({ children }: { children: ReactNode }) {
                     setTaskNotice({
                         tone: failed ? 'error' : 'success',
                         title: failed ? t('tasksDrawer.toast.failedTitle') : t('tasksDrawer.toast.completedTitle'),
-                        message: task.title || task.target.display_name || t('tasksDrawer.fallback.themeSong'),
+                        message: (failed && llmRecoveryMessage(task.error, t)) || task.title || task.target.display_name || t('tasksDrawer.fallback.themeSong'),
                     })
                 } else {
                     setTaskNotice({

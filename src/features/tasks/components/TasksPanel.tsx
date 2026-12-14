@@ -22,6 +22,7 @@ import { readWorldPlaceType, worldPlaceTypeLabel } from '@/shared'
 import { transformCharacters, transformItems, transformTemplates, transformWorlds } from '@/utils/cardTransforms'
 import { formatApiDateTime, formatRelativeTime } from '@/utils/time'
 import { narrationErrorKey } from '@/features/interaction/utils/narrationQueue'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { AudioWavePlayer } from '@/ui/components/audio'
 import { EmptyState } from '@/ui/components/common/EmptyState'
 import { LoadingSpinner } from '@/ui/components/LoadingSpinner'
@@ -104,8 +105,8 @@ function attachedCardLabel(task: BackgroundTaskPublic, t: TFunction): string {
  * Copy for a task's error. Narration jobs carry the public voice codes
  * (03 §5.8; 09 §4.5): each known code gets its localized line, the same one
  * the narrated turn shows. `content_blocked` arrives as the category of a job
- * that the task list folds into `failed`. Everything else shows the server's
- * detail.
+ * that the task list folds into `failed`. Use trusted recovery copy before
+ * falling back to the public server detail.
  */
 function taskErrorCopy(task: BackgroundTaskPublic, t: TFunction): string | null {
     const error = task.error
@@ -115,7 +116,7 @@ function taskErrorCopy(task: BackgroundTaskPublic, t: TFunction): string | null 
         const key = narrationErrorKey({ category: error.category, detail: error.detail, code: error.code })
         if (key) return t(key)
     }
-    return error.detail || null
+    return llmRecoveryMessage(error, t) || error.detail || null
 }
 
 function taskTitle(task: BackgroundTaskPublic, t: TFunction): string {

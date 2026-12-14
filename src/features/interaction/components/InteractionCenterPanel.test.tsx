@@ -164,6 +164,23 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(apiService.listLorebookAttachments).not.toHaveBeenCalled()
     })
 
+    it('lets a player edit a sample greeting without a session or a send', () => {
+        const ensureSession = vi.fn(async () => 19)
+        const sendChat = vi.fn()
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'closed', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        const config = makeConfig({ kind: 'character', basePath: 'character-chats', aiLabel: 'Iria' })
+        renderPanel(config, [], Number.NaN, undefined, undefined, ensureSession)
+        expect(screen.getByText(/AI replies may use credits/)).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: 'Insert a sample greeting' }))
+        const composer = screen.getByPlaceholderText('What next?')
+        expect(composer).toHaveFocus()
+        expect(composer).toHaveValue('Hello, I think we’ve met before. Do you remember me?')
+        fireEvent.change(composer, { target: { value: 'I have a map.' } })
+        expect(screen.queryByRole('button', { name: 'Insert a sample greeting' })).toBeNull()
+        expect(ensureSession).not.toHaveBeenCalled()
+        expect(sendChat).not.toHaveBeenCalled()
+    })
+
     it('creates the draft on Send and sends the first message exactly once on its new socket', async () => {
         let finish!: (id: number) => void
         const ensureSession = vi.fn(() => new Promise<number>((resolve) => { finish = resolve }))
@@ -228,13 +245,17 @@ describe('InteractionCenterPanel message deletion', () => {
         const config = makeConfig({ deleteMessage })
 
         renderPanel(config)
-        fireEvent.click(screen.getAllByLabelText('Delete message')[0])
+        const trigger = screen.getAllByLabelText('Delete message')[0]
+        fireEvent.click(trigger)
 
         expect(screen.queryByRole('dialog', { name: 'Delete message' })).not.toBeInTheDocument()
         const popover = screen.getByRole('dialog', { name: 'Delete message?' })
         expect(within(popover).getByText('Delete message?')).toBeInTheDocument()
 
-        fireEvent.click(within(popover).getByRole('button', { name: 'Cancel' }))
+        const cancel = within(popover).getByRole('button', { name: 'Cancel' })
+        expect(cancel).toHaveFocus()
+        fireEvent.click(cancel)
+        expect(trigger).toHaveFocus()
 
         expect(deleteMessage).not.toHaveBeenCalled()
         expect(screen.queryByRole('dialog', { name: 'Delete message?' })).not.toBeInTheDocument()
@@ -463,6 +484,15 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.queryByText('Aria: Who goes there?', { selector: '.chat-prose *' })).not.toBeInTheDocument()
     })
 
+    it('lets keyboard readers skip directly to their unsent draft', () => {
+        renderPanel(makeConfig(), initialTurns)
+        const input = screen.getByRole('textbox', { name: 'Message' })
+        fireEvent.change(input, { target: { value: 'Unsure about the map' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Skip to message input' }))
+        expect(input).toHaveFocus()
+        expect(input).toHaveValue('Unsure about the map')
+    })
+
     it('does not yank a reader who scrolled up; offers a jump pill instead', async () => {
         let handlers: { onDelta: (chunk: string) => void } | undefined
         const sendChat = vi.fn()
@@ -472,18 +502,20 @@ describe('InteractionCenterPanel message deletion', () => {
         })
         const scrollIntoView = vi.fn()
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
-        const { container } = renderPanel(makeConfig(), initialTurns)
+        renderPanel(makeConfig(), initialTurns)
 
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalled())
 
         // Reader scrolls far away from the bottom mid-stream.
-        const scroller = container.querySelector('.overflow-y-auto') as HTMLElement
+        const scroller = screen.getByRole('region', { name: 'Conversation history' })
         Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
         Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 })
         Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 0, writable: true })
         fireEvent.scroll(scroller)
+        expect(screen.getByRole('button', { name: 'Jump to latest message' })).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'New messages' })).toBeNull()
         scrollIntoView.mockClear()
 
         act(() => {
@@ -495,6 +527,8 @@ describe('InteractionCenterPanel message deletion', () => {
 
         fireEvent.click(pill)
         expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(scroller).toHaveFocus()
+        expect(screen.queryByRole('button', { name: 'Jump to latest message' })).toBeNull()
         expect(screen.queryByRole('button', { name: 'New messages' })).toBeNull()
     })
 
@@ -507,13 +541,13 @@ describe('InteractionCenterPanel message deletion', () => {
         })
         const scrollIntoView = vi.fn()
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
-        const { container } = renderPanel(makeConfig(), initialTurns)
+        renderPanel(makeConfig(), initialTurns)
 
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalled())
 
-        const scroller = container.querySelector('.overflow-y-auto') as HTMLElement
+        const scroller = screen.getByRole('region', { name: 'Conversation history' })
         Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
         Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 })
         Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 1_380, writable: true })

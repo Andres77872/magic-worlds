@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { readPreference, writePreference } from '@/utils/browserPreferences'
 import { clearAudioDataCaches, getAudioBlob, getAudioPeaks } from '@/ui/components/audio/audioData'
 import { claimAudioFocus, releaseAudioFocus } from '@/ui/components/audio/audioFocus'
 import {
@@ -91,7 +92,7 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
         ? `${PLAYLIST_STORAGE_KEY}:user:${auth.userHash}`
         : PLAYLIST_STORAGE_KEY
     const [state, dispatch] = useReducer(playlistReducer, null, () =>
-        restorePlaylistState(localStorage.getItem(accountStorageKey)),
+        restorePlaylistState(readPreference(accountStorageKey)),
     )
     const [isPlaying, setIsPlaying] = useState(false)
     const [isLoading, setIsLoading] = useState(false)
@@ -100,7 +101,7 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
     const [metaDuration, setMetaDuration] = useState<number | null>(null)
     const [peaks, setPeaks] = useState<number[] | null>(null)
     const [audioPrefs, setAudioPrefs] = useState<PlaylistAudioPrefs>(() =>
-        restoreAudioPrefs(localStorage.getItem(PLAYLIST_AUDIO_PREFS_STORAGE_KEY)),
+        restoreAudioPrefs(readPreference(PLAYLIST_AUDIO_PREFS_STORAGE_KEY)),
     )
 
     const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -115,6 +116,7 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
     /** Consecutive failed tracks — stops the auto-skip from looping forever. */
     const failuresRef = useRef(0)
     const effectiveMuted = audioPrefs.muted || audioPrefs.volume === 0
+    const lastAudioPrefs = useRef({ volume: audioPrefs.volume, muted: effectiveMuted })
     const lastAudibleVolumeRef = useRef(audioPrefs.volume > 0 ? audioPrefs.volume : DEFAULT_RESTORED_VOLUME)
 
     const stateRef = useRef(state)
@@ -279,8 +281,8 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
         // hides) but must NOT mirror that clear to storage — `expire()` keeps the
         // user hash precisely because the same person is expected back.
         if (auth?.sessionPhase === 'expired') return
-        if (state.queue.length === 0) localStorage.removeItem(accountStorageKey)
-        else localStorage.setItem(accountStorageKey, serializePlaylist(state))
+        if (state.queue.length === 0) writePreference(accountStorageKey, null)
+        else writePreference(accountStorageKey, serializePlaylist(state))
     }, [accountStorageKey, auth?.sessionPhase, state])
 
     useEffect(() => {
@@ -291,7 +293,7 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
         clearAudioDataCaches()
 
         if (auth.sessionPhase === 'authenticated') {
-            dispatch({ type: 'RESTORE', state: restorePlaylistState(localStorage.getItem(accountStorageKey)) })
+            dispatch({ type: 'RESTORE', state: restorePlaylistState(readPreference(accountStorageKey)) })
         } else if (auth.sessionPhase === 'expired') {
             // Not an ownership change: `expire()` keeps userHash precisely so the
             // same person can reauthenticate into their session. Stop playback and
@@ -299,8 +301,8 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
             dispatch({ type: 'CLEAR' })
         } else {
             // logging_out / signed_out — ownership really is gone, so is the queue.
-            localStorage.removeItem(previousKey)
-            localStorage.removeItem(accountStorageKey)
+            writePreference(previousKey, null)
+            writePreference(accountStorageKey, null)
             dispatch({ type: 'CLEAR' })
         }
     }, [accountStorageKey, auth?.authEpoch, auth?.sessionPhase, resetElement])
@@ -311,10 +313,10 @@ export function AudioPlaylistProvider({ children }: AudioPlaylistProviderProps) 
             el.volume = audioPrefs.volume
             el.muted = effectiveMuted
         }
-        localStorage.setItem(
-            PLAYLIST_AUDIO_PREFS_STORAGE_KEY,
-            serializeAudioPrefs({ volume: audioPrefs.volume, muted: effectiveMuted }),
-        )
+        // Merely reading the public page is not a change to the device's audio preferences.
+        if (lastAudioPrefs.current.volume === audioPrefs.volume && lastAudioPrefs.current.muted === effectiveMuted) return
+        lastAudioPrefs.current = { volume: audioPrefs.volume, muted: effectiveMuted }
+        writePreference(PLAYLIST_AUDIO_PREFS_STORAGE_KEY, serializeAudioPrefs(lastAudioPrefs.current))
     }, [audioPrefs.volume, effectiveMuted])
 
     // Release the element on app teardown.

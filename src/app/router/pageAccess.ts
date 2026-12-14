@@ -41,7 +41,6 @@ export const PAGE_ACCESS: Readonly<Record<PageType, PageAccess>> = {
     billing: 'account',
     'voice-studio': 'account',
     'admin-voices': 'account',
-    'admin-agents': 'account',
     'admin-credit-codes': 'account',
     'admin-membership': 'account',
     docs: 'public',

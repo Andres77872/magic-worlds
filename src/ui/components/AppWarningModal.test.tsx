@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import { IN_APP_COPY_DRAFTS, IN_APP_COPY_SWITCHES, releasedInAppCopy } from '@/features/legal/documents/consentCopy'
 import { isShippable } from '@/features/legal/documents/legalPending'
-import { AppWarningModal, APP_WARNING_ACCEPTANCE_KEY } from './AppWarningModal'
+import { AppWarningModal } from './AppWarningModal'
 
 const flags = vi.hoisted(() => ({ voices: false, released: false }))
 
@@ -31,75 +31,34 @@ vi.mock('@/features/legal/documents/consentCopy', async (importOriginal) => {
 const TODAY_KEYS = ['ageRequirement', 'contentSaved', 'localOnly', 'authRequired', 'wipe', 'nsfw', 'aiContent', 'noPersonalData', 'credits']
 
 function bullets(): string[] {
+    const details = screen.getByText(i18n.t('warning.details')).parentElement as HTMLDetailsElement
+    if (!details.open) fireEvent.click(screen.getByText(i18n.t('warning.details')))
     return within(screen.getByRole('dialog')).getAllByRole('listitem').map((item) => item.textContent ?? '')
 }
 
 describe('AppWarningModal', () => {
-    beforeEach(() => {
-        localStorage.clear()
-    })
-
-    it('shows the warning when it has not been accepted', () => {
-        render(<AppWarningModal />)
-
-        expect(screen.getByRole('dialog')).toBeInTheDocument()
+    it('offers explicit age confirmation, language access and a way to review the conditions', () => {
+        const accept = vi.fn()
+        render(<AppWarningModal onAccept={accept} onLeave={vi.fn()} />)
         expect(screen.getByRole('dialog')).toHaveFocus()
-        expect(screen.getByText('Before you continue')).toBeInTheDocument()
-        expect(screen.getByText(/zero-retention mode/i)).toBeInTheDocument()
-        expect(screen.getByText(/18 or older/i)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /Switch to Español/ })).toBeVisible()
+        fireEvent.click(screen.getByText('Preview rules and privacy'))
+        expect(screen.getByRole('link', { name: 'Disclaimer' })).toHaveAttribute('href', '#/disclaimer')
+        expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '#/privacy')
+        expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '#/terms')
+        expect(accept).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: /I’m 18 or older/ }))
+        expect(accept).toHaveBeenCalledOnce()
     })
 
-    it('links to the legal pages from the warning', () => {
-        render(<AppWarningModal />)
-
-        expect(screen.getByRole('link', { name: /disclaimer/i })).toHaveAttribute('href', '#/disclaimer')
-        expect(screen.getByRole('link', { name: /privacy/i })).toHaveAttribute('href', '#/privacy')
-    })
-
-    it('keeps long warning content scrollable while the accept action remains in the footer', () => {
-        render(<AppWarningModal />)
-
-        const dialog = screen.getByRole('dialog')
-        const content = dialog.querySelector('.overflow-y-auto')
-        const acceptButton = screen.getByRole('button', { name: /i understand and accept/i })
-        const footer = acceptButton.parentElement
-
-        expect(content).not.toBeNull()
-        expect(content!).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto', 'overscroll-contain')
-        expect(content!).toContainElement(screen.getByText(/zero-retention mode/i))
-        expect(content!).not.toContainElement(acceptButton)
-        expect(footer).toHaveClass('flex-col', 'items-stretch', 'sm:flex-row', 'sm:justify-end')
-        expect(acceptButton).toHaveClass('w-full', 'sm:w-auto')
-    })
-
-    it('stores acceptance and dismisses the warning', () => {
-        render(<AppWarningModal />)
-
-        fireEvent.click(screen.getByRole('button', { name: /i understand and accept/i }))
-
-        expect(localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY)).toBe('accepted')
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-
-    it('does not show the warning after it has been accepted', () => {
-        localStorage.setItem(APP_WARNING_ACCEPTANCE_KEY, 'accepted')
-
-        render(<AppWarningModal />)
-
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-
-    it('cannot be dismissed by the scrim or a close button', () => {
-        render(<AppWarningModal />)
-
-        expect(screen.queryByRole('button', { name: /close/i })).not.toBeInTheDocument()
-
-        const scrim = screen.getByRole('dialog').parentElement
-        expect(scrim).not.toBeNull()
-        fireEvent.click(scrim!)
-
-        expect(screen.getByRole('dialog')).toBeInTheDocument()
-        expect(localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY)).toBeNull()
+    it('leaves the protected page without confirming on escape or explicit exit', () => {
+        const accept = vi.fn()
+        const leave = vi.fn()
+        render(<AppWarningModal onAccept={accept} onLeave={leave} />)
+        fireEvent.keyDown(document, { key: 'Escape' })
+        fireEvent.click(screen.getByRole('button', { name: 'Leave without confirming' }))
+        expect(leave).toHaveBeenCalledTimes(2)
+        expect(accept).not.toHaveBeenCalled()
     })
 })
 
@@ -125,19 +84,19 @@ describe('AppWarningModal voice bullet (R2-FE-01; 13 §5.8, 09 §4.7)', () => {
 
     it('hides released voice copy when voices are disabled', () => {
         flags.released = true
-        render(<AppWarningModal />)
+        render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual(TODAY_KEYS.map((key) => today(key)))
     })
 
     it('draft unreleased, voices off: today’s modal, no voice bullet', () => {
-        render(<AppWarningModal />)
+        render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual(TODAY_KEYS.map((key) => today(key)))
         expect(screen.queryByText(draft.en.text)).toBeNull()
     })
 
     it('draft unreleased, voices on: today’s voice bullet, unchanged', () => {
         flags.voices = true
-        render(<AppWarningModal />)
+        render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual([...TODAY_KEYS, 'voice'].map((key) => today(key)))
         expect(screen.queryByText(draft.en.text)).toBeNull()
     })
@@ -145,7 +104,7 @@ describe('AppWarningModal voice bullet (R2-FE-01; 13 §5.8, 09 §4.7)', () => {
     it('once released, the rewritten bullet shows when voices are enabled', () => {
         flags.voices = true
         flags.released = true
-        render(<AppWarningModal />)
+        render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual([...TODAY_KEYS.map((key) => today(key)), draft.en.text])
         expect(screen.queryByText(today('voice'))).toBeNull()
     })
@@ -153,13 +112,13 @@ describe('AppWarningModal voice bullet (R2-FE-01; 13 §5.8, 09 §4.7)', () => {
     it('once released, the rewritten bullet replaces today’s with voices on, once, in the UI language', async () => {
         flags.released = true
         flags.voices = true
-        const { unmount } = render(<AppWarningModal />)
+        const { unmount } = render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual([...TODAY_KEYS.map((key) => today(key)), draft.en.text])
         unmount()
 
         await i18n.changeLanguage('es')
         expect(today('ageRequirement', 'es')).not.toBe(today('ageRequirement'))
-        render(<AppWarningModal />)
+        render(<AppWarningModal onAccept={vi.fn()} onLeave={vi.fn()} />)
         expect(bullets()).toEqual([...TODAY_KEYS.map((key) => today(key, 'es')), draft.es.text])
     })
 })

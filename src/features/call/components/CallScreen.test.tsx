@@ -199,6 +199,17 @@ describe('CallScreenView', () => {
         expect(screen.queryByRole('button', { name: 'End call' })).not.toBeInTheDocument()
     })
 
+    it('shows the starting balance and audio rate only when the server provided both', () => {
+        const limits = { max_call_seconds: 600, idle_timeout_seconds: 30, remaining_daily_seconds: 300 }
+        const { rerender } = render(<CallScreenView {...baseProps({ limits })} />)
+        expect(screen.queryByText(/credits at the start/)).not.toBeInTheDocument()
+        rerender(<CallScreenView {...baseProps({ limits: { ...limits, remaining_voice_credits: 37, seconds_per_credit: 10 } })} />)
+        expect(screen.getByText('37 credits at the start')).toBeInTheDocument()
+        expect(screen.getByText(/1 credit per 10 seconds of audio/)).toBeInTheDocument()
+        rerender(<CallScreenView {...baseProps({ limits: { ...limits, remaining_voice_credits: 1, seconds_per_credit: 10 } })} />)
+        expect(screen.getByText('1 credit at the start')).toBeInTheDocument()
+    })
+
     it('warns in the final minute of the call', () => {
         const { rerender } = render(<CallScreenView {...baseProps({ elapsedSeconds: 500, remainingSeconds: 100 })} />)
         expect(screen.queryByText(/left$/)).not.toBeInTheDocument()

@@ -4,6 +4,7 @@
  * VoiceCallState → human-text mapping.
  */
 import type { TFunction } from 'i18next'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import type { VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
 import type { VoiceCallControllerError } from './hooks/useVoiceCallController'
 
@@ -65,6 +66,9 @@ const CALL_ERROR_CODE_KEY: Record<string, string> = {
     VOICE_CONNECTION_LOST: 'interaction.callError.connectionLost',
     VOICE_TURN_FAILED: 'interaction.callError.turnFailed',
     VOICE_UPLOAD_FAILED: 'interaction.callError.uploadFailed',
+    VOICE_AUDIO_INTERRUPTED: 'interaction.callError.audioInterrupted',
+    VOICE_TRANSCRIPT_UNAVAILABLE: 'interaction.callError.transcriptUnavailable',
+    VOICE_SEGMENT_SUPERSEDED: 'interaction.callError.segmentSuperseded',
     VOICE_NO_INPUT: 'interaction.callError.noInput',
     VOICE_DEVICE_LOST: 'interaction.callError.deviceLost',
     [CALLS_UNAVAILABLE_CODE]: 'interaction.callError.callsUnavailable',
@@ -123,6 +127,8 @@ export function callErrorCopy(t: TFunction, error?: VoiceCallControllerError | n
     if (!error) return null
     const codeKey = error.code ? CALL_ERROR_CODE_KEY[error.code] : undefined
     if (codeKey) return t(codeKey)
+    const modelMessage = llmRecoveryMessage(error, t)
+    if (modelMessage) return modelMessage
     if (error.code?.startsWith('VOICE_SEGMENT_')) return t('interaction.callError.segmentRejected')
     switch (error.category) {
         case 'permission_denied':

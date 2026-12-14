@@ -86,9 +86,10 @@ afterEach(() => {
 })
 
 describe('AudioPlaylistProvider', () => {
-    it('defaults to full volume and unmuted', () => {
+    it('uses full volume without writing a device preference before any interaction', () => {
         renderHarness()
         expect(audioPrefs()).toBe('1|false')
+        expect(localStorage.getItem(PLAYLIST_AUDIO_PREFS_STORAGE_KEY)).toBeNull()
     })
 
     it('auto-advances to the next queued track when the current one ends', async () => {

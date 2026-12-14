@@ -9,7 +9,7 @@
  */
 export const attestationEn = {
     title: 'Confirm your age and the terms',
-    body: 'Magic Worlds is for adults. Confirm your age and accept the Terms of Service to keep using your account.',
+    body: 'Reverie is for adults. Confirm your age and accept the Terms of Service to keep using your account.',
     required: 'Confirm your age and accept the terms to use voice features',
     groupLabel: 'Age and terms',
     age: 'I am 18 or older',
@@ -29,7 +29,7 @@ export const attestationEn = {
 
 export const attestationEs = {
     title: 'Confirma tu edad y los términos',
-    body: 'Magic Worlds es para personas adultas. Confirma tu edad y acepta los Términos del servicio para seguir usando tu cuenta.',
+    body: 'Reverie es para personas adultas. Confirma tu edad y acepta los Términos del servicio para seguir usando tu cuenta.',
     required: 'Confirma tu edad y acepta los términos para usar las funciones de voz',
     groupLabel: 'Edad y términos',
     age: 'Tengo 18 años o más',
@@ -50,7 +50,7 @@ export const attestationEs = {
 export const termsPageEn = {
     eyebrow: 'Terms',
     title: 'Terms of Service',
-    subtitle: 'The rules for using Magic Worlds, including its voice features.',
+    subtitle: 'Reverie is called Magic Worlds in the published Terms.',
     updated: 'December 7, 2026',
     version: 'Terms version: {{version}}',
     effectiveDate: 'In effect from {{date}}',
@@ -62,7 +62,7 @@ export const termsPageEn = {
     highlights: {
         adults: {
             title: 'Adults only',
-            body: 'Magic Worlds is for people 18 or older. The final terms set out the exact age rule.',
+            body: 'Reverie is for people 18 or older. The final terms set out the exact age rule.',
         },
         providers: {
             title: 'AI providers',
@@ -70,7 +70,7 @@ export const termsPageEn = {
         },
         voices: {
             title: 'AI voices',
-            body: 'Every voice in Magic Worlds is AI-generated and labelled as an AI voice.',
+            body: 'Every voice in Reverie is AI-generated and labelled as an AI voice.',
         },
     },
     sections: {
@@ -104,7 +104,7 @@ export const termsPageEn = {
 export const termsPageEs = {
     eyebrow: 'Términos',
     title: 'Términos del servicio',
-    subtitle: 'Las reglas para usar Magic Worlds, incluidas sus funciones de voz.',
+    subtitle: 'En los Términos publicados, Reverie figura como Magic Worlds.',
     updated: '7 de diciembre de 2026',
     version: 'Versión de los términos: {{version}}',
     effectiveDate: 'En vigor desde el {{date}}',
@@ -116,7 +116,7 @@ export const termsPageEs = {
     highlights: {
         adults: {
             title: 'Solo para personas adultas',
-            body: 'Magic Worlds es para personas de 18 años o más. Los términos definitivos fijan la regla de edad exacta.',
+            body: 'Reverie es para personas de 18 años o más. Los términos definitivos fijan la regla de edad exacta.',
         },
         providers: {
             title: 'Proveedores de IA',
@@ -124,7 +124,7 @@ export const termsPageEs = {
         },
         voices: {
             title: 'Voces de IA',
-            body: 'Todas las voces de Magic Worlds se generan con IA y se identifican como voces de IA.',
+            body: 'Todas las voces de Reverie se generan con IA y se identifican como voces de IA.',
         },
     },
     sections: {

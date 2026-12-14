@@ -136,6 +136,21 @@ function fromWorkspace(item: BackgroundTaskPublic, workspaceId: string): Backgro
 }
 
 describe('TasksDrawer', () => {
+    it.each([
+        [renderDrawer, /failed\s*1/i, 'Choose another model.'],
+        [renderDrawerSpanish, /fallidas\s*1/i, 'Elige otro modelo.'],
+    ] as const)('explains an unavailable model in saved extraction tasks (%#)', async (show, tab, message) => {
+        show({ active: [], completed: [], failed: [{
+            ...task('failed', 'extract-1', 'Archive'), operation: 'lorebook_extraction',
+            target: { type: 'resource', id: 'r', display_name: 'Archive' },
+            error: { category: 'processing', code: 'PROVIDER_MODEL_UNAVAILABLE', detail: 'Task failed.' },
+        }] })
+        fireEvent.click(await screen.findByRole('button', { name: tab }))
+        fireEvent.click(screen.getByRole('button', { name: /^(Show|Mostrar).*Archive/ }))
+        expect(screen.getByText(message, { exact: false })).toBeInTheDocument()
+        expect(screen.queryByText('Task failed.')).toBeNull()
+    })
+
     it('hides stored narration jobs and their audio controls while voices are off', () => {
         setTestFeatureFlags({ voices: false })
         try {

@@ -1,3 +1,5 @@
+import { readPreference, writePreference } from '@/utils/browserPreferences'
+
 export type SupportedLanguage = 'en' | 'es'
 
 export interface SupportedLanguageOption {
@@ -57,21 +59,11 @@ export function detectBrowserLanguage(): SupportedLanguage | null {
 }
 
 export function readStoredLanguage(): SupportedLanguage | null {
-    if (typeof localStorage === 'undefined') return null
-    try {
-        return normalizeLanguage(localStorage.getItem(LANGUAGE_STORAGE_KEY))
-    } catch {
-        return null
-    }
+    return normalizeLanguage(readPreference(LANGUAGE_STORAGE_KEY))
 }
 
 export function writeStoredLanguage(language: SupportedLanguage) {
-    if (typeof localStorage === 'undefined') return
-    try {
-        localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
-    } catch {
-        // Local storage can be unavailable in private browsing or locked-down embeds.
-    }
+    writePreference(LANGUAGE_STORAGE_KEY, language)
 }
 
 export function syncDocumentLanguage(language: SupportedLanguage) {

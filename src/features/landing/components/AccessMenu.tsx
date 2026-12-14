@@ -1,30 +1,13 @@
-/**
- * Access menu — the prominent in-page way to start creating on the guest /
- * empty-account front door: a row of large IconTile cards. (Returning users
- * get the CreateBand workbench instead.) All actions route through the
- * caller's gated handler.
- */
-
-import type { KeyboardEvent } from 'react'
+/** Standalone creation choices in a writable empty workspace. */
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Card, Eyebrow, Icon, IconTile, cx } from '@/ui/primitives'
+import { Eyebrow, Icon, IconTile, cx } from '@/ui/primitives'
 import { CREATE_ACTIONS, isCreateActionEnabled, type CreateAction } from './landingContent'
 
 export interface AccessMenuProps {
-    /** Eyebrow + title (varies by guest vs empty-account). */
     eyebrow?: string
     title?: string
     onAction: (key: CreateAction['key']) => void
-}
-
-function activateOnKey(handler: () => void) {
-    return (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            handler()
-        }
-    }
 }
 
 export function AccessMenu({
@@ -42,15 +25,12 @@ export function AccessMenu({
                 </div>
                 <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                     {CREATE_ACTIONS.filter(isCreateActionEnabled).map((action) => (
-                        <Card
+                        <button
                             key={action.key}
-                            interactive
-                            role="button"
-                            tabIndex={0}
+                            type="button"
                             aria-label={t(action.titleKey)}
                             onClick={() => onAction(action.key)}
-                            onKeyDown={activateOnKey(() => onAction(action.key))}
-                            className="group relative overflow-hidden p-7"
+                            className="group lift relative flex cursor-pointer flex-col items-start overflow-hidden rounded-xl border border-line bg-surface-raised p-5 text-left shadow-sm sm:p-7"
                         >
                             <span
                                 aria-hidden
@@ -60,13 +40,13 @@ export function AccessMenu({
                                 )}
                             />
                             <IconTile icon={action.icon} tone={action.tone} glow className="mb-5" />
-                            <h3 className="font-ui text-[19px] font-semibold tracking-[-0.01em] text-parchment-50">
+                            <span className="block font-ui text-lg font-semibold tracking-[-0.01em] text-parchment-50">
                                 {t(action.titleKey)}
-                            </h3>
-                            <p className="mt-2 font-narrative text-[15.5px] leading-[1.55] text-parchment-400">
+                            </span>
+                            <span className="mt-2 block font-narrative text-base leading-relaxed text-fg-muted">
                                 {t(action.descKey)}
-                            </p>
-                            <span className="mt-4 inline-flex items-center gap-1.5 font-ui text-sm font-semibold text-ember-400">
+                            </span>
+                            <span className="mt-auto inline-flex items-center pt-4 gap-1.5 font-ui text-sm font-semibold text-ember-400">
                                 {t('landing.access.begin')}
                                 <Icon
                                     icon={ArrowRight}
@@ -74,7 +54,7 @@ export function AccessMenu({
                                     className="transition-transform group-hover:translate-x-0.5"
                                 />
                             </span>
-                        </Card>
+                        </button>
                     ))}
                 </div>
             </div>

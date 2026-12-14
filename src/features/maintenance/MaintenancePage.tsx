@@ -117,7 +117,7 @@ export default function MaintenancePage({ initialLanguage, onReload }: Maintenan
 
             <footer className="border-t border-line-faint">
                 <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-label text-fg-subtle sm:px-8">
-                    <p>Magic Worlds <span aria-hidden="true">·</span> {copy.tagline}</p>
+                    <p>Reverie <span aria-hidden="true">·</span> {copy.tagline}</p>
                     <p>{copy.footer}</p>
                 </div>
             </footer>

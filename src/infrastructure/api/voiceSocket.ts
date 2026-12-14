@@ -11,7 +11,7 @@
  * gives up once RESUME_WINDOW_MS has passed.
  */
 
-import type { VoiceErrorCategory, VoiceSocketClientFrame, VoiceSocketServerFrame } from '../../shared/types/voice.types'
+import type { VoiceAudioCursor, VoiceErrorCategory, VoiceSocketClientFrame, VoiceSocketServerFrame } from '../../shared/types/voice.types'
 import { API_BASE_URL } from './baseUrl'
 import { authSession, type AuthSessionSnapshot } from './authSession'
 import { isWorkspaceUuid } from './workspaceContract'
@@ -102,6 +102,7 @@ export type VoiceSocketStatus = 'connecting' | 'open' | 'closed'
 export interface VoiceSocketHandlers {
     onMessage: (message: VoiceSocketServerFrame) => void
     onStatusChange?: (status: VoiceSocketStatus) => void
+    getAudioCursor?: (voiceSessionId: string) => VoiceAudioCursor | undefined
 }
 
 export function configureVoiceSocketAuthRefresh(handler: (() => Promise<string>) | null): void {
@@ -157,8 +158,9 @@ export class VoiceSocket {
     private lastSegmentSeq = 0
     /** Set while a post-ready connection is being resumed; the deadline ends the call. */
     private resumeDeadline: number | null = null
+    private resumeTimer: ReturnType<typeof setTimeout> | null = null
+    private generation = 0
     private readonly cancelledTurns = new Set<string>()
-    private readonly highestAudioSeqByTurn = new Map<string, number>()
 
     /** `workspaceId` is the caller's captured workspace, sent as the `workspace_id` query (Workspace R1). */
     constructor(sessionId: number, workspaceId: string, handlers: VoiceSocketHandlers, basePath: string = 'character-chats') {
@@ -170,18 +172,18 @@ export class VoiceSocket {
     }
 
     connect(startFrame?: VoiceStartFrame): void {
+        this.generation += 1
         if (startFrame) {
             // A new start is a new call: forget the previous call's identity so the
             // handshake is `voice_start`, never a `voice_resume` of an ended call.
             this.startFrame = startFrame
             this.voiceSessionId = null
             this.lastSegmentSeq = 0
-            this.resumeDeadline = null
+            this.clearResume()
             this.reconnectAttempts = 0
             this.authRecoveryAttempted = false
             this.terminalAuthReported = false
             this.cancelledTurns.clear()
-            this.highestAudioSeqByTurn.clear()
         }
         if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer)
@@ -231,6 +233,7 @@ export class VoiceSocket {
         if (!this.voiceSessionId) return false
         const sent = this.sendFrame({ type: 'voice_end', reason })
         this.closedByUser = true
+        this.clearResume()
         return sent
     }
 
@@ -243,14 +246,15 @@ export class VoiceSocket {
             this.emitError('unsupported_media', 'Voice control frames cannot include raw audio or provider payloads.', false)
             return false
         }
-        if (!this.isOpen) return false
+        if (!this.isOpen || (this.isResuming && frame.type !== 'voice_resume' && frame.type !== 'voice_end')) return false
         this.ws!.send(JSON.stringify(frame))
         return true
     }
 
     close(code = 1000): void {
         this.closedByUser = true
-        this.resumeDeadline = null
+        this.generation += 1
+        this.clearResume()
         this.stopHeartbeat()
         if (this.reconnectTimer) {
             clearTimeout(this.reconnectTimer)
@@ -273,10 +277,12 @@ export class VoiceSocket {
     }
 
     private openSocket(): void {
+        if (this.closedByUser || this.expireResumeIfDue()) return
         const owner = authSession.getSnapshot()
         const token = owner.token
         if (!token || (this.socketOwner && !authSession.isCurrent(this.socketOwner))) {
-            this.setStatus('closed')
+            this.close()
+            if (this.voiceSessionId) this.emitError('auth', 'The account for this call changed.', true)
             return
         }
         this.socketOwner = owner
@@ -296,7 +302,7 @@ export class VoiceSocket {
         let opened = false
 
         ws.onopen = () => {
-            if (this.ws !== ws) return
+            if (this.ws !== ws || this.expireResumeIfDue()) return
             if (!this.isSocketOwnerCurrent()) {
                 this.retireSocket()
                 return
@@ -311,7 +317,7 @@ export class VoiceSocket {
         }
 
         ws.onmessage = (event) => {
-            if (this.ws !== ws) return
+            if (this.ws !== ws || this.expireResumeIfDue()) return
             if (!this.isSocketOwnerCurrent()) {
                 this.retireSocket()
                 return
@@ -344,7 +350,7 @@ export class VoiceSocket {
             }
 
             if (event.code === 4403) {
-                this.resumeDeadline = null
+                this.clearResume()
                 this.emitError('auth', 'Voice connection was rejected by the origin policy.', true)
                 return
             }
@@ -352,7 +358,7 @@ export class VoiceSocket {
             if (event.code === 4408) {
                 // The server also sent a typed voice_error frame (with its real category/code/
                 // message) just before this close; this is the fallback if that didn't arrive.
-                this.resumeDeadline = null
+                this.clearResume()
                 this.emitError('busy', 'The call could not start. Please try again.', true)
                 return
             }
@@ -361,7 +367,7 @@ export class VoiceSocket {
             // another workspace (4404), or no workspace was named (4422, a stale
             // build). Neither a resume nor a reconnect can succeed: end the call once.
             if (event.code === 4404 || event.code === 4422) {
-                this.resumeDeadline = null
+                this.clearResume()
                 if (event.code === 4422) {
                     // Same signal as an HTTP WORKSPACE_REQUIRED (WORKSPACE_REQUIRED_EVENT) and chatSocket's 4422.
                     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('workspace:required'))
@@ -376,7 +382,7 @@ export class VoiceSocket {
             // before it would already have closed this socket and detached this handler, so
             // the server dropped the call without saying why: end it rather than look live (S-3).
             if (event.code === 1000 && !this.closedByUser) {
-                this.resumeDeadline = null
+                this.clearResume()
                 this.closedByUser = true
                 this.emitError('internal', 'The voice server closed the connection. Start a new call.', true, 'VOICE_CONNECTION_LOST')
                 return
@@ -400,7 +406,8 @@ export class VoiceSocket {
 
     private buildHandshakeFrame(): VoiceStartFrame | VoiceResumeFrame | null {
         if (this.voiceSessionId) {
-            return { type: 'voice_resume', voice_session_id: this.voiceSessionId, last_segment_seq: this.lastSegmentSeq }
+            const cursor = this.handlers.getAudioCursor?.(this.voiceSessionId)
+            return { type: 'voice_resume', voice_session_id: this.voiceSessionId, last_segment_seq: this.lastSegmentSeq, ...cursor }
         }
         return this.startFrame
     }
@@ -410,21 +417,29 @@ export class VoiceSocket {
         else this.scheduleReconnect()
     }
 
-    /** Keep a post-ready call alive across a dropped connection (server grace period). */
+    private clearResume(): void {
+        if (this.resumeTimer !== null) clearTimeout(this.resumeTimer)
+        this.resumeTimer = null
+        this.resumeDeadline = null
+    }
+
+    private expireResumeIfDue(): boolean {
+        if (this.resumeDeadline === null || Date.now() < this.resumeDeadline) return false
+        this.close()
+        this.emitError('internal', 'The voice connection was lost. Start a new call.', true, 'VOICE_CONNECTION_LOST')
+        return true
+    }
+
+    /** One deadline includes opening, authentication refresh and waiting for the snapshot. */
     private beginResume(): void {
         if (this.closedByUser || !this.voiceSessionId) return
         if (this.resumeDeadline === null) {
             this.resumeDeadline = Date.now() + RESUME_WINDOW_MS
+            this.resumeTimer = setTimeout(() => this.expireResumeIfDue(), RESUME_WINDOW_MS)
             this.reconnectAttempts = 0
             console.warn('[voice-call][RESUMING] voice socket dropped; resuming the call', { voiceSessionId: this.voiceSessionId })
         }
-        if (Date.now() >= this.resumeDeadline) {
-            this.resumeDeadline = null
-            this.closedByUser = true
-            this.emitError('internal', 'The voice connection was lost. Start a new call.', true, 'VOICE_CONNECTION_LOST')
-            return
-        }
-        this.scheduleReconnect(MAX_RESUME_BACKOFF_MS, 500)
+        if (!this.expireResumeIfDue()) this.scheduleReconnect(MAX_RESUME_BACKOFF_MS, 500)
     }
 
     private handleIncoming(data: unknown): void {
@@ -453,14 +468,27 @@ export class VoiceSocket {
     }
 
     private shouldDropStaleFrame(message: VoiceSocketServerFrame): boolean {
+        if (this.voiceSessionId && 'voice_session_id' in message && message.voice_session_id !== this.voiceSessionId) return true
+        if (this.isResuming) {
+            if (message.type === 'voice_state_snapshot') {
+                if (!['active', 'starting'].includes(message.status)) {
+                    this.close()
+                    this.emitError('internal', 'The call is no longer active.', true, 'VOICE_CONNECTION_LOST')
+                    return true
+                }
+                return !['connecting', 'listening', 'assistant_thinking', 'assistant_speaking'].includes(message.state)
+                    || !Number.isSafeInteger(message.last_segment_seq) || message.last_segment_seq < 0
+                    || !Number.isSafeInteger(message.last_audio_seq) || message.last_audio_seq < 0
+            }
+            return message.type !== 'voice_error' && message.type !== 'voice_ended'
+        }
         if (message.type === 'voice_assistant_delta') {
             return message.voice_session_id !== this.voiceSessionId || this.cancelledTurns.has(turnKey(message.voice_session_id, message.turn_id))
         }
         if (message.type === 'voice_audio_chunk') {
-            const key = turnKey(message.voice_session_id, message.turn_id)
-            if (this.cancelledTurns.has(key)) return true
-            const highest = this.highestAudioSeqByTurn.get(key) ?? 0
-            return message.seq <= highest
+            // Only the playback buffer knows whether earlier chunks were
+            // accepted. A lower seq may fill a gap in its pending queue.
+            return this.cancelledTurns.has(turnKey(message.voice_session_id, message.turn_id))
         }
         if (message.type === 'voice_audio_final' || message.type === 'voice_turn_end') {
             const key = turnKey(message.voice_session_id, message.turn_id)
@@ -477,17 +505,12 @@ export class VoiceSocket {
                 break
             case 'voice_state_snapshot':
                 this.voiceSessionId = message.voice_session_id
-                this.resumeDeadline = null
+                this.clearResume()
                 this.reconnectAttempts = 0
                 this.authRecoveryAttempted = false
                 break
             case 'voice_segment_ack':
                 break
-            case 'voice_audio_chunk': {
-                const key = turnKey(message.voice_session_id, message.turn_id)
-                this.highestAudioSeqByTurn.set(key, message.seq)
-                break
-            }
             case 'voice_audio_final':
                 break
             case 'voice_cancelled':
@@ -495,6 +518,16 @@ export class VoiceSocket {
                 break
             case 'voice_turn_end':
                 if (message.status !== 'completed') this.cancelledTurns.add(turnKey(message.voice_session_id, message.turn_id))
+                break
+            case 'voice_ended':
+                this.clearResume()
+                this.closedByUser = true
+                break
+            case 'voice_error':
+                if (message.fatal && message.code !== 'auth_required') {
+                    this.clearResume()
+                    this.closedByUser = true
+                }
                 break
         }
     }
@@ -517,25 +550,26 @@ export class VoiceSocket {
         }
 
         this.authRecoveryAttempted = true
+        const generation = this.generation
         try {
             await refreshAccessTokenForVoiceSocket()
         } catch (error) {
+            if (this.closedByUser || generation !== this.generation || this.expireResumeIfDue()) return
             if (this.isTerminalRefreshError(error)) {
                 if (!this.closedByUser) this.expireAuth()
                 return
             }
 
-            if (!this.closedByUser) {
-                this.emitError('auth', 'Authentication service is temporarily unavailable. Please try again shortly.', false)
-                if (this.isTransientRefreshFailure(error)) {
-                    this.authRecoveryAttempted = false
-                    this.reconnectAfterFailure()
-                }
+            if (this.isTransientRefreshFailure(error)) {
+                this.authRecoveryAttempted = false
+                this.reconnectAfterFailure()
+            } else {
+                this.reportRejectedAfterRefresh()
             }
             return
         }
 
-        if (!this.closedByUser) this.openSocket()
+        if (!this.closedByUser && generation === this.generation) this.openSocket()
     }
 
     private isTerminalRefreshError(error: unknown): boolean {
@@ -579,6 +613,7 @@ export class VoiceSocket {
     }
 
     private emitError(category: VoiceErrorCategory, message: string, fatal: boolean, code = voiceErrorCode(category)): void {
+        if (fatal) this.clearResume()
         console.error(`[voice-call][${code}] ${message}`, { category, fatal, voiceSessionId: this.voiceSessionId })
         this.handlers.onMessage({ type: 'voice_error', category, code, message, fatal })
     }

@@ -83,9 +83,9 @@ afterEach(() => {
 
 // The Privacy page includes the provider-specific Fish processing disclosure.
 const PAGE_CASES: Array<[LegalPageId, string, string, string]> = [
-    ['about', 'A free preview for living stories', 'Do not use Magic Worlds for illegal content or activity.', 'June 12, 2026'],
-    ['contact', 'Reach Magic Worlds', 'Do not send passwords or secrets.', 'June 12, 2026'],
-    ['privacy', 'How Magic Worlds handles data', 'Local-only storage and zero-retention mode are not supported right now.', 'October 15, 2026'],
+    ['about', 'What you can do in Reverie', 'Do not use Reverie for illegal content or activity.', 'June 12, 2026'],
+    ['contact', 'Reach Reverie', 'Do not send passwords or secrets.', 'June 12, 2026'],
+    ['privacy', 'How Reverie handles data', 'Local-only storage and zero-retention mode are not supported right now.', 'October 15, 2026'],
     ['disclaimer', 'Preview service limits', 'NSFW content is not allowed while the service is free.', 'June 12, 2026'],
 ]
 
@@ -115,7 +115,7 @@ describe('LegalPage', () => {
     it('renders legal page chrome and body in Spanish', () => {
         renderSpanish(<LegalPage page="privacy" />)
 
-        expect(screen.getByRole('heading', { name: 'Cómo Magic Worlds maneja los datos' })).toBeTruthy()
+        expect(screen.getByRole('heading', { name: 'Cómo Reverie maneja los datos' })).toBeTruthy()
         expect(screen.getByText((text) => text.includes('El almacenamiento solo local y el modo de cero retención'))).toBeTruthy()
         expect(screen.getByText('Última actualización: 15 de octubre de 2026')).toBeTruthy()
 

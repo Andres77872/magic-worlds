@@ -242,6 +242,7 @@ describe('Voice call integration proof', () => {
             echoCancellation: true,
             rawFallbackActive: false,
             errorCode: null,
+            lastErrorCode: vi.fn(() => null),
         }
         integration.playbackListener = null
         integration.playback = {
@@ -349,7 +350,8 @@ describe('Voice call integration proof', () => {
     it('handles permission denial without saving consent or opening the socket', async () => {
         integration.microphoneApi = {
             ...integration.microphoneApi!,
-            status: 'permission_denied',
+            status: 'requesting_permission',
+            lastErrorCode: () => 'permission_denied',
             start: vi.fn(async () => false),
         }
         renderVoicePanel()

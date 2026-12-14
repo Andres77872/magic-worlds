@@ -7,9 +7,9 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'A centered, candlelit send-off — one soft ember→arcane glow, the brand flame, a big invitation, and a single action. Footer links the open-source repo.' } },
+    docs: { description: { component: 'An invitation to save stories after exploring the guest examples.' } },
   },
-  argTypes: { actionLabel: { control: 'text' }, onAction: { control: false } },
+  argTypes: { onAction: { control: false } },
   args: { onAction: () => {} },
 } satisfies Meta<typeof ClosingCTA>
 

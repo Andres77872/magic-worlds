@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, LogIn } from 'lucide-react'
 import { useAuth, useNavigation } from '@/app/hooks'
 import { clearAuthDeepLink, readAuthDeepLinkError } from '@/app/bootstrap/authDeepLink'
+import { clearGuestIntent } from '@/features/landing/guestIntent'
 import { parseAuthToken } from '@/features/gallery/galleryLinks'
 import { Button, Card, Icon } from '@/ui/primitives'
 
@@ -101,6 +102,10 @@ export function GoogleCallbackPage() {
         // Run once on mount; code/status are captured above.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
+
+    useEffect(() => {
+        if (status === 'error') clearGuestIntent()
+    }, [status])
 
     const goToSignIn = () => {
         setPage('landing')

@@ -20,7 +20,7 @@ import type { TextGenerationOptions } from '@/shared/types/textGeneration.types'
  * Uses API for data persistence instead of localStorage
  */
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import type {
     Character,
     World,
@@ -97,7 +97,7 @@ interface DataContextValue {
 
     // Characters
     characters: Character[]
-    setCharacters: (characters: Character[]) => void
+    setCharacters: Dispatch<SetStateAction<Character[]>>
     editingCharacter: Character | null
     setEditingCharacter: (character: Character | null) => void
     editCharacter: (character: Character) => void

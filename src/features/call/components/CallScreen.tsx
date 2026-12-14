@@ -19,10 +19,10 @@ import { useAuth, useData } from '@/app/hooks'
 import { apiService } from '@/infrastructure/api'
 import type { Character, StoredCharacterVoice } from '@/shared'
 import { parseStoredVoice } from '@/shared/voice'
-import type { VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
+import type { VoiceCallLimits, VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
 import { isCallsFeatureEnabled, isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
-import { Avatar, Badge, Button, GlowBackdrop, Icon, IconButton, cx } from '@/ui/primitives'
+import { Avatar, Badge, Button, GlowBackdrop, Icon, IconButton, cx, useIsDesktop, useMediaQuery } from '@/ui/primitives'
 import { useVoiceCallController, type VoiceCallControllerError } from '@/features/interaction/hooks/useVoiceCallController'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
 import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
@@ -285,6 +285,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             isMuted={controller.isMuted}
             elapsedSeconds={controller.elapsedSeconds}
             remainingSeconds={controller.remainingSeconds}
+            limits={controller.limits}
             inputLevel={controller.inputLevel}
             transcript={controller.transcript}
             assistantText={controller.assistantText}
@@ -335,6 +336,7 @@ export interface CallScreenViewProps {
     elapsedSeconds: number
     /** Seconds left before the call's max length; a warning shows in the last minute. */
     remainingSeconds?: number | null
+    limits?: VoiceCallLimits | null
     /** Live mic level 0..1 for the reactive waveform. */
     inputLevel: number
     transcript?: string | null
@@ -386,6 +388,7 @@ export function CallScreenView({
     isMuted,
     elapsedSeconds,
     remainingSeconds = null,
+    limits,
     inputLevel,
     transcript,
     assistantText,
@@ -439,6 +442,10 @@ export function CallScreenView({
     const transcriptId = useId()
     const hasTranscript = lines.length > 0
     const showTranscript = transcriptOpen && (isActive || hasTranscript)
+    // Keep the balance and the latest exchange above the controls on short screens.
+    const shortViewport = useMediaQuery('(max-height: 760px)')
+    const desktop = useIsDesktop()
+    const compactStage = shortViewport || (showTranscript && !desktop)
 
     const avatarRing = isAssistant ? 'arcane' : 'ember'
     const avatarStatus = state === 'assistant_thinking' ? 'think' : isUserTurn ? 'live' : 'none'
@@ -486,7 +493,7 @@ export function CallScreenView({
             </div>
 
             {/* Top: leave / switch to text, timer, transcript toggle */}
-            <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-4 py-3">
+            <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-2 py-3 sm:px-4">
                 <Button variant="ghost" size="sm" iconLeft={<Icon icon={MessageSquareText} size={15} />} onClick={onSwitchToText}>
                     {t('call.screen.switchToText')}
                 </Button>
@@ -519,25 +526,24 @@ export function CallScreenView({
             <div className="relative z-10 flex min-h-0 flex-1 flex-col lg:flex-row">
                 {/* Stage: identity + status + waveform + captions. Compact while the transcript is open on small screens. */}
                 <div className={cx('min-h-0 overflow-y-auto px-6 text-center', showTranscript ? 'shrink-0 lg:flex-1' : 'flex-1')}>
-                    <div className={cx('flex min-h-full flex-col items-center justify-center', showTranscript ? 'gap-2 py-2 lg:gap-5 lg:py-5' : 'gap-5 py-5')}>
+                    <div className={cx('flex min-h-full flex-col items-center justify-center', compactStage ? 'gap-2 py-2' : 'gap-5 py-5')}>
                         <div className={cx('rounded-full transition-all duration-300 ease-out', glowClass)}>
-                            <span className={cx(showTranscript ? 'hidden lg:inline' : 'inline')}>
-                                <Avatar name={name} src={imageUrl ?? null} size={188} ring={avatarRing} status={avatarStatus} />
-                            </span>
-                            {showTranscript && (
-                                <span className="inline lg:hidden">
-                                    <Avatar name={name} src={imageUrl ?? null} size={72} ring={avatarRing} status={avatarStatus} />
-                                </span>
-                            )}
+                            <Avatar name={name} src={imageUrl ?? null} size={compactStage ? 72 : 188} ring={avatarRing} status={avatarStatus} />
                         </div>
 
                         <div className="flex flex-col items-center gap-1">
-                            <h1 className={cx('font-display font-semibold leading-tight text-parchment-50', showTranscript ? 'text-h3 lg:text-h2' : 'text-h2')}>{name}</h1>
+                            <h1 className={cx('font-display font-semibold leading-tight text-parchment-50', compactStage ? 'text-h3' : 'text-h2')}>{name}</h1>
                             {/* D26 item 7: the call header always says the voice is AI-generated. */}
                             <Badge tone="arcane" icon={<Icon icon={Bot} size={12} />} data-testid="call-ai-voice">
                                 {t('call.screen.aiVoice')}
                             </Badge>
                             {voiceNote && <CallVoiceNote note={voiceNote} />}
+                            {isActive && typeof limits?.remaining_voice_credits === 'number' && typeof limits.seconds_per_credit === 'number' && (
+                                <p className="font-ui text-xs text-balance text-parchment-300">
+                                    <span className="block">{t('call.screen.startingCredits', { count: limits.remaining_voice_credits })}</span>
+                                    {t('call.screen.audioRate', { seconds: limits.seconds_per_credit })}
+                                </p>
+                            )}
                             <p className={cx('font-ui text-sm font-semibold tracking-wide', isAssistant ? 'text-arcane-300' : isUserTurn ? 'text-ember-300' : 'text-parchment-300')}>
                                 {isConnecting && <Icon icon={Loader2} size={13} className="mr-1 inline animate-spin" />}
                                 {isSpeaking && <Icon icon={Volume2} size={13} className="mr-1 inline" />}
@@ -545,7 +551,7 @@ export function CallScreenView({
                             </p>
                         </div>
 
-                        <CallWaveform level={inputLevel} tone={waveTone} animated={isSpeaking} className={cx('w-full max-w-[320px]', showTranscript && 'hidden lg:flex')} />
+                        <CallWaveform level={inputLevel} tone={waveTone} animated={isSpeaking} className={cx('w-full max-w-[320px]', shortViewport && 'max-h-8', showTranscript && 'hidden lg:flex')} />
 
                         {/* Live captions: the current exchange. The transcript panel carries the rest. */}
                         {!showTranscript && (

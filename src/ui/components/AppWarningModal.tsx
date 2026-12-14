@@ -1,111 +1,29 @@
-import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2 } from 'lucide-react'
-import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
-import { releasedInAppCopy } from '../../features/legal/documents/consentCopy'
-import { legalLanguage } from '../../features/legal/documents/legalPending'
-import { Button, Icon, Modal } from '../primitives'
+import { Button, Modal } from '../primitives'
+import { LanguageSwitch } from './LanguageSwitch'
+import { PreviewNotice } from './PreviewNotice'
 
-export const APP_WARNING_ACCEPTANCE_KEY = 'magic_worlds:app-warning-accepted:v1'
-const APP_WARNING_ACCEPTANCE_VALUE = 'accepted'
-
-// Hashes the modal links to. When a new tab is opened on one of these public
-// legal pages, the (shared-localStorage) first-run modal must not block it.
-// The attestation boxes link to the Terms page the same way.
-const LEGAL_HASH_PREFIXES = ['#/disclaimer', '#/privacy', '#/terms']
-
-function hasAcceptedAppWarning() {
-    try {
-        return localStorage.getItem(APP_WARNING_ACCEPTANCE_KEY) === APP_WARNING_ACCEPTANCE_VALUE
-    } catch {
-        return false
-    }
+interface AppWarningModalProps {
+    onAccept: () => void
+    onLeave: () => void
 }
 
-function isViewingLegalPage() {
-    try {
-        return LEGAL_HASH_PREFIXES.some((hash) => window.location.hash.startsWith(hash))
-    } catch {
-        return false
-    }
-}
-
-export function AppWarningModal() {
-    useFeatureFlags()
-    const { t, i18n } = useTranslation()
-    const [isOpen, setIsOpen] = useState(() => !hasAcceptedAppWarning() && !isViewingLegalPage())
-    const voicesEnabled = isVoicesFeatureEnabled()
-    // Released voice copy follows the same parent gate as narration and calls.
-    const releasedVoiceBullet = releasedInAppCopy('warningVoice', legalLanguage(i18n.language))
-
-    const acceptWarning = () => {
-        try {
-            localStorage.setItem(APP_WARNING_ACCEPTANCE_KEY, APP_WARNING_ACCEPTANCE_VALUE)
-        } catch (error) {
-            console.warn('[AppWarningModal] Could not save app warning acceptance:', error)
-        }
-        setIsOpen(false)
-    }
-
+/** For deep links into app tools. The guest landing and public documents stay readable. */
+export function AppWarningModal({ onAccept, onLeave }: AppWarningModalProps) {
+    const { t } = useTranslation()
     return (
-        <Modal
-            open={isOpen}
-            onClose={() => {}}
-            title={t('warning.title')}
-            icon={<Icon icon={AlertTriangle} size={22} className="text-amber-500" />}
-            showClose={false}
-            initialFocus="panel"
-            size="lg"
-            footer={
-                <Button
-                    variant="primary"
-                    onClick={acceptWarning}
-                    iconLeft={<CheckCircle2 size={16} strokeWidth={1.75} />}
-                    className="w-full sm:w-auto"
-                >
-                    {t('warning.accept')}
-                </Button>
-            }
-        >
-            <div className="flex flex-col gap-4 text-body leading-relaxed text-parchment-200">
+        <Modal open onClose={onLeave} title={t('warning.title')} showClose={false}
+            initialFocus="panel" size="lg" className="[overflow-wrap:anywhere]">
+            <div className="flex flex-col gap-4 text-body text-fg-muted">
+                <div className="flex items-center justify-between gap-3">
+                    <strong className="font-ui text-ember-400">{t('warning.adults')}</strong>
+                    <LanguageSwitch />
+                </div>
                 <p>{t('warning.body')}</p>
-
-                <ul className="list-disc space-y-2 pl-5">
-                    <li>{t('warning.ageRequirement')}</li>
-                    <li>{t('warning.contentSaved')}</li>
-                    <li>{t('warning.localOnly')}</li>
-                    <li>{t('warning.authRequired')}</li>
-                    <li>{t('warning.wipe')}</li>
-                    <li>{t('warning.nsfw')}</li>
-                    <li>{t('warning.aiContent')}</li>
-                    <li>{t('warning.noPersonalData')}</li>
-                    <li>{t('warning.credits')}</li>
-                    {voicesEnabled && (
-                        <li>{releasedVoiceBullet ?? t('warning.voice')}</li>
-                    )}
-                </ul>
-
-                <p className="text-sm text-parchment-300">
-                    {t('warning.legalPrompt')}{' '}
-                    <a
-                        href="#/disclaimer"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-sm font-semibold text-ember-400 underline-offset-2 transition-colors hover:text-ember-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
-                    >
-                        {t('legal.links.disclaimer')}
-                    </a>
-                    {' · '}
-                    <a
-                        href="#/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-sm font-semibold text-ember-400 underline-offset-2 transition-colors hover:text-ember-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
-                    >
-                        {t('legal.links.privacy')}
-                    </a>
-                </p>
+                <p>{t('auth.alphaBody')}</p>
+                <PreviewNotice />
+                <Button full onClick={onAccept} className="whitespace-normal!">{t('warning.accept')}</Button>
+                <Button full variant="ghost" className="whitespace-normal!" onClick={onLeave}>{t('warning.leave')}</Button>
             </div>
         </Modal>
     )

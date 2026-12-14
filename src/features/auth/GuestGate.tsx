@@ -1,16 +1,6 @@
-/**
- * Guest gate — what a signed-out visitor sees in place of a page that only lists
- * their own content (library, chats, media, notifications) or that needs an
- * account to read (community and shared cards). One full-page
- * invitation instead of skeletons or "nothing yet": candlelit art that previews
- * the page, a plain explanation, the perks of an account, and one primary
- * action (create a free account) with sign-in as the quieter alternative.
- *
- * Presentational: the router (or a page with its own guest mode) wires the
- * callbacks. The page stays on its own URL, so signing in renders it in place.
- */
+/** A signed-out deep link stays on its own URL so signing in opens the requested page. */
 import type { ReactNode } from 'react'
-import { ArrowLeft, Check, LogIn, UserPlus } from 'lucide-react'
+import { ArrowLeft, LogIn, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { docsArt } from '@/assets/marketing'
 import type { GuestGateKind } from '@/app/router/pageAccess'
@@ -23,8 +13,6 @@ const GATE_ART: Record<GuestGateKind, string> = {
     notifications: docsArt['best-practices'],
     community: docsArt.cards,
 }
-
-const PERKS = ['free', 'saved', 'anywhere'] as const
 
 export interface GuestGateProps {
     kind: GuestGateKind
@@ -63,22 +51,14 @@ export function GuestGate({ kind, eyebrow, onSignUp, onSignIn, onExplore, extraA
                     </p>
                 </div>
 
-                <ul className="m-0 flex list-none flex-wrap items-center justify-center gap-x-5 gap-y-2 p-0">
-                    {PERKS.map((perk) => (
-                        <li key={perk} className="inline-flex items-center gap-1.5 font-ui text-label text-parchment-300">
-                            <Icon icon={Check} size={14} className="text-ember-400" />
-                            {t(`guestGate.perks.${perk}`)}
-                        </li>
-                    ))}
-                </ul>
-
+                <p className="font-ui text-label text-fg-muted">{t('guestGate.notice')}</p>
                 <div className="flex flex-col items-center gap-4">
                     <div className="flex flex-wrap items-center justify-center gap-3">
-                        <Button variant="primary" size="lg" iconLeft={<Icon icon={UserPlus} size={18} />} onClick={onSignUp}>
-                            {t('guestGate.signUp')}
-                        </Button>
-                        <Button variant="secondary" size="lg" iconLeft={<Icon icon={LogIn} size={18} />} onClick={onSignIn}>
+                        <Button size="lg" iconLeft={<Icon icon={LogIn} size={18} />} onClick={onSignIn}>
                             {t('guestGate.signIn')}
+                        </Button>
+                        <Button variant="secondary" size="lg" iconLeft={<Icon icon={UserPlus} size={18} />} onClick={onSignUp}>
+                            {t('guestGate.signUp')}
                         </Button>
                     </div>
                     {(extraAction || onExplore) && (

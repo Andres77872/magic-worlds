@@ -90,6 +90,20 @@ describe('resource gallery save then extract', () => {
         expect(mocks.create).toHaveBeenCalledTimes(1)
     })
 
+    it('explains the model refusal and retries metadata on the saved source', async () => {
+        mocks.extract.mockRejectedValueOnce(new ApiError(422, 'Failed', { code: 'PROVIDER_MODEL_UNAVAILABLE' }))
+        render(page())
+        fireEvent.click(screen.getByRole('button', { name: 'Save with extraction' }))
+        expect(await screen.findByRole('alert')).toHaveTextContent('llmProfiles.recovery.PROVIDER_MODEL_UNAVAILABLE')
+        expect(target.id).toBe('resource-1')
+        mocks.extract.mockResolvedValueOnce(extractionResult())
+        fireEvent.click(screen.getByRole('button', { name: 'Sync' }))
+        expect(await screen.findByText('resource-1:completed')).toBeInTheDocument()
+        expect(mocks.create).toHaveBeenCalledTimes(1)
+        expect(mocks.extract).toHaveBeenCalledTimes(2)
+        expect(mocks.extract.mock.calls[1][2].requestId).not.toBe(mocks.extract.mock.calls[0][2].requestId)
+    })
+
     it('keeps the saved revision when a source conflict prevents applying extraction', async () => {
         mocks.extract.mockResolvedValueOnce(extractionResult({ extraction: { ...extractionResult().extraction, sourceHash: 'b'.repeat(64) } }))
         render(page())

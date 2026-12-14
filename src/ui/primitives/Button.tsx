@@ -40,7 +40,7 @@ const VARIANT: Record<ButtonVariant, string> = {
     arcane:
         'bg-arcane-500/15 text-arcane-300 border border-arcane-500/40 hover:bg-arcane-500/25 hover:shadow-glow-arcane active:scale-[.98]',
     danger:
-        'bg-blood-500 text-fg border border-transparent hover:brightness-110 active:scale-[.98]',
+        'bg-blood-500 text-ink-900 border border-transparent hover:brightness-110 active:scale-[.98]',
     // Quiet destructive action — a filled danger button is too loud for a drawer
     // footer or a row action. Mirrors IconButton's `danger` tone. Use this rather
     // than adding text-blood-* on top of `ghost`: cx() is a plain join with no
