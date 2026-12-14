@@ -14,7 +14,10 @@ interface LandingFooterProps {
 export function LandingFooter({ onNavigate }: LandingFooterProps) {
     const { t } = useTranslation()
     const { openPreferences } = useCookieConsent()
-    const legalPageLinks = getLegalPageLinks(t)
+    const pageLinks = [
+        { page: 'docs', label: t('sidebar.docs') },
+        ...getLegalPageLinks(t),
+    ] as const
     return (
         <footer className="border-t border-parchment-50/[.08] bg-ink-900/40 px-5 py-10 sm:px-8">
             <div className="mx-auto grid w-full max-w-[1160px] gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -40,7 +43,7 @@ export function LandingFooter({ onNavigate }: LandingFooterProps) {
                         <h2 className="font-ui text-[12px] font-semibold uppercase tracking-[0.16em] text-fg-subtle">
                             {t('landing.footer.pages')}
                         </h2>
-                        {legalPageLinks.map((link) => (
+                        {pageLinks.map((link) => (
                             <button
                                 key={link.page}
                                 type="button"
