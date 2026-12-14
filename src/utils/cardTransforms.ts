@@ -157,6 +157,7 @@ export function transformTemplates(raw: unknown): Adventure[] {
         persona: template.persona || undefined,
         characters: template.characters || [],
         world: template.world?.[0] || undefined,
+        worlds: template.world ?? [],
         objectives: {},
         notes: {},
         category: template.category,

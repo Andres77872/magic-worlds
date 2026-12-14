@@ -111,9 +111,9 @@ describe('DocsPage', () => {
     })
 
     it.each([
-        ['en', 'MCP connections', 'Copy address', 'Address copied', 'What cards do I have in Magic Worlds?'],
-        ['es', 'Conexiones MCP', 'Copiar dirección', 'Dirección copiada', '¿Qué tarjetas tengo en Magic Worlds?'],
-    ])('finds the MCP walkthrough and copies the connector address in %s', async (language, label, copy, copied, prompt) => {
+        ['en', 'MCP connections', 'Copy address', 'Address copied', 'Which workspaces can I use?', 'List the cards in My library.'],
+        ['es', 'Conexiones MCP', 'Copiar dirección', 'Dirección copiada', '¿Qué espacios de trabajo puedo usar?', 'Lista las tarjetas de Mi biblioteca'],
+    ])('finds the MCP walkthrough and copies the connector address in %s', async (language, label, copy, copied, prompt, scopedPrompt) => {
         await i18n.changeLanguage(language)
         const writeText = vi.fn().mockResolvedValue(undefined)
         vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -128,6 +128,7 @@ describe('DocsPage', () => {
         expect(step('codexLocal')).toHaveTextContent('Streamable HTTP')
         expect(step('claude')).toHaveTextContent('Claude')
         expect(section).toHaveTextContent(prompt)
+        expect(section).toHaveTextContent(scopedPrompt)
         expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.save'))
         expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.revoke'))
         expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.refresh'))

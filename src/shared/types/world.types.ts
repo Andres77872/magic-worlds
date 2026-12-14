@@ -7,6 +7,10 @@ import type { CardOrganization } from './workspace.types'
 
 export interface World {
     id: string
+    /** Present on a world's embedded copy in an adventure. */
+    source_card_id?: string
+    source_card_version_id?: string | null
+    source_card_version_number?: number
     name: string
     type: string
     description?: string

@@ -49,6 +49,10 @@ export interface McpOperation {
     review_hash: string
     changes: Array<{ field?: string; op?: string; id?: string; before: unknown; after: unknown }>
 }
+export interface McpOperationPage {
+    operations: McpOperation[]
+    next_cursor: string | null
+}
 export interface AppEvidence {
     id: string; ref: AssistantContentRef | AssistantConversationRef | { kind: 'guide'; id: string }; title: string
     text: string; revision: string; href: string; basis: string
@@ -75,6 +79,11 @@ export interface AppAssistantRun {
     steps: Array<{ tool: string; response: string }>; coverage: { complete: boolean; history_omitted?: number }
 }
 export interface AppContentHit { ref: AssistantContentRef; title: string; description: string | null; revision: string; href: string; match: string }
+export interface AppContentPage {
+    items: AppContentHit[]
+    coverage: { complete: boolean; returned: number; considered: number }
+    next_cursor: string | null
+}
 export type AppReadTool = 'mw_search_guide' | 'mw_search_content' | 'mw_read_card' | 'mw_get_content' | 'mw_map_content'
     | 'mw_search_conversations' | 'mw_read_conversation' | 'mw_search_novels'
 export const DEFAULT_ASSISTANT_TOOLS: AppAssistantTools = {

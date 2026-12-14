@@ -3,14 +3,12 @@
  * sections (scenario, cast, persona, world, objectives, triggers) on the left
  * with a sticky "playbill" live preview on the right.
  *
- * The persisted payload is unchanged: characters/world are embedded as snapshots
- * (by value, name-based), persona is a snapshot-or-null, world is a single-item
- * array-or-undefined, and the name is derived from the scenario. Edit mode still
- * remaps those snapshots back to the user's library by name.
+ * A selected card is copied into the template. Editing the scene keeps those
+ * copies until a selector explicitly changes them, even if the library changes.
  */
 
 import type { FormEvent, KeyboardEvent } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { Adventure, Character, World } from '@/shared'
 import { readWorldPlaceType } from '@/shared'
@@ -19,11 +17,8 @@ import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
 import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
-import type {
-    AdventureTemplateCardResponse,
-    CharacterCardResponse,
-    WorldCardResponse,
-} from '@/shared/types/aiCard.types'
+import type { AdventureTemplateCardResponse } from '@/shared/types/aiCard.types'
+import { transformTemplates } from '@/utils/cardTransforms'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import { Map as MapIcon } from 'lucide-react'
 import { Badge, Button, Eyebrow, Icon } from '@/ui/primitives'
@@ -70,7 +65,7 @@ import { CreatorIntro, TemplateGallery } from '../../common/templates'
 import { getAdventureFields, getAdventureSections } from '../fields'
 import { ADVENTURE_GALLERY_HEADING_KEY, ADVENTURE_GALLERY_SUBHEADING_KEY, ADVENTURE_TEMPLATES } from '../templates'
 import { CastSelector, PersonaSelector, WorldSelector } from './scene'
-import { AdventurePreviewCard, type PreviewMember } from './preview'
+import { AdventurePreviewCard } from './preview'
 
 // One-click presets for the default "Objectives" category.
 const OBJECTIVE_PRESETS: AttributePreset[] = [
@@ -84,51 +79,31 @@ const FORM_ID = 'adventure-form'
 const PREMISE_GHOST =
     'The tavern door bursts open. A hooded courier presses a sealed letter into your hand and whispers, “They\'re already here.”…'
 
-/** Map an embedded AI character response into the local Character shape. */
-function toCharacter(c: CharacterCardResponse): Character {
+interface Scene {
+    persona?: Character
+    cast: Character[]
+    worlds: World[]
+}
+
+function sceneOf(template?: Adventure | null): Scene {
     return {
-        id: c.id || c.uuid || c.name || '',
-        name: c.name ?? '',
-        role: c.role === 'persona' ? 'persona' : 'character',
-        is_default_persona: Boolean(c.is_default_persona),
-        race: c.race ?? '',
-        description: c.description ?? '',
-        stats: {},
-        category: c.category ?? undefined,
-        triggers: c.triggers ?? [],
-        image_url: c.image_url,
-        theme_song_url: c.theme_song_url,
+        persona: template?.persona,
+        cast: template?.characters ?? [],
+        worlds: template?.worlds ?? (template?.world ? [template.world] : []),
     }
 }
 
-/** Map an embedded AI world response into the local World shape. */
-function toWorld(w: WorldCardResponse): World {
-    return {
-        id: w.id || w.uuid || w.name || '',
-        name: w.name ?? '',
-        type: w.type ?? '',
-        description: w.description ?? '',
-        details: {},
-        category: w.category ?? undefined,
-        triggers: w.triggers ?? [],
-        image_url: w.image_url,
-        theme_song_url: w.theme_song_url,
-    }
-}
-
-type EmbeddedCard = Record<string, unknown>
-
-/** AI-invented scene members, projected for the read-only preview. */
-interface GeneratedScene {
-    persona?: PreviewMember
-    cast: PreviewMember[]
-    world?: { name: string; type: string }
-    /**
-     * The same scene as the saved template holds it. The selectors cannot pick
-     * invented cards, so this stays the template's scene (in saves and in
-     * assistant turns) until the author picks their own cards.
-     */
-    saved: { persona: EmbeddedCard | null; characters: EmbeddedCard[]; world: EmbeddedCard[] | undefined }
+// Show the name and description that will actually be saved. Distinct copies
+// can have the same library origin. Local keys stay in the selector only.
+function sceneChoices<T extends Character | World>(library: T[], members: T[]) {
+    const selected = new Set<string>()
+    const copies = members.map((member, position) => {
+        const origin = member.source_card_id || member.id
+        const id = origin && !selected.has(origin) ? origin : `snapshot:${position}`
+        selected.add(id)
+        return { ...member, id }
+    })
+    return { ids: [...selected], choices: [...copies, ...library.filter(card => !selected.has(card.id))] }
 }
 
 const EMBEDDED_CHARACTER_FIELDS = [
@@ -139,51 +114,21 @@ const EMBEDDED_WORLD_FIELDS = [
     'source_card_id', 'name', 'alias', 'type', 'description', 'category', 'triggers', 'image_url', 'theme_song_url',
 ] as const
 
-/**
- * An embedded card as the template accepts it back: its authored fields, without
- * server-owned ones. The voice is left out like everywhere in this form — the
- * server keeps the stored one.
- */
-function embeddedCard(card: Record<string, unknown>, fields: readonly string[]): EmbeddedCard {
-    const kept = Object.fromEntries(fields
-        .filter((field) => card[field] != null && !(field.endsWith('_url') && card[field] === ''))
-        .map((field) => [field, card[field]]))
-    return { ...kept, name: card.name ?? '', description: card.description ?? '' }
-}
-
-/** Project an AI adventure response into preview members (by name — no library ids). */
-function sceneFromResponse(card: AdventureTemplateCardResponse): GeneratedScene {
-    const member = (c: CharacterCardResponse): PreviewMember => ({ id: c.id || c.uuid || c.name || '', name: c.name ?? '' })
-    const w = card.world?.[0]
+function embeddedCard(card: Character | World, fields: readonly string[]) {
+    // The stored template keeps the voice of its snapshot. A fresh library
+    // selection is a link, not a voice pick. Never echo effective projections.
+    const savedVoice = 'voice' in card && (!card.id || card.source_card_id) ? card.voice : undefined
+    const kept = Object.fromEntries(Object.entries(card)
+        .filter(([key, value]) => fields.includes(key) && value != null && !(key.endsWith('_url') && value === '')))
     return {
-        persona: card.persona ? member(card.persona) : undefined,
-        cast: (card.characters ?? []).map(member),
-        world: w ? { name: w.name ?? '', type: [readWorldPlaceType(w), w.type].filter(Boolean).join(' / ') } : undefined,
-        saved: {
-            persona: card.persona ? embeddedCard(card.persona, EMBEDDED_CHARACTER_FIELDS) : null,
-            characters: (card.characters ?? []).map((character) => embeddedCard(character, EMBEDDED_CHARACTER_FIELDS)),
-            world: card.world?.length ? card.world.map((world) => embeddedCard(world, EMBEDDED_WORLD_FIELDS)) : undefined,
-        },
+        ...kept, name: card.name ?? '', description: card.description ?? '',
+        ...(card.source_card_id || card.id ? { source_card_id: card.source_card_id || card.id } : {}),
+        ...(savedVoice ? { voice: savedVoice } : {}),
     }
 }
 
-/** Map the AI/persisted adventure-template response into the local edit shape. */
 function toTemplate(card: AdventureTemplateCardResponse): Adventure {
-    return {
-        id: card.id || card.uuid || '',
-        scenario: card.description ?? '',
-        persona: card.persona ? toCharacter(card.persona) : undefined,
-        characters: (card.characters ?? []).map(toCharacter),
-        world: card.world?.[0] ? toWorld(card.world[0]) : undefined,
-        objectives: {},
-        notes: {},
-        category: card.category ?? undefined,
-        triggers: card.triggers ?? [],
-        image_url: card.image_url,
-        theme_song_url: card.theme_song_url,
-        // Server-owned placement (read-only): keeps edits in the template's own workspace.
-        ...(readCardOrganization(card.organization) ? { organization: readCardOrganization(card.organization) } : {}),
-    }
+    return transformTemplates([card])[0]
 }
 
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
@@ -219,20 +164,7 @@ function AdventureCreatorForm() {
     const adventureSections = useMemo(() => getAdventureSections(t), [t])
 
     const [scenario, setScenario] = useState(editingTemplate?.scenario ?? '')
-    // Templates persist embedded character/world snapshots (no library ids).
-    // On edit, re-map those snapshots back to the user's library by name so the
-    // matching items preselect instead of silently appearing unselected.
-    const [selectedCharacters, setSelectedCharacters] = useState<string[]>(() =>
-        (editingTemplate?.characters ?? [])
-            .map((embedded) => characters.find((c) => c.name === embedded.name)?.id)
-            .filter((id): id is string => Boolean(id)),
-    )
-    const [selectedPersona, setSelectedPersona] = useState<string | undefined>(() =>
-        editingTemplate?.persona ? characters.find((c) => c.name === editingTemplate.persona?.name)?.id : undefined,
-    )
-    const [selectedWorld, setSelectedWorld] = useState<string | undefined>(() =>
-        editingTemplate?.world ? worlds.find((w) => w.name === editingTemplate.world?.name)?.id : undefined,
-    )
+    const [scene, setScene] = useState(() => sceneOf(editingTemplate))
     const [triggers, setTriggers] = useState<string[]>(editingTemplate?.triggers ?? [])
     const [imageUrl, setImageUrl] = useState<string | undefined>(editingTemplate?.image_url)
     const [themeSongUrl, setThemeSongUrl] = useState<string | undefined>(editingTemplate?.theme_song_url)
@@ -241,56 +173,24 @@ function AdventureCreatorForm() {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [showErrors, setShowErrors] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    // Defensive, dormant today: a refused voice write (I-36) would show its copy, as CharacterCreator
-    // does. This form never sends a persona or cast `voice` (buildPayload), and the BFF judges only the
-    // voices a save sets (enforce_voice_writes skips absent ones), so no voice code can come back for
-    // it. It becomes live only if the payload starts carrying voices; add a BFF route contract test then.
     const [assistantApplied, setAssistantApplied] = useState(false)
     // Requested initial collections deleted while a generated template was saved (normally empty).
     const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
-    // AI-invented persona/cast/world, kept for a READ-ONLY preview: the form's
-    // selectors are library-id based, so invented cards can't be "selected" — but
-    // they're already saved on the persisted template. Cleared once the user edits
-    // a selector (the preview then follows their library selections).
-    const [generatedScene, setGeneratedScene] = useState<GeneratedScene | null>(null)
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingTemplate ? null : undefined)
 
     const guided = useGuidedCard({ fields: adventureFields, defaults: defaultCategories, entity: editingTemplate })
 
-    // --- Derived, client-side preview projection (no API) ---
-    const characterById = useMemo(() => new Map(characters.map((c) => [c.id, c] as const)), [characters])
-    const aiCharacters = useMemo(() => characters.filter(isAiCharacterCard), [characters])
-    const playableCharacters = useMemo(() => personaCandidates(characters), [characters])
-    const worldById = useMemo(() => new Map(worlds.map((w) => [w.id, w] as const)), [worlds])
-
-    const personaMember = useMemo<PreviewMember | undefined>(() => {
-        if (!selectedPersona) return undefined
-        const c = characterById.get(selectedPersona)
-        return c ? { id: c.id, name: c.name } : undefined
-    }, [selectedPersona, characterById])
-
-    const castMembers = useMemo<PreviewMember[]>(
-        () =>
-            selectedCharacters
-                .filter((id) => id !== selectedPersona) // dedupe persona out of the cast row (preview only)
-                .map((id) => characterById.get(id))
-                .filter((c): c is Character => Boolean(c))
-                .map((c) => ({ id: c.id, name: c.name })),
-        [selectedCharacters, selectedPersona, characterById],
-    )
-
-    const worldMeta = useMemo(() => {
-        if (!selectedWorld) return undefined
-        const w = worldById.get(selectedWorld)
-        return w ? { name: w.name, type: w.type } : undefined
-    }, [selectedWorld, worldById])
-
-    // Right after AI generation, show the invented (read-only) scene; once the user
-    // touches a selector, `generatedScene` clears and the preview follows selections.
-    const previewPersona = generatedScene ? generatedScene.persona : personaMember
-    const previewCast = generatedScene ? generatedScene.cast : castMembers
-    const previewWorld = generatedScene ? generatedScene.world : worldMeta
+    const { ids: selectedCharacters, choices: aiCharacters } = useMemo(
+        () => sceneChoices(characters.filter(isAiCharacterCard), scene.cast), [characters, scene.cast])
+    const { ids: [selectedPersona], choices: playableCharacters } = useMemo(
+        () => sceneChoices(personaCandidates(characters), scene.persona ? [scene.persona] : []), [characters, scene.persona])
+    const { ids: [selectedWorld], choices: worldChoices } = useMemo(
+        () => sceneChoices(worlds, scene.worlds.slice(0, 1)), [worlds, scene.worlds])
+    const previewPersona = scene.persona && { id: selectedPersona, name: scene.persona.name }
+    const previewCast = scene.cast.map((card, index) => ({ id: selectedCharacters[index], name: card.name }))
+    const firstWorld = scene.worlds[0]
+    const previewWorld = firstWorld && { name: firstWorld.name, type: [readWorldPlaceType(firstWorld), firstWorld.type].filter(Boolean).join(' / ') }
 
     const objectivesCount = (guided.attributes['objectives'] ?? []).filter((r) => r.key.trim() || r.value.trim()).length
     const derivedTitle = scenario.trim().split('\n')[0].slice(0, 80) || t('creation.adventure.untitledFallback')
@@ -315,53 +215,15 @@ function AdventureCreatorForm() {
 
     /** Build the create/update payload from current form state. */
     const buildPayload = () => {
-        // Carry each card's own triggers into the embedded snapshot — the chat
-        // matcher reads triggers from the template's embedded persona/cast/world,
-        // not from the user's library.
-        const toCharacterCard = (c: Character) => ({
-            // Keep the library card id so a started adventure can clone the CURRENT
-            // original card (and so edits stay isolated to the adventure's copy).
-            source_card_id: c.id,
-            name: c.name,
-            role: c.role === 'persona' ? 'persona' : 'character',
-            is_default_persona: Boolean(c.is_default_persona),
-            race: c.race,
-            description: c.description ?? '',
-            category: c.category ?? [],
-            triggers: c.triggers ?? [],
-            // Embed the card's own media so the template stays self-sufficient if the
-            // original is later deleted (the session normally re-clones from the live card).
-            image_url: c.image_url,
-            theme_song_url: c.theme_song_url,
-        })
-        const selectedWorldObj = selectedWorld ? worlds.find((w) => w.id === selectedWorld) : undefined
-        const personaObj = selectedPersona ? characters.find((c) => c.id === selectedPersona) : undefined
-        // While the generated scene is the one on screen it is also the one saved: sending the
-        // selectors instead would silently delete the invented persona, cast and world.
-        const saved = generatedScene?.saved
         return {
             // The title is the start of the premise. The cut can land right after a space, and
             // a name with a space at its end cannot be played: the chat refuses the card.
             name: scenario.trim().slice(0, 80).trim() || t('creation.adventure.untitledFallback'),
             description: scenario,
             triggers,
-            persona: saved ? saved.persona : personaObj ? toCharacterCard(personaObj) : null,
-            characters: saved ? saved.characters : selectedCharacters
-                .map((id) => characters.find((c) => c.id === id))
-                .filter((c): c is Character => Boolean(c))
-                .map(toCharacterCard),
-            world: saved ? saved.world : selectedWorldObj
-                ? [{
-                      source_card_id: selectedWorldObj.id,
-                      name: selectedWorldObj.name,
-                      type: selectedWorldObj.type,
-                      description: selectedWorldObj.description ?? '',
-                      category: selectedWorldObj.category ?? [],
-                      triggers: selectedWorldObj.triggers ?? [],
-                      image_url: selectedWorldObj.image_url,
-                      theme_song_url: selectedWorldObj.theme_song_url,
-                  }]
-                : undefined,
+            persona: scene.persona ? embeddedCard(scene.persona, EMBEDDED_CHARACTER_FIELDS) : null,
+            characters: scene.cast.map(member => embeddedCard(member, EMBEDDED_CHARACTER_FIELDS)),
+            world: scene.worlds.length ? scene.worlds.map(member => embeddedCard(member, EMBEDDED_WORLD_FIELDS)) : undefined,
             category: guided.toCategoryPayload(),
             image_url: imageUrl ?? null,
             theme_song_url: themeSongUrl,
@@ -372,30 +234,6 @@ function AdventureCreatorForm() {
     // saved baseline. Guards in-app navigation and tab close.
     const { dirty, markClean } = useDirtyPayload(JSON.stringify(buildPayload()))
     const guard = useUnsavedChangesGuard({ when: dirty })
-
-    // Harden the edit-mode remap: the useState initializers read the library at
-    // mount, but loadData() is async — on a cold deep-link into edit the library
-    // may still be empty then. Once it resolves, re-derive selections one time
-    // (ref-guarded so it never clobbers the user's later edits).
-    const remappedRef = useRef(false)
-    useEffect(() => {
-        if (remappedRef.current || dataLoading || !editingTemplate) return
-        remappedRef.current = true
-        setSelectedCharacters(
-            (editingTemplate.characters ?? [])
-                .map((embedded) => characters.find((c) => c.name === embedded.name)?.id)
-                .filter((id): id is string => Boolean(id)),
-        )
-        setSelectedPersona(
-            editingTemplate.persona ? characters.find((c) => c.name === editingTemplate.persona?.name)?.id : undefined,
-        )
-        setSelectedWorld(
-            editingTemplate.world ? worlds.find((w) => w.name === editingTemplate.world?.name)?.id : undefined,
-        )
-        // The remap only re-derives what the template already contains — it must
-        // not count as a user edit for the unsaved-changes guard.
-        markClean()
-    }, [dataLoading, editingTemplate, characters, worlds, markClean])
 
     /**
      * Ensure the template exists on the server and return its id — auto-saving
@@ -434,7 +272,7 @@ function AdventureCreatorForm() {
         return saved.id
     }
 
-    /** Shows a voice write refusal (I-36); false when the error is not one (dormant, see above). */
+    /** Show a voice write refusal if the stored scene cannot be saved. */
     const showVoiceRefusal = (error: unknown): boolean => {
         const key = voiceSaveErrorKey(error)
         if (!key) return false
@@ -582,8 +420,9 @@ function AdventureCreatorForm() {
         guided.hydrateFrom(card, { preserveActive: true })
         // The assistant card is already persisted server-side — re-baseline.
         markClean()
-        setGeneratedScene(sceneFromResponse(card))
-        setEditingTemplate(toTemplate(card))
+        const updated = toTemplate(card)
+        setScene(sceneOf(updated))
+        setEditingTemplate(updated)
         savedIdRef.current = card.id || card.uuid || null
         setAssistantApplied(true)
         // AI generation skips the gallery; a picked template's scaffolding survives.
@@ -617,23 +456,25 @@ function AdventureCreatorForm() {
         setTemplate(picked)
     }
 
-    // Touching any selector replaces the read-only generated scene with the user's
-    // own library selections in the preview.
     const toggleCharacter = (id: string) => {
-        setGeneratedScene(null)
-        setSelectedCharacters((prev) => (prev.includes(id) ? prev.filter((cid) => cid !== id) : [...prev, id]))
+        const index = selectedCharacters.indexOf(id)
+        const addition = characters.find(card => card.id === id)
+        if (index >= 0) setScene({ ...scene, cast: scene.cast.filter((_, i) => i !== index) })
+        else if (addition) setScene({ ...scene, cast: [...scene.cast, addition] })
     }
 
     const selectPersona = (id: string | undefined) => {
-        setGeneratedScene(null)
-        setSelectedPersona(id)
-        // Playing a persona makes the agency contract relevant — surface it.
+        if (id === selectedPersona) return
+        setScene({ ...scene, persona: characters.find(card => card.id === id) })
         if (id) guided.activateField('direction.agency')
     }
 
     const selectWorld = (id: string | undefined) => {
-        setGeneratedScene(null)
-        setSelectedWorld(id)
+        if (id === selectedWorld) return
+        const world = worlds.find(card => card.id === id)
+        const remaining = scene.worlds.slice(1)
+        const existing = remaining.find(card => (card.source_card_id || card.id) === id)
+        setScene({ ...scene, worlds: world ? [existing ?? world, ...remaining.filter(card => card !== existing)] : remaining })
     }
 
     const firstClass = template?.firstClassExamples ?? {}
@@ -778,7 +619,7 @@ function AdventureCreatorForm() {
                         icon={sectionById['cast'].icon}
                         title={sectionById['cast'].title}
                         description={sectionById['cast'].description}
-                        right={<Badge tone="ember">{t('creation.adventure.cast.chosen', { count: castMembers.length })}</Badge>}
+                        right={<Badge tone="ember">{t('creation.adventure.cast.chosen', { count: previewCast.length })}</Badge>}
                     >
                         <CastSelector
                             characters={aiCharacters}
@@ -822,7 +663,7 @@ function AdventureCreatorForm() {
                         description={sectionById['world'].description}
                     >
                         <WorldSelector
-                            worlds={worlds}
+                            worlds={worldChoices}
                             selectedId={selectedWorld}
                             onSelect={selectWorld}
                             onCreateWorld={() => {

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plug } from 'lucide-react'
 import { Button, Modal, SwitchRow } from '@/ui/primitives'
 import type { ApiService } from '@/infrastructure/api'
 import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
+import { useAssistantPages } from '../hooks/useAssistantPages'
+import { AssistantPageControls } from './AssistantPageControls'
 
 type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation'>
 type Group = keyof AssistantToolsets
@@ -114,28 +116,25 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
 
 function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
     const copy = useCopy()
-    const [rows, setRows] = useState<McpOperation[]>()
+    const load = useCallback((signal: AbortSignal, cursor?: string) => api.listMcpOperations(signal, cursor), [api])
+    const page = useAssistantPages(load, { immediate: true })
+    const rows = page.value?.operations
     const [confirmed, setConfirmed] = useState<string[]>([])
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
-    useEffect(() => {
-        const controller = new AbortController()
-        void api.listMcpOperations(controller.signal).then(value => {
-            if (!controller.signal.aborted) setRows(value)
-        }).catch(() => { if (!controller.signal.aborted) setError(true) })
-        return () => controller.abort()
-    }, [api])
     const decide = async (item: McpOperation, approve: boolean) => {
         setBusy(true); setError(false)
         try {
             await api.decideMcpOperation(item, approve, approve && confirmed.includes(item.review_hash))
-            setRows(before => before?.flatMap(row => row !== item ? [row] : approve ? [{ ...row, state: 'approved' as const }] : []))
+            page.update(before => ({ ...before, operations: before.operations.flatMap(row =>
+                row !== item ? [row] : approve ? [{ ...row, state: 'approved' as const }] : []) }))
         } catch { setError(true) } finally { setBusy(false) }
     }
     return <section className="space-y-3">
         <h3 className="font-semibold text-parchment-50">{copy('pending')}</h3>
-        {error && <p role="alert">{copy('failed')}</p>}
-        {rows?.length === 0 && <p>{copy('empty')}</p>}
+        {(error || page.failed) && <p role="alert">{copy('failed')}</p>}
+        {page.loading && <p role="status">{copy('loading')}</p>}
+        {rows?.length === 0 && !page.loading && <p>{copy(page.previous || page.next ? 'emptyPage' : 'empty')}</p>}
         {rows?.map(row => {
             const deletes = row.changes.some(c => c.op === 'delete')
             const checked = confirmed.includes(row.review_hash)
@@ -153,14 +152,15 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
                     </div>)}
                 </div>)}
                 {row.state === 'approved' ? <p role="status">{copy('approved')}</p> : deletes &&
-                    <SwitchRow checked={checked} label={copy('confirm')} disabled={disabled || busy}
+                    <SwitchRow checked={checked} label={copy('confirm')} disabled={disabled || busy || page.loading}
                         onChange={value => setConfirmed(values => value ? [...values, row.review_hash] : values.filter(v => v !== row.review_hash))} />}
                 <div className="flex flex-wrap gap-2">
-                    {row.state === 'pending' && <Button variant="primary" disabled={busy || disabled || deletes && !checked}
+                    {row.state === 'pending' && <Button variant="primary" disabled={busy || disabled || page.loading || deletes && !checked}
                         onClick={() => void decide(row, true)}>{copy('approve')}</Button>}
-                    <Button variant="secondary" disabled={busy || disabled} onClick={() => void decide(row, false)}>{copy('reject')}</Button>
+                    <Button variant="secondary" disabled={busy || disabled || page.loading} onClick={() => void decide(row, false)}>{copy('reject')}</Button>
                 </div>
             </article>
         })}
+        <AssistantPageControls number={page.number} previous={page.previous} next={page.next} disabled={busy || disabled || page.loading} />
     </section>
 }
