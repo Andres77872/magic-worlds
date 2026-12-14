@@ -126,6 +126,14 @@ describe('Guest reading', () => {
         expect(setPage).not.toHaveBeenCalled()
     })
 
+    it('opens the docs from the footer without asking guests to sign in', () => {
+        render(<GuestLandingPage />)
+        const links = within(screen.getByRole('navigation', { name: 'Information links' }))
+        fireEvent.click(links.getByRole('button', { name: 'Docs' }))
+        expect(setPage).toHaveBeenCalledWith('docs')
+        expect(openLoginModal).not.toHaveBeenCalled()
+    })
+
     it('keeps sign-in, a generic signup, storage and policy links independent of creation', () => {
         rememberGuestIntent('world')
         render(<GuestLandingPage />)
