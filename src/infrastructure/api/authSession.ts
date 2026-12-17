@@ -4,6 +4,10 @@ import { generateUUID } from '@/utils/uuid'
 
 export const AUTH_STORAGE_KEY = 'magic_worlds:token'
 
+export function pendingGrantKey(operator: string): string {
+    return `mw:email-grant-operation:${operator}`
+}
+
 interface StoredSession {
     loginId: string
     userHash: string
@@ -73,6 +77,11 @@ function publish(): SessionView {
 }
 
 function changeOwner(owner: string | null) {
+    if (userHash && userHash !== owner) {
+        try {
+            sessionStorage.removeItem(pendingGrantKey(userHash))
+        } catch { /* The key is scoped to the previous operator even when storage is blocked. */ }
+    }
     accountSequence += 1
     userHash = owner
     accountKey = owner ? `user:${owner}:${accountSequence}` : `signed-out:${accountSequence}`

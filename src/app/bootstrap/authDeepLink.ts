@@ -8,8 +8,8 @@
  * This SPA is hash-routed, so on first load we detect those two paths, lift the
  * single-use token OUT of the URL (never into localStorage), rewrite the address
  * bar to the internal hash route, and hand the token to the reset/verify page.
- * The token lives in a module variable plus sessionStorage (survives the
- * bootstrap→mount gap and a manual refresh, but never persists to disk).
+ * Keep the value in memory. Only a full navigation to clean a blocked
+ * History API needs a temporary sessionStorage handoff.
  */
 
 export type AuthDeepLinkKind = 'password-reset' | 'verify-email' | 'google-login'
@@ -36,6 +36,11 @@ const KIND_TO_HASH: Record<AuthDeepLinkKind, string> = {
 const SESSION_KEY = 'mw:auth-deeplink'
 
 let pending: AuthDeepLink | null = null
+let redirecting = false
+
+export function authRedirectPending(): boolean {
+    return redirecting
+}
 
 function normalizePath(pathname: string): string {
     return pathname.replace(/\/+$/, '') || '/'
@@ -48,27 +53,36 @@ function normalizePath(pathname: string): string {
  */
 export function consumeAuthDeepLink(): AuthDeepLinkKind | null {
     if (typeof window === 'undefined') return null
-    const kind = PATH_TO_KIND[normalizePath(window.location.pathname)]
+    const pathKind = PATH_TO_KIND[normalizePath(window.location.pathname)]
+    const [hashPath, query] = window.location.hash.split('?')
+    const hashKind = query && hashPath === '#/verify-email' ? 'verify-email'
+        : query && hashPath === '#/password-reset' ? 'password-reset' : null
+    const kind = pathKind || hashKind
     if (!kind) return null
-
-    // Password/email links carry ?token=; the Google return carries ?code= (and on
-    // failure ?error=). Lift whichever is present — never into localStorage.
-    const search = new URLSearchParams(window.location.search)
-    const token = search.get('token') ?? search.get('code') ?? ''
-    const error = search.get('error') ?? undefined
+    clearAuthDeepLink()
+    const search = new URLSearchParams(pathKind ? window.location.search : query)
+    const values = search.getAll(kind === 'google-login' ? 'code' : 'token')
+    const token = values.length === 1 ? values[0] : ''
+    const error = kind === 'google-login' ? search.get('error') ?? undefined : undefined
     pending = { kind, token, error }
+    const target = `/${KIND_TO_HASH[kind]}`
     try {
-        window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(pending))
+        window.history.replaceState(null, '', target)
     } catch {
-        // sessionStorage unavailable (private mode / quota) — the module var still works.
-    }
-
-    const hash = KIND_TO_HASH[kind]
-    try {
-        // Path '/' + internal hash; drops the provider path and the ?token query.
-        window.history.replaceState(null, '', `/${hash}`)
-    } catch {
-        window.location.hash = hash
+        // Replacing only the fragment would leave the credential in the path query.
+        redirecting = true
+        try {
+            window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(pending))
+        } catch {
+            // The clean page will show the missing-link state.
+        }
+        pending = null
+        try {
+            window.location.replace(target)
+        } catch {
+            clearAuthDeepLink()
+            redirecting = true
+        }
     }
     return kind
 }

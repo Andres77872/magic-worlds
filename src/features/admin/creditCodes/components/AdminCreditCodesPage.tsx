@@ -21,8 +21,13 @@ interface EditingTarget {
 }
 
 export function AdminCreditCodesPage() {
+    const auth = useAuth()
+    return <CreditInventory key={auth.isAuthenticated ? auth.user?.user_hash : 'signed-out'} auth={auth} />
+}
+
+function CreditInventory({ auth }: { auth: ReturnType<typeof useAuth> }) {
     const { t } = useTranslation()
-    const { isAuthenticated, user, openLoginModal } = useAuth()
+    const { isAuthenticated, user, openLoginModal } = auth
     const isRoot = isAuthenticated && user?.user_type === 'root'
     const studio = useCreditCodesStudio(Boolean(isRoot))
     const [createOpen, setCreateOpen] = useState(false)
@@ -38,7 +43,7 @@ export function AdminCreditCodesPage() {
         )
     }
 
-    if (!isRoot) {
+    if (!isRoot || studio.delivery.accessLost) {
         return <RootAccessState message={t('admin.creditCodes.access.title')} secondaryText={t('admin.creditCodes.access.rootOnly')} />
     }
 
@@ -135,6 +140,8 @@ export function AdminCreditCodesPage() {
                             />
                         ) : (
                             <CreateEmailCreditGrantsForm
+                                key={user.user_hash}
+                                operator={user.user_hash}
                                 onCreated={() => studio.handleCreated()}
                                 notify={studio.setToast}
                                 setError={studio.setError}
@@ -164,6 +171,12 @@ export function AdminCreditCodesPage() {
                     ) : (
                         <EmailCreditGrantsList
                             grants={studio.emailGrants}
+                            syncing={studio.delivery.syncing}
+                            sending={studio.delivery.sending}
+                            warning={studio.delivery.warning}
+                            waiting={studio.delivery.waiting}
+                            onRefresh={(visible) => void studio.delivery.refresh(visible)}
+                            onNotice={studio.delivery.setRetry}
                             loading={studio.loading}
                             mutatingId={studio.mutatingId}
                             onDisable={(grant) =>
@@ -186,6 +199,17 @@ export function AdminCreditCodesPage() {
                 saving={editing != null && studio.mutatingId != null}
                 onSave={(patch) => void handleSaveEdit(patch)}
                 onClose={() => setEditing(null)}
+            />
+
+            <ConfirmDialog
+                visible={studio.delivery.retry !== null}
+                title={t(studio.delivery.retry?.email_message_id
+                    ? 'admin.creditCodes.emailGrants.replace' : 'admin.creditCodes.emailGrants.recover')}
+                message={t(studio.delivery.retry?.email_message_id
+                    ? 'admin.creditCodes.emailGrants.replaceHint' : 'admin.creditCodes.emailGrants.recoverHint',
+                    { email: studio.delivery.retry?.email })}
+                onConfirm={() => void studio.delivery.confirm()}
+                onCancel={() => studio.delivery.setRetry(null)}
             />
 
             <ConfirmDialog

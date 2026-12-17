@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Eye, EyeOff, Loader2, Lock, LogIn, Mail, MailCheck, ShieldCheck, Sparkles, User, UserPlus } from 'lucide-react'
 import { useAuth } from '../../app/hooks'
 import type { LoginModalMode } from '../../app/providers/AuthProvider'
-import { apiService, ApiError } from '../../infrastructure/api'
+import { apiService } from '../../infrastructure/api'
+import { usePublicEmailFeedback } from '@/features/auth/usePublicEmailFeedback'
 import { PreviewNotice } from './PreviewNotice'
 import { AttestationChecks } from '../../features/legal/attestation/AttestationChecks'
 import { useAttestation } from '../../features/legal/attestation/attestationContext'
@@ -79,7 +80,8 @@ function AccountDialog({ onClose, initialMode = 'login', onAcknowledge }: Omit<L
     const [forgotIdentifier, setForgotIdentifier] = useState('')
     const [forgotSubmitting, setForgotSubmitting] = useState(false)
     const [forgotSent, setForgotSent] = useState(false)
-    const [forgotError, setForgotError] = useState<string | null>(null)
+    const feedback = usePublicEmailFeedback()
+    const forgotBusy = useRef(false)
 
     const recoveryField = useRef<HTMLInputElement>(null)
     const recoveryLink = useRef<HTMLButtonElement>(null)
@@ -145,7 +147,7 @@ function AccountDialog({ onClose, initialMode = 'login', onAcknowledge }: Omit<L
         returningFromRecovery.current = true
         setForgotOpen(false)
         setForgotSent(false)
-        setForgotError(null)
+        feedback.clear()
     }
 
     const switchMode = (next: AuthMode) => {
@@ -183,21 +185,18 @@ function AccountDialog({ onClose, initialMode = 'login', onAcknowledge }: Omit<L
 
     const handleForgotSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (forgotSubmitting || !forgotIdentifier.trim()) return
+        if (forgotBusy.current || feedback.waiting || !forgotIdentifier.trim()) return
+        forgotBusy.current = true
         setForgotSubmitting(true)
-        setForgotError(null)
+        feedback.clear()
         try {
             await apiService.requestPasswordReset(forgotIdentifier)
             setForgotSent(true)
         } catch (err) {
-            // Privacy: only surface genuine network/5xx outages. Anything else still
-            // shows the generic "sent" confirmation so account existence never leaks.
-            if (err instanceof TypeError || (err instanceof ApiError && err.status >= 500)) {
-                setForgotError(t('auth.errors.authUnavailable'))
-            } else {
-                setForgotSent(true)
-            }
+            feedback.report(err)
+            recoveryField.current?.focus()
         } finally {
+            forgotBusy.current = false
             setForgotSubmitting(false)
         }
     }
@@ -230,7 +229,7 @@ function AccountDialog({ onClose, initialMode = 'login', onAcknowledge }: Omit<L
                                             ref={recoveryField}
                                             name="username"
                                             value={forgotIdentifier}
-                                            onChange={(e) => { setForgotIdentifier(e.target.value); if (forgotError) setForgotError(null) }}
+                                            onChange={(e) => { setForgotIdentifier(e.target.value); feedback.clear() }}
                                             placeholder={t('auth.forgot.identifierPlaceholder')}
                                             required
                                             autoComplete="username"
@@ -239,15 +238,15 @@ function AccountDialog({ onClose, initialMode = 'login', onAcknowledge }: Omit<L
                                     </div>
                                 </Field>
 
-                                {forgotError && (
-                                    <Callout tone="danger" role="alert">{forgotError}</Callout>
+                                {feedback.error && (
+                                    <Callout tone="danger" role="alert">{feedback.error}</Callout>
                                 )}
 
                                 <Button
                                     className="whitespace-normal!"
                                     type="submit"
                                     full
-                                    disabled={forgotSubmitting || !forgotIdentifier.trim()}
+                                    disabled={forgotSubmitting || feedback.waiting > 0 || !forgotIdentifier.trim()}
                                     iconLeft={forgotSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} strokeWidth={1.75} />}
                                 >
                                     {forgotSubmitting ? t('auth.forgot.submitting') : t('auth.forgot.submit')}

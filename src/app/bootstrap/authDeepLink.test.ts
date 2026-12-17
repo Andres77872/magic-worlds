@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAuthDeepLink, consumeAuthDeepLink, readAuthDeepLinkToken } from './authDeepLink'
 import { parseAuthToken } from '@/features/gallery/galleryLinks'
 
@@ -24,6 +24,32 @@ describe('authDeepLink', () => {
         expect(consumeAuthDeepLink()).toBe('verify-email')
         expect(window.location.hash).toBe('#/verify-email')
         expect(readAuthDeepLinkToken('verify-email')).toBe('abc.def')
+    })
+
+    it('cleans the in-app form as well and refuses duplicate credentials', () => {
+        window.history.replaceState(null, '', '/#/verify-email?token=one&token=two')
+        expect(consumeAuthDeepLink()).toBe('verify-email')
+        expect(window.location.hash).toBe('#/verify-email')
+        expect(readAuthDeepLinkToken('verify-email')).toBeNull()
+    })
+
+    it.each([false, true])('uses a full replacement after a History API failure (blocked storage %s)', blocked => {
+        const replace = vi.fn()
+        const storage = window.sessionStorage
+        vi.stubGlobal('window', {
+            history: { replaceState: () => { throw new Error('blocked') } },
+            location: { pathname: '/auth/email/verify', search: '?token=hidden', hash: '', replace },
+            sessionStorage: blocked ? null : storage,
+        })
+        try {
+            consumeAuthDeepLink()
+            expect(replace).toHaveBeenCalledWith('/#/verify-email')
+            expect(readAuthDeepLinkToken('verify-email')).toBe(blocked ? null : 'hidden')
+            clearAuthDeepLink()
+            expect(readAuthDeepLinkToken('verify-email')).toBeNull()
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 
     it('ignores non-deep-link paths', () => {

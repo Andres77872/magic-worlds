@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiService } from '@/infrastructure/api'
+import { apiService, ApiError } from '@/infrastructure/api'
 import { i18n } from '@/app/i18n'
 import { AttestationContext, type AttestationContextValue } from '@/features/legal/attestation/attestationContext'
 import { LoginModal } from './LoginModal'
@@ -294,6 +294,28 @@ describe('LoginModal', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
         expect(screen.getByRole('button', { name: 'Forgot your password?' })).toHaveFocus()
         expect(screen.getByLabelText('Username or verified email')).toHaveValue('aria')
+    })
+
+    it.each([400, 403, 429, 503])('shows a safe error instead of claiming success for recovery %s', async status => {
+        const reset = vi.spyOn(apiService, 'requestPasswordReset').mockRejectedValue(
+            new ApiError(status, 'raw-message', { retryAfterSeconds: status === 429 ? 20 : undefined }),
+        )
+        try {
+            renderModal()
+            fireEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+            fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'aria' } })
+            fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+            const alert = await screen.findByRole('alert')
+            expect(alert).not.toHaveTextContent('raw-message')
+            expect(screen.queryByText(/request received/i)).toBeNull()
+            if (status === 429) {
+                expect(alert).toHaveTextContent('20 seconds')
+                expect(screen.getByRole('button', { name: 'Send reset link' })).toBeDisabled()
+            }
+            expect(reset).toHaveBeenCalledOnce()
+        } finally {
+            reset.mockRestore()
+        }
     })
 
     it('announces a neutral response and focuses the return path after a recovery request', async () => {

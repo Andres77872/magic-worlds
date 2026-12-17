@@ -60,6 +60,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // refresh itself is denied, not for every protected endpoint 401.
     useEffect(() => {
         const handleAuthExpired = () => {
+            // Public-link pages provide their own sign-in action. Let their receipt remain readable.
+            const page = window.location.hash.split('?')[0]
+            if (page === '#/verify-email' || page === '#/password-reset') return
             setError(i18n.t('auth.errors.sessionExpired'))
             setLoginModalMode('login')
             setIsLoginModalOpen(true)

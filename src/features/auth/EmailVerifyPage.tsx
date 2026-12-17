@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, Loader2, LogIn, MailCheck } from 'lucide-react'
 import { useAuth, useNavigation } from '@/app/hooks'
@@ -6,56 +6,59 @@ import { apiService } from '@/infrastructure/api'
 import { clearAuthDeepLink } from '@/app/bootstrap/authDeepLink'
 import { Button, Card, Icon } from '@/ui/primitives'
 import { parseAuthToken } from '@/features/gallery/galleryLinks'
+import { PublicLinkContext } from './publicLinkResult'
+import { usePublicEmailFeedback } from './usePublicEmailFeedback'
 
 type VerifyStatus = 'verifying' | 'done' | 'missing' | 'error'
 
-/**
- * Landing page for an email-activation link. Auto-submits the single-use token on
- * mount. The provider returns a generic accepted body (it never discloses whether
- * the token was valid), so we show a generic confirmation; on a successful call
- * the provider has revoked ALL of the user's sessions, so we proactively clear
- * local auth and prompt a fresh sign-in.
- */
+/** Submit once per manual attempt. A public receipt does not identify an account. */
 export function EmailVerifyPage() {
     const { t } = useTranslation()
-    const { openLoginModal, logout, isAuthenticated } = useAuth()
+    const { openLoginModal, isAuthenticated } = useAuth()
     const { setPage } = useNavigation()
     const [token] = useState(() => parseAuthToken('verify-email'))
-    const [status, setStatus] = useState<VerifyStatus>('verifying')
+    const publicLink = useContext(PublicLinkContext)
+    const [previous] = useState(() => publicLink?.page === 'verify-email' ? publicLink.read() : undefined)
+    const [status, setStatus] = useState<VerifyStatus>(token || previous ? 'verifying' : 'missing')
+    const [attempt, setAttempt] = useState(0)
     const verificationRef = useRef<ReturnType<typeof apiService.verifyEmail> | null>(null)
+    const { report, error, waiting, clear } = usePublicEmailFeedback()
 
     useEffect(() => {
         clearAuthDeepLink()
-
-        if (!token) {
-            setStatus('missing')
-            return
-        }
-        // Submit the single-use token once, but subscribe on every effect setup.
-        // StrictMode cancels the first subscription; the replacement still needs its result.
-        verificationRef.current ??= apiService.verifyEmail(token)
         let cancelled = false
-        void verificationRef.current
-            .then(() => {
-                if (cancelled) return
-                // The provider revoked every session on a valid token; drop the now
-                // (possibly) dead local session so a stale Bearer isn't reused.
-                if (isAuthenticated) logout()
-                setStatus('done')
+        if (!token) {
+            void previous?.then(accepted => {
+                if (!cancelled) setStatus(accepted ? 'done' : 'error')
             })
-            .catch(() => {
-                if (!cancelled) setStatus('error')
-            })
-        return () => {
-            cancelled = true
+            return () => { cancelled = true }
         }
-        // Run once on mount; token is captured in state.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+        // StrictMode runs another setup after cleanup. Both subscribe to the same submission.
+        if (!verificationRef.current) {
+            verificationRef.current = apiService.verifyEmail(token)
+            publicLink?.observe(verificationRef.current)
+        }
+        void verificationRef.current.then(() => {
+            if (!cancelled) setStatus('done')
+        }).catch(reason => {
+            if (cancelled) return
+            report(reason)
+            setStatus('error')
+        })
+        return () => { cancelled = true }
+    }, [token, attempt, report, publicLink, previous])
+
+    const retry = () => {
+        if (waiting || status !== 'error') return
+        clear()
+        verificationRef.current = null
+        setStatus('verifying')
+        setAttempt(value => value + 1)
+    }
 
     const goToSignIn = () => {
-        setPage('landing')
-        openLoginModal()
+        setPage(isAuthenticated ? 'profile' : 'landing')
+        if (!isAuthenticated) openLoginModal()
     }
 
     return (
@@ -72,9 +75,9 @@ export function EmailVerifyPage() {
                     <>
                         <Icon icon={CheckCircle2} size={40} className="text-ember-400" />
                         <h1 className="font-display text-h2 font-semibold text-parchment-50">{t('emailVerify.success.title')}</h1>
-                        <p className="font-ui text-[14px] text-parchment-300">{t('emailVerify.success.body')}</p>
+                        <p role="status" className="font-ui text-[14px] text-parchment-300">{t('emailVerify.success.body')}</p>
                         <Button iconLeft={<Icon icon={LogIn} size={16} />} onClick={goToSignIn}>
-                            {t('emailVerify.signIn')}
+                            {t(isAuthenticated ? 'emailAction.profile' : 'emailVerify.signIn')}
                         </Button>
                     </>
                 )}
@@ -83,11 +86,14 @@ export function EmailVerifyPage() {
                     <>
                         <Icon icon={status === 'missing' ? MailCheck : AlertTriangle} size={40} className="text-blood-500" />
                         <h1 className="font-display text-h2 font-semibold text-parchment-50">{t('emailVerify.fail.title')}</h1>
-                        <p className="font-ui text-[14px] text-parchment-300">
-                            {status === 'missing' ? t('emailVerify.missingToken') : t('emailVerify.fail.body')}
+                        <p role="alert" className="font-ui text-[14px] text-parchment-300">
+                            {status === 'missing' ? t('emailVerify.missingToken') : error || t('emailVerify.fail.body')}
                         </p>
+                        {status === 'error' && token && (
+                            <Button onClick={retry} disabled={waiting > 0}>{t('emailAction.retry')}</Button>
+                        )}
                         <Button variant="secondary" iconLeft={<Icon icon={LogIn} size={16} />} onClick={goToSignIn}>
-                            {t('emailVerify.signIn')}
+                            {t(isAuthenticated ? 'emailAction.profile' : 'emailVerify.signIn')}
                         </Button>
                     </>
                 )}

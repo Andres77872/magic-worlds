@@ -127,10 +127,11 @@ export function AppRouter() {
     // Signed-out visitors get a sign-in invitation instead of pages that only list their own content.
     // It wins over the feature check: grants come from the signed-in plan, so a guest never holds one.
     const guestGate = guestGateFor(currentPage, isAuthenticated)
-    // Verification consumes a single-use token and then signs out. Keep its result
-    // mounted through that auth transition instead of reopening a tokenless page.
+    // A protected session check can change auth state during either public link request.
+    // Keep the page mounted so the result survives without resubmitting the proof.
     // A committed workspace switch remounts private pages: no state crosses workspaces.
-    const pageKey = currentPage === 'verify-email'
+    const publicLink = currentPage === 'verify-email' || currentPage === 'password-reset'
+    const pageKey = publicLink
         ? currentPage
         : `${currentPage}:${currentPage === 'story' ? accountKey : authEpoch}${needsWorkspace ? `:${workspace.workspaceEpoch ?? 0}` : ''}`
 
@@ -158,7 +159,7 @@ export function AppRouter() {
                     ? 'loading'
                     : null
     // The library spinner belongs to pages that show library data.
-    const showDataSpinner = !guestHome && loadingState.isLoading && (needsWorkspace || !isAuthenticated)
+    const showDataSpinner = !publicLink && !guestHome && loadingState.isLoading && (needsWorkspace || !isAuthenticated)
     // A URL naming content in another workspace is verified before the page loads.
     const routeStatus = needsWorkspace && workspaceGate === null ? coordinator?.routeStatus ?? 'ready' : 'ready'
     const switchFailure = coordinator?.switchFailure ?? null

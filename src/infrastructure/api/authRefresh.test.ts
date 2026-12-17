@@ -51,6 +51,94 @@ describe('auth refresh recovery API wrapper', () => {
         vi.restoreAllMocks()
     })
 
+    it.each([{}, { success: false }, { success: 'true' }])('requires an explicit public acknowledgment %#', async body => {
+        fetchMock.mockResolvedValueOnce(jsonResponse(body))
+        await expect(apiService.requestPasswordReset('account')).rejects.toMatchObject({ status: 503 })
+        expect(fetchMock).toHaveBeenCalledOnce()
+    })
+
+    it.each(['verify', 'reset'])('checks the current session after %s without logging out an unrelated owner', async mode => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, message: 'private answer' }))
+            .mockResolvedValueOnce(jsonResponse({ user_hash: 'u1' }))
+        if (mode === 'verify') fetchMock.mockResolvedValueOnce(jsonResponse({ emails: [] }))
+        const reply = mode === 'verify' ? await apiService.verifyEmail('test') : await apiService.resetPassword('test', 'new')
+        expect(reply).toEqual({ success: true, message: 'Request received.' })
+        const [, init] = fetchMock.mock.calls[0]
+        expect(new Headers(init.headers).has('Authorization')).toBe(false)
+        expect(init.credentials).toBe('omit')
+        expect(fetchCallsFor('/user/me')).toHaveLength(mode === 'verify' ? 2 : 1)
+        expect(fetchCallsFor('/auth/logout')).toHaveLength(0)
+        expect(storedTestToken()).toBe('old-token')
+    })
+
+    it('keeps an existing session during an inconclusive check and expires only after definitive rejection', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true }))
+            .mockResolvedValueOnce(jsonResponse({}, { status: 503 }))
+        await apiService.verifyEmail('expired')
+        expect(storedTestToken()).toBe('old-token')
+        fetchMock.mockResolvedValueOnce(jsonResponse({ success: true }))
+            .mockResolvedValueOnce(jsonResponse({}, { status: 401 }))
+            .mockResolvedValueOnce(jsonResponse({}, { status: 401 }))
+        await apiService.resetPassword('redeemed', 'secret')
+        expect(fetchCallsFor('/auth/refresh')).toHaveLength(1)
+        expect(fetchCallsFor('/auth/password/reset')).toHaveLength(1)
+        expect(authSession.getSnapshot().sessionPhase).toBe('expired')
+    })
+
+    it('never checks or expires a new login when a link response is delayed', async () => {
+        fetchMock.mockImplementationOnce(async () => {
+            authSession.authenticate('u2', 'another-token', testUser('u2', 'new-user'))
+            return jsonResponse({ success: true })
+        })
+        await apiService.verifyEmail('used')
+        expect(fetchMock).toHaveBeenCalledOnce()
+        expect(storedTestToken()).toBe('another-token')
+    })
+
+    it.each(['add', 'remove', 'primary', 'resend'])('asks for recent sign-in without replay for %s', async action => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({
+            error: { code: 'AUTH_1008', message: 'private text' },
+        }, { status: 401 }))
+        const request = action === 'add' ? apiService.addEmail('email@example.test')
+            : action === 'remove' ? apiService.removeEmail('test')
+            : action === 'primary' ? apiService.setPrimaryEmail('test') : apiService.resendEmailActivation('test')
+        await expect(request).rejects.toMatchObject({ status: 401, code: 'AUTH_1008' })
+        expect(fetchMock).toHaveBeenCalledOnce()
+        expect(storedTestToken()).toBe('old-token')
+    })
+
+    it('never logs an upstream message and never refreshes public link operations', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'private text' }, {status: 401}))
+            .mockResolvedValueOnce(jsonResponse({}, {status: 429, headers: {'Retry-After': '18'}}))
+        await expect(apiService.verifyEmail('private-proof')).rejects.toMatchObject({ status: 401 })
+        await expect(apiService.requestPasswordReset('private-account')).rejects.toMatchObject({
+            status: 429, retryAfterSeconds: 18,
+        })
+        expect(fetchCallsFor('/auth/refresh')).toHaveLength(0)
+        expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('private')
+        expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain('private')
+    })
+
+    it('keeps one grant key independent of request IDs and rejects incomplete receipts', async () => {
+        const command = 'd'.repeat(32)
+        const body = { emails: ['one@example.test'], credits: 12 }
+        const result = [{ grant_id: 8, batch_id: 'c'.repeat(32), email: body.emails[0],
+            credits: 12, email_admission_status: 'pending' }]
+        fetchMock.mockResolvedValueOnce(jsonResponse(result, { status: 201 }))
+            .mockResolvedValueOnce(jsonResponse(result)).mockResolvedValueOnce(jsonResponse([]))
+        expect(await apiService.createEmailCreditGrants(body, command)).toEqual(result)
+        expect(await apiService.lookupEmailGrantBatch(command)).toEqual(result)
+        await expect(apiService.createEmailCreditGrants(body, command)).rejects.toMatchObject({ status: 503 })
+        const calls = fetchCallsFor('/admin/credits/email-grants')
+        expect(calls).toHaveLength(3)
+        for (const [url, options] of calls) {
+            const headers = new Headers(options.headers)
+            expect(headers.get('Idempotency-Key')).toBe(command)
+            expect(headers.get('X-Credit-Request')).not.toBe(command)
+            expect(url).not.toContain(command)
+        }
+    })
+
     it('retires the signed-in session when its shared credential can no longer be read', () => {
         const original = authSession.getSnapshot()
         expect(original.sessionPhase).toBe('authenticated')

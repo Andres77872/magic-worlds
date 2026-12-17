@@ -229,6 +229,9 @@ import type {
     CreditCodeRedeemResponse,
     EmailCreditGrant,
     EmailCreditGrantClaimResponse,
+    EmailCreditBatchSummary,
+    EmailGrantProgress,
+    EmailStatusPage,
     EmailCreditGrantCreateRequest,
     EmailCreditGrantListResponse,
     EmailCreditGrantOfferListResponse,
@@ -1112,6 +1115,8 @@ class ApiService {
             body,
             signal
         }
+        const accountOperation = /^\/(auth\/(password\/|email\/verify)|user\/me\/emails(?:\/|$))/.test(endpoint)
+        const addressMutation = changesContent && endpoint.startsWith('/user/me/emails')
         const skipAuthRecovery = isAuthEndpoint || this.isAuthLifecycleEndpoint(endpoint)
         const initiatingToken = this.authorizationToken(config.headers)
         const owner = initiatingToken && !skipAuthRecovery ? authSession.getSnapshot() : null
@@ -1125,11 +1130,21 @@ class ApiService {
             // requests — never to login/register, whose 401/400/422 responses
             // must surface to the user as the real error message.
             if (response.status === 401 && owner) {
+                const requireRecentLogin = async (denial: Response) => {
+                    if (!addressMutation || denial.status !== 401) return
+                    const reason = await this.extractError(denial.clone())
+                    this.assertCurrentOwner(owner)
+                    if (reason.code === 'AUTH_1008') {
+                        throw new ApiError(401, 'Sign in again and confirm this action.', { code: 'AUTH_1008' })
+                    }
+                }
+                await requireRecentLogin(response)
                 const rotatedToken = this.getStoredToken()
                 if (rotatedToken && rotatedToken !== initiatingToken) {
                     this.assertCurrentOwner(owner)
                     response = await fetch(url, this.withAuthorization(config, rotatedToken))
                     this.assertCurrentOwner(owner)
+                    await requireRecentLogin(response)
                 }
                 try {
                     if (response.status === 401) {
@@ -1175,6 +1190,13 @@ class ApiService {
 
             if (!response.ok) {
                 const parsed = await this.extractError(response)
+                this.assertCurrentOwner(owner)
+                if (accountOperation) {
+                    throw new ApiError(response.status, 'Account request was not confirmed.', {
+                        code: parsed.code,
+                        retryAfterSeconds: parsed.retryAfterSeconds,
+                    })
+                }
                 // 5xx is a transient backend outage (e.g. the auth service is
                 // briefly down → 503) — log quietly. Other statuses are real
                 // errors worth an error-level log.
@@ -1216,6 +1238,9 @@ class ApiService {
             }
             // ApiError was already logged above with the right level; only log
             // genuine network/unexpected failures here (and keep it gentle).
+            if (accountOperation && !(error instanceof ApiError)) {
+                throw new ApiError(503, 'Account request was not confirmed.')
+            }
             if (!(error instanceof ApiError)) {
                 console.warn(`API request error for ${endpoint}:`, error)
             }
@@ -1415,7 +1440,8 @@ class ApiService {
     private async extractError(response: Response): Promise<ParsedApiError> {
         const requestIdHeader = response.headers.get('X-Request-Id') || undefined
         const retryAfterHeader = response.headers.get('Retry-After')
-        const retryAfterSeconds = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined
+        const retryAfterSeconds = retryAfterHeader && /^\d+$/.test(retryAfterHeader)
+            && Number.isSafeInteger(Number(retryAfterHeader)) ? Number(retryAfterHeader) : undefined
         try {
             const body = await response.clone().json()
             const normalized = normalizeApiErrorBody(body, {
@@ -1585,28 +1611,42 @@ class ApiService {
         }, true, true)
     }
 
-    /**
-     * Request a password-reset email by email or username. The BFF always
-     * returns a generic accepted body (it never discloses whether the account
-     * exists), so this resolves rather than throwing for an unknown identifier.
-     */
-    async requestPasswordReset(emailOrUsername: string): Promise<GenericMessageResponse> {
-        return this.request<GenericMessageResponse>('/auth/password/forgot', {
-            method: 'POST',
-            body: { email_or_username: emailOrUsername } as unknown as BodyInit,
+    /** A neutral receipt never establishes account existence, an actual change or a logout. */
+    private async publicEmail(
+        path: '/auth/email/verify' | '/auth/password/reset' | '/auth/password/forgot',
+        body: Record<string, string>,
+    ): Promise<GenericMessageResponse> {
+        const owner = authSession.getSnapshot()
+        let status = 0
+        const result = await this.request<GenericMessageResponse>(path, {
+            method: 'POST', cache: 'no-store', credentials: 'omit', omitWorkspaceScope: true,
+            body: body as unknown as BodyInit,
+            onResponse: response => { status = response.status },
         }, true, true)
+        if (status !== 200 || result?.success !== true) throw new ApiError(503, 'Request not confirmed.')
+        if (path !== '/auth/password/forgot' && owner.sessionPhase === 'authenticated' && owner.token
+            && authSession.isCurrent(owner)) {
+            try {
+                // Protected reads use the normal refresh coordinator. Only a definitive
+                // denial of refresh can expire that login, even for a different user's link.
+                const user = await this.getUserProfile()
+                if (authSession.isCurrent(owner) && user.user_hash === owner.userHash && path === '/auth/email/verify') {
+                    await this.listEmails()
+                }
+            } catch {
+                // A failed check cannot revoke a session or change a public acceptance.
+                // Protected actions always validate again at the server.
+            }
+        }
+        return { success: true, message: 'Request received.' }
     }
 
-    /**
-     * Consume a password-reset link token and set a new password. Unauthenticated
-     * and cookie-free; a weak password surfaces as a 422 ApiError. On success the
-     * provider revokes all sessions and mints none, so the user must sign in after.
-     */
+    async requestPasswordReset(emailOrUsername: string): Promise<GenericMessageResponse> {
+        return this.publicEmail('/auth/password/forgot', { email_or_username: emailOrUsername.trim() })
+    }
+
     async resetPassword(token: string, newPassword: string): Promise<GenericMessageResponse> {
-        return this.request<GenericMessageResponse>('/auth/password/reset', {
-            method: 'POST',
-            body: { token, new_password: newPassword } as unknown as BodyInit,
-        }, true, true)
+        return this.publicEmail('/auth/password/reset', { token, new_password: newPassword })
     }
 
     /**
@@ -1624,16 +1664,8 @@ class ApiService {
         }, true, true)
     }
 
-    /**
-     * Consume an email-activation link token. Unauthenticated; generic accepted
-     * body. On success the provider activates the address AND revokes the user's
-     * sessions, so the caller must clear local auth and sign in again.
-     */
     async verifyEmail(token: string): Promise<GenericMessageResponse> {
-        return this.request<GenericMessageResponse>('/auth/email/verify', {
-            method: 'POST',
-            body: { token } as unknown as BodyInit,
-        }, true, true)
+        return this.publicEmail('/auth/email/verify', { token })
     }
 
     /** List the signed-in user's email addresses (masked). */
@@ -2737,12 +2769,73 @@ class ApiService {
     }
 
     /** Create email-address credit grants for a batch of addresses. Root only. */
-    async createEmailCreditGrants(body: EmailCreditGrantCreateRequest): Promise<EmailCreditGrant[]> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<EmailCreditGrant[]>('/admin/credits/email-grants', token, {
-            method: 'POST',
+    async createEmailCreditGrants(body: EmailCreditGrantCreateRequest, operationKey: string): Promise<EmailCreditGrant[]> {
+        const rows = await this.authenticatedRequest<EmailCreditGrant[]>('/admin/credits/email-grants', this.getStoredToken(), {
+            method: 'POST', headers: { 'Idempotency-Key': operationKey },
             body: body as unknown as BodyInit,
         })
+        if (rows?.length !== body.emails.length || rows.some((row, i) =>
+            row.email !== body.emails[i].toLowerCase() || row.credits !== body.credits)) {
+            throw new ApiError(503, 'Unable to confirm the grant batch.')
+        }
+        return this.confirmedGrantBatch(rows)
+    }
+
+    private confirmedGrantBatch(rows: EmailCreditGrant[], expectedId = rows?.[0]?.batch_id): EmailCreditGrant[] {
+        if (!Array.isArray(rows) || !rows.length || !expectedId || !/^[0-9a-f]{32}$/.test(expectedId)
+            || new Set(rows.map(row => row.grant_id)).size !== rows.length
+            || rows.some(row => row.batch_id !== expectedId || !Number.isSafeInteger(row.grant_id)
+                || row.grant_id < 1 || !row.email_admission_status)) {
+            throw new ApiError(503, 'Unable to confirm the grant batch.')
+        }
+        return rows
+    }
+
+    async lookupEmailGrantBatch(operationKey: string): Promise<EmailCreditGrant[]> {
+        return this.confirmedGrantBatch(await this.authenticatedRequest<EmailCreditGrant[]>(
+            '/admin/credits/email-grants/batches/lookup', this.getStoredToken(),
+            { method: 'POST', headers: { 'Idempotency-Key': operationKey }, cache: 'no-store' },
+        ))
+    }
+
+    async recentEmailGrantBatches(): Promise<EmailCreditBatchSummary[]> {
+        return this.authenticatedRequest<EmailCreditBatchSummary[]>(
+            '/admin/credits/email-grants/batches', this.getStoredToken(), { method: 'GET', cache: 'no-store' },
+        )
+    }
+
+    async getEmailGrantBatch(id: string): Promise<EmailCreditGrant[]> {
+        return this.confirmedGrantBatch(await this.authenticatedRequest<EmailCreditGrant[]>(
+            `/admin/credits/email-grants/batches/${encodeURIComponent(id)}`,
+            this.getStoredToken(), { method: 'GET', cache: 'no-store' },
+        ), id)
+    }
+
+    async refreshEmailGrantStatus(ids: number[], signal: AbortSignal): Promise<EmailStatusPage> {
+        return this.authenticatedRequest<EmailStatusPage>(
+            '/admin/credits/email-grants/refresh-status', this.getStoredToken(),
+            { method: 'POST', body: { grant_ids: ids } as unknown as BodyInit, cache: 'no-store', signal },
+        )
+    }
+
+    async recoverEmailGrantNotice(id: number, replace?: string): Promise<EmailCreditGrant> {
+        return this.authenticatedRequest<EmailCreditGrant>(
+            `/admin/credits/email-grants/${encodeURIComponent(id)}/delivery`, this.getStoredToken(),
+            { method: 'POST', body: replace ? { replace_message_id: replace } as unknown as BodyInit : undefined },
+        )
+    }
+
+    async dispatchEmailGrantBatch(id: string, size: number): Promise<EmailGrantProgress> {
+        const result = await this.authenticatedRequest<EmailGrantProgress>(
+            `/admin/credits/email-grants/batches/${encodeURIComponent(id)}/notifications`,
+            this.getStoredToken(), { method: 'POST', cache: 'no-store' },
+        )
+        const counts = [result?.pending, result?.reserved, result?.uncertain, result?.accepted, result?.blocked, result?.cancelled]
+        if (result?.batch_id !== id || counts.some(count => !Number.isSafeInteger(count) || count < 0)
+            || counts.reduce((total, count) => total + count, 0) !== size) {
+            throw new ApiError(503, 'Unable to confirm the notification progress.')
+        }
+        return result
     }
 
     /** Update an unclaimed email-address credit grant. Root only. */
