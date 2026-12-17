@@ -43,7 +43,7 @@ it('renders the message as the BFF does, and a frozen snapshot only for that exa
 
 it('keeps a draft’s preset only while its message and task are still what the preset filled in', () => {
     const base = newAssistantDraft('story-1', 'scene-1', null), preset = presetSnapshot(PRESET, { who: 'Aria', tone: 'short' })
-    const draft = { ...base, message: 'How old is Aria? Answer in a short way.', settings: { ...initialAssistantSettings('scene-1', null), scope: 'novel' as const }, preset }
+    const draft = { ...base, message: 'How old is Aria? Answer in a short way.', settings: { ...initialAssistantSettings('scene-1', null), task: DEFINITION.task, scope: 'novel' as const }, preset }
     expect(isNovelAssistantDraft(draft)).toBe(true)
     expect(activeAssistantPreset(draft)).toEqual(preset)
     expect(activeAssistantPreset({ ...draft, message: 'How old is Aria? Answer briefly.' })).toBeNull()

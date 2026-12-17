@@ -28,7 +28,7 @@ import {
     Library,
     ListChecks,
     MessageCircle,
-    MessagesSquare,
+    MessageSquareText,
     Phone,
     Sparkles,
     LogIn,
@@ -61,7 +61,7 @@ const NAV_PRIMARY: RailItem[] = [
     { page: 'landing', labelKey: 'sidebar.nav.landing', icon: Compass },
     { page: 'library', labelKey: 'library.nav', icon: Library },
     { page: 'community', labelKey: 'sidebar.nav.community', icon: Sparkles },
-    { page: 'assistant', labelKey: 'sidebar.nav.assistant', icon: MessagesSquare },
+    { page: 'assistant', labelKey: 'sidebar.nav.assistant', icon: MessageSquareText },
 ]
 
 // Collapsible sections. The library items open the full galleries; the creators

@@ -1,68 +1,79 @@
-# GPT Image 2.5: capabilities and honest controls
+# Compatibilidad de las referencias visuales
 
-**Documentation rechecked:** 2026-10-15. **Status:** Provider research; application editing/reference inputs remain WIP. Only the project's registered GPT Image 2.5 Flare and Sunburst families are in scope. See [current contracts](01_current_project.md).
+**Propuesta de producto · [MW-25](https://arz.youtrack.cloud/issue/MW-25)**
 
-## Fit for the character studio
+**El modelo de imagen elegido para cada solicitud determina si se envían referencias de personaje.** La regla incluye GPT Image 2.5 y GPT Image 2.6, tanto Flare como Sunburst. El estudio, la organización de los recursos y la elección de portada y referencia siguen disponibles con cualquier modelo. Una imagen subida o creada con otro modelo también puede ser una buena referencia.
 
-| Capability | Character use | UX implication |
-|---|---|---|
-| Text-to-image | First portrait or full-body design | Start from card appearance plus direction |
-| Image and instruction | Outfit, expression, hairstyle or background edit | Keep the selected source visible |
-| Multiple images | Identity plus clothing or additional views | Show each input and explain its purpose |
-| Region guidance | Focus a change on a prop or detail | Optional edit-area tool; inspect the entire result |
-| Reference-based composition | Character in a different scene or pose | Distinguish new composition from small retouch |
-| Transparent output | Cutouts for reuse | Preview actual alpha on a checkerboard |
+## Qué se envía
 
-OpenAI documents generation/editing for both models, positioning Flare for everyday generation and Sunburst for editing precision. This is provider guidance, not a measured character-quality ranking. Masks guide edits and may not preserve exact boundaries; recurring identity and precise composition can still fail. [Official image guide](https://developers.openai.com/api/docs/guides/image-generation).
-
-Use the configured GPT profiles already available to the project. The studio's choices should be compatible GPT profiles; a global image menu containing other model families should not accidentally expand this feature's model scope. Availability still depends on published profiles, credentials and provider access.
-
-## fal: documented editing path
-
-| Existing GPT family | Documented edit endpoint |
+| Situación | Comportamiento propuesto |
 |---|---|
-| Flare | `openai/gpt-image-2.5/flare/edit` |
-| Sunburst | `openai/gpt-image-2.5/sunburst/edit` |
+| GPT Image 2.5 o 2.6, operación visual habilitada, personaje visible con referencia autorizada | Enviar la descripción de la escena y la imagen elegida para ese personaje. |
+| Mismos modelos, personaje sin referencia o escena sin personajes | Generar a partir de texto. La falta de una referencia es normal. |
+| Otro modelo válido para esa pantalla | Generar con el modelo seleccionado y la descripción habitual. Omitir las entradas visuales de Chara, sus identificadores y cualquier instrucción que presuponga imágenes adjuntas. Mostrar el aviso discreto. |
+| Perfil de una versión admitida cuya ruta solo permite texto | Mantener disponible la generación de imágenes desde texto. Indicar que esta configuración no admite referencias. |
+| Imágenes automáticas desactivadas | Respetar la preferencia y omitir el trabajo automático. Mostrar la ayuda al elegir modelo y en las acciones manuales. Con el control de imágenes oculto, dejar libre el espacio de escritura. |
+| Perfil desconocido, cargando, sin clave, sin tarifa o rechazado | Usar el estado de carga o recuperación existente. No confundirlo con una incompatibilidad ni prometer una operación disponible. |
 
-Both schemas accept `image_urls`, optional `mask_url`, and up to 16 input images. They document quality, size, background and image formats. The maximum is provider capacity, not a useful default reference count for a character editor. [Flare edit schema](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api), [Sunburst edit schema](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit/api).
+**Edición en la ficha.** El botón **Editar imagen** depende de que el perfil pueda editar el original elegido. La primera integración propuesta utiliza las operaciones de fal para las cuatro variantes de GPT. Conservar cualquier otra herramienta del estudio que admita el perfil. Si solo genera desde texto, ofrecer **Generar desde texto** por separado y guardar el borrador de edición. El cambio de modelo nunca envía la instrucción pendiente.
 
-The current backend catalog registers their **text-to-image** endpoints. Selecting a generation profile does not currently enable the corresponding edit endpoint. References/masks also cannot be smuggled through custom profile overrides: the catalog reserves those inputs. First-class authorized edit handling is the missing integration.
+## Aviso discreto
 
-## OpenRouter: existing Image API
+Mostrar una sola línea de ayuda con el tratamiento de texto secundario de Reverie. Debe verse al cerrar el selector, funcionar con teclado y poder ocupar dos renglones en móvil sin truncarse. No requiere confirmación. Evitar ventanas, avisos rojos, mensajes del asistente y notificaciones repetidas por turno.
 
-The app already uses OpenRouter's dedicated Image API through its adapter. The provider documents `input_references` with HTTP(S) or base64 image inputs; limits and accepted parameters vary by serving endpoint. Check the chosen GPT endpoint's capabilities instead of inheriting every generic Image API option. [OpenRouter image documentation](https://openrouter.ai/docs/guides/overview/multimodal/image-generation).
-
-Continue through the existing backend/provider integration. An OpenAI example using Responses does not require this app to adopt Responses, a new service, or conversational provider state. Iterative editing can supply the selected prior result and current instruction through the existing provider path once editing is connected.
-
-## Controls that fit this app
-
-The source of truth for currently registered settings is the [local catalog](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py). A research suggestion for a control does not mean the current UI accepts a per-request override.
-
-| Control | Current evidence | Suggested presentation |
+| Contexto | Español | Inglés |
 |---|---|---|
-| GPT model/profile | Flare and Sunburst exist on fal/OpenRouter; profiles govern availability | Existing profile picker, scoped to compatible GPT choices |
-| Quality | Both catalog entries accept auto, low, medium, high, xhigh and max; app default is low | Keep the working default; expose supported quality through existing profile settings |
-| Framing | App requests support aspect ratios; providers map sizes differently | Simple portrait/square/landscape choices when exposed by the selected operation |
-| Background | Auto/opaque/transparent are registered | Plain language option; ensure compatible output format |
-| Format | fal profiles expose JPEG/PNG/WebP; OpenRouter profile catalog currently does not expose format | Show only options actually available through that route |
-| Extra direction | Current card portrait request folds it into a server-written prompt | Keep a user-facing creative instruction; keep writer configuration secondary |
-| Source/references/mask | Provider support exists, app request support is missing | WIP until connected and authorized |
-| Seed/negative prompt/reference strength | No such GPT controls are registered here | Express desired preservation/change in the instruction |
+| Se elige otro modelo | Este modelo no usará las referencias del personaje. | This model won’t use character references. |
+| Versión admitida, ruta sin entrada visual | Este perfil genera imágenes solo desde texto. | This profile generates images from text only. |
+| Ayuda ampliada al abrir el selector | Para usar referencias, elige GPT Image 2.5 o 2.6. | Choose GPT Image 2.5 or 2.6 to use references. |
+| Edición desde imagen no disponible | Puedes generar otra imagen desde texto. Conservaremos el original. | You can generate a new image from text. We’ll keep the original. |
+| Detalle de una escena generada por texto | Generada solo con texto. | Generated from text only. |
+| Detalle de una escena con referencias | Referencias usadas · Mara e Iven | References used · Mara and Iven |
 
-The official API's defaults and a fal schema's defaults are different from this application's chosen profile defaults. Keep the UI grounded in the resolved app profile.
+**Ubicación.** En la ficha, situar la ayuda bajo el selector de imagen. En la sala, mantener [ChatImageControl](../../src/features/interaction/components/ChatImageControl.tsx) como selector. Colocar la ayuda en el espacio `notice` de [ChatComposer](../../src/features/interaction/components/ChatComposer.tsx) que el [panel del chat](../../src/features/interaction/components/InteractionCenterPanel.tsx) ya usa para las claves y el coste. Se mantiene legible con la barra plegada. En [Imagen de escena](../../src/features/interaction/components/ChatImageDetailsDialog.tsx), situarla junto al modelo de esa regeneración. En [Ajustes de IA](../../src/features/aiSettings/ImagesTab.tsx), explicar que se aplica a los chats que siguen el valor predeterminado.
 
-The current portrait/scene prompt path adds generation direction and house style. Reference edits should retain the source's visual style unless the user requests a change. An instruction to alter a coat should keep its narrow meaning when the existing prompt-writing path is reused; expanding it into a fresh portrait description can work against the edit intent.
+**Ejemplo con el mismo proveedor.** En una sala con Mara, el jugador pasa de GPT Image 2.5 Sunburst a Krea 2 Turbo, ambos en fal. Al cerrar el menú, el compositor queda así.
 
-Do not label a higher-quality choice “same character guaranteed.” Detail, cost and latency tradeoffs differ from identity correctness. Where a trustworthy estimate is available, show it before submission; otherwise avoid fixed per-image promises. Selecting another model/profile should be explicit rather than a hidden reaction to an edit failure.
+```text
+Este modelo no usará las referencias del personaje.
+[ Escribe tu mensaje…                          ]  [ Enviar ]
+  Imágenes activadas   [ Krea 2 Turbo ▾ ]
+```
 
-Reuse the [profile picker's](../../src/features/imageProfiles/ImageProfilePicker.tsx) existing credit/BYOK presentation. An app credit quote and the provider's raw image cost are different quantities; any new edit operation needs accurate copy for whichever charge actually applies.
+La próxima escena usa texto. Elegir después GPT Image 2.6 Flare retira la indicación. Si Mara está en plano, su referencia vuelve a utilizarse. Este ejemplo supone que los tres perfiles están disponibles para esa cuenta.
 
-## References, masks and cutouts
+**Duración.** Mostrar la línea al resolver un modelo incompatible, también si se hereda o se vuelve a abrir el chat. Mantenerla mientras se use ese modelo, sin repetirla bajo cada ilustración. Al elegir uno compatible, retirarla y recuperar las selecciones guardadas. Si no se pudo guardar el cambio, restaurar el estado del modelo anterior junto al error habitual. Anunciar el cambio una vez con el mecanismo accesible del selector.
 
-For refinement, send the current source image and a precise instruction. For another scene, send the character references and a new scene description. Keep source/reference ordering stable and map the images to their intended roles. If masking is implemented, the mask must target the intended source rather than whichever thumbnail was clicked most recently.
+El contenido de ayuda de [ImageModelPickerView](../../src/features/imageProfiles/ImageModelPickerView.tsx) se muestra dentro del [menú del selector](../../src/ui/components/ai/PickerView.tsx). Usarlo para la explicación ampliada. La línea breve debe quedar en la pantalla que contiene el selector porque el menú normalmente se cierra al elegir.
 
-A protected app URL is not automatically readable by an external provider. The backend needs to resolve authorized assets and transfer them in a supported form. This fits existing media ownership and provider dispatch; it does not require a second media service.
+## Cómo resolver el modelo sin duplicar lógica
 
-For transparent output, use an alpha-capable format such as PNG or WebP. JPEG cannot preserve alpha. Inspect edges around fur, hair, wings and accessories; a checkerboard drawn into opaque pixels is not transparency. The provider documentation describes alpha-compatible background/format behavior. [fal Sunburst schema](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit/api), [OpenRouter output options](https://openrouter.ai/docs/guides/overview/multimodal/image-generation).
+Usar el perfil efectivo de la operación. En la ficha manda la elección del editor. En un turno automático y en **Regenerar** desde el mensaje cuenta el modelo de imagen actual de la sala o el predeterminado que hereda. El diálogo parte de ese mismo valor y permite cambiarlo para una única solicitud. El modelo de texto, el nombre personalizado del perfil, el proveedor por sí solo y el modelo que produjo el dibujo original no deciden la compatibilidad.
 
-No live generation, edit, mask, provider-quality comparison or cost measurement was performed. See [prompt practices](05_best_practices_and_prompts.md) for original, untested examples.
+En [Imagen de escena](../../src/features/interaction/components/ChatImageDetailsDialog.tsx), sustituir el `Select` actual por el [ImageModelPicker](../../src/features/imageProfiles/ImageModelPicker.tsx) que ya usa el proyecto. Usar `value` y `onChange` para la elección local y `offered` para los perfiles admitidos en el chat. Así se conserva el acceso a las claves y a la lista compartida sin modificar las preferencias.
+
+La propuesta es que el [catálogo](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) declare en cada [perfil](../../src/shared/types/imageProfile.types.ts) si admite referencias de personaje y edición en su ruta. Obtener esa información con la lectura compartida actual. El servidor vuelve a comprobar el identificador exacto y la operación al preparar el trabajo. Si el perfil cambia tras la selección, actualizar el aviso y la cotización antes de enviar datos o cobrar. No cambiar el modelo, proveedor ni pagador por cuenta del jugador.
+
+| Variante en fal | Identificador registrado para generar | Operación visual documentada que falta conectar |
+|---|---|---|
+| 2.5 Flare | `openai/gpt-image-2.5/flare/text-to-image` | [2.5 Flare Edit](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) |
+| 2.5 Sunburst | `openai/gpt-image-2.5/sunburst/text-to-image` | [2.5 Sunburst Edit](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit/api) |
+| 2.6 Flare | `openai/gpt-image-2.6/flare/text-to-image` | [2.6 Flare Edit](https://fal.ai/models/openai/gpt-image-2.6/flare/edit/api) |
+| 2.6 Sunburst | `openai/gpt-image-2.6/sunburst/text-to-image` | [2.6 Sunburst Edit](https://fal.ai/models/openai/gpt-image-2.6/sunburst/edit/api) |
+
+Las cuatro rutas de edición de fal aceptan `image_urls` y admiten hasta 16 imágenes por solicitud. Ese límite del proveedor se aplica a la solicitud completa, incluida la fuente. La ficha puede conservar más imágenes. Si la selección excede la capacidad real, indicar qué debe ajustarse antes de generar y evitar descartes silenciosos.
+
+El catálogo también identifica las variantes de OpenRouter con el formato `openai/gpt-image-2.6-flare`. Su [API de imágenes](https://openrouter.ai/docs/guides/overview/multimodal/image-generation) describe `input_references` según el modelo y la ruta. El [motor de escenas](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) actual exige fal. Se mantiene esa disponibilidad. Un modelo que el chat ya rechaza no pasa a ser utilizable por el hecho de omitir referencias.
+
+## Coste y disponibilidad real
+
+En la comprobación local del [piloto Plus 10](../../../../PycharmProjects/magic-worlds-api/src/services/billing/plus10.py), la generación desde texto a calidad baja devolvió estos créditos de plataforma para Flare y Sunburst.
+
+| Versión | Retrato 3:4 | Escena 16:9 | Operación visual de fal |
+|---|---:|---:|---|
+| GPT Image 2.5 | 3 | 1 | Tarifa pendiente |
+| GPT Image 2.6 | 5 | 3 | Tarifa pendiente |
+
+Reutilizar la [cotización de la ficha](../../src/features/credits/MediaCreditHint.tsx) y el [cálculo de escena](../../src/features/credits/imagePrice.ts). El [contrato de cotización](../../src/shared/types/credits.types.ts) todavía distingue solo la generación de ficha y la música. Para ofrecer una operación visual, la interfaz y el servidor deben distinguir su precio del que corresponde a generar por texto. Las tarifas anteriores solo describen la generación por texto. Si falta precio para una operación solicitada, conservar la selección, explicar la indisponibilidad de esa imagen y permitir que continúe la conversación. No cobrar una segunda generación como recuperación automática.
+
+La [guía de OpenAI](https://developers.openai.com/api/docs/guides/image-generation) describe ambas versiones y las limitaciones de continuidad visual. La compatibilidad permite enviar referencias. La semejanza efectiva del personaje requiere comprobar resultados reales.

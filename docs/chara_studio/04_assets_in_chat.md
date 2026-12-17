@@ -1,81 +1,75 @@
-# Character assets in chat illustrations
+# De la ficha al chatroom
 
-**Research updated:** 2026-10-15. **Status:** Proposed integration and UX, WIP. Current scene generation receives text without character image inputs. Examples describe desired behavior; see [source inventory](01_current_project.md).
+**Propuesta · [MW-25](https://arz.youtrack.cloud/issue/MW-25)**
 
-When an included character appears in an illustration, use that card's relevant images as visual references. The card supplies character context, the images supply appearance, and the scene describes the current action. Being included does not mean the character belongs in every illustration.
+Mara tiene una portada de perfil, una referencia principal de rostro y un dibujo con abrigo de gala. Al incluirla en una conversación, el jugador ya ha hecho la elección importante en la ficha. Si Mara aparece en una escena con GPT Image 2.5 o 2.6 y la ruta admite referencias, la aplicación usa su imagen automáticamente. La portada sigue sirviendo de avatar.
 
-This can cover the main character, user persona and enabled character cards relevant to a scene. Keep the existing chat/adventure image flow, with GPT Image 2.5 for this reference-based feature.
+## Dónde se ve
 
-## Make image readiness understandable in the existing card context
-
-The chat already has included-card controls and card previews. Show a compact reference summary there, such as **2 character images**, **Travel outfit**, or **Description only**, with thumbnails available on inspection. A user should be able to understand the inputs without configuring an image pipeline.
-
-[fal's character picker](https://fal.ai/docs/documentation/agent/assets-and-characters) is a useful interaction precedent: selecting a character can bring reusable references into generation. Here the already included card is the selection, so users should not need to upload the same artwork again.
-
-| Situation | Suggested behavior |
+| Lugar | Qué propone mostrar |
 |---|---|
-| Card has useful references | Use relevant images when that character is depicted; show what was used in image details |
-| Card has one portrait | Use it; a complete asset pack is unnecessary |
-| Card has no images | Keep description-based generation available |
-| Several outfits exist | Prefer an explicit outfit selection/request; make the choice inspectable |
-| Included card is disabled | Exclude its visual references just as its context is excluded |
-| Several characters are included | Use the depicted subjects, rather than automatically placing the whole cast in frame |
-| A reference cannot be accessed | Explain the unavailable input or description-only fallback; do not silently substitute another character |
-| User wants to refine a reference | Open the associated card/image workspace when modification is permitted |
+| **Nueva conversación** o **Chat grupal** | Mantener la selección actual de personajes y persona. Los recursos elegidos viajan con la ficha al crear la sala. No hay paso adicional de configuración. |
+| Panel de participantes y Codex | Al abrir un personaje, mostrar su imagen **Para chats** o «Sin referencia». Si la ficha cambió en la biblioteca, ofrecer **Actualizar imágenes en esta sala** cuando se permita. |
+| Selector de imágenes del chat | Conservar el modelo y el interruptor. Si el modelo elegido genera sin referencias, mostrar el [aviso discreto](03_gpt_generation_and_editing.md#aviso-discreto) junto al control. El chat de texto sigue disponible. |
+| Imagen en el mensaje | Mantener la galería, el progreso y las acciones actuales. En **Imagen de escena**, separar el historial de esa imagen de lo que se usará al regenerar. |
 
-Keep this information near the included card and image result. It need not interrupt every text turn or add a mandatory pre-generation dialog. Manual image controls, if added, should reuse those same references and make overrides local to the requested image.
+Ejemplo del diálogo para una ilustración que ya existe.
 
-## Choose references for the requested image
+```text
+Imagen de escena                                           [ Ampliar ]
+[ Mara recibe la carta de Iven bajo un arco ]
 
-| Requested illustration | Useful assets |
+Referencias usadas           Mara · Rostro      Iven · Armadura
+
+Para la próxima imagen
+[ Mara recibe la carta frente a la puerta del salón.                 ]
+[ Mara · Rostro + Abrigo de gala ▾ ]     [ Iven · Armadura ▾ ]
+[ GPT Image 2.6 Sunburst ▾ ]                           [ Regenerar ]
+```
+
+Conservar la fila histórica **Referencias usadas** aunque cambie el modelo para la siguiente imagen. Al seleccionar un modelo sin referencias, mostrar el aviso de inmediato y dejar inactivas las miniaturas de entrada. La descripción seguirá editable. Al volver a GPT Image 2.5 o 2.6 dentro del diálogo, se recupera la selección local. El cambio se aplica solo a esta solicitud.
+
+## Qué personajes entran en la ilustración
+
+La sala puede incluir más personajes de los que aparecen en la imagen. Un personaje que habla por radio, alguien a quien se menciona o una ficha que activó contexto pueden estar fuera de plano.
+
+**Propuesta para ilustraciones automáticas.** Si el modelo admite referencias y está prevista una ilustración, aprovechar la respuesta que ya produce `imagePrompt` para indicar qué fichas aparecen en el encuadre. Validar esa lista contra el reparto y las fichas activas de la sesión. La respuesta identifica personajes. Solo la API decide qué archivos están autorizados y los obtiene cuando el modelo los admite. Esto evita una segunda petición al modelo de texto.
+
+- **Chat individual.** Usar la referencia de Mara cuando esté en plano. Incluir la persona del jugador si también es visible. Una vista del puerto puede ir sola.
+- **Grupo.** Resolver cada sujeto por su ficha, incluso si dos participantes tienen el mismo nombre. Al preparar las entradas, mantener cada imagen junto al nombre y los rasgos que aporta.
+- **Codex.** Una ficha de personaje habilitada puede aportar una referencia si aparece en la escena. Las desactivadas quedan fuera. Si el personaje ya está en el reparto, darle una sola entrada.
+- **Escenas anteriores o ambiguas.** Si faltan datos fiables para identificar sujetos, conservar la generación por texto y permitir seleccionarlos con **Añadir personaje** en el diálogo. No inferir la identidad por coincidencias parciales de nombres. En una solicitud explícita, señalar cualquier referencia que no pueda usarse.
+
+El formato de metadatos es una ampliación propuesta. Hoy [la validación del turno](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py) admite `imagePrompt`, `forwardOptions` y el idioma. El [contexto de fichas](../../../../PycharmProjects/magic-worlds-api/src/services/card_context.py) ya conoce los identificadores. Mantener compatibles las respuestas anteriores y aislar los errores de selección de la respuesta narrativa.
+
+## Qué imagen utilizar
+
+| Caso | Elección |
 |---|---|
-| Close-up | Portrait/face detail |
-| Full-body action | Full-body image, plus face detail when useful |
-| Specific outfit | Corresponding outfit and identity reference |
-| Different angle | Relevant alternate view where available |
-| Two characters | Inputs grouped and named by subject |
-| Empty environment | Scene context; no character images needed |
+| Mara está en plano y tiene una referencia principal | Usar esa imagen. Un solo dibujo puede bastar. |
+| El jugador escoge «Abrigo de gala» para esta escena | Conservar el rostro como identidad y tomar la ropa del dibujo elegido. Si ambos apuntan al mismo archivo, enviarlo una vez. |
+| La ficha guarda varios atuendos | La referencia principal sigue siendo el valor inicial. Evitar mezclar versiones incompatibles. La elección para una ilustración no modifica la ficha. |
+| Mara tiene referencia e Iven solo tiene descripción | Enviar el rostro de Mara e identificar a Iven en el texto. El detalle indicará qué personaje aportó una imagen. |
+| Ningún personaje visible tiene referencia | Generar por texto. Una portada sin la marca **Para chats** no se adjunta automáticamente. |
+| Modelo distinto de GPT Image 2.5 o 2.6 | Mantener toda la generación habitual por texto. Omitir la búsqueda de recursos visuales, su transferencia y las alusiones a imágenes numeradas. |
 
-Limit inputs by relevance. Searching the user's entire character library or sending every stored image increases ambiguity. A character's stable identity, current outfit and scene lighting have different purposes; a rainy scene should not redefine the character's permanent palette.
+## Regenerar sin perder el aspecto
 
-For a banquet, selecting a formal-outfit image for that request can be enough. This does not require a new appearance-state engine. Reference labels should become meaningful subject/input instructions, rather than just badges in the UI.
+Al pulsar **Regenerar** sobre una variante, partir de su descripción y de los personajes de esa ilustración. El resultado anterior permanece en el mismo mensaje.
 
-## Examples
+- **Botón rápido.** Usar el modelo actual de la sala. Si admite referencias, recuperar las de la variante elegida mientras sigan autorizadas. Tras pasar de GPT a otro modelo, regenerar una antigua ilustración de GPT usa solo texto. El modelo histórico queda visible en los detalles de la imagen original.
+- **Imagen de escena.** Empezar con el mismo modelo que el botón rápido. Permitir una elección diferente solo para esa imagen. Volver a evaluar las referencias al cambiar esa elección. Conservar los cambios del jugador al introducir una clave o reintentar.
 
-For a fox-person card with a face reference and full-body travel outfit:
+Hoy el [botón rápido](../../src/features/interaction/components/ChatTurnImages.tsx) y el diálogo recuperan el perfil del resultado anterior. El [diálogo](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) puede omitir el texto cuando el jugador no lo modifica y la [API](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat_images.py) prefiere el texto del mensaje original. En la propuesta, tanto el botón rápido como el diálogo identifican el resultado seleccionado. Si se modifica la descripción, permitir revisar los sujetos antes de enviar. La imagen entera de la escena previa solo se toma como origen si el jugador la elige para editar en la ficha.
 
-> Character Mara is shown in images 1 and 2. Depict Mara sitting at a tavern table, unfolding a map. Retain the face, upright ears, fur markings, tail and green travel coat. Medium-wide composition with warm interior light.
+Si una imagen anterior se generó por texto y ahora se elige GPT, proponer las referencias disponibles de los sujetos identificados. En **Añadir personaje**, ofrecer solo fichas habilitadas de esta sala. Permitir retirar un sujeto para esta imagen sin quitarlo del chat. Para una generación antigua sin registro de entradas, indicar «Sin datos de referencia» en el historial. Mostrar «Generada solo con texto» únicamente cuando se conozca ese hecho.
 
-For a formal outfit:
+## Sesiones y permisos
 
-> Use image 1 for Mara's identity and image 2 for the navy formal outfit. Show Mara greeting a guest in a candlelit hall. Retain the facial features and markings. Use the formal outfit rather than the travel coat.
+Al incluir la ficha, conservar su selección visual en la copia de la sesión. Si en la biblioteca Mara cambia de abrigo, la partida en curso conserva su aspecto. **Actualizar imágenes en esta sala** incorpora la selección vigente para las próximas ilustraciones. La acción deja intactos el texto de la ficha, los mensajes y las imágenes anteriores. También permite equipar una conversación creada antes de Chara Studio.
 
-For two included characters:
+Quitar una referencia de la ficha conserva el archivo mientras tenga otros usos. Si pierde acceso al archivo, esa pérdida prevalece sobre la copia de la sesión. Para una referencia elegida que ya no se puede leer, conservar el mensaje, explicar el problema en el espacio de la ilustración y ofrecer **Elegir otra** o **Generar solo con texto**. Una selección incompatible por modelo sigue el comportamiento normal del aviso, sin pedir confirmación.
 
-> Mara from image 1 stands on the left in the green coat. Iven from image 2 stands on the right in silver armor. They exchange a letter beside a stone gate. Keep their appearances, outfits and props separate.
+En el primer alcance, los recursos adicionales son privados. Al importar una ficha compartida se conserva la portada permitida según las reglas actuales. El nuevo propietario puede marcar su propia copia como referencia. Las ilustraciones de la sala permanecen con su mensaje salvo que se elijan expresamente para la ficha.
 
-These are original, untested instructions. They make the mapping explicit; they do not guarantee subject separation. Multi-subject personalization research such as [MS-Diffusion](https://arxiv.org/abs/2406.07209) treats subject separation and layout as a distinct problem, and NovelAI warns that [multiple character references can blend](https://docs.novelai.net/en/image/precisereference/); inspect results for attribute swaps.
-
-## Fit with the current app
-
-| Existing integration | Relevant addition |
-|---|---|
-| [CharacterChatCodexPanel](../../src/features/characterChat/components/CharacterChatCodexPanel.tsx) | Add reference availability/details to the enabled card context |
-| [Card preview](../../src/features/cards/components/CardPreviewBody.tsx) | Inspect permitted assets and reach character image editing from the card |
-| [Shared chat route](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py) | Resolve relevant included-card references when an illustration is requested |
-| [Image engine](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) | Supply authorized pixels and subject mapping through the existing GPT provider path |
-| [GeneratedImage](../../src/features/interaction/components/GeneratedImage.tsx) | Retain stage/loading/error feedback and lightbox; optionally expose reference details |
-
-Today the chat image enqueue uses a default **platform-backed** profile and skips a BYOK default because the background turn carries no personal provider key. It does not filter specifically for this studio's GPT scope or select character references. A reference-enabled illustration must resolve a compatible GPT Image 2.5 profile and explain unavailable configuration; success in manual BYOK studio generation does not establish background chat support.
-
-The current model-produced image brief is text. It does not already provide an implemented character-to-reference mapping. Adding reference inputs requires that connection as well as provider transport; simply including asset URLs in the brief is insufficient.
-
-## Results should remain useful and predictable
-
-Let the text conversation continue while an illustration runs. Preserve the existing space-reserving image lifecycle, including the final protected-image download. Keep a generation error local to the illustration so it does not erase a completed text reply.
-
-A scene image remains a chat result unless the user deliberately keeps it with a character. Temporary grime, dramatic lighting and unusual clothing can be useful scene details but poor general references. SillyTavern's separate [expression assets](https://docs.sillytavern.app/extensions/expression-images/) and [scene generation](https://docs.sillytavern.app/extensions/stable-diffusion/) are useful precedents for distinguishing asset purpose.
-
-Respect the app's existing session-card snapshot behavior. Whether reference associations freeze with snapshots or refresh later remains unresolved; do not silently replace an ongoing session's design with the newest library edit. Reuse existing snapshot/ownership rules when deciding this behavior, as recorded in [gap notes](08_roadmap_and_gaps.md).
-
-Only expose references the current user/session can access. Seeing a shared card's portrait must not reveal its owner's unrelated private source artwork. Sharing/importing a reusable asset association needs explicit access behavior. This is an integration boundary, not an additional user approval stage for each illustration.
+La prioridad son las salas individuales y grupales. Las aventuras pueden reutilizar la misma selección cuando el reparto y los permisos lo permitan. Ver [integración](08_roadmap_and_gaps.md) y [ejemplos de escenas](05_best_practices_and_prompts.md).

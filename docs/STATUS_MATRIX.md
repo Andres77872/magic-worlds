@@ -4,8 +4,8 @@
 
 | Area | Implementation state | Release / remaining work | Documentation disposition | Authority |
 |---|---|---|---|---|
-| App assistant | Shared four-kind implementation present (card, lorebook, app, novel); the `app` kind runs one tool workflow per turn | App/lorebook/novel plan grants, registry, isolation, stream/CAS and retention (ASST-R3) acceptance | Active reference | [Contract](app_assistant/README.md) |
-| Billing | Membership, PAYG, grants, administration and purchase routes present; Patreon reconciliation and link proxy present, no link UI | Purchase gates and sandbox/reconciliation acceptance | Active implementation/backlog and setup | [Billing](billing/README.md) (implementation/backlog), [setup](billing/SETUP.md) (gates/release) |
+| App assistant | Shared four-kind implementation present (card, lorebook, app, novel); the `app` kind runs one tool workflow per turn | App/lorebook/novel group grants, registry, isolation, stream/CAS and retention (ASST-R3) acceptance | Active reference | [Contract](app_assistant/README.md) |
+| Account credits | Single ledger and separate access groups | Development verified with real providers. No payment flow. | Current | [Audit](credits/08-auditoria.md) |
 | Card enrichment | Four card families (versions/drafts for character, world and item only), items, guided fields, advisory hints and context tools present | Quality rubric beyond the existing hints, context attribution, adventure item state, director policy | Active capability/backlog summary | [Cards](cards_enrich/README.md) |
 | Chara Studio | Existing portrait generation/upload/history | Dedicated editing, associations, variants and chat references are planned | Active proposal and dated research | [CHARA backlog](chara_studio/08_roadmap_and_gaps.md) |
 | Fish Audio | M0–M7 implemented (native HTTP/catalogue, presets/previews/narration, authored performance, whole-scene narration, native calls, voice creation) | R1–R4 listening, device, debit and latency acceptance; vendor billing/ZDR questions | Dossier removed 2026-10-26; gates carried into the voice ledger | [V-14](voice_refactor/00_current_status_and_roadmap.md), BFF [Fish Audio guide](../../../PycharmProjects/magic-worlds-api/docs/fish_audio.md) |
@@ -26,7 +26,7 @@ The earlier storytelling brief is consolidated into the [novel plan](novel_refac
 - Native moderation replaces the older moderation-profile target. Current speech behavior remains the implemented baseline until that plan is delivered.
 - Novel data-integrity/recovery work precedes wider assistant mutation and scene migration.
 - Media ownership/retention and workspace integrity affect future image editing and exported artwork.
-- Billing purchase availability is independent of credit usage, grants and quota enforcement.
+- Credit availability and permission to use a feature are checked independently.
 - The chat planner-tool stream regression (LLM-R6) is fixed in BFF `2c2973d`, with recorded October 14 test-deployment smoke; production smoke belongs to REL-01. This does not close every chat/provider or production acceptance gate.
 - The earlier speech migration and resolved June issues are completed bounded work. They do not make current feature release acceptance complete.
 

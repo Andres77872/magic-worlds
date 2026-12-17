@@ -178,6 +178,7 @@ function CharacterCreatorForm() {
     const voicesEnabled = isVoicesFeatureEnabled()
     // Card id resolved at save time, so theme persistence never races `editingCharacter` state.
     const savedIdRef = useRef<string | null>(editingCharacter?.id ?? null)
+    const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
@@ -599,6 +600,9 @@ function CharacterCreatorForm() {
 
     const chatbot = (
         <AssistantChatbot
+            launcherHost={assistantHost}
+            dirty={dirty}
+            historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'character',
@@ -632,6 +636,7 @@ function CharacterCreatorForm() {
         return (
             <>
                 <CreatorIntro
+                    assistantRef={setAssistantHost}
                     title={t('creation.character.createTitle')}
                     icon={<Icon icon={Drama} size={28} />}
                     onBack={handleBack}
@@ -672,6 +677,7 @@ function CharacterCreatorForm() {
     return (
         <>
         <CreatorStudio
+            assistantRef={setAssistantHost}
             title={editingCharacter ? t('creation.character.editTitle') : t('creation.character.createTitle')}
             icon={<Icon icon={Drama} size={28} />}
             onBack={handleStudioBack}

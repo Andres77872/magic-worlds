@@ -107,7 +107,7 @@ export function NovelFactLibraryStage({ fact, entry, library, onClose }: { fact:
             </Button>}
         </div>}>
             <div className="flex flex-col gap-3">
-                {lore ? <Callout tone="warning" role="note">{own('help', { label: entry.label })}</Callout>
+                {lore ? <Callout tone="warning" role="note">{own('help', { label: entry.label })}<p>{t('lorePlan.publication')}</p></Callout>
                     : <p className="text-caption text-parchment-300">{own('help', { label: entry.label })}</p>}
                 <section aria-label={t('novelEditor.planningViews.facts.codex.fact')} className="flex flex-col gap-1">
                     <p className="text-label">{fact.data.subject}</p>

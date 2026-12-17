@@ -9,8 +9,8 @@
 | Area | Maintained entry point | Status and reading boundary |
 |---|---|---|
 | Assistants | [Contract](app_assistant/README.md), [main assistant improvement](assistant_improvement/README.md), [app assistant migration and cleanup](111226_refactor/README.md) | One agent run handles each general assistant attempt. Magic Worlds owns access, tools and document changes. MWA-8 records the local end-to-end checks. Editor assistants keep their own flows. |
-| Billing / membership | [Billing](billing/README.md), [setup](billing/SETUP.md) | Membership/accounting implemented; checkout acceptance open |
-| Membership feature flags | [Requirements and implementation dossier](feature_flag_on_membership/README.md), [critical feature map](feature_flag_on_membership/02_feature_flag_map.md) | Implemented locally; acceptance and deployment limits in status 13. Optional-off temporary plan grants, backend/frontend enforcement, Redis 900-second cache and all-member invalidation. Frontend env flags are removed; graduation deletes permission checks |
+| Account credits | [Policy](credits/07-estado.md), [audit](credits/08-auditoria.md) | One balance across workspaces, account activity and root adjustments |
+| Account permissions | [Availability](FEATURE_STATUS.md) and [historical design](feature_flag_on_membership/README.md) | Access group assignments govern feature and voice visibility |
 | Cards | [Capabilities and enrichment backlog](cards_enrich/README.md) | Items, guided fields and basic advisory quality hints implemented; a quality rubric, context attribution, adventure item state and director contracts remain planned |
 | Character chatroom UI/UX | BFF [`mw_json_segments_v1` contract](../../../PycharmProjects/magic-worlds-api/docs/api_usage/adventure_sessions.md), [narrative prose rendering](../src/ui/docs/foundations/NarrativeProse.mdx) | Implemented for adventure, one-to-one and group roleplay (BFF `ca80cdc`, SPA `4bd411d8`); the completed plan was removed 2026-10-26. Strict JSON validation and production acceptance remain open in [CHAT-01](ROADMAP.md) |
 | Character images | [Chara Studio](chara_studio/README.md) | Active design. Generation/upload/history exists; editing and reusable pixel references remain unimplemented |
@@ -30,7 +30,7 @@
 
 - [Interactive text streaming](interactive-text-streaming.md): implemented transport, migration history and remaining proxy/recovery acceptance.
 - [Chat image delivery](chat-image-websocket-delivery.md): additive image frames and polling/history recovery.
-- [Membership administration](membership-management-review.md): maintained membership administration boundaries and MEMBER-01.
+- [Account administration and credits](credits/README.md) covers permissions, usage and corrections.
 
 ## Documentation rules
 

@@ -1,3 +1,4 @@
+import { useCredits } from '@/features/credits/context'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Compact content-stat strip for the profile identity header — character, world,
@@ -10,10 +11,6 @@ import { useTranslation } from 'react-i18next'
 import type { UserProfile } from '@/shared'
 import { Icon } from '@/ui/primitives'
 import { isAdventuresFeatureEnabled } from '@/shared/featureFlags'
-
-function availableCredits(profile: UserProfile) {
-    return profile.membership.total_available_credits
-}
 
 interface StatItemProps {
     icon: LucideIcon
@@ -38,13 +35,15 @@ export function ProfileStats({ profile }: { profile: UserProfile }) {
     useFeatureFlags()
     const { t } = useTranslation()
     const { card_counts: counts } = profile
+    const { balance, failed } = useCredits()
+    const available = failed ? null : balance?.included_available
     return (
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
             <StatItem icon={Users} label={t('profile.stats.characters')} value={counts.character} />
             <StatItem icon={Globe} label={t('profile.stats.worlds')} value={counts.world} />
             <StatItem icon={Gem} label={t('profile.stats.items')} value={counts.item ?? 0} />
             {isAdventuresFeatureEnabled() && <StatItem icon={Swords} label={t('profile.stats.adventures')} value={counts.adventure_template} />}
-            <StatItem icon={Zap} label={t('profile.stats.credits')} value={availableCredits(profile)} />
+            {available != null && <StatItem icon={Zap} label={t('accountCredits.available')} value={available} />}
         </dl>
     )
 }

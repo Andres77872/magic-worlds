@@ -61,7 +61,7 @@ export function makeCatalogVoice(overrides: Partial<AdminCatalogVoice> = {}): Ad
         status: 'draft',
         suspect_since: null,
         visibility: 'admin',
-        min_plan: null,
+        required_group: null,
         call_eligible: false,
         replacement_voice_key: null,
         sort_rank: 10,

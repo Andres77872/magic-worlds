@@ -66,7 +66,7 @@ it('saves a new preset only when every input is used, under one id for retries',
     const [id, name, definition] = client.create.mock.calls[0]
     expect(id).toMatch(/^[0-9a-f-]{36}$/)
     expect(name).toBe('Scene mood')
-    expect(definition).toEqual({ instruction: 'Describe the mood of this scene. {{detail}}', task: 'ask', action: null, scope: null, revealPolicy: null, profile: null,
+    expect(definition).toEqual({ instruction: 'Describe the mood of this scene. {{detail}}', task: 'suggest', action: null, scope: null, revealPolicy: null, profile: null,
         inputs: [{ key: 'detail', label: 'Focus', kind: 'text', required: true, maxLength: 200 }] })
     expect(await screen.findByText('Preset saved.')).toBeInTheDocument()
 })

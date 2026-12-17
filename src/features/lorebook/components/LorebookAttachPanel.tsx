@@ -1,3 +1,4 @@
+import { isNovelsFeatureEnabled } from '@/shared/featureFlags'
 import { useMemo, useState } from 'react'
 import { Link2, Loader2, Pin, Plus, Save, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,9 @@ import type { Lorebook, LorebookAttachment, LorebookAttachmentMode, LorebookTarg
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY } from '@/shared/hooks/useWorkspaceReadOnly'
 import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnlyFieldset'
-import { Badge, Button, Field, Icon, Input, Select, type SelectOption } from '@/ui/primitives'
+import { Badge, Button, Field, Icon, SwitchRow, Select, type SelectOption } from '@/ui/primitives'
+import { LoreDestination } from './LoreDestination'
+import { lorebookResourcesFromMetadata } from '../lorebookResources'
 import { normalizeLorebookAttachment } from '../lorebookTransforms'
 
 interface LorebookAttachPanelProps {
@@ -17,6 +20,16 @@ interface LorebookAttachPanelProps {
     onChange?: (attachments: LorebookAttachment[]) => void
     /** The book's workspace is archived: existing attachments stay listed; nothing can be attached or removed. */
     readOnly?: boolean
+    dirty?: boolean
+}
+
+function captureLabel(t: TFunction, attachment: LorebookAttachment, current?: string) {
+    const capture = attachment.snapshot?.metadata?.capture
+    if (!capture || typeof capture !== 'object' || !('sourceStamp' in capture) || typeof capture.sourceStamp !== 'string')
+        return t('lorebookStudio.attachPanel.snapshotMode')
+    return [capture.sourceStamp.slice(0, 8), current && current !== capture.sourceStamp && t('lorePlan.sourceChanged'),
+        'omittedPending' in capture && typeof capture.omittedPending === 'number' && capture.omittedPending > 0
+            && t('lorePlan.omitted', { count: capture.omittedPending })].filter(Boolean).join(' · ')
 }
 
 function labelTarget(t: TFunction, targetKind: string, targetId?: string | null) {
@@ -24,13 +37,17 @@ function labelTarget(t: TFunction, targetKind: string, targetId?: string | null)
     return `${targetKind.replace('_', ' ')}${targetId ? ` ${targetId.slice(0, 8)}` : ''}`
 }
 
-export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly = false }: LorebookAttachPanelProps) {
+export function LorebookAttachPanel({ lorebook, workspaceId, onChange, dirty = false, readOnly = false }: LorebookAttachPanelProps) {
     const { t } = useTranslation()
     const api = useScopedApi(workspaceId)
     const { workspaceEpoch, capture, isCurrent } = useWorkspace()
     const [targetKind, setTargetKind] = useState<LorebookTargetKind>('global')
     const [targetId, setTargetId] = useState('')
+    const [omit, setOmit] = useState(false)
     const [mode, setMode] = useState<LorebookAttachmentMode>('linked')
+    const pending = mode === 'snapshot' && lorebookResourcesFromMetadata(lorebook.metadata)
+        .some(r => r.extractionStatus !== 'completed' || r.metadataOutdated)
+    const needsSave = mode === 'snapshot' && (dirty || !lorebook.sourceStamp)
     const [busyId, setBusyId] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
@@ -100,15 +117,13 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
         setBusyId('new')
         setError(null)
         try {
-            const attachment = await api.putLorebookAttachment({
-                lorebookId: lorebook.id,
-                targetKind,
-                targetId: targetKind === 'global' ? null : targetId.trim() || null,
-                mode,
-                snapshot: mode === 'snapshot' ? lorebook : null,
-            })
+            const target = targetKind === 'global' ? null : targetId
+            const attachment = mode === 'snapshot'
+                ? await api.captureLorebook(lorebook, targetKind, target, pending && omit)
+                : await api.putLorebookAttachment({ lorebookId: lorebook.id, targetKind, targetId: target, mode, snapshot: null })
             if (!isCurrent(scope)) return
             replaceAttachment(normalizeLorebookAttachment(attachment))
+            setOmit(false)
             setTargetId('')
         } catch (err) {
             if (!isCurrent(scope)) return
@@ -133,7 +148,7 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
                         <Select
                             options={targetOptions}
                             value={targetKind}
-                            onChange={(value) => setTargetKind(value as LorebookTargetKind)}
+                            onChange={value => { setTargetId(''); setOmit(false); setTargetKind(value as LorebookTargetKind) }}
                             size="sm"
                         />
                     </Field>
@@ -146,20 +161,14 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
                         />
                     </Field>
                 </div>
-                {targetKind !== 'global' && (
-                    <Field label={t('lorebookStudio.attachPanel.targetIdLabel')} helper={t('lorebookStudio.attachPanel.targetIdHelper')}>
-                        <Input
-                            value={targetId}
-                            onChange={(event) => setTargetId(event.target.value)}
-                            placeholder={t('lorebookStudio.attachPanel.targetIdPlaceholder')}
-                        />
-                    </Field>
-                )}
+                {targetKind !== 'global' && <LoreDestination key={targetKind} workspaceId={workspaceId} kind={targetKind} value={targetId} onChange={setTargetId} />}
+                {needsSave && <p role="status" className="font-ui text-sm text-ember-300">{t('lorePlan.saveFirst')}</p>}
+                {pending && !needsSave && <SwitchRow variant="plain" checked={omit} onChange={setOmit} label={t('lorePlan.omit')} />}
                 <Button
                     variant="secondary"
                     size="sm"
                     iconLeft={busyId === 'new' ? <Loader2 size={15} className="animate-spin" /> : <Icon icon={Plus} size={15} />}
-                    disabled={!lorebook.id || busyId !== null}
+                    disabled={!lorebook.id || busyId !== null || needsSave || (pending && !omit) || (targetKind !== 'global' && !targetId)}
                     onClick={attach}
                 >
                     {lorebook.id ? t('lorebookStudio.attachPanel.attach') : t('lorebookStudio.attachPanel.saveFirst')}
@@ -170,6 +179,9 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
                     </div>
                 )}
             </ReadOnlyFieldset>
+
+            {lorebook.id && isNovelsFeatureEnabled() && <NovelUses key={JSON.stringify([lorebook.id, workspaceId, workspaceEpoch])}
+                bookId={lorebook.id} workspaceId={workspaceId} />}
 
             {lorebook.attachments.length === 0 ? (
                 <div className="px-4 py-6 text-center">
@@ -189,7 +201,7 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
                                 </div>
                                 <p className="font-ui text-xs text-parchment-400">
                                     {attachment.mode === 'snapshot'
-                                        ? t('lorebookStudio.attachPanel.snapshotMode')
+                                        ? captureLabel(t, attachment, lorebook.sourceStamp)
                                         : t('lorebookStudio.attachPanel.linkedMode')}
                                 </p>
                             </div>
@@ -213,4 +225,34 @@ export function LorebookAttachPanel({ lorebook, workspaceId, onChange, readOnly 
             )}
         </section>
     )
+}
+
+
+function NovelUses({ bookId, workspaceId }: { bookId: string; workspaceId?: string | null }) {
+    const api = useScopedApi(workspaceId)
+    const { t } = useTranslation()
+    const [items, setItems] = useState<{ id: string; label: string; copies: number }[]>([])
+    const [more, setMore] = useState(false)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState(false)
+    const [loaded, setLoaded] = useState(false)
+    const read = async (offset: number) => {
+        if (!api || busy) return
+        setBusy(true)
+        setError(false)
+        try {
+            const page = await api.loreNovelUsage(bookId, offset)
+            setItems(previous => offset ? [...previous, ...page.items] : page.items)
+            setMore(page.more)
+            setLoaded(true)
+        } catch { setError(true) }
+        finally { setBusy(false) }
+    }
+    return <details className="text-sm text-parchment-200" onToggle={ev => { if (ev.currentTarget.open) void read(0) }}>
+        <summary className="cursor-pointer font-ui text-arcane-300">{t('lorePlan.usage')}</summary>
+        <p className="my-2 text-xs">{t('lorePlan.usageHelp')}</p>
+        {error ? <p role="alert">{t('lorePlan.error')}</p> : loaded && !items.length && <p>{t('lorePlan.empty')}</p>}
+        {items.map(row => <p key={row.id}>{row.label} · {t('lorePlan.copies', { count: row.copies })}</p>)}
+        {more && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void read(items.length)}>{t('lorePlan.more')}</Button>}
+    </details>
 }

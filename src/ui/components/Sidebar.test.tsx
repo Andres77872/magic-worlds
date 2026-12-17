@@ -227,7 +227,7 @@ describe('Sidebar API status', () => {
         expect(within(menu).queryByRole('menuitem', { name: 'Voice admin' })).not.toBeInTheDocument()
     })
 
-    it.each(['Voice admin', 'App models', 'App image models', 'Membership & plans', 'Credit tokens'])(
+    it.each(['Voice admin', 'App models', 'App image models', 'Accounts and credits', 'Credit tokens'])(
         'opens %s from the root menu and marks it as current', async name => {
             renderSidebar({
                 ...baseAuth,
@@ -325,9 +325,9 @@ describe('Sidebar API status', () => {
 
         const nav = screen.getByRole('navigation', { name: 'Primary' })
         const primary = within(nav).getAllByRole('button').slice(0, 4).map((button) => button.getAttribute('aria-label'))
-        expect(primary).toEqual(['Explore', 'Library', 'Community', 'Assistant'])
+        expect(primary).toEqual(['Explore', 'Library', 'Community', 'General assistant'])
 
-        const assistant = screen.getByRole('button', { name: 'Assistant' })
+        const assistant = screen.getByRole('button', { name: 'General assistant' })
         fireEvent.click(assistant)
         expect(assistant).toHaveAttribute('aria-current', 'page')
         expect(window.location.hash).toBe('#/assistant')
@@ -338,7 +338,7 @@ describe('Sidebar API status', () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
         expect(await screen.findByRole('button', { name: 'Community' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Assistant' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'General assistant' })).not.toBeInTheDocument()
     })
 
     it('hides both adventure nav items when the adventures feature is off', async () => {

@@ -211,6 +211,7 @@ export interface CopyOutcome {
 export type WorkspaceMediaKind = 'image' | 'theme_song' | 'tts'
 
 export interface WorkspaceMediaItem {
+    credit?: import('./credits.types').TaskCredit
     media_kind: WorkspaceMediaKind
     asset_id: string
     job_id: string | null

@@ -121,6 +121,7 @@ export type VoiceSocketClientFrame =
     | {
         type: 'voice_start'
         client_call_id: string
+        credit_budget?: import('./credits.types').CallCreditBudget
         audio: VoiceAudioPreferences
         capabilities: VoiceClientCapabilities
         /** The voice picked for this call only (a stored catalog voice); absent: the chat's voice. */
@@ -148,7 +149,15 @@ export type VoiceSocketClientFrame =
     | { type: 'voice_end'; reason: 'user' | 'navigation' }
     | { type: 'voice_ping'; voice_session_id?: string }
 
+export interface CallCreditUsage {
+    billable_ms: number
+    credits: number
+    held_credits?: number
+    max_credits?: number
+}
+
 export interface VoiceCallLimits {
+    credit_usage?: CallCreditUsage
     max_call_seconds: number
     idle_timeout_seconds: number
     remaining_daily_seconds: number
@@ -175,6 +184,7 @@ export type VoiceCancelReason = 'barge_in' | 'end_call' | 'superseded' | 'provid
 export type VoiceSocketServerFrame =
     | {
         type: 'voice_ready'
+        credit_usage?: CallCreditUsage
         voice_session_id: string
         server_time_ms: number
         limits: VoiceCallLimits
@@ -190,6 +200,7 @@ export type VoiceSocketServerFrame =
     }
     | {
         type: 'voice_state_snapshot'
+        credit_usage?: CallCreditUsage
         voice_session_id: string
         state: VoiceCallState
         status: string
@@ -239,6 +250,7 @@ export type VoiceSocketServerFrame =
     | { type: 'voice_audio_final'; voice_session_id: string; turn_id: string; last_seq: number }
     | {
         type: 'voice_turn_end'
+        credit_usage?: CallCreditUsage
         voice_session_id: string
         turn_id: string
         status: 'completed' | 'interrupted' | 'failed'
@@ -260,8 +272,8 @@ export type VoiceSocketServerFrame =
         kept_chars?: number
         played_ms?: number | null
     }
-    | { type: 'voice_error'; category: VoiceErrorCategory; code?: string; message: string; retry_after_seconds?: number; fatal?: boolean }
-    | { type: 'voice_ended'; voice_session_id: string; reason: VoiceEndReason }
+    | { type: 'voice_error'; credit_usage?: CallCreditUsage; category: VoiceErrorCategory; code?: string; message: string; retry_after_seconds?: number; fatal?: boolean }
+    | { type: 'voice_ended'; voice_session_id: string; reason: VoiceEndReason; credit_usage?: CallCreditUsage }
     | { type: 'voice_pong'; voice_session_id?: string }
 
 export interface VoiceSegmentUploadRequest {

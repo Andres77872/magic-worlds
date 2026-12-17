@@ -55,7 +55,7 @@ export const narrationMetrics: NarrationMetricsResponse = {
             { provider: 'elevenlabs', status: 'failed', error_category: 'voice_unavailable', substitution_reason: null, jobs: 10 },
             { provider: 'elevenlabs', status: 'timeout', error_category: 'timeout', substitution_reason: null, jobs: 5 },
         ],
-        turn_charges: [{ status: 'open', tier: 'standard', charges: 3, credits_reserved: 30, credits_final: 0, counted_chars: 0, stale_open: 1 }],
+        turn_charges: [{ status: 'open', charges: 3, credits_reserved: 30, credits_final: 0, counted_chars: 0, stale_open: 1 }],
         stale_after_seconds: 900,
         requests_per_day: [{ day: '2026-10-11', surface: 'narration', provider: 'elevenlabs', requests: 205 }],
     },

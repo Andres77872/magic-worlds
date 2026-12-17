@@ -164,6 +164,7 @@ function WorldCreatorForm() {
     const [themeSongUrl, setThemeSongUrl] = useState<string | undefined>(editingWorld?.theme_song_url)
     // Card id resolved at save time, so theme persistence never races `editingWorld` state.
     const savedIdRef = useRef<string | null>(editingWorld?.id ?? null)
+    const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
@@ -503,6 +504,9 @@ function WorldCreatorForm() {
 
     const chatbot = (
         <AssistantChatbot
+            launcherHost={assistantHost}
+            dirty={dirty}
+            historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'world',
@@ -535,7 +539,7 @@ function WorldCreatorForm() {
     if (template === undefined && !editingWorld && !routeHasId) {
         return (
             <>
-                <CreatorIntro title={t('creation.world.createTitle')} icon={<Icon icon={Sparkles} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.world.createTitle')} icon={<Icon icon={Sparkles} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
                     <TemplateGallery
                         templates={WORLD_TEMPLATES}
                         fields={worldFields}
@@ -571,6 +575,7 @@ function WorldCreatorForm() {
     return (
         <>
         <CreatorStudio
+            assistantRef={setAssistantHost}
             title={editingWorld ? t('creation.world.editTitle') : t('creation.world.createTitle')}
             icon={<Icon icon={Sparkles} size={28} />}
             onBack={handleStudioBack}

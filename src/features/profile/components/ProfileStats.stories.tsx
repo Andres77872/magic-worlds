@@ -29,7 +29,6 @@ export const FreshAccount: Story = {
     args: {
         profile: {
             ...baseProfile,
-            membership: { ...baseProfile.membership, total_available_credits: 0 },
             card_counts: { character: 0, world: 0, item: 0, adventure_template: 0 },
         },
     },

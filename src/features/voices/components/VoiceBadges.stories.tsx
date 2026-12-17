@@ -12,7 +12,7 @@ const CONTEXT: VoiceBadgeContext = {
     language: 'ja',
     name: 'Maren',
     original: 'Sela',
-    minPlan: 'plus',
+    requiredGroup: 'artists',
 }
 
 const meta = {
@@ -24,7 +24,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'Voice state badges (R1). The keys are the server badge values, so a voice’s `effective_voice.badges` renders as is; unknown keys are ignored. Every badge says its meaning in text, and the ones with a hint (replacement, plan, fallback) expose it as a tooltip.',
+                    'Voice state badges (R1). The keys are the server badge values, so a voice’s `effective_voice.badges` renders as is; unknown keys are ignored. Every badge says its meaning in text, and the ones with a hint (replacement, group, fallback) expose it as a tooltip.',
             },
         },
     },
@@ -69,15 +69,15 @@ export const WithoutContext: Story = {
     args: { badges: ['leaving', 'replaced', 'call_voice'], context: {} },
 }
 
-/** A locked voice names the plan that unlocks it (`min_plan`); the lock icon never carries the meaning alone. */
-export const LockedPlans: Story = {
+/** A locked voice names the group that unlocks it (`required_group`); the lock icon never carries the meaning alone. */
+export const LockedGroups: Story = {
     parameters: { controls: { disable: true } },
     render: () => (
         <ul className="flex flex-col gap-3">
-            {(['plus', 'pro', null] as const).map((plan) => (
-                <li key={plan ?? 'none'} className="flex items-center gap-4">
-                    <code className="w-44 font-mono text-caption text-fg-subtle">min_plan: {plan ?? 'null'}</code>
-                    <VoiceBadges badges={['locked']} context={{ minPlan: plan }} />
+            {(['artists', 'editors', null] as const).map((group) => (
+                <li key={group ?? 'none'} className="flex items-center gap-4">
+                    <code className="w-44 font-mono text-caption text-fg-subtle">required_group: {group ?? 'null'}</code>
+                    <VoiceBadges badges={['locked']} context={{ requiredGroup: group }} />
                 </li>
             ))}
         </ul>

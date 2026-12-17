@@ -9,7 +9,7 @@ describe('voiceFieldErrorKey (05 §7.4)', () => {
     it('maps a 422 eligibility refusal of the picked voice to the field copy', () => {
         expect(voiceFieldErrorKey(refusal(422, 'voice_not_eligible'))).toBe('voices.picker.eligibilityError')
         expect(voiceFieldErrorKey(refusal(422, 'voice_not_eligible', true))).toBe('voices.picker.eligibilityError')
-        expect(voiceFieldErrorKey(refusal(422, 'voice_plan_locked'))).toBe('voices.errors.planLocked')
+        expect(voiceFieldErrorKey(refusal(422, 'voice_group_locked'))).toBe('voices.errors.groupLocked')
     })
 
     it('leaves every other failure to the form error', () => {

@@ -13,7 +13,7 @@ export function setTestFeatureFlags(grants: Partial<Record<ActiveFeatureFlag, bo
     const current = featureFlagRuntime.getSnapshot()
     featureFlagRuntime.accept({
         schema_version: 1, catalog_revision: '1', user_hash: owner.userHash!,
-        plan_code: 'test-preview', membership_revision: '1', plan_feature_revision: '1',
+        group_code: 'test-preview', binding_revision: '1', group_revision: '1',
         flags: ACTIVE_FEATURE_KEYS.map(key => ({ key, requires: [...ACTIVE_FEATURE_FLAGS[key].requires] })),
         permissions: Object.fromEntries(ACTIVE_FEATURE_KEYS.map(key => [key, (key in grants ? grants[key] : permissions[key]) === true])),
         valid_for_seconds: 900,

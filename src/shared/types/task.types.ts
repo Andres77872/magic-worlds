@@ -36,6 +36,7 @@ export interface BackgroundTaskChatOrigin {
 }
 
 export interface BackgroundTaskPublic {
+    credit?: import('./credits.types').TaskCredit | null
     task_id: string
     operation: BackgroundTaskOperation
     status: ThemeSongJobStatus

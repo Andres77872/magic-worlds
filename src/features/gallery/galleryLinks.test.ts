@@ -28,7 +28,7 @@ const STATIC_PAGE_HASHES: Array<[PageType, string]> = [
     ['admin-llm-profiles', '#/admin/llm-profiles'],
     ['admin-image-profiles', '#/admin/image-profiles'],
     ['admin-credit-codes', '#/admin/credit-codes'],
-    ['admin-membership', '#/admin/membership'],
+    ['admin-accounts', '#/admin/accounts'],
     ['about', '#/about'],
     ['contact', '#/contact'],
     ['privacy', '#/privacy'],

@@ -71,8 +71,8 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
     const { t } = useTranslation()
     const { catalog, languageName, notify, reportError, sendToAcceptance, sendToLab } = useVoiceConsole()
     const checklistId = useId()
-    const [visibility, setVisibility] = useState<PublishVisibility>(voice.visibility === 'plan_gated' ? 'plan_gated' : 'public')
-    const [minPlan, setMinPlan] = useState(voice.min_plan ?? '')
+    const [visibility, setVisibility] = useState<PublishVisibility>(voice.visibility === 'group_restricted' ? 'group_restricted' : 'public')
+    const [requiredGroup, setRequiredGroup] = useState(voice.required_group ?? '')
     const [replacement, setReplacement] = useState(voice.replacement_voice_key ?? '')
     const [impactMode, setImpactMode] = useState<ImpactMode | null>(null)
     const [deleting, setDeleting] = useState(false)
@@ -86,7 +86,7 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
     const published = isPublished(voice)
     const blockedL2 = isBlockedUntilL2(voice)
     const currentReplacement = voice.replacement_voice_key ? catalog.byKey.get(voice.replacement_voice_key) : undefined
-    const checks = publishChecklist({ ...voice, min_plan: minPlan.trim() || null }, { visibility, replacement: currentReplacement })
+    const checks = publishChecklist({ ...voice, required_group: requiredGroup.trim() || null }, { visibility, replacement: currentReplacement })
     const canPublish = allPassed(checks) && !blockedL2
     const candidates = replacementCandidates(voice, catalog.voices)
     const replacementOptions = voiceSelectOptions(
@@ -165,7 +165,7 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
     const publish = () =>
         void patch(
             'publish',
-            { status: 'active', visibility, ...(visibility === 'plan_gated' ? { min_plan: minPlan.trim() } : {}) },
+            { status: 'active', visibility, ...(visibility === 'group_restricted' ? { required_group: requiredGroup.trim() } : {}) },
             'admin.voices.toasts.published',
         )
 
@@ -256,14 +256,14 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label={t('admin.voices.catalog.detail.visibilityLabel')}>
                                 <Select
-                                    options={(['public', 'plan_gated'] as const).map((value) => ({ value, label: t(`admin.voices.visibility.${value}`) }))}
+                                    options={(['public', 'group_restricted'] as const).map((value) => ({ value, label: t(`admin.voices.visibility.${value}`) }))}
                                     value={visibility}
                                     onChange={(value) => setVisibility(value as PublishVisibility)}
                                 />
                             </Field>
-                            {visibility === 'plan_gated' && (
-                                <Field label={t('admin.voices.catalog.detail.minPlan')} helper={t('admin.voices.catalog.detail.minPlanHelp')}>
-                                    <Input value={minPlan} onChange={(event) => setMinPlan(event.target.value)} />
+                            {visibility === 'group_restricted' && (
+                                <Field label={t('admin.voices.catalog.detail.requiredGroup')} helper={t('admin.voices.catalog.detail.requiredGroupHelp')}>
+                                    <Input value={requiredGroup} onChange={(event) => setRequiredGroup(event.target.value)} />
                                 </Field>
                             )}
                         </div>

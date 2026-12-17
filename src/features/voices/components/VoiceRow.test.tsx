@@ -10,7 +10,7 @@ import {
     SAVED_FIRESIDE,
     SAVED_HARBOUR,
     SAVED_STORM_FISH,
-    TOBIAS_PLUS,
+    TOBIAS_RESTRICTED,
     listVoice,
     refusedOn,
     sampleUrl,
@@ -116,12 +116,11 @@ describe('VoiceRow', () => {
         expect(onPick).not.toHaveBeenCalled()
     })
 
-    it('a plan-locked voice says which plan, links to the plans, and does not repeat the lock as a badge', () => {
-        const { onPick, row } = renderRow(TOBIAS_PLUS)
-        expect(within(row).getByTestId('voice-row-reason')).toHaveTextContent(/^Needs Plus$/)
-        const plans = within(row).getByRole('link', { name: 'View plans (opens in a new tab)' })
-        expect(plans).toHaveAttribute('target', '_blank')
-        expect(within(row).queryByText(/^Plus$/)).not.toBeInTheDocument()
+    it('a restricted voice names the group once and offers no purchase link', () => {
+        const { onPick, row } = renderRow(TOBIAS_RESTRICTED)
+        expect(within(row).getByTestId('voice-row-reason')).toHaveTextContent(/^Only for group artists$/)
+        expect(within(row).queryByRole('link')).not.toBeInTheDocument()
+        expect(within(row).queryByText(/^artists$/)).not.toBeInTheDocument()
         fireEvent.click(within(row).getByRole('button', { name: 'Use Tobias' }))
         expect(onPick).not.toHaveBeenCalled()
     })

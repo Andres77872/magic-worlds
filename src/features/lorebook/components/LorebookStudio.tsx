@@ -66,6 +66,19 @@ function newLorebook(): Lorebook {
     }
 }
 
+function defaultIds(book: Lorebook): string[] {
+    const ids = book.metadata?.matchingDefaults
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+}
+
+function inherit(book: Lorebook, ids: string[]): Lorebook {
+    const { matchWholeWords, caseSensitive } = book.settings
+    return {
+        ...book, metadata: { ...book.metadata, matchingDefaults: ids },
+        entries: book.entries.map(row => ids.includes(row.id) ? { ...row, matchWholeWords, caseSensitive } : row),
+    }
+}
+
 function newEntry(lorebookId: string, order: number): LorebookEntry {
     const draft = blankEntryDraft(order)
     return {
@@ -126,7 +139,8 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     const [checkingCreation, setCheckingCreation] = useState(Boolean(initial.pendingCreate))
     const [trackingCreation] = useState(() => !editingLorebook?.id || !initial.draft.id || initial.dirty)
     const checkPoint = useRef(initial)
-    const [mode, setMode] = useState<'ask' | 'propose'>('ask')
+    const [evidence, setEvidence] = useState<{ text: string }>()
+    const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
     const generation = useRef(0)
     const [draftVersion, setDraftVersion] = useState(initial.version)
     const advance = useCallback(() => {
@@ -134,7 +148,9 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         setDraftVersion(newDraftVersion())
         return next
     }, [])
-    const [candidate, setCandidate] = useState<Lorebook | null>(null)
+    const [candidate, setCandidate] = useState<Lorebook | null>(() => initial.dirty && editingLorebook?.id === initial.base.id
+        && editingLorebook.writeStamp !== initial.base.writeStamp ? editingLorebook : null)
+    const [storageError, setStorageError] = useState(false)
     const [compare, setCompare] = useState(false)
     const mounted = useRef(false)
     const lastCompare = useRef(0)
@@ -146,9 +162,12 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     useLayoutEffect(() => {
         checkPoint.current = { key: draftKey, version: draftVersion, draft, base, dirty, pendingCreate: pendingCreate.current,
             submitted: submitted.current, conversationId: chatId.current, chipInputs, selectedId }
-        if (trackingCreation && (!draft.id || dirty)) saveLorebookDraft(storageScope, checkPoint.current)
-        else if (trackingCreation) finishLorebookDraft(storageScope, draftKey)
-    }, [trackingCreation, storageScope, draftKey, draftVersion, draft, base, dirty, chipInputs, selectedId])
+        if (!draft.id || dirty) setStorageError(Boolean(storageScope && !saveLorebookDraft(storageScope, checkPoint.current)))
+        else {
+            finishLorebookDraft(storageScope, draftKey)
+            setStorageError(false)
+        }
+    }, [storageScope, draftKey, draftVersion, draft, base, dirty, chipInputs, selectedId])
     const recordCreation = (pending: PendingCreation, snapshot: Lorebook | null, conversationId = chatId.current) => {
         if (!trackingCreation || checkPoint.current.draft.id) return true
         if (!saveLorebookDraft(storageScope, { ...checkPoint.current, pendingCreate: pending, submitted: snapshot, conversationId })) return false
@@ -158,7 +177,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         return true
     }
     useEffect(() => {
-        if (!trackingCreation) return
+        if (!trackingCreation || initial.base.id) return
         // The draft URL also works without a chat, and a confirmed clean book
         // becomes an ordinary, directly reopenable library link.
         const params = new URLSearchParams(currentHash.split('?')[1])
@@ -166,7 +185,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         if (draft.id && !dirty) {
             if (params.get('lorebook') !== draft.id) replaceHash(buildLinkedEditorHash('lorebook', draft.id))
         } else if (params.get('draft') !== draftKey) replaceHash(`${pageHash('lorebook')}?draft=${draftKey}`)
-    }, [currentHash, draft.id, dirty, draftKey, trackingCreation, replaceHash])
+    }, [currentHash, draft.id, dirty, draftKey, initial.base.id, trackingCreation, replaceHash])
     const [creationBase, setCreationBase] = useState<Lorebook | null>(null)
     const mergedDraft = useMemo(() => {
         if (!compare || !candidate) return null
@@ -322,7 +341,10 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     }
 
     const patchSettings = (changes: Partial<Lorebook['settings']>) => {
-        editDraft((current) => ({ ...current, settings: { ...current.settings, ...changes } }))
+        editDraft(current => {
+            const next = { ...current, settings: { ...current.settings, ...changes } }
+            return defaultIds(current).length ? inherit(next, defaultIds(current)) : next
+        })
     }
 
     const updateResources = (nextResources: ReturnType<typeof lorebookResourcesFromMetadata>) => {
@@ -349,7 +371,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         editDraft((current) => {
             const entry = newEntry(current.id, current.entries.length * 10)
             setSelectedId(entry.id)
-            return { ...current, entries: [...current.entries, entry] }
+            return inherit({ ...current, entries: [...current.entries, entry] }, [...defaultIds(current), entry.id])
         })
         focusEditor()
     }
@@ -378,7 +400,10 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         editDraft((current) => {
             const nextEntries = current.entries.filter((entry) => entry.id !== entryId)
             if (selectedId === entryId) setSelectedId(nextEntries[0]?.id)
-            return { ...current, entries: nextEntries }
+            const metadata = { ...current.metadata }
+            if (Array.isArray(metadata.examples)) metadata.examples = metadata.examples.filter(x => x.entryId !== entryId)
+            if (metadata.matchingDefaults) metadata.matchingDefaults = defaultIds(current).filter(id => id !== entryId)
+            return { ...current, metadata, entries: nextEntries }
         })
     }
 
@@ -579,6 +604,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                         <Button variant="ghost" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={() => setPage('gallery-lorebooks')}>
                             {t('common.back')}
                         </Button>
+                        <div ref={setAssistantHost} />
                         {(draft.id || candidate) && <Button variant="ghost" disabled={saving || applying} onClick={() => void compareLatest()}>{t('lorebookStudio.review.compare')}</Button>}
                         <Button variant="primary" iconLeft={<Icon icon={Save} size={16} />} onClick={saveLorebook} disabled={saving || applying || checkingCreation || importingResources || readOnly || Boolean(candidate) || Boolean(draft.id && !base.writeStamp)}>
                             {saving
@@ -602,6 +628,8 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                     {saveError}
                 </div>
             )}
+            {storageError && <Callout tone="warning">{t('lorePlan.storage')}</Callout>}
+            {initial.dirty && draft.id && dirty && <Callout tone="info">{t('lorePlan.recovered')}</Callout>}
             {candidate && !compare && <Callout tone="warning">{t('lorebookStudio.review.keptDraft')}</Callout>}
             {candidate && <Modal open={compare} title={t('lorebookStudio.review.compare')} onClose={() => setCompare(false)}
                 footer={<><Button variant="secondary" onClick={() => { acceptHead(candidate); publishLorebook(candidate, capture()) }}>
@@ -705,7 +733,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                                 <Badge tone="arcane">{t('lorebookStudio.shell.summary.resources', { count: resourceStats.total })}</Badge>
                             )}
                             <Badge tone={errorCount > 0 ? 'danger' : 'live'}>{t('lorebookStudio.shell.summary.issues', { count: issues.length })}</Badge>
-                            <Badge tone={saved ? 'live' : 'neutral'}>{saved ? t('lorebookStudio.shell.summary.saved') : t('lorebookStudio.shell.summary.draft')}</Badge>
+                            <Badge tone={saved && !dirty ? 'live' : 'neutral'}>{saved && !dirty ? t('lorebookStudio.shell.summary.saved') : t('lorebookStudio.shell.summary.draft')}</Badge>
                         </div>
                     </section>
                 </aside>
@@ -728,6 +756,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                         />
                     )}
                     <LoreEntryTable
+                        flagged={issues.flatMap(i => i.entryId ? [i.entryId] : [])}
                         entries={draft.entries}
                         selectedId={selectedId}
                         onSelect={(entry) => selectEntry(entry.id)}
@@ -741,11 +770,17 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                                 <Icon icon={Search} size={16} className="text-arcane-300" />
                                 <h3 className="font-display text-h3 font-semibold text-parchment-50">{t('lorebookStudio.shell.sections.validation')}</h3>
                             </div>
-                            <LorebookIssueList issues={issues} />
+                            <LorebookIssueList issues={issues} onSelect={selectEntry} />
                         </section>
-                        <LorebookAttachPanel lorebook={draft} workspaceId={workspaceId} onChange={(attachments) => patchDraft({ attachments })} readOnly={readOnly} />
+                        <LorebookAttachPanel lorebook={draft} workspaceId={workspaceId} dirty={dirty}
+                            onChange={attachments => {
+                                setDraft(current => ({ ...current, attachments }))
+                                setBase(current => ({ ...current, attachments }))
+                                publishLorebook({ ...base, attachments }, capture())
+                            }} readOnly={readOnly} />
                     </div>
-                    <ActivationPreviewPanel lorebook={visibleDraft} unchanged={saved && !dirty} workspaceId={workspaceId} />
+                    <ActivationPreviewPanel onEntry={selectEntry} onExamples={readOnly ? undefined : examples => patchDraft({ metadata: { ...draft.metadata, examples } })}
+                        onEvidence={readOnly ? undefined : text => setEvidence({ text })} lorebook={visibleDraft} unchanged={saved && !dirty} workspaceId={workspaceId} />
                 </main>
 
                 <aside ref={editorRef} className="min-w-0 scroll-mt-4 border-t border-parchment-50/10 pt-6 lg:col-start-2 2xl:col-start-auto 2xl:self-start 2xl:border-l 2xl:border-t-0 2xl:pl-6 2xl:pt-0">
@@ -758,6 +793,9 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                                 secondaryKeys: chipInputs[`secondaryKeys:${selectedEntry.id}`] ?? '',
                                 change: (field, value) => changeChip(`${field}:${selectedEntry.id}`, value),
                             }}
+                            inherited={Boolean(selectedEntry && defaultIds(draft).includes(selectedEntry.id))}
+                            onInherit={checked => selectedEntry && editDraft(current => inherit(current,
+                                checked ? [...defaultIds(current), selectedEntry.id] : defaultIds(current).filter(id => id !== selectedEntry.id)))}
                             onChange={updateEntry}
                             onDelete={requestEntryDelete}
                         />
@@ -789,15 +827,19 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                 onClose={() => setNotice(null)}
             />
             <AssistantChatbot
+                launcherHost={assistantHost}
+                contextNotice={draft.id && dirty ? t('assistantChat.bookSaved') : !draft.id && embeddedResources.length
+                    ? t('assistantChat.bookResources') : undefined}
+                evidence={evidence}
                 adapter={lorebookAssistantAdapter}
                 binding={{
                     targetId: draft.id || null,
                     title: draft.name.trim() || t('lorebookStudio.shell.header.untitled'),
-                    current: draft,
-                    mode, draftKey, draftVersion,
+                    current: draft.id && dirty ? base : draft,
+                    // The review graph can answer a question without proposing anything.
+                    mode: !draft.id && embeddedResources.length ? 'ask' : 'propose', draftKey, draftVersion,
                 }}
                 lorebookReview={{
-                    mode, setMode,
                     onApplyingChange: setApplying,
                     onConversation: id => {
                         if (id && id !== chatId.current && !draft.id && !chatOwnsAnotherDraft(storageScope, id, draftKey))

@@ -3,12 +3,12 @@ import { ACTIVE_FEATURE_FLAGS, ACTIVE_FEATURE_KEYS } from '@/shared/featureFlagC
 import { parseFeatureFlagSnapshot } from '../featureFlagContract'
 
 function snapshot() {
-    return { schema_version: 1, catalog_revision: '1', user_hash: 'member', plan_code: 'custom',
-        membership_revision: '1', plan_feature_revision: '1', valid_for_seconds: 900,
+    return { schema_version: 1, catalog_revision: '1', user_hash: 'member', group_code: 'custom',
+        binding_revision: '1', group_revision: '1', valid_for_seconds: 900,
         flags: ACTIVE_FEATURE_KEYS.map(key => ({ key, requires: [...ACTIVE_FEATURE_FLAGS[key].requires] })),
         permissions: {} as Record<string, unknown> }
 }
-describe('membership feature snapshot protocol', () => {
+describe('access group feature snapshot protocol', () => {
     it('treats omitted and null novel grants as off and accepts explicit true', () => {
         const value = snapshot()
         expect(parseFeatureFlagSnapshot(value).permissions.novels).toBe(false)

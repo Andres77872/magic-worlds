@@ -6,8 +6,8 @@ import { LLM_RECOVERY_CODES, llmRecoveryCode, llmRecoveryMessage } from './llmRe
 
 it('explains a request refused for lack of credits instead of a generic failure', () => {
     const t = i18next.t.bind(i18next)
-    const refused = new ApiError(402, 'PLATFORM_CREDITS_EXHAUSTED', { code: 'PLATFORM_CREDITS_EXHAUSTED', retryable: false })
-    expect(llmRecoveryMessage(refused, t)).toBe('You have no credits left for this request, so it was not sent and nothing was charged. Daily credits renew at 00:00 UTC, or add credits in Plans & credits.')
+    const refused = new ApiError(402, 'CREDIT_DAY_EXHAUSTED', { code: 'CREDIT_DAY_EXHAUSTED', retryable: false })
+    expect(llmRecoveryMessage(refused, t)).toBe('You have reached today’s included credits. They renew at midnight UTC.')
     expect(llmRecoveryMessage(new ApiError(500, 'boom', { code: 'SOMETHING_ELSE', retryable: false }), t)).toBeNull()
 })
 

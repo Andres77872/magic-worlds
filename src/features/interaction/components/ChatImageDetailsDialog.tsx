@@ -6,6 +6,8 @@
  * chat and is shown only here, never in socket frames.
  */
 import { useEffect, useRef, useState } from 'react'
+import { useCredits } from '@/features/credits/context'
+import { imageTariff } from '@/features/credits/imagePrice'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy, Images, RefreshCw, RotateCcw } from 'lucide-react'
 import type { ChatImageGeneration, ImageProfile } from '@/shared'
@@ -32,6 +34,7 @@ export interface ChatImageDetailsDialogProps {
 
 export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGenerate, onClose, onRegenerate }: ChatImageDetailsDialogProps) {
     const { t } = useTranslation()
+    const { balance } = useCredits()
     const jobId = generation?.job_id ?? null
     const original = generation?.prompt?.trim() ?? ''
     const initialProfile = generation?.image_profile_id && profiles.some(profile => profile.profile_id === generation.image_profile_id)
@@ -62,10 +65,15 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
     const promptIssue = REFUSED_PROMPT.test(prompt) ? t('chatImages.details.promptLinks') : null
     const asset = generation.assets[0]
     const providerName = generation.provider ? t(`imageProfiles.providers.${generation.provider}`) : null
-    const price = (profile: ImageProfile) => profile.credential_mode === 'user_byok'
-        ? t('chatImages.control.yourKey') : t('chatImages.control.credits', { count: profile.credit_cost })
-    const regenerateLabel = runsOn && runsOn.credential_mode === 'platform' && runsOn.credit_cost > 0
-        ? t('chatImages.details.regenerateCost', { count: runsOn.credit_cost }) : t('chatImages.details.regenerate')
+    const price = (profile: ImageProfile) => {
+        if (profile.credential_mode === 'user_byok') return t('chatImages.control.yourKey')
+        const cost = balance ? imageTariff(balance, profile)?.scene : undefined
+        return cost == null ? t('accountCredits.unavailable') : t('chatImages.control.credits', { count: cost })
+    }
+    const sceneCost = runsOn && balance ? imageTariff(balance, runsOn)?.scene : undefined
+    const unpriced = !!(balance && runsOn && sceneCost === undefined)
+    const regenerateLabel = runsOn?.credential_mode === 'platform' && sceneCost
+        ? t('chatImages.details.regenerateCost', { count: sceneCost }) : t('chatImages.details.regenerate')
     const howMade = generation.trigger === 'regenerate'
         ? t(generation.prompt_edited ? 'chatImages.details.triggers.edited' : 'chatImages.details.triggers.regenerate')
         : t('chatImages.details.triggers.auto')
@@ -99,17 +107,19 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
         const edited = prompt.trim()
         onRegenerate({
             ...(edited && edited !== original ? { prompt: edited } : {}),
-            ...(chosen ? { imageProfileId: chosen.profile_id } : {}),
-            ...(chosen?.credential_mode === 'user_byok' ? { provider: chosen.provider } : {}),
+            ...(balance && runsOn && sceneCost !== undefined ? {
+                imageProfileId: runsOn.profile_id, maxCredits: sceneCost, profileVersion: runsOn.row_version,
+            } : chosen ? { imageProfileId: chosen.profile_id } : {}),
+            ...(runsOn?.credential_mode === 'user_byok' ? { provider: runsOn.provider } : {}),
         })
         onClose()
     }
 
     const regenerate = () => {
-        if (promptIssue) return
+        if (promptIssue || unpriced || balance?.mode === 'paused') return
         // A personal profile runs on the player's key: ask for it first when none is held.
-        if (chosen?.credential_mode === 'user_byok' && !providerKeyVault.has(imageKeyEndpoint(chosen.provider))) {
-            setKeyNeeded(chosen)
+        if (runsOn?.credential_mode === 'user_byok' && !providerKeyVault.has(imageKeyEndpoint(runsOn.provider))) {
+            setKeyNeeded(runsOn)
             return
         }
         run()
@@ -137,7 +147,7 @@ export function ChatImageDetailsDialog({ generation, profiles, defaultId, canGen
             title={t('chatImages.details.title')}
             footer={<>
                 <Button variant="ghost" onClick={onClose}>{t('chatImages.details.close')}</Button>
-                {canGenerate && <Button iconLeft={<Icon icon={RefreshCw} size={15} />} disabled={promptIssue !== null} onClick={regenerate}>
+                {canGenerate && <Button iconLeft={<Icon icon={RefreshCw} size={15} />} disabled={promptIssue !== null || unpriced || balance?.mode === 'paused'} onClick={regenerate}>
                     {regenerateLabel}
                 </Button>}
             </>}>

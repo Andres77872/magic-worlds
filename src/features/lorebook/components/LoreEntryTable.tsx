@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound, Plus, ScrollText, Trash2 } from 'lucide-react'
 import type { LorebookEntry } from '@/shared'
-import { Badge, Button, Icon, IconButton, cx } from '@/ui/primitives'
+import { Badge, Button, Input, Select, Icon, IconButton, cx } from '@/ui/primitives'
 import { estimateTokens } from '../lorebookTransforms'
 import { entryTypeLabelKey } from '../lorebookCopy'
 
 interface LoreEntryTableProps {
     entries: LorebookEntry[]
+    flagged?: string[]
     selectedId?: string
     onSelect: (entry: LorebookEntry) => void
     onAdd: () => void
@@ -15,8 +17,13 @@ interface LoreEntryTableProps {
     readOnly?: boolean
 }
 
-export function LoreEntryTable({ entries, selectedId, onSelect, onAdd, onDelete, readOnly = false }: LoreEntryTableProps) {
+export function LoreEntryTable({ entries, flagged = [], selectedId, onSelect, onAdd, onDelete, readOnly = false }: LoreEntryTableProps) {
     const { t } = useTranslation()
+    const [q, setQuery] = useState('')
+    const [filter, setFilter] = useState('all')
+    const visible = entries.filter(row => (filter === 'all' || (filter === 'off' ? !row.enabled : flagged.includes(row.id)))
+        && [row.title, row.content, ...row.keys, ...row.secondaryKeys, t(entryTypeLabelKey(row.entryType))]
+            .some(value => value.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())))
     return (
         <section aria-label={t('lorebookStudio.entryTable.heading')} className="border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
@@ -28,6 +35,12 @@ export function LoreEntryTable({ entries, selectedId, onSelect, onAdd, onDelete,
                     {t('lorebookStudio.entryTable.addEntry')}
                 </Button>
             </div>
+            {entries.length > 0 && <div className="my-3 grid gap-2 sm:grid-cols-2">
+                <Input type="search" aria-label={t('lorePlan.search')} placeholder={t('lorePlan.search')} value={q} onChange={e => setQuery(e.target.value)} />
+                <Select size="sm" aria-label={t('lorePlan.filter')} value={filter} onChange={setFilter}
+                    options={['all', 'off', 'issues'].map(value => ({ value, label: t(`lorePlan.${value}`) }))} />
+                {!visible.length && <p role="status" className="text-sm text-parchment-300">{t('lorePlan.empty')}</p>}
+            </div>}
             <div className="max-h-96 overflow-y-auto">
                 {entries.length === 0 ? (
                     <button
@@ -44,7 +57,7 @@ export function LoreEntryTable({ entries, selectedId, onSelect, onAdd, onDelete,
                     </button>
                 ) : (
                     <div className="divide-y divide-parchment-50/[.06]">
-                        {entries.map((entry) => {
+                        {visible.map((entry) => {
                             const active = entry.id === selectedId
                             return (
                                 <div

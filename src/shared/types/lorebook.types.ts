@@ -129,6 +129,7 @@ export interface Lorebook {
     id: string
     /** Conditional write token for this exact saved editor document. */
     writeStamp?: string
+    sourceStamp?: string
     name: string
     description?: string | null
     tags: string[]
@@ -143,7 +144,14 @@ export interface Lorebook {
     updatedAt?: string
 }
 
+export interface LorebookSelection {
+    examples?: { id: string; entry_id: string; before: boolean; after: boolean }[]
+    operation_ids: number[]
+    selection_hash: string
+}
 export interface LorebookApplyReceipt {
+    operation_ids?: number[]
+    selection_hash?: string
     book_id: string
     write_stamp: string
     review_hash: string

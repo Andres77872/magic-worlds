@@ -42,32 +42,32 @@ describe('VoiceBadges (R1-FE-03, 09 §8)', () => {
         render(<VoiceBadges badges={['locked', 'replaced']} context={{ original: 'Eldrin', name: 'Maren' }} />)
         const locked = document.querySelector('[data-badge="locked"]') as HTMLElement
         expect(locked).toHaveTextContent('Locked')
-        expect(locked).toHaveAttribute('title', 'Upgrade to pick this voice')
+        expect(locked).toHaveAttribute('title', 'Access to this voice is restricted')
         expect(locked).toHaveAttribute('tabindex', '0')
         const replaced = document.querySelector('[data-badge="replaced"]') as HTMLElement
         expect(replaced).toHaveAttribute('title', 'Eldrin isn’t available; using Maren')
     })
 
-    it('names the plan on a lock, with the reason for screen readers (03 §5.12)', () => {
-        render(<VoiceBadges badges={['locked']} context={{ minPlan: 'plus' }} />)
+    it('names the group on a lock, with the reason for screen readers (03 §5.12)', () => {
+        render(<VoiceBadges badges={['locked']} context={{ requiredGroup: 'artists' }} />)
         const lock = document.querySelector('[data-badge="locked"]') as HTMLElement
-        expect(within(lock).getByText('Plus')).toHaveAttribute('aria-hidden', 'true')
-        expect(within(lock).getByText('Locked: requires Plus')).toHaveClass('sr-only')
-        expect(lock).toHaveAttribute('title', 'Upgrade to pick this voice')
+        expect(within(lock).getByText('artists')).toHaveAttribute('aria-hidden', 'true')
+        expect(within(lock).getByText('Restricted to group artists')).toHaveClass('sr-only')
+        expect(lock).toHaveAttribute('title', 'Access to this voice is restricted')
     })
 
     it.each([
-        ['pro', 'en', 'Pro', 'Locked: requires Pro'],
-        ['PRO', 'es', 'Pro', 'Bloqueada: requiere Pro'],
-        ['plus', 'es', 'Plus', 'Bloqueada: requiere Plus'],
-    ])('labels min_plan %s in %s', (minPlan, lng, text, srText) => {
+        ['editors', 'en', 'editors', 'Restricted to group editors'],
+        ['Editors', 'es', 'Editors', 'Solo para el grupo Editors'],
+        ['artists', 'es', 'artists', 'Solo para el grupo artists'],
+    ])('labels required_group %s in %s', (requiredGroup, lng, text, srText) => {
         const t = i18n.getFixedT(lng) as TFunction
-        expect(voiceBadgeCopy('locked', { minPlan }, t, lng)).toMatchObject({ text, srText })
+        expect(voiceBadgeCopy('locked', { requiredGroup }, t, lng)).toMatchObject({ text, srText })
     })
 
-    it('keeps the generic lock for an unknown or missing plan', () => {
+    it('keeps the generic lock for an empty or missing group', () => {
         const t = i18n.getFixedT('en') as TFunction
-        expect(voiceBadgeCopy('locked', { minPlan: 'patron_tier_2' }, t, 'en')).toEqual({ text: 'Locked', hint: 'Upgrade to pick this voice' })
+        expect(voiceBadgeCopy('locked', { requiredGroup: '  ' }, t, 'en')).toEqual({ text: 'Locked', hint: 'Access to this voice is restricted' })
         expect(voiceBadgeCopy('locked', {}, t, 'en').text).toBe('Locked')
     })
 

@@ -17,7 +17,7 @@ export const ASSISTANT_STARTERS: AssistantSuggestion[] = STARTERS.map(({ id }) =
 export function applyAssistantStarter(t: TFunction, id: string, settings: AssistantSourceSettings): { settings: AssistantSourceSettings; message: string } | null {
     const starter = STARTERS.find(item => item.id === id)
     if (!starter) return null
-    if (!starter.action) return { settings: { ...withoutAction(settings), task: 'ask' }, message: t('novelEditor.assistant.starterMessages.' + id) }
+    if (!starter.action) return { settings: { ...withoutAction(settings), task: 'suggest' }, message: t('novelEditor.assistant.starterMessages.' + id) }
     const action = defaultAssistantAction(starter.action)
     return { settings: { ...settings, task: ASSISTANT_ACTION_TASKS[action.kind], action }, message: assistantActionMessage(t, action) }
 }

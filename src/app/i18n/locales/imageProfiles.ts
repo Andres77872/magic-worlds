@@ -5,7 +5,7 @@
  */
 export const imageProfilesEn = {
     rootTitle: 'App image models',
-    rootSubtitle: 'The image models everyone can use: model, settings, price in credits and the app default.',
+    rootSubtitle: 'Manage shared image models, settings and the app default.',
     rootEyebrow: 'Root console',
     loginRequired: 'Log in to manage the app’s image models.', rootOnly: 'This console requires root access.',
     refresh: 'Refresh', loading: 'Loading image models…', failed: 'The operation could not be completed.',
@@ -18,16 +18,15 @@ export const imageProfilesEn = {
     card: {
         globalDefault: 'App default', yourDefault: 'Your default', archived: 'Archived', unavailable: 'Unavailable',
         unavailableHint: 'The API server has no key for this provider, or the model left the catalog.',
-        credits_one: '{{count}} credit per image', credits_other: '{{count}} credits per image',
         yourKey: 'Your key · no credits', customFields_one: '{{count}} custom field', customFields_other: '{{count}} custom fields',
         tunedSettings_one: '{{count}} tuned setting', tunedSettings_other: '{{count}} tuned settings',
         makeGlobalDefault: 'Make app default', useByDefault: 'Use by default',
     },
     page: {
-        profiles: 'Image models', profilesHint: 'Each one is a catalog model with its settings and price. Archived models stay listed here.',
+        profiles: 'Image models', profilesHint: 'Credit use depends on the model, image format and activity. Archived models stay listed here.',
         globalDefault: 'App default', globalDefaultHint: 'What a generation uses when the person has not picked a model.',
         noDefault: 'No app default is set, so nobody can generate images until you pick one.',
-        rootHowItWorks: 'People pick among the active models below or bring their own key. Only you can add models, change prices and set the app default.',
+        rootHowItWorks: 'People pick among the active models below or bring their own key. Only you can add models and set the app default.',
         noPlatformKey: 'The API server (magic-worlds-api) has no {{provider}} key. Set {{env}} in its environment and restart it; until then {{provider}} models stay unavailable.',
         noProfiles: 'No image model yet. Add the starter set or create one.',
     },
@@ -39,7 +38,6 @@ export const imageProfilesEn = {
         range: 'Between {{min}} and {{max}}.',
         nameInvalid: 'Use plain text on one line, without tabs or special spaces.',
         invalidSetting: 'This model does not take this value. Pick another one or use the default.',
-        creditCost: 'Credits per image', creditCostHint: 'What one generation costs a person. 0 makes it free.',
         customFields: 'Custom provider fields', customFieldsHint: 'Extra fields sent with every request, for a provider option this screen does not list. Fields the app or a setting already sets are not allowed.',
         byokNote: 'This model runs on your own {{provider}} key. You enter the key when you generate. It is kept in this tab’s memory, and is never saved with the model or in browser storage.',
         platformMissing: 'The API server has no {{provider}} key ({{env}}), so this model stays unavailable until it is set.',
@@ -70,7 +68,7 @@ export const imageProfilesEn = {
 
 export const imageProfilesEs: typeof imageProfilesEn = {
     rootTitle: 'Modelos de imagen de la app',
-    rootSubtitle: 'Los modelos de imagen que todos pueden usar: modelo, ajustes, precio en créditos y el predeterminado de la app.',
+    rootSubtitle: 'Administra los modelos de imagen compartidos, sus ajustes y el predeterminado de la aplicación.',
     rootEyebrow: 'Consola root',
     loginRequired: 'Inicia sesión para gestionar los modelos de imagen de la app.', rootOnly: 'Esta consola requiere acceso root.',
     refresh: 'Actualizar', loading: 'Cargando modelos de imagen…', failed: 'No se pudo completar la operación.',
@@ -83,16 +81,15 @@ export const imageProfilesEs: typeof imageProfilesEn = {
     card: {
         globalDefault: 'Predeterminado de la app', yourDefault: 'Tu predeterminado', archived: 'Archivado', unavailable: 'No disponible',
         unavailableHint: 'El servidor de la API no tiene clave para este proveedor, o el modelo salió del catálogo.',
-        credits_one: '{{count}} crédito por imagen', credits_other: '{{count}} créditos por imagen',
         yourKey: 'Tu clave · sin créditos', customFields_one: '{{count}} campo personalizado', customFields_other: '{{count}} campos personalizados',
         tunedSettings_one: '{{count}} ajuste modificado', tunedSettings_other: '{{count}} ajustes modificados',
         makeGlobalDefault: 'Hacer predeterminado de la app', useByDefault: 'Usar por defecto',
     },
     page: {
-        profiles: 'Modelos de imagen', profilesHint: 'Cada uno es un modelo del catálogo con sus ajustes y su precio. Los modelos archivados siguen apareciendo aquí.',
+        profiles: 'Modelos de imagen', profilesHint: 'El consumo de créditos depende del modelo, el formato de imagen y la actividad. Los modelos archivados siguen apareciendo aquí.',
         globalDefault: 'Predeterminado de la app', globalDefaultHint: 'Lo que usa una generación cuando la persona no ha elegido un modelo.',
         noDefault: 'No hay predeterminado de la app, así que nadie puede generar imágenes hasta que elijas uno.',
-        rootHowItWorks: 'La gente elige entre los modelos activos de abajo o usa su propia clave. Solo tú puedes añadir modelos, cambiar precios y fijar el predeterminado de la app.',
+        rootHowItWorks: 'La gente elige entre los modelos activos de abajo o usa su propia clave. Solo tú puedes añadir modelos y fijar el predeterminado de la app.',
         noPlatformKey: 'El servidor de la API (magic-worlds-api) no tiene clave de {{provider}}. Define {{env}} en su entorno y reinícialo; hasta entonces los modelos de {{provider}} no estarán disponibles.',
         noProfiles: 'Aún no hay modelos de imagen. Añade el conjunto inicial o crea uno.',
     },
@@ -104,7 +101,6 @@ export const imageProfilesEs: typeof imageProfilesEn = {
         range: 'Entre {{min}} y {{max}}.',
         nameInvalid: 'Usa texto normal en una sola línea, sin tabulaciones ni espacios especiales.',
         invalidSetting: 'Este modelo no admite este valor. Elige otro o usa el predeterminado.',
-        creditCost: 'Créditos por imagen', creditCostHint: 'Lo que cuesta una generación a una persona. 0 la hace gratuita.',
         customFields: 'Campos personalizados del proveedor', customFieldsHint: 'Campos extra enviados con cada solicitud, para una opción del proveedor que esta pantalla no muestra. No se permiten campos que ya fija la aplicación o un ajuste.',
         byokNote: 'Este modelo usa tu propia clave de {{provider}}. La introduces al generar. Se guarda en la memoria de esta pestaña, y nunca con el modelo ni en el almacenamiento del navegador.',
         platformMissing: 'El servidor de la API no tiene clave de {{provider}} ({{env}}), así que este modelo no estará disponible hasta que se defina.',

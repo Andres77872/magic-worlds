@@ -46,6 +46,12 @@ export function useSessionLorebookEntries(
     const lorebooks = !workspaceId || workspaceId === selectedWorkspaceId ? data.lorebooks : NO_LOREBOOKS
     const lorebooksEnabled = isLorebooksFeatureEnabled()
     const resourceFeaturesEnabled = isLorebookResourcesFeatureEnabled()
+    const [revision, setRevision] = useState(0)
+    useEffect(() => {
+        const invalidate = () => setRevision(n => n + 1)
+        window.addEventListener('lorebook:links', invalidate)
+        return () => window.removeEventListener('lorebook:links', invalidate)
+    }, [])
     const [attachments, setAttachments] = useState<LorebookAttachment[]>([])
     const [fetched, setFetched] = useState<Record<string, Lorebook>>({})
     const attemptedRef = useRef<Set<string>>(new Set())
@@ -78,7 +84,7 @@ export function useSessionLorebookEntries(
         return () => {
             mounted = false
         }
-    }, [api, normalizedTargetId, targetKind, lorebooksEnabled])
+    }, [api, normalizedTargetId, targetKind, lorebooksEnabled, revision])
 
     const lorebookById = useMemo(() => new Map(lorebooks.map((book) => [book.id, book])), [lorebooks])
 

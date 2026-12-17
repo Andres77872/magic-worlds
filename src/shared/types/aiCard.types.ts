@@ -20,6 +20,8 @@ export type AiCardPublicCategory =
     | string
 
 export interface AiCardRequestOptions extends TextGenerationOptions {
+    maxCredits?: number
+    imageProfileVersion?: number
     signal?: AbortSignal
     requestId?: string
     idempotencyKey?: string

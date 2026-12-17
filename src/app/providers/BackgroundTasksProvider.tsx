@@ -223,6 +223,7 @@ export function BackgroundTasksProvider({ children }: { children: ReactNode }) {
             }
             setTasks((prev) => mergeTaskLists([nextTasks, prev.filter((task) => !replaced.has(taskKey(task))
                 && !(taskWorkspaceId(task) === owner.workspaceId && taskHasAnyStatus(task, refreshedStatuses)))]))
+            if (transitioned.length) window.dispatchEvent(new Event('credits:changed'))
             if (completedActiveTask) {
                 void loadDataRef.current({ silent: true })
             }

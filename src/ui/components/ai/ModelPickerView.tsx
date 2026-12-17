@@ -11,6 +11,7 @@
  * arrives. Arcane marks the model (the AI side); ember marks the user's pick.
  */
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, CloudOff, KeyRound, Loader2, RotateCw, Sparkles, X } from 'lucide-react'
 import type { ModelChoice } from '@/shared/ai/useModelChoice'
@@ -112,11 +113,23 @@ export function ModelPickerView({ choice, variant = 'chip', disabled = false, is
 
     const reason = useRefusalReason()
 
+    const { balance } = useCredits()
+    const unpriced = useCallback((model: AiModel) => !!balance
+        && balance.prices.text[choice.feature] !== undefined && model.credential_mode !== 'user_byok'
+        && !balance.prices.text_models.includes(model.main_model ?? ''), [balance, choice.feature])
+
+    const price = useCallback((model: AiModel) => {
+        if (!balance || balance.prices.text[choice.feature] === undefined) return ''
+        if (model.credential_mode === 'user_byok') return '0 cr'
+        return unpriced(model) ? t('accountCredits.unavailable') : t('accountCredits.price', { amount: balance.prices.text[choice.feature] })
+    }, [balance, choice.feature, t, unpriced])
+
     const facts = useCallback((model: AiModel) => [
+        price(model),
         model.vendor ?? (model.key_endpoint?.custom ? model.key_endpoint.label : null),
         model.context_tokens ? t('aiModels.facts.context', { size: compact(model.context_tokens) }) : null,
         t(model.credential_mode === 'user_byok' ? 'aiModels.facts.byok' : 'aiModels.facts.platform'),
-    ].filter(Boolean).join(' · '), [t])
+    ].filter(Boolean).join(' · '), [t, price])
 
     // A stored choice stopped: the viewer's own, or (root's settings) the app's assignment.
     const stopped = (read: ModelChoice) => app ? !!read.problem?.profile_id
@@ -134,7 +147,7 @@ export function ModelPickerView({ choice, variant = 'chip', disabled = false, is
         const led = new Set([fallback?.model?.profile_id, recommend?.model?.profile_id])
         const listed = (model: AiModel) => !led.has(model.profile_id) || model.profile_id === editing.pickedId
         const option = (model: AiModel): ComboboxOption => ({
-            value: model.profile_id, label: model.name, description: facts(model),
+            value: model.profile_id, label: model.name, description: facts(model), disabled: unpriced(model),
             keywords: [model.vendor ?? '', model.main_model ?? ''],
             trailing: model.profile_id === editing.recommendedId ? <Badge tone="arcane">{t('aiModels.recommended')}</Badge> : undefined,
         })
@@ -150,7 +163,7 @@ export function ModelPickerView({ choice, variant = 'chip', disabled = false, is
                     : recommend.model ? `${t('aiModels.fallback.recommended')} · ${facts(recommend.model)}`
                         : t(recommend.varies ? 'aiModels.fallback.varies' : 'aiModels.fallback.none'),
                 keywords: [recommend.model?.vendor ?? '', recommend.model?.main_model ?? '', t('aiModels.origin.recommended')],
-                disabled: !!recommend.refusal || (!recommend.model && !recommend.varies),
+                disabled: !!recommend.refusal || (recommend.model ? unpriced(recommend.model) : !recommend.varies),
             }] }] : []),
             { id: 'follow', label: app || chatKind ? followText : t(`aiModels.groups.${fallback.origin}`), options: [{
                 value: FOLLOW,
@@ -160,12 +173,12 @@ export function ModelPickerView({ choice, variant = 'chip', disabled = false, is
                         : t(fallback.varies ? 'aiModels.fallback.varies' : 'aiModels.fallback.none'),
                 keywords: [fallback.model?.vendor ?? '', fallback.model?.main_model ?? '', followText],
                 // A row that leads to a different model per activity can still be chosen: each one has its own.
-                disabled: !!fallback.refusal || (!fallback.model && !fallback.varies),
+                disabled: !!fallback.refusal || (fallback.model ? unpriced(fallback.model) : !fallback.varies),
             }] },
             { id: 'app', label: t('aiModels.groups.app'), options: editing.app.filter(listed).map(option) },
             { id: 'own', label: t('aiModels.groups.own'), options: editing.own.filter(listed).map(option) },
         ]
-    }, [editing, assigning, app, chatKind, facts, reason, t])
+    }, [editing, assigning, app, chatKind, facts, reason, t, unpriced])
     const count = groups.reduce((total, group) => total + group.options.length, 0)
 
     if (choice.status === 'hidden') return null
@@ -179,7 +192,7 @@ export function ModelPickerView({ choice, variant = 'chip', disabled = false, is
     const failed = choice.status === 'unavailable'
     const shown: { label: string; tone: Tone; state: string; struck?: boolean } = failed
         ? { label: t('aiModels.trigger.fallback'), tone: 'muted', state: t('aiModels.state.failed') }
-        : choice.current ? { label: choice.current.name, tone: 'model',
+        : choice.current ? { label: [choice.current.name, price(choice.current)].filter(Boolean).join(' · '), tone: 'model',
             state: choice.saving ? t('aiModels.state.saving') : choice.offline ? t('aiModels.state.offline') : '' }
             : choice.problem && stopped(choice) ? { label: choice.problem.model?.name ?? t('aiModels.trigger.fallback'), tone: 'amber',
                 state: t('aiModels.state.stopped'), struck: !!choice.problem.model }

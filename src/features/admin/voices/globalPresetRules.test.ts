@@ -103,7 +103,7 @@ describe('globalPresetRules (EP-5)', () => {
     it('warns when users could not apply the preset', () => {
         expect(globalPresetWarnings(readyVoice, true)).toEqual([])
         expect(globalPresetWarnings(readyVoice, false)).toEqual(['notPublic'])
-        expect(globalPresetWarnings(makeCatalogVoice({ status: 'active', visibility: 'plan_gated' }))).toEqual(['notPublic'])
+        expect(globalPresetWarnings(makeCatalogVoice({ status: 'active', visibility: 'group_restricted' }))).toEqual(['notPublic'])
         expect(globalPresetWarnings(draftVoice)).toEqual(['notPublic', 'notActive'])
         expect(globalPresetWarnings(makeCatalogVoice({ status: 'deprecating', visibility: 'public' }))).toEqual(['notActive'])
         expect(globalPresetWarnings(undefined, null)).toEqual([])

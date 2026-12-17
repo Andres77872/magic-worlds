@@ -4,7 +4,7 @@
  * a slot for floating affordances (the card assistant chatbot) so AI-first
  * creation works straight from the gallery.
  */
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { Button, Icon, PageHeader } from '@/ui/primitives'
@@ -18,12 +18,13 @@ export interface CreatorIntroProps {
     /** The TemplateGallery. */
     children: ReactNode
     /** Floating extras (AssistantChatbot). */
+    assistantRef?: Ref<HTMLDivElement>
     overlay?: ReactNode
     /** Workspace R1: where a new card will be saved (a `CreationDestination`). */
     destination?: ReactNode
 }
 
-export function CreatorIntro({ eyebrow, title, icon, onBack, children, overlay, destination }: CreatorIntroProps) {
+export function CreatorIntro({ eyebrow, title, icon, onBack, children, overlay, destination, assistantRef }: CreatorIntroProps) {
     const { t } = useTranslation()
     return (
         <div className="mx-auto my-6 w-full max-w-[1180px] px-4 text-parchment-50 sm:px-6">
@@ -34,11 +35,12 @@ export function CreatorIntro({ eyebrow, title, icon, onBack, children, overlay, 
                 subtitle={destination}
                 icon={icon ? <span className="text-[28px] leading-none max-sm:text-2xl">{icon}</span> : undefined}
                 divider
-                actions={
+                actions={<>
                     <Button variant="ghost" onClick={onBack} iconLeft={<Icon icon={ArrowLeft} size={16} />}>
                         {t('creation.common.back')}
                     </Button>
-                }
+                    {assistantRef && <div ref={assistantRef} />}
+                </>}
             />
             {children}
             {overlay}

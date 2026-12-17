@@ -174,7 +174,6 @@ export interface NarrationStatusRow {
 
 export interface NarrationTurnChargeRow {
     status: string
-    tier: string
     charges: number
     credits_reserved: number
     credits_final: number

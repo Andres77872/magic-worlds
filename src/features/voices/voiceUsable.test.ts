@@ -27,7 +27,7 @@ describe('voiceRowState', () => {
         ['voice_not_eligible', 'noLongerAvailable'],
         ['voice_invalid', 'noLongerAvailable'],
         ['default_voice', 'noLongerAvailable'],
-        ['voice_plan_locked', 'needsPlan'],
+        ['voice_group_locked', 'needsGroup'],
         ['provider_unavailable', 'temporarilyUnavailable'],
         ['language_unsupported', 'wrongLanguage'],
         // A code this client does not know yet.
@@ -58,7 +58,7 @@ describe('voiceRowState', () => {
 })
 
 describe('voiceReasonText', () => {
-    const say = (code: string, minPlan?: string | null, translate = t) => voiceReasonText(voiceRowState(on(refused(code)), 'call'), translate, minPlan)
+    const say = (code: string, requiredGroup?: string | null, translate = t) => voiceReasonText(voiceRowState(on(refused(code)), 'call'), translate, requiredGroup)
 
     it('says nothing for a usable row', () => {
         expect(voiceReasonText(voiceRowState(on({ ok: true }), 'call'), t)).toBeNull()
@@ -68,20 +68,20 @@ describe('voiceReasonText', () => {
         expect(say('not_call_eligible')).toBe('Not for calls')
         expect(say('voice_removed')).toBe('No longer available')
         expect(say('voice_not_eligible')).toBe('No longer available')
-        expect(say('voice_plan_locked', 'plus')).toBe('Needs Plus')
-        expect(say('voice_plan_locked', 'PRO')).toBe('Needs Pro')
+        expect(say('voice_group_locked', 'artists')).toBe('Only for group artists')
+        expect(say('voice_group_locked', 'Editors')).toBe('Only for group Editors')
         expect(say('provider_unavailable')).toBe('Temporarily unavailable')
         expect(say('language_unsupported')).toBe('Does not speak this chat’s language')
     })
 
-    it('names no plan it does not know', () => {
-        expect(say('voice_plan_locked')).toBe('Needs a higher plan')
-        expect(say('voice_plan_locked', 'guild')).toBe('Needs a higher plan')
+    it('supports custom groups and a missing group', () => {
+        expect(say('voice_group_locked')).toBe('Restricted access')
+        expect(say('voice_group_locked', 'guild')).toBe('Only for group guild')
     })
 
     it('says them in Spanish too', () => {
         expect(say('not_call_eligible', null, tEs)).toBe('No sirve para llamadas')
-        expect(say('voice_plan_locked', 'plus', tEs)).toBe('Requiere Plus')
+        expect(say('voice_group_locked', 'artists', tEs)).toBe('Solo para el grupo artists')
         expect(say('provider_unavailable', null, tEs)).toBe('No disponible por ahora')
     })
 })
@@ -98,8 +98,8 @@ const SERVER_CASES: ReadonlyArray<{ name: string; call: VoiceUsable; refusedAsPi
     { name: 'not for calls, no replacement', call: refused('not_call_eligible', 'Voice 82'), refusedAsPick: false, refusedAsStored: false },
     { name: 'removed from the catalog', call: refused('voice_removed', 'Voice 82'), refusedAsPick: true, refusedAsStored: false },
     { name: 'hidden: plays where it is stored, cannot be picked', call: refused('voice_not_eligible'), refusedAsPick: true, refusedAsStored: false },
-    { name: 'needs a higher plan', call: refused('voice_plan_locked'), refusedAsPick: true, refusedAsStored: false },
-    { name: 'a plan-gated voice within the caller’s plan', call: { ok: true }, refusedAsPick: false, refusedAsStored: false },
+    { name: 'requires an access group', call: refused('voice_group_locked'), refusedAsPick: true, refusedAsStored: false },
+    { name: 'a restricted voice assigned to the caller’s group', call: { ok: true }, refusedAsPick: false, refusedAsStored: false },
     { name: 'root picks any visibility', call: { ok: true }, refusedAsPick: false, refusedAsStored: false },
     { name: 'not accepted on the call model', call: refused('voice_not_eligible'), refusedAsPick: true, refusedAsStored: false },
     { name: 'does not speak the chat’s language', call: refused('language_unsupported', 'Voice 82'), refusedAsPick: false, refusedAsStored: false },

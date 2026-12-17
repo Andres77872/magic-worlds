@@ -1,3 +1,4 @@
+import { AskAssistantButton } from '@/features/appAssistant/components/AskAssistantButton'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { newLorebookDraftHash } from '../lorebookDraftJournal'
 import { useState } from 'react'
@@ -139,7 +140,8 @@ export function LorebookGalleryPage() {
                 size="lg"
                 subtitle={t('lorebookGallery.header.subtitle')}
                 actions={
-                    <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center md:w-auto md:justify-end">
+                    <div className="flex w-full flex-col flex-wrap gap-3 sm:flex-row sm:items-center md:w-auto md:justify-end">
+                        <AskAssistantButton />
                         <div className="relative flex w-full items-center sm:w-[320px]">
                             <span className="pointer-events-none absolute left-3 flex items-center text-parchment-400">
                                 <Icon icon={Search} size={16} />

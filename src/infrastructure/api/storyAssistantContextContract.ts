@@ -262,7 +262,21 @@ export function verifyAssistantContext(v:unknown,index:StoryStudioIndex,request:
                 .sort((a,b)=>(b.sceneId?2:b.chapterId?1:0)-(a.sceneId?2:a.chapterId?1:0)||a.precedence-b.precedence||(a.id<b.id?-1:a.id>b.id?1:0))[0]
             if(effective?.id!==c.referenceId)return false
         }
-        if((['lorebook','lorebook_entry'].includes(c.kind)||ref.snapshot.source_lorebook_id)&&(!index.activeContext.includeLorebooks||request.revealPolicy!=='author_analysis'))return false
+        if (['lorebook','lorebook_entry'].includes(c.kind) || ref.snapshot.source_lorebook_id) {
+            if (!index.activeContext.includeLorebooks) return false
+            if (request.revealPolicy !== 'author_analysis') {
+                const rule = ref.snapshot.loreVisibility
+                if (!rule) return false
+                const position = (id: string) => ordered.findIndex(({scene, chapter, part}) => scene.id === id
+                    && !scene.trashedAt && !chapter.trashedAt && !part?.trashedAt && !scene.mergedInto && !chapter.mergedInto && !part?.mergedInto)
+                for (const id of [request.anchorSceneId, ...c.appliesTo]) {
+                    const i = position(id)
+                    if (i < 0 || rule.povCardId && ordered[i].inheritance.values.povCardId !== rule.povCardId
+                        || [rule.revealSceneId, rule.fromSceneId, rule.knownFromSceneId].some(bound => bound && (position(bound) < 0 || i < position(bound)))
+                        || rule.untilSceneId && i >= position(rule.untilSceneId)) return false
+                }
+            }
+        }
     }
     const groups=new Map<string,StoryAssistantCard[]>()
     for(const c of p.cards){const key=canonicalJson([c.kind,c.cardId]);groups.set(key,[...(groups.get(key)??[]),c])}

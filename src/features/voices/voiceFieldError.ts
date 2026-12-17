@@ -2,14 +2,14 @@
  * 05 §7.4: "Eligibility is re-checked on save (D32). A 422 shows an inline
  * error on the voice field." A save refused for the picked voice itself —
  * 422 `voice_not_eligible` ("This voice can’t be picked right now. Choose
- * another.") or `voice_plan_locked` — also shows on the voice field, not only
+ * another.") or `voice_group_locked` — also shows on the voice field, not only
  * as the form's save error. Every other refusal (`voice_invalid`,
  * `voice_reload_required`, …) stays a form error.
  */
 import { voiceWriteErrorKey } from '@/shared/voice/voiceWriteErrors'
 import { voiceWriteErrorCode } from './voiceWriteError'
 
-const FIELD_CODES: ReadonlySet<string> = new Set(['voice_not_eligible', 'voice_plan_locked'])
+const FIELD_CODES: ReadonlySet<string> = new Set(['voice_not_eligible', 'voice_group_locked'])
 
 /** The i18n key to show on the voice field for a failed save, or null. */
 export function voiceFieldErrorKey(error: unknown): string | null {

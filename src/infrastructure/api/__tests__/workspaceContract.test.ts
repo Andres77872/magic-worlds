@@ -5,6 +5,7 @@ import { transformCharacters, transformWorlds } from '@/utils/cardTransforms'
 import { verifyAssistantTurn } from '../assistantContract'
 import { verifyCardGeneration } from '../cardContract'
 import { verifyThemeSongJob } from '../themeSongContract'
+import { verifyWorkspaceMediaPage } from '../workspaceContract'
 import {
     canonicalInitialCollectionIds,
     classifyWorkspaceCapabilities,
@@ -107,6 +108,18 @@ describe('server-owned organization on private read DTOs', () => {
             error: null, created_at: '2026-10-09T00:00:00', updated_at: '2026-10-09T00:01:00',
         }
         expect(verifyThemeSongJob(job)).toBe(true)
+        const credit = { action_id: '33', source: 'included', status: 'settled', held_credits: 0, net_credits: 19,
+            released_credits: 0, refunded_credits: 0 }
+        const page = (record: unknown) => ({ total: 1, offset: 0, limit: 24, items: [{
+            organization: { workspace_id: WS }, asset_id: 'audio-1', media_kind: 'theme_song',
+            job_id: job.job_id, asset: job.assets[0], credit: record,
+        }] })
+        expect(verifyThemeSongJob({ ...job, credit })).toBe(true)
+        expect(verifyWorkspaceMediaPage(page(credit), WS, 'theme_song')).toBe(true)
+        for (const invalid of [{ ...credit, source: 'payg_billed' }, { ...credit, held_credits: 1 }, { ...credit, net_credits: -1 }]) {
+            expect(verifyThemeSongJob({ ...job, credit: invalid })).toBe(false)
+            expect(verifyWorkspaceMediaPage(page(invalid), WS, 'theme_song')).toBe(false)
+        }
         expect(verifyThemeSongJob({ ...job, organization: { workspace_id: WS } })).toBe(true)
         expect(verifyThemeSongJob({ ...job, organization: { workspace_id: 'nope' } })).toBe(false)
     })

@@ -48,6 +48,8 @@ export interface ChatTurnImagesView {
 }
 
 export interface ChatImageRegenerateOptions {
+  maxCredits?: number
+  profileVersion?: number
   /** An edited scene prompt; omitted, the server uses the turn's own. */
   prompt?: string
   imageProfileId?: string
@@ -241,7 +243,11 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       ...(credentials ? { credentials } : {}),
     }
     try {
-      const generation = await client.generateChatMessageImage(path, session, assistantMessageId, body)
+      const generation = options.maxCredits === undefined
+        ? await client.generateChatMessageImage(path, session, assistantMessageId, body)
+        : await client.generateChatMessageImage(path, session, assistantMessageId, body, {
+            maxCredits: options.maxCredits, profileVersion: options.profileVersion,
+          })
       if (!mountedRef.current) return 'started'
       if (generation) {
         commit({ map: putGeneration(stateRef.current.map, assistantMessageId, { ...generation, assistant_message_id: assistantMessageId }, placeholderId) })

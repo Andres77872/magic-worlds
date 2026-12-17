@@ -10,6 +10,7 @@
  * answer. A pick that is not saved says so on the trigger, which then shows
  * the server's choice again.
  */
+import { useCredits } from '@/features/credits/context'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Music2 } from 'lucide-react'
@@ -42,24 +43,34 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
     const unavailable = !list && status === 'unavailable'
     const failed = !list && (status === 'failed' || unavailable)
     const chosen = selectedMusicModel(list)
+    const { balance } = useCredits()
+    const price = (alias: string) => {
+        if (!balance) return ''
+        const song = balance.prices.songs[alias]
+        return song ? ` · ${song.seconds} s · ${song.credits} cr` : ' · ' + t('accountCredits.unavailable')
+    }
 
     const groups: ComboboxGroup[] = list ? [{
         id: 'models',
         options: list.models.map(model => ({
-            value: model.alias, label: model.name, description: model.description, keywords: [model.alias],
-            trailing: model.alias === list.default_alias ? <Badge tone="neutral">{t('aiModels.recommended')}</Badge> : undefined,
+            value: model.alias, label: model.name + price(model.alias), keywords: [model.alias],
+            disabled: !!model.unavailable_reason || (!!balance && !balance.prices.songs[model.alias]),
+            description: model.unavailable_reason ? t(`aiModels.music.${model.unavailable_reason}`) : model.description,
+            trailing: !model.unavailable_reason && model.alias === list.default_alias
+                ? <Badge tone="neutral">{t('aiModels.recommended')}</Badge> : undefined,
         })),
     }] : []
 
     const shown: { name: string; state?: string; tone?: PickerTone } = failed
         ? { name: t('aiModels.trigger.fallback'), state: t(unavailable ? 'aiModels.music.state.unavailable' : 'aiModels.music.state.failed'), tone: 'muted' }
-        : { name: chosen?.name ?? list?.selected_alias ?? '',
-            state: saving ? t('aiModels.music.state.saving') : notSaved ? t('aiModels.music.state.notSaved') : undefined,
-            tone: notSaved && !saving ? 'amber' : 'model' }
+        : { name: chosen ? chosen.name + price(chosen.alias) : list?.selected_alias ?? '',
+            state: saving ? t('aiModels.music.state.saving') : notSaved ? t('aiModels.music.state.notSaved')
+                : chosen?.unavailable_reason ? t(`aiModels.music.${chosen.unavailable_reason}`) : undefined,
+            tone: (notSaved || chosen?.unavailable_reason) && !saving ? 'amber' : 'model' }
 
     const pick = (alias: string) => {
         const pickId = ++latestPick.current
-        const previous = list?.selected_alias ?? null
+        const previous = chosen?.unavailable_reason ? null : list?.selected_alias ?? null
         setNotSaved(false)
         musicModels.choose(alias).then(() => {
             if (pickId === latestPick.current) onSaved?.(alias, previous)

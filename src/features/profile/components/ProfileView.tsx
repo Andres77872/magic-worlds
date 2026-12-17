@@ -8,7 +8,7 @@
  * desktop, a horizontal scroller on mobile) beside the active section panel.
  * This keeps each section to roughly one viewport instead of one long scroll.
  *
- * Panels are kept mounted (`hidden` toggles), NOT lazy — the Membership panel's
+ * Panels are kept mounted (`hidden` toggles), NOT lazy — the Credits panel's
  * email-credit auto-claim and the Account panel's email prefetch must fire on
  * load. Do not switch these to `mountOnEnter` without re-checking those effects.
  */
@@ -25,12 +25,12 @@ import { AccountSecuritySection } from './AccountSecuritySection'
 import { DangerZone } from './DangerZone'
 import { DeleteDataDialog } from './DeleteDataDialog'
 import { EmailSection } from './EmailSection'
-import { MembershipSection } from './MembershipSection'
+import { AccountCreditsSection } from './AccountCreditsSection'
 import { ProfileIdentityCard } from './ProfileIdentityCard'
 import { ProfileSharingSection } from './ProfileSharingSection'
 import { UsageSection } from './UsageSection'
 
-export type ProfileTab = 'membership' | 'usage' | 'sharing' | 'account' | 'security'
+export type ProfileTab = 'credits' | 'usage' | 'sharing' | 'account' | 'security'
 
 interface ProfileViewProps {
     profile: UserProfile
@@ -48,8 +48,6 @@ interface ProfileViewProps {
     onRedeemed?: () => void
     /** Claim pending email credit grants once after a notification email opens Profile. */
     autoClaimEmailCreditGrants?: boolean
-    /** Whether Stripe billing is enabled server-side — gates the "Plans & credits" entry. */
-    billingEnabled?: boolean
     /** Whether the community-card sharing manager is exposed. */
     sharingEnabled?: boolean
     /** Uncontrolled initial section (Storybook, tests). Ignored when `activeTab` is set. */
@@ -70,7 +68,6 @@ export function ProfileView({
     onAvatarVariantUpdated,
     onRedeemed,
     autoClaimEmailCreditGrants,
-    billingEnabled,
     sharingEnabled = true,
     initialTab,
     activeTab,
@@ -78,7 +75,7 @@ export function ProfileView({
 }: ProfileViewProps) {
     const { t } = useTranslation()
     const isDesktop = useIsDesktop()
-    const [internalTab, setInternalTab] = useState<ProfileTab>(initialTab ?? 'membership')
+    const [internalTab, setInternalTab] = useState<ProfileTab>(initialTab ?? 'credits')
     const tab = activeTab ?? internalTab
     const setTab = (next: ProfileTab) => {
         if (activeTab === undefined) setInternalTab(next)
@@ -94,7 +91,7 @@ export function ProfileView({
     }
 
     const tabs: TabOption<ProfileTab>[] = [
-        { value: 'membership', label: t('profile.tabs.membership'), icon: <Icon icon={CreditCard} size={16} /> },
+        { value: 'credits', label: t('profile.tabs.credits'), icon: <Icon icon={CreditCard} size={16} /> },
         { value: 'usage', label: t('profile.tabs.usage'), icon: <Icon icon={Activity} size={16} /> },
         ...(sharingEnabled ? [{ value: 'sharing' as const, label: t('profile.tabs.sharing'), icon: <Icon icon={Share2} size={16} /> }] : []),
         { value: 'account', label: t('profile.tabs.account'), icon: <Icon icon={Mail} size={16} /> },
@@ -124,17 +121,15 @@ export function ProfileView({
                 </aside>
 
                 <div className="min-w-0">
-                    <TabPanel value="membership" idBase="profile" active={tab} className="flex flex-col gap-8">
-                        <MembershipSection
-                            profile={profile}
+                    <TabPanel value="credits" idBase="profile" active={tab} className="flex flex-col gap-8">
+                        <AccountCreditsSection
                             onRedeemed={onRedeemed}
                             autoClaimEmailCreditGrants={autoClaimEmailCreditGrants}
-                            billingEnabled={billingEnabled}
                         />
                     </TabPanel>
 
                     <TabPanel value="usage" idBase="profile" active={tab}>
-                        <UsageSection profile={profile} llmUsage={llmUsage} />
+                        <UsageSection llmUsage={llmUsage} />
                     </TabPanel>
 
                     {sharingEnabled && (

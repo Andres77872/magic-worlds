@@ -1,3 +1,4 @@
+import { takeAssistantConversation } from '@/features/creation/common/components/assistant/assistantHandoff'
 import { useAssistantContextSource } from '../hooks/useAssistantContextSource'
 import { NovelAssistantDrawer,type NovelAssistantHandle } from './NovelAssistantDrawer'
 import type { SceneSummaryOutcome, SceneSummaryWriter } from './NovelAssistantSummaries'
@@ -135,7 +136,8 @@ const LIBRARY_KINDS = new Set(['character', 'world', 'item'])
 
 export function NovelStudio() {
     const { t } = useTranslation()
-    const { setPage } = useNavigation()
+    const { setPage, currentHash, replaceHash } = useNavigation()
+    const handoff = takeAssistantConversation(currentHash ?? '')
     const { generateStoryCandidate, discardStoryGeneration,refreshStory,updateStoryScene,updateStoryChapter,updateStoryPart,updateStory,novelLifecycleStorageFailed } = useData()
 
     const studio = useNovelStudio()
@@ -266,6 +268,17 @@ export function NovelStudio() {
     const [privateAuthorScope,setPrivateAuthorScope]=useState<string|null>(null)
     const authorReadOnly=authorVariantTargetReadOnly(story,authorSession?.sceneId??null,readOnly)
     const [assistantSession,setAssistantSession]=useState<{key:string;sceneId:string;selection:StoryAnnotationSelection|null;open:boolean}|null>(null)
+    const previousScene = useRef(studio.activeScene?.id)
+    useEffect(() => {
+        const sceneId = studio.activeScene?.id
+        if (!sceneId || previousScene.current === sceneId) return
+        const previous = previousScene.current
+        previousScene.current = sceneId
+        if (!previous || !assistantSession?.open || assistantSession.sceneId !== previous || handoff) return
+        // Side-by-side navigation should follow the scene without carrying over its unsent text.
+        assistantHandle.current?.primeTarget(sceneId, null)
+        setAssistantSession(session => session?.sceneId === previous ? { ...session, sceneId, selection: null } : session)
+    }, [studio.activeScene?.id, assistantSession, handoff])
     // Open tasks are counted on the Review switch, so they load with the novel.
     const planTasks=usePlanItems(planSource,'task',true)
     const planFacts=usePlanItems(planSource,'fact',planningOpen||Boolean(assistantSession?.open))
@@ -550,6 +563,8 @@ export function NovelStudio() {
     if (!story) return null
     const activeChapter = studio.activeChapter
     const activeScene=studio.activeScene
+    const assistantScene = activeScene ?? story.chapters.flatMap(chapter => chapter.scenes)[0]
+    const openHandoff = Boolean(handoff && assistantScene)
 
     const handleSelectChapter = (id: string) => {
         if (id === activeScene?.id) return
@@ -708,7 +723,7 @@ export function NovelStudio() {
     const showCodex=!studio.focusMode&&Boolean(studio.codexOpen)&&inspectorDocked&&surface==='write'
     const codexScopeControl={value:codexScope,onChange:setCodexScope,chapter:Boolean(activeChapter),scene:Boolean(activeScene)}
     // The model that writes here, beside the bindings that summon it (the status strip).
-    const modelControl=<ModelPicker feature="novel" disabled={suggestionActive || readOnly || draft.online === false} />
+    const modelControl=<ModelPicker feature="novel" className="min-w-0! max-w-full!" disabled={suggestionActive || readOnly || draft.online === false} />
 
     return (
         <div ref={containerRef} className="novel-reading-room flex min-h-0 w-full min-w-0 flex-1 flex-col" {...readingAttributes(reading.preferences)}>
@@ -734,11 +749,11 @@ export function NovelStudio() {
                 reviewCount={planTasks.items.filter((task)=>task.state==='open').length}
                 onOpenAnnotations={()=>openAnnotations('note')}
                 onOpenBookmarks={()=>openAnnotations('bookmark')}
-                onOpenAssistantContext={assistantSource&&activeScene?()=>{
+                onOpenAssistantContext={assistantSource&&assistantScene?()=>{
                     const selected=editorHandleRef.current?.getSelection()
-                    const selection=selected?.text?{sceneId:activeScene.id,expectedRevision:draft.getRevision()??activeScene.revision,expectedContentHash:activeScene.contentHash,startOffset:selected.startOffset,endOffset:selected.endOffset,quote:selected.text}:null
-                    assistantHandle.current?.primeTarget(activeScene.id,selection)
-                    setAssistantSession({key:assistantSource.key,sceneId:activeScene.id,selection,open:true})
+                    const selection=activeScene && selected?.text?{sceneId:activeScene.id,expectedRevision:draft.getRevision()??activeScene.revision,expectedContentHash:activeScene.contentHash,startOffset:selected.startOffset,endOffset:selected.endOffset,quote:selected.text}:null
+                    assistantHandle.current?.primeTarget(assistantScene.id,selection)
+                    setAssistantSession({key:assistantSource.key,sceneId:assistantScene.id,selection,open:true})
                 }:undefined}
                 onOpenManuscript={readerSource?()=>{const session={key:readerSource.key,token:makeRequestId('manuscript-reader')};readerLive.current=session;setReaderSession(session)}:undefined}
                 onOpenReading={()=>setReadingScope(studio.viewKey ?? story.id)}
@@ -754,10 +769,19 @@ export function NovelStudio() {
                 readOnly={readOnly}
             />
 
-            {assistantSource&&novelAssistantSource&&(activeScene||story.chapters.some(chapter=>chapter.scenes.length))&&<NovelAssistantDrawer ref={assistantHandle} key={assistantSource.key}
-                open={assistantSession?.key===assistantSource.key&&assistantSession.open}
-                onClose={()=>setAssistantSession(old=>old?.key===assistantSource.key?{...old,open:false}:old)} source={novelAssistantSource} workspace={storyWorkspace} story={story}
-                anchorSceneId={assistantSession?.key===assistantSource.key?assistantSession.sceneId:activeScene?.id??story.chapters.flatMap(chapter=>chapter.scenes)[0].id}
+            {assistantSource && novelAssistantSource && assistantScene && <NovelAssistantDrawer ref={assistantHandle} key={assistantSource.key}
+                open={openHandoff || (assistantSession?.key === assistantSource.key && assistantSession.open)}
+                handoffId={handoff?.conversationId}
+                onHandoff={() => {
+                    if (!handoff) return
+                    setAssistantSession({key:assistantSource.key,sceneId:assistantScene.id,selection:null,open:true})
+                    replaceHash(handoff.hash)
+                }}
+                onClose={() => {
+                    if (handoff) replaceHash(handoff.hash)
+                    setAssistantSession(old=>old?.key===assistantSource.key?{...old,open:false}:old)
+                }} source={novelAssistantSource} workspace={storyWorkspace} story={story}
+                anchorSceneId={assistantSession?.key===assistantSource.key?assistantSession.sceneId:assistantScene.id}
                 selection={assistantSession?.key===assistantSource.key?assistantSession.selection:null} readOnly={readOnly} onAuthRequired={()=>{requireAuth()}} onReviewSuggestion={reviewAssistantSuggestion} onAuthorVersions={openAuthorVersions}
                 facts={planSource?planFacts:undefined} tasks={planSource?planTasks:undefined} stash={planSource&&!readOnly?planStash:undefined} structure={readOnly||studio.workspaceReadOnly?undefined:{operate:performStructure,busy:studio.structure.busy,error:studio.structure.error}}
                 summaries={summaryWriter} outline={readOnly?undefined:(text)=>setOutlineImport(text)} copy={readOnly||studio.workspaceReadOnly?undefined:saveNovelCopy} referenceLabels={referenceLabels} together={readOnly||studio.workspaceReadOnly?undefined:suggestionsTogether}/>}

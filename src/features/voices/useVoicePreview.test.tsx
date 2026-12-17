@@ -1,3 +1,5 @@
+import { AccountCredits } from '@/features/credits/CreditsProvider'
+import { voiceBalance } from '@/features/credits/credit.fixtures'
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +8,6 @@ import { audioClips } from '@/shared/voice/audioClipCache'
 import {
     classifyPreviewError,
     clipTranscript,
-    deriveFreePreviewsLeft,
     MAX_AUTO_RETRY_AFTER_SECONDS,
     previewAudioUrl,
     previewRequestBody,
@@ -18,13 +19,13 @@ import {
 
 const previewVoice = vi.fn()
 const fetchProtectedMediaBlob = vi.fn()
-const getUserProfile = vi.fn()
+const getCredits = vi.fn()
 
 vi.mock('@/infrastructure/api', () => ({
     apiService: {
         previewVoice: (...a: unknown[]) => previewVoice(...a),
         fetchProtectedMediaBlob: (...a: unknown[]) => fetchProtectedMediaBlob(...a),
-        getUserProfile: (...a: unknown[]) => getUserProfile(...a),
+        getCredits: (...a: unknown[]) => getCredits(...a),
     },
 }))
 
@@ -55,8 +56,8 @@ function httpError(status: number, code?: string, extra: Record<string, unknown>
     return Object.assign(new Error(`HTTP ${status}`), { status, code, ...extra })
 }
 
-function profileWithPreviews(previews_left: number) {
-    return { membership: { previews_left } }
+function account({ children }: { children: ReactNode }) {
+    return <AccountCredits signedIn>{children}</AccountCredits>
 }
 
 let urls = 0
@@ -66,7 +67,7 @@ describe('useVoicePreview', () => {
         vi.clearAllMocks()
         urls = 0
         vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => `blob:preview-${++urls}`), revokeObjectURL: vi.fn() })
-        getUserProfile.mockResolvedValue(profileWithPreviews(3))
+        getCredits.mockResolvedValue(voiceBalance(3))
         fetchProtectedMediaBlob.mockImplementation(async (url: string) => new Blob([url], { type: 'audio/mpeg' }))
     })
 
@@ -76,7 +77,7 @@ describe('useVoicePreview', () => {
 
     it('sends a fixed text id (never free text) and plays the authed blob', async () => {
         previewVoice.mockResolvedValue({ cache_key: 'abc123', url: '/voice-presets/preview/abc123.mp3', cached: false, previews_left: 2 })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
         await act(() => result.current.run(input))
@@ -109,7 +110,7 @@ describe('useVoicePreview', () => {
         previewVoice
             .mockImplementationOnce(() => first.promise)
             .mockResolvedValueOnce({ cache_key: 'second', previews_left: 1 })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         let firstRun!: Promise<void>
         act(() => {
@@ -135,7 +136,7 @@ describe('useVoicePreview', () => {
         const blob = deferred<Blob>()
         previewVoice.mockResolvedValue({ cache_key: 'slow', previews_left: 2 })
         fetchProtectedMediaBlob.mockImplementationOnce(() => blob.promise)
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         let run!: Promise<void>
         act(() => {
@@ -155,8 +156,8 @@ describe('useVoicePreview', () => {
 
     it('a daily-limit 429 sets the count to 0 without an inline error', async () => {
         previewVoice.mockRejectedValue(httpError(429))
-        getUserProfile.mockResolvedValueOnce(profileWithPreviews(3)).mockResolvedValue(profileWithPreviews(0))
-        const { result } = renderHook(() => useVoicePreview())
+        getCredits.mockResolvedValueOnce(voiceBalance(3)).mockResolvedValue(voiceBalance(0))
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
 
         await act(() => result.current.run(input))
@@ -165,15 +166,15 @@ describe('useVoicePreview', () => {
         expect(result.current.limitReached).toBe(true)
         expect(result.current.problem).toBe('limitReached')
         expect(result.current.error).toBeNull()
-        // The profile is read again so the server's count wins.
-        await waitFor(() => expect(getUserProfile).toHaveBeenCalledTimes(2))
+        // The balance is read again so the server's count wins.
+        await waitFor(() => expect(getCredits).toHaveBeenCalledTimes(2))
         expect(result.current.previewsLeft).toBe(0)
     })
 
-    it('reconciles a 429 without a code with the count the profile reports', async () => {
+    it('reconciles a 429 without a code with the count the credit service reports', async () => {
         previewVoice.mockRejectedValue(httpError(429))
-        getUserProfile.mockResolvedValueOnce(profileWithPreviews(3)).mockResolvedValue(profileWithPreviews(2))
-        const { result } = renderHook(() => useVoicePreview())
+        getCredits.mockResolvedValueOnce(voiceBalance(3)).mockResolvedValue(voiceBalance(2))
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
 
         await act(() => result.current.run(input))
@@ -184,7 +185,7 @@ describe('useVoicePreview', () => {
 
     it('a 429 with Retry-After and no code keeps the count (token bucket)', async () => {
         previewVoice.mockRejectedValue(httpError(429, undefined, { retryAfterSeconds: 10 }))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
 
         await act(() => result.current.run(input))
@@ -192,14 +193,14 @@ describe('useVoicePreview', () => {
         expect(result.current.problem).toBe('rateLimited')
         expect(result.current.previewsLeft).toBe(3)
         expect(result.current.limitReached).toBe(false)
-        expect(getUserProfile).toHaveBeenCalledTimes(1)
+        expect(getCredits).toHaveBeenCalledTimes(1)
     })
 
     it('takes previews_left from a 429 error body', async () => {
         previewVoice
             .mockRejectedValueOnce(httpError(429, undefined, { details: { previews_left: 4 } }))
             .mockRejectedValueOnce(httpError(429, undefined, { details: { previews_left: 0 } }))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
 
         await act(() => result.current.run(input))
@@ -214,7 +215,7 @@ describe('useVoicePreview', () => {
     it('a token-bucket 429 keeps the count and says to slow down', async () => {
         // No Retry-After: shown at once, never retried (the retry has its own suite below).
         previewVoice.mockRejectedValue(httpError(429, 'rate_limited'))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitFor(() => expect(result.current.previewsLeft).toBe(3))
 
         await act(() => result.current.run(input))
@@ -225,7 +226,7 @@ describe('useVoicePreview', () => {
 
     it('maps 503 moderation_unavailable to the unavailable copy', async () => {
         previewVoice.mockRejectedValue(httpError(503, 'moderation_unavailable'))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         await act(() => result.current.run(input))
 
@@ -248,7 +249,7 @@ describe('useVoicePreview', () => {
             }
         })
         const value = { gate: 'unavailable', requestAttestation, withAttestation, expectSignupAttestation: vi.fn(), cancelSignupAttestation: vi.fn() } as unknown as AttestationContextValue
-        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}>{children}</AttestationContext.Provider>
+        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}><AccountCredits signedIn>{children}</AccountCredits></AttestationContext.Provider>
         const { result } = renderHook(() => useVoicePreview(), { wrapper })
 
         await act(() => result.current.run(input))
@@ -273,7 +274,7 @@ describe('useVoicePreview', () => {
             }
         })
         const value = { gate: 'required', requestAttestation, withAttestation, expectSignupAttestation: vi.fn(), cancelSignupAttestation: vi.fn() } as unknown as AttestationContextValue
-        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}>{children}</AttestationContext.Provider>
+        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}><AccountCredits signedIn>{children}</AccountCredits></AttestationContext.Provider>
         const { result } = renderHook(() => useVoicePreview(), { wrapper })
 
         await act(() => result.current.run(input))
@@ -287,7 +288,7 @@ describe('useVoicePreview', () => {
 
     it('plays thought previews at x0.708, times the voice gain when sent', async () => {
         previewVoice.mockResolvedValueOnce({ cache_key: 't1' }).mockResolvedValueOnce({ cache_key: 't2', gain_db: -6 })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         await act(() => result.current.run({ ...input, textId: 'thought' }))
         expect(result.current.clip?.volume).toBeCloseTo(0.708, 3)
@@ -298,20 +299,21 @@ describe('useVoicePreview', () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
     })
 
-    it('keeps the count unknown when the profile has no usage fields, and does not seed while disabled', async () => {
-        getUserProfile.mockResolvedValue({ membership: { plan_code: 'free' } })
-        const { result, rerender } = renderHook(({ enabled }) => useVoicePreview({ enabled }), { initialProps: { enabled: false } })
-        expect(getUserProfile).not.toHaveBeenCalled()
-
+    it('does not start another account read when enabling preview while credits are unavailable', async () => {
+        getCredits.mockRejectedValue(new Error('offline'))
+        const { result, rerender } = renderHook(({ enabled }) => useVoicePreview({ enabled }), {
+            wrapper: account, initialProps: { enabled: false },
+        })
+        await waitFor(() => expect(getCredits).toHaveBeenCalledTimes(1))
         rerender({ enabled: true })
-        await waitFor(() => expect(getUserProfile).toHaveBeenCalledTimes(1))
+        expect(getCredits).toHaveBeenCalledTimes(1)
         expect(result.current.previewsLeft).toBeNull()
         expect(result.current.limitReached).toBe(false)
     })
 
     it('tags the clip with the input key and language', async () => {
         previewVoice.mockResolvedValue({ cache_key: 'k' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
 
         await act(() => result.current.run({ ...input, key: 'preset-a', language: 'es' }))
 
@@ -320,7 +322,7 @@ describe('useVoicePreview', () => {
 
     it('reset forgets the clip and revokes its URL', async () => {
         previewVoice.mockResolvedValue({ cache_key: 'r1' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(input))
 
         act(() => result.current.reset())
@@ -364,7 +366,7 @@ describe('EP-6 body and clip', () => {
         vi.clearAllMocks()
         urls = 0
         vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => `blob:preview-${++urls}`), revokeObjectURL: vi.fn() })
-        getUserProfile.mockResolvedValue(profileWithPreviews(3))
+        getCredits.mockResolvedValue(voiceBalance(3))
         fetchProtectedMediaBlob.mockImplementation(async (url: string) => new Blob([url], { type: 'audio/mpeg' }))
     })
 
@@ -374,7 +376,7 @@ describe('EP-6 body and clip', () => {
 
     it('sends the EP-6 recipe and an explicit zero spending cap, and no narration level (D-7: the server refuses one)', async () => {
         previewVoice.mockResolvedValue({ cache_key: 'v2a', previews_left: 2, source: 'render' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(v2))
 
         const [body, options] = previewVoice.mock.calls[0] as [Record<string, unknown>, { signal: AbortSignal }]
@@ -404,7 +406,7 @@ describe('EP-6 body and clip', () => {
 
     it('plays a clip it already fetched from the shared clip cache, without downloading it again', async () => {
         previewVoice.mockResolvedValue({ cache_key: 'same', url: '/voice-presets/preview/same.mp3', previews_left: 2, source: 'render' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(v2))
         await act(() => result.current.run(v2))
         expect(previewVoice).toHaveBeenCalledTimes(2)
@@ -414,19 +416,19 @@ describe('EP-6 body and clip', () => {
 
     it('shows the allowance the voice context carried until the account’s own read answers', async () => {
         const profile = deferred<unknown>()
-        getUserProfile.mockReturnValue(profile.promise)
-        const { result } = renderHook(() => useVoicePreview({ seed: { previewsLeft: 4, freePreviewsLeft: 0 } }))
+        getCredits.mockReturnValue(profile.promise)
+        const { result } = renderHook(() => useVoicePreview({ seed: { previewsLeft: 4, freePreviewsLeft: 0 } }), { wrapper: account })
         expect(result.current.previewsLeft).toBe(4)
         expect(result.current.freePreviewsLeft).toBe(0)
         expect(result.current.nextCostsCredit).toBe(true)
-        await act(async () => { profile.resolve(profileWithPreviews(1)) })
+        await act(async () => { profile.resolve(voiceBalance(1)) })
         await waitFor(() => expect(result.current.previewsLeft).toBe(1))
     })
 
     it('keeps a catalog sample without the fixed-line transcript', async () => {
         // EP-6 answers a default recipe with the voice's own sample and `text: null`.
         previewVoice.mockResolvedValue({ cache_key: 'sha', url: '/voices/catalog/vk/sample.mp3', previews_left: 3, text: null, source: 'sample' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(v2))
         expect(fetchProtectedMediaBlob).toHaveBeenCalledWith('/voices/catalog/vk/sample.mp3', 'audio/mpeg')
         expect(result.current.clip).toMatchObject({ text: null, source: 'sample' })
@@ -437,14 +439,14 @@ describe('EP-6 body and clip', () => {
 
     it('sends one request for a validation 422 and shows it as a failed preview', async () => {
         previewVoice.mockRejectedValue(httpError(422, undefined, { details: { validation: [{ type: 'missing', loc: ['body', 'text_id'], msg: 'Field required' }] } }))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(v2))
         expect(previewVoice).toHaveBeenCalledTimes(1)
         expect(result.current.problem).toBe('failed')
     })
 
     it('classifies refusals', async () => {
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         previewVoice.mockRejectedValueOnce(httpError(402, 'insufficient_credits'))
         await act(() => result.current.run(v2))
         expect(result.current.problem).toBe('noCredits')
@@ -458,13 +460,9 @@ describe('EP-6 body and clip', () => {
     })
 
     describe('credit state (AC-P5, 05 §6.3)', () => {
-        const profile = (left: number, dailyLimit?: number, extra: Record<string, unknown> = {}) => ({
-            membership: { previews_left: left, ...(dailyLimit === undefined ? {} : { limits: { voice_preview: { daily_limit: dailyLimit } } }), ...extra },
-        })
-
-        it('derives the free renders from the plan limit, and an answer corrects them', async () => {
-            getUserProfile.mockResolvedValue(profile(8, 10))
-            const { result } = renderHook(() => useVoicePreview())
+        it('uses the server’s free render count and applies the next reply', async () => {
+            getCredits.mockResolvedValue(voiceBalance(8, 10))
+            const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
             await waitFor(() => expect(result.current.previewsLeft).toBe(8))
             expect(result.current.freePreviewsLeft).toBe(1)
             expect(result.current.nextCostsCredit).toBe(false)
@@ -479,15 +477,15 @@ describe('EP-6 body and clip', () => {
             await act(() => result.current.run(v2))
             expect([result.current.previewsLeft, result.current.freePreviewsLeft, result.current.nextCostsCredit]).toEqual([6, 1, false])
 
-            // An answer without the field (an older server) falls back to the derivation.
+            // A missing count gives no authority to spend.
             previewVoice.mockResolvedValueOnce({ cache_key: 'c', previews_left: 5, source: 'render' })
             await act(() => result.current.run(v2))
-            expect([result.current.freePreviewsLeft, result.current.nextCostsCredit]).toEqual([0, true])
+            expect([result.current.freePreviewsLeft, result.current.nextCostsCredit]).toEqual([null, false])
         })
 
-        it('a Free plan (hard limit = free allowance) never reaches the credit state', async () => {
-            getUserProfile.mockResolvedValue(profile(1, 3))
-            const { result } = renderHook(() => useVoicePreview())
+        it('the last available free render does not prompt for credits', async () => {
+            getCredits.mockResolvedValue(voiceBalance(1, 3))
+            const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
             await waitFor(() => expect(result.current.freePreviewsLeft).toBe(1))
             expect(result.current.nextCostsCredit).toBe(false)
             previewVoice.mockRejectedValueOnce(httpError(429, 'daily_limit_reached', { details: { previews_left: 0 } }))
@@ -495,10 +493,10 @@ describe('EP-6 body and clip', () => {
             expect([result.current.limitReached, result.current.nextCostsCredit]).toEqual([true, false])
         })
 
-        it('without the plan limit the credit state stays unknown until an answer reports it', async () => {
-            getUserProfile.mockResolvedValue(profile(2))
-            const { result } = renderHook(() => useVoicePreview())
-            await waitFor(() => expect(result.current.previewsLeft).toBe(2))
+        it('an unavailable balance cannot authorize a paid render', async () => {
+            getCredits.mockReturnValue(new Promise(() => {}))
+            const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
+            expect(result.current.previewsLeft).toBeNull()
             expect([result.current.freePreviewsLeft, result.current.nextCostsCredit]).toEqual([null, false])
             previewVoice.mockResolvedValueOnce({ cache_key: 'a', previews_left: 1, source: 'render' })
             await act(() => result.current.run(input))
@@ -508,30 +506,18 @@ describe('EP-6 body and clip', () => {
             expect([result.current.freePreviewsLeft, result.current.nextCostsCredit]).toEqual([0, true])
         })
 
-        it('exposes the narration and call usage of the same profile read (AC-S3)', async () => {
-            getUserProfile.mockResolvedValue(profile(4, 20, { narration_chars_used: 2_000, narration_chars_limit: 12_000, call_seconds_used: 300, call_seconds_limit: 1_800 }))
-            const { result } = renderHook(() => useVoicePreview())
+        it('exposes the narration and call usage of the same credit balance (AC-S3)', async () => {
+            getCredits.mockResolvedValue(voiceBalance(4, 20, 2_000, 300))
+            const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
             await waitFor(() => expect(result.current.usage).not.toBeNull())
             expect(result.current.usage).toEqual({
                 narration: { used: 2_000, limit: 12_000, remaining: 10_000 },
                 call: { used: 300, limit: 1_800, remaining: 1_500 },
                 previewsLeft: 4,
             })
-            expect(getUserProfile).toHaveBeenCalledTimes(1)
+            expect(getCredits).toHaveBeenCalledTimes(1)
         })
 
-        it.each([
-            [null, 5, null],
-            [10, null, null],
-            [3, 3, 3],
-            [3, 0, 0],
-            [10, 10, 3],
-            [10, 8, 1],
-            [10, 7, 0],
-            [20, 12, 0],
-        ])('deriveFreePreviewsLeft(%s, %s) = %s', (hard, left, free) => {
-            expect(deriveFreePreviewsLeft(hard, left)).toBe(free)
-        })
     })
 })
 
@@ -553,7 +539,7 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
         vi.clearAllMocks()
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:retry'), revokeObjectURL: vi.fn() })
-        getUserProfile.mockResolvedValue(profileWithPreviews(3))
+        getCredits.mockResolvedValue(voiceBalance(3))
         fetchProtectedMediaBlob.mockImplementation(async (url: string) => new Blob([url], { type: 'audio/mpeg' }))
     })
 
@@ -564,7 +550,7 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
 
     it('shows the rate-limit copy, waits the Retry-After, retries once and plays', async () => {
         previewVoice.mockRejectedValueOnce(bucket(2)).mockResolvedValueOnce({ cache_key: 'ok', previews_left: 2, source: 'render' })
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         let running: Promise<void> = Promise.resolve()
         act(() => { running = result.current.run(v2) })
         await advance(0)
@@ -590,7 +576,7 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
 
     it('retries only once: a second bucket 429 stays on the rate-limit copy', async () => {
         previewVoice.mockRejectedValue(bucket(1))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await waitForCount(() => result.current.previewsLeft, 3)
         let running: Promise<void> = Promise.resolve()
         act(() => { running = result.current.run(v2) })
@@ -607,12 +593,12 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
 
     it.each([
         ['the daily allowance', httpError(429, 'daily_limit_reached', { retryable: false, details: { previews_left: 0 } }), 'limitReached'],
-        ['the in-flight cap', httpError(429, 'membership_in_flight_limit', { retryable: true, retryAfterSeconds: 1, details: { previews_left: 5 } }), 'rateLimited'],
+        ['the in-flight cap', httpError(429, 'CREDIT_CONCURRENCY_LIMIT', { retryable: true, retryAfterSeconds: 1, details: { previews_left: 5 } }), 'rateLimited'],
         ['a bucket 429 without Retry-After', bucket(undefined), 'rateLimited'],
         ['a Retry-After past the cap', bucket(MAX_AUTO_RETRY_AFTER_SECONDS + 1), 'rateLimited'],
     ])('never retries %s', async (_label, error, problem) => {
         previewVoice.mockRejectedValue(error)
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         await act(() => result.current.run(v2))
         await advance(120_000)
         expect(previewVoice).toHaveBeenCalledTimes(1)
@@ -621,7 +607,7 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
 
     it('Stop during the wait cancels the retry', async () => {
         previewVoice.mockRejectedValueOnce(bucket(2))
-        const { result } = renderHook(() => useVoicePreview())
+        const { result } = renderHook(() => useVoicePreview(), { wrapper: account })
         let running: Promise<void> = Promise.resolve()
         act(() => { running = result.current.run(v2) })
         await advance(0)
@@ -655,7 +641,7 @@ describe('token-bucket 429 retry (05 §6.4)', () => {
             }
         })
         const value = { gate: 'unavailable', requestAttestation, withAttestation, expectSignupAttestation: vi.fn(), cancelSignupAttestation: vi.fn() } as unknown as AttestationContextValue
-        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}>{children}</AttestationContext.Provider>
+        const wrapper = ({ children }: { children: ReactNode }) => <AttestationContext.Provider value={value}><AccountCredits signedIn>{children}</AccountCredits></AttestationContext.Provider>
         const { result } = renderHook(() => useVoicePreview(), { wrapper })
         let running: Promise<void> = Promise.resolve()
         act(() => { running = result.current.run(v2) })

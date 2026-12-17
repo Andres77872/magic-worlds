@@ -61,7 +61,7 @@ describe('the Voice tab of AI settings', () => {
     it('reads no voices for an account without the feature', async () => {
         setTestFeatureFlags({ voices: false })
         render(<VoiceTab />)
-        expect(screen.getByText('Voices are not part of your plan.')).toBeInTheDocument()
+        expect(screen.getByText('Voice access is disabled for this account.')).toBeInTheDocument()
         expect(screen.queryByRole('link', { name: 'Open Voice Studio' })).toBeNull()
         await screen.findByRole('button', { name: new RegExp(`^Music model: ${songModel.name}`) })
         expect(apiService.getVoiceContext).not.toHaveBeenCalled()

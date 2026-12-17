@@ -1,5 +1,7 @@
 # Custom plans and consumer limit validation
 
+> Historical design and evidence. The previous plan endpoints and setup instructions have been retired. See [account credits and access](../credits/README.md) for current behavior.
+
 Validated on October 17, 2026 using the root management routes, consumer profile routes, and a disposable MySQL 8.4 instance.
 
 ## Give a consumer a testing plan

@@ -104,9 +104,169 @@ describe('ChatSocket auth recovery', () => {
         const url = new URL(MockWebSocket.instances[0].url)
         expect(url.pathname).toMatch(/\/adventure-sessions\/3\/ws$/)
         expect(url.searchParams.get('workspace_id')).toBe(WORKSPACE_ID)
-        expect([...url.searchParams.keys()]).toEqual(['workspace_id'])
+        expect([...url.searchParams.keys()]).toEqual(['workspace_id', 'credits'])
+        expect(url.searchParams.get('credits')).toBe('credits.1')
         expect(protocolsOf(MockWebSocket.instances[0])).toEqual(['mw.bearer.v1', 'old-token'])
         socket.close()
+    })
+
+    it('announces the completed charge once, retaining the response when an optional receipt is invalid', () => {
+        const onMessage = vi.fn()
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        const receipt = { action_id: '7', source: 'included', status: 'settled', held_credits: 0, net_credits: 3,
+            released_credits: 0, refunded_credits: 0 }
+        const changes = vi.fn((event: Event) => (event as CustomEvent).detail)
+        window.addEventListener('credits:changed', changes)
+        try {
+            socket.sendChat('A star appears', 'first')
+            ws.emitMessage({ type: 'metadata', request_id: 'first', credit_receipt: receipt })
+            ws.emitMessage({ type: 'done', request_id: 'first', credit_receipt: receipt })
+            expect(onMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'done', credit_receipt: receipt }))
+            socket.sendChat('The sky clears', 'next')
+            ws.emitMessage({ type: 'done', request_id: 'next', credit_receipt: { ...receipt, source: 'payg_billed' } })
+            expect(onMessage).toHaveBeenLastCalledWith({ type: 'done', request_id: 'next' })
+            expect(changes.mock.results.filter(r => r.value)).toEqual([{ type: 'return', value: receipt }])
+        } finally {
+            window.removeEventListener('credits:changed', changes)
+            socket.close()
+        }
+    })
+
+    it('only resends a refused turn after consent, preserving the original request ID', async () => {
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage: vi.fn() })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        socket.sendChat('A star appears', 'intent-1')
+        let approve!: (quote: string) => void
+        window.addEventListener('credits:consent', e => {
+            e.preventDefault()
+            approve = (e as CustomEvent).detail.resolve
+        }, { once: true })
+        ws.emitMessage({ type: 'error', request_id: 'intent-1', code: 'CREDIT_CYCLE_EXHAUSTED', credit: {
+            policy_revision: 'credits.1', operation: 'chat_interaction', code: 'CREDIT_CYCLE_EXHAUSTED',
+            funding_options: [{ source: 'dev_pack', max_credits: 2, quote_id: 'receipt', expires_at: Math.floor(Date.now()/1000)+60 }],
+        } })
+        expect(ws.send).toHaveBeenCalledTimes(1)
+        approve('receipt')
+        await flushPromises()
+        expect(JSON.parse(ws.send.mock.calls[1][0])).toMatchObject({ request_id: 'intent-1', credit_authorization: 'receipt' })
+        socket.close()
+    })
+
+    it('ends a declined chat purchase without a second request or a server failure', async () => {
+        const onMessage = vi.fn()
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        socket.sendChat('A star appears', 'intent-2')
+        window.addEventListener('credits:consent', event => {
+            event.preventDefault()
+            const { resolve } = (event as CustomEvent).detail
+            resolve(null)
+        }, { once: true })
+        ws.emitMessage({ type: 'error', request_id: 'intent-2', code: 'CREDIT_DAY_EXHAUSTED', credit: {
+            policy_revision: 'credits.1', operation: 'chat_interaction', code: 'CREDIT_DAY_EXHAUSTED',
+            funding_options: [{ source: 'dev_pack', max_credits: 2, quote_id: 'receipt', expires_at: Math.floor(Date.now()/1000)+60 }],
+        } })
+        await flushPromises()
+        expect(ws.send).toHaveBeenCalledOnce()
+        expect(onMessage).toHaveBeenCalledWith({ type: 'done', interrupted: true, request_id: 'intent-2' })
+        expect(onMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+        socket.close()
+    })
+
+    it.each([
+        { code: 'CREDIT_AUTH_REQUIRED', funding_options: [{ source: 'included', max_credits: 1, quote_id: 'signed', expires_at: Math.floor(Date.now()/1000)+600 }] },
+        { code: 'CREDIT_QUANTITY_LIMIT', segments: [{ index: 2, characters: 74 }], available: 100, max_segments: 12 },
+    ])('dismisses $code without replaying the refusal as a narration failure', async offer => {
+        const onMessage = vi.fn()
+        const onTtsDismissed = vi.fn()
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage, onTtsDismissed })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        socket.sendTts(12, 'turn', 'selected')
+        window.addEventListener('credits:consent', event => {
+            event.preventDefault()
+            ;(event as CustomEvent).detail.resolve(null)
+        }, { once: true })
+        ws.emitMessage({ type: 'tts_failed', assistant_message_id: 12, turn_id: 'turn', request_id: 'selected',
+            credit: { operation: 'tts_generation', policy_revision: 'credits.1', ...offer } })
+        await flushPromises()
+        expect(onTtsDismissed).toHaveBeenCalledWith(12, 'selected')
+        expect(onMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'tts_failed' }))
+        expect(ws.send).toHaveBeenCalledOnce()
+        socket.close()
+    })
+
+    it('requires a matching manual narration and asks once, even if the retry is refused', async () => {
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage: vi.fn() })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        const approve = vi.fn((event: Event) => {
+            event.preventDefault()
+            ;(event as CustomEvent).detail.resolve('signed')
+        })
+        const failure = { type: 'tts_failed', assistant_message_id: 12, turn_id: 'turn', request_id: 'manual-tts',
+            credit: { code: 'CREDIT_AUTH_REQUIRED', operation: 'tts_generation', policy_revision: 'credits.1',
+                funding_options: [{ source: 'included', max_credits: 3, quote_id: 'signed', expires_at: Math.floor(Date.now()/1000)+60 }] } }
+        window.addEventListener('credits:consent', approve)
+        try {
+            socket.sendTts(12, 'turn', 'auto', 'auto', undefined, 1)
+            ws.emitMessage({ ...failure, request_id: 'auto' })
+            socket.sendTts(12, 'turn', 'manual-tts')
+            ws.emitMessage({ ...failure, assistant_message_id: 15 })
+            expect(approve).not.toHaveBeenCalled()
+            ws.emitMessage(failure)
+            await flushPromises()
+            ws.emitMessage(failure)
+            await flushPromises()
+            expect(approve).toHaveBeenCalledTimes(1)
+            expect(ws.send).toHaveBeenCalledTimes(3)
+            expect(JSON.parse(ws.send.mock.calls[2][0])).toMatchObject({ request_id: 'manual-tts', credit_authorization: 'signed' })
+        } finally {
+            window.removeEventListener('credits:consent', approve)
+            socket.close()
+        }
+    })
+
+    it('keeps the manual narration subset through pricing and authorization and stops on disconnect', async () => {
+        const socket = new ChatSocket(3, WORKSPACE_ID, { onMessage: vi.fn() })
+        socket.connect()
+        const ws = MockWebSocket.instances[0]
+        ws.emitOpen()
+        const frame = { type: 'tts_failed', request_id: 'pick', assistant_message_id: 12, turn_id: 'turn' }
+        const details = { policy_revision: 'credits.1', operation: 'tts_generation' }
+        const select = { ...details, code: 'CREDIT_QUANTITY_LIMIT', available: 75, max_segments: 12,
+            segments: [{ index: 1, characters: 40 }, { index: 3, characters: 38 }] }
+        const fund = { ...details, code: 'CREDIT_AUTH_REQUIRED',
+            funding_options: [{ source: 'included', max_credits: 1, quote_id: 'receipt', expires_at: Math.floor(Date.now()/1000)+60 }] }
+        const decide = (choice: unknown) => window.addEventListener('credits:consent', event => {
+            event.preventDefault()
+            const request = (event as CustomEvent).detail
+            request.resolve(choice)
+        }, { once: true })
+        socket.sendTts(12, 'turn', 'pick')
+        decide([3])
+        ws.emitMessage({ ...frame, credit: select })
+        await flushPromises()
+        expect(JSON.parse(ws.send.mock.calls[1][0])).toMatchObject({ request_id: 'pick', segment_indexes: [3] })
+        decide('receipt')
+        ws.emitMessage({ ...frame, credit: fund })
+        await flushPromises()
+        expect(JSON.parse(ws.send.mock.calls[2][0])).toMatchObject({ request_id: 'pick', segment_indexes: [3], credit_authorization: 'receipt' })
+        socket.sendTts(12, 'turn', 'other')
+        decide([1])
+        ws.emitMessage({ ...frame, request_id: 'other', credit: select })
+        socket.close()
+        await flushPromises()
+        expect(ws.send).toHaveBeenCalledTimes(4)
     })
 
     it('refuses to open without a workspace UUID', () => {
@@ -422,7 +582,10 @@ describe('ChatSocket auth recovery', () => {
         const socket = new ChatSocket(7, WORKSPACE_ID, { onMessage: vi.fn() }, 'character-chats')
         socket.connect()
 
-        expect(MockWebSocket.instances[0].url).toMatch(new RegExp(`/character-chats/7/ws\\?workspace_id=${WORKSPACE_ID}$`))
+        const url = new URL(MockWebSocket.instances[0].url)
+        expect(url.pathname).toMatch(/\/character-chats\/7\/ws$/)
+        expect(url.searchParams.get('workspace_id')).toBe(WORKSPACE_ID)
+        expect(url.searchParams.get('credits')).toBe('credits.1')
         expect(MockWebSocket.instances[0].url).not.toContain('/ws-voice')
 
         MockWebSocket.instances[0].emitOpen()

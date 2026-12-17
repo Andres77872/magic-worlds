@@ -12,6 +12,8 @@
  */
 
 import type { VoiceAudioCursor, VoiceErrorCategory, VoiceSocketClientFrame, VoiceSocketServerFrame } from '../../shared/types/voice.types'
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
+import { creditsChanged } from './creditTransport'
 import { API_BASE_URL } from './baseUrl'
 import { authSession, type AuthSessionSnapshot } from './authSession'
 import { isWorkspaceUuid } from './workspaceContract'
@@ -288,7 +290,7 @@ export class VoiceSocket {
         this.socketOwner = owner
 
         this.setStatus('connecting')
-        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws-voice?workspace_id=${encodeURIComponent(this.workspaceId)}`
+        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws-voice?workspace_id=${encodeURIComponent(this.workspaceId)}&credits=${CREDIT_POLICY}`
         let ws: WebSocket
         try {
             ws = new WebSocket(url, [WS_BEARER_SUBPROTOCOL, token])
@@ -459,6 +461,7 @@ export class VoiceSocket {
         // The server announces a rejected token with a typed frame and then closes 4401.
         // The close owns the outcome (refresh-and-retry, or a terminal auth error), so the
         // frame must not reach the call first and tear it down mid-recovery.
+        if (['voice_turn_end', 'voice_error', 'voice_ended', 'voice_ready', 'voice_state_snapshot'].includes(message.type)) creditsChanged()
         if (message.type === 'voice_error' && message.category === 'auth' && message.code === 'auth_required') return
         if (message.type === 'voice_error') {
             const code = message.code || voiceErrorCode(message.category)

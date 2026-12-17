@@ -7,6 +7,7 @@
  * Purely presentational over `useCustomModelEditor` and `useProfileTest`.
  */
 import { useId, type ReactNode } from 'react'
+import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
 import { Archive, CircleCheck, CircleSlash, KeyRound, Loader2, Play, Save } from 'lucide-react'
 import { CatalogModelField } from '@/features/llmProfiles/CatalogModelField'
@@ -96,6 +97,7 @@ export function CustomModelEditor({ state, test, activities }: CustomModelEditor
         ? activities.find(item => item.user_choice === 'any' && isLlmFeatureEnabled(item.feature)
             && state.compatibility?.report?.features.some(row => row.feature === item.feature && row.compatible))?.feature
         : undefined
+    const { balance, failed: creditFailure } = useCredits()
     const canTest = Boolean(editing?.current && !state.dirty && key.held && testFeature)
     const status = state.loading ? '' : !editing ? t('aiSettings.custom.status.new') : state.dirty ? t('aiSettings.custom.status.unsaved') : t('aiSettings.custom.status.saved')
 
@@ -140,9 +142,12 @@ export function CustomModelEditor({ state, test, activities }: CustomModelEditor
                                     submitLabel={key.held ? t('aiSettings.keys.replace') : undefined}
                                     actions={key.held ? <Button variant="ghost" size="sm" onClick={key.forget}>{t('aiModels.key.forget')}</Button> : undefined} />
                                 <div className="flex flex-wrap items-center gap-3">
-                                    <Button variant="secondary" size="sm" disabled={!canTest || test.busy}
+                                    <Button variant="secondary" size="sm" disabled={!canTest || test.busy || creditFailure || balance?.mode === 'paused'}
                                         onClick={() => { if (editing && testFeature) test.run(editing, 'published', testFeature) }}
                                         iconLeft={<Icon icon={test.busy ? Loader2 : Play} size={14} className={test.busy ? 'animate-spin' : undefined} />}>{t('aiSettings.custom.test')}</Button>
+                                    {balance && testFeature && <span className="font-ui text-caption text-parchment-300">
+                                        {t(`llmProfiles.features.${testFeature}`)} · {t('accountCredits.user_byok')} · 0 cr
+                                    </span>}
                                     {!canTest && <span className="font-ui text-caption text-parchment-400">{t(!editing?.current || state.dirty ? 'aiSettings.custom.testAfterSave'
                                         : !key.held ? 'aiSettings.custom.testNeedsKey' : 'aiSettings.custom.testNoActivity')}</span>}
                                 </div>

@@ -64,7 +64,7 @@ export interface FishReferenceImport {
 export type VoiceCatalogStatus = 'draft' | 'active' | 'hidden' | 'deprecating' | 'removed' | 'blocked' | 'failed'
 
 /** Who may pick the voice; playback is never gated (03 §5.2). */
-export type VoiceVisibility = 'admin' | 'public' | 'plan_gated'
+export type VoiceVisibility = 'admin' | 'public' | 'group_restricted'
 
 export type VoiceGender = 'male' | 'female' | 'neutral'
 export type VoiceAgeBucket = 'young' | 'middle_aged' | 'old'
@@ -146,7 +146,7 @@ export interface AdminCatalogVoice {
     status: VoiceCatalogStatus
     suspect_since: string | null
     visibility: VoiceVisibility
-    min_plan: string | null
+    required_group: string | null
     call_eligible: boolean
     replacement_voice_key: string | null
     sort_rank: number
@@ -199,7 +199,7 @@ export interface AdminCatalogPage {
 /**
  * `PATCH /admin/voices/catalog/{voice_key}` (08 §5.3): display metadata, tags,
  * publish (`status=active` + `visibility`), hide/retire (`status=hidden`),
- * replacement, `visibility`, `min_plan` and `sort_rank`.
+ * replacement, `visibility`, `required_group` and `sort_rank`.
  */
 export interface AdminCatalogUpdate {
     /** Fish only: explicit approval after the native call release and language acceptance. */
@@ -215,7 +215,7 @@ export interface AdminCatalogUpdate {
     default_settings?: VoiceSettingsV2 | null
     status?: 'active' | 'hidden'
     visibility?: VoiceVisibility
-    min_plan?: string | null
+    required_group?: string | null
     replacement_voice_key?: string | null
 }
 

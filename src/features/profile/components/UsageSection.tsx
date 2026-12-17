@@ -1,3 +1,5 @@
+import { CreditPanel } from '@/features/credits/CreditPanels'
+import { useCredits } from '@/features/credits/context'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Profile usage monitor. Daily usage remains a quota view; monthly usage is an
@@ -5,137 +7,41 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Requests on the user's own provider key (BYOK) are a separate panel: they use
  * no app credits, so they never mix into the credit totals above.
  */
-import { isVoicesFeatureEnabled, isCallsFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
-import { Gauge, KeyRound, Mic } from 'lucide-react'
+import { isOperationFeatureEnabled } from '@/shared/featureFlags'
+import { KeyRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useLanguage } from '@/app/hooks'
-import type {
-    Membership,
-    MembershipMonthlyOperationUsage,
-    MembershipMonthlyUsage,
-    MembershipOperationLimit,
-    UserProfile,
-} from '@/shared'
 import type { LlmOperationCapacityUsage } from '@/shared/types/llmProfile.types'
-import { readVoiceUsage, type VoiceUsageView } from '@/shared/voice/voiceUsage'
-import { Badge, Eyebrow, SectionHeader } from '@/ui/primitives'
+import { Eyebrow } from '@/ui/primitives'
 import { cx } from '@/ui/primitives/cx'
 import type { LlmCapacityUsageState } from '../hooks/useLlmCapacityUsage'
-import { formatNumber, operationLabel, orderedLimitEntries } from './membership.helpers'
+import { formatNumber, operationLabel } from './credit.helpers'
 
 interface UsageSectionProps {
-    profile: UserProfile
     /** Own-key request counts from `GET /llm/capacity-usage`; the panel is hidden when omitted. */
     llmUsage?: LlmCapacityUsageState
 }
 
-export function UsageSection({ profile, llmUsage }: UsageSectionProps) {
+export function UsageSection({ llmUsage }: UsageSectionProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const { intlLocale } = useLanguage()
-    const membership = profile.membership
-    if (!membership) {
-        return null
-    }
-
-    const operations = orderedLimitEntries(membership.limits ?? {})
-    const monthly = membership.monthly_usage
-    const voiceUsage = isVoicesFeatureEnabled() ? readVoiceUsage(membership) : null
-    const monthlyOperations = monthly ? orderedLimitEntries(monthly.operations ?? {}) : []
-
-    return (
-        <section className="flex flex-col gap-4" aria-labelledby="usage-heading">
-            <SectionHeader
-                icon={Gauge}
-                title={<span id="usage-heading">{t('usage.title')}</span>}
-                right={monthly ? <Badge tone="neutral">{t('usage.toDate', { month: formatMonthLabel(monthly, intlLocale, t) })}</Badge> : undefined}
-            />
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-8">
-                <DailyUsagePanel membership={membership} operations={operations} t={t} locale={intlLocale} />
-                {monthly && <MonthlyUsagePanel monthly={monthly} operations={monthlyOperations} t={t} locale={intlLocale} />}
-            </div>
-            {voiceUsage && <VoiceUsagePanel usage={voiceUsage} t={t} locale={intlLocale} />}
-            {llmUsage && <ByokUsagePanel state={llmUsage} membership={membership} t={t} locale={intlLocale} />}
-        </section>
-    )
-}
-
-/** Seconds as minutes, to one decimal. */
-function toMinutes(seconds: number) {
-    return Math.round((seconds / 60) * 10) / 10
-}
-
-/**
- * Today's voice allowance (D24, D18): narration characters, call minutes and
- * recipe previews. Each row shows only when the server reports it.
- */
-function VoiceUsagePanel({ usage, t, locale }: { usage: VoiceUsageView; t: TFunction; locale: string }) {
-    useFeatureFlags()
-    const { narration, call, previewsLeft } = usage
-    const minutesLeft = call ? toMinutes(call.remaining) : 0
-    return (
-        <div className="flex flex-col gap-4 border-t border-line-faint pt-6" aria-labelledby="usage-voice-heading" role="group">
-            <span className="flex items-center gap-2">
-                <Mic size={14} strokeWidth={1.75} className="text-ember-400" aria-hidden />
-                <Eyebrow tone="muted" id="usage-voice-heading">{t('usage.voice.title')}</Eyebrow>
-            </span>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-x-6 gap-y-4">
-                {narration && (
-                    <div className="flex flex-col gap-1.5">
-                        <UsageMeter
-                            label={t('usage.voice.narrationChars')}
-                            used={narration.used}
-                            max={narration.limit}
-                            ariaLabel={t('usage.voice.narrationCharsMeter')}
-                            t={t}
-                            locale={locale}
-                        />
-                        <span className="font-ui text-[12px] text-fg-subtle">
-                            {narration.remaining === 0
-                                ? t('usage.voice.dailyLimit')
-                                : t('usage.voice.charsRemaining', { count: narration.remaining, value: formatNumber(narration.remaining, locale) })}
-                        </span>
-                    </div>
-                )}
-                {isCallsFeatureEnabled() && call && (
-                    <div className="flex flex-col gap-1.5">
-                        <UsageMeter
-                            label={t('usage.voice.callMinutes')}
-                            used={call.used}
-                            max={call.limit}
-                            ariaLabel={t('usage.voice.callMinutesMeter')}
-                            valueLabel={t('usage.voice.minutesOf', {
-                                used: formatNumber(toMinutes(call.used), locale),
-                                max: formatNumber(toMinutes(call.limit), locale),
-                            })}
-                            t={t}
-                            locale={locale}
-                        />
-                        <span className="font-ui text-[12px] text-fg-subtle">
-                            {t('usage.voice.minutesRemaining', { count: minutesLeft, value: formatNumber(minutesLeft, locale) })}
-                        </span>
-                    </div>
-                )}
-                {previewsLeft !== null && (
-                    <div className="flex flex-col gap-1.5">
-                        <span className="font-ui text-caption font-semibold text-parchment-100">{t('usage.voice.previews')}</span>
-                        <span className="font-ui text-[12px] text-fg-subtle">{t('usage.voice.previewsLeft', { count: previewsLeft })}</span>
-                    </div>
-                )}
-            </div>
-        </div>
-    )
+    const { balance } = useCredits()
+    return <div className="flex flex-col gap-6">
+        <CreditPanel usage />
+        {llmUsage && balance && <ByokUsagePanel state={llmUsage} limits={balance.limits} t={t} locale={intlLocale} />}
+    </div>
 }
 
 function ByokUsagePanel({
     state,
-    membership,
+    limits,
     t,
     locale,
 }: {
     state: LlmCapacityUsageState
-    membership: Membership
+    limits: import('@/shared/types/credits.types').CreditSnapshot['limits']
     t: TFunction
     locale: string
 }) {
@@ -164,7 +70,7 @@ function ByokUsagePanel({
                         <ByokOperationMeter
                             key={operation.operation}
                             operation={operation}
-                            dailyLimit={membership.limits?.[operation.operation]?.daily_limit ?? 0}
+                            dailyLimit={limits[operation.operation]?.daily_limit ?? 0}
                             t={t}
                             locale={locale}
                         />
@@ -208,157 +114,6 @@ function ByokOperationMeter({
             t={t}
             locale={locale}
         />
-    )
-}
-
-function DailyUsagePanel({
-    membership,
-    operations,
-    t,
-    locale,
-}: {
-    membership: Membership
-    operations: Array<readonly [string, MembershipOperationLimit]>
-    t: TFunction
-    locale: string
-}) {
-    useFeatureFlags()
-    return (
-        <div className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-col gap-1">
-                <Eyebrow tone="muted">{t('usage.today')}</Eyebrow>
-                <span className="font-ui text-[13px] text-fg-subtle">{t('usage.dailySubtitle')}</span>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-                <UsageMeter
-                    label={t('usage.includedCredits')}
-                    used={membership.credits.used}
-                    max={membership.credits.max}
-                    ariaLabel={t('usage.includedDailyCreditsUsed')}
-                    t={t}
-                    locale={locale}
-                    prominent
-                />
-                <span className="font-ui text-[12px] text-fg-subtle">
-                    {t('usage.remainingToday', { value: formatNumber(membership.credits.remaining, locale) })}
-                </span>
-            </div>
-
-            {operations.length > 0 && (
-                <div className="flex flex-col gap-2.5">
-                    <Eyebrow tone="muted">{t('usage.perOperation')}</Eyebrow>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-x-6 gap-y-3">
-                        {operations.map(([operation, limit]) => (
-                            <UsageMeter
-                                key={operation}
-                                label={operationName(operation, t)}
-                                used={limit.used_today}
-                                max={limit.daily_limit}
-                                valueLabel={dailyOperationUsageLabel(limit, t, locale)}
-                                t={t}
-                                locale={locale}
-                            />
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    )
-}
-
-function MonthlyUsagePanel({
-    monthly,
-    operations,
-    t,
-    locale,
-}: {
-    monthly: MembershipMonthlyUsage
-    operations: Array<readonly [string, MembershipMonthlyOperationUsage]>
-    t: TFunction
-    locale: string
-}) {
-    useFeatureFlags()
-    return (
-        <div className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-col gap-1">
-                <Eyebrow tone="ember">{t('usage.month')}</Eyebrow>
-                <span className="font-ui text-[13px] text-fg-subtle">{formatDateRange(monthly, locale, t)}</span>
-            </div>
-
-            <div className="border-b border-line-faint pb-5">
-                <Eyebrow tone="muted">{t('usage.creditsThisMonth')}</Eyebrow>
-                <div className="mt-2 flex items-baseline gap-2">
-                    <span className="font-display text-h2 font-semibold leading-none text-parchment-50">
-                        {formatNumber(monthly.credits_used, locale)}
-                    </span>
-                    <span className="font-ui text-[13px] text-parchment-300">{t('usage.used')}</span>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-6">
-                <MonthlyStat label={t('usage.included')} value={monthly.included_credits_used} locale={locale} />
-                <MonthlyStat label={t('usage.payg')} value={monthly.payg_credits_used} locale={locale} />
-            </div>
-
-            {operations.length > 0 && (
-                <div className="flex flex-col gap-2.5">
-                    <Eyebrow tone="muted">{t('usage.accumulatedByOperation')}</Eyebrow>
-                    <div className="flex flex-col">
-                        {operations.map(([operation, usage]) => (
-                            <MonthlyOperationRow key={operation} operation={operation} usage={usage} t={t} locale={locale} />
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    )
-}
-
-function MonthlyStat({ label, value, locale }: { label: string; value: number; locale: string }) {
-    useFeatureFlags()
-    return (
-        <div className="min-w-0">
-            <Eyebrow tone="muted" className="block text-[11px]">
-                {label}
-            </Eyebrow>
-            <span className="mt-1 block font-ui text-[16px] font-semibold text-parchment-50">{formatNumber(value, locale)}</span>
-        </div>
-    )
-}
-
-function MonthlyOperationRow({
-    operation,
-    usage,
-    t,
-    locale,
-}: {
-    operation: string
-    usage: MembershipMonthlyOperationUsage
-    t: TFunction
-    locale: string
-}) {
-    useFeatureFlags()
-    return (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line-faint py-3 last:border-b-0">
-            <div className="min-w-0">
-                <span className="block font-ui text-caption font-semibold text-parchment-100">
-                    {operationName(operation, t)}
-                </span>
-                <span className="block font-ui text-[11px] text-fg-subtle">
-                    {monthlyOperationUsageLabel(usage, t, locale)}
-                </span>
-            </div>
-            <div className="text-right font-ui text-[11px] text-parchment-300">
-                <span className="block font-semibold text-parchment-100">{t('usage.credits', { value: formatNumber(usage.credits_used, locale) })}</span>
-                <span className="block text-fg-subtle">
-                    {t('usage.includedPayg', {
-                        included: formatNumber(usage.included_credits_used, locale),
-                        payg: formatNumber(usage.payg_credits_used, locale),
-                    })}
-                </span>
-            </div>
-        </div>
     )
 }
 
@@ -411,42 +166,6 @@ function fillTone(used: number, max: number) {
     return 'bg-ember-500'
 }
 
-function formatMonthLabel(monthly: MembershipMonthlyUsage, locale: string, t: TFunction) {
-    const [year, month] = monthly.month.split('-').map(Number)
-    if (!year || !month) return t('usage.current')
-    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1))
-}
-
-function formatDateRange(monthly: MembershipMonthlyUsage, locale: string, t: TFunction) {
-    return t('usage.dateRange', {
-        start: formatDateLabel(monthly.start_date, locale),
-        end: formatDateLabel(monthly.end_date, locale),
-    })
-}
-
-function formatDateLabel(value: string, locale: string) {
-    const [year, month, day] = value.split('-').map(Number)
-    if (!year || !month || !day) return value
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
-}
-
-function dailyOperationUsageLabel(limit: MembershipOperationLimit, t: TFunction, locale: string) {
-    if (limit.billing_unit === 'audio_seconds') {
-        return t('usage.creditsAndSeconds', {
-            credits: formatNumber(limit.used_today, locale),
-            seconds: formatNumber(limit.billable_seconds_today ?? 0, locale),
-        })
-    }
-    return undefined
-}
-
-function monthlyOperationUsageLabel(usage: MembershipMonthlyOperationUsage, t: TFunction, locale: string) {
-    if (typeof usage.billable_seconds === 'number') {
-        return t('usage.audioTime', { seconds: formatNumber(usage.billable_seconds, locale) })
-    }
-    return t('usage.action', { count: usage.used })
-}
-
 function operationName(operation: string, t: TFunction) {
-    return t(`membership.operations.${operation}`, { defaultValue: operationLabel(operation) })
+    return t(`accountCredits.operations.${operation}`, { defaultValue: operationLabel(operation) })
 }

@@ -1,5 +1,7 @@
 # Temporary feature flags on membership plans
 
+> Historical design and evidence. The previous plan endpoints and setup instructions have been retired. See [account credits and access](../credits/README.md) for current behavior.
+
 **Requirements and source review:** 2026-10-18, America/Mexico_City.
 **Status:** implemented locally with scoped acceptance and separate deployment gates; see [implementation status](13_implementation_status.md). Requirements below include the implementation steering received on 2026-10-18: root bypasses all temporary flags and workspaces is globally available.
 

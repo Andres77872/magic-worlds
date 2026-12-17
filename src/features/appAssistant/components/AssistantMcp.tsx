@@ -7,6 +7,7 @@ import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAcce
 import { TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
 import { useAssistantPages } from '../hooks/useAssistantPages'
 import { AssistantPageControls } from './AssistantPageControls'
+import { AssistantToolGroup } from './AssistantToolGroup'
 
 type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation'>
 type Group = keyof AssistantToolsets
@@ -79,14 +80,14 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
         {!current && !error && <p role="status">{t('appAssistantTools.loading')}</p>}
         {current && access && <>
             {current.mixed && <p className="text-amber-500">{copy('mixed')}</p>}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid items-start gap-2 sm:grid-cols-2">
                 {groups.map(key => {
                     const checked = access.groups.includes(key)
                     const requires = dependency[key]
                     const available = policy.toolsets[key] && capabilities.sources.includes(TOOLSET_SOURCES[key])
                         && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit)
                     const needsRead = requires && !access.groups.includes(requires)
-                    return <SwitchRow key={key} label={t('appAssistantTools.' + key)} checked={checked}
+                    return <AssistantToolGroup key={key} mcp group={key} checked={checked}
                         disabled={busy || disabled || !checked && (!available || needsRead)}
                         description={!available ? copy('disabled') : needsRead ? copy('needsRead') : undefined}
                         onChange={value => toggle(key, value)} />

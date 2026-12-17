@@ -51,7 +51,7 @@ export function NovelSurfaceSwitch({ value, onChange, review, reviewCount }: {
                             selected ? 'bg-ember-500/10 text-ember-300' : 'text-parchment-300 hover:bg-parchment-50/[.04] hover:text-parchment-100',
                         )}>
                         <Icon icon={option.icon} size={16} />
-                        <span aria-hidden="true" className="hidden md:inline">{label}</span>
+                        <span aria-hidden="true" className="hidden @min-[56rem]/studio:inline">{label}</span>
                         {count > 0 && <span aria-hidden="true" className="rounded-full bg-parchment-50/10 px-1.5 text-caption tabular-nums text-parchment-200">{count}</span>}
                     </button>
                 )

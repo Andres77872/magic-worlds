@@ -61,7 +61,7 @@ import { docsArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
 import { foldDocsText } from './docsQuery'
-import { getRoadmapContent, roadmapSearchBlocks, type DocsPlanAccess, type DocsRoadmap } from './roadmapContent'
+import { getRoadmapContent, roadmapSearchBlocks, type DocsAccess, type DocsRoadmap } from './roadmapContent'
 
 export type { DocsRoadmap, DocsRoadmapItem, RoadmapDoneEntry, RoadmapInitiative, RoadmapPhase, RoadmapStage, PhaseStatus } from './roadmapContent'
 
@@ -490,11 +490,11 @@ const BEST_PRACTICE_FEATURES: Partial<Record<(typeof BEST_PRACTICE_KEYS)[number]
     separateWorkflows: ['novels', 'adventures'],
 }
 
-function availabilityNote(t: TFunction, planAccess: DocsPlanAccess, features: readonly FrontendFeatureFlag[] = []): string | undefined {
-    const affected = planAccess === 'known' ? features.filter((feature) => !isFeatureEnabled(feature)) : features
+function availabilityNote(t: TFunction, accountAccess: DocsAccess, features: readonly FrontendFeatureFlag[] = []): string | undefined {
+    const affected = accountAccess === 'known' ? features.filter((feature) => !isFeatureEnabled(feature)) : features
     if (!affected.length) return undefined
     const names = affected.map((feature) => t(`docs.availability.features.${feature}`)).join(', ')
-    return t(`docs.availability.${planAccess === 'known' ? 'disabled' : planAccess}`, { features: names })
+    return t(`docs.availability.${accountAccess === 'known' ? 'disabled' : accountAccess}`, { features: names })
 }
 
 /** Copy with its access note prepended for search and the assistant. */
@@ -502,8 +502,8 @@ export function withNote(entry: { body: string; note?: string }): string {
     return entry.note ? `${entry.note} ${entry.body}` : entry.body
 }
 
-export function getDocsContent(t: TFunction, planAccess: DocsPlanAccess = 'known'): DocsContent {
-    const noteFor = (features?: readonly FrontendFeatureFlag[]) => availabilityNote(t, planAccess, features)
+export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'): DocsContent {
+    const noteFor = (features?: readonly FrontendFeatureFlag[]) => availabilityNote(t, accountAccess, features)
     const guideItems = (prefix: string, sources: readonly GuideItemSource[]): GuideItem[] => sources.map((source) => ({
         icon: source.icon,
         tone: source.tone,
@@ -535,7 +535,7 @@ export function getDocsContent(t: TFunction, planAccess: DocsPlanAccess = 'known
             intro: t(`docs.sections.${section.key}.intro`),
             note: noteFor(SECTION_FEATURES[section.id]),
         })),
-        roadmap: getRoadmapContent(t, planAccess),
+        roadmap: getRoadmapContent(t, accountAccess),
         primaryActions: PRIMARY_ACTION_SOURCES.map((action) => ({
             icon: action.icon,
             page: action.page,

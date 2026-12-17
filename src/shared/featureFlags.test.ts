@@ -7,7 +7,7 @@ import { isFeatureEnabled, isCallsFeatureEnabled, isLorebookResourcesFeatureEnab
 
 beforeEach(() => setAllTestFeatureFlags(false))
 
-describe('temporary membership permissions', () => {
+describe('account permissions', () => {
     it('defaults omitted, null and false grants off', () => {
         setTestFeatureFlags({ voices: null, calls: false })
         expect(isFeatureEnabled('voices')).toBe(false)

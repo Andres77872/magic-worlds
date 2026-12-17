@@ -40,7 +40,7 @@ const EVERY_BADGE: { badge: string; props: LabelProps }[] = [
     { badge: 'needs_reselect', props: { stored: SELA, effective: own(SELA, ['needs_reselect']) } },
     { badge: 'retired', props: { stored: SELA, effective: own(SELA, ['retired']) } },
     { badge: 'replaced', props: { stored: V2_VOICE, effective: EFFECTIVE_BY_REASON.voice_removed } },
-    { badge: 'locked', props: { stored: TOBIAS, effective: own(TOBIAS, ['locked']), badgeContext: { minPlan: 'plus' } } },
+    { badge: 'locked', props: { stored: TOBIAS, effective: own(TOBIAS, ['locked']), badgeContext: { requiredGroup: 'artists' } } },
     { badge: 'call_voice', props: { stored: V2_VOICE, effective: EFFECTIVE_BY_REASON.not_call_eligible } },
     { badge: 'not_tested_language', props: { stored: ORRIN, effective: own(ORRIN, ['not_tested_language']), badgeContext: { language: 'es' } } },
     { badge: 'house_voice', props: { stored: MAREN, effective: own(MAREN, ['house_voice']) } },
@@ -87,7 +87,7 @@ const meta = {
     argTypes: {
         stored: { control: false, description: 'The stored voice (`voice` / `narrator_voice`).' },
         effective: { control: false, description: 'The read-only `effective_voice` projection; badges render only when it is present.' },
-        badgeContext: { control: 'object', description: 'Badge details the projection does not carry: leaving `date`, untested `language`, `minPlan`.' },
+        badgeContext: { control: 'object', description: 'Badge details the projection does not carry: leaving `date`, untested `language`, `requiredGroup`.' },
         showBadges: { control: 'boolean' },
         fallback: { control: 'text', description: 'Copy when nothing is assigned or no name is known.' },
         className: { control: false },

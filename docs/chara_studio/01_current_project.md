@@ -1,60 +1,59 @@
-# Current project — implemented base, WIP studio
+# Estado de Chara Studio y cambios desde octubre
 
-**Status:** Source-backed inventory. **Reviewed:** 2026-10-15, including local working-tree changes. **Scope:** Frontend and sibling `magic-worlds-api`; no deployment, paid generation or live provider tests. The editing/reference extension remains **WIP**. UI recommendations are in [02](02_ai_image_section.md).
+**Auditoría del 16 de diciembre de 2026, Ciudad de México · [MW-24](https://arz.youtrack.cloud/issue/MW-24).** Se comparó el diseño del 15 de octubre con el frontend `803afb2a`, la API `7e33cb8` y los cambios locales relevantes. La [hoja de ruta de la app](../../src/features/docs/components/roadmapContent.ts) mantiene el estudio como **planificado**.
 
-## What already exists
+La [propuesta MW-25](README.md) permite acceder al estudio con cualquier modelo y reserva las referencias visuales de personaje para GPT Image 2.5 y 2.6. El comportamiento que sigue describe la base disponible antes de implementar esa propuesta.
 
-| Existing piece | Actual behavior | Evidence |
+## Funciones existentes
+
+| Acción | Comportamiento actual | Evidencia |
 |---|---|---|
-| Character creator media section | Generates from card facts and art direction; uploads/replaces/removes the cover; selects previous media | [CharacterCreator](../../src/features/creation/character/components/CharacterCreator.tsx), [MediaStudioSection](../../src/features/creation/common/components/MediaStudioSection.tsx) |
-| Image profiles | Selects a configured profile and prompts for a personal BYOK key when required | [useImageGenerationProfile](../../src/features/imageProfiles/useImageGenerationProfile.ts), [image profile types](../../src/shared/types/imageProfile.types.ts) |
-| Protected assets and uploads | Upload returns an owned asset URL; workspace membership and ownership govern discovery/access | [images router](../../../../PycharmProjects/magic-worlds-api/src/routes/images.py), [media asset routes](../../../../PycharmProjects/magic-worlds-api/src/routes/media_assets.py) |
-| Media history | Creator image history lists completed jobs in the card's workspace and lets one become the cover; the main gallery can filter card-tagged portrait jobs | [MediaHistoryDrawer](../../src/features/creation/common/components/MediaHistoryDrawer.tsx), [useMediaGallery](../../src/features/gallery/media/hooks/useMediaGallery.ts) |
-| Image jobs | Async submit, poll/result and owned-asset deletion; stopping the frontend wait does not cancel the server job | [frontend tests](../../src/features/creation/common/components/MediaStudioSection.test.tsx), [engine](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) |
-| Chat illustration delivery | Best-effort image enqueue after a finalized text turn with valid metadata `imagePrompt`; unavailable image engine silently skips the optional image | [shared chat route](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py), [scene prompt builder](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/scene_prompt.py) |
+| Generar un retrato | El servidor prepara la instrucción con datos de la ficha y dirección artística. El modelo recibe texto. Se puede generar antes de guardar la ficha. | [Creador](../../src/features/creation/character/components/CharacterCreator.tsx), [ruta de retratos](../../../../PycharmProjects/magic-worlds-api/src/routes/images.py) |
+| Subir o elegir una imagen | La ficha tiene una portada. El historial lista trabajos completados del espacio. La galería admite filtros por la ficha de origen. | [Historial](../../src/features/creation/common/components/MediaHistoryDrawer.tsx), [galería](../../src/features/gallery/media/hooks/useMediaGallery.ts), [personaje](../../../../PycharmProjects/magic-worlds-api/src/models/character.py) |
+| Ilustrar un mensaje | Un turno completado con una escena válida puede iniciar una imagen. El jugador también puede solicitarla, ver detalles y recorrer varios resultados del mensaje. | [Turnos](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py), [galería del mensaje](../../src/features/interaction/components/ChatTurnImages.tsx) |
+| Cambiar el texto de una escena | El diálogo envía una descripción revisada y el perfil elegido. Regenerar añade otra imagen y conserva la anterior. | [Detalle](../../src/features/interaction/components/ChatImageDetailsDialog.tsx), [solicitud](../../src/features/interaction/hooks/useChatImages.ts), [API por mensaje](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat_images.py) |
+| Editar un dibujo o usar su aspecto en el chat | **Pendiente.** Faltan la selección independiente de referencias, la entrada visual al generador y la comparación de ediciones. | [Solicitudes](../../../../PycharmProjects/magic-worlds-api/src/models/image_generation.py), [catálogo](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) |
 
-The character's `image_url` is one displayed cover, not a collection of identity, outfit or expression references. A job's `card_type`/`card_id` is a loose creation-time tag for portrait history. It does not establish a curated reference role or associate every upload and chat image with that character. Retaining job history already keeps old generated results; “keep asset” as a named, reusable character reference is still WIP.
+## Cambios verificados en Git
 
-## Registered GPT Image models
-
-The local [backend catalog](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) registers these **text-to-image** choices:
-
-| Provider | Flare | Sunburst |
+| Fecha | Cambio | Revisión |
 |---|---|---|
-| fal | `openai/gpt-image-2.5/flare/text-to-image` | `openai/gpt-image-2.5/sunburst/text-to-image` |
-| OpenRouter | `openai/gpt-image-2.5-flare` | `openai/gpt-image-2.5-sunburst` |
+| 18 oct | Galerías y regeneración por mensaje en chat y aventuras. El selector de portadas de novela ya permite elegir una imagen propia por ID. | Frontend `692e56bb`, API `70c9c27` |
+| 19–26 oct | La guía retiró la ruta de edición y la API eliminó el valor histórico `IMAGE_EDIT`. Un tipo de respuesta antiguo de TypeScript todavía admite `image_edit`. | API `ca80cdc`, `765528e` |
+| 27 nov | Selector compartido de imágenes y modelo de chat guardado en el servidor. | Frontend `08187b0b`, API `0ee251f` |
+| 7 dic | Los trabajos y archivos pasaron al almacenamiento común. La API retiró `POST /images/text-to-image` y `TextToImageRequest`. Se mantienen la generación desde la ficha y desde el mensaje. | API `24150db` |
+| 14 dic | El catálogo añadió GPT Image 2.6 Flare y Sunburst junto a 2.5. Las cuatro variantes comparten la familia `gpt-image`. | API `060f7a1`, [MWA-14](https://arz.youtrack.cloud/issue/MWA-14) |
+| 16 dic | Plus 10 incorporó tarifas distintas para retratos y escenas, validación de créditos y recibos. El frontend revisado incluye cambios locales de cotización. | API `7e33cb8`, [controles de ficha](../../src/features/creation/common/components/MediaStudioSection.tsx), [precios](../../src/features/credits/imagePrice.ts) |
 
-Registration does not guarantee a selectable profile, credentials or account-specific availability. Existing GPT settings include quality, background and compression; fal also exposes output format. No GPT seed or negative-prompt control is registered. Other image families in the catalog are outside this research pack's model scope.
+## Consecuencias para el diseño
 
-OpenRouter results currently cannot be persisted as owned image assets: `image_job` accepts `fal` and `openrouter`, but `image_asset` persistence accepts only `fal` parent jobs ([ROADMAP MEDIA-01](../ROADMAP.md)).
+La [guía de imágenes de la API](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/image_generation.md) ya retiró la antigua ruta de edición de su tabla. Aún muestra un ejemplo con `TextToImageRequest`, retirado en diciembre. La propuesta usa las rutas vigentes de retratos e ilustraciones del mensaje.
 
-## WIP boundaries
+**La portada puede cambiar en dos lugares.** El [creador](../../src/features/creation/character/components/CharacterCreator.tsx) guarda la elección inmediatamente en una ficha existente. El [motor](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) también vincula el resultado de un retrato etiquetado mediante el [repositorio](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/image_models.py). Dejar de esperar en la interfaz puede dejar el trabajo activo. La nueva variante debe evitar ambas escrituras hasta elegir **Usar como portada**.
 
-1. **No editing endpoint or request inputs.** Current `TextToImageRequest` and `CardPortraitRequest` contain no source/reference-image or mask fields. `ImageOperation.IMAGE_EDIT` remains only for historical rows. The [current images router](../../../../PycharmProjects/magic-worlds-api/src/routes/images.py) has text-to-image, portrait, upload, jobs/result and asset deletion routes; it has no image-edit route. Older [backend image documentation](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/image_generation.md) describing edits is stale.
-2. **No profile escape hatch.** The catalog's `RESERVED_PROVIDER_FIELDS` blocks `image_url`, `image_urls`, `input_references`, `reference_image_urls` and `mask_url`. Its `build_arguments` is text-only. A provider accepting references does not make this app capable of editing.
-3. **Cover side effects must change for variants.** Completion of a saved-card portrait job attempts to link its result to that card. A new outfit/expression job needs a distinct “save reference” outcome so it can finish without replacing the cover. The behavior for unsaved and snapshot cards also needs an explicit contract.
-4. **Chat has no pixel reference selection.** `_metadata_with_chat_image_enqueue` supplies textual `imagePrompt`, scope, workspace and turn identifiers. It does not collect portrait pixels or a reference pack. The image engine adds house style to that text, rather than reading character images.
-5. **Reference access remains TBD.** Application asset URLs require authorization. A provider cannot automatically read them with the browser's session. The backend must resolve authorized assets and transport them in a supported form, including ownership, workspace, sharing and frozen-session decisions.
-6. **Manual profile choice differs from background chat.** The current chat enqueue resolves a platform-backed profile and skips a BYOK default because the turn has no provider key. It is not scoped specifically to GPT Image 2.5. A successful manual studio generation therefore does not prove reference-enabled chat is configured.
+**Regenerar puede recuperar el texto inicial.** El [diálogo](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) omite el texto que coincide con el resultado seleccionado. La [API](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat_images.py) da prioridad al `imagePrompt` del mensaje. En una prueba local con un abrigo verde en el mensaje y otro azul marino en la última generación, el servidor eligió verde. Solo eligió azul cuando faltaba la descripción del mensaje. La propuesta [conserva la variante elegida](04_assets_in_chat.md#regenerar-sin-perder-el-aspecto).
 
-## UI review: useful base and concrete friction
+**Almacenamiento y chat tienen distintas capacidades.** Las filas MEDIA-01 e IMG-01 del [plan general](../ROADMAP.md) describen una restricción anterior. El [almacenamiento](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/image_models.py) admite resultados de fal y OpenRouter. La [protección de archivos](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/media_jobs.py) también revisa las respuestas guardadas del asistente. [W-04a y W-04b](../workspace_r1/04_gaps_and_priorities.md#w-04-source-verification-and-independent-closure) documentan ambas correcciones.
 
-These findings come from component behavior, not a rendered visual or accessibility audit.
+El [motor de escenas](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) rechaza otros proveedores con `chat_image_provider_unsupported` antes de cobrar. El [selector](../../src/features/imageProfiles/imageProfileModel.ts) ofrece perfiles fal válidos. [MW-16](https://arz.youtrack.cloud/issue/MW-16) recoge una diferencia posible cuando el valor de plataforma heredado pertenece a OpenRouter. No había perfiles de sistema activos de OpenRouter en el corte de desarrollo.
 
-| Current behavior | Consequence for a studio | Focused recommendation |
-|---|---|---|
-| Character media controls sit under the live card preview | Convenient context, but a small image for detail work | Retain quick actions and offer an expanded image area |
-| Mobile `StudioPreviewDock` hides its footer when collapsed | Media controls can be hidden with the preview | Keep the studio entry discoverable and active editing visible |
-| Generate/upload/history selection call the cover callback | Browsing variants can change the portrait | Separate input selection, keeping an asset and choosing the portrait |
-| Saved-card portrait completion links the result automatically | A new outfit can replace the visible cover | Variants should finish as results; portrait selection is explicit |
-| Image history lists completed workspace jobs | Useful discovery, but not this character's curated assets | Show character-associated images first, with broader history available |
-| Existing profile picker shows model and credits/BYOK details | Configuration and cost context already exist | Reuse it for compatible GPT profiles; preserve clear empty/error states |
-| `GeneratedImage` keeps stages/loading feedback until pixels load | Good continuity while chat illustration finishes | Preserve that behavior when adding references/details |
+**Un perfil fal explícito admite clave personal.** La [selección de la sala](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_session_models.py) llega con el historial. El cliente envía el perfil y, cuando corresponde, una clave de la pestaña. Sin perfil explícito, el motor busca un valor de plataforma y omite los perfiles personales. El navegador guarda el [interruptor de imágenes](../../src/features/interaction/hooks/useChatImageSettings.ts).
 
-Evidence: [StudioPreviewDock](../../src/features/creation/common/components/StudioPreviewDock.tsx), [MediaStudioSection](../../src/features/creation/common/components/MediaStudioSection.tsx), [MediaHistoryDrawer](../../src/features/creation/common/components/MediaHistoryDrawer.tsx), [ImageProfilePicker](../../src/features/imageProfiles/ImageProfilePicker.tsx), [GeneratedImage](../../src/features/interaction/components/GeneratedImage.tsx). The [character handler](../../src/features/creation/character/components/CharacterCreator.tsx) persists media selections immediately for saved cards, separately from the narrative draft.
+## Actividad de desarrollo desde octubre
 
-## Gate and verification status
+La consulta de solo lectura contó trabajos completados en el proyecto configurado desde el 16 de octubre de 2026 a medianoche, hora de Ciudad de México, hasta la auditoría. Todos los trabajos de estos grupos usaron fal.
 
-The base character/media/image-profile pages have no dedicated studio gate. Adventure and group-chat availability follows the `adventures` and `groupChats` membership plan grants since 2026-10-18 ([Feature availability](../FEATURE_STATUS.md#status-rules)); a grant is not deployment evidence and does not establish production rollout. The [router](../../src/app/router/AppRouter.tsx) uses `isPageFeatureEnabled` to prevent disabled pages from rendering. Setting a flag true cannot create the missing edit/reference contract.
+| Trabajo | GPT Image 2.5 | GPT Image 2.6 | Otros modelos | Completados | Con registro de imagen vigente |
+|---|---:|---:|---:|---:|---:|
+| Escenas de chat y aventuras | 19 | 3 | 3 | 25 | 24 |
+| Retratos etiquetados con una ficha de personaje | 2 | 1 | 0 | 3 | 3 |
 
-Source tests cover upload/remove/view, profile/BYOK selection, in-progress image lifecycle, fake-provider submit/result and engine persistence. These are useful regression evidence; they do not validate character consistency, editing, masks or references. No test run or live generation was performed for this documentation audit. See [roadmap and gaps](08_roadmap_and_gaps.md) for completion criteria.
+De las 25 escenas, 16 fueron automáticas y 9 regeneraciones manuales. Un resultado automático figuraba eliminado. Un mensaje conservaba varios resultados. Ninguna escena de esta muestra registró `prompt_edited = true`. Las pruebas automatizadas cubren esa opción.
+
+Los conteos pueden incluir pruebas y excluyen retratos sin etiqueta, como los de una ficha aún sin guardar. El registro de un archivo no garantiza que sea legible o visualmente correcto. La consulta no accedió al contenido de mensajes, instrucciones ni imágenes.
+
+## Límites de la verificación
+
+Los 11 perfiles de imagen de sistema activos en desarrollo eran de fal. Estaban disponibles en el catálogo Flare y Sunburst de ambas versiones. **GPT Image 2.5 Sunburst** era el predeterminado del proyecto. Se confirmó la existencia de `job`, `job_file`, `model_default` y `tb_workspace_media`. El programa de créditos figuraba como `active`.
+
+Los [permisos](../../src/shared/featureFlagCatalog.ts) cubren grupos y aventuras. No existe un interruptor dedicado al estudio. Quedan fuera del corte la configuración de cuentas individuales, las credenciales, el despliegue en producción y la calidad visual en solicitudes reales. Consultar [evidencias](07_sources.md#verificación-de-diciembre) y [alcance propuesto](08_roadmap_and_gaps.md).

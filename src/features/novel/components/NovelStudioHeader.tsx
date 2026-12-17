@@ -4,9 +4,7 @@
  * menu for everything used less often.
  *
  * What stays out of the menu is what a writer reaches for constantly — the outline
- * and Codex toggles, focus mode and the assistant. On a phone there is no room for
- * all of them beside the title, so the Codex, focus and assistant entries move into
- * the menu below `sm` instead of crushing the title to a single letter.
+ * and Codex toggles, focus mode and the assistant. The assistant remains visible on phones and in focus mode.
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
@@ -34,7 +32,7 @@ import {
     PanelRightOpen,
     Replace,
     Settings2,
-    Sparkles,
+    MessageSquareText,
     StickyNote,
     TextSearch,
     TrendingUp,
@@ -201,9 +199,7 @@ export function NovelStudioHeader({
     const writeSurface = !focusMode && surface === 'write'
     const linkLabel = t((linkReadOnly ?? readOnly) ? 'novelEditor.links.inspect' : 'novelEditor.links.edit')
     const groups: { id: string; label: string; compactOnly?: boolean; rows: ReactNode[] }[] = [
-        // The header shows these three itself from `sm` up; in focus mode the assistant stays reachable here.
         { id: 'panels', label: t('novelEditor.header.groups.panels'), compactOnly: !focusMode, rows: [
-            item(Sparkles, t('novelEditor.assistant.title'), onOpenAssistantContext, { compactOnly: !focusMode }),
             writeSurface ? item(PanelRightOpen, t('novelEditor.header.codex'), onToggleCodex, { checked: codexOpen, compactOnly: true }) : null,
             focusMode ? null : item(Maximize2, t('novelEditor.header.focus'), onToggleFocusMode, { checked: focusMode, compactOnly: true }),
         ] },
@@ -243,7 +239,7 @@ export function NovelStudioHeader({
     ].map((group) => ({ ...group, rows: group.rows.filter(Boolean) })).filter((group) => group.rows.length > 0)
 
     return (
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-parchment-50/10 bg-ink-900/70 px-2 sm:gap-2 sm:px-3">
+        <header className="@container/studio flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b border-parchment-50/10 bg-ink-900/70 px-2 sm:gap-2 sm:px-3">
             <IconButton label={t('novelEditor.header.back')} size="sm" onClick={onBack}>
                 <Icon icon={ArrowLeft} size={16} />
             </IconButton>
@@ -274,18 +270,17 @@ export function NovelStudioHeader({
                 </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:flex-wrap max-sm:justify-end sm:gap-2">
                 {!focusMode && onSurfaceChange && (
                     <NovelSurfaceSwitch value={surface} onChange={onSurfaceChange} review={review} reviewCount={reviewCount} />
                 )}
+                {onOpenAssistantContext && (
+                    <Button variant="arcane" size="sm" className="min-h-11" iconLeft={<Icon icon={MessageSquareText} size={17} />} onClick={onOpenAssistantContext}
+                        aria-label={t('novelEditor.assistant.title')} title={t('novelEditor.assistant.title')} aria-haspopup="dialog" data-testid="novel-header-assistant">
+                        {t('assistantChat.open')}
+                    </Button>
+                )}
                 <div className="hidden items-center gap-2 sm:flex">
-                    {!focusMode && onOpenAssistantContext && (
-                        // Arcane is the AI side: the one tinted control in the header is the assistant.
-                        <Button variant="arcane" size="sm" iconLeft={<Icon icon={Sparkles} size={14} />} onClick={onOpenAssistantContext}
-                            aria-label={t('novelEditor.assistant.title')} title={t('novelEditor.assistant.title')} aria-haspopup="dialog" data-testid="novel-header-assistant">
-                            <span className="hidden lg:inline">{t('novelEditor.header.assistant')}</span>
-                        </Button>
-                    )}
                     {writeSurface && (
                         <IconButton label={t('novelEditor.header.codex')} size="sm" aria-pressed={codexOpen} onClick={onToggleCodex}>
                             <Icon icon={codexOpen ? PanelRightClose : PanelRightOpen} size={16} />

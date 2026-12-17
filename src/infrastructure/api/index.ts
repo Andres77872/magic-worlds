@@ -124,7 +124,9 @@ import type {
     WorkspaceUpdate,
 } from '@/shared/types/workspace.types'
 import { verifyLorebookExtraction, verifyLorebookExtractionStatus, matchesLorebookExtractionProfile, extractionContainsCredential } from './lorebookExtractionContract'
-import type { LorebookApplyReceipt, LorebookProposal } from '@/shared/types/lorebook.types'
+import { isSelection } from './lorebookReviewContract'
+import { validContinuity, validDestinations, validReport, validSimulation, type LoreChange, type LoreFamily, type SimulationTarget } from './loreContext'
+import type { LorebookApplyReceipt, LorebookProposal, LorebookSelection } from '@/shared/types/lorebook.types'
 import { isLorebookProposal, isLorebookReceipt } from './lorebookReviewContract'
 import type { LorebookExtractionCommand, LorebookExtractionOptions, LorebookExtractionResult, LorebookExtractionStatus } from '@/shared/types/lorebookExtraction.types'
 import type { TextGenerationEvent, TextGenerationOptions } from '@/shared/types/textGeneration.types'
@@ -218,10 +220,6 @@ import type {
     UserProfile,
 } from '../../shared/types/auth.types'
 import type {
-    BillingCheckoutSessionResponse,
-    BillingPlanCatalogResponse,
-    BillingPortalSessionResponse,
-    BillingReconcileResponse,
     CreditCodeGrant,
     CreditCodeGrantCreateRequest,
     CreditCodeGrantListResponse,
@@ -235,18 +233,16 @@ import type {
     EmailCreditGrantListResponse,
     EmailCreditGrantOfferListResponse,
     EmailCreditGrantUpdateRequest,
-    QuotaResetRequest,
-    QuotaResetResponse,
-    MembershipAssignRequest,
-    MembershipAssignResponse,
-    MembershipMemberListParams,
-    MembershipMemberListResponse,
-    MembershipOverviewResponse,
-    MembershipPlan,
-    MembershipPlanCreateRequest,
-    MembershipPlanListResponse,
-    MembershipPlanUpdateRequest,
-} from '../../shared/types/billing.types'
+    AccessAssignRequest,
+    AccessAssignResponse,
+    CreditAccountListParams,
+    CreditAccountListResponse,
+    CreditOverviewResponse,
+    AccessGroup,
+    AccessGroupCreateRequest,
+    AccessGroupListResponse,
+    AccessGroupUpdateRequest,
+} from '../../shared/types/creditAccounts.types'
 import { API_BASE_URL } from './baseUrl'
 import { getProtectedMediaPath } from './mediaUrl'
 import { ACTIVE_FEATURE_KEYS } from '@/shared/featureFlagCatalog'
@@ -257,6 +253,9 @@ import {
     isLorebooksFeatureEnabled,
     isNovelsFeatureEnabled,
 } from '../../shared/featureFlags'
+import { authorizeAdditional, chooseFunding, creditHeaders, creditsChanged } from './creditTransport'
+import { readCredits, readAdminCredits, readCreditPage, readCreditReceipt, readMediaQuote, validCompactCredit } from './creditsContract'
+import { CREDIT_POLICY, type AdminCredits, type CreditAdjustment, type CreditBalance, type CreditPage, type CreditReceipt, type MediaQuote, type MediaQuoteRequest } from '@/shared/types/credits.types'
 import { makeRequestId } from '../../utils/uuid'
 import { configureChatSocketAuthRefresh } from './chatSocket'
 import { configureVoiceSocketAuthRefresh } from './voiceSocket'
@@ -264,6 +263,7 @@ import { authSession, type AuthSessionSnapshot } from './authSession'
 import { isLorebookExtractionDisabled } from './lorebookExtractionErrors'
 import {
     serializeActivationPreview,
+    serializeLorebookSnapshot,
     serializeLorebookAttachment,
     serializeLorebookDraft,
     serializeLorebookUpdate,
@@ -288,6 +288,7 @@ import type {
 import type {
     LoreActivationPreviewRequest,
     LoreActivationPreviewResponse,
+    Lorebook,
     LorebookAttachment,
     LorebookDraft,
     LorebookResource,
@@ -1057,7 +1058,7 @@ class ApiService {
     ): Promise<T> {
         const url = `${this.baseUrl}${endpoint}`
         const { timeoutMs, omitWorkspaceScope, onResponse, notModified, ...fetchOptions } = options
-        const changesContent = !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
+        const changesContent = endpoint !== '/user/credits/quote' && !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
         if (changesContent) this.libraryPages.clear()
         if (workspaceWritesBlocked && !SAFE_HTTP_METHODS.has((fetchOptions.method ?? 'GET').toUpperCase())
             && (this.workspaceScope !== null || endpoint.startsWith('/workspaces'))) {
@@ -1095,10 +1096,13 @@ class ApiService {
         const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
         // The captured workspace selector rides in `config.headers`, so every
         // auth replay below (withAuthorization keeps the headers) re-sends it.
+        const callerHeaders = this.toHeaderRecord(fetchOptions.headers)
+        const requestId = Object.entries(callerHeaders).find(([key]) => key.toLowerCase() === 'x-request-id')?.[1]
         const headers: HeaderRecord = {
             ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
             'Accept': 'application/json',
-            ...this.toHeaderRecord(fetchOptions.headers),
+            ...(changesContent && !isAuthEndpoint ? creditHeaders(requestId) : {}),
+            ...callerHeaders,
             ...(omitWorkspaceScope ? {} : this.workspaceHeaders()),
         }
         if (isFormData) delete headers['Content-Type']
@@ -1150,6 +1154,18 @@ class ApiService {
                 // denied.
             }
 
+            if (owner && changesContent && [402, 409].includes(response.status)) {
+                const choice = await authorizeAdditional(response, signal)
+                this.assertCurrentOwner(owner)
+                if (choice) {
+                    const retry = this.withAuthorization(config, this.getStoredToken())
+                    const consent = new Headers(retry.headers)
+                    consent.set('X-Credit-Authorization', choice)
+                    response = await fetch(url, { ...retry, headers: consent })
+                    this.assertCurrentOwner(owner)
+                }
+            }
+            if (owner && changesContent && (response.ok || [402, 409, 429, 503].includes(response.status))) creditsChanged()
             onResponse?.(response)
 
             if (notModified && response.status === 304) {
@@ -1674,6 +1690,27 @@ class ApiService {
             'Content-Type': 'application/json',
             'X-Request-Id': options.requestId || this.createClientId('mw-ai-card-req'),
             'Idempotency-Key': options.idempotencyKey || this.createClientId('mw-ai-card-idem'),
+            ...(options.maxCredits !== undefined ? { 'X-Credit-Max': String(options.maxCredits) } : {}),
+            ...(options.imageProfileVersion !== undefined ? { 'X-Image-Profile-Version': String(options.imageProfileVersion) } : {}),
+        }
+    }
+
+    /** Recover an acknowledged job after a lost reply. Never submit a second generation. */
+    private async createMediaJob<T>(operation: string, key: string, signal: AbortSignal | undefined,
+        submit: () => Promise<T>, recover: (jobId: string) => Promise<T>): Promise<T> {
+        const owner = authSession.getSnapshot()
+        try {
+            return await submit()
+        } catch (error) {
+            if (!authSession.isCurrent(owner) || !owner.token || signal?.aborted
+                || !(error instanceof TypeError || error instanceof ApiError && [0, 502, 504].includes(error.status))) throw error
+            const row = await this.getCreditReceipt(key, signal).catch(() => null)
+            this.assertCurrentOwner(owner)
+            if (!row?.job_id || row.erased || row.operation !== operation || signal?.aborted) throw error
+            const saved = await recover(row.job_id)
+            this.assertCurrentOwner(owner)
+            creditsChanged()
+            return saved
         }
     }
 
@@ -1794,6 +1831,7 @@ class ApiService {
         const unsubscribe = authSession.subscribe(() => {
             if (!authSession.isCurrent(owner)) controller.abort(new DOMException('Authentication changed', 'AbortError'))
         })
+        let streamReceipt: import('@/shared/types/credits.types').TaskCredit | undefined
         let timedOut = false
         const timeout = setTimeout(() => {
             timedOut = true
@@ -1803,6 +1841,7 @@ class ApiService {
             method: 'POST', signal: controller.signal,
             headers: {
                 'Content-Type': 'application/json', Accept: 'text/event-stream',
+                ...creditHeaders(requestId),
                 'X-Request-Id': requestId,
                 ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
                 ...this.workspaceHeaders(),
@@ -1831,15 +1870,65 @@ class ApiService {
                     this.assertCurrentOwner(owner)
                 }
             }
-            if (!response.ok) {
-                const parsed = await this.extractError(response)
-                throw this.responseError(response.status, parsed)
+            // Admission for cards, assistants and Studio runs inside the
+            // stream. A 402 can therefore be the first event of an HTTP 200.
+            // Once output starts or a quote was tried, never submit again.
+            const signal = controller.signal
+            const retryWith = async (choice: string) => {
+                this.assertCurrentOwner(owner)
+                signal.throwIfAborted()
+                const retry = this.withAuthorization(config, this.getStoredToken())
+                const consent = new Headers(retry.headers)
+                consent.set('X-Credit-Authorization', choice)
+                response = await fetch(`${this.baseUrl}${endpoint}`, { ...retry, headers: consent })
+                this.assertCurrentOwner(owner)
             }
-            await readEventStream(response, (event: T) => {
-                const identity = event as T & { request_id?: string }
-                if (identity.request_id && identity.request_id !== requestId) throw new StreamContractError('The stream returned a result for a different request.')
-                onEvent(event)
-            }, { signal: controller.signal, assertOwner: () => this.assertCurrentOwner(owner) })
+            let mayAsk = true
+            if (response.status === 402) {
+                mayAsk = false
+                const choice = await authorizeAdditional(response, signal)
+                this.assertCurrentOwner(owner)
+                if (choice) await retryWith(choice)
+            }
+            const consume = async () => {
+                if (!response.ok) {
+                    const parsed = await this.extractError(response)
+                    throw this.responseError(response.status, parsed)
+                }
+                creditsChanged()
+                const refused: { event?: T; choice?: Promise<string | null> } = {}
+                await readEventStream(response, (event: T) => {
+                    const frame = event as T & { request_id?: string; status_code?: number; detail?: Parameters<typeof chooseFunding>[0] }
+                    if (frame.request_id && frame.request_id !== requestId) throw new StreamContractError('The stream returned a result for a different request.')
+                    if (mayAsk && frame.type === 'error' && frame.status_code === 402 && frame.request_id === requestId && frame.detail) {
+                        const choice = chooseFunding(frame.detail, signal)
+                        if (choice) {
+                            refused.event = event
+                            refused.choice = choice
+                            return
+                        }
+                    }
+                    mayAsk = false
+                    const result = frame as typeof frame & { credit_receipt?: unknown; llm_execution?: { replayed?: boolean } }
+                    if (result.type === 'final' && 'credit_receipt' in result) {
+                        if (!validCompactCredit(result.credit_receipt)) delete result.credit_receipt
+                        else if (!result.llm_execution?.replayed) streamReceipt = result.credit_receipt
+                    }
+                    onEvent(event)
+                }, { signal, assertOwner: () => this.assertCurrentOwner(owner) })
+                return refused
+            }
+            const refused = await consume()
+            if (refused.choice && refused.event) {
+                const choice = await refused.choice
+                this.assertCurrentOwner(owner)
+                signal.throwIfAborted()
+                if (choice) {
+                    mayAsk = false
+                    await retryWith(choice)
+                    await consume()
+                } else onEvent(refused.event)
+            }
             this.assertCurrentOwner(owner)
         } catch (error) {
             if (timedOut || error instanceof StreamContractError) {
@@ -1851,6 +1940,8 @@ class ApiService {
             }
             throw error
         } finally {
+            // A terminal event may settle or release a hold after the first refresh.
+            if (authSession.isCurrent(owner)) creditsChanged(streamReceipt)
             clearTimeout(timeout)
             this.libraryPages.clear()
             unsubscribe()
@@ -2590,26 +2681,17 @@ class ApiService {
     async getCreditGrantsSummary(): Promise<CreditGrantSummaryResponse> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<CreditGrantSummaryResponse>(
-            '/admin/billing/credit-grants/summary',
+            '/admin/credits/grants/summary',
             token,
             { method: 'GET' },
         )
-    }
-
-    /** Reset daily and/or monthly included-membership quota counters. Root only. */
-    async resetMembershipQuotas(body: QuotaResetRequest): Promise<QuotaResetResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<QuotaResetResponse>('/admin/billing/quota-resets', token, {
-            method: 'POST',
-            body: body as unknown as BodyInit,
-        })
     }
 
     /** List one-time credit code grants, filtered / sorted / paginated. Root only. */
     async listCreditCodeGrants(params: CreditGrantListParams = {}): Promise<CreditCodeGrantListResponse> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<CreditCodeGrantListResponse>(
-            `/admin/billing/credit-codes?${this.creditGrantQuery(params)}`,
+            `/admin/credits/codes?${this.creditGrantQuery(params)}`,
             token,
             { method: 'GET' },
         )
@@ -2618,7 +2700,7 @@ class ApiService {
     /** Create a one-time credit code. The response includes the raw `code` once. Root only. */
     async createCreditCodeGrant(body: CreditCodeGrantCreateRequest): Promise<CreditCodeGrant> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<CreditCodeGrant>('/admin/billing/credit-codes', token, {
+        return this.authenticatedRequest<CreditCodeGrant>('/admin/credits/codes', token, {
             method: 'POST',
             body: body as unknown as BodyInit,
         })
@@ -2628,7 +2710,7 @@ class ApiService {
     async updateCreditCodeGrant(codeId: number, body: CreditCodeGrantUpdateRequest): Promise<CreditCodeGrant> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<CreditCodeGrant>(
-            `/admin/billing/credit-codes/${encodeURIComponent(codeId)}`,
+            `/admin/credits/codes/${encodeURIComponent(codeId)}`,
             token,
             { method: 'PATCH', body: body as unknown as BodyInit },
         )
@@ -2638,7 +2720,7 @@ class ApiService {
     async disableCreditCodeGrant(codeId: number): Promise<CreditCodeGrant> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<CreditCodeGrant>(
-            `/admin/billing/credit-codes/${encodeURIComponent(codeId)}`,
+            `/admin/credits/codes/${encodeURIComponent(codeId)}`,
             token,
             { method: 'DELETE' },
         )
@@ -2648,7 +2730,7 @@ class ApiService {
     async listEmailCreditGrants(params: CreditGrantListParams = {}): Promise<EmailCreditGrantListResponse> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<EmailCreditGrantListResponse>(
-            `/admin/billing/email-credit-grants?${this.creditGrantQuery(params)}`,
+            `/admin/credits/email-grants?${this.creditGrantQuery(params)}`,
             token,
             { method: 'GET' },
         )
@@ -2657,7 +2739,7 @@ class ApiService {
     /** Create email-address credit grants for a batch of addresses. Root only. */
     async createEmailCreditGrants(body: EmailCreditGrantCreateRequest): Promise<EmailCreditGrant[]> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<EmailCreditGrant[]>('/admin/billing/email-credit-grants', token, {
+        return this.authenticatedRequest<EmailCreditGrant[]>('/admin/credits/email-grants', token, {
             method: 'POST',
             body: body as unknown as BodyInit,
         })
@@ -2667,7 +2749,7 @@ class ApiService {
     async updateEmailCreditGrant(grantId: number, body: EmailCreditGrantUpdateRequest): Promise<EmailCreditGrant> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<EmailCreditGrant>(
-            `/admin/billing/email-credit-grants/${encodeURIComponent(grantId)}`,
+            `/admin/credits/email-grants/${encodeURIComponent(grantId)}`,
             token,
             { method: 'PATCH', body: body as unknown as BodyInit },
         )
@@ -2677,7 +2759,7 @@ class ApiService {
     async disableEmailCreditGrant(grantId: number): Promise<EmailCreditGrant> {
         const token = this.getStoredToken()
         return this.authenticatedRequest<EmailCreditGrant>(
-            `/admin/billing/email-credit-grants/${encodeURIComponent(grantId)}`,
+            `/admin/credits/email-grants/${encodeURIComponent(grantId)}`,
             token,
             { method: 'DELETE' },
         )
@@ -2686,7 +2768,7 @@ class ApiService {
     /** Redeem a credit code for the signed-in user. Any authed user. */
     async redeemCreditCode(code: string): Promise<CreditCodeRedeemResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<CreditCodeRedeemResponse>('/billing/credit-codes/redeem', token, {
+        return this.authenticatedRequest<CreditCodeRedeemResponse>('/user/credits/codes/redeem', token, {
             method: 'POST',
             body: { code } as unknown as BodyInit,
         })
@@ -2695,7 +2777,7 @@ class ApiService {
     /** List credit grants attached to the signed-in user's activated emails. */
     async listEmailCreditGrantOffers(): Promise<EmailCreditGrantOfferListResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<EmailCreditGrantOfferListResponse>('/billing/email-credit-grants', token, {
+        return this.authenticatedRequest<EmailCreditGrantOfferListResponse>('/user/credits/email-grants', token, {
             method: 'GET',
         })
     }
@@ -2703,12 +2785,12 @@ class ApiService {
     /** Claim credit grants attached to the signed-in user's activated emails. */
     async claimEmailCreditGrants(): Promise<EmailCreditGrantClaimResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<EmailCreditGrantClaimResponse>('/billing/email-credit-grants/claim', token, {
+        return this.authenticatedRequest<EmailCreditGrantClaimResponse>('/user/credits/email-grants/claim', token, {
             method: 'POST',
         })
     }
 
-    // --- Membership plans & members (root console) --------------------------
+    // --- Account permissions and credits --------------------------
 
     async getFeatureFlagSnapshot(): Promise<FeatureFlagSnapshot> {
         const query = new URLSearchParams()
@@ -2736,35 +2818,35 @@ class ApiService {
         await readEventStream(response, onInvalidate, { signal, assertOwner: () => this.assertCurrentOwner(owner) })
     }
 
-    /** Every plan (default + custom) with limits and member counts. Root only. */
-    async listMembershipPlans(): Promise<MembershipPlanListResponse> {
+    /** Feature permissions per access group. Root only. */
+    async listAccessGroups(): Promise<AccessGroupListResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<MembershipPlanListResponse>('/admin/billing/plans', token, { method: 'GET' })
+        return this.authenticatedRequest<AccessGroupListResponse>('/admin/access/groups', token, { method: 'GET' })
     }
 
-    async getMembershipPlan(planCode: string): Promise<MembershipPlan> {
+    async getAccessGroup(groupCode: string): Promise<AccessGroup> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<MembershipPlan>(
-            `/admin/billing/plans/${encodeURIComponent(planCode)}`,
+        return this.authenticatedRequest<AccessGroup>(
+            `/admin/access/groups/${encodeURIComponent(groupCode)}`,
             token,
             { method: 'GET' },
         )
     }
 
-    /** Create a custom plan. The body must carry a limit row for every operation. */
-    async createMembershipPlan(body: MembershipPlanCreateRequest): Promise<MembershipPlan> {
-        return this.saveMembershipPlan('/admin/billing/plans', 'POST', body)
+    /** Create a group with feature permissions. */
+    async createAccessGroup(body: AccessGroupCreateRequest): Promise<AccessGroup> {
+        return this.saveAccessGroup('/admin/access/groups', 'POST', body)
     }
 
-    async updateMembershipPlan(planCode: string, body: MembershipPlanUpdateRequest): Promise<MembershipPlan> {
-        return this.saveMembershipPlan(`/admin/billing/plans/${encodeURIComponent(planCode)}`, 'PATCH', body)
+    async updateAccessGroup(groupCode: string, body: AccessGroupUpdateRequest): Promise<AccessGroup> {
+        return this.saveAccessGroup(`/admin/access/groups/${encodeURIComponent(groupCode)}`, 'PATCH', body)
     }
 
-    private async saveMembershipPlan(path: string, method: 'POST' | 'PATCH', body: MembershipPlanCreateRequest | MembershipPlanUpdateRequest): Promise<MembershipPlan> {
+    private async saveAccessGroup(path: string, method: 'POST' | 'PATCH', body: AccessGroupCreateRequest | AccessGroupUpdateRequest): Promise<AccessGroup> {
         const token = this.getStoredToken()
         const owner = authSession.getSnapshot()
         try {
-            return await this.authenticatedRequest<MembershipPlan>(path, token, { method, body: body as unknown as BodyInit })
+            return await this.authenticatedRequest<AccessGroup>(path, token, { method, body: body as unknown as BodyInit })
         } catch (error) {
             if (!(error instanceof ApiError) || error.code !== 'FEATURE_FLAG_UPDATING' || error.details?.committed !== true
                 || typeof error.details.mutation_id !== 'string') throw error
@@ -2774,95 +2856,85 @@ class ApiService {
                 await new Promise(resolve => setTimeout(resolve, 250))
                 this.assertCurrentOwner(owner)
                 const result = await this.authenticatedRequest<{ status: string; entity_kind: string; entity_key: string }>(
-                    `/admin/billing/feature-mutations/${encodeURIComponent(error.details.mutation_id)}`, this.getStoredToken(), { method: 'GET' })
-                if (result.status === 'published' && result.entity_kind === 'plan') {
+                    `/admin/access/feature-mutations/${encodeURIComponent(error.details.mutation_id)}`, this.getStoredToken(), { method: 'GET' })
+                if (result.status === 'published' && result.entity_kind === 'group') {
                     this.assertCurrentOwner(owner)
-                    return this.getMembershipPlan(result.entity_key)
+                    return this.getAccessGroup(result.entity_key)
                 }
             }
             throw error
         }
     }
 
-    /** Paginated accounts with plan, usage, and PAYG balances. Root only. */
-    async listMembershipMembers(params: MembershipMemberListParams = {}): Promise<MembershipMemberListResponse> {
+    /** Account usage across workspaces. Root only. */
+    async listCreditAccounts(params: CreditAccountListParams = {}): Promise<CreditAccountListResponse> {
         const token = this.getStoredToken()
         const query = new URLSearchParams()
-        if (params.plan_code) query.set('plan_code', params.plan_code)
+        if (params.group_code) query.set('group_code', params.group_code)
         if (params.search) query.set('search', params.search)
         if (params.sort) query.set('sort', params.sort)
         if (params.limit != null) query.set('limit', String(params.limit))
         if (params.offset != null) query.set('offset', String(params.offset))
         const suffix = query.toString()
-        return this.authenticatedRequest<MembershipMemberListResponse>(
-            `/admin/billing/memberships${suffix ? `?${suffix}` : ''}`,
+        return this.authenticatedRequest<CreditAccountListResponse>(
+            `/admin/credits/accounts${suffix ? `?${suffix}` : ''}`,
             token,
             { method: 'GET' },
         )
     }
 
-    /** Move one account onto a plan (root override; custom plans survive billing reconcile). */
-    async assignMembershipPlan(body: MembershipAssignRequest): Promise<MembershipAssignResponse> {
+    /** Change feature access independently of the credit account. */
+    async assignAccessGroup(body: AccessAssignRequest): Promise<AccessAssignResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<MembershipAssignResponse>('/admin/billing/memberships/assign', token, {
+        return this.authenticatedRequest<AccessAssignResponse>('/admin/access/assign', token, {
             method: 'POST',
             body: body as unknown as BodyInit,
         })
     }
 
-    /** Aggregate membership KPIs: members per plan, usage today / this month, wallets. */
-    async getMembershipOverview(): Promise<MembershipOverviewResponse> {
+    getCredits(): Promise<CreditBalance> {
+        return this.authenticatedRequest('/user/credits', this.getStoredToken(), { omitWorkspaceScope: true, cache: 'no-store' })
+            .then(readCredits)
+    }
+
+    quoteMedia(input: MediaQuoteRequest, signal: AbortSignal): Promise<MediaQuote> {
+        const key = this.createClientId('mw-preview')
+        return this.authenticatedRequest('/user/credits/quote', this.getStoredToken(), {
+            method: 'POST', omitWorkspaceScope: true, cache: 'no-store', signal, headers: creditHeaders(key),
+            body: JSON.stringify({ ...input, request_id: key }),
+        }).then(row => readMediaQuote(row, key, input))
+    }
+
+    getCreditReceipt(key: string, signal?: AbortSignal): Promise<CreditReceipt> {
+        return this.authenticatedRequest('/user/credits/operations/' + encodeURIComponent(key), this.getStoredToken(),
+            { omitWorkspaceScope: true, cache: 'no-store', signal }).then(row => readCreditReceipt(row, key))
+    }
+
+    getCreditHistory(before?: string, signal?: AbortSignal): Promise<CreditPage> {
+        const cursor = before ? '?before=' + encodeURIComponent(before) : ''
+        return this.authenticatedRequest('/user/credits/operations' + cursor, this.getStoredToken(),
+            { omitWorkspaceScope: true, cache: 'no-store', signal }).then(readCreditPage)
+    }
+
+    getAdminCredits(userId: number): Promise<AdminCredits> {
+        return this.authenticatedRequest('/admin/credits/accounts/' + userId, this.getStoredToken(), { omitWorkspaceScope: true, cache: 'no-store' })
+            .then(row => readAdminCredits(row, userId))
+    }
+
+    adjustDevCredits(input: CreditAdjustment): Promise<{ event_id?: string; correction_id?: string; replayed: boolean }> {
+        const grant = 'grant_id' in input ? input.grant_id : undefined
+        const path = 'action_id' in input ? `actions/${encodeURIComponent(input.action_id)}/corrections`
+            : 'period' in input ? 'resets' : grant ? `dev-grants/${grant}/adjustments` : 'dev-grants'
+        return this.authenticatedRequest('/admin/credits/' + path, this.getStoredToken(), {
+            omitWorkspaceScope: true, method: 'POST',
+            body: JSON.stringify({ ...input, grant_id: undefined, action_id: undefined, policy_revision: CREDIT_POLICY }),
+        })
+    }
+
+    async getCreditOverview(): Promise<CreditOverviewResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<MembershipOverviewResponse>('/admin/billing/membership-overview', token, {
+        return this.authenticatedRequest<CreditOverviewResponse>('/admin/credits/usage', token, {
             method: 'GET',
-        })
-    }
-
-    // --- Subscriptions & PAYG checkout (api.auth-backed billing) -----------
-
-    /** Static plan + credit-pack catalog with a live `enabled` flag. Any authed user. */
-    async getBillingPlans(): Promise<BillingPlanCatalogResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<BillingPlanCatalogResponse>('/billing/plans', token, {
-            method: 'GET',
-        })
-    }
-
-    /** Start a Stripe subscription Checkout. Redirect the browser to the returned `url`. */
-    async createSubscriptionCheckout(planCode: string): Promise<BillingCheckoutSessionResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<BillingCheckoutSessionResponse>('/billing/subscription/checkout', token, {
-            method: 'POST',
-            body: { plan_code: planCode } as unknown as BodyInit,
-        })
-    }
-
-    /** Start a Stripe one-time Checkout for a PAYG credit pack. Redirect to the returned `url`. */
-    async createCreditCheckout(creditProductCode: string): Promise<BillingCheckoutSessionResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<BillingCheckoutSessionResponse>('/billing/credits/checkout', token, {
-            method: 'POST',
-            body: { credit_product_code: creditProductCode } as unknown as BodyInit,
-        })
-    }
-
-    /** Create a restricted Stripe Portal session (cancel / payment method). Redirect to `url`. */
-    async createBillingPortal(returnUrl?: string): Promise<BillingPortalSessionResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<BillingPortalSessionResponse>('/billing/portal', token, {
-            method: 'POST',
-            body: { return_url: returnUrl ?? null } as unknown as BodyInit,
-        })
-    }
-
-    /**
-     * Pull api.auth billing/Patreon facts and apply them to the local membership.
-     * Idempotent — safe to call on checkout return and whenever the billing UI opens.
-     */
-    async reconcileBilling(): Promise<BillingReconcileResponse> {
-        const token = this.getStoredToken()
-        return this.authenticatedRequest<BillingReconcileResponse>('/billing/reconcile', token, {
-            method: 'POST',
         })
     }
 
@@ -2908,7 +2980,7 @@ class ApiService {
         this.assertVoicesEnabled()
         const token = this.getStoredToken()
         return this.authenticatedRequest<VoicePresetPreviewResponse>('/voice-presets/preview', token, {
-            method: 'POST',
+            method: 'POST', headers: { 'X-Credit-Max': String(body.max_credit_cost ?? 0) },
             body: body as unknown as BodyInit,
             signal: options.signal,
             omitWorkspaceScope: true,
@@ -2935,7 +3007,10 @@ class ApiService {
 
     async previewVoicePerformance(body: import('@/shared').AuthoredVoicePreview, signal?: AbortSignal): Promise<VoicePresetPreviewResponse> {
         this.assertVoicesEnabled()
-        return this.authenticatedRequest('/voice-performance/preview', this.getStoredToken(), { method: 'POST', body: body as unknown as BodyInit, signal, omitWorkspaceScope: true })
+        return this.authenticatedRequest('/voice-performance/preview', this.getStoredToken(), {
+            method: 'POST', headers: { 'X-Credit-Max': String(body.max_credit_cost ?? 0) },
+            body: body as unknown as BodyInit, signal, omitWorkspaceScope: true,
+        })
     }
 
     /** `POST /character-chats/{id}/voice/refresh` with `{}`: the raw chat DTO (normalise and strip before any echo). */
@@ -3623,6 +3698,60 @@ class ApiService {
         return this.authenticatedRequest<LorebookAttachment[]>(`/lorebook-attachments${suffix}`, token, {
             method: 'GET',
         })
+    }
+
+    async loreNovelUsage(bookId: string, skip = 0) {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<{ version: 1; items: { id: string; label: string; copies: number }[]; more: boolean }>(
+            `/lorebooks/${encodeURIComponent(bookId)}/usage?skip=${skip}`, this.getStoredToken(), { method: 'GET' })
+        if (result?.version !== 1 || typeof result.more !== 'boolean' || !validDestinations(result.items)
+            || !result.items.every(row => Number.isSafeInteger(row.copies) && row.copies > 0)) throw new ApiError(502, 'Invalid Codex usage')
+        return result
+    }
+
+    async loreDestinations(targetKind: LorebookTargetKind, q = '', skip = 0) {
+        this.assertLorebooksEnabled()
+        const params = new URLSearchParams({ targetKind, q, skip: String(skip) })
+        const result = await this.authenticatedRequest<unknown>(`/lorebook-targets?${params}`, this.getStoredToken(), { method: 'GET' })
+        if (!validDestinations(result)) throw new ApiError(502, 'Invalid destinations')
+        return result
+    }
+
+    async captureLorebook(book: Lorebook, targetKind: LorebookTargetKind, targetId: string | null, omitPending: boolean) {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<LorebookAttachment>(`/lorebooks/${encodeURIComponent(book.id)}/snapshots`, this.getStoredToken(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceStamp: book.sourceStamp, targetKind, targetId, omitPending }),
+        })
+        if (result?.lorebookId !== book.id || result.targetKind !== targetKind || result.targetId !== targetId
+            || result.mode !== 'snapshot' || result.snapshot?.id !== book.id) throw new ApiError(502, 'Invalid snapshot')
+        return result
+    }
+
+    async simulateLore(book: Lorebook, sample: string, targetKind: SimulationTarget, targetId: string | null) {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>('/lorebooks/activation-preview/v2', this.getStoredToken(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ policyVersion: 2, draft: serializeLorebookSnapshot(book), sample, targetKind, targetId }),
+        })
+        if (!validSimulation(result)) throw new ApiError(502, 'Invalid lore simulation')
+        return result
+    }
+
+    async replyLore(family: LoreFamily, id: number, messageId: number, skip = 0) {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>(`/${family}/${id}/messages/${messageId}/lore?skip=${skip}`,
+            this.getStoredToken(), { method: 'GET' })
+        if (!validReport(result)) throw new ApiError(502, 'Invalid lore record')
+        return result
+    }
+
+    async sessionLore(family: LoreFamily, id: number, command?: LoreChange & { requestId: string; revision: number }) {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>(`/${family}/${id}/lore-events`, this.getStoredToken(),
+            command ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) } : { method: 'GET' })
+        if (!validContinuity(result)) throw new ApiError(502, 'Invalid lore events')
+        return result
     }
 
     async putLorebookAttachment(attachment: Partial<LorebookAttachment> | Record<string, unknown>): Promise<LorebookAttachment> {
@@ -4361,6 +4490,7 @@ class ApiService {
                         const saved: Record<string, unknown> = { ...event }
                         delete saved.type
                         delete saved.request_id
+                        delete saved.credit_receipt
                         result = saved as T
                     }
                 }
@@ -4596,13 +4726,24 @@ class ApiService {
         return result
     }
 
-    async applyLorebookProposal(conversationId: number, proposal: LorebookProposal, confirmDeletions: boolean): Promise<LorebookApplyReceipt> {
+    async reviewLoreSelection(conversationId: number, proposal: LorebookProposal, ids: number[]): Promise<LorebookSelection> {
         this.assertLorebooksEnabled()
-        const result = await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/lorebook-proposals/${encodeURIComponent(proposal.request_id)}/apply`, this.getStoredToken(), {
+        const result = await this.authenticatedRequest<LorebookSelection>(`/assistant/conversations/${conversationId}/lorebook-proposals/${encodeURIComponent(proposal.request_id)}/review-selection`, this.getStoredToken(), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ review_hash: proposal.review_hash, confirm_deletions: confirmDeletions }),
+            body: JSON.stringify({ review_hash: proposal.review_hash, operation_ids: ids }),
         })
-        if (!isLorebookReceipt(result) || result.review_hash !== proposal.review_hash || proposal.book_id && result.book_id !== proposal.book_id)
+        if (!isSelection(result, proposal, ids)) throw new ApiError(502, 'Invalid selection')
+        return { selection_hash: result.selection_hash, operation_ids: ids, examples: result.examples }
+    }
+
+    async applyLorebookProposal(conversationId: number, proposal: LorebookProposal, confirmDeletions: boolean, selection?: LorebookSelection): Promise<LorebookApplyReceipt> {
+        this.assertLorebooksEnabled()
+        const result = await this.authenticatedRequest<unknown>(`/assistant/conversations/${conversationId}/lorebook-proposals/${encodeURIComponent(proposal.request_id)}/${selection ? 'apply-selection' : 'apply'}`, this.getStoredToken(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ review_hash: proposal.review_hash, confirm_deletions: confirmDeletions, selection_hash: selection?.selection_hash, operation_ids: selection?.operation_ids }),
+        })
+        if (!isLorebookReceipt(result) || result.selection_hash !== selection?.selection_hash || JSON.stringify(result.operation_ids) !== JSON.stringify(selection?.operation_ids)
+            || result.review_hash !== proposal.review_hash || proposal.book_id && result.book_id !== proposal.book_id)
             throw new ApiError(502, 'Invalid lorebook apply receipt.')
         return result
     }
@@ -5172,13 +5313,22 @@ class ApiService {
      * was slow to create: frames and the listing still deliver it.
      * `credentials` (a personal profile's key) only ever travels over HTTPS.
      */
-    async generateChatMessageImage(basePath: ChatImageBasePath, sessionId: number, messageId: number, body: ChatImageGenerateBody = {}): Promise<ChatImageGeneration | null> {
+    async generateChatMessageImage(basePath: ChatImageBasePath, sessionId: number, messageId: number, body: ChatImageGenerateBody = {},
+        approval?: { maxCredits: number; profileVersion?: number }): Promise<ChatImageGeneration | null> {
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
-        const value = await trackResourceTaskRequest(() => this.authenticatedRequest<unknown>(
-            chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), {
-                method: 'POST',
-                cache: 'no-store',
-                body: body as unknown as BodyInit,
+        const key = this.createClientId('mw-scene')
+        const value = await trackResourceTaskRequest(() => this.createMediaJob('image_generation', key, undefined,
+            () => this.authenticatedRequest<unknown>(
+                chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), {
+                    method: 'POST', cache: 'no-store', headers: {
+                        'X-Request-Id': key,
+                        ...(approval ? { 'X-Credit-Max': String(approval.maxCredits) } : {}),
+                        ...(approval?.profileVersion !== undefined ? { 'X-Image-Profile-Version': String(approval.profileVersion) } : {}),
+                    },
+                    body: body as unknown as BodyInit,
+                }), async jobId => {
+                const jobs = await this.listChatMessageImages(basePath, sessionId, messageId)
+                return { generation: jobs.find(job => job.job_id === jobId) ?? null }
             }), this.workspaceScope?.workspaceId ?? null)
         const generation = value && typeof value === 'object' ? (value as { generation?: unknown }).generation : undefined
         if (generation === null) return null
@@ -5494,14 +5644,16 @@ class ApiService {
     async generateCardPortrait(body: CardPortraitRequest, options: AiCardRequestOptions = {}): Promise<ImageJobPublicResponse> {
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
         const token = this.getStoredToken()
-        return trackResourceTaskRequest(() => this.authenticatedRequest<ImageJobPublicResponse>('/images/card-portrait', token, {
-            method: 'POST',
-            cache: 'no-store',
-            headers: this.aiHeaders(options),
-            body: body as unknown as BodyInit,
-            signal: options.signal,
-            timeoutMs: options.timeoutMs,
-        }), this.workspaceScope?.workspaceId ?? null)
+        const headers = this.aiHeaders(options)
+        return trackResourceTaskRequest(() => this.createMediaJob('card_image_generation', headers['X-Request-Id'], options.signal,
+            () => this.authenticatedRequest<ImageJobPublicResponse>('/images/card-portrait', token, {
+                method: 'POST', cache: 'no-store', headers,
+                body: body as unknown as BodyInit, signal: options.signal, timeoutMs: options.timeoutMs,
+            }), async jobId => {
+                const job = await this.getImageJob(jobId)
+                if (job.job_id !== jobId) throw new ApiError(502, 'Unexpected image job.')
+                return job
+            }), this.workspaceScope?.workspaceId ?? null)
     }
 
     // --- Image profiles ----------------------------------------------------
@@ -5616,7 +5768,11 @@ class ApiService {
         let query = `status=${encodeURIComponent(status)}&limit=${limit}&offset=${offset}`
         if (opts.cardType) query += `&card_type=${encodeURIComponent(opts.cardType)}`
         if (opts.cardId) query += `&card_id=${encodeURIComponent(opts.cardId)}`
-        return this.authenticatedRequest(`/images/jobs?${query}`, token, { method: 'GET' })
+        const page = await this.authenticatedRequest<unknown>(`/images/jobs?${query}`, token, { method: 'GET' })
+        return this.workflowResult(page, (result): result is ImageJobListResponse => {
+            const items = (result as ImageJobListResponse | null)?.items
+            return Array.isArray(items) && items.every(item => item && (item.credit === undefined || validCompactCredit(item.credit)))
+        })
     }
 
     /** Soft-delete a generated image asset (removes it from the gallery). */
@@ -5635,13 +5791,17 @@ class ApiService {
      */
     async generateThemeSong(body: ThemeSongCreateRequest, options: AiCardRequestOptions = {}): Promise<ThemeSongJobPublic> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>('/theme-songs', token, {
-            method: 'POST',
-            headers: this.aiHeaders(options),
-            body: body as unknown as BodyInit,
-            signal: options.signal,
-            timeoutMs: options.timeoutMs,
-        }).then((value) => this.workflowResult(value, (value): value is ThemeSongJobPublic => verifyThemeSongJob(value)
+        const headers = this.aiHeaders(options)
+        return this.createMediaJob('theme_song_generation', headers['X-Request-Id'], options.signal,
+            () => this.authenticatedRequest<unknown>('/theme-songs', token, {
+                method: 'POST', headers, body: body as unknown as BodyInit,
+                signal: options.signal, timeoutMs: options.timeoutMs,
+            }), async jobId => {
+                const job = await this.authenticatedRequest<unknown>('/theme-songs/jobs/' + encodeURIComponent(jobId),
+                    this.getStoredToken(), { cache: 'no-store', signal: options.signal })
+                if (!verifyThemeSongJob(job) || job.job_id !== jobId) throw new ApiError(502, 'Unexpected song job.')
+                return job
+            }).then((value) => this.workflowResult(value, (value): value is ThemeSongJobPublic => verifyThemeSongJob(value)
             && value.target.type === body.target_type && value.target.id === body.target_id
             && value.instrumental === (body.instrumental ?? false)
             && (body.model_alias === undefined || value.model_alias === body.model_alias)))

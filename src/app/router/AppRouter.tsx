@@ -3,7 +3,8 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Application routing logic
  */
 
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
+import { AssistantDock, AssistantDrafts, createMessageDrafts } from '@/features/creation/common/components/assistant/assistantSession'
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigation, useData, useAuth, useWorkspace } from '../hooks'
 import { NavigationCoordinatorContext } from '../providers/NavigationProvider'
 import { Sidebar } from '../../ui/components/Sidebar'
@@ -73,7 +74,6 @@ const ProfilePage = lazy(() => import('../../features/profile/components/Profile
 const AiSettingsPage = lazy(() => import('../../features/aiSettings/AiSettingsPage').then(m => ({ default: m.AiSettingsPage })))
 const AdminLlmProfilesPage = lazy(() => import('../../features/llmProfiles/LlmProfilesPage').then(m => ({ default: m.AdminLlmProfilesPage })))
 const AdminImageProfilesPage = lazy(() => import('../../features/imageProfiles/ImageProfilesPage').then(m => ({ default: m.AdminImageProfilesPage })))
-const BillingPage = lazy(() => import('../../features/billing/components/BillingPage').then(m => ({ default: m.BillingPage })))
 const PasswordResetPage = lazy(() => import('../../features/auth/PasswordResetPage').then(m => ({ default: m.PasswordResetPage })))
 const EmailVerifyPage = lazy(() => import('../../features/auth/EmailVerifyPage').then(m => ({ default: m.EmailVerifyPage })))
 const GoogleCallbackPage = lazy(() => import('../../features/auth/GoogleCallbackPage').then(m => ({ default: m.GoogleCallbackPage })))
@@ -82,7 +82,7 @@ const LegalPage = lazy(() => import('../../features/legal/components/LegalPage')
 const AdminVoicesPage = lazy(() => import('../../features/admin/voices/components/AdminVoicesPage').then(m => ({ default: m.AdminVoicesPage })))
 const VoiceStudioPage = lazy(() => import('../../features/voices/components/VoiceStudioPage').then(m => ({ default: m.VoiceStudioPage })))
 const AdminCreditCodesPage = lazy(() => import('../../features/admin/creditCodes/components/AdminCreditCodesPage').then(m => ({ default: m.AdminCreditCodesPage })))
-const AdminMembershipPage = lazy(() => import('../../features/admin/membership/components/AdminMembershipPage').then(m => ({ default: m.AdminMembershipPage })))
+const AdminAccountsPage = lazy(() => import('../../features/admin/accounts/components/AdminAccountsPage').then(m => ({ default: m.AdminAccountsPage })))
 const NotFoundPage = lazy(() => import('../../features/errorPages/components/NotFoundPage').then(m => ({ default: m.NotFoundPage })))
 const GuestGateRoute = lazy(() => import('./GuestGateRoute').then(m => ({ default: m.GuestGateRoute })))
 
@@ -106,6 +106,9 @@ export function AppRouter() {
     const coordinator = useContext(NavigationCoordinatorContext)
     const cardPreview = useCardPreviewModal()
     const mainRef = useRef<HTMLElement>(null)
+    const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null)
+    // A login change retires only assistant drafts. It must not remount public routes such as email verification.
+    const assistantDrafts = useMemo(() => createMessageDrafts(accountKey), [accountKey])
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     // The hash can name a mode or card type with a grant of its own (group chats, adventures).
     const pageEnabled = isRouteFeatureEnabled(currentPage, currentHash)
@@ -188,6 +191,8 @@ export function AppRouter() {
                 block — an absolute descendant with no positioned ancestor (an
                 `sr-only` label) would otherwise anchor to the document, escape
                 this scroll and give the whole page a second scrollbar. */}
+            <AssistantDock.Provider value={assistantDock}>
+            <AssistantDrafts.Provider value={assistantDrafts}>
             <main ref={mainRef} data-app-main className={cx('relative flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto', guestHome && 'scroll-pt-24')}>
                 {!chromeHidden && <MobileTopBar onOpenNav={() => setMobileNavOpen(true)} />}
                 <ServicesDownBanner />
@@ -283,14 +288,13 @@ export function AppRouter() {
                                     {currentPage === 'ai-settings' && <AiSettingsPage key={accountKey} />}
                                     {currentPage === 'admin-llm-profiles' && <AdminLlmProfilesPage key={accountKey} />}
                                     {currentPage === 'admin-image-profiles' && <AdminImageProfilesPage key={accountKey} />}
-                                    {currentPage === 'billing' && <BillingPage />}
                                     {currentPage === 'password-reset' && <PasswordResetPage />}
                                     {currentPage === 'verify-email' && <EmailVerifyPage />}
                                     {currentPage === 'google-callback' && <GoogleCallbackPage />}
                                     {currentPage === 'voice-studio' && <VoiceStudioPage />}
                                     {currentPage === 'admin-voices' && <AdminVoicesPage />}
                                     {currentPage === 'admin-credit-codes' && <AdminCreditCodesPage />}
-                                    {currentPage === 'admin-membership' && <AdminMembershipPage />}
+                                    {currentPage === 'admin-accounts' && <AdminAccountsPage />}
                                     {currentPage === 'docs' && <DocsPage />}
                                     {currentPage === 'about' && <LegalPage page="about" />}
                                     {currentPage === 'contact' && <LegalPage page="contact" />}
@@ -304,6 +308,9 @@ export function AppRouter() {
                     </ErrorBoundary>
                 )}
             </main>
+            </AssistantDrafts.Provider>
+            </AssistantDock.Provider>
+            <div ref={setAssistantDock} className="empty:hidden" />
 
             {!chromeHidden && <SidebarNavDrawer open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />}
             {/* Origin links, creator returns and creation-origin cleanup for the switch coordinator. */}

@@ -3,7 +3,7 @@ import { dateFromApiTimestamp } from '@/utils/time'
 
 /**
  * Convert a `datetime-local` field value (`YYYY-MM-DDTHH:mm`, local wall clock)
- * to the timestamp shape the admin billing endpoints accept, or null when
+ * to the timestamp shape the credit grant endpoints accept, or null when
  * blank/invalid.
  *
  * The API parses `expires_at` with Python's `datetime.fromisoformat` and then

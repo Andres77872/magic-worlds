@@ -149,6 +149,7 @@ function ItemCreatorForm() {
     const [imageUrl, setImageUrl] = useState<string | undefined>(editingItem?.image_url)
     const [themeSongUrl, setThemeSongUrl] = useState<string | undefined>(editingItem?.theme_song_url)
     const savedIdRef = useRef<string | null>(editingItem?.id ?? null)
+    const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
@@ -461,6 +462,9 @@ function ItemCreatorForm() {
 
     const chatbot = (
         <AssistantChatbot
+            launcherHost={assistantHost}
+            dirty={dirty}
+            historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'item',
@@ -493,7 +497,7 @@ function ItemCreatorForm() {
     if (template === undefined && !editingItem && !routeHasId) {
         return (
             <>
-                <CreatorIntro title={t('creation.item.createTitle')} icon={<Icon icon={Gem} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.item.createTitle')} icon={<Icon icon={Gem} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
                     <TemplateGallery
                         templates={ITEM_TEMPLATES}
                         fields={itemFields}
@@ -529,6 +533,7 @@ function ItemCreatorForm() {
     return (
         <>
         <CreatorStudio
+            assistantRef={setAssistantHost}
             title={editingItem ? t('creation.item.editTitle') : t('creation.item.createTitle')}
             icon={<Icon icon={Gem} size={28} />}
             onBack={handleStudioBack}

@@ -10,7 +10,7 @@ function voice(index: number, extra: Partial<CatalogVoice> = {}): CatalogVoice {
     return {
         voice_key: key(index), display_name: `Voice ${index}`, description: null, gender: null, age: null, accent: null,
         primary_language: 'en', languages: [], tags: [], house_voice: false, call_eligible: true, status: 'active',
-        disable_at: null, locked: false, min_plan: null, replacement: null, ...extra,
+        disable_at: null, locked: false, required_group: null, replacement: null, ...extra,
     }
 }
 

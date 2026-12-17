@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { AccountCredits } from '@/features/credits/CreditsProvider'
+import { voiceBalance } from '@/features/credits/credit.fixtures'
+import type { ReactElement } from 'react'
+
+function render(ui: ReactElement) {
+    return mount(ui, { wrapper: ({ children }) => <AccountCredits signedIn>{children}</AccountCredits> })
+}
+
+import { act, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NavigationContext } from '@/app/providers/NavigationProvider'
@@ -9,7 +17,7 @@ import { audioClips } from '@/shared/voice/audioClipCache'
 import { paidPreviewResponse } from '@/test-utils/previewBilling'
 import { CAPABILITIES_FISH, CATALOG_FISH, PRESET_FISH } from '../fishFixtures'
 import {
-    CAPABILITIES_EL_PLUS,
+    ELEVENLABS_CAPABILITIES,
     CATALOG_ELDRIN,
     CATALOG_MAREN_HOUSE,
     CATALOG_ORRIN_UNTESTED,
@@ -38,7 +46,7 @@ const api = {
     createVoicePreset: vi.fn(),
     updateVoicePreset: vi.fn(),
     previewVoice: vi.fn(),
-    getUserProfile: vi.fn(),
+    getCredits: vi.fn(),
     fetchProtectedMediaBlob: vi.fn(),
 }
 
@@ -61,7 +69,7 @@ const data = {
     saved: [] as VoicePreset[],
     catalog: [] as CatalogVoice[],
     preferred: 'en' as string | null,
-    capabilities: CAPABILITIES_EL_PLUS as VoiceCapabilities | null,
+    capabilities: ELEVENLABS_CAPABILITIES as VoiceCapabilities | null,
 }
 
 function contextNow(keys: readonly string[] = []): VoiceContext {
@@ -119,14 +127,14 @@ beforeEach(() => {
     data.saved = [PRESET_V2_USER, PRESET_V2_GLOBAL]
     data.catalog = [...CATALOG_PAGE]
     data.preferred = 'en'
-    data.capabilities = CAPABILITIES_EL_PLUS
+    data.capabilities = ELEVENLABS_CAPABILITIES
     api.getVoiceContext.mockReset().mockImplementation(async (_held: unknown, query: { keys?: string[] } = {}) => contextNow(query.keys))
     api.listVoiceCatalog.mockReset().mockResolvedValue({ items: [CATALOG_ELDRIN], next_cursor: null })
     api.deleteVoicePreset.mockReset().mockResolvedValue(undefined)
     api.createVoicePreset.mockReset().mockResolvedValue(PRESET_V2_USER)
     api.updateVoicePreset.mockReset().mockResolvedValue(PRESET_V2_USER)
     api.previewVoice.mockReset().mockResolvedValue({ cache_key: 'k', previews_left: 4, source: 'render' })
-    api.getUserProfile.mockReset().mockResolvedValue({ membership: { plan_code: 'pro' } })
+    api.getCredits.mockReset().mockResolvedValue(voiceBalance(6))
     api.fetchProtectedMediaBlob.mockReset().mockResolvedValue(new Blob(['mp3'], { type: 'audio/mpeg' }))
 })
 
@@ -452,10 +460,9 @@ describe('VoiceStudio (R1-FE-02)', () => {
     })
 
     describe('usage strip and credit previews (AC-S3, AC-P5)', () => {
-        const usage = { narration_chars_used: 2_000, narration_chars_limit: 12_000, call_seconds_used: 330, call_seconds_limit: 1_800 }
 
         it('shows previews, narration characters and call minutes left today from the usage DTO', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 12, limits: { voice_preview: { daily_limit: 20 } }, ...usage } })
+            api.getCredits.mockResolvedValue(voiceBalance(12, 20, 2_000, 330))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 11, free_previews_left: 0, source: 'render' }, 12))
             render(<VoiceStudioPage />)
             const strip = await screen.findByRole('list', { name: 'Voice allowance today' })
@@ -476,7 +483,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('an untuned card whose voice has no sample renders: "1 credit" and the confirmation (AC-P5)', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 12, limits: { voice_preview: { daily_limit: 20 } } } })
+            api.getCredits.mockResolvedValue(voiceBalance(12, 20))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 11 }, 12))
             // The BFF sends `sample_url: null` for a language without a sample, so it renders (metered).
             data.catalog = [CATALOG_ELDRIN, silentMaren, CATALOG_SELA_LEAVING]
@@ -494,7 +501,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('asks again when another account signs in to the same tab', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 12, limits: { voice_preview: { daily_limit: 20 } } } })
+            api.getCredits.mockResolvedValue(voiceBalance(12, 20))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 11 }, 12))
             const { unmount } = render(<VoiceStudioPage />)
             await findSaved('Harbour master')
@@ -516,14 +523,15 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('shows the previews left that the voice data carried before the account’s own read answers', async () => {
-            api.getUserProfile.mockReturnValue(new Promise(() => undefined))
+            api.getCredits.mockReturnValue(new Promise(() => undefined))
             api.getVoiceContext.mockImplementation(async () => ({ ...contextNow(), allowance: { previewsLeft: 6, freePreviewsLeft: 0 } }))
             render(<VoiceStudioPage />)
             expect(await within(await screen.findByRole('list', { name: 'Voice allowance today' })).findByText('Previews left today: 6')).toBeInTheDocument()
             expect(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PAID })).toBeInTheDocument()
         })
 
-        it('hides the strip when the server reports no usage', async () => {
+        it('hides the strip when the balance is unavailable', async () => {
+            api.getCredits.mockRejectedValue(new Error('offline'))
             render(<VoiceStudioPage />)
             await findSaved('Harbour master')
             expect(screen.queryByTestId('voice-usage-strip')).not.toBeInTheDocument()
@@ -531,7 +539,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('keeps card cache probes available at the hard limit', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 0, limits: { voice_preview: { daily_limit: 20 } } } })
+            api.getCredits.mockResolvedValue(voiceBalance(0, 20))
             render(<VoiceStudioPage />)
             await findSaved('Harbour master')
             await waitFor(() => expect(within(cardOf('Harbour master')).getByRole('button', { name: HARBOUR_PREVIEW })).toBeEnabled())
@@ -573,14 +581,14 @@ describe('VoiceStudio (R1-FE-02)', () => {
             expect(within(cardOf('Fireside narrator')).queryByTestId('preset-card-free-sample')).not.toBeInTheDocument()
         })
 
-        it('"Not enough credits" links to the membership page (05 §6.4)', async () => {
-            api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'membership_quota_exceeded' }))
+        it('"Not enough credits" links to the credits page (05 §6.4)', async () => {
+            api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'CREDIT_SOURCE_INSUFFICIENT' }))
             render(<VoiceStudioPage />)
             await findSaved('Harbour master')
             fireEvent.click(within(cardOf('Harbour master')).getByRole('button', { name: HARBOUR_PREVIEW }))
             const card = cardOf('Harbour master')
             expect(await within(card).findByRole('alert')).toHaveTextContent('Not enough credits for another preview.')
-            const link = within(card).getByRole('link', { name: 'View membership' })
+            const link = within(card).getByRole('link', { name: 'View credits' })
             expect(link).toHaveAttribute('href', '#/profile')
             // Nothing unsaved on the page: the same tab.
             expect(link).not.toHaveAttribute('target')
@@ -611,7 +619,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('the usage strip shows the danger daily_limit badge when no narration is left (05 §7.7)', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 3, narration_chars_used: 12_000, narration_chars_limit: 12_000, call_seconds_used: 0, call_seconds_limit: 1_800 } })
+            api.getCredits.mockResolvedValue(voiceBalance(3, 20, 12_000))
             render(<VoiceStudioPage />)
             const strip = await screen.findByRole('list', { name: 'Voice allowance today' })
             await waitFor(() => expect(strip).toHaveTextContent('Narration left today: 0 characters'))
@@ -621,7 +629,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('no daily_limit badge while narration is left', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 3, narration_chars_used: 11_999, narration_chars_limit: 12_000 } })
+            api.getCredits.mockResolvedValue(voiceBalance(3, 20, 11_999))
             render(<VoiceStudioPage />)
             const strip = await screen.findByRole('list', { name: 'Voice allowance today' })
             await waitFor(() => expect(strip).toHaveTextContent('Narration left today: 1 character'))
@@ -629,7 +637,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
         })
 
         it('at the hard limit the free-sample card stays playable with its helper, and plays without a request', async () => {
-            api.getUserProfile.mockResolvedValue({ membership: { plan_code: 'pro', previews_left: 0, limits: { voice_preview: { daily_limit: 20 } } } })
+            api.getCredits.mockResolvedValue(voiceBalance(0, 20))
             render(<VoiceStudioPage />)
             await findSaved('Fireside narrator')
             const sample = within(cardOf('Fireside narrator')).getByRole('button', { name: FIRESIDE_PREVIEW })

@@ -171,6 +171,7 @@ export function normalizeLorebook(raw: unknown): Lorebook {
     return {
         id,
         ...(typeof item.writeStamp === 'string' && /^[a-f0-9]{64}$/.test(item.writeStamp) ? { writeStamp: item.writeStamp } : {}),
+        ...(typeof item.sourceStamp === 'string' && /^[a-f0-9]{64}$/.test(item.sourceStamp) ? { sourceStamp: item.sourceStamp } : {}),
         name: stringValue(item.name, 'Untitled lorebook'),
         description: maybeString(item.description),
         tags: stringArray(item.tags),
@@ -232,10 +233,13 @@ export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): Lor
     if (!lorebook.name.trim()) {
         issues.push({ severity: 'error', code: 'name_required', message: 'Name the lorebook before saving.' })
     }
-    if (lorebook.settings.scanDepth < 1) {
+    // The SQL columns are signed INT and VARCHAR(255).
+    const integer = (n: number, min = 1) => Number.isInteger(n) && n >= min && n <= 2_147_483_647
+    if ([...lorebook.name].length > 255) issues.push({ severity: 'error', code: 'name_size', message: 'Name too long.' })
+    if (!integer(lorebook.settings.scanDepth)) {
         issues.push({ severity: 'error', code: 'scan_depth_invalid', message: 'Scan depth must be at least 1.' })
     }
-    if (lorebook.settings.tokenBudget < 1) {
+    if (!integer(lorebook.settings.tokenBudget)) {
         issues.push({ severity: 'error', code: 'token_budget_invalid', message: 'Token budget must be at least 1.' })
     }
     if (entries.length === 0 && !lorebookHasResourceContent(lorebook)) {
@@ -261,8 +265,18 @@ export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): Lor
     for (const entry of entries) {
         const title = entry.title.trim() || 'Untitled entry'
         const entryId = (entry as Partial<LorebookEntry>).id
+        if (!entry.title.trim() || entry.title !== entry.title.trim() || [...entry.title].length > 255) {
+            issues.push({ severity: 'error', code: 'entry_title', message: 'Invalid title.', entryId })
+        }
+        if (!integer(entry.priority, -2_147_483_648) || !integer(entry.insertionOrder, -2_147_483_648)
+            || entry.tokenBudget != null && !integer(entry.tokenBudget)) {
+            issues.push({ severity: 'error', code: 'entry_number', message: 'Invalid number.', messageParams: { title }, entryId })
+        }
         if (!entry.content.trim()) {
             issues.push({ severity: 'error', code: 'entry_content_required', message: `${title} needs prompt content.`, messageParams: { title }, entryId })
+        }
+        if (entry.selectiveLogic.startsWith('and_') && !entry.secondaryKeys.length) {
+            issues.push({ severity: 'warning', code: 'secondary_needed', message: 'Add a secondary key.', messageParams: { title }, entryId })
         }
         if (entry.keys.length === 0) {
             issues.push({ severity: 'warning', code: 'entry_keys_missing', message: `${title} needs activation keys.`, messageParams: { title }, entryId })

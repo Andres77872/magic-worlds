@@ -17,7 +17,7 @@ const ITEM = {
     call_eligible: true,
     status: 'active',
     disable_at: null,
-    locked: false, min_plan: null,
+    locked: false, required_group: null,
     replacement: null,
 }
 
@@ -30,14 +30,14 @@ describe('catalog readers', () => {
         const voice = toCatalogVoice(ITEM)!
         expect(voice.voice_key).toBe(ITEM.voice_key)
         expect(voice.languages[1].accepted_models).toEqual(['standard'])
-        expect(voice).toMatchObject({ house_voice: true, call_eligible: true, status: 'active', locked: false, min_plan: null, replacement: null })
+        expect(voice).toMatchObject({ house_voice: true, call_eligible: true, status: 'active', locked: false, required_group: null, replacement: null })
     })
 
     it('defaults missing optional fields and drops rows without a key or name', () => {
         expect(toCatalogVoice({ voice_key: 'vk_a', display_name: 'Ana' })).toEqual({
             voice_key: 'vk_a', display_name: 'Ana', description: null, gender: null, age: null, accent: null,
             primary_language: '', languages: [], tags: [], house_voice: false, call_eligible: false, status: 'active',
-            disable_at: null, locked: false, min_plan: null, replacement: null,
+            disable_at: null, locked: false, required_group: null, replacement: null,
         })
         expect(toCatalogVoice({ display_name: 'No key' })).toBeNull()
         expect(toCatalogVoice({ voice_key: 'vk_b' })).toBeNull()

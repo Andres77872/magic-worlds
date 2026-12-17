@@ -190,13 +190,13 @@ describe('AppRouter guest gate without feature grants', () => {
         expect(mocks.openLoginModal).toHaveBeenLastCalledWith('login')
     })
 
-    it('keeps the plan check for a signed-in account without the grant', async () => {
+    it('keeps the permission check for a signed-in account without the grant', async () => {
         setTestFeatureFlags({ communityCards: false }, { replace: true })
         mocks.isAuthenticated = true
         mocks.page = 'community'
         render(<AppRouter />)
 
-        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(await screen.findByText('This feature is not available for your account.')).toBeInTheDocument()
         expect(screen.queryByTestId('guest-gate')).not.toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: 'Community page' })).not.toBeInTheDocument()
     })

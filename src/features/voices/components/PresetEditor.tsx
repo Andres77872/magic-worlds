@@ -32,12 +32,12 @@
  * - Save sends the V2 body (EP-3): create and copy POST; edit PUTs to the
  *   saved voice's own `preset_id`. Every write marks the shared voice data
  *   stale (`voiceStore.invalidate()`), so every list shows it. A refused write
- *   (`voice_not_eligible`, `voice_plan_locked`, …) shows inline and keeps the
+ *   (`voice_not_eligible`, `voice_group_locked`, …) shows inline and keeps the
  *   draft; one refusing the voice itself also shows at the base-voice field,
  *   wired to it with `aria-describedby`, until another voice is chosen (AC-E6,
  *   05 §7.4; `voiceFieldErrorKey`, as in the character editor).
  * - Preview errors carry their 05 §6.4 action: "Not enough credits" links to
- *   the membership page (in a new tab, so the draft survives); a 409
+ *   the credits page (in a new tab, so the draft survives); a 409
  *   `voice_unavailable` offers "Pick another voice", which opens the list.
  * - The drawer title names the saved voice, and closing it (Cancel, ×, Escape,
  *   the scrim) with unsaved changes asks before discarding them (05 §10 Modals).
@@ -469,7 +469,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
                                     {item && (
                                         <VoiceBadges
                                             badges={baseBadges}
-                                            context={{ date: item.disable_at, minPlan: item.min_plan, language: checkedLanguage }}
+                                            context={{ date: item.disable_at, requiredGroup: item.required_group, language: checkedLanguage }}
                                         />
                                     )}
                                     {item && (
@@ -579,7 +579,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
                             : <PreviewAllowanceHint previewsLeft={preview.previewsLeft} loading={preview.loading} />}
                     </div>
                     {preview.sampleError && <p role="alert" className="font-ui text-caption text-blood-300">{preview.sampleError}</p>}
-                    <PreviewProblemNotice problem={preview.problem} onPickVoice={pickAnotherVoice} membershipInNewTab />
+                    <PreviewProblemNotice problem={preview.problem} onPickVoice={pickAnotherVoice} creditsInNewTab />
                     {clip ? (
                         <PreviewPlayer src={clip.src} volume={clip.volume} title={t('voices.editor.previewTitle')}
                             // The voice's own recording reads no fixed line: the player says it is the free sample.

@@ -172,7 +172,7 @@ describe('WorldCreator AI generation', () => {
         render(<WorldCreator />)
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Generate a glass desert' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a glass desert' } })
         fireEvent.click(screen.getByRole('button', { name: /send message/i }))
 
         await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))

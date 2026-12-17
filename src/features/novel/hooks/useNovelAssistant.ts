@@ -20,23 +20,25 @@ import { novelAssistantAdapter } from '../assistantAdapter'
 import { activeAssistantPreset, assistantSourceOptions, canRetireAssistantDraft, newAssistantDraft, withoutAction, type NovelAssistantDraft, type NovelAssistantPendingTurn } from '../persistence/assistantDraftJournal'
 import { presetReference, presetSnapshot, renderPreset } from '@/infrastructure/api/storyAssistantPresetContract'
 import { useNovelAssistantDrafts, type RetainedAssistantDraft } from './useNovelAssistantDrafts'
+import { conversationSettings } from '../utils/assistantIntent'
 import { summaryRefreshSettings } from '../utils/summaryStatus'
 import type { NovelAssistantSource } from './useNovelAssistantSource'
 import type { StoryWorkspace } from './useStoryWorkspace'
 
 interface Options {
+    handoffId?: number; onHandoff?: () => void
     open: boolean; source: NovelAssistantSource; workspace: StoryWorkspace; story: StoryOutline
     anchorSceneId: string; selection: StoryAnnotationSelection | null; readOnly: boolean; onAuthRequired: () => void
 }
 /** Primed source settings alone are not author content. */
 const authored = (draft: NovelAssistantDraft) => Boolean(draft.message || draft.title || draft.conversationId || draft.pending || draft.creation || draft.refinement)
-const signature = (draft: NovelAssistantDraft) => { const preset = activeAssistantPreset(draft); return canonicalJson([assistantSourceOptions(draft.settings, draft.message), draft.selection,draft.refinement??null,preset?presetReference(preset):null]) }
+const signature = (draft: NovelAssistantDraft) => { const preset = activeAssistantPreset(draft); return canonicalJson([assistantSourceOptions(conversationSettings(draft), draft.message), draft.selection,draft.refinement??null,preset?presetReference(preset):null]) }
 /** Refusals the author can fix (What it reads, or using a changed preset again); other failures keep the generic notice. */
 const BUDGET_NOTICES: Record<string, string> = { STORY_CONTEXT_OUTPUT_RESERVE_TOO_SMALL: 'reserveTooSmall', STORY_CONTEXT_BUDGET_EXCEEDED: 'budgetExceeded',
     STORY_ASSISTANT_PRESET_CHANGED: 'presetChanged', STORY_ASSISTANT_PRESET_MISMATCH: 'presetChanged' }
 
 /** Draft ownership, provider-free preparation, and the shared conversation/stream lifecycle. */
-export function useNovelAssistant({ open, source, workspace, story, anchorSceneId, selection, readOnly, onAuthRequired }: Options) {
+export function useNovelAssistant({ open, handoffId, onHandoff, source, workspace, story, anchorSceneId, selection, readOnly, onAuthRequired }: Options) {
     const { t } = useTranslation(), { isAuthenticated } = useAuth()
     const journals = useNovelAssistantDrafts(source.storyId, workspace)
     const [record, setRecord] = useState<RetainedAssistantDraft>(() => ({ schema: 1, write: newAssistantDraft(source.storyId, anchorSceneId, selection) }))
@@ -58,7 +60,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
     // The request a Send is dispatching for the first time; a resumed request is never in this slot.
     const firstSend = useRef<string | null>(null)
     const assistant = useAssistant({ adapter: novelAssistantAdapter, binding: { storyId: source.storyId, title: story.title, preview: review?.value ?? null },
-        workspaceId: workspace.workspaceId, isAuthenticated, onAuthRequired, resumeNewest: false,
+        workspaceId: workspace.workspaceId, isAuthenticated, onAuthRequired, resumeNewest: false, readOnly, initialConversationId: handoffId,
         // A first send the server never took left no request to check, stop or resume: the draft is reviewed again.
         onRefused: ({ requestId }) => {
             const pending = draftRef.current.write.pending
@@ -99,7 +101,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         && review.knownVersion === knownVersion && review.value.conversationId === conversation?.conversation_id
         && review.value.conversationVersion === conversation?.conversation_version && !conversation?.active_request_id && source.isCurrent() && workspace.isCurrent())
     const busy = working || assistant.status === 'streaming' || assistant.status === 'switching'
-    const valid = isAssistantContextRequest({ ...assistantSourceOptions(draft.settings, draft.message), sourceVersion: '0'.repeat(64) })
+    const valid = isAssistantContextRequest({ ...assistantSourceOptions(conversationSettings(draft), draft.message), sourceVersion: '0'.repeat(64) })
         &&(!draft.refinement||draft.settings.task==='suggest'&&draft.settings.anchorSceneId===draft.refinement.parent.sceneId
             &&!(!('variant'in draft.refinement)&&draft.refinement.parent.command==='continue'&&draft.settings.scope==='selection'))
     /** Compiles the prompt for the current draft without sending it. True once that prompt is the one a send would use. */
@@ -131,7 +133,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
                 await assistant.selectConversation(id)
                 if (!owned()) return false
             }
-            const value = await source.preview(id, assistantSourceOptions(captured.settings, captured.message), captured.selection, controller.signal,captured.refinement??null,activeAssistantPreset(captured))
+            const value = await source.preview(id, assistantSourceOptions(conversationSettings(captured), captured.message), captured.selection, controller.signal,captured.refinement??null,activeAssistantPreset(captured))
             if (!owned()) return false
             await assistant.reloadConversation({ currentHead: true })
             if (!owned()) return false
@@ -156,7 +158,7 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
             ...(completedExecutionId ? { outcome: { conversationId: pending.conversationId, result: {
                 status: 'completed' as const, request_id: pending.requestId, execution_id: completedExecutionId } } } : {}),
             ...(!latest.pending.stopRequested && latest.sequence === pending.draftSequence && latest.message.trim() === pending.body.message
-                ? { message: '',...(latest.refinement?{refinement:null}:{}),...(latest.preset?{preset:null}:{}) } : {}) })
+                ? { message: '', settings: { ...withoutAction(latest.settings), task: 'suggest' }, ...(latest.refinement?{refinement:null}:{}),...(latest.preset?{preset:null}:{}) } : {}) })
         setPrepared(false)
     }
     useEffect(() => {
@@ -380,6 +382,26 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         setReview(null); setPrepared(false); setNotice(t('novelEditor.assistant.presets.ready', { name: preset.name }))
         return 'applied'
     }
+    function primeTarget(sceneId: string, selected: StoryAnnotationSelection | null) {
+        const previous = draftRef.current.write
+        if (busy || previous.pending || !current()) return
+        const sameScene = previous.settings.anchorSceneId === sceneId
+        if (sameScene && canonicalJson(previous.settings.selection) === canonicalJson(selected)) return
+        if (!preserve()) return
+        // Keep unsent work in its own journal. A new scene starts with that scene as its source.
+        if (!sameScene || previous.message || previous.refinement || previous.creation && !previous.conversationId) {
+            assistant.newConversation()
+            const value = { schema: 1 as const, write: newAssistantDraft(source.storyId, sceneId, selected) }
+            draftRef.current = value
+            setRecord(value)
+        } else {
+            save({ settings: { ...withoutAction(previous.settings), anchorSceneId: sceneId, selection: selected,
+                scope: selected ? 'selection' : 'scene', task: 'suggest', sceneIds: [] } })
+        }
+        setReview(null)
+        setPrepared(false)
+        setNotice(null)
+    }
     function newDraft() {
         if (busy || !current() || !preserve()) return
         assistant.newConversation()
@@ -398,6 +420,8 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         if (busy || !current() || !preserve()) return
         const found = assistant.conversations.find(item => item.conversation_id === id)
         if (!found || found.kind !== 'novel' || found.story_id !== source.storyId) return
+        const retained = journals.items.find(item => item.write.conversationId === id && (item.write.message || item.write.pending))
+        if (retained) return recover(retained, true)
         const fresh = newAssistantDraft(source.storyId, anchorSceneId, selection)
         const value = journals.save({ ...fresh, conversationId: id, title: found.title ?? '' })
         if (!value) return
@@ -420,18 +444,37 @@ export function useNovelAssistant({ open, source, workspace, story, anchorSceneI
         else assistant.newConversation()
     }
     // A reload starts a new page writer; reopening resumes the newest unsent device draft instead of adding another one.
-    const resumed = useRef(false)
+    const resumed = useRef(Boolean(handoffId))
+    const consumedHandoff = useRef<number | null>(null)
+    useEffect(() => {
+        if (!handoffId || consumedHandoff.current === handoffId || !open || !current() || !assistant.ready || busy) return
+        if (conversation?.kind !== 'novel' || conversation.story_id !== source.storyId || conversation.conversation_id !== handoffId) return
+        let cancelled = false
+        queueMicrotask(() => {
+            if (cancelled || !current()) return
+            if (draftRef.current.write.conversationId !== handoffId) {
+                const retained = journals.items.find(item => item.write.conversationId === handoffId && (item.write.message || item.write.pending))
+                if (retained) void recover(retained, true)
+                else save({ conversationId: handoffId, title: conversation.title ?? '' })
+            }
+            consumedHandoff.current = handoffId
+            onHandoff?.()
+        })
+        return () => { cancelled = true }
+    })
     useEffect(() => {
         if (!open || resumed.current || busy || !current()) return
         resumed.current = true
         if (authored(draftRef.current.write)) return
-        const newest = journals.items.find(item => item.write.message.length || item.write.pending || item.write.creation && !item.write.conversationId)
+        const newest = journals.items.find(item => item.write.settings.anchorSceneId === draftRef.current.write.settings.anchorSceneId
+            && (!draftRef.current.write.settings.selection || canonicalJson(item.write.settings.selection) === canonicalJson(draftRef.current.write.settings.selection))
+            && (item.write.message.length || item.write.pending || item.write.creation && !item.write.conversationId))
         // Resuming selects its conversation; it starts after this effect rather than re-rendering inside it.
         if (newest) queueMicrotask(() => void recover(newest, true))
     // Runs once per mounted Studio, after device drafts are read and the panel is idle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, busy, journals.items])
-    return { assistant, draft, record, journals, save, preserve, recover, newDraft, selectConversation, deleteConversation, prepare: reviewPrompt, send, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
+    return { assistant, draft, record, journals, save, preserve, recover, primeTarget, newDraft, selectConversation, deleteConversation, prepare: reviewPrompt, send, sendReviewed, checkResult, stop, checkActive, stopActive, stopping: working && controlKind === 'stop',refine,refineGeneration,refineVariant,draftStep,refreshSummaries,applyPreset,
         resume: async () => { const pending = draftRef.current.write.pending; if (pending && !pending.stopRequested && !pending.terminal && !readOnly && !busy && current()&&preserve()) await assistant.resumeRetainedTurn(pending) },
         review: review?.value ?? null, reviewCurrent, reviewSent: Boolean(review && review.value === sentReview), valid, busy, working, notice,
         close: () => { ticket.current++; abort.current?.abort(); setWorkController(null); assistant.closePanel() },

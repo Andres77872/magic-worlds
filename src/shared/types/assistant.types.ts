@@ -107,6 +107,7 @@ export interface AssistantConversationListResponse {
 
 /** The part of a completed turn every kind returns. */
 export interface AssistantTurnCore {
+    credit_receipt?: import('./credits.types').TaskCredit
     request_id: string
     llm_execution: LlmExecutionProvenance
     conversation: AssistantConversation
@@ -153,6 +154,7 @@ interface AssistantTurnBodies {
     card: {
         kind: 'card'
         card_type: AssistantCardType
+        creation_role?: 'persona'
         current?: Record<string, unknown> | null
         expected_revision?: string
         expected_content_hash?: string

@@ -118,6 +118,10 @@ function Review({ entry, scope, workspaceId, busy, readOnly, onClose, onApply }:
         </Button>}
     </>}>
         <div className="flex flex-col gap-4">
+            {review && ref.snapshot.source_base?.keys_hash && review.current.source_base?.keys_hash
+                && ref.snapshot.source_base.keys_hash !== review.current.source_base.keys_hash &&
+                <Callout tone="info">{t('lorePlan.keysChanged')}</Callout>}
+            {entry.ref.snapshot.loreVisibility && <Callout tone="info">{t('lorePlan.keepVisibility')}</Callout>}
             {load.state === 'loading' && <p role="status" className="text-body text-parchment-300">{source('loading')}</p>}
             {load.state === 'missing' && <Callout tone="warning" role="status">{source('missing')}</Callout>}
             {load.state === 'failed' && <Callout tone="warning" role="alert">

@@ -50,36 +50,6 @@ export function AssistantKnowledgePanel({
                 <p className="mt-1 font-ui text-caption leading-relaxed text-parchment-300">{t('appAssistantTools.retrievalHint')}</p>
             </div>
 
-            <section aria-labelledby={`${headingId}-sources`} className="flex flex-col gap-1.5">
-                <Eyebrow tone="arcane" id={`${headingId}-sources`} className="px-1">{t('appAssistant.knowledge.sourcesTitle')}</Eyebrow>
-                <ul className="flex flex-col">
-                    {sources.map((key) => {
-                        const on = enabled.has(key)
-                        const count = counts[key]
-                        return (
-                            <li key={key} className="flex items-center gap-3 border-b border-parchment-50/[.06] py-2.5 last:border-b-0">
-                                <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-md', on ? 'bg-arcane-500/15 text-arcane-300' : 'bg-ink-600 text-parchment-400')}>
-                                    <Icon icon={SOURCE_ICONS[key]} size={16} />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="block font-ui text-label font-semibold text-parchment-100">{t(`appAssistant.sources.${key}.label`)}</span>
-                                    <span className="block truncate font-ui text-caption text-parchment-400">
-                                        {loading && key === 'resources' ? t('appAssistant.knowledge.loading') : t(`appAssistant.sources.${key}.count`, { count })}
-                                    </span>
-                                </span>
-                                <Switch
-                                    checked={on}
-                                    onChange={(next) => onToggle(key, next)}
-                                    disabled={disabled}
-                                    size="sm"
-                                    aria-label={t('appAssistant.knowledge.toggle', { source: t(`appAssistant.sources.${key}.label`) })}
-                                />
-                            </li>
-                        )
-                    })}
-                </ul>
-            </section>
-
             <section aria-labelledby={`${headingId}-focus`} className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 px-1">
                     <Eyebrow tone="arcane" id={`${headingId}-focus`}>{t('appAssistant.focus.title')}</Eyebrow>
@@ -111,6 +81,36 @@ export function AssistantKnowledgePanel({
                 >
                     {t('appAssistant.focus.add')}
                 </Button>
+            </section>
+
+            <section aria-labelledby={`${headingId}-sources`} className="flex flex-col gap-1.5">
+                <Eyebrow tone="arcane" id={`${headingId}-sources`} className="px-1">{t('appAssistant.knowledge.sourcesTitle')}</Eyebrow>
+                <ul className="flex flex-col">
+                    {sources.map((key) => {
+                        const on = enabled.has(key)
+                        const count = counts[key]
+                        return (
+                            <li key={key} className="flex items-center gap-3 border-b border-parchment-50/[.06] py-2.5 last:border-b-0">
+                                <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-md', on ? 'bg-arcane-500/15 text-arcane-300' : 'bg-ink-600 text-parchment-400')}>
+                                    <Icon icon={SOURCE_ICONS[key]} size={16} />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block font-ui text-label font-semibold text-parchment-100">{t(`appAssistant.sources.${key}.label`)}</span>
+                                    <span className="block truncate font-ui text-caption text-parchment-400">
+                                        {loading && key === 'resources' ? t('appAssistant.knowledge.loading') : t(`appAssistant.sources.${key}.count`, { count })}
+                                    </span>
+                                </span>
+                                <Switch
+                                    checked={on}
+                                    onChange={(next) => onToggle(key, next)}
+                                    disabled={disabled}
+                                    size="sm"
+                                    aria-label={t('appAssistant.knowledge.toggle', { source: t(`appAssistant.sources.${key}.label`) })}
+                                />
+                            </li>
+                        )
+                    })}
+                </ul>
             </section>
 
             <p className="px-1 font-ui text-caption leading-relaxed text-parchment-400">{t('appAssistant.knowledge.privacy')}</p>

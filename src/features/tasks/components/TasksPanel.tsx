@@ -1,3 +1,4 @@
+import { CreditLine } from '@/features/credits/CreditActivity'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Shared body for the background-tasks UI. Rendered in two hosts: the desktop
@@ -609,6 +610,7 @@ function TaskRow({
                 <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
                     <span className="max-w-full truncate font-ui text-sm font-semibold text-parchment-50">{title}</span>
                     <WorkspaceOriginLabel workspaceId={task.organization?.workspace_id} />
+                    {task.credit && <CreditLine credit={task.credit} narration={task.operation === 'text_to_speech'} />}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                     {task.status === 'completed' && duration && (

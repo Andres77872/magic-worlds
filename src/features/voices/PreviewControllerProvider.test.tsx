@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { AccountCredits } from '@/features/credits/CreditsProvider'
+import { voiceBalance } from '@/features/credits/credit.fixtures'
+import type { ReactElement } from 'react'
+
+function render(ui: ReactElement) {
+    return mount(ui, { wrapper: ({ children }) => <AccountCredits signedIn>{children}</AccountCredits> })
+}
+
+import { fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authSession } from '@/infrastructure/api/authSession'
 import { audioClips } from '@/shared/voice/audioClipCache'
@@ -9,7 +17,7 @@ import { usePreview } from './usePreview'
 import { resetPreviewCreditConfirmation } from './usePreviewCreditConfirm'
 import type { VoicePreviewInput } from './useVoicePreview'
 
-const api = vi.hoisted(() => ({ getUserProfile: vi.fn(), previewVoice: vi.fn(), fetchProtectedMediaBlob: vi.fn(), getVoiceContext: vi.fn() }))
+const api = vi.hoisted(() => ({ getCredits: vi.fn(), previewVoice: vi.fn(), fetchProtectedMediaBlob: vi.fn(), getVoiceContext: vi.fn() }))
 vi.mock('@/infrastructure/api', () => ({ apiService: api, isProtectedMediaUrl: () => false }))
 
 const VOICE_KEY = 'vk_3f0c2a9e5b7d4c1a8e6f0b2d4a6c8e1f'
@@ -45,7 +53,7 @@ beforeEach(() => {
     audioClips.forget()
     urls = 0
     vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => `blob:clip-${++urls}`), revokeObjectURL: vi.fn() })
-    api.getUserProfile.mockResolvedValue({ membership: { previews_left: 5 } })
+    api.getCredits.mockResolvedValue(voiceBalance(5, 5))
     api.getVoiceContext.mockResolvedValue(voiceContext({ allowance: { previewsLeft: 5, freePreviewsLeft: 3 } }))
     api.fetchProtectedMediaBlob.mockImplementation(async (url: string) => new Blob([url], { type: 'audio/mpeg' }))
     api.previewVoice.mockImplementation(async (body: { text_id: string }) => ({ cache_key: `clip-${body.text_id}`, previews_left: 4, source: 'render' }))
@@ -91,7 +99,7 @@ describe('the page’s one preview controller (06 §6.3, VO-08)', () => {
 
     it('asks for credits in one dialog for every panel, a nested panel included', async () => {
         // Five left of ten: the three free ones are spent.
-        api.getUserProfile.mockResolvedValue({ membership: { previews_left: 5, limits: { voice_preview: { daily_limit: 10 } } } })
+        api.getCredits.mockResolvedValue(voiceBalance(5, 10))
         api.previewVoice.mockRejectedValue(Object.assign(new Error('confirm'), {
             status: 409, code: 'preview_credit_confirmation_required', details: { previews_left: 5, free_previews_left: 0, required_credit_cost: 1 },
         }))
@@ -113,7 +121,7 @@ describe('the page’s one preview controller (06 §6.3, VO-08)', () => {
     })
 
     it('shows the allowance the voice context carried before the account’s own read answers', async () => {
-        api.getUserProfile.mockReturnValue(new Promise(() => {}))
+        api.getCredits.mockReturnValue(new Promise(() => {}))
         api.getVoiceContext.mockResolvedValue(voiceContext({ allowance: { previewsLeft: 2, freePreviewsLeft: 0 } }))
         render(<PreviewControllerProvider userHash="user-a"><Panel name="a" /></PreviewControllerProvider>)
         expect(await screen.findByRole('button', { name: 'Play a · 1 credit' })).toBeInTheDocument()

@@ -136,7 +136,7 @@ export function PresetCard({
                             badges={badges}
                             context={{
                                 date: catalogItem?.disable_at ?? null,
-                                minPlan: catalogItem?.min_plan ?? null,
+                                requiredGroup: catalogItem?.required_group ?? null,
                                 original: row.voice_name ?? null,
                                 name: catalogItem?.replacement?.display_name ?? null,
                                 language,

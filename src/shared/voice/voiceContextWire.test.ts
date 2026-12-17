@@ -25,7 +25,7 @@ describe('usable', () => {
     })
 
     it('rides on a catalog row and a page carries its version', () => {
-        const usable = { narration: { ok: true }, call: { ok: false, code: 'voice_plan_locked' } }
+        const usable = { narration: { ok: true }, call: { ok: false, code: 'voice_group_locked' } }
         expect(toCatalogVoice(item(KEY, { usable }))?.usable).toEqual(usable)
         expect(toCatalogVoice(item(KEY))).not.toHaveProperty('usable')
         expect(toCatalogPage({ items: [item(KEY)], next_cursor: 'c', version: 'vcat-1' })).toMatchObject({ next_cursor: 'c', version: 'vcat-1' })

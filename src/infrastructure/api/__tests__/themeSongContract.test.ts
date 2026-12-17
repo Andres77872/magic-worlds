@@ -126,6 +126,12 @@ describe('music models', () => {
         expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({ model_alias: null })
     })
 
+    it.each(['provider_unavailable', 'duration_unsupported'])('preserves a model’s %s reason', async reason => {
+        const entry = { ...models.models[0], unavailable_reason: reason }
+        respond({ ...models, models: [entry, models.models[1]] })
+        expect((await apiService.getThemeSongModels()).models[0]).toEqual(entry)
+    })
+
     it('rejects an answer that does not hold the choice just saved', async () => {
         respond(models)
         await expect(apiService.setThemeSongPreference('lyra_2')).rejects.toMatchObject({ status: 502 })
@@ -143,6 +149,7 @@ describe('music models', () => {
         ['a blank name', (value: Models) => { value.models[0].name = ' ' }],
         ['no description', (value: Models) => { Object.assign(value.models[0], { description: null }) }],
         ['a flag that is not a boolean', (value: Models) => { Object.assign(value.models[0], { supports_instrumental: 'yes' }) }],
+        ['an unknown availability reason', (value: Models) => { Object.assign(value.models[0], { unavailable_reason: canary }) }],
         ['an extra model field', (value: Models) => { Object.assign(value.models[0], { provider_model_id: canary }) }],
         ['an extra list field', (value: Models) => { Object.assign(value, { api_key: canary }) }],
     ])('rejects %s', async (_label, mutate) => {

@@ -17,7 +17,7 @@ import type { TFunction } from 'i18next'
 import type { VoiceUsable, VoiceUsableBySurface, VoiceUsableSurface } from '@/shared'
 
 /** The reasons, as the row says them. Several server codes read the same to a person. */
-export type VoiceRowReason = 'notForCalls' | 'noLongerAvailable' | 'needsPlan' | 'temporarilyUnavailable' | 'wrongLanguage'
+export type VoiceRowReason = 'notForCalls' | 'noLongerAvailable' | 'needsGroup' | 'temporarilyUnavailable' | 'wrongLanguage'
 
 const REASONS: Readonly<Record<string, VoiceRowReason>> = {
     not_call_eligible: 'notForCalls',
@@ -27,13 +27,13 @@ const REASONS: Readonly<Record<string, VoiceRowReason>> = {
     voice_not_eligible: 'noLongerAvailable',
     voice_invalid: 'noLongerAvailable',
     default_voice: 'noLongerAvailable',
-    voice_plan_locked: 'needsPlan',
+    voice_group_locked: 'needsGroup',
     provider_unavailable: 'temporarilyUnavailable',
     language_unsupported: 'wrongLanguage',
 }
 
 /** Codes the write path gives a new pick. A voice already stored where it is used still plays there. */
-const PICK_ONLY_CODES: ReadonlySet<string> = new Set(['voice_not_eligible', 'voice_plan_locked', 'voice_invalid'])
+const PICK_ONLY_CODES: ReadonlySet<string> = new Set(['voice_not_eligible', 'voice_group_locked', 'voice_invalid'])
 
 export interface VoiceRowState {
     /** The row can be picked. */
@@ -61,15 +61,11 @@ export function voiceRowState(usable: VoiceUsableBySurface | null | undefined, s
     }
 }
 
-/** Plan names, as the lock badge says them. */
-const PLAN_KEYS: Readonly<Record<string, string>> = { plus: 'voices.badge.locked_plus', pro: 'voices.badge.locked_pro' }
-
-/** The row's words for a reason ("Not for calls", "Needs Plus", …). */
-export function voiceReasonText(state: VoiceRowState, t: TFunction, minPlan?: string | null): string | null {
+export function voiceReasonText(state: VoiceRowState, t: TFunction, requiredGroup?: string | null): string | null {
     if (!state.reason) return null
-    if (state.reason === 'needsPlan') {
-        const plan = minPlan ? PLAN_KEYS[minPlan.toLowerCase()] : null
-        return plan ? t('voices.picker.reason.needsPlan', { plan: t(plan) }) : t('voices.picker.reason.needsUpgrade')
+    if (state.reason === 'needsGroup') {
+        const group = requiredGroup?.trim()
+        return group ? t('voices.picker.reason.needsGroup', { group }) : t('voices.picker.reason.restricted')
     }
     return t(`voices.picker.reason.${state.reason}`)
 }

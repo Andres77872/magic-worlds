@@ -1,11 +1,25 @@
+import { canonicalJson } from '@/utils/json'
 import type { LorebookApplyReceipt, LorebookProposal } from '@/shared/types/lorebook.types'
 
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const hash = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
 const id = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 64
 
+export function isSelection(value: unknown, proposal: LorebookProposal, ids: number[]) {
+    return record(value) && value.review_hash === proposal.review_hash && hash(value.selection_hash)
+        && Array.isArray(value.operation_ids) && value.operation_ids.length === ids.length
+        && value.operation_ids.every((id, i) => id === ids[i])
+        && Array.isArray(value.examples) && value.examples.every(x => record(x) && id(x.id) && id(x.entry_id)
+            && typeof x.before === 'boolean' && typeof x.after === 'boolean')
+        && Array.isArray(value.changes) && value.changes.length === ids.length
+        && value.changes.every((c, i) => canonicalJson(c) === canonicalJson(proposal.changes[ids[i]]))
+}
+
 export function isLorebookReceipt(v: unknown): v is LorebookApplyReceipt {
     return record(v) && id(v.book_id) && hash(v.write_stamp) && hash(v.review_hash)
+        && (v.selection_hash === undefined && v.operation_ids === undefined
+            || hash(v.selection_hash) && Array.isArray(v.operation_ids) && v.operation_ids.length > 0
+            && v.operation_ids.every(id => Number.isSafeInteger(id) && id >= 0))
 }
 
 export function isLorebookProposal(v: unknown): v is LorebookProposal {

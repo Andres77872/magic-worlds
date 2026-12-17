@@ -34,6 +34,18 @@ import type { VoiceSocketStatus } from '@/infrastructure/api'
 
 type VoiceStartFrame = Extract<VoiceSocketClientFrame, { type: 'voice_start' }>
 type VoiceErrorFrame = Extract<VoiceSocketServerFrame, { type: 'voice_error' }>
+function withCallUsage(limits: VoiceCallLimits | null, usage?: VoiceCallLimits['credit_usage']) {
+    if (!limits || !usage || !Number.isSafeInteger(usage.billable_ms) || !Number.isSafeInteger(usage.credits)
+        || usage.billable_ms < (limits.credit_usage?.billable_ms ?? 0)
+        || usage.credits < (limits.credit_usage?.credits ?? 0)) return limits
+    const held = usage.held_credits ?? 0
+    const maximum = usage.max_credits ?? limits.credit_usage?.max_credits
+    if (!Number.isSafeInteger(held) || held < 0
+        || maximum != null && (!Number.isSafeInteger(maximum) || usage.credits + held > maximum)
+        || limits.credit_usage?.max_credits != null && maximum !== limits.credit_usage.max_credits) return limits
+    return { ...limits, credit_usage: maximum == null ? usage : { ...usage, max_credits: maximum } }
+}
+
 type VoiceReadyFrame = Extract<VoiceSocketServerFrame, { type: 'voice_ready' }>
 type VoiceStateSnapshotFrame = Extract<VoiceSocketServerFrame, { type: 'voice_state_snapshot' }>
 type VoiceSegmentAckFrame = Extract<VoiceSocketServerFrame, { type: 'voice_segment_ack' }>
@@ -114,7 +126,7 @@ export interface VoiceCallControllerApi {
     replacedVoiceName: string | null
     /** The current reply's audio could not be played (unsupported format): it shows as text. */
     audioUnsupported: boolean
-    startCall: () => Promise<boolean>
+    startCall: (budget?: VoiceStartFrame['credit_budget']) => Promise<boolean>
     endCall: () => Promise<void>
     bargeIn: () => boolean
     mute: () => void
@@ -677,7 +689,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clearReadyTimeout()
         voiceSessionIdRef.current = frame.voice_session_id
         setVoiceSessionId(frame.voice_session_id)
-        setLimits(frame.limits)
+        setLimits(withCallUsage(frame.limits, frame.credit_usage))
         applySegmentLimit(frame.limits)
         // WS-S1: every call announces its audio; a frame without it (an older BFF build)
         // plays the default mp3 44.1 kHz format.
@@ -747,6 +759,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const handleStateSnapshot = useCallback((frame: VoiceStateSnapshotFrame) => {
         const voiceId = frame.voice_session_id
         if (!ownsCall(voiceId) || !reconnectingRef.current) return
+        if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
         const previous = activeTurnIdRef.current ?? serverTurnIdRef.current
         const turn = frame.turn_id ?? previous ?? captionTurnIdRef.current
         const identified = Boolean(frame.turn_id) && typeof frame.audio_final === 'boolean' && typeof frame.audio_interrupted === 'boolean'
@@ -881,6 +894,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
 
     const handleTurnEnd = useCallback((frame: VoiceTurnEndFrame) => {
         if (!ownsCall(frame.voice_session_id)) return
+        if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
         if (recoveringTurnRef.current === frame.turn_id) {
             recoveringTurnRef.current = null
             void recoverTranscript(frame.voice_session_id, frame.turn_id, frame.status === 'completed')
@@ -919,6 +933,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [clearBargeIn, ownsCall, recompute, settleTurnPhase, truncateCaption])
 
     const handleSocketError = useCallback((frame: VoiceErrorFrame) => {
+        if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
         const nextError: VoiceCallControllerError = {
             category: frame.category,
             code: frame.code || voiceErrorCode(frame.category),
@@ -942,10 +957,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [clearBargeIn, setControllerError, setLifecycle, settleTurnPhase, stopLocalResources])
 
     const handleEnded = useCallback((frame: VoiceEndedFrame) => {
+        if (frame.credit_usage && ownsCall(frame.voice_session_id)) setLimits(current => withCallUsage(current, frame.credit_usage))
         stopLocalResources({ closeSocket: true })
         if (mountedRef.current) setEndReason(frame.reason)
         setLifecycle('ended')
-    }, [setLifecycle, stopLocalResources])
+    }, [ownsCall, setLifecycle, stopLocalResources])
 
     const handleVadState = useCallback((vadState: 'speech_start' | 'speech_end' | 'silence') => {
         // NOTE: we intentionally do NOT send a `voice_vad` frame. Turns are driven
@@ -1051,7 +1067,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         else if (lifecycleRef.current === 'disabled') setLifecycle('idle')
     }, [featureEnabled, setLifecycle])
 
-    const startCall = useCallback(async (): Promise<boolean> => {
+    const startCall = useCallback(async (budget?: VoiceStartFrame['credit_budget']): Promise<boolean> => {
         // Still inside the click: let the audio element play later (iOS autoplay).
         playbackRef.current?.unlock()
         firstPlaybackAtRef.current = null
@@ -1176,7 +1192,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         setVoiceSessionId(null)
         console.info('[voice-call][CONNECTING] starting voice call', { sessionId: currentSessionId, clientCallId: clientCallIdRef.current })
         setLifecycle('connecting')
-        socketRef.current?.start(buildVoiceStartFrame({ clientCallId: clientCallIdRef.current, voice: optionsRef.current.callVoice ?? null, llm }))
+        const frame = buildVoiceStartFrame({ clientCallId: clientCallIdRef.current, voice: optionsRef.current.callVoice ?? null, llm })
+        socketRef.current?.start(budget ? { ...frame, credit_budget: budget } : frame)
         // If voice_ready never arrives, captured segments queue silently and the call sits
         // on "Connecting" forever — surface an error instead of waiting endlessly.
         clearReadyTimeout()

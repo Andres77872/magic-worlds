@@ -42,7 +42,16 @@ export interface StorySnapshotCategory {
 }
 
 /** Exact immutable card body embedded in a story card reference. */
+export interface LoreVisibility {
+    fromSceneId?: string
+    untilSceneId?: string
+    revealSceneId: string
+    povCardId?: string
+    knownFromSceneId?: string
+}
+
 export interface StoryCardSnapshot {
+    loreVisibility?: LoreVisibility
     id: string
     name?: string | null
     alias?: string | null
@@ -61,6 +70,7 @@ export interface StoryCardSnapshot {
 
 /** One state of an unversioned library source's details, and its id. */
 export interface StorySnapshotSourceBase {
+    keys_hash?: string
     state_id: string
     name?: string | null
     alias?: string | null
@@ -191,7 +201,7 @@ export interface StoryContextCardTrace {
     included: boolean
     reason: StoryCardRefSource
     estimatedTokens: number
-    skippedReason: 'disabled' | null
+    skippedReason: 'disabled' | 'reveal_unverified' | null
 }
 
 export interface StoryContextLoreTrace {
@@ -201,7 +211,7 @@ export interface StoryContextLoreTrace {
     included: boolean
     reason: StoryCardRefSource
     estimatedTokens: number
-    skippedReason: 'disabled' | null
+    skippedReason: 'disabled' | 'reveal_unverified' | null
 }
 
 export interface StoryContextSceneTrace {

@@ -2,11 +2,9 @@
  * Voice state badges (R1-FE-03, 09 §8, 03 §5.12). The keys equal the BFF badge
  * values, so `effective_voice.badges[]` renders directly; unknown keys are
  * ignored (forward compatible). Every badge carries its meaning in text, never
- * in colour alone; badges with a hint (date, replacement, upgrade) also expose
+ * in colour alone; badges with a hint (date, replacement, restriction) also expose
  * it as a tooltip and `title`, and take focus so keyboard users reach it.
- * `locked` names the plan that unlocks the voice ("Plus" / "Pro" from
- * `min_plan`, 03 §5.12) with "Upgrade to pick this voice" as its hint; screen
- * readers hear "Locked: requires Plus", since the lock icon is decorative.
+ * A locked voice names the required access group when the server supplies it.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,8 +23,8 @@ export interface VoiceBadgeContext {
     name?: string | null
     /** The stored voice's own name (replaced). */
     original?: string | null
-    /** Plan that unlocks a locked voice. */
-    minPlan?: string | null
+    /** Group allowed to use the voice. */
+    requiredGroup?: string | null
 }
 
 export const BADGE_TONES: Record<VoiceBadgeKey, BadgeTone> = {
@@ -73,17 +71,6 @@ interface BadgeCopy {
     srText?: string | null
 }
 
-const PLAN_KEYS: Readonly<Record<string, string>> = {
-    plus: 'voices.badge.locked_plus',
-    pro: 'voices.badge.locked_pro',
-}
-
-/** The plan name a `locked` badge shows, or null for an unknown or missing `min_plan`. */
-export function lockedPlanLabel(minPlan: string | null | undefined, t: TFunction): string | null {
-    const key = PLAN_KEYS[(minPlan ?? '').trim().toLowerCase()]
-    return key ? t(key) : null
-}
-
 export function voiceBadgeCopy(badge: VoiceBadgeKey, context: VoiceBadgeContext, t: TFunction, uiLanguage: string): BadgeCopy {
     switch (badge) {
         case 'leaving': {
@@ -98,9 +85,9 @@ export function voiceBadgeCopy(badge: VoiceBadgeKey, context: VoiceBadgeContext,
                     : t('voices.badge.replaced_tooltip_generic'),
             }
         case 'locked': {
-            const plan = lockedPlanLabel(context.minPlan, t)
-            return plan
-                ? { text: plan, hint: t('voices.badge.locked_hint'), srText: t('voices.badge.locked_plan_sr', { plan }) }
+            const group = context.requiredGroup?.trim()
+            return group
+                ? { text: group, hint: t('voices.badge.locked_hint'), srText: t('voices.badge.locked_group_sr', { group }) }
                 : { text: t('voices.badge.locked'), hint: t('voices.badge.locked_hint') }
         }
         case 'call_voice':

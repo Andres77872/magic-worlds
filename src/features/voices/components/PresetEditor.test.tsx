@@ -1,5 +1,13 @@
+import { AccountCredits } from '@/features/credits/CreditsProvider'
+import { voiceBalance } from '@/features/credits/credit.fixtures'
+import type { ReactElement } from 'react'
+
+function render(ui: ReactElement) {
+    return mount(ui, { wrapper: ({ children }) => <AccountCredits signedIn>{children}</AccountCredits> })
+}
+
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authSession } from '@/infrastructure/api/authSession'
 import type { CatalogVoice, VoiceCapabilities, VoicePresetV2, VoicePreset } from '@/shared'
@@ -8,7 +16,7 @@ import { audioClips } from '@/shared/voice/audioClipCache'
 import { paidPreviewResponse } from '@/test-utils/previewBilling'
 import { CAPABILITIES_FISH, CATALOG_FISH, PRESET_FISH } from '../fishFixtures'
 import {
-    CAPABILITIES_EL_PLUS,
+    ELEVENLABS_CAPABILITIES,
     CATALOG_ELDRIN,
     CATALOG_IDRIS_ES_UNACCEPTED,
     CATALOG_MAREN_HOUSE,
@@ -35,7 +43,7 @@ const api = {
     createVoicePreset: vi.fn(),
     updateVoicePreset: vi.fn(),
     previewVoice: vi.fn(),
-    getUserProfile: vi.fn(),
+    getCredits: vi.fn(),
     fetchProtectedMediaBlob: vi.fn(),
     getVoicePerformanceCapabilities: vi.fn(),
 }
@@ -65,7 +73,7 @@ interface Props {
     userHash?: string | null
 }
 
-function renderEditor({ mode = 'create', source = null, capabilities = CAPABILITIES_EL_PLUS, capabilitiesLoading, pickVoiceOnOpen, userHash = 'user-a' }: Props = {}) {
+function renderEditor({ mode = 'create', source = null, capabilities = ELEVENLABS_CAPABILITIES, capabilitiesLoading, pickVoiceOnOpen, userHash = 'user-a' }: Props = {}) {
     const onSaved = vi.fn()
     const onClose = vi.fn()
     const notify = vi.fn()
@@ -107,7 +115,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         api.createVoicePreset.mockReset().mockResolvedValue({ ...PRESET_V2_USER, preset_id: 'new-1' })
         api.updateVoicePreset.mockReset().mockResolvedValue(PRESET_V2_USER)
         api.previewVoice.mockReset().mockResolvedValue({ cache_key: 'k', previews_left: 4, source: 'render' })
-        api.getUserProfile.mockReset().mockResolvedValue({ membership: { plan_code: 'plus' } })
+        api.getCredits.mockReset().mockResolvedValue(voiceBalance(6))
         api.fetchProtectedMediaBlob.mockReset().mockResolvedValue(new Blob(['mp3'], { type: 'audio/mpeg' }))
         api.getVoicePerformanceCapabilities.mockReset().mockRejectedValue(new Error('not here'))
     })
@@ -132,7 +140,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
 
     it('keeps a Fish voice read-only while its capabilities are missing', async () => {
         lookupAnswers(FISH_VOICE)
-        renderEditor({ mode: 'edit', source: PRESET_FISH, capabilities: CAPABILITIES_EL_PLUS })
+        renderEditor({ mode: 'edit', source: PRESET_FISH, capabilities: ELEVENLABS_CAPABILITIES })
         expect(await screen.findByText('This voice can’t be used right now. Try again later or choose another voice.')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Save voice' })).toBeDisabled()
         expect(api.updateVoicePreset).not.toHaveBeenCalled()
@@ -161,11 +169,11 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     it('badges a base voice not tested in the saved voice’s language: its own, else the preferred one (05 §5.5)', async () => {
         preferred = 'es'
         const orrin: VoicePresetV2 = { ...PRESET_V2_USER, voice_key: VOICE_KEY_ORRIN, voice_name: 'Orrin' }
-        const { unmount } = render(<PresetEditor open mode="edit" source={orrin} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+        const { unmount } = render(<PresetEditor open mode="edit" source={orrin} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
         expect(await within(screen.getByTestId('preset-base-voice')).findByText(/^Not tested in Spanish/)).toBeInTheDocument()
         unmount()
 
-        render(<PresetEditor open mode="edit" source={{ ...orrin, language_code: 'en' }} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+        render(<PresetEditor open mode="edit" source={{ ...orrin, language_code: 'en' }} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
         // The language line renders only once the catalog entry is in, so the absence below is checked against it.
         expect(await within(screen.getByTestId('preset-base-voice')).findByText(/^Primary language:/)).toBeInTheDocument()
         expect(within(screen.getByTestId('preset-base-voice')).queryByText(/^Not tested in/)).not.toBeInTheDocument()
@@ -185,7 +193,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
 
     it('"Choose a voice" opens the list for a voice that needs re-selection; "Keep for now" closes the prompt', async () => {
         lookupAnswers(catalogVoice({ status: 'blocked' }))
-        const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+        const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
         const base = screen.getByTestId('preset-base-voice')
         fireEvent.click(await within(base).findByRole('button', { name: 'Keep for now' }))
         expect(within(base).queryByRole('button', { name: 'Choose a voice' })).not.toBeInTheDocument()
@@ -212,7 +220,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     it('defaults the preview to the saved voice’s language, else the voice’s primary one, never the interface’s (D17)', async () => {
         preferred = 'es'
         const { unmount } = render(
-            <PresetEditor open mode="edit" source={{ ...PRESET_V2_USER, language_code: 'es' }} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />,
+            <PresetEditor open mode="edit" source={{ ...PRESET_V2_USER, language_code: 'es' }} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />,
         )
         let chips = await screen.findByRole('group', { name: 'Preview language' })
         expect(within(chips).getByRole('button', { name: 'Spanish' })).toHaveAttribute('aria-pressed', 'true')
@@ -285,12 +293,12 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     })
 
     it('keeps the draft and explains a refused voice (422)', async () => {
-        api.updateVoicePreset.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code: 'voice_plan_locked' }))
+        api.updateVoicePreset.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code: 'voice_group_locked' }))
         const { onClose } = renderEditor({ mode: 'edit', source: PRESET_V2_USER })
         fireEvent.change(screen.getByLabelText('Name for this voice'), { target: { value: 'Renamed' } })
         save()
         const alert = await screen.findByRole('alert')
-        expect(alert).toHaveTextContent('Your plan doesn’t include this voice option.')
+        expect(alert).toHaveTextContent('Your account does not have access to this voice.')
         expect(screen.getByLabelText('Name for this voice')).toHaveValue('Renamed')
         expect(onClose).not.toHaveBeenCalled()
     })
@@ -298,7 +306,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     describe('a refused voice at the base-voice field (AC-E6, 05 §7.4)', () => {
         it.each([
             ['voice_not_eligible', 'This voice can’t be picked right now. Choose another.'],
-            ['voice_plan_locked', 'Your plan doesn’t include this voice option.'],
+            ['voice_group_locked', 'Your account does not have access to this voice.'],
         ])('a 422 %s shows inline at the field, described on its control, until another voice is chosen', async (code, copy) => {
             api.updateVoicePreset.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code }))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
@@ -348,12 +356,12 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     })
 
     describe('preview errors with their action (05 §6.4)', () => {
-        it('"Not enough credits" links to the membership page in a new tab, keeping the draft', async () => {
-            api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'membership_quota_exceeded' }))
+        it('"Not enough credits" links to the credits page in a new tab, keeping the draft', async () => {
+            api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'CREDIT_SOURCE_INSUFFICIENT' }))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
             fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
             expect(await screen.findByRole('alert')).toHaveTextContent('Not enough credits for another preview.')
-            const link = within(screen.getByTestId('preview-problem')).getByRole('link', { name: /View membership/ })
+            const link = within(screen.getByTestId('preview-problem')).getByRole('link', { name: /View credits/ })
             expect(link).toHaveAttribute('href', '#/profile')
             expect(link).toHaveAttribute('target', '_blank')
             expect(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -442,13 +450,13 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     })
 
     it('shows the emotion select, and hides it where emotion is unsupported', () => {
-        const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+        const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
         expect(screen.getByRole('combobox')).toHaveTextContent('Calm')
         unmount()
 
         const noEmotion: VoiceCapabilities = {
-            ...CAPABILITIES_EL_PLUS,
-            providers: CAPABILITIES_EL_PLUS.providers.map((provider) => ({
+            ...ELEVENLABS_CAPABILITIES,
+            providers: ELEVENLABS_CAPABILITIES.providers.map((provider) => ({
                 ...provider,
                 surfaces: provider.surfaces.map((surface) => ({ ...surface, supports_emotion: false })),
             })),
@@ -485,11 +493,10 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     })
 
     describe('credit previews (AC-P5, 05 §6.3)', () => {
-        /** A Plus account (hard limit 10) with `left` renders left today: 3 free, then 1 credit each. */
-        const plusWith = (left: number) => ({ membership: { plan_code: 'plus', previews_left: left, limits: { voice_preview: { daily_limit: 10 } } } })
+        /** An account (hard limit 10) with `left` renders left today: 3 free, then 1 credit each. */
 
         it('past the free renders the button says "1 credit" and the first paid render asks once', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(6))
+            api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5, free_previews_left: 0, source: 'render' }, 6))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
             const button = await screen.findByRole('button', { name: 'Preview voice · 1 credit' })
@@ -514,7 +521,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('free renders left: a plain Preview with no confirmation; the answer moves it to credits', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(8))
+            api.getCredits.mockResolvedValue(voiceBalance(8, 10))
             api.previewVoice.mockResolvedValue({ cache_key: 'k', previews_left: 7, free_previews_left: 0, source: 'render' })
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
             await screen.findByText('8 previews left today')
@@ -525,7 +532,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('a free voice sample never costs a credit', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(6))
+            api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             renderEditor({ mode: 'duplicate', source: PRESET_V2_GLOBAL })
             expect(await screen.findByText('Free: voice sample')).toBeInTheDocument()
             expect(screen.getByRole('button', { name: 'Preview voice' })).toBeEnabled()
@@ -533,7 +540,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('stored empty settings are the defaults: the free sample, no credit', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(6))
+            api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             renderEditor({ mode: 'edit', source: { ...PRESET_V2_GLOBAL, is_global: false, settings: {} } })
             expect(await screen.findByText('Free: voice sample')).toBeInTheDocument()
             fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
@@ -542,7 +549,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('an untuned voice without a sample renders: "1 credit" and the confirmation', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(6))
+            api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5 }, 6))
             // The BFF sends `sample_url: null` for a language without a sample (CatalogLanguage, `str | None`).
             lookupAnswers(catalogVoice({ voice_key: VOICE_KEY_MAREN, display_name: 'Maren', languages: [{ language: 'en', native: true, accent: null, accepted_models: ['standard'], sample_url: null as unknown as string }] }))
@@ -554,9 +561,9 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('remembers the confirmation per account: another user is asked again', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(6))
+            api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5, free_previews_left: 0, source: 'render' }, 6))
-            const props = { open: true, mode: 'edit' as const, source: PRESET_V2_USER, capabilities: CAPABILITIES_EL_PLUS, onSaved: vi.fn(), onClose: vi.fn(), notify: vi.fn() }
+            const props = { open: true, mode: 'edit' as const, source: PRESET_V2_USER, capabilities: ELEVENLABS_CAPABILITIES, onSaved: vi.fn(), onClose: vi.fn(), notify: vi.fn() }
             const { rerender } = render(<PresetEditor {...props} userHash="user-a" />)
             fireEvent.click(await screen.findByRole('button', { name: 'Preview voice · 1 credit' }))
             fireEvent.click(within(await screen.findByRole('dialog', { name: 'Preview with credits?' })).getByRole('button', { name: 'Continue' }))
@@ -569,7 +576,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
         })
 
         it('at the hard limit the button can still probe for a free cached render', async () => {
-            api.getUserProfile.mockResolvedValue(plusWith(0))
+            api.getCredits.mockResolvedValue(voiceBalance(0, 10))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
             expect(await screen.findByText('Daily preview limit reached. Previews reset tomorrow.')).toBeInTheDocument()
             expect(screen.getByRole('button', { name: 'Preview voice' })).toBeEnabled()
@@ -578,10 +585,10 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
 
     describe('drawer (05 §10 Modals)', () => {
         it('names the saved voice in the title', () => {
-            const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+            const { unmount } = render(<PresetEditor open mode="edit" source={PRESET_V2_USER} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
             expect(screen.getByRole('dialog', { name: 'Edit “Harbour master”' })).toBeInTheDocument()
             unmount()
-            const second = render(<PresetEditor open mode="duplicate" source={PRESET_V2_GLOBAL} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
+            const second = render(<PresetEditor open mode="duplicate" source={PRESET_V2_GLOBAL} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={vi.fn()} notify={vi.fn()} />)
             expect(screen.getByRole('heading', { name: 'Duplicate “Fireside narrator”' })).toBeInTheDocument()
             second.unmount()
             renderEditor()
@@ -617,7 +624,7 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
                 return (
                     <>
                         <button type="button" onClick={() => setOpen(true)}>Open editor</button>
-                        <PresetEditor open={open} mode="edit" source={PRESET_V2_USER} capabilities={CAPABILITIES_EL_PLUS} onSaved={vi.fn()} onClose={() => setOpen(false)} notify={vi.fn()} />
+                        <PresetEditor open={open} mode="edit" source={PRESET_V2_USER} capabilities={ELEVENLABS_CAPABILITIES} onSaved={vi.fn()} onClose={() => setOpen(false)} notify={vi.fn()} />
                     </>
                 )
             }

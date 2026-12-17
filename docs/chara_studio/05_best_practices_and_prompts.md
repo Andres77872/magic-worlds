@@ -1,100 +1,55 @@
-# Character image practices and prompt examples
+# Ejemplo de uso · Mara, la cartógrafa
 
-**Research updated:** 2026-10-15. **Status:** Practical guidance for WIP editing/reference flows. Examples are original and untested in this app. Product sources were rechecked; [current implementation](01_current_project.md) separates research from available features.
+Estos ejemplos ilustran la [propuesta de Chara Studio](README.md). La dirección artística y la regeneración a partir de texto existen hoy. Las instrucciones que dependen de una imagen de entrada requieren la integración visual propuesta. Los ejemplos son originales y aún no se han probado con generaciones reales.
 
-These are practical suggestions for using the existing GPT image models. The example prompts are original and were not run during this research.
+## Crear una referencia reconocible
 
-## Help the user describe an edit
+La ficha cuenta que Mara vive de vender mapas. Para dibujarla hacen falta rasgos visibles. Este ejemplo distingue lo que debería conservarse de lo que puede variar.
 
-The UI can teach a short pattern: **source + change + preserve**. For example: select the travel image, request a navy formal coat, retain the face and markings. An optional helper can turn a task suggestion into editable text; the user should not need to learn provider prompt syntax.
-
-| Task | Useful direction | What to inspect |
-|---|---|---|
-| Outfit | Name the clothing/accessory change and retained anatomy | Face, proportions, marking positions, equipment |
-| Expression | Describe emotion and its intensity | Facial structure, eyes, teeth and unwanted pose changes |
-| Pose/view | Describe body position and camera view | Silhouette, limbs, tail/wings and invented hidden details |
-| Background | Describe setting/lighting and whether composition should stay | Unwanted changes to subject, framing or costume |
-| New scene | Identify character inputs and current action | Identity, outfit, props and story event |
-| Cutout | Request isolated subject with transparent background | Real alpha, edge halos and missing small features |
-
-These are creative instructions, not guaranteed model locks. Task chips should help compose them and remain editable before generation. [Leonardo's inline editing guidance](https://intercom.help/leonardo-ai/en/articles/11483692-using-omni-models-and-the-inline-editor) provides a comparable instruction-based interaction.
-
-## Start with a clear visual description
-
-Separate what is visible from narrative information. A character's job or personality can inspire the image, but it does not specify its face, anatomy, proportions or clothes.
-
-Useful appearance details include species, age presentation, face shape, hair/fur, eyes, body proportions, distinctive markings and clothing. Record which details belong to the character and which belong only to an outfit or scene.
-
-For a creature, describe the actual anatomy and silhouette. A recognizable dragon, robot or fox-person is more than a human face.
-
-## Keep a recognizable base image
-
-Once a useful design exists, use its pixels for subsequent edits and scenes. A fixed name or repeated description is insufficient to communicate every visual detail.
-
-A clean portrait helps with identity; a full-body image helps with silhouette, proportions and clothing. Use a clear subject, readable lighting and a background that does not hide important features.
-
-NovelAI's character-reference documentation discusses clean, neutral full-body views and useful face detail. This is a helpful reference-preparation example, not a reason to introduce its models into this feature. [Precise Reference](https://docs.novelai.net/en/image/precisereference/).
-
-## Edit what needs changing
-
-Say both what changes and what stays. A small, specific edit is easier to assess than changing the face, clothing, pose and style simultaneously.
-
-Use the current image when refining it. When a long chain starts drifting, return to a useful original/reference rather than treating the newest output as automatically more accurate.
-
-Keep earlier useful results so the user can select one or continue editing an older image whenever needed.
-
-## Choose references by purpose
-
-| Purpose | What matters |
+| Parte | Decisión del jugador |
 |---|---|
-| Identity | Face, silhouette, species anatomy and signature details |
-| Outfit | Clothing, accessories, equipment and their placement |
-| Expression | Emotion while retaining recognizable facial structure |
-| Pose | Action and body position |
-| Style | Medium, linework, shading and palette |
+| Identidad | Viajera adulta de rasgos de zorro, pelo cobrizo, mejillas crema, ojos ámbar, orejas erguidas, una media luna bajo su ojo izquierdo y punta de la cola color crema. |
+| Silueta | Cuerpo compacto y atlético, hocico corto, orejas altas y una cola larga. |
+| Vestuario habitual | Abrigo de viaje verde musgo, bandolera de cuero y botas oscuras. |
+| Variante | Abrigo de gala azul marino. |
+| Escena | Lugar, acción, emoción, luz y encuadre de ese momento. |
 
-These are ways to describe inputs clearly, not separate systems the application has to build. Several contradictory images can make the model combine incompatible traits.
+En la ficha se puede pedir una primera imagen con esta dirección artística.
 
-For one character, a face reference and an outfit view can be complementary. For two characters, each reference needs a subject name. For style transfer, say which image supplies the style and which supplies identity. Keep those meanings consistent between thumbnails and the actual request.
+> Dibuja a Mara de cuerpo entero, de pie y en tres cuartos. Deja visibles el rostro, las orejas y la cola. Usa su abrigo verde y la bandolera. Fondo sencillo, luz suave e ilustración de fantasía con líneas nítidas.
 
-If an old reference shows the wrong outfit, remove it or explain that it supplies identity only. Sending more images is not automatically stronger guidance. When only one view exists, distinguish a requested new design detail from a detail the image actually establishes.
+Si la imagen representa bien a Mara, pulsar **Usar en chats**. Una foto de rostro sirve para empezar si ya se dispone de ella. Una vista de cuerpo entero aporta más información cuando importan el tamaño, la anatomía o la ropa. Una composición con muchas personas puede introducir detalles de otro sujeto. [NovelAI](https://docs.novelai.net/en/image/precisereference/) y [Recraft](https://www.recraft.ai/blog/character-reference-sheet) ilustran prácticas para preparar referencias.
 
-## Prompt examples
+## Editar a partir de un original
 
-### First full-body image
+Elegir el dibujo que contiene los rasgos que interesa conservar. Las sugerencias del editor ayudan a describir el cambio. El jugador puede escribir en lenguaje natural sin numerar archivos.
 
-> A full-body illustration of an adult fox-person traveler with copper fur, cream cheek markings, amber eyes, upright ears and a cream-tipped tail. Compact athletic build. A small crescent marking sits beneath the character's left eye. Moss-green travel coat, leather shoulder strap and dark boots. Relaxed standing pose, clear silhouette, plain neutral background, clean fantasy illustration.
+| Acción | Instrucción en la ficha | Comparación útil |
+|---|---|---|
+| Atuendo | «Cambia únicamente el abrigo por uno de gala azul marino. Conserva el rostro, las marcas, las proporciones y la pose». | Revisar que la media luna siga en el mismo lado y que la ropa no oculte la cola. |
+| Expresión | «Dale una sonrisa contenida. Mantén el ángulo de la cabeza, el hocico y el encuadre». | Comparar ojos, mandíbula y distancia entre rasgos. |
+| Pose | «Mara despliega un mapa con ambas manos. Conserva el abrigo y su complexión». | Revisar manos, articulaciones y silueta. |
+| Vista posterior | «Muestra a Mara desde atrás en tres cuartos, con la misma bandolera y las botas». | El modelo inventará los detalles que la fuente no muestra. Guardar solo los que encajen. |
+| Fondo | «Sustituye el fondo por una puerta de piedra al anochecer. Conserva el tamaño y la posición de Mara». | Comprobar encuadre y contorno de las orejas. |
 
-### Change the outfit
+Guardar el abrigo azul como **Abrigo de gala**. Si el rostro empieza a cambiar tras varias ediciones, volver al original y rehacer solo el cambio necesario. Para una serie de expresiones, partir del mismo rostro y mantener el encuadre. Las hojas de vistas son una ayuda opcional. [Edición por instrucciones](https://intercom.help/leonardo-ai/en/articles/11483692-using-omni-models-and-the-inline-editor).
 
-> Use image 1 as the character reference. Replace the green travel coat with a tailored navy formal coat. Keep the same face, eyes, ears, markings, tail and body proportions. Retain the pose, framing and illustration style.
+## La misma sala con distintos modelos
 
-### Change an expression
+El jugador incluye a Mara y a Iven en un chat grupal. Iven viste armadura plateada. Para el banquete se eligió el abrigo de gala de Mara. Estos ejemplos muestran qué debería recibir el generador. La aplicación prepara las instrucciones de la escena en inglés siguiendo el formato actual del [turno grupal](../../../../PycharmProjects/magic-worlds-api/scripts/agent_seeds/runtime/character_group_chat.v3.json).
 
-> Change this character's neutral expression to a subtle amused smile. Keep the same face proportions, eye color, markings, clothing, head angle and framing.
+**GPT Image 2.5 o 2.6 con referencias.** Se adjuntan el rostro de Mara, su abrigo de gala y la imagen de Iven en ese orden. La instrucción vincula cada imagen con su función.
 
-### Make another view
+> Image 1 defines Mara's face, ears and crescent marking. Image 2 supplies only her navy formal coat. Image 3 defines Iven and his silver armor. Mara stands on the left, handing Iven a sealed letter at the entrance to a candlelit hall. Iven stands on the right. Medium-wide view.
 
-> Show the same character and outfit in a three-quarter rear view. Keep the ears, tail proportions, coat, strap and boots consistent with the references. Show the full figure against a plain background.
+**Otro modelo seleccionado.** El jugador ve el [aviso de generación sin referencias](03_gpt_generation_and_editing.md#aviso-discreto). Se utiliza la descripción de la escena sin adjuntos. El abrigo puede aparecer en el texto si el turno o la instrucción lo describen. El sistema omite los datos de las imágenes guardadas.
 
-If the references do not show the back of a costume, the output invents that detail. Keep it only if it fits the intended design.
+> A copper-furred fox traveler with upright ears, amber eyes and a crescent below her left eye wears a navy formal coat. On the left, she hands a sealed letter to a knight in silver armor on the right. They stand at the entrance to a candlelit hall. Medium-wide view.
 
-### Place the character in a scene
+**Vuelta a un modelo compatible.** La ficha sigue teniendo la misma referencia principal. Si el diálogo aún conserva el atuendo elegido, vuelve a mostrarlo activo. Una imagen del salón vacío utiliza únicamente la descripción, aunque Mara e Iven sigan en el chat.
 
-> Using the supplied character images, depict this traveler standing under a stone arch in the rain, holding a closed map. Keep the same face, markings, silhouette and travel outfit. Wide composition, wet stone and soft evening light.
+## Cómo valorar la consistencia
 
-## Inspect the features that matter
+Comparar el original con el retrato, la variante de gala y una escena grupal. Revisar si se reconoce a Mara al cambiar la pose o la luz, si la media luna y la cola se mantienen y si cada personaje conserva su vestuario. Una imagen puede parecerse mucho al original y aun así representar el momento equivocado.
 
-Check identity, anatomy, markings, outfit, requested change and usability. For several characters, also check whose clothing and props ended up on each subject.
-
-An attractive image can still depict the wrong design. A higher resolution cannot fix an incorrect tail pattern or a swapped outfit by itself.
-
-For expressions, consistent framing makes the assets easier to reuse. For character sheets, inspect each view; a convincing sheet can contain inconsistent designs. Assemble a useful overview from existing images when layout is all that is needed.
-
-For cutouts, inspect alpha edges, hair, ears, wings and small accessories. For a card thumbnail, crop the useful image rather than regenerating the character simply to change framing.
-
-## Keep controls honest
-
-Use the GPT settings actually exposed by the project. Do not add a seed, a negative prompt or a fictional identity-strength slider just because another generator has one.
-
-Show relevant inputs and a before/after comparison. Let the user decide whether the result is useful. OpenAI documents remaining limitations in consistency and composition, so avoid promising an exact character lock. [OpenAI image guide](https://developers.openai.com/api/docs/guides/image-generation).
+En una referencia de cuerpo entero, una vista y un recorte de cara pueden complementarse. Evitar enviar dos atuendos incompatibles para la misma escena. Si se prepara un recorte transparente, comprobar los bordes y el canal alfa. La [guía de OpenAI](https://developers.openai.com/api/docs/guides/image-generation) reconoce limitaciones de consistencia y composición. La comparación queda en manos del jugador.

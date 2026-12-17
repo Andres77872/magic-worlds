@@ -1,3 +1,4 @@
+import { validCompactCredit } from './creditsContract'
 import { verifyNovelAssistantRecord } from './novelAssistantContract'
 import { isAppAssistantRun } from './appAssistantToolsContract'
 import type { AssistantKind, AssistantTurnResponse } from '@/shared/types/assistant.types'
@@ -27,6 +28,10 @@ export function verifyAssistantTurn<K extends AssistantKind>(value: unknown, kin
     // Workspace R1: a card turn also reports `organization_warnings` (initial collections removed before it finished).
     const warned = kind === 'card' && object(value) && 'organization_warnings' in value
     const fields = [...(document ? [...coreFields, ...documentFields] : coreFields), ...(warned ? ['organization_warnings'] : [])]
+    if (object(value) && 'credit_receipt' in value) {
+        if (!validCompactCredit(value.credit_receipt)) return false
+        fields.push('credit_receipt')
+    }
     if (!object(value) || Object.keys(value).length !== fields.length || !fields.every((key) => key in value)
         || (warned && !isOrganizationWarnings(value.organization_warnings))
         || value.request_id !== requestId || !positiveId(conversationId) || !/^[A-Za-z0-9._:-]{1,64}$/.test(requestId)

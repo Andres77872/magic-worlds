@@ -21,33 +21,6 @@ function buildMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
             adventure_template: 0,
             item: 0,
         },
-        membership: {
-            plan_code: 'free',
-            display_name: 'Free',
-            credits: { period: 'daily', max: 50, used: 0, remaining: 50, usage_date: '2026-10-18' },
-            payg: { balance: 0, free_balance: 0, billed_balance: 0 },
-            total_available_credits: 50,
-            limits: {},
-            profile_cards: {
-                current_plan_code: 'free',
-                tiers: [],
-                payg: {
-                    balance: 0,
-                    free_balance: 0,
-                    billed_balance: 0,
-                    credit_cost: 1,
-                    covered_operations: [],
-                    non_expiring: true,
-                    available: true,
-                    reference_only: false,
-                    badge: 'PAYG',
-                    description: '',
-                    highlights: [],
-                    visual: { tone: 'payg', icon: 'coins' },
-                    action: { state: 'active', label: 'Available', enabled: false },
-                },
-            },
-        },
         ...overrides,
     }
 }

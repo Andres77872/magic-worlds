@@ -38,3 +38,14 @@ it('does not edit read-only snapshots or leak a journal into another workspace',
     act(()=>{other.result.current.edit('label','Forbidden')})
     expect(other.result.current.form.label).toBe(entry.label)
 })
+
+it('restores the local scene and knowledge policy with the same reference',()=>{
+    const first=renderHook(()=>useCodexSnapshotDraft(entry,'work-one',false))
+    const policy={revealSceneId:'two',povCardId:'Mira',knownFromSceneId:'three'}
+    act(()=>{first.result.current.edit('visibility',policy)})
+    expect(first.result.current.dirty).toBe(true)
+    first.unmount()
+    const second=renderHook(()=>useCodexSnapshotDraft(entry,'work-one',false))
+    act(()=>{second.result.current.resume()})
+    expect(second.result.current.form.visibility).toEqual(policy)
+})

@@ -1,3 +1,4 @@
+import { useCallCredits } from '@/features/credits/useCallCredits'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * CallScreen — the immersive, hands-free voice-call surface.
@@ -74,6 +75,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const voiceEnabled = isCallsFeatureEnabled()
     const [consentOpen, setConsentOpen] = useState(true)
     const [isAccepting, setIsAccepting] = useState(false)
+    const credits = useCallCredits(isAccepting)
 
     // Call setup: the voice picked for calls with this character (remembered per character),
     // else the chat's own voice. Re-read when the character or the account changes.
@@ -183,7 +185,9 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
         if (isAccepting || startBlocked || voiceUnavailable || modelUnassigned) return
         setIsAccepting(true)
         try {
-            const started = await controller.startCall()
+            const budget = consentOpen && credits.budget
+            credits.clear()
+            const started = await (budget ? controller.startCall(budget) : controller.startCall())
             if (started) {
                 setConsentOpen(false)
                 setSetupReopened(false)
@@ -270,7 +274,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     return (
         <CallScreenView
             consentVersion={availability.consentVersion}
-            setup={setup}
+            setup={<>{setup}{credits.field}</>}
             setupStep={voiceStep}
             setupBlocked={voiceUnavailable || modelUnassigned}
             onOpenSetup={() => {
@@ -302,6 +306,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             onResumePlayback={() => void controller.resumePlayback()}
             onDismissError={controller.dismissError}
             onDeclineConsent={() => {
+                credits.clear()
                 setConsentOpen(false)
                 if (setupReopened) setSetupReopened(false)
                 else onSwitchToText()
@@ -538,9 +543,22 @@ export function CallScreenView({
                                 {t('call.screen.aiVoice')}
                             </Badge>
                             {voiceNote && <CallVoiceNote note={voiceNote} />}
+                            {limits?.credit_usage && <p className="text-label text-parchment-100" aria-live="polite">
+                                {t('accountCredits.callUsage', {
+                                    seconds: limits.credit_usage.billable_ms / 1000,
+                                    amount: limits.credit_usage.credits,
+                                })}
+                                {limits.credit_usage.max_credits != null && <span className="block text-caption text-parchment-300">
+                                    {t('accountCredits.callBudgetUsage', {
+                                        max: limits.credit_usage.max_credits, held: limits.credit_usage.held_credits ?? 0,
+                                    })}
+                                </span>}
+                            </p>}
                             {isActive && typeof limits?.remaining_voice_credits === 'number' && typeof limits.seconds_per_credit === 'number' && (
                                 <p className="font-ui text-xs text-balance text-parchment-300">
-                                    <span className="block">{t('call.screen.startingCredits', { count: limits.remaining_voice_credits })}</span>
+                                    {limits.credit_usage?.max_credits == null && <span className="block">
+                                        {t('call.screen.startingCredits', { count: limits.remaining_voice_credits })}
+                                    </span>}
                                     {t('call.screen.audioRate', { seconds: limits.seconds_per_credit })}
                                 </p>
                             )}

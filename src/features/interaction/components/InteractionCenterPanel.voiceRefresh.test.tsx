@@ -148,7 +148,7 @@ describe('InteractionCenterPanel voice refresh (R1-FE-04)', () => {
         expect(screen.queryByRole('button', { name: /Voice replaced/ })).toBeNull()
     })
 
-    it('offers the action to a Free account too (I-68: no cohort)', async () => {
+    it('offers the action to an ordinary account (I-68)', async () => {
         vi.mocked(apiService.getVoiceCapabilities).mockResolvedValue(caps(BFF_R0_BODY))
         renderPanel(makeConfig(), seed([replacedSpeaker]))
         await openReplacedMenu()

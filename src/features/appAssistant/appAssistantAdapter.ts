@@ -8,11 +8,7 @@ export function titleFromQuestion(text: string): string {
     return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1).trimEnd()}…` : line
 }
 
-/**
- * App chats remain unbound. A turn carries its tool policy: what it may read and,
- * at most, one explicit card/lorebook editing target. The server reads the saved
- * content and keeps the receipts; novels remain read-only.
- */
+/** Each turn carries the current permissions. A saved action never binds the next request. */
 export const appAssistantAdapter: AssistantAdapter<'app'> = {
     kind: 'app',
     lifecycle: 'page',

@@ -67,10 +67,9 @@ export function NarrationMetricsView({ envelope, locale }: { envelope: Narration
                 <MetricsTable
                     caption={t('admin.voices.metrics.narration.chargesCaption')}
                     rows={db?.turn_charges ?? []}
-                    rowKey={(row) => `${row.status}-${row.tier}`}
+                    rowKey={(row) => row.status}
                     columns={[
                         { key: 'status', header: t('admin.voices.metrics.columns.status'), rowHeader: true, cell: (row) => row.status },
-                        { key: 'tier', header: t('admin.voices.metrics.narration.tier'), cell: (row) => <Mono>{row.tier}</Mono> },
                         { key: 'charges', header: t('admin.voices.metrics.narration.charges'), numeric: true, cell: (row) => n(row.charges) },
                         { key: 'reserved', header: t('admin.voices.metrics.narration.reserved'), numeric: true, cell: (row) => n(row.credits_reserved) },
                         { key: 'final', header: t('admin.voices.metrics.narration.final'), numeric: true, cell: (row) => n(row.credits_final) },

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DataContext } from '@/app/providers/DataProvider'
 import { apiService } from '@/infrastructure/api'
 import type { Character, CharacterChatSession, EffectiveVoice } from '@/shared'
-import { CAPABILITIES_EL_PLUS } from '@/features/voices/fixtures'
+import { ELEVENLABS_CAPABILITIES } from '@/features/voices/fixtures'
 import {
     createWorkspaceTestState,
     OTHER_WORKSPACE_ID,
@@ -60,7 +60,7 @@ const getVoiceCapabilities = vi.spyOn(apiService, 'getVoiceCapabilities')
 beforeEach(() => {
     installVoiceNarrationCopy()
     savedVoice = null
-    getVoiceCapabilities.mockReset().mockResolvedValue(CAPABILITIES_EL_PLUS)
+    getVoiceCapabilities.mockReset().mockResolvedValue(ELEVENLABS_CAPABILITIES)
 })
 
 afterEach(() => {

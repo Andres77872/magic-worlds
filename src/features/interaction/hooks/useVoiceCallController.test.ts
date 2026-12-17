@@ -332,6 +332,17 @@ describe('useVoiceCallController', () => {
         expect(vi.mocked(mocks.socketApi!.start).mock.lastCall?.[0]).not.toHaveProperty('voice')
     })
 
+    it('authorizes extra credits on the selected call only', async () => {
+        const budget = { source: 'dev_pack', day_id: 'day', cycle_id: 'cycle', max_credits: 2, policy_revision: 'credits.1' } as const
+        const first = renderController()
+        await act(async () => { await first.result.current.startCall(budget) })
+        expect(mocks.socketApi!.start).toHaveBeenLastCalledWith(expect.objectContaining({ credit_budget: budget }))
+        first.unmount()
+        const next = renderController()
+        await act(async () => { await next.result.current.startCall() })
+        expect(vi.mocked(mocks.socketApi!.start).mock.lastCall?.[0]).not.toHaveProperty('credit_budget')
+    })
+
     it('sends the caller-selected profile and its revision in the call handshake', async () => {
         const selection = { mode: 'profile' as const, profile_id: '11111111-1111-4111-8111-111111111111' }
         const expected_revision_id = '22222222-2222-4222-8222-222222222222'
@@ -490,7 +501,8 @@ describe('useVoiceCallController', () => {
         expect(result.current.state).toBe('assistant_speaking')
 
         act(() => mocks.socketHandlers?.onAudioFinal?.({ type: 'voice_audio_final', voice_session_id: 'voice-1', turn_id: 'turn-1', last_seq: 1 }))
-        act(() => mocks.socketHandlers?.onTurnEnd?.({ type: 'voice_turn_end', voice_session_id: 'voice-1', turn_id: 'turn-1', status: 'completed', partial: false, duration_ms: 1200 }))
+        act(() => mocks.socketHandlers?.onTurnEnd?.({ type: 'voice_turn_end', voice_session_id: 'voice-1', turn_id: 'turn-1', status: 'completed', partial: false, duration_ms: 1200, credit_usage: { credits: 1, billable_ms: 3482 } }))
+        expect(result.current.limits?.credit_usage).toEqual({ credits: 1, billable_ms: 3482 })
         // The HTTP response lands after the turn: it must not regress the state.
         await act(async () => { resolveUpload({ voice_session_id: 'voice-1', segment_id: 's1', seq: 1, status: 'accepted' }) })
         expect(result.current.state).toBe('assistant_speaking')
@@ -697,7 +709,10 @@ describe('useVoiceCallController', () => {
         act(() => mocks.socketHandlers?.onSocketStatus?.('connecting'))
         expect(result.current.state).toBe('reconnecting')
 
-        act(() => mocks.socketHandlers?.onStateSnapshot?.({ type: 'voice_state_snapshot', voice_session_id: 'voice-1', state: 'listening', status: 'active', last_segment_seq: 1, last_audio_seq: 0, server_time_ms: 5 }))
+        const usage = { credits: 2, held_credits: 1, billable_ms: 14000, max_credits: 3 }
+        act(() => mocks.socketHandlers?.onStateSnapshot?.({ type: 'voice_state_snapshot', voice_session_id: 'voice-1',
+            state: 'listening', status: 'active', last_segment_seq: 1, last_audio_seq: 0, server_time_ms: 5, credit_usage: usage }))
+        expect(result.current.limits?.credit_usage).toEqual(usage)
         expect(mocks.playback!.cancel).toHaveBeenCalledWith({ voice_session_id: 'voice-1', turn_id: 'turn-1' })
         expect(result.current.state).toBe('listening')
     })

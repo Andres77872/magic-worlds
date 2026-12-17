@@ -5,6 +5,7 @@
  */
 
 import type { ChatImageAsset, ChatImageError, ImageLifecycleStatus } from './interaction.types'
+import type { TaskCredit } from './credits.types'
 import type { RootOrganization } from './workspace.types'
 
 export type CardMediaTargetType = 'character' | 'world' | 'adventure_template' | 'item'
@@ -89,6 +90,8 @@ export interface ThemeSongModel {
     description: string
     /** False: the model always sings, and an instrumental request is refused. */
     supports_instrumental: boolean
+    /** A configured choice can go offline. Never silently switch providers. */
+    unavailable_reason?: 'provider_unavailable' | 'duration_unsupported'
 }
 
 /** `GET /theme-songs/models` and the answer to `PUT /theme-songs/preferences`. */
@@ -118,6 +121,7 @@ export interface ThemeSongTargetRef {
 }
 
 export interface ThemeSongJobPublic {
+    credit?: TaskCredit
     job_id: string
     target: ThemeSongTargetRef
     operation: 'theme_song'
@@ -179,6 +183,7 @@ export interface ThemeSongCreateRequest {
  * needs `created_at` to show recency and `assets[]` to render thumbnails.
  */
 export interface ImageJobPublic {
+    credit?: TaskCredit
     job_id: string
     operation?: 'text_to_image' | 'image_edit'
     status: ImageLifecycleStatus

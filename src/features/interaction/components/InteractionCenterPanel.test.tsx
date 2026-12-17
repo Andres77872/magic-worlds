@@ -1,3 +1,5 @@
+import * as account from '@/features/credits/context'
+import { creditFixture } from '@/features/credits/credit.fixtures'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => {
@@ -1321,6 +1323,7 @@ describe('InteractionCenterPanel message deletion', () => {
     })
 
     it('opens an image\'s prompt and model, and regenerates an edited prompt on another model', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
             job_id: 'img-2', status: 'pending', assets: [], trigger: 'regenerate', image_profile_id: gptProfile.profile_id, created_at: '2026-06-04T00:05:00Z',
         })
@@ -1341,10 +1344,10 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.change(prompt, { target: { value: 'The door bursts into splinters.' } })
         fireEvent.click(within(dialog).getByRole('combobox'))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate · 3 credits' }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate · 1 credit' }))
 
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 101,
-            { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id }))
+            { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id }, { maxCredits: 1, profileVersion: 1 }))
         expect(screen.queryByRole('dialog', { name: 'Scene image' })).toBeNull()
         expect(await screen.findByText('Image 2 of 2')).toBeInTheDocument()
     })
@@ -1636,13 +1639,14 @@ describe('InteractionCenterPanel narration allowance (D24)', () => {
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
     })
 
-    function profileWith(voiceUsage: Record<string, number> | null) {
-        // Flat on the membership (03 §5.16 I-1).
-        return { membership: { plan_code: 'free', ...voiceUsage } } as unknown as Awaited<ReturnType<typeof apiService.getUserProfile>>
+    function narrationBalance(used: number) {
+        const balance = creditFixture()
+        Object.assign(balance.limits.tts_generation, { quantity_used: used, quantity_limit: 2500 })
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance, failed: false, reload: vi.fn() })
     }
 
     it('reads nothing while narration is not in use', () => {
-        const getUserProfile = vi.spyOn(apiService, 'getUserProfile').mockResolvedValue(profileWith(null))
+        const getUserProfile = vi.spyOn(apiService, 'getUserProfile')
         renderPanel(makeConfig())
         expect(getUserProfile).not.toHaveBeenCalled()
         expect(screen.queryByTestId('narration-allowance')).not.toBeInTheDocument()
@@ -1650,7 +1654,7 @@ describe('InteractionCenterPanel narration allowance (D24)', () => {
 
     it('shows the characters left while auto-narrate is on', async () => {
         localStorage.setItem('test:autonarrate:7', '1')
-        vi.spyOn(apiService, 'getUserProfile').mockResolvedValue(profileWith({ narration_chars_used: 500, narration_chars_limit: 2500 }))
+        narrationBalance(500)
         renderPanel(makeConfig())
 
         expect(await screen.findByTestId('narration-allowance')).toHaveTextContent('2,000 narration characters left today')
@@ -1658,18 +1662,19 @@ describe('InteractionCenterPanel narration allowance (D24)', () => {
 
     it('shows the daily-limit copy once the characters run out', async () => {
         localStorage.setItem('test:autonarrate:7', '1')
-        vi.spyOn(apiService, 'getUserProfile').mockResolvedValue(profileWith({ narration_chars_used: 2500, narration_chars_limit: 2500 }))
+        narrationBalance(2500)
         renderPanel(makeConfig())
 
         expect(await screen.findByTestId('narration-allowance')).toHaveTextContent('Daily voice limit reached. Narration resumes tomorrow.')
     })
 
-    it('stays hidden on a server without the usage fields', async () => {
+    it('stays hidden while the balance is unavailable', async () => {
         localStorage.setItem('test:autonarrate:7', '1')
-        const getUserProfile = vi.spyOn(apiService, 'getUserProfile').mockResolvedValue(profileWith(null))
+        const getUserProfile = vi.spyOn(apiService, 'getUserProfile')
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: null, failed: true, reload: vi.fn() })
         renderPanel(makeConfig())
 
-        await waitFor(() => expect(getUserProfile).toHaveBeenCalled())
+        expect(getUserProfile).not.toHaveBeenCalled()
         expect(screen.queryByTestId('narration-allowance')).not.toBeInTheDocument()
     })
 })
@@ -1682,7 +1687,6 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
         workspace = createWorkspaceTestState({ api: apiService })
         hookMocks.pageFocused = true
         vi.spyOn(apiService, 'listLorebookAttachments').mockResolvedValue([])
-        vi.spyOn(apiService, 'getUserProfile').mockResolvedValue({ membership: { plan_code: 'free' } } as unknown as Awaited<ReturnType<typeof apiService.getUserProfile>>)
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
         localStorage.setItem('test:autonarrate:7', '1')
     })
@@ -1741,7 +1745,7 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
 
         await finishTurn(socket)
 
-        expect(socket.sendTts).toHaveBeenCalledWith(201, 'turn-2', expect.any(String))
+        expect(socket.sendTts).toHaveBeenCalledWith(201, 'turn-2', expect.any(String), 'auto')
         expect(screen.queryByTestId('auto-narration-paused')).toBeNull()
     })
 
@@ -1757,6 +1761,39 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
         // Manual play still requests narration.
         fireEvent.click(screen.getAllByRole('button', { name: 'Play narration' })[0])
         expect(socket.sendTts).toHaveBeenCalledWith(101, 'turn-1', expect.any(String))
+    })
+
+    it('returns to Play immediately after declining the price and ignores a dismissal from an older request', async () => {
+        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(capabilities())
+        const socket = captureSocket()
+        renderPanel(makeConfig())
+        fireEvent.click(screen.getByRole('button', { name: 'Play narration' }))
+        const id = socket.sendTts.mock.calls[0][2]
+        act(() => socket.handlers.current.onTtsDismissed?.(101, 'older'))
+        expect(screen.queryByRole('button', { name: 'Play narration' })).toBeNull()
+        act(() => socket.handlers.current.onTtsDismissed?.(101, id))
+        expect(screen.getByRole('button', { name: 'Play narration' })).toBeEnabled()
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(socket.sendTts).toHaveBeenCalledOnce()
+    })
+
+    it('clears the failed narration banner on retry and never polls the failed job again when pricing is canceled', async () => {
+        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(capabilities())
+        const getJob = vi.spyOn(apiService, 'getTtsJob')
+        const socket = captureSocket()
+        renderPanel(makeConfig())
+        act(() => socket.handlers.current.onTtsFailed?.({
+            type: 'tts_failed', adventure_id: 7, assistant_message_id: 101, turn_id: 'turn-1',
+            job_id: 'failed-audio', status: 'failed',
+            error: { category: 'internal', detail: 'TTS generation failed.', retryable: true },
+        }))
+        expect(await screen.findByRole('alert')).toHaveTextContent('Narration failed')
+        fireEvent.click(screen.getByRole('button', { name: /tap to retry/i }))
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(socket.sendTts).toHaveBeenCalledOnce()
+        act(() => socket.handlers.current.onTtsDismissed?.(101, socket.sendTts.mock.calls[0][2]))
+        expect(screen.getByRole('button', { name: 'Play narration' })).toBeEnabled()
+        expect(getJob).not.toHaveBeenCalled()
     })
 
     it('treats a tts_failed auto_narration_paused refusal as a pause, not a failure', async () => {

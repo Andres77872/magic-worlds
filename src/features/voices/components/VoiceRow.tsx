@@ -8,7 +8,7 @@
  * - the name and what the row is;
  * - "Use", or the row's state. A row that cannot be used on this surface
  *   stays reachable: its button is `aria-disabled`, says why in the server's
- *   own terms ("Not for calls", "No longer available", "Needs Plus",
+ *   own terms ("Not for calls", "No longer available", "Only for group artists",
  *   "Temporarily unavailable") and, where the server names one, the voice
  *   heard in its place.
  *
@@ -17,10 +17,9 @@
  */
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Check, Loader2, Play, Settings2, Square } from 'lucide-react'
+import { Check, Loader2, Play, Settings2, Square } from 'lucide-react'
 import type { CatalogVoice, SavedVoice, VoiceUsableSurface } from '@/shared'
-import { pageHash } from '@/features/gallery/galleryLinks'
-import { Badge, Button, ButtonLink, Icon, IconButton, Tag, cx } from '@/ui/primitives'
+import { Badge, Button, Icon, IconButton, Tag, cx } from '@/ui/primitives'
 import { catalogBadges } from '../catalogBadges'
 import { catalogStateBadges } from '../presetRows'
 import { voiceSample, type VoiceSampleChoice } from '../previewPlan'
@@ -35,8 +34,8 @@ interface RowFrameProps {
     name: string
     current: boolean
     state: VoiceRowState
-    /** The plan that unlocks the voice (a "Needs {plan}" reason). */
-    minPlan?: string | null
+    /** The access group for a restricted voice. */
+    requiredGroup?: string | null
     sample: VoiceSampleChoice | null
     /** What the player says is playing. */
     sampleTitle: string
@@ -50,7 +49,7 @@ interface RowFrameProps {
     children?: ReactNode
 }
 
-function RowFrame({ testId, rowKey, name, current, state, minPlan, sample, sampleTitle, player, onPick, pickLabel, marks, actions, children }: RowFrameProps) {
+function RowFrame({ testId, rowKey, name, current, state, requiredGroup, sample, sampleTitle, player, onPick, pickLabel, marks, actions, children }: RowFrameProps) {
     const { t, i18n } = useTranslation()
     const reasonId = useId()
     // This row's own play state: two rows can share a sample (two saved voices on one voice).
@@ -58,7 +57,7 @@ function RowFrame({ testId, rowKey, name, current, state, minPlan, sample, sampl
     const playing = Boolean(sample && player.clip?.key === sampleKey)
     const loading = Boolean(sample && player.loadingKey === sampleKey)
     const failed = Boolean(sample && player.error && player.errorKey === sampleKey)
-    const reason = voiceReasonText(state, t, minPlan)
+    const reason = voiceReasonText(state, t, requiredGroup)
     const sampleName = sample
         ? t('voices.catalog.playSampleIn', { name, language: languageLabel(sample.language, i18n.language) })
         : t('voices.catalog.playSample', { name })
@@ -102,13 +101,6 @@ function RowFrame({ testId, rowKey, name, current, state, minPlan, sample, sampl
                                 {/* The separator is the paragraph's own text: a space inside the span is dropped from the button's description. */}
                                 {state.playsAs && <>{' · '}<span className="text-fg-muted">{t('voices.notice.substituted', { name: state.playsAs })}</span></>}
                             </p>
-                            {state.reason === 'needsPlan' && (
-                                <ButtonLink variant="ghost" size="xs" href={pageHash('billing')} target="_blank" rel="noopener noreferrer"
-                                    aria-label={`${t('voices.picker.viewPlans')} ${t('voices.catalog.opensInNewTab')}`}
-                                    iconRight={<Icon icon={ArrowUpRight} size={12} />}>
-                                    {t('voices.picker.viewPlans')}
-                                </ButtonLink>
-                            )}
                         </div>
                     )}
                     {failed && <p role="alert" className="font-ui text-caption text-blood-300">{player.error}</p>}
@@ -164,7 +156,7 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
     const { t, i18n } = useTranslation()
     const state = voiceRowState(voice.usable, surface)
     // The lock is said once, as the row's reason; the badge would repeat it.
-    const badges = catalogBadges(voice, { language, isCurrent: current }).filter(badge => badge !== 'locked' || state.reason !== 'needsPlan')
+    const badges = catalogBadges(voice, { language, isCurrent: current }).filter(badge => badge !== 'locked' || state.reason !== 'needsGroup')
     const languages = spokenLanguages(voice, i18n.language)
     return (
         <RowFrame
@@ -173,7 +165,7 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
             name={voice.display_name}
             current={current}
             state={state}
-            minPlan={voice.min_plan}
+            requiredGroup={voice.required_group}
             sample={voiceSample(voice, language)}
             sampleTitle={voice.display_name}
             player={player}
@@ -193,7 +185,7 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
                 {voice.age && <Tag data-age={voice.age}>{t(`voices.catalog.age.${voice.age}`, { defaultValue: voice.age })}</Tag>}
                 {languages && <span className="font-ui text-caption text-fg-muted" data-testid="voice-row-languages">{languages}</span>}
             </div>
-            <VoiceBadges badges={badges} context={{ date: voice.disable_at, language, minPlan: voice.min_plan }} />
+            <VoiceBadges badges={badges} context={{ date: voice.disable_at, language, requiredGroup: voice.required_group }} />
         </RowFrame>
     )
 }
@@ -211,7 +203,7 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
     const voiceName = voice?.display_name || saved.voice_name || t('voices.display.fallbackName')
     const languages = voice ? spokenLanguages(voice, i18n.language) : ''
     // What the catalog says of the voice (leaving, retired, …); the lock is the row's reason when it disables it.
-    const badges = voice ? catalogStateBadges(voice).filter(badge => badge !== 'locked' || state.reason !== 'needsPlan') : []
+    const badges = voice ? catalogStateBadges(voice).filter(badge => badge !== 'locked' || state.reason !== 'needsGroup') : []
     return (
         <RowFrame
             testId="saved-voice-row"
@@ -219,7 +211,7 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
             name={saved.name}
             current={current}
             state={state}
-            minPlan={voice?.min_plan}
+            requiredGroup={voice?.required_group}
             sample={voiceSample(voice, language ?? saved.language_code)}
             sampleTitle={saved.name}
             player={player}
@@ -230,7 +222,7 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
             <p className="break-words font-ui text-sm text-parchment-300" data-testid="saved-voice-row-voice">
                 {[t('voices.picker.savedVoice'), voiceName, languages].filter(Boolean).join(' · ')}
             </p>
-            {badges.length > 0 && <VoiceBadges badges={badges} context={{ date: voice?.disable_at ?? null, minPlan: voice?.min_plan ?? null }} />}
+            {badges.length > 0 && <VoiceBadges badges={badges} context={{ date: voice?.disable_at ?? null, requiredGroup: voice?.required_group ?? null }} />}
         </RowFrame>
     )
 }

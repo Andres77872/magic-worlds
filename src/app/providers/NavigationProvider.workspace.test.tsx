@@ -393,7 +393,7 @@ describe('NavigationProvider card browsing routes', () => {
         expect(mocks.resolveContent).not.toHaveBeenCalled()
     })
 
-    it('does not look up a card the plan cannot open', async () => {
+    it('does not look up a card the account cannot open', async () => {
         setTestFeatureFlags({ adventures: false })
         openAt('#/gallery/adventures?card=t1')
         // The route is named (so the router can show its gate) and nothing is asked of the server.

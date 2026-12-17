@@ -103,7 +103,7 @@ export function StudioStatusStrip({
             <div className="flex min-w-[4.5rem] flex-1 items-center justify-end gap-2.5">
                 {aiControl && <div className="flex min-w-0 items-center" data-testid="novel-status-ai">{aiControl}</div>}
                 {!readOnly && hints && (
-                    <div className="hidden shrink-0 items-center gap-2.5 font-ui text-meta text-parchment-400 @xl:flex" data-testid="novel-status-hints">
+                    <div className="hidden shrink-0 items-center gap-2.5 font-ui text-meta text-parchment-400 @2xl:flex" data-testid="novel-status-hints">
                         <span className="flex items-center gap-1.5">
                             <kbd className="font-mono text-parchment-300">/</kbd>
                             {t('novelEditor.slash.label')}

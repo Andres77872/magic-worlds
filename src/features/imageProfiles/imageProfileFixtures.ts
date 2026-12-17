@@ -46,20 +46,20 @@ const stamp = { created_at: '2026-10-01T10:00:00Z', updated_at: '2026-10-08T16:3
 export const kreaProfile: ImageProfile = {
     profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e01', scope: 'system', status: 'active', name: 'Krea 2 Turbo',
     description: 'The house look: painterly portraits in seconds.', provider: 'fal', model_id: 'fal-ai/krea-2/turbo',
-    model_display_name: 'Krea 2 Turbo', family: 'krea2', settings: {}, provider_options: {}, credit_cost: 1,
+    model_display_name: 'Krea 2 Turbo', family: 'krea2', settings: {}, provider_options: {},
     credential_mode: 'platform', key_endpoint: null, available: true, row_version: 3, ...stamp,
 }
 
 export const gptProfile: ImageProfile = {
     ...kreaProfile, profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e02', name: 'GPT Image 2.5 Flare', description: 'Reads long briefs well; slower.',
     model_id: 'openai/gpt-image-2.5/flare/text-to-image', model_display_name: 'GPT Image 2.5 Flare', family: 'gpt-image',
-    settings: { quality: 'medium' }, credit_cost: 3, row_version: 1,
+    settings: { quality: 'low' }, row_version: 1,
 }
 
 export const geminiProfile: ImageProfile = {
     ...kreaProfile, profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e03', name: 'Gemini Flash Image', description: '',
     provider: 'openrouter', model_id: 'google/gemini-3.1-flash-image', model_display_name: 'Gemini 3.1 Flash Image', family: 'gemini-image',
-    credit_cost: 2, available: false, row_version: 1,
+    available: false, row_version: 1,
 }
 
 export const archivedProfile: ImageProfile = {
@@ -70,7 +70,7 @@ export const archivedProfile: ImageProfile = {
 
 export const personalProfile: ImageProfile = {
     ...kreaProfile, profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e05', scope: 'user', name: 'My Sana', description: 'Moody, cinematic covers on my fal key.',
-    model_id: 'fal-ai/sana', model_display_name: 'Sana', family: 'sana', settings: { num_inference_steps: 24 }, credit_cost: 0,
+    model_id: 'fal-ai/sana', model_display_name: 'Sana', family: 'sana', settings: { num_inference_steps: 24 },
     credential_mode: 'user_byok', row_version: 2,
     key_endpoint: { provider_target_key: 'fal', routing: 'image', custom: false, label: 'fal.ai' },
 }
@@ -116,6 +116,6 @@ function consoleState(systemAdmin: boolean, list: ImageProfileList | null): Imag
 export const rootConsole = consoleState(true, rootList)
 export const emptyRootConsole = consoleState(true, emptyList)
 
-export const newSystemDraft = emptyDraft(imageCatalog, true)
-export const gptDraft = draftFrom(gptProfile, true)
-export const personalDraft = draftFrom(personalProfile, false)
+export const newSystemDraft = emptyDraft(imageCatalog)
+export const gptDraft = draftFrom(gptProfile)
+export const personalDraft = draftFrom(personalProfile)

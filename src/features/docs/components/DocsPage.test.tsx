@@ -145,7 +145,7 @@ describe('DocsPage', () => {
         expect(setPage).toHaveBeenCalledWith('assistant')
     })
 
-    it('keeps the MCP guide readable when the plan excludes Assistant', () => {
+    it('keeps the MCP guide readable when the account lacks access to Assistant', () => {
         setTestFeatureFlags({ appAssistant: false })
         render(<DocsPage />)
         const section = document.getElementById('mcp')!
@@ -201,7 +201,7 @@ describe('DocsPage', () => {
         }
     })
 
-    it.each(['en', 'es'])('explains when a plan excludes Novels in %s', async (language) => {
+    it.each(['en', 'es'])('explains when an account cannot use Novels in %s', async (language) => {
         setTestFeatureFlags({ novels: false })
         await i18n.changeLanguage(language)
         const t = i18n.getFixedT(language)
@@ -214,7 +214,7 @@ describe('DocsPage', () => {
         expect(within(writing).getByText(t('docs.guides.writing.novels.body'))).toBeVisible()
     })
 
-    it('shows enabled novel instructions without a plan warning', () => {
+    it('shows enabled novel instructions without an access warning', () => {
         setTestFeatureFlags({ novels: true })
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
@@ -250,7 +250,7 @@ describe('DocsPage', () => {
         expect(screen.getByText(t('docs.guides.play.oneOnOne.body')).closest('article')?.querySelector('[data-availability-note]')).toBeNull()
     })
 
-    it('updates Guide and Roadmap access together when a plan grant changes', () => {
+    it('updates Guide and Roadmap access together when a group permission changes', () => {
         setTestFeatureFlags({ novels: false })
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
@@ -304,7 +304,7 @@ describe('DocsPage', () => {
         expect(novel.textContent).toContain(t('docs.roadmap.items.novels.next'))
         expect(chara.textContent).toContain(t('docs.roadmap.statuses.planned'))
         expect(chara.textContent).toContain(t('docs.roadmap.items.charaStudio.decision'))
-        expect(billing.textContent).toContain(t('docs.roadmap.availability.checkout'))
+        expect(billing.textContent).toContain(t('docs.roadmap.availability.ungated'))
         expect(novel.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('off')
         expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('planned')
     })
@@ -566,7 +566,7 @@ describe('DocsPage', () => {
         expect(document.querySelector('main')).toBeNull()
     })
 
-    it('renders plan notes apart from the instructions they qualify', () => {
+    it('renders access notes apart from the instructions they qualify', () => {
         setTestFeatureFlags({ novels: false })
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
@@ -691,7 +691,7 @@ describe('DocsPage', () => {
         it('lands on a linked section after a same-page hash change, even while searching', async () => {
             const { rerender } = render(<DocsPage />)
             const search = screen.getByRole('searchbox')
-            fireEvent.change(search, { target: { value: 'account linking' } })
+            fireEvent.change(search, { target: { value: 'speakers take turns' } })
             expect(document.getElementById('novel-studio')).toHaveAttribute('hidden')
 
             currentHash = '#/docs?view=roadmap&section=novel-studio'
@@ -747,8 +747,8 @@ describe('DocsPage', () => {
             expect(planned).toHaveAttribute('aria-pressed', 'true')
             const shown = [...roadmapPanel().querySelectorAll('[data-roadmap-item]')].map((item) => item.getAttribute('data-roadmap-item'))
             const total = getDocsContent(t).roadmap.items.length
-            expect(shown).toEqual(['charaStudio', 'groupCalls', 'patreon'])
-            expect(screen.getByText(t('docs.roadmap.showing', { shown: 3, total }))).toBeTruthy()
+            expect(shown).toEqual(['charaStudio', 'groupCalls'])
+            expect(screen.getByText(t('docs.roadmap.showing', { shown: 2, total }))).toBeTruthy()
 
             fireEvent.click(planned)
             expect(planned).toHaveAttribute('aria-pressed', 'false')
@@ -760,12 +760,12 @@ describe('DocsPage', () => {
             render(<DocsPage />)
             openRoadmapTab()
 
-            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'account linking' } })
+            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'speakers take turns' } })
 
             const shown = [...roadmapPanel().querySelectorAll('[data-roadmap-item]')].map((item) => item.getAttribute('data-roadmap-item'))
-            expect(shown).toEqual(['patreon'])
+            expect(shown).toEqual(['groupCalls'])
             expect(document.getElementById('novel-studio')).toHaveAttribute('hidden')
-            expect(roadmapPanel().querySelector('[data-roadmap-item="patreon"] details')).toHaveAttribute('open')
+            expect(roadmapPanel().querySelector('[data-roadmap-item="groupCalls"] details')).toHaveAttribute('open')
             const search = screen.getByRole('searchbox', { name: t('docs.search.label') })
             expect(document.getElementById(search.getAttribute('aria-describedby')!)!.textContent).toBe(t('docs.search.roadmapResults', { count: 1 }))
         })
@@ -775,11 +775,11 @@ describe('DocsPage', () => {
             render(<DocsPage />)
             openRoadmapTab()
 
-            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'linking patreon' } })
+            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'speakers turns' } })
 
             const shown = [...roadmapPanel().querySelectorAll('[data-roadmap-item]')].map((item) => item.getAttribute('data-roadmap-item'))
-            expect(shown).toEqual(['patreon'])
-            expect(roadmapPanel().querySelector('[data-roadmap-item="patreon"] details')).toHaveAttribute('open')
+            expect(shown).toEqual(['groupCalls'])
+            expect(roadmapPanel().querySelector('[data-roadmap-item="groupCalls"] details')).toHaveAttribute('open')
             expect(document.getElementById('roadmap-done')).toHaveAttribute('hidden')
         })
 
@@ -818,10 +818,10 @@ describe('DocsPage', () => {
 
             fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'call time' } })
             const visible = [...section.querySelectorAll('[data-roadmap-done]')].filter((entry) => !entry.hasAttribute('hidden'))
-            expect(visible.map((entry) => entry.getAttribute('data-roadmap-done'))).toEqual(['planVoiceLimits'])
+            expect(visible.map((entry) => entry.getAttribute('data-roadmap-done'))).toEqual(['voiceLimits'])
             expect(screen.queryByText(t('docs.roadmap.labels.emptyTitle'))).toBeNull()
 
-            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'account linking' } })
+            fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'speakers take turns' } })
             expect(section).toHaveAttribute('hidden')
             expect(within(screen.getByRole('navigation', { name: t('docs.roadmap.labels.jump') })).queryByRole('button', { name: t('docs.roadmap.labels.done') })).toBeNull()
         })

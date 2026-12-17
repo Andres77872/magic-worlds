@@ -17,7 +17,7 @@ describe('workspace routing helpers', () => {
     beforeEach(() => setAllTestFeatureFlags(true))
     afterEach(() => vi.unstubAllEnvs())
 
-    it('names the route an old type-gallery link opens, whatever the plan allows', () => {
+    it('names the route an old type-gallery link opens, regardless of the account permissions', () => {
         // Access is judged afterwards, on the route this returns (`isRouteFeatureEnabled`).
         setAllTestFeatureFlags(false)
         expect(normalizeRoute('library', '#/gallery/characters?card=abc')).toEqual({

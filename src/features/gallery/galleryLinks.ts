@@ -35,11 +35,10 @@ const PAGE_TO_HASH: Record<PageType, string> = {
     'ai-settings': '#/ai-settings',
     'admin-llm-profiles': '#/admin/llm-profiles',
     'admin-image-profiles': '#/admin/image-profiles',
-    billing: '#/billing',
     'voice-studio': '#/voices',
     'admin-voices': '#/admin/voices',
     'admin-credit-codes': '#/admin/credit-codes',
-    'admin-membership': '#/admin/membership',
+    'admin-accounts': '#/admin/accounts',
     docs: '#/docs',
     about: '#/about',
     contact: '#/contact',
@@ -62,8 +61,6 @@ const HASH_TO_PAGE = Object.entries(PAGE_TO_HASH).reduce<Record<string, PageType
     return acc
 }, {})
 
-// Legacy deep link: the membership console used to live on the credit-codes page.
-HASH_TO_PAGE['#/admin/membership-management'] = 'admin-membership'
 // The two pages AI settings replaced: their links open it, on the tab that took their place (`aiSettingsTabFromHash`).
 HASH_TO_PAGE['#/models'] = 'ai-settings'
 HASH_TO_PAGE['#/image-models'] = 'ai-settings'
@@ -316,7 +313,7 @@ export function parseAuthToken(
 // --- Workspace R1 hashes (document 08 "Selected URL and browser-history algorithm") ---
 // Private content routes carry `workspace=<uuid>` (first query param) when the
 // workspace UI is enabled, e.g. `#/character?workspace=<uuid>&card=<id>`. Global
-// auth/profile/billing/admin/community/share routes keep their hashes.
+// auth/profile/admin/community/share routes keep their hashes.
 
 export function splitAppHash(hash: string): { path: string; params: URLSearchParams } {
     const withoutHash = hash.startsWith('#') ? hash.slice(1) : hash

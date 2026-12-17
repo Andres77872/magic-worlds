@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Square } from 'lucide-react'
 import { Button, Icon, IconButton, cx } from '@/ui/primitives'
@@ -8,6 +8,9 @@ interface AssistantComposerProps {
     streaming: boolean
     stopping?: boolean
     disabled?: boolean
+    readOnly?: boolean
+    thread?: number | null
+    inputRef?: RefObject<HTMLTextAreaElement | null>
     placeholder?: string
     onSend: (text: string) => void
     onStop: () => void
@@ -34,12 +37,13 @@ interface AssistantComposerProps {
  * type=submit button mid-click fires a phantom submit under React 19's
  * synchronous discrete-event commits, so both buttons stay type="button".
  */
-export function AssistantComposer({ streaming, stopping, disabled, placeholder, onSend, onStop, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice, bare = false }: AssistantComposerProps) {
+export function AssistantComposer({ streaming, stopping, disabled, readOnly, thread, placeholder, onSend, onStop, inputRef: externalInput, value, onValueChange, clearOnSubmit = true, submitLabel, submitIcon, gate, notice, bare = false }: AssistantComposerProps) {
     const { t } = useTranslation()
     const [localInput, setLocalInput] = useState('')
     const input = value ?? localInput
     const setInput = (next: string) => { if (value === undefined) setLocalInput(next); onValueChange?.(next) }
-    const inputRef = useRef<HTMLTextAreaElement | null>(null)
+    const localRef = useRef<HTMLTextAreaElement | null>(null)
+    const inputRef = externalInput ?? localRef
     const resolvedPlaceholder = placeholder ?? t('creation.common.assistant.composerPlaceholder')
     const sendLabel = submitLabel ?? t('creation.common.assistant.sendMessage')
 
@@ -56,11 +60,11 @@ export function AssistantComposer({ streaming, stopping, disabled, placeholder, 
         const observer = new ResizeObserver(resize)
         observer.observe(field)
         return () => observer.disconnect()
-    }, [input, resolvedPlaceholder])
+    }, [input, inputRef, resolvedPlaceholder])
 
     // What is typed and whether it may leave, as they are when a gate answers (the text may be edited while it waits).
-    const latest = useRef({ input, blocked: streaming || Boolean(disabled) })
-    useLayoutEffect(() => { latest.current = { input, blocked: streaming || Boolean(disabled) } })
+    const latest = useRef({ input, thread, blocked: streaming || Boolean(disabled) })
+    useLayoutEffect(() => { latest.current = { input, thread, blocked: streaming || Boolean(disabled) } })
     const gating = useRef(false)
 
     const deliver = (text: string) => {
@@ -77,7 +81,7 @@ export function AssistantComposer({ streaming, stopping, disabled, placeholder, 
         void ready.then(go => {
             gating.current = false
             const now = latest.current.input.trim()
-            if (go && now && inputRef.current && !latest.current.blocked) deliver(now)
+            if (go && thread === latest.current.thread && now && inputRef.current && !latest.current.blocked) deliver(now)
         })
     }
 
@@ -101,6 +105,7 @@ export function AssistantComposer({ streaming, stopping, disabled, placeholder, 
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleKeyDown}
+                    disabled={readOnly}
                     rows={1}
                     enterKeyHint={streaming ? 'enter' : 'send'}
                     placeholder={resolvedPlaceholder}

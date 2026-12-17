@@ -41,13 +41,16 @@ export function mergeLorebookDraft(base: Lorebook, local: Lorebook, head: Lorebo
         })
     }
     const root = (r: Row) => Object.fromEntries(Object.entries(r).filter(([k]) => !['entries', 'settings', 'metadata'].includes(k)))
+    const extras = (r: Row) => Object.fromEntries(Object.entries(r.metadata as Row).filter(([k]) => k !== 'resources'))
     const resources = (r: Row) => (r.metadata as { resources: Row[] }).resources
     const mergedResources = rows(resources(old), resources(mine), resources(theirs))
     const authored = {
         ...fields(root(old), root(mine), root(theirs)),
         settings: fields(old.settings as Row, mine.settings as Row, theirs.settings as Row),
         entries: rows(old.entries as Row[], mine.entries as Row[], theirs.entries as Row[]),
-        metadata: { ...head.metadata, resources: mergedResources.map(r => {
+        metadata: { ...head.metadata,
+            ...fields(extras(old), extras(mine), extras(theirs)),
+            resources: mergedResources.map(r => {
             const saved = (head.metadata?.resources as Row[] | undefined)?.find(e => e.id === r.id)
             const localResource = (local.metadata?.resources as Row[] | undefined)?.find(e => e.id === r.id)
             return { ...(same(r, resources(theirs).find(e => e.id === r.id)) ? saved : localResource), ...r }

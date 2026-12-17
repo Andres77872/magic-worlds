@@ -129,7 +129,7 @@ import {
     testWorkspace,
     type WorkspaceTestState,
 } from '@/shared/hooks/testing/workspaceTestUtils'
-import { CAPABILITIES_EL_PLUS, CATALOG_MAREN_HOUSE, CATALOG_SELA_LEAVING, VOICE_KEY_MAREN, VOICE_KEY_SELA } from '@/features/voices/fixtures'
+import { ELEVENLABS_CAPABILITIES, CATALOG_MAREN_HOUSE, CATALOG_SELA_LEAVING, VOICE_KEY_MAREN, VOICE_KEY_SELA } from '@/features/voices/fixtures'
 import { CharacterCreator } from './CharacterCreator'
 
 beforeEach(() => {
@@ -209,7 +209,7 @@ describe('CharacterCreator AI generation', () => {
         render(<CharacterCreator />)
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Generate a moon scout' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
         fireEvent.click(screen.getByRole('button', { name: /send message/i }))
 
         await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))
@@ -649,7 +649,7 @@ describe('CharacterCreator workspace origin', () => {
         render(<CharacterCreator />)
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Generate a moon scout' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
         fireEvent.click(screen.getByRole('button', { name: /send message/i }))
 
         expect(await screen.findByTestId('organization-warning')).toHaveTextContent(/collection it was going into was deleted/i)
@@ -715,9 +715,9 @@ describe('CharacterCreator in an archived workspace', () => {
         expect(screen.getByRole('button', { name: /^Cancel$/i })).toBeEnabled()
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Rename her' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Rename her' } })
         expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
-        fireEvent.keyDown(screen.getByPlaceholderText(/ask for a change/i), { key: 'Enter' })
+        fireEvent.keyDown(screen.getByPlaceholderText(/write a message/i), { key: 'Enter' })
         expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
 
         // Even a forced submit never writes to the archived workspace.
@@ -988,16 +988,16 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         expect(mocks.pickerProps?.language).toBeNull()
     })
 
-    it('says which voice option a refused create needs (422 voice_plan_locked)', async () => {
-        mocks.createCharacter.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code: 'voice_plan_locked' }))
+    it('says which voice option a refused create needs (422 voice_group_locked)', async () => {
+        mocks.createCharacter.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code: 'voice_group_locked' }))
         render(<CharacterCreator />)
         fireEvent.click(screen.getByRole('button', { name: /the adversary/i }))
         fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Mara' } })
         fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Human' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
-        expect((await screen.findAllByText('Your plan doesn’t include this voice option.')).length).toBeGreaterThan(0)
+        expect((await screen.findAllByText('Your account does not have access to this voice.')).length).toBeGreaterThan(0)
         // 05 §7.4: the refused voice is named on the voice field too.
-        expect(screen.getByTestId('voice-field-error')).toHaveTextContent('Your plan doesn’t include this voice option.')
+        expect(screen.getByTestId('voice-field-error')).toHaveTextContent('Your account does not have access to this voice.')
     })
 
     it('a leaving voice offers "Switch to {replacement}", which keeps the recipe and drops the projection (05 §7.8, AC-K6)', async () => {
@@ -1074,7 +1074,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
 
     /** A saved card heard as Maren, with Maren's catalog sample (05 §7.8). */
     function sampleApi() {
-        extraApi.getVoiceCapabilities = vi.fn().mockResolvedValue(CAPABILITIES_EL_PLUS)
+        extraApi.getVoiceCapabilities = vi.fn().mockResolvedValue(ELEVENLABS_CAPABILITIES)
         extraApi.getEffectiveVoice = vi.fn().mockResolvedValue({
             ref_type: 'card',
             ref_id: 'c1',
@@ -1116,7 +1116,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
 })
 
 describe('CharacterCreator voice save refusals (I-36)', () => {
-    const PLAN_LOCKED_COPY = 'Your plan doesn’t include this voice option.'
+    const PLAN_LOCKED_COPY = 'Your account does not have access to this voice.'
     const DRAFT_SAVE_COPY = 'Could not save your draft. Try again.'
     const VOICE_TOOLTIP_COPY = "The voice used when this character's chat turns are read aloud. Pick a voice from the voice catalog or one of your saved presets."
     const voiceOf = (voice_name: string, voice_key: string) => ({
@@ -1198,8 +1198,8 @@ describe('CharacterCreator voice save refusals (I-36)', () => {
         expect(screen.getByText(VOICE_TOOLTIP_COPY)).toBeInTheDocument()
     })
 
-    it('a refused edit save (422 voice_plan_locked) says which voice to change', async () => {
-        mocks.saveCardDraft.mockRejectedValueOnce(refusal(422, 'voice_plan_locked'))
+    it('a refused edit save (422 voice_group_locked) says which voice to change', async () => {
+        mocks.saveCardDraft.mockRejectedValueOnce(refusal(422, 'voice_group_locked'))
         render(<CharacterCreator />)
 
         await clickSaveDraft()

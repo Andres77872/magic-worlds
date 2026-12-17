@@ -1,3 +1,5 @@
+import { CreditsContext } from '@/features/credits/context'
+import { fixtureContext } from '@/features/credits/credit.fixtures'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
@@ -35,7 +37,7 @@ const generation: ChatImageGeneration = {
 
 function renderDialog(props: Partial<ChatImageDetailsDialogProps> = {}) {
     const handlers = { onClose: vi.fn(), onRegenerate: vi.fn() }
-    render(<ChatImageDetailsDialog generation={generation} profiles={profiles} defaultId={kreaProfile.profile_id} canGenerate {...handlers} {...props} />)
+    render(<CreditsContext.Provider value={fixtureContext}><ChatImageDetailsDialog generation={generation} profiles={profiles} defaultId={kreaProfile.profile_id} canGenerate {...handlers} {...props} /></CreditsContext.Provider>)
     return handlers
 }
 
@@ -56,8 +58,8 @@ describe('ChatImageDetailsDialog', () => {
 
     it('regenerates on the same model without resending an unchanged prompt', () => {
         const handlers = renderDialog()
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 1 credit' }))
-        expect(handlers.onRegenerate).toHaveBeenCalledWith({ imageProfileId: kreaProfile.profile_id })
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 2 credits' }))
+        expect(handlers.onRegenerate).toHaveBeenCalledWith({ imageProfileId: kreaProfile.profile_id, maxCredits: 2, profileVersion: 3 })
         expect(handlers.onClose).toHaveBeenCalled()
     })
 
@@ -71,9 +73,9 @@ describe('ChatImageDetailsDialog', () => {
         fireEvent.change(prompt, { target: { value: '  A storm breaks over the harbor.  ' } })
         fireEvent.click(screen.getByRole('combobox'))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 3 credits' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 1 credit' }))
 
-        expect(handlers.onRegenerate).toHaveBeenCalledWith({ prompt: 'A storm breaks over the harbor.', imageProfileId: gptProfile.profile_id })
+        expect(handlers.onRegenerate).toHaveBeenCalledWith({ prompt: 'A storm breaks over the harbor.', imageProfileId: gptProfile.profile_id, maxCredits: 1, profileVersion: 1 })
     })
 
     it('refuses links before sending, and accepts a long scene', () => {
@@ -101,7 +103,7 @@ describe('ChatImageDetailsDialog', () => {
         fireEvent.change(keyDialog.querySelector('input[type="password"]')!, { target: { value: 'fal-user-key' } })
         fireEvent.click(within(keyDialog).getByRole('button', { name: /use/i }))
 
-        expect(handlers.onRegenerate).toHaveBeenCalledWith({ imageProfileId: personalProfile.profile_id, provider: 'fal' })
+        expect(handlers.onRegenerate).toHaveBeenCalledWith({ imageProfileId: personalProfile.profile_id, provider: 'fal', maxCredits: 0, profileVersion: 2 })
     })
 
     it('is read-only when the chat cannot make new images', () => {

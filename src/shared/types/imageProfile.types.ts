@@ -75,7 +75,6 @@ export interface ImageProfile {
     family: string | null
     settings: Record<string, ImageSettingValue>
     provider_options: Record<string, unknown>
-    credit_cost: number
     credential_mode: ImageCredentialMode
     /** Null for an app profile: the app pays for it. */
     key_endpoint: ImageKeyEndpoint | null
@@ -108,6 +107,4 @@ export interface ImageProfileMutation {
     model_id: string
     settings: Record<string, ImageSettingValue>
     provider_options: Record<string, unknown>
-    /** System profiles only: credits one generation costs. */
-    credit_cost?: number
 }

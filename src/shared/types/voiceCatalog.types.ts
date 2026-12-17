@@ -69,9 +69,9 @@ export interface CatalogVoice {
     call_eligible: boolean
     status: CatalogVoiceStatus
     disable_at: string | null
-    /** Plan-gated and the caller is below `min_plan`. */
+    /** Restricted to a group and the caller does not belong to `required_group`. */
     locked: boolean
-    min_plan: 'plus' | 'pro' | string | null
+    required_group: 'artists' | 'pro' | string | null
     /** Set when the voice is deprecating, removed or blocked. */
     replacement: { voice_key: string; display_name: string } | null
     /** Whether the caller can use it, per surface (the server's answer). Absent when the server could not judge it. */

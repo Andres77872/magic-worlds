@@ -1,3 +1,5 @@
+import { CreditsContext } from '@/features/credits/context'
+import { creditFixture, fixtureContext } from '@/features/credits/credit.fixtures'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { MediaStudioSection, type MediaStudioSectionProps } from './MediaStudioSection'
@@ -21,6 +23,7 @@ vi.mock('@/infrastructure/api/baseUrl', () => ({ API_BASE_URL: 'https://api.test
 // Treat relative URLs as-is so the thumbnail/lightbox render in tests.
 vi.mock('@/infrastructure/api', () => {
     const apiService: Record<string, unknown> = {
+        quoteMedia: vi.fn(async () => null),
         uploadCardImage: vi.fn(),
         generateCardPortrait: vi.fn(),
         getImageProfiles: vi.fn(async () => ({ version: 'img-none', items: [], system_default_profile_id: null, user_default_profile_id: null,
@@ -80,7 +83,7 @@ function wrapper({ children }: { children: ReactNode }) {
     return <WorkspaceTestProvider state={createWorkspaceTestState({ api: apiService })}>{children}</WorkspaceTestProvider>
 }
 
-function renderPanel(overrides: Partial<MediaStudioSectionProps> = {}) {
+function renderPanel(overrides: Partial<MediaStudioSectionProps> = {}, credits?: typeof fixtureContext) {
     const props: MediaStudioSectionProps = {
         cardType: 'character',
         noun: 'character',
@@ -93,7 +96,8 @@ function renderPanel(overrides: Partial<MediaStudioSectionProps> = {}) {
         layout: 'compact',
         ...overrides,
     }
-    return { props, ...render(<MediaStudioSection {...props} />, { wrapper }) }
+    const panel = <MediaStudioSection {...props} />
+    return { props, ...render(credits ? <CreditsContext.Provider value={credits}>{panel}</CreditsContext.Provider> : panel, { wrapper }) }
 }
 
 const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
@@ -255,6 +259,25 @@ describe('MediaStudioSection image model', () => {
     const appDefault = { ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id }
     const apiError = (status: number, message: string, category: string, code: string) => Object.assign(new Error(message), { status, category, code })
 
+    it.each(['compact', 'full'] as const)('blocks exhausted media quotas before saving or submitting in %s', async layout => {
+        profilesMock.mockResolvedValueOnce(appDefault)
+        const balance = creditFixture()
+        const images = balance.limits.card_image_generation
+        images.used = images.daily_limit - 1
+        images.pending = 1
+        balance.limits.theme_song_generation.used = 1
+        const { props } = renderPanel({ layout }, { ...fixtureContext, balance })
+        const art = await screen.findByRole('button', { name: /generate (profile image|portrait) · 3 cr/i })
+        const song = await screen.findByRole('button', { name: /generate theme · 14 cr/i })
+        expect(art).toBeDisabled()
+        expect(song).toBeDisabled()
+        fireEvent.click(art)
+        fireEvent.click(song)
+        expect(props.ensureSaved).not.toHaveBeenCalled()
+        expect(genMock).not.toHaveBeenCalled()
+        expect(apiService.generateThemeSong).not.toHaveBeenCalled()
+    })
+
     it('sends the default app model and no key', async () => {
         profilesMock.mockResolvedValueOnce(appDefault)
         genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
@@ -294,15 +317,15 @@ describe('MediaStudioSection image model', () => {
     it('lists the models with what each costs, and takes the key of an own model in the panel', async () => {
         profilesMock.mockResolvedValueOnce(appDefault)
         genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
-        const { props } = renderPanel()
+        const { props } = renderPanel({}, fixtureContext)
 
-        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
+        fireEvent.click(await imageModel('Krea 2 Turbo · Scene 2 · Card 3 cr, recommended'))
         const panel = screen.getByRole('dialog', { name: 'Image model' })
-        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*3 credits an image/ })).toBeInTheDocument()
+        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*Scene 1 · Card 3 cr/ })).toBeInTheDocument()
         fireEvent.click(within(panel).getByRole('option', { name: /My Sana.*your key, no app credits/ }))
 
         // Picked at once; the panel stays open for the key.
-        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
+        expect(await imageModel('My Sana · your key, no app credits, needs your key')).toBeInTheDocument()
         fireEvent.change(within(panel).getByLabelText('Your fal.ai key'), { target: { value: KEY } })
         fireEvent.click(within(panel).getByRole('button', { name: 'Use key' }))
         expect(await within(panel).findByText('Your fal.ai key is kept in this tab until you close or reload it.')).toBeInTheDocument()
@@ -375,11 +398,11 @@ describe('MediaStudioSection image model', () => {
 
     it('says when the user’s default was passed over, and what is used instead', async () => {
         profilesMock.mockResolvedValueOnce(passedOverList)
-        renderPanel()
+        renderPanel({}, fixtureContext)
 
-        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
+        fireEvent.click(await imageModel('Krea 2 Turbo · Scene 2 · Card 3 cr, recommended'))
         expect(within(screen.getByRole('dialog', { name: 'Image model' })).getByText(
-            'Your default, "Gemini Flash Image", can\'t run now: the app has no key for its provider. "Krea 2 Turbo" is used instead (1 credit an image).',
+            'Your default, "Gemini Flash Image", can\'t run now: the app has no key for its provider. "Krea 2 Turbo" is used instead (Scene 2 · Card 3 cr).',
         )).toBeInTheDocument()
     })
 
@@ -489,6 +512,25 @@ describe('MediaStudioSection theme generation', () => {
             instrumental: false,
         })
         expect(await screen.findByText(/composing in tasks/i)).toBeInTheDocument()
+    })
+
+    it('keeps an unavailable default visible and lets the author select a working provider before generating', async () => {
+        listMock.mockResolvedValue({ items: [] })
+        const catalog = { ...musicModelList, models: [{ ...songModel, unavailable_reason: 'provider_unavailable' }, sketchModel] }
+        musicReadMock.mockResolvedValue(catalog)
+        renderPanel(savedCard())
+
+        expect(await screen.findByText('Choose another music model to generate a song.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /generate theme/i })).toBeDisabled()
+        fireEvent.click(screen.getByRole('button', { name: /Music model: Google Lyria 4/ }))
+        const missing = screen.getByRole('option', { name: /Google Lyria 4.*not configured/ })
+        expect(missing).toHaveAttribute('aria-disabled', 'true')
+        fireEvent.click(missing)
+        expect(musicWriteMock).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('option', { name: /ACE-Step/ }))
+        expect(await music(sketchModel.name)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /generate theme/i })).toBeEnabled()
+        expect(themeMock).not.toHaveBeenCalled()
     })
 
     it('names no model before the list is in, so the server uses the remembered one', async () => {

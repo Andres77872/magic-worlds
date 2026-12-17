@@ -1,104 +1,70 @@
-# Character image studio: UI and UX
+# Diseñar y editar desde la ficha
 
-**Research updated:** 2026-10-15. **Status:** Proposed experience; editing and reusable references remain WIP. This is a source-based design review, without a rendered UI audit or user testing. See [current implementation](01_current_project.md).
+**Propuesta de interfaz · [MW-25](https://arz.youtrack.cloud/issue/MW-25)**
 
-The strongest fit is an image workspace opened from the character card: select an image, describe a change, inspect the result, and keep useful assets with that character. In this target workflow, GPT Image 2.5 would power generation and editing; the app currently registers only its text-to-image endpoints. The character's name, appearance and existing images provide context throughout.
+La acción que prepara el personaje para las salas es **Usar en chats**. Al terminar, el jugador debe poder ver en la ficha qué imagen guiará las próximas ilustraciones del personaje. Basta con una imagen. Quien ya tiene un dibujo puede dejar la ficha preparada sin generar nada.
 
-## Entry point and layout
+## Entrada y distribución
 
-Keep the existing portrait controls in the creator's preview area. Add a clear **Character images** entry for the expanded image workspace, retaining the card's context. Existing artwork should be as useful a starting point as a newly generated portrait.
+En [CharacterCreator](../../src/features/creation/character/components/CharacterCreator.tsx), mostrar **Imágenes del personaje** junto al retrato. Con la vista previa plegada, mostrar el acceso en la ficha. En ambos casos se abre el mismo editor ampliado dentro del creador. Mantener el borrador, la posición y el espacio de trabajo al volver. Los controles rápidos de portada siguen sirviendo para cambiar el retrato.
 
-The compact dock suits quick generation. Editing needs a larger image surface: changing an expression or checking markings against a small card preview is difficult. Use an expanded view attached to the creator, with a return action that preserves the character form. A new top-level navigation destination is unnecessary for this recommendation.
+Ejemplo de distribución cuando Mara ya tiene una referencia y se está probando otro atuendo.
 
-| Area | What the user sees | Purpose |
+```text
+‹ Volver a la ficha          Imágenes de Mara               Galería
+
+Imágenes guardadas           Original   |   Resultado       Ampliar
+[Retrato]   Portada
+[Rostro]    Para chats           [ Imagen completa de Mara ]
+[Viaje]
+[+ Subir]                    Origen · Viaje
+
+                             Atuendo   Expresión   Pose   Fondo
+                             [ Sustituye el abrigo por uno azul marino. ]
+                             [ GPT Image 2.6 Flare ▾ ]   [ Editar imagen ]
+
+                             [ Guardar en ficha ]   Usar en chats   Más ▾
+```
+
+La imagen ocupa la mayor parte del espacio. Mostrarla completa al abrir para evitar que el recorte de portada esconda pies, alas o cola. En **Más** caben **Usar como portada**, **Editar resultado** y **Quitar de la ficha** según corresponda. Mostrar el precio o el uso de la clave personal junto al botón de generación.
+
+En móvil, apilar imagen, instrucciones y acción. Usar una tira de miniaturas desplazable y alternar **Original** y **Resultado** en la misma superficie. Abrir la galería en el cajón existente y devolver el foco al control que lo abrió. El [panel de vista previa](../../src/features/creation/common/components/StudioPreviewDock.tsx) oculta también su pie al plegarse, de ahí el acceso directo desde la ficha.
+
+## Empezar y editar
+
+| Situación | Lo que ve y hace el jugador | Resultado |
 |---|---|---|
-| Context header | Character name, workspace/destination, return action | Identifies whose images are being edited and where results belong |
-| Main image | Selected source or result, zoom, optional original/result toggle | Gives the artwork priority and room for inspection |
-| Direction area | One instruction field, task suggestions, input thumbnails, Generate/Edit action | Makes the operation understandable before submission |
-| Character assets | Thumbnail strip/grid, short labels, portrait/reference indicators | Makes earlier useful images easy to find and reuse |
-| Secondary controls | GPT profile, supported options, history and download | Keeps configuration accessible without dominating the task |
+| Ficha vacía | Puede **Generar desde la ficha**, **Subir imagen** o **Elegir de la galería**. | Se muestra un candidato. La descripción y los atributos visuales de la ficha sirven para la generación inicial. |
+| Ficha con portada | Puede abrir el retrato y pulsar **Usar en chats**. | El dibujo queda como referencia sin duplicar el archivo ni consumir créditos. |
+| Imagen seleccionada | Elige **Editar imagen** y escribe un cambio. **Atuendo**, **Expresión**, **Pose** y **Fondo** ofrecen frases que puede modificar. | Se ve la miniatura de origen antes de generar. Elegir una sugerencia solo prepara la instrucción. |
+| Resultado listo | Compara con el original y puede guardarlo, elegirlo para chats o continuar editando desde ese resultado. | El original se conserva. La ficha solo cambia según la acción elegida. |
+| Prefiere empezar de nuevo | Elige **Generar desde texto**. | Se mantiene la selección en la galería y el campo pide una descripción completa. El original queda fuera de la solicitud. |
 
-Show the entire image in the editing surface, with zoom for detail; a portrait crop can hide the feet, tail or equipment the user needs to inspect. Thumbnails can stay compact. Transparent assets benefit from a checkerboard preview distinct from their actual pixels.
+Si el modelo cambia durante una edición, conservar la selección y la instrucción. Cuando la ruta elegida carece de edición desde imagen, mostrar la alternativa **Generar desde texto** con el [aviso del modelo](03_gpt_generation_and_editing.md#aviso-discreto). Una orden como «cambia solo el abrigo» queda en el borrador de edición. El usuario puede volver al modelo anterior o elegir expresamente la alternativa y describir una imagen nueva. Esa transición nunca genera ni cobra por sí sola.
 
-This combines the contextual prompt bar documented by [Leonardo's Inline Editor](https://intercom.help/leonardo-ai/en/articles/11483692-using-omni-models-and-the-inline-editor) with the lightweight-to-expanded editing pattern in [Midjourney Editor](https://docs.midjourney.com/hc/en-us/articles/32764383466893-Editor). The layout above is a recommendation for this app, not a tested usability result.
+Al reutilizar la [galería de imágenes propias](../../src/features/gallery/media/components/OwnedImagePickerDrawer.tsx), cambiar los textos de portada de novela por **Elegir imagen de origen**. En el [historial de la ficha](../../src/features/creation/common/components/MediaHistoryDrawer.tsx), seleccionar una imagen para editar debe devolver su identificador al estudio. Reservar la acción actual que cambia el retrato para **Usar como portada**.
 
-## One interaction with useful task shortcuts
+## Guardar sin sorpresas
 
-Use suggestions such as **Portrait**, **Full body**, **Outfit**, **Expression**, **Pose/view**, and **Background** around the same instruction field. Selecting one can insert an editable starting instruction or adjust the placeholder. It should not submit a paid generation automatically.
+| Acción | Qué cambia | Qué conserva |
+|---|---|---|
+| **Guardar en ficha** | Vincula el archivo a la ficha. Permite un nombre opcional como «Abrigo de gala». | Portada y referencia principal. |
+| **Usar en chats** | Guarda el archivo si hace falta y lo marca como referencia principal en una sola acción. | La portada y el resto de imágenes, incluida la referencia anterior. |
+| **Usar como portada** | Cambia el retrato mostrado en la ficha. | La referencia de chat. Una imagen puede cumplir ambas funciones. |
+| **Dejar de usar en chats** | Desmarca la referencia para nuevas salas. | La imagen permanece en la ficha. |
+| **Quitar de la ficha** | Desvincula el recurso y señala si se retira la referencia principal. | El archivo de la galería y las sesiones previamente guardadas según sus permisos. Para quitar una portada, usar la acción de portada. |
 
-For example, Outfit could start: “Change the clothing to … Keep the same face, markings and body proportions.” The user finishes the request and presses **Edit image**. Expression can ask for an emotion without requiring a complete expression pack.
+Distinguir la imagen bajo inspección, la insignia **Portada** y la marca **Para chats** mediante texto. Si no hay referencia, acompañar el retrato con **Usar en chats**. Si ya existe, mostrar una miniatura y el nombre elegido. Cambiar de modelo conserva esta marca incluso mientras la sala solo usa texto.
 
-With no source, **Generate image** uses the card's visual information and direction. With a source, **Edit image** identifies the selected input. A full-body view or scene made from references may be a new composition rather than a small retouch; helper text should communicate that distinction.
+En una ficha guardada, confirmar **Usar en chats** con «Referencia para chats nuevos · Rostro». Ofrecer **Deshacer** en la misma confirmación para recuperar la selección anterior. **Iniciar chat** puede reutilizar la [acción de la biblioteca](../../src/features/gallery/hooks/useGalleryCardActions.tsx) y su elección de persona. Un retrato que solo se está probando queda fuera de la sala.
 
-NovelAI documents task-oriented tools for expressions, color and cleanup, with a result reusable as the next input. That is a useful discoverability pattern; its specialized controls do not imply equivalent GPT parameters. [Director Tools](https://docs.novelai.net/en/image/directortools/).
+En una ficha nueva, mantener los cambios en el borrador y mostrar «Se guardará al crear la ficha». Una ficha existente confirma el guardado de medios sin publicar cambios narrativos. Si falla la asociación, ofrecer **Reintentar guardado** sobre el archivo existente. Una nueva generación sería otro gasto.
 
-## Make selection, keeping and cover changes unambiguous
+## Respuesta, recuperación y accesibilidad
 
-| Action | Suggested effect |
-|---|---|
-| Select thumbnail | Opens the image for inspection; leaves the card portrait unchanged |
-| Edit this image | Sets the source for the next edit |
-| Add reference | Adds a visible input to this request, with a removable thumbnail |
-| Keep with character | Associates the image with this character for later reuse |
-| Use as portrait | Explicitly changes the card's displayed portrait |
-| Use for chat images | Identifies a useful reference; exact default-selection behavior remains an integration decision |
-| Remove from character | Removes an association; does not delete the file everywhere |
+- Mientras se genera, conservar el original y mostrar el estado real del trabajo. Si termina después de cerrar el editor, dejar el resultado en el historial del espacio de origen. Evitar que cambie la portada o el personaje que se está viendo.
+- Permitir inspección en modo lectura. Al volver de una ampliación o comparación, mantener la selección. Separar **Dejar de esperar** de cancelar trabajo en el servidor.
+- Dar a cada miniatura un nombre accesible que incluya su función, por ejemplo «Mara, rostro, para chats». Ofrecer botones para navegar y comparar, además de gestos. Anunciar la disponibilidad del resultado sin mover el foco. [Alternativas al arrastre](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) y [mensajes de estado](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
+- Reutilizar [controles de Reverie](../../src/ui/primitives/index.ts), [tema](../../src/ui/styles/theme.css) y traducciones. Reservar el acento de IA para generar o editar. Los botones del estudio deben evitar enviar el formulario de la ficha.
 
-Avoid one ambiguous **Use** button. A selected border identifies the inspected image; a **Portrait** badge identifies the cover; **Reference** identifies reuse intent. These meanings can coexist on one image. Labels must make them understandable without relying on color.
-
-Retain results in existing media history, and make **Keep with character** the deliberate association. A variant should not replace the portrait on completion. This differs from today's portrait flow and requires the integration change in [01](01_current_project.md).
-
-The distinction between organizing media and deleting its files is also explicit in [InvokeAI's gallery documentation](https://invoke.ai/features/gallery/). It matters here because assets may already be used by cards and snapshots.
-
-## References should be visible and easy to change
-
-Show the source beside additional references, using names such as “Source,” “Face,” or “Travel outfit.” These can be optional explanatory labels. Start with one good image; add another when it supplies missing information.
-
-A picker can offer **This character**, **Media history**, and **Upload** within the existing media selection pattern. Character assets should be the first view. Workspace history helps find older work, but its contents are not automatically this character's references.
-
-Keep selected inputs beside the instruction field. A filename alone is insufficient when several similar outfits exist. Preserve the selection after a request for easy iteration, while making removal explicit. Visible inputs and separate purposes are useful patterns in [Midjourney's web composer](https://docs.midjourney.com/hc/en-us/articles/33390732264589-Creating-on-Web).
-
-## Results, comparison and recovery
-
-Keep the source available when a result arrives. An **Original / Result** toggle or side-by-side view is enough; a draggable comparison slider is optional. Compare at useful zoom and consistent framing when possible. Different camera angles should still be inspectable as separate images.
-
-Offer **Keep with character**, **Edit result**, **Use as portrait**, and download as appropriate. Let users return to an older source from assets/history. This supports branching exploration without requiring a version graph or approval stage.
-
-If the user selected another image while a job ran, show the finished result without silently replacing that newer selection. Keep it associated with the character targeted when submission began. Repeating generation is a new explicit action, not a side effect of browsing results.
-
-| State | Useful behavior |
-|---|---|
-| No images | Generate from the card or upload; no mandatory asset checklist |
-| Source selected | Show the input and requested change before submission |
-| Generating | Keep the source visible; show real stages and prevent duplicate submission |
-| Local wait ends | Explain that processing may continue; retain the job/history connection |
-| Result ready | Offer comparison and next actions without changing the cover |
-| Generation fails | Preserve the source, direction and references for recovery |
-| Association/portrait save fails | Keep the image available and say which save failed |
-| Read-only card/workspace | Allow permitted inspection; explain unavailable modification actions |
-
-Status, recognizable controls and recovery follow established [usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/). Avoid invented completion percentages or **Cancel generation** when an action only stops waiting locally.
-
-## Mobile, keyboard and visual fit
-
-On small screens, stack the selected image, instruction, action and thumbnails. Keep the active image and editing controls together. The existing mobile preview dock collapses its footer as well as the preview; an expanded studio should not hide the only editing entry behind that collapse.
-
-Provide visible actions on touch and keyboard focus, not only hover. Thumbnail selection, reference actions and comparison need button alternatives to dragging. W3C documents alternatives for [dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html). Announce job completion/errors without moving focus away from the user's work; see [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
-
-If region editing is useful later, reveal a small toolset after **Edit area**: select/clear, brush/restore and zoom, with the active region clearly visible. Plain instruction editing remains available. A mask guides GPT and should not be presented as a guaranteed pixel boundary; see [GPT behavior](03_gpt_generation_and_editing.md).
-
-Use Reverie's existing typography, spacing, surfaces and focus treatment from [theme.css](../../src/ui/styles/theme.css). Reuse the app's arcane treatment for AI actions and existing selection semantics. The UI theme must not dictate the art style of every character image.
-
-Use the app's existing translations for new labels and messages. Image actions and instruction-field shortcuts must not accidentally submit the surrounding character form or discard its unsaved text.
-
-## Reuse in this codebase
-
-| Existing surface | Relevant extension |
-|---|---|
-| [CreatorStudio](../../src/features/creation/common/components/CreatorStudio.tsx), [StudioPreviewDock](../../src/features/creation/common/components/StudioPreviewDock.tsx) | Preserve the card editing context and responsive shell; provide an expanded image area |
-| [MediaStudioSection](../../src/features/creation/common/components/MediaStudioSection.tsx) | Retain generation, uploads, profile/key handling and job feedback; add explicit source/edit interaction |
-| [MediaHistoryDrawer](../../src/features/creation/common/components/MediaHistoryDrawer.tsx) | Reuse browsing; distinguish selecting an input from today's direct cover-selection callback |
-| [Media gallery](../../src/features/gallery/media/components/MediaGalleryPage.tsx) | Retain workspace discovery; expose character associations when available |
-| [UI primitives](../../src/ui/primitives/index.ts) and [components](../../src/ui/components/index.ts) | Reuse Button/IconButton, Field, Chip, Badge, Modal/Drawer, authenticated images, lightbox and generation status |
-
-These are interaction recommendations. The existing [gap notes](08_roadmap_and_gaps.md) retain unresolved persistence, session and provider decisions.
+El patrón de edición junto a la imagen aparece en [Leonardo](https://intercom.help/leonardo-ai/en/articles/11483692-using-omni-models-and-the-inline-editor). [Midjourney](https://docs.midjourney.com/hc/en-us/articles/32764383466893-Editor) muestra cómo ampliar el área de trabajo y [NovelAI](https://docs.novelai.net/en/image/directortools/) ofrece ejemplos de tareas por intención. Aquí todas caben en un campo de instrucciones. El resto del recorrido está en [chatrooms](04_assets_in_chat.md).

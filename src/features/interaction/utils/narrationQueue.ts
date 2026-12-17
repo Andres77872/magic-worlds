@@ -117,7 +117,7 @@ export function narrationErrorKey(error: ChatTtsError | null | undefined): strin
         case 'rate_limited':
             return 'voices.errors.rateLimited'
         case 'voice_not_eligible':
-            return 'voices.errors.freeNotEligible'
+            return 'voices.errors.activationRequired'
         case 'narration_paused':
             return 'voices.errors.budgetUnavailable'
         // R2-BE-03 `all_voice` geo block (PC-2).

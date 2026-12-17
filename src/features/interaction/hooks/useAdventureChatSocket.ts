@@ -48,6 +48,7 @@ export interface AdventureChatHandlers {
     onImageJob?: (frame: Extract<ChatSocketServerMessage, { type: 'image_job' }>) => void
     onImageComplete?: (frame: Extract<ChatSocketServerMessage, { type: 'image_complete' }>) => void
     onImageFailed?: (frame: Extract<ChatSocketServerMessage, { type: 'image_failed' }>) => void
+    onTtsDismissed?: (messageId: number, requestId: string) => void
     onTtsJob?: (frame: Extract<ChatSocketServerMessage, { type: 'tts_job' }>) => void
     onTtsComplete?: (frame: Extract<ChatSocketServerMessage, { type: 'tts_complete' }>) => void
     onTtsFailed?: (frame: Extract<ChatSocketServerMessage, { type: 'tts_failed' }>) => void
@@ -78,6 +79,8 @@ export interface AdventureChatSocketErrorDetail {
  */
 export interface ChatImageChoice {
     generate: boolean
+    max_credits?: number
+    profile_version?: number
     image_profile_id?: string
     byok_provider?: ImageProvider
 }
@@ -91,7 +94,7 @@ export interface AdventureChatSocketApi {
      * A resend that leaves `image` out keeps the turn's first choice.
      */
     sendChat: (content: string, requestId?: string, existingUserMessageId?: number, llmRetry?: AdventureChatSocketErrorDetail['llmRetry'], resumeExisting?: boolean, image?: ChatImageChoice) => void
-    sendTts: (assistantMessageId: number, turnId: string, requestId?: string) => void
+    sendTts: (assistantMessageId: number, turnId: string, requestId?: string, trigger?: 'auto' | 'manual', ceiling?: number) => void
     cancel: () => void
 }
 
@@ -257,6 +260,7 @@ export function useAdventureChatSocket(
         const socket = new ChatSocket(sessionId, socketWorkspaceId, {
             onStatusChange: setStatus,
             onStreamInterrupted: () => handlersRef.current.onConnectionLost?.(),
+            onTtsDismissed: (messageId, requestId) => handlersRef.current.onTtsDismissed?.(messageId, requestId),
             onMessage: (message: ChatSocketServerMessage) => {
                 // A frame that arrives after this socket was torn down (session or
                 // workspace switch) belongs to work this view no longer shows.
@@ -411,8 +415,8 @@ export function useAdventureChatSocket(
             return () => { if (socket) dispatch(socket, turn, materialize) }
         })
     }
-    const sendTts = (assistantMessageId: number, turnId: string, requestId?: string) =>
-        isVoicesFeatureEnabled() && socketRef.current?.sendTts(assistantMessageId, turnId, requestId)
+    const sendTts = (assistantMessageId: number, turnId: string, requestId?: string, trigger: 'auto' | 'manual' = 'manual', ceiling?: number) =>
+        isVoicesFeatureEnabled() && socketRef.current?.sendTts(assistantMessageId, turnId, requestId, trigger, undefined, ceiling)
     const cancel = () => {
         const wasPreparing = preparing.current
         preparing.current = false
@@ -435,6 +439,8 @@ function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
     return {
         generate: choice.generate === true,
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
+        ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
+        ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
         ...(choice.byok_provider ? { byok_provider: choice.byok_provider } : {}),
     }
 }
@@ -447,6 +453,8 @@ function imageRequest(choice: ChatImageChoice | undefined): ChatImageRequest | u
     return {
         generate: true,
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
+        ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
+        ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
         ...(credentials ? { credentials } : {}),
     }
 }

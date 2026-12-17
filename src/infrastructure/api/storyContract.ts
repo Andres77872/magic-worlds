@@ -1,3 +1,4 @@
+import type { LoreVisibility } from '@/shared/types/story.types'
 import type { StorySceneDocument,StoryStudioDocument } from '@/shared/types/storyStudio.types'
 import type { Story, StoryCardRef, StoryCodexAcknowledgement, StoryCodexLibraryDraft, StoryCodexLibraryEntry, StoryCodexLibraryReview, StoryCodexLibraryNotices, StoryCodexWrite, StoryContextSettings, StoryScene, StoryGeneration, StoryStructureAcknowledgement, StoryStructureWrite, StoryUnitMetadata } from '@/shared/types/story.types'
 import { isStoryUnitCopyOperation } from '@/shared/storyUnitCopy'
@@ -50,12 +51,17 @@ export function verifyStoryReference(value:unknown,storyId?:string,refId?:string
         &&(text(snapshot.name,255)&&snapshot.name.length>0||text(snapshot.alias,255)&&snapshot.alias.length>0)
         &&(snapshot.source_card_version_id===undefined||nullableId(snapshot.source_card_version_id))
         &&(snapshot.source_card_version_number===undefined||snapshot.source_card_version_number===null||integer(snapshot.source_card_version_number))
+        &&(snapshot.loreVisibility == null || id(snapshot.source_lorebook_id) && validLoreVisibility(snapshot.loreVisibility))
         &&(snapshot.source_base===undefined||snapshot.source_base===null||sourceBase(snapshot.source_base))
+}
+export function validLoreVisibility(v: unknown): v is LoreVisibility {
+    return record(v) && id(v.revealSceneId) && (!v.knownFromSceneId || id(v.povCardId))
+        && Object.entries(v).every(([k, x]) => ['fromSceneId', 'untilSceneId', 'revealSceneId', 'knownFromSceneId', 'povCardId'].includes(k) && id(x))
 }
 const libraryFields=['name','alias','description','race','type','category']
 const stateId=(value:unknown)=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)
 function sourceBase(value:unknown):boolean {
-    return record(value)&&stateId(value.state_id)&&Object.keys(value).every((key)=>key==='state_id'||libraryFields.includes(key))
+    return record(value)&&stateId(value.state_id)&&Object.keys(value).every((key)=>key==='state_id'||key==='keys_hash'&&stateId(value.keys_hash)||libraryFields.includes(key))
 }
 function references(value:unknown,storyId:string):boolean {
     return Array.isArray(value)&&value.every((ref)=>verifyStoryReference(ref,storyId))&&new Set(value.map((ref)=>ref.id)).size===value.length

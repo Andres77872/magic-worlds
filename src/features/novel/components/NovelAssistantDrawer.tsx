@@ -1,9 +1,11 @@
 import { useEffect,useImperativeHandle,useMemo,useRef,useState, type ReactNode,type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, MessageSquareText, SlidersHorizontal, SquarePen, Wand2 } from 'lucide-react'
+import { ArrowLeft, SlidersHorizontal, X } from 'lucide-react'
 import type { StoryOutline } from '@/shared/types/storyStudio.types'
 import type { StoryAnnotationSelection } from '@/shared/types/storyAnnotation.types'
 import type { NovelAssistantRecord } from '@/shared/types/storyAssistant.types'
+import { AssistantHeader } from '@/features/creation/common/components/assistant/AssistantHeader'
+import { AssistantSurface } from '@/features/creation/common/components/assistant/AssistantShell'
 import { AssistantBanner } from '@/features/creation/common/components/assistant/AssistantBanner'
 import { AssistantComposer } from '@/features/creation/common/components/assistant/AssistantComposer'
 import { AssistantMessageList } from '@/features/creation/common/components/assistant/AssistantMessageList'
@@ -11,14 +13,14 @@ import { ConversationMenu } from '@/features/creation/common/components/assistan
 import { KeyBar } from '@/features/llmProfiles/KeyBar'
 import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { useResolvedProfile } from '@/shared/ai/resolvedProfile'
-import { Badge, Button, Callout, Card, Chip, Drawer, Eyebrow, Field, Icon, IconButton, Input } from '@/ui/primitives'
+import { Badge, Button, Callout, Card, Icon, IconButton } from '@/ui/primitives'
 import { downloadBlob, safeFilename } from '@/utils/download'
 import { useNovelAssistant } from '../hooks/useNovelAssistant'
 import type { NovelAssistantSource } from '../hooks/useNovelAssistantSource'
 import type { StoryWorkspace } from '../hooks/useStoryWorkspace'
 import { NovelAssistantSourceFields } from './NovelAssistantSourceFields'
-import { NovelAssistantActions } from './NovelAssistantActions'
 import { NovelAssistantScope } from './NovelAssistantScope'
+import { conversationSettings } from '../utils/assistantIntent'
 import { ASSISTANT_STARTERS, applyAssistantStarter } from '../utils/assistantStarters'
 import { NovelAssistantPreferences,type AssistantPreferencesApi } from './NovelAssistantPreferences'
 import { NovelAssistantPresets,type AssistantPresetsApi } from './NovelAssistantPresets'
@@ -26,7 +28,7 @@ import { NovelPresetProvenance } from './NovelPresetProvenance'
 import { NovelAssistantTurnReview } from './NovelAssistantTurnReview'
 import { NovelAssistantEvidence } from './NovelAssistantEvidence'
 import { NovelRefinementSummary } from './NovelRefinementSummary'
-import {activeAssistantPreset, initialAssistantSettings, withoutAction, canRetireAssistantDraft, profileAssistantLimits, withProfileLimits} from '../persistence/assistantDraftJournal'
+import {activeAssistantPreset, withoutAction, canRetireAssistantDraft, profileAssistantLimits, withProfileLimits} from '../persistence/assistantDraftJournal'
 import { NovelAssistantRequestState } from './NovelAssistantRequestState'
 import type {StoryGeneration} from '@/shared'
 import type {StoryVariantRecord} from '@/shared/types/storyVariant.types'
@@ -37,6 +39,7 @@ import type { NovelCopyWriter } from './NovelAssistantCopy'
 import type { SuggestionsTogether } from '../hooks/useSuggestionsTogether'
 
 interface Props {
+    handoffId?: number; onHandoff?: () => void
     open: boolean; onClose: () => void; source: NovelAssistantSource; workspace: StoryWorkspace; story: StoryOutline
     anchorSceneId: string; selection: StoryAnnotationSelection | null; readOnly: boolean; onAuthRequired: () => void
     onReviewSuggestion?: (record: NovelAssistantRecord, signal: AbortSignal) => Promise<boolean>
@@ -81,10 +84,7 @@ export function NovelAssistantDrawer({ref,...props}: Props&{ref?:Ref<NovelAssist
         const ready=model.refreshSummaries(sceneIds,book,fromSummaries)
         if(ready)setFocusRevision(value=>value+1)
         return ready
-    },preserve:model.preserve,primeTarget:(sceneId,selection)=>{
-        if(model.draft.sequence===0&&!model.draft.message&&!model.draft.conversationId&&!model.draft.pending)
-            model.save({settings:initialAssistantSettings(sceneId,selection)})
-    }}),[model])
+    },preserve:model.preserve,primeTarget:model.primeTarget}),[model])
     // Reply preferences belong to the account; the workspace client only keeps a switch from writing through a stale view.
     const {workspace}=props
     const preferencesApi=useMemo<AssistantPreferencesApi>(()=>{
@@ -133,67 +133,77 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
     const download = () => downloadBlob(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }), safeFilename(draft.title || 'assistant-draft') + '.json')
     // The conversation, or everything that shapes a message before it is sent.
     const [view, setView] = useState<'chat' | 'settings'>('chat')
-    const [tasksOpen, setTasksOpen] = useState(false)
     const locked = model.busy || readOnly || Boolean(draft.pending)
-    const cannotSend = locked || !model.valid || assistant.unavailable
+    const cannotSend = locked || !model.valid || assistant.unavailable || Boolean(assistant.activeConversation?.active_request_id)
     // A starter fills the message box, so it is offered only while there is nothing of the author's to replace.
     const startersHidden = locked || assistant.unavailable || Boolean(draft.message.trim()) || Boolean(draft.refinement)
-    const title = assistant.activeConversation?.title || draft.title
     const toChat = () => { setView('chat'); focusDraft() }
     const send = () => { setView('chat'); void model.send() }
+    const sourceSettings = conversationSettings(draft)
     const action = draft.settings.action
-    return <Drawer open={open} onClose={onClose} title={text('title')} eyebrow={<Eyebrow tone="arcane">{story.title}</Eyebrow>} icon={<Icon icon={MessageSquareText} />} size="xl" footer={view === 'chat' && <div className="w-full min-w-0 space-y-2">
-        {!draft.refinement && (tasksOpen || action) && <NovelAssistantActions value={draft.settings} message={draft.message} disabled={locked || assistant.unavailable} onChange={(settings, message) => model.save({ settings, message })} />}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <NovelAssistantScope value={draft.settings} story={story} disabled={locked} onChange={readOnly ? undefined : () => setView('settings')} />
-            {!draft.refinement && <Chip icon={<Icon icon={Wand2} size={14} />} active={tasksOpen || Boolean(action)} aria-expanded={tasksOpen || Boolean(action)} disabled={locked || assistant.unavailable}
-                onClick={() => { if (action) model.save({ settings: withoutAction(draft.settings) }); setTasksOpen(action ? false : !tasksOpen) }}>
-                {action ? t('novelEditor.assistantActions.kinds.' + action.kind) : text('tasks')}</Chip>}
-            <span className="ml-auto">{profileControl ?? <ModelPicker feature="novel_assistant" disabled={locked} selection={draft.selection} onSelectionChange={selection => model.save({ selection })} />}</span>
-        </div>
-        <div ref={composer}><AssistantComposer bare value={draft.message} onValueChange={message => model.save({ message })} clearOnSubmit={false} submitLabel={text(model.working ? 'sending' : 'send')} streaming={streaming} disabled={cannotSend} placeholder={text('question')} onSend={send} onStop={() => void model.stop()} notice={<KeyBar features="novel_assistant" className="mb-2" />} /></div>
-    </div>}>
-        {view === 'chat' ? <div className="flex h-full min-h-0 flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-label text-parchment-300" title={title || undefined}>{title}</p>
-                <div className="flex shrink-0 items-center gap-1">
-                    <IconButton label={text('newDraft')} size="sm" disabled={model.busy} onClick={model.newDraft}><Icon icon={SquarePen} size={16} /></IconButton>
+    const writeMessage = (message: string) => {
+        // Rewriting a suggested prompt should never leave an invisible task attached.
+        if (!draft.pending && !draft.refinement && (action || draft.preset || draft.settings.task === 'ask')) {
+            model.save({ message, preset: null, settings: { ...withoutAction(draft.settings), task: 'suggest' } })
+        } else model.save({ message })
+    }
+    const close = () => { setView('chat'); onClose() }
+    return <AssistantSurface open={open} onClose={close} dialogLabel={text('title')}>
+        <AssistantHeader title={text('title')} cardTitle={story.title} streaming={streaming} onClose={close}
+            closeLabel={t('assistantChat.close')}
+            onNewChat={view === 'chat' ? model.newDraft : undefined} newChatDisabled={model.busy}
+            newChatLabel={text('newDraft')} menu={view === 'chat' && <>
                     <ConversationMenu conversations={assistant.conversations} activeId={assistant.activeConversation?.conversation_id ?? null} disabled={model.busy} onSelect={id => void model.selectConversation(id)} onNew={model.newDraft} onDelete={readOnly || draft.pending ? undefined : id => void model.deleteConversation(id)} />
                     <IconButton label={text('settings')} size="sm" onClick={() => setView('settings')}><Icon icon={SlidersHorizontal} size={16} /></IconButton>
-                </div>
+                </>} />
+        {view === 'chat' ? <>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
+                <NovelAssistantScope value={sourceSettings} story={story} disabled={locked} onChange={readOnly ? undefined : () => setView('settings')} />
+                <div className="min-w-0 max-w-full">{profileControl ?? <ModelPicker feature="novel_assistant" disabled={locked} selection={draft.selection} onSelectionChange={selection => model.save({ selection })} />}</div>
+                {action && !draft.refinement && <Button variant="ghost" size="sm" disabled={locked}
+                    iconRight={<Icon icon={X} size={14} />} onClick={() => model.save({ settings: { ...withoutAction(draft.settings), task: 'suggest' }, preset: null })}>
+                    {t('novelEditor.assistantActions.kinds.' + action.kind)}
+                </Button>}
             </div>
-            {readOnly && <Callout tone="info">{text('readOnly')}</Callout>}
-            <NovelAssistantEvidence turns={assistant.turns} story={story} source={source} readOnly={readOnly} onReviewSuggestion={onReviewSuggestion} onAuthorVersions={onAuthorVersions} facts={facts} tasks={tasks} stash={stash} structure={structure} summaries={summaries} outline={outline} copy={copy} referenceLabels={referenceLabels} together={together}
-                refineDisabled={model.busy||Boolean(draft.pending)||Boolean(assistant.activeConversation?.active_request_id)}
-                onRefineSuggestion={async(record,signal)=>{const ready=await model.refine(record,signal);if(ready)focusDraft();return ready}}
-                onDraftStep={readOnly?undefined:step=>{const ready=model.draftStep(step.sceneId,step.instruction,step.number);if(ready)focusDraft();return ready}}>
-                {actions => <div className="flex min-h-48 flex-1 flex-col"><AssistantMessageList turns={assistant.turns} status={assistant.status} suggestions={startersHidden ? [] : ASSISTANT_STARTERS} renderDetails={actions}
-                    onSuggestion={id => { const starter = applyAssistantStarter(t, id, draft.settings); if (starter) { model.save(starter); focusDraft() } }}
-                    conversationKey={assistant.activeConversation?.conversation_id ?? null} emptyTitle={text('emptyTitle')} emptyDescription={text('emptyDescription')} /></div>}
-            </NovelAssistantEvidence>
-            {assistant.unavailable && <AssistantBanner notice={{ kind: 'info', message: t('creation.common.assistant.notices.unavailable') }} />}
-            {assistant.notice && !(draft.pending?.stopRequested || draft.pending?.terminal || !draft.pending && draft.outcome) && <AssistantBanner notice={assistant.notice} onReload={() => void assistant.reloadConversation({ currentHead: true })} onDismiss={assistant.clearNotice} />}
-            {model.notice && <Callout tone="info" role="status">{model.notice}</Callout>}
-            {draft.refinement&&<NovelRefinementSummary value={draft.refinement} disabled={model.busy||Boolean(draft.pending)||readOnly} onClear={()=>{model.save({refinement:null});focusDraft()}} />}
-            {reserveShort && fitted && <Callout tone="warning" role="status"><span>{t('novelEditor.assistant.reserveShort', { tokens: Number(fitted.outputTokens).toLocaleString() })}</span>
-                <Button variant="secondary" size="sm" className="mt-2" disabled={locked}
-                    onClick={() => model.save({ settings: { ...draft.settings, limits: { ...draft.settings.limits, ...fitted } } })}>{text('useProfileLimits')}</Button></Callout>}
-            {preset ? <NovelPresetProvenance value={preset} /> : draft.preset && <p className="text-caption text-parchment-400">{t('novelEditor.assistantPresets.edited', { name: draft.preset.name })}</p>}
-            {model.record.storageFailed && <><p className="text-caption text-parchment-300" role="status">{text('storageFailed')}</p>
-                <div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" onClick={download}>{text('downloadDraft')}</Button><Button variant="secondary" size="sm" onClick={()=>model.preserve()}>{text('retryStorage')}</Button></div></>}
-            <NovelAssistantRequestState pending={draft.pending} outcome={draft.outcome} live={streaming} busy={model.busy} stopping={model.stopping}
-                canResume={!readOnly && assistant.activeConversation?.conversation_id === draft.pending?.conversationId}
-                canStop={!model.working && assistant.status !== 'switching'} onStop={() => void model.stop()} onCheck={() => void model.checkResult()} onResume={() => void model.resume()} />
-            {assistant.activeConversation?.active_request_id && !draft.pending && <Callout tone="info" role="status"><p>{text('activeElsewhere')}</p>
-                {draft.conversationId === assistant.activeConversation.conversation_id && <div className="mt-3 flex flex-wrap gap-2">
-                    <Button variant="secondary" size="sm" disabled={model.busy} onClick={() => void model.checkActive()}>{text('checkResult')}</Button>
-                    <Button variant="secondary" size="sm" disabled={model.busy} onClick={() => void model.stopActive()}>{text('stopRequest')}</Button></div>}</Callout>}
-        </div> : <div className="space-y-6">
+            <div className="flex min-h-28 flex-1 flex-col gap-2 overflow-y-auto">
+                {readOnly && <Callout tone="info">{text('readOnly')}</Callout>}
+                <NovelAssistantEvidence turns={assistant.turns} story={story} source={source} readOnly={readOnly} onReviewSuggestion={onReviewSuggestion} onAuthorVersions={onAuthorVersions} facts={facts} tasks={tasks} stash={stash} structure={structure} summaries={summaries} outline={outline} copy={copy} referenceLabels={referenceLabels} together={together}
+                    refineDisabled={model.busy||Boolean(draft.pending)||Boolean(assistant.activeConversation?.active_request_id)}
+                    onRefineSuggestion={async(record,signal)=>{const ready=await model.refine(record,signal);if(ready)focusDraft();return ready}}
+                    onDraftStep={readOnly?undefined:step=>{const ready=model.draftStep(step.sceneId,step.instruction,step.number);if(ready)focusDraft();return ready}}>
+                    {actions => <div className="flex min-h-28 flex-1 flex-col"><AssistantMessageList turns={assistant.turns} status={assistant.status} suggestions={startersHidden ? [] : ASSISTANT_STARTERS} renderDetails={actions}
+                        onSuggestion={id => { const starter = applyAssistantStarter(t, id, draft.settings); if (starter) { model.save(starter); focusDraft() } }}
+                        conversationKey={assistant.activeConversation?.conversation_id ?? null} emptyTitle={text('emptyTitle')} emptyDescription={text('emptyDescription')} /></div>}
+                </NovelAssistantEvidence>
+                {assistant.unavailable && <AssistantBanner notice={{ kind: 'info', message: t('creation.common.assistant.notices.unavailable') }} />}
+                {assistant.notice && !(draft.pending?.stopRequested || draft.pending?.terminal || !draft.pending && draft.outcome) && <AssistantBanner notice={assistant.notice} onReload={() => void assistant.reloadConversation({ currentHead: true })} onDismiss={assistant.clearNotice} />}
+                {model.notice && <Callout tone="info" role="status">{model.notice}</Callout>}
+                {draft.refinement&&<NovelRefinementSummary value={draft.refinement} disabled={model.busy||Boolean(draft.pending)||readOnly} onClear={()=>{model.save({refinement:null});focusDraft()}} />}
+                {reserveShort && fitted && <Callout tone="warning" role="status"><span>{t('novelEditor.assistant.reserveShort', { tokens: Number(fitted.outputTokens).toLocaleString() })}</span>
+                    <Button variant="secondary" size="sm" className="mt-2" disabled={locked}
+                        onClick={() => model.save({ settings: { ...draft.settings, limits: { ...draft.settings.limits, ...fitted } } })}>{text('useProfileLimits')}</Button></Callout>}
+                {preset ? <NovelPresetProvenance value={preset} /> : draft.preset && <p className="text-caption text-parchment-400">{t('novelEditor.assistantPresets.edited', { name: draft.preset.name })}</p>}
+                {model.record.storageFailed && <><p className="text-caption text-parchment-300" role="status">{text('storageFailed')}</p>
+                    <div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" onClick={download}>{text('downloadDraft')}</Button><Button variant="secondary" size="sm" onClick={()=>model.preserve()}>{text('retryStorage')}</Button></div></>}
+                <NovelAssistantRequestState pending={draft.pending} outcome={draft.outcome} live={streaming} busy={model.busy} stopping={model.stopping}
+                    canResume={!readOnly && assistant.activeConversation?.conversation_id === draft.pending?.conversationId}
+                    canStop={!model.working && assistant.status !== 'switching'} onStop={() => void model.stop()} onCheck={() => void model.checkResult()} onResume={() => void model.resume()} />
+                {assistant.activeConversation?.active_request_id && !draft.pending && <Callout tone="info" role="status"><p>{text('activeElsewhere')}</p>
+                    {draft.conversationId === assistant.activeConversation.conversation_id && <div className="mt-3 flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" disabled={model.busy} onClick={() => void model.checkActive()}>{text('checkResult')}</Button>
+                        <Button variant="secondary" size="sm" disabled={model.busy} onClick={() => void model.stopActive()}>{text('stopRequest')}</Button></div>}</Callout>}
+            </div>
+            <div className="shrink-0 border-t border-line-faint p-3" ref={composer}>
+                <AssistantComposer bare readOnly={readOnly} value={draft.message} onValueChange={writeMessage}
+                    clearOnSubmit={false} submitLabel={text(model.working ? 'sending' : 'send')} streaming={streaming}
+                    disabled={cannotSend} placeholder={text('question')} onSend={send} onStop={() => void model.stop()}
+                    notice={<KeyBar features="novel_assistant" className="mb-2" />} />
+            </div>
+        </> : <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
             <Button variant="ghost" size="sm" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={toChat}>{text('back')}</Button>
             <section className="space-y-4"><h3 className="font-display text-h3">{text('sources')}</h3>
                 <p className="text-body text-parchment-200">{t('novelEditor.assistantContext.savedOnly')}</p>
                 <NovelAssistantSourceFields value={draft.settings} story={story} disabled={locked} onChange={settings => model.save({ settings })} />
-                {!draft.conversationId && <Field label={text('draftTitle')} helper={text('draftTitleHelp')}><Input maxLength={255} value={draft.creation?.title ?? draft.title} disabled={Boolean(draft.creation) || readOnly} onChange={event => model.save({ title: event.target.value })} /></Field>}
             </section>
             <section className="space-y-3"><h3 className="font-display text-h3">{text('review')}</h3>
                 <p className="text-body text-parchment-200">{text('reviewHelp')}</p>
@@ -207,5 +217,5 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
                 onUse={(value, values, replace) => { const result = model.applyPreset(value, values, replace); if (result === 'applied') toChat(); return result }} />
             {retained.length > 0 && <details><summary className="mb-3 cursor-pointer text-label">{text('retained')} · {retained.length}</summary><div className="space-y-3">{retained.map(record => <Card key={record.storageKey ?? record.write.id} className="space-y-2 p-3"><p className="text-label">{record.write.title || text('draftFallback')}</p><p className="line-clamp-3 whitespace-pre-wrap break-words text-body text-parchment-200">{record.write.message}</p>{record.write.pending && <Badge tone="arcane">{text('pending')}</Badge>}<div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={model.busy} onClick={() => void model.recover(record)}>{text('recover')}</Button><Button variant="danger-ghost" size="sm" disabled={model.busy || !canRetireAssistantDraft(record.write, draft.outcome)} onClick={() => { const key = record.storageKey ?? record.write.id; if (discarding === key) { model.journals.remove(record, draft.outcome); setDiscarding(null) } else setDiscarding(key) }}>{text(discarding === (record.storageKey ?? record.write.id) ? 'discardConfirm' : 'discard')}</Button></div></Card>)}</div></details>}
         </div>}
-    </Drawer>
+    </AssistantSurface>
 }

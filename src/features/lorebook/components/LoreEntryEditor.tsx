@@ -10,11 +10,13 @@ import { ENTRY_TYPE_OPTIONS, INSERTION_POSITION_OPTIONS, SELECTIVE_LOGIC_OPTIONS
 interface LoreEntryEditorProps {
     entry?: LorebookEntry
     onChange: (entry: LorebookEntry) => void
+    inherited?: boolean
+    onInherit?: (value: boolean) => void
     triggerInput?: { keys: string; secondaryKeys: string; change: (field: 'keys' | 'secondaryKeys', value: string) => void }
     onDelete?: (entryId: string) => void
 }
 
-export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput }: LoreEntryEditorProps) {
+export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput, inherited, onInherit }: LoreEntryEditorProps) {
     const { t } = useTranslation()
     const entryTypeOptions = useMemo<SelectOption[]>(
         () => ENTRY_TYPE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) })),
@@ -129,7 +131,7 @@ export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput }: Lor
                         <Field label={t('lorebookStudio.entryEditor.activation.tokenCap.label')}>
                             <Input
                                 type="number"
-                                min={0}
+                                min={1} max={2_147_483_647}
                                 value={entry.tokenBudget ?? ''}
                                 onChange={(event) => patch({ tokenBudget: event.target.value ? Number(event.target.value) : null })}
                                 placeholder={t('lorebookStudio.entryEditor.activation.tokenCap.placeholder')}
@@ -138,18 +140,20 @@ export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput }: Lor
                     </div>
                     <div className="divide-y divide-parchment-50/10">
                         <SwitchRow variant="plain" label={t('lorebookStudio.entryEditor.switches.enabled.label')} description={t('lorebookStudio.entryEditor.switches.enabled.description')} checked={entry.enabled} onChange={(enabled) => patch({ enabled })} />
+                        {onInherit && <SwitchRow variant="plain" label={t('lorePlan.inherit')} checked={!!inherited} onChange={onInherit} />}
+                        {!inherited && <>
                         <SwitchRow variant="plain" label={t('lorebookStudio.entryEditor.switches.wholeWords.label')} description={t('lorebookStudio.entryEditor.switches.wholeWords.description')} checked={entry.matchWholeWords} onChange={(matchWholeWords) => patch({ matchWholeWords })} />
                         <SwitchRow variant="plain" label={t('lorebookStudio.entryEditor.switches.caseSensitive.label')} description={t('lorebookStudio.entryEditor.switches.caseSensitive.description')} checked={entry.caseSensitive} onChange={(caseSensitive) => patch({ caseSensitive })} />
+                        </>}
                         <SwitchRow variant="plain" label={t('lorebookStudio.entryEditor.switches.regex.label')} description={t('lorebookStudio.entryEditor.switches.regex.description')} checked={entry.regex} onChange={(regex) => patch({ regex })} />
                     </div>
                 </div>
             </section>
 
-            <section className="border-t border-parchment-50/10 pt-5">
-                <h4 className="mb-4 flex items-center gap-2 font-ui text-body font-semibold text-parchment-50">
-                    <Icon icon={Route} size={16} className="text-arcane-300" />
-                    {t('lorebookStudio.entryEditor.placement.heading')}
-                </h4>
+            <details className="border-t border-parchment-50/10 pt-5">
+                <summary className="mb-4 cursor-pointer font-ui text-body font-semibold text-parchment-50">
+                    <Icon icon={Route} size={16} className="inline text-arcane-300" /> {t('lorePlan.advanced')}
+                </summary>
                 <div className="grid grid-cols-2 gap-4">
                     <Field label={t('lorebookStudio.entryEditor.placement.position.label')} className="col-span-2">
                         <Select
@@ -165,11 +169,10 @@ export function LoreEntryEditor({ entry, onChange, onDelete, triggerInput }: Lor
                         <Input type="number" value={entry.priority} onChange={(event) => patch({ priority: Number(event.target.value) })} />
                     </Field>
                 </div>
-            </section>
-
             <Callout tone="info" icon={<Icon icon={Settings2} size={15} />}>
                 {t('lorebookStudio.entryEditor.placement.note')}
             </Callout>
+            </details>
         </section>
     )
 }

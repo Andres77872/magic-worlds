@@ -1,7 +1,6 @@
 /**
  * The image profile drawer: name, provider and catalog model, the model's own
- * settings (left on their defaults unless changed), the price (app profiles
- * only) and custom provider fields. Purely presentational: the page owns the
+ * settings and custom provider fields. Purely presentational: the page owns the
  * draft, the API calls and the busy flag.
  */
 import { useTranslation } from 'react-i18next'
@@ -38,9 +37,7 @@ export function ImageProfileEditor({ open, mode, systemAdmin, catalog, draft, pr
     const models = catalog?.models.filter(item => item.provider === draft.provider) ?? []
     const settingIssues = model ? Object.keys(model.settings).filter(key => settingIssue(model, key, draft.settings[key])) : []
     const nameProblem = nameIssue(draft.name)
-    const cost = draft.credit_cost ?? 0
-    const costInvalid = systemAdmin && (!Number.isInteger(cost) || cost < 0 || cost > 1000)
-    const canSave = !busy && !!model && nameProblem === null && propsValid && settingIssues.length === 0 && !costInvalid
+    const canSave = !busy && !!model && nameProblem === null && propsValid && settingIssues.length === 0
 
     const chooseProvider = (provider: string) => {
         const first = catalog?.models.find(item => item.provider === provider)
@@ -124,11 +121,6 @@ export function ImageProfileEditor({ open, mode, systemAdmin, catalog, draft, pr
             </p>}
             {systemAdmin ? !platformAvailable && <Callout tone="warning" role="note">{t('imageProfiles.editor.platformMissing', { provider: providerName, env: PLATFORM_KEY_ENV[draft.provider] })}</Callout>
                 : <Callout tone="info" role="note">{t('imageProfiles.editor.byokNote', { provider: providerName })}</Callout>}
-            {systemAdmin && <Field label={t('imageProfiles.editor.creditCost')} helper={t('imageProfiles.editor.creditCostHint')}
-                error={costInvalid ? t('imageProfiles.editor.range', { min: 0, max: 1000 }) : undefined}>
-                <Input type="number" inputMode="numeric" min={0} max={1000} step={1} disabled={busy} value={String(cost)}
-                    onChange={event => onChange({ credit_cost: event.target.value === '' ? 0 : Number(event.target.value) })} />
-            </Field>}
             {model && Object.keys(model.settings).length > 0 && <section className="flex flex-col gap-3">
                 <div className="flex flex-col gap-0.5">
                     <h3 className="font-ui text-sm font-semibold text-parchment-50">{t('imageProfiles.editor.settings')}</h3>

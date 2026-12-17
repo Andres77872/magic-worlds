@@ -33,13 +33,13 @@ export function parseFeatureFlagSnapshot(value: unknown): FeatureFlagSnapshot {
         permissions[key] = grant === true
     }
     const bypass = value.bypass === true
-    if (!bypass && flags.length && (typeof value.plan_code !== 'string' || !revision(value.membership_revision) || !revision(value.plan_feature_revision))) return fail()
+    if (!bypass && flags.length && (typeof value.group_code !== 'string' || !revision(value.binding_revision) || !revision(value.group_revision))) return fail()
     if (typeof value.valid_for_seconds !== 'number' || !Number.isFinite(value.valid_for_seconds)
         || value.valid_for_seconds < 0 || value.valid_for_seconds > 900) return fail()
     return { schema_version: 1, catalog_revision: value.catalog_revision as string, user_hash: value.user_hash,
-        plan_code: typeof value.plan_code === 'string' ? value.plan_code : null,
-        membership_revision: typeof value.membership_revision === 'string' ? value.membership_revision : null,
-        plan_feature_revision: typeof value.plan_feature_revision === 'string' ? value.plan_feature_revision : null,
+        group_code: typeof value.group_code === 'string' ? value.group_code : null,
+        binding_revision: typeof value.binding_revision === 'string' ? value.binding_revision : null,
+        group_revision: typeof value.group_revision === 'string' ? value.group_revision : null,
         flags, permissions, valid_for_seconds: value.valid_for_seconds, bypass }
 }
 

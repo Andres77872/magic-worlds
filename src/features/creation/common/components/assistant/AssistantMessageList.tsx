@@ -49,8 +49,8 @@ function EmptyState({
     const title = emptyTitle ?? t('creation.common.assistant.emptyTitle')
     const description = emptyDescription ?? t('creation.common.assistant.emptyDescription')
     return (
-        <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-            <IconTile icon={Sparkles} tone="arcane" size="md" />
+        <div className="flex flex-col items-center gap-3 px-4 py-4 text-center [@media(min-height:720px)]:py-8">
+            <IconTile icon={Sparkles} tone="arcane" size="md" className="[@media(max-height:680px)]:hidden" />
             <h3 className="font-display text-[20px] font-semibold text-parchment-50">{title}</h3>
             <p className="max-w-[280px] font-narrative text-[14px] leading-relaxed text-parchment-300">
                 {description}
@@ -59,11 +59,11 @@ function EmptyState({
                 {suggestions.map((suggestion) => (
                     <Chip
                         key={suggestion.labelKey}
-                        icon={<Wand2 size={13} />}
-                        className="justify-start"
+                        icon={<Wand2 size={13} className="shrink-0" />}
+                        className="min-h-11 justify-start whitespace-normal text-left"
                         onClick={() => onSuggestion(suggestion.prompt)}
                     >
-                        {t(suggestion.labelKey)}
+                        <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{t(suggestion.labelKey)}</span>
                     </Chip>
                 ))}
             </div>
@@ -124,8 +124,11 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
 
     // Opening a conversation or sending a new question resumes following.
     useLayoutEffect(() => {
-        jumpToLatest()
-    }, [conversationKey])
+        if (showEmpty) {
+            if (scrollRef.current) scrollRef.current.scrollTop = 0
+            atBottomRef.current = false
+        } else jumpToLatest()
+    }, [conversationKey, showEmpty])
     useLayoutEffect(() => {
         if (status === 'streaming') jumpToLatest()
     }, [status])
@@ -154,7 +157,7 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
                     )}
                 </div>
             </div>
-            {showJump && !showSkeleton && (
+            {showJump && !showSkeleton && !showEmpty && (
                 <div className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-md border border-line bg-surface-overlay shadow-md">
                     <IconButton label={t('creation.common.assistant.jumpToLatest')} onClick={jumpToLatest}>
                         <Icon icon={ArrowDown} />
