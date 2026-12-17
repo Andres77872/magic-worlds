@@ -1,6 +1,6 @@
 /**
  * Inline edit dialog for an unclaimed credit token (code or email grant).
- * Adjusts credits / label / expiry / reason via the admin PATCH endpoints.
+ * Email grants keep the original offer terms. Only their notes and label are editable.
  * Claimed tokens are immutable server-side, so the console never opens this for
  * them.
  */
@@ -53,9 +53,11 @@ export function EditCreditGrantDialog({ open, kind, grant, saving, onSave, onClo
         // reason are sent as '' because the server reads those as "clear").
         const expires = toIsoOrNull(expiresAt)
         onSave({
-            credits: Math.floor(creditsValue),
+            ...(kind === 'code' ? {
+                credits: Math.floor(creditsValue),
+                ...(expires ? { expires_at: expires } : {}),
+            } : {}),
             label: label.trim(),
-            ...(expires ? { expires_at: expires } : {}),
             reason: reason.trim(),
         })
     }
@@ -73,13 +75,16 @@ export function EditCreditGrantDialog({ open, kind, grant, saving, onSave, onClo
                     {t('admin.creditCodes.editDialog.subject')}{' '}
                     <span className="font-semibold text-parchment-50">{subject}</span>
                 </p>
+                {kind === 'email' && <p className="font-ui text-label text-parchment-300">
+                    {t('admin.creditCodes.emailGrants.fixedTerms')}
+                </p>}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                         label={t('admin.creditCodes.fields.creditsLabel')}
                         error={creditsValid ? undefined : t('admin.creditCodes.editDialog.creditsError')}
                     >
                         <Input
-                            type="number"
+                            type="number" disabled={kind === 'email'}
                             min={1}
                             step={1}
                             inputMode="numeric"
@@ -88,7 +93,7 @@ export function EditCreditGrantDialog({ open, kind, grant, saving, onSave, onClo
                         />
                     </Field>
                     <Field label={t('admin.creditCodes.fields.expiresLabel')} helper={t('admin.creditCodes.editDialog.expiresHelper')}>
-                        <Input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+                        <Input type="datetime-local" disabled={kind === 'email'} value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
                     </Field>
                 </div>
                 <Field label={t('admin.creditCodes.fields.labelLabel')} helper={t('admin.creditCodes.fields.labelHelper')}>

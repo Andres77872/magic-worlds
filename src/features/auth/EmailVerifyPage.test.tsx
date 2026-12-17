@@ -15,7 +15,10 @@ vi.mock('@/app/hooks', () => ({
     useAuth: () => mocks,
     useNavigation: () => ({ setPage: mocks.setPage }),
 }))
-vi.mock('@/infrastructure/api', () => ({ apiService: { verifyEmail: mocks.verifyEmail } }))
+vi.mock('@/infrastructure/api', () => ({
+    apiService: { verifyEmail: mocks.verifyEmail },
+    ApiError: class extends Error {},
+}))
 vi.mock('@/app/bootstrap/authDeepLink', () => ({ clearAuthDeepLink: mocks.clearAuthDeepLink }))
 vi.mock('@/features/gallery/galleryLinks', () => ({ parseAuthToken: () => mocks.token }))
 
@@ -39,12 +42,12 @@ describe('EmailVerifyPage', () => {
         await act(async () => resolve())
 
         expect(screen.queryByRole('heading', { name: /confirming your email/i })).not.toBeInTheDocument()
-        const signIn = screen.getByRole('button', { name: /sign in/i })
+        expect(screen.getByRole('status')).toHaveTextContent(/check your email addresses/i)
         expect(mocks.verifyEmail).toHaveBeenCalledExactlyOnceWith('email-token')
-        expect(mocks.logout).toHaveBeenCalledTimes(isAuthenticated ? 1 : 0)
-        fireEvent.click(signIn)
-        expect(mocks.setPage).toHaveBeenCalledWith('landing')
-        expect(mocks.openLoginModal).toHaveBeenCalledOnce()
+        expect(mocks.logout).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: isAuthenticated ? /go to profile/i : /sign in/i }))
+        expect(mocks.setPage).toHaveBeenCalledWith(isAuthenticated ? 'profile' : 'landing')
+        expect(mocks.openLoginModal).toHaveBeenCalledTimes(isAuthenticated ? 0 : 1)
     })
 
     it('leaves the spinner and shows an error when verification fails in StrictMode', async () => {

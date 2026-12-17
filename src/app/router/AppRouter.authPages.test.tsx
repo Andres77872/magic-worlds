@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../hooks', () => ({
     useNavigation: () => ({ currentPage: 'verify-email', setPage: vi.fn() }),
-    useData: () => ({ loadingState: { isLoading: false } }),
+    useData: () => ({ loadingState: { isLoading: !mocks.isAuthenticated } }),
     useWorkspace: () => ({
         status: 'ready',
         selectedWorkspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b',
@@ -67,16 +67,16 @@ afterEach(() => {
     Element.prototype.scrollTo = originalScrollTo
 })
 
-it('keeps the email verification result visible after verification logs the user out', async () => {
+it('keeps the result mounted through refresh denial and private data loading', async () => {
     let resolve!: () => void
     mocks.verifyEmail.mockReset().mockReturnValue(new Promise<void>(done => { resolve = done }))
     const view = render(<AppRouter />, { reactStrictMode: true })
     await screen.findByRole('heading', { name: /confirming your email/i })
-    await act(async () => resolve())
-    expect(mocks.logout).toHaveBeenCalledOnce()
-
+    mocks.epoch += 1
+    mocks.isAuthenticated = false
     view.rerender(<AppRouter />)
-
-    expect(screen.getByRole('heading', { name: /email confirmed/i })).toBeInTheDocument()
+    await act(async () => resolve())
+    expect(mocks.logout).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: /verification request received/i })).toBeInTheDocument()
     expect(mocks.verifyEmail).toHaveBeenCalledExactlyOnceWith('email-token')
 })

@@ -90,6 +90,17 @@ export interface CreditCodeGrantListResponse {
 }
 
 /** Credits attached to a target email address and optionally delivered by email. */
+export type EmailDeliveryStatus = 'pending' | 'queued' | 'processing' | 'retry' | 'sent' | 'delivered'
+    | 'bounced' | 'complained' | 'suppressed' | 'dead' | 'cancelled'
+export type EmailDeliverySync = 'not_linked' | 'fresh' | 'stale' | 'unavailable'
+
+export interface EmailStatusPage {
+    items: EmailCreditGrant[]
+    unavailable: number
+    ignored: number
+    rejected: number
+}
+
 export interface EmailCreditGrant {
     grant_id: number
     email: string
@@ -105,9 +116,31 @@ export interface EmailCreditGrant {
     updated_at: string | null
     /** Computed server-side: an `active` grant whose `expires_at` has passed. */
     is_expired?: boolean
+    batch_id?: string
+    email_admission_status?: 'pending' | 'reserved' | 'uncertain' | 'accepted' | 'blocked' | 'cancelled'
+    email_delivery_uncertain?: boolean
     email_message_id?: string | null
-    email_delivery_status?: string | null
+    email_accepted_at?: string | null
+    email_delivery_revision?: number
+    email_delivery_sync?: EmailDeliverySync
+    email_delivery_status?: EmailDeliveryStatus | null
     email_delivery_checked_at?: string | null
+}
+
+export interface EmailGrantProgress {
+    batch_id: string
+    accepted: number
+    pending: number
+    reserved: number
+    uncertain: number
+    blocked: number
+    cancelled: number
+}
+
+export interface EmailCreditBatchSummary {
+    batch_id: string
+    batch_size: number
+    created_at: string
 }
 
 export interface EmailCreditGrantCreateRequest {

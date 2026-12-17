@@ -35,7 +35,7 @@ function tabFromHash(hash: string): ProfileTab | null {
 export function ProfilePage() {
     useFeatureFlags()
     const { t } = useTranslation()
-    const { isAuthenticated, logout, openLoginModal, updateUser } = useAuth()
+    const { isAuthenticated, logout, openLoginModal, updateUser, authEpoch } = useAuth()
     const { clearAllData } = useData()
     const { currentHash, setPage } = useNavigation()
     const { profile, isLoading, error, isTransientError, refresh } = useUserProfile()
@@ -139,6 +139,8 @@ export function ProfilePage() {
             sharing={sharing}
             llmUsage={llmUsage}
             onLogout={logout}
+            authEpoch={authEpoch}
+            onReauthenticate={() => openLoginModal()}
             onDeleteAllData={handleDeleteAllData}
             onDisplayNameUpdated={handleDisplayNameUpdated}
             onAvatarVariantUpdated={handleAvatarVariantUpdated}

@@ -4,6 +4,20 @@ import { testUser } from '@/test-utils/authSession'
 
 afterEach(() => { authSession.continueSignedOut(); localStorage.clear() })
 
+it('retains only the current operator’s pending grant across refresh and clears it on logout', () => {
+    authSession.authenticate('alice', 'access')
+    const key = 'mw:email-grant-operation:alice'
+    sessionStorage.setItem(key, 'b'.repeat(32))
+    authSession.rotateToken('access-2')
+    expect(sessionStorage.getItem(key)).toBe('b'.repeat(32))
+    authSession.authenticate('bob', 'access-3')
+    expect(sessionStorage.getItem(key)).toBeNull()
+    sessionStorage.setItem('mw:email-grant-operation:bob', 'a'.repeat(32))
+    authSession.beginLogout()
+    expect(sessionStorage.getItem('mw:email-grant-operation:bob')).toBeNull()
+    authSession.finishLogout()
+})
+
 it('retires a tab before requests can use another login, even before its storage event', async () => {
     const alice = authSession.authenticate('alice', 'a', testUser('alice'))
     const bob = JSON.stringify({ loginId: 'another-login', userHash: 'bob', token: 'b', user: testUser('bob') })

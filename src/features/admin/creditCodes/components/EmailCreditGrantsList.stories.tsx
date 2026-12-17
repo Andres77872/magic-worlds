@@ -18,7 +18,8 @@ const baseGrant: EmailCreditGrant = {
 }
 
 const grants: EmailCreditGrant[] = [
-    { ...baseGrant, email_delivery_status: 'sent' },
+    { ...baseGrant, email_delivery_status: 'sent', email_message_id: 'em-sent',
+        email_delivery_sync: 'fresh', email_delivery_checked_at: '2026-06-01T00:05:00Z' },
     {
         ...baseGrant,
         grant_id: 2,
@@ -56,6 +57,12 @@ const meta = {
     args: {
         grants,
         loading: false,
+        syncing: false,
+        sending: false,
+        warning: null,
+        waiting: 0,
+        onNotice: () => undefined,
+        onRefresh: () => undefined,
         mutatingId: null,
         onDisable: () => undefined,
         onEdit: () => undefined,
@@ -73,6 +80,20 @@ export const Populated: Story = {}
 
 /** A long inventory with more pages to load. */
 export const WithLoadMore: Story = { args: { hasMore: true } }
+
+/** An uncertain delivery blocks resending. Only a confirmed final failure can be replaced. */
+export const ReviewDelivery: Story = {
+    args: {
+        grants: [
+            { ...grants[0], email_delivery_status: 'dead', email_delivery_uncertain: false },
+            { ...grants[1], email_message_id: 'em-partial', email_delivery_status: 'processing',
+                email_delivery_sync: 'unavailable', email_delivery_uncertain: true,
+                email_delivery_checked_at: '2026-06-01T00:05:00Z' },
+            { ...baseGrant, grant_id: 8, email: 'river@example.test', email_admission_status: 'uncertain' },
+        ],
+        warning: 'Some notification statuses could not be updated.',
+    },
+}
 
 /** No email credit grants match the current filter. */
 export const Empty: Story = { args: { grants: [] } }

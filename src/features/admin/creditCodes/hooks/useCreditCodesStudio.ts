@@ -17,6 +17,7 @@ import type {
     CreditGrantSummaryResponse,
     EmailCreditGrant,
 } from '@/shared'
+import { useGrantDelivery } from './useGrantDelivery'
 import { downloadCreditGrantsCsv } from '../components/creditCodeCsv'
 
 export interface StudioToast {
@@ -61,6 +62,8 @@ export function useCreditCodesStudio(isRoot: boolean) {
     // Active inventory.
     const [codeGrants, setCodeGrants] = useState<CreditCodeGrant[]>([])
     const [emailGrants, setEmailGrants] = useState<EmailCreditGrant[]>([])
+    const delivery = useGrantDelivery(setEmailGrants)
+    const { refresh: checkMail, cancel: cancelCheck, refuse } = delivery
     const [loading, setLoading] = useState(false)
     const [loadingMore, setLoadingMore] = useState(false)
     const [nextOffset, setNextOffset] = useState<number | null>(null)
@@ -106,6 +109,8 @@ export function useCreditCodesStudio(isRoot: boolean) {
     const loadFirstPage = useCallback(async () => {
         if (!isRoot) return
         const seq = ++requestSeq.current
+        cancelCheck()
+        setLoadingMore(false)
         setLoading(true)
         setError(null)
         try {
@@ -120,16 +125,17 @@ export function useCreditCodesStudio(isRoot: boolean) {
                 const res = await apiService.listEmailCreditGrants(params)
                 if (seq !== requestSeq.current) return
                 setEmailGrants(res.items)
+                void checkMail(res.items)
                 setNextOffset(res.next_offset)
                 setTotal(res.total ?? res.items.length)
             }
         } catch (err) {
-            if (seq !== requestSeq.current) return
+            if (seq !== requestSeq.current || refuse(err)) return
             setError(err instanceof Error ? err.message : t('admin.creditCodes.errors.loadCodeGrants'))
         } finally {
             if (seq === requestSeq.current) setLoading(false)
         }
-    }, [isRoot, activeType, buildParams, t])
+    }, [isRoot, activeType, buildParams, cancelCheck, checkMail, refuse, t])
 
     // Refetch the active inventory whenever the type or any filter changes.
     useEffect(() => {
@@ -146,26 +152,32 @@ export function useCreditCodesStudio(isRoot: boolean) {
     }, [isRoot, refreshSummary])
 
     const loadMore = useCallback(async () => {
-        if (nextOffset == null || loadingMore) return
+        if (nextOffset == null || loadingMore || loading) return
+        const seq = ++requestSeq.current
+        cancelCheck()
         setLoadingMore(true)
         setError(null)
         try {
             const params = buildParams(nextOffset)
             if (activeType === 'code') {
                 const res = await apiService.listCreditCodeGrants(params)
+                if (seq !== requestSeq.current) return
                 setCodeGrants((current) => [...current, ...res.items])
                 setNextOffset(res.next_offset)
             } else {
                 const res = await apiService.listEmailCreditGrants(params)
+                if (seq !== requestSeq.current) return
                 setEmailGrants((current) => [...current, ...res.items])
+                void checkMail(res.items)
                 setNextOffset(res.next_offset)
             }
         } catch (err) {
+            if (seq !== requestSeq.current || refuse(err)) return
             setError(err instanceof Error ? err.message : t('admin.creditCodes.errors.loadCodeGrants'))
         } finally {
-            setLoadingMore(false)
+            if (seq === requestSeq.current) setLoadingMore(false)
         }
-    }, [nextOffset, loadingMore, activeType, buildParams, t])
+    }, [nextOffset, loading, loadingMore, activeType, buildParams, cancelCheck, checkMail, refuse, t])
 
     /** Re-sync the active inventory + KPI tiles after a create. */
     const handleCreated = useCallback(() => {
@@ -274,6 +286,7 @@ export function useCreditCodesStudio(isRoot: boolean) {
         sort,
         setSort,
         // inventory
+        delivery,
         codeGrants,
         emailGrants,
         loading,

@@ -30,7 +30,9 @@ export function buildCreditGrantsCsv(
     kind: CreditGrantKind,
     rows: Array<CreditCodeGrant | EmailCreditGrant>,
 ): string {
-    const lines = [HEADER.join(',')]
+    const mailFields = ['email_admission_status', 'email_accepted_at', 'email_delivery_status',
+        'email_delivery_uncertain', 'email_delivery_sync', 'email_delivery_checked_at'] as const
+    const lines = [(kind === 'email' ? [...HEADER, ...mailFields] : HEADER).join(',')]
     for (const row of rows) {
         const id = kind === 'code' ? (row as CreditCodeGrant).code_id : (row as EmailCreditGrant).grant_id
         const labelOrEmail =
@@ -47,6 +49,7 @@ export function buildCreditGrantsCsv(
                 csvCell(row.claimed_at),
                 csvCell(row.created_at),
                 csvCell(row.reason),
+                ...(kind === 'email' ? mailFields.map(field => csvCell((row as EmailCreditGrant)[field])) : []),
             ].join(','),
         )
     }

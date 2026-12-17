@@ -38,6 +38,8 @@ interface ProfileViewProps {
     /** Own-key (BYOK) request counts for the Usage tab; omitted in contexts without profile execution. */
     llmUsage?: LlmCapacityUsageState
     onLogout: () => void
+    authEpoch?: number
+    onReauthenticate?: () => void
     /** Wipes all of the user's content (account kept). Rejects to surface an error in the dialog. */
     onDeleteAllData: () => Promise<void>
     /** Called with the saved display name (null when cleared) after a successful edit. */
@@ -63,6 +65,8 @@ export function ProfileView({
     sharing,
     llmUsage,
     onLogout,
+    authEpoch,
+    onReauthenticate,
     onDeleteAllData,
     onDisplayNameUpdated,
     onAvatarVariantUpdated,
@@ -143,7 +147,7 @@ export function ProfileView({
                     )}
 
                     <TabPanel value="account" idBase="profile" active={tab}>
-                        <EmailSection />
+                        <EmailSection key={profile.user_hash} authEpoch={authEpoch} onReauthenticate={onReauthenticate} />
                     </TabPanel>
 
                     <TabPanel value="security" idBase="profile" active={tab} className="flex flex-col gap-8">
