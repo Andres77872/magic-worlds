@@ -56,7 +56,7 @@ describe('MetricsModule (R0-OPS-07)', () => {
             expect(row).toHaveTextContent('10 · 4.88%')
             expect(row).toHaveTextContent('7,000 ms')
             expect(within(screen.getByRole('table', { name: 'Narration segment outcomes' })).getByRole('row', { name: /timeout/ })).toHaveTextContent('5')
-            expect(within(screen.getByRole('table', { name: 'Narration turn charges by status and tier' })).getByRole('row', { name: /^open standard/ })).toHaveTextContent('30')
+            expect(within(screen.getByRole('table', { name: 'Narration turn charges by status' })).getByRole('row', { name: /^open 3 30 0 0 1$/ })).toHaveTextContent('30')
             expect(screen.getByText('Open charges older than 15 minutes count as stale.')).toBeInTheDocument()
             const live = screen.getByRole('table', { name: 'Live process metrics' })
             expect(within(live).getByRole('row', { name: /narration_job_ms/ })).toHaveTextContent('p50 900 ms · p95 900 ms · max 900 ms · n 1')

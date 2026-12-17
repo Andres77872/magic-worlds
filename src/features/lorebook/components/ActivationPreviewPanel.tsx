@@ -1,3 +1,4 @@
+import { LoreComparison, type ComparisonActions } from './LoreComparison'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +13,7 @@ import { lorebookResourceStats, lorebookResourcesFromMetadata, stripHydratedLore
 /** The preview reads an editor draft as a book snapshot, which carries an id; a book never saved has none yet. */
 const UNSAVED_BOOK_ID = 'draft'
 
-interface ActivationPreviewPanelProps {
+interface ActivationPreviewPanelProps extends ComparisonActions {
     lorebook: Lorebook
     /** The book is saved and has no edits since: the server previews its stored copy, linked resources included. */
     unchanged: boolean
@@ -27,7 +28,7 @@ interface PreviewRun {
 }
 
 /** Activation is decided by the server alone: this panel only shows its trace for the book and sample it ran on. */
-export function ActivationPreviewPanel({ lorebook, unchanged, workspaceId }: ActivationPreviewPanelProps) {
+export function ActivationPreviewPanel({ lorebook, unchanged, workspaceId, ...actions }: ActivationPreviewPanelProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const api = useScopedApi(workspaceId)
@@ -104,6 +105,8 @@ export function ActivationPreviewPanel({ lorebook, unchanged, workspaceId }: Act
                 {t('lorebookStudio.activationPreview.run')}
             </Button>
 
+            <LoreComparison book={previewLorebook} sample={sample} onSample={setSample} workspaceId={workspaceId} {...actions} />
+
             {error && (
                 <Callout tone="danger" role="alert">
                     {error}
@@ -152,15 +155,14 @@ export function ActivationPreviewPanel({ lorebook, unchanged, workspaceId }: Act
                                                 : t('lorebookStudio.activationPreview.statusSkipped')}
                                         </Badge>
                                     </div>
-                                    {result.matchedKeys.length > 0 ? (
+                                    {result.matchedKeys.length > 0 && (
                                         <div className="mt-1 flex flex-wrap gap-1.5">
                                             {result.matchedKeys.map((key) => (
                                                 <span key={key} className="rounded-full bg-arcane-500/15 px-2 py-0.5 font-ui text-meta text-arcane-300">{key}</span>
                                             ))}
                                         </div>
-                                    ) : (
-                                        <p className="mt-1 font-ui text-xs text-parchment-400">{result.reason}</p>
                                     )}
+                                    {result.reason && <p className="mt-1 font-ui text-xs text-parchment-400">{result.reason}</p>}
                                 </div>
                             ))
                         )}

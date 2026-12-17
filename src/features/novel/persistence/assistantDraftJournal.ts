@@ -78,7 +78,7 @@ const MAX_CONTEXT_WINDOW = 2_131_072, MAX_RESERVED_OUTPUT = 131_072
  * bounded by the profile, never by these two numbers.
  */
 export function initialAssistantSettings(anchorSceneId: string, selection: StoryAnnotationSelection | null): AssistantSourceSettings {
-    return { anchorSceneId, selection, scope: selection ? 'selection' : 'scene', sceneIds: [], task: 'ask', revealPolicy: 'through_anchor', includeArchived: false, includeCodex: true,
+    return { anchorSceneId, selection, scope: selection ? 'selection' : 'scene', sceneIds: [], task: 'suggest', revealPolicy: 'through_anchor', includeArchived: false, includeCodex: true,
         limits: { contextWindow: '200000', outputTokens: '16384', maxSources: '6', maxPassages: '24' } }
 }
 /** A turn must reserve the profile's whole output limit; the window adds the profile's input limit. */

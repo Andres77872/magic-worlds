@@ -223,7 +223,7 @@ function upsertClip(segments: ChatTtsSegmentClip[] | undefined, incoming: ChatTt
 function mergeSegmentFrame(turn: TurnEntry, frame: ChatTtsFrame, index: number): TurnEntry {
   // A segment frame means a newer request was admitted, so a turn-level gate
   // failure (no job: attestation, archived workspace, …) no longer applies.
-  const staleGate = !turn.ttsJobId && turn.ttsError != null
+  const staleGate = !turn.ttsJobId && (turn.ttsError != null || turn.ttsStatus === 'pending')
   return {
     ...turn,
     ...(staleGate ? { ttsStatus: undefined, ttsError: undefined } : {}),

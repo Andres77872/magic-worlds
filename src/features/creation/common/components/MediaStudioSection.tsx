@@ -19,6 +19,11 @@ import type { TFunction } from 'i18next'
 import { Eye, History, ImagePlus, ImageUp, Music2, Sparkles, Trash2 } from 'lucide-react'
 import { BACKGROUND_TASK_ACTIVE_STATUSES, type CardMediaTargetType, type CardPortraitRequest, type ThemeSongJobPublic } from '@/shared'
 import { IMAGE_UPLOAD_TYPES,IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
+import { useCredits } from '@/features/credits/context'
+import { useMediaQuote } from '@/features/credits/useMediaQuote'
+import { MediaCreditHint } from '@/features/credits/MediaCreditHint'
+import { cardPrice } from '@/features/credits/imagePrice'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { useBackgroundTasks } from '@/app/hooks'
 import { resolveMediaUrl, type ImageJobPublicResponse } from '@/infrastructure/api'
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
@@ -131,6 +136,8 @@ function mediaErrorCopy(error: unknown, noun: string, t: TFunction): string {
     if (err.message === 'IMAGE_CREDENTIAL_HTTPS_REQUIRED') return t('imageProfiles.key.httpsRequired')
     const suffix = err.requestId ? t('creation.common.media.errors.supportId', { requestId: err.requestId }) : ''
     // An archived or deleted image profile comes back as not_found too; it is not a missing card.
+    const recovery = llmRecoveryMessage(err, t)
+    if (recovery) return recovery + suffix
     const profileCode = err.code?.toUpperCase()
     if (profileCode === 'IMAGE_PROFILE_UNAVAILABLE' || profileCode === 'IMAGE_PROFILE_NOT_FOUND') {
         return `${t(`imageProfiles.errors.${profileCode}`)}${suffix}`
@@ -202,6 +209,16 @@ export function MediaStudioSection({
     const [viewerOpen, setViewerOpen] = useState(false)
     const imgAbortRef = useRef<AbortController | null>(null)
     const imageProfile = useImageGenerationProfile(isAuthenticated)
+    const { balance, failed: creditFailure } = useCredits()
+    const shown = imageProfile.selected
+    const portraitPrice = balance && shown ? cardPrice(balance, shown, cardType) : undefined
+    const blocked = creditFailure || balance?.mode === 'paused'
+    const portrait = useMediaQuote(shown ? {
+        activity: 'card_image_generation', profile_id: shown.profile_id,
+        expected_row_version: shown.row_version, card_type: cardType,
+    } : null, portraitPrice)
+    const portraitBlocked = blocked || !!portrait.refusal || !!(balance && shown && portraitPrice === undefined)
+    const portraitSuffix = portraitPrice !== undefined ? ' · ' + t('accountCredits.price', { amount: portraitPrice }) : ''
     // Busy from the click on: an unloaded image model list loads before the job starts.
     const imgBusy = imgJobBusy || imageProfile.preparing
     const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -261,7 +278,7 @@ export function MediaStudioSection({
     }
 
     const handleGenerateImage = () => {
-        if (readOnly) return
+        if (readOnly || portraitBlocked) return
         if (!isAuthenticated) {
             onAuthRequired()
             return
@@ -308,7 +325,11 @@ export function MediaStudioSection({
                 extra_direction: direction.trim() || undefined,
                 ...selection,
             }
-            let job: ImageJobPublicResponse = await api.generateCardPortrait(body, { signal: controller.signal })
+            const priced = shown && selection.image_profile_id === shown.profile_id && portraitPrice !== undefined
+            let job: ImageJobPublicResponse = await api.generateCardPortrait(body, {
+                signal: controller.signal,
+                ...(priced ? { maxCredits: portraitPrice, imageProfileVersion: shown.row_version } : {}),
+            })
             if (job.status !== 'completed') {
                 setImgStage(job.status)
                 job = await api.waitForImageJob(job.job_id, {
@@ -360,6 +381,12 @@ export function MediaStudioSection({
     // leave out the vocals. A visitor reads none; generating asks them to sign in first.
     const music = useMusicModels(isAuthenticated)
     const musicModel = selectedMusicModel(music.list)
+    const songPrice = musicModel && balance?.prices.songs[musicModel.alias]?.credits
+    const songUnavailable = blocked || !!musicModel?.unavailable_reason || !!(balance && musicModel && !songPrice)
+    const song = useMediaQuote(musicModel ? {
+        activity: 'theme_song_generation', model_alias: musicModel.alias,
+    } : null, songPrice)
+    const songBlocked = songUnavailable || !!song.refusal
     const instrumentalOffered = musicModel?.supports_instrumental ?? true
     const instrumental = themeInstrumental && instrumentalOffered
 
@@ -430,7 +457,7 @@ export function MediaStudioSection({
             }, 0)
             return () => window.clearTimeout(timer)
         }
-    }, [onGeneratedThemeSongUrl, tasks, themeJobId])
+    }, [onGeneratedThemeSongUrl, t, tasks, themeJobId])
 
     const handleGenerateTheme = async () => {
         if (readOnly) return
@@ -438,7 +465,7 @@ export function MediaStudioSection({
             onAuthRequired()
             return
         }
-        if (themeDisabledReason || !api || themeBusy || composing) return
+        if (themeDisabledReason || songBlocked || !api || themeBusy || composing) return
         const controller = new AbortController()
         themeAbortRef.current = controller
         setThemeBusy(true)
@@ -456,7 +483,7 @@ export function MediaStudioSection({
             // remembered model, else its default.
             const job = await api.generateThemeSong(
                 { target_type: cardType, target_id: targetId, description, ...(musicModel ? { model_alias: musicModel.alias } : {}), instrumental },
-                { signal: controller.signal },
+                { signal: controller.signal, ...(songPrice ? { maxCredits: songPrice } : {}) },
             )
             if (!mountedRef.current) return
             registerThemeSongJob(job)
@@ -504,13 +531,13 @@ export function MediaStudioSection({
                     follows={imageProfile.follows} problem={imageProfile.problem} keys={imageKeys} disabled={imgBusy} isRoot={isRoot}
                     onChange={imageProfile.select} onRetry={imageProfile.reload} />
             </Field>
+            <MediaCreditHint estimate={portrait} />
             {writerRow('image_prompt', t('aiModels.image.writer'), imgBusy)}
         </div>
     )
 
     // One picker for the music generator, beside the instrumental switch: the server's models, and the caller's
-    // remembered choice, saved as it changes. The backend keeps a separate lyric and style writer per model, so the
-    // choice changes how the song is written, not just which engine renders it.
+    // remembered choice, saved as it changes.
     const themeControls = (
         <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-end gap-3">
@@ -532,9 +559,12 @@ export function MediaStudioSection({
                     />
                 </div>
             </div>
-            {!instrumentalOffered && musicModel
+            {songUnavailable
+                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.chooseAnother')}</p>
+                : !instrumentalOffered && musicModel
                 ? <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalUnsupported', { name: musicModel.name })}</p>
                 : instrumental && <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
+            <MediaCreditHint estimate={song} />
             {writerRow('theme_song_writer', t('aiModels.music.writer'), themeBusy)}
         </div>
     )
@@ -582,7 +612,8 @@ export function MediaStudioSection({
     const resolvedImage = resolveMediaUrl(imageUrl)
     const resolvedTheme = resolveMediaUrl(themeUrl)
     const themeButtonLabel = themeBusy ? t('creation.common.media.starting') : composing ? t('creation.common.media.composing')
-        : resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme')
+        : (resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme'))
+            + (songPrice ? ' · ' + t('accountCredits.price', { amount: songPrice }) : '')
     const isAdventure = cardType === 'adventure_template'
     const imageLabel = isAdventure
         ? t('creation.common.media.coverImage')
@@ -675,10 +706,10 @@ export function MediaStudioSection({
                         </div>
                     ) : (
                         <>
-                            <Button variant="arcane" size="sm" full onClick={handleGenerateImage} iconLeft={<Icon icon={Sparkles} size={15} />}>
+                            <Button variant="arcane" size="sm" full disabled={portraitBlocked} onClick={handleGenerateImage} iconLeft={<Icon icon={Sparkles} size={15} />}>
                                 {resolvedImage
                                     ? t('creation.common.media.regenerateImage', { label: imageLabel.toLowerCase() })
-                                    : t('creation.common.media.generateImage', { label: imageLabel.toLowerCase() })}
+                                    : t('creation.common.media.generateImage', { label: imageLabel.toLowerCase() })}{portraitSuffix}
                             </Button>
                             <div className="flex items-center justify-center gap-3">
                                 {!resolvedImage && (
@@ -754,7 +785,7 @@ export function MediaStudioSection({
                             size="sm"
                             full
                             onClick={handleGenerateTheme}
-                            disabled={composing || Boolean(themeDisabledReason)}
+                            disabled={composing || songBlocked || Boolean(themeDisabledReason)}
                             iconLeft={<Icon icon={Sparkles} size={15} />}
                         >
                             {themeButtonLabel}
@@ -823,10 +854,10 @@ export function MediaStudioSection({
                                 <Button
                                     variant="arcane"
                                     onClick={handleGenerateImage}
-                                    disabled={imgBusy}
+                                    disabled={imgBusy || portraitBlocked}
                                     iconLeft={<Icon icon={Sparkles} size={16} />}
                                 >
-                                    {imgBusy ? imgBusyLabel : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}
+                                    {imgBusy ? imgBusyLabel : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}{!imgBusy && portraitSuffix}
                                 </Button>
                             </div>
                         </div>
@@ -880,7 +911,7 @@ export function MediaStudioSection({
                         <Button
                             variant="arcane"
                             onClick={handleGenerateTheme}
-                            disabled={themeBusy || composing || Boolean(themeDisabledReason)}
+                            disabled={themeBusy || composing || songBlocked || Boolean(themeDisabledReason)}
                             iconLeft={<Icon icon={Sparkles} size={16} />}
                         >
                             {themeButtonLabel}

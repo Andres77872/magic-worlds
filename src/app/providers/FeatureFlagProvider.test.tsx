@@ -14,8 +14,8 @@ vi.mock('@/infrastructure/api', () => ({ apiService: {
 import { FeatureFlagProvider } from './FeatureFlagProvider'
 
 function permission(granted: boolean, user = 'novel-member'): FeatureFlagSnapshot {
-    return { schema_version: 1, catalog_revision: '1', user_hash: user, plan_code: 'preview',
-        membership_revision: '1', plan_feature_revision: '1', valid_for_seconds: 900,
+    return { schema_version: 1, catalog_revision: '1', user_hash: user, group_code: 'preview',
+        binding_revision: '1', group_revision: '1', valid_for_seconds: 900,
         flags: ACTIVE_FEATURE_KEYS.map(key => ({ key, requires: [...ACTIVE_FEATURE_FLAGS[key].requires] })),
         permissions: { novels: granted } }
 }

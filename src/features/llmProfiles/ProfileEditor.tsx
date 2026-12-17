@@ -13,6 +13,7 @@
  * step says so instead of hiding buttons. Purely presentational over
  * `useProfileEditor` and `useProfileTest`.
  */
+import { useCredits } from '@/features/credits/context'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Bot, Loader2, Play, Save, Send, ShieldCheck } from 'lucide-react'
@@ -58,12 +59,15 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
     const locale = i18n.resolvedLanguage
     const { draft, editing, busy, unsaved, actions } = state
     const [step, setStep] = useState<ProfileEditorStep>(defaultStep)
+    const { balance, failed: creditsFailed } = useCredits()
     const [testFeature, setTestFeature] = useState<LlmFeature | ''>('')
     const [rollback, setRollback] = useState('')
     const config = draft?.config
     const current = editing?.current ?? null
     const archived = editing?.status === 'archived'
     const feature = activities.some(item => item.feature === testFeature) ? testFeature as LlmFeature : activities[0]?.feature
+    const testPrice = feature ? balance?.prices.text[feature] : undefined
+    const probesBlocked = creditsFailed || balance?.mode === 'paused'
     const draftAhead = Boolean(editing && current && !unsaved && editing.draft_config && JSON.stringify(editing.draft_config) !== JSON.stringify(current.config))
 
     const status = !editing ? t('llmProfiles.editor.status.new')
@@ -164,15 +168,15 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
             {draft && config && <TabPanel idBase={TABS} value="check" active={step} className="flex flex-col gap-6">
                 {(unsaved || !editing) && needsSave}
                 {state.compatibility && <LlmProfileCompatibilityPanel state={state.compatibility} />}
-                {editing && <Section title={t('llmProfiles.editor.testTitle')} hint={t('llmProfiles.testExplanation')}>
+                {editing && <Section title={t('llmProfiles.editor.testTitle')} hint={balance ? t('accountCredits.profileTest', { amount: testPrice ?? 0 }) : t('llmProfiles.testExplanation')}>
                     <Field label={t('llmProfiles.testFeature')}>
                         <Select value={feature ?? ''} disabled={test.busy || activities.length === 0} onChange={value => setTestFeature(value as LlmFeature)}
                             options={activities.map(item => ({ value: item.feature, label: t(`llmProfiles.features.${item.feature}`, { defaultValue: item.name }) }))} />
                     </Field>
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" disabled={test.busy || unsaved || !feature} onClick={() => feature && test.run(editing, 'draft', feature)}
+                        <Button variant="secondary" disabled={test.busy || probesBlocked || unsaved || !feature} onClick={() => feature && test.run(editing, 'draft', feature)}
                             iconLeft={<Icon icon={test.busy ? Loader2 : Play} size={15} className={test.busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.testDraft')}</Button>
-                        <Button variant="secondary" disabled={test.busy || !current || !feature} onClick={() => feature && test.run(editing, 'published', feature)}
+                        <Button variant="secondary" disabled={test.busy || probesBlocked || !current || !feature} onClick={() => feature && test.run(editing, 'published', feature)}
                             iconLeft={<Icon icon={Play} size={15} />}>{t('llmProfiles.test')}</Button>
                         <Button variant="ghost" disabled={busy || unsaved} onClick={actions.validate}
                             iconLeft={<Icon icon={ShieldCheck} size={15} />}>{t('llmProfiles.validate')}</Button>

@@ -1,3 +1,5 @@
+import type { LoreVisibility } from '@/shared/types/story.types'
+import type { CodexApi } from '../../hooks/useCodex'
 /**
  * CodexEntryDrawer — view/edit one cloned snapshot (name + content). Edits
  * merge into the ref's snapshot only: the source card or lorebook entry is
@@ -12,7 +14,7 @@ import { useRef,useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive } from 'lucide-react'
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY } from '@/shared/hooks/useWorkspaceReadOnly'
-import { Icon, Button, Callout, Drawer, Modal, Field, Input, Tag, Textarea } from '@/ui/primitives'
+import { Icon, Button, Callout, Drawer, Modal, Field, Input, Tag, Textarea, Select, SwitchRow } from '@/ui/primitives'
 import { useAuth } from '@/app/hooks'
 import { novelMutationKey } from '@/shared/novelMutationJournal'
 import { useCodexSnapshotDraft } from '../../hooks/useCodexSnapshotDraft'
@@ -20,13 +22,14 @@ import type { CodexEntry } from '../../hooks/useCodex'
 import { KIND_ICONS, KIND_META } from '../../utils/codexUtils'
 
 interface CodexEntryDrawerProps {
+    visibilityOptions?: CodexApi['visibilityOptions']
     entry: CodexEntry | null
     busy: boolean
     workspaceId?:string|null
     /** The story's workspace is archived: view only. */
     readOnly?: boolean
     onClose: () => void
-    onSave: (entry: CodexEntry, patch: { label: string; description: string }) => Promise<void>
+    onSave: (entry: CodexEntry, patch: { label: string; description: string; visibility?: LoreVisibility | null }) => Promise<void>
 }
 
 export function CodexEntryDrawer(props:CodexEntryDrawerProps){
@@ -35,13 +38,24 @@ export function CodexEntryDrawer(props:CodexEntryDrawerProps){
     const key=novelMutationKey('codex-details',{userHash,workspaceId:props.workspaceId,storyId:props.entry.ref.storyId},props.entry.id)
     return <SnapshotForm key={key??props.entry.id} {...props} entry={props.entry}/>
 }
-function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId}:CodexEntryDrawerProps&{entry:CodexEntry}){
+function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId,visibilityOptions}:CodexEntryDrawerProps&{entry:CodexEntry}){
     const {t}=useTranslation()
     const [error,setError]=useState<string|null>(null)
     const [comparing,setComparing]=useState(false)
     const saving=useRef(false)
     const draft=useCodexSnapshotDraft(entry,workspaceId,busy||readOnly)
-    const {label,description}=draft.form
+    const {label,description,visibility}=draft.form
+    const scenes = visibilityOptions?.scenes ?? []
+    const actors = visibilityOptions?.actors ?? []
+    const empty = { value: '', label: t('lorePlan.none') }
+    const change = (field: keyof LoreVisibility, value: string) => {
+        if (!visibility) return
+        const next = { ...visibility }
+        if (value) next[field] = value
+        else if (field !== 'revealSceneId') delete next[field]
+        if (!next.povCardId) delete next.knownFromSceneId
+        draft.edit('visibility', next)
+    }
     const disabled=busy||readOnly||Boolean(draft.recovery)
 
     const meta = entry ? KIND_META.find((item) => item.kind === entry.kind) : null
@@ -58,7 +72,7 @@ function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId}:Cod
         setError(null)
         saving.current=true
         try {
-            await onSave({...entry,contextRevision:draft.baseRevision}, { label: label.trim() || entry.label, description })
+            await onSave({...entry,contextRevision:draft.baseRevision}, { label: label.trim() || entry.label, description, ...(visibility !== undefined ? { visibility } : {}) })
             draft.acknowledged();onClose()
         } catch (cause) {
             setError(cause instanceof Error ? cause.message : t('novelEditor.save.failed'))
@@ -101,6 +115,20 @@ function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId}:Cod
                     <p className="m-0 font-ui text-xs text-parchment-400">
                         {t('novelEditor.entryDrawer.privateCopy', { label: entry.label, kind: metaLabel ? metaLabel.toLowerCase() : t('novelEditor.entryDrawer.defaultKind') })}
                     </p>
+                    {sourceLorebookName && (visibility || scenes.length > 0) && <fieldset disabled={disabled} className="grid min-w-0 gap-3">
+                        <legend className="font-semibold text-parchment-100">{t('lorePlan.visibility')}</legend>
+                        <SwitchRow variant="plain" label={t('lorePlan.useVisibility')} checked={!!visibility}
+                            onChange={on => draft.edit('visibility', on ? { revealSceneId: scenes[0].value } : null)} />
+                        {visibility && <>
+                            {([['fromSceneId','from'], ['untilSceneId','until'], ['revealSceneId','reveal'],
+                                ['povCardId','actor'], ['knownFromSceneId','known']] as const).map(([k, label]) =>
+                                (k !== 'knownFromSceneId' || visibility.povCardId) && <Field key={k} label={t(`lorePlan.${label}`)}>
+                                    <Select size="sm" value={visibility[k] ?? ''} onChange={v => change(k, v)}
+                                        options={k === 'revealSceneId' ? scenes : [empty, ...(k === 'povCardId' ? actors : scenes)]} />
+                                </Field>)}
+                            <p className="text-xs text-parchment-300">{t('lorePlan.revealHelp')}</p>
+                        </>}
+                    </fieldset>}
                     <Field label={t('novelEditor.entryDrawer.name')}>
                         <Input maxLength={255} value={label} onChange={(e) => draft.edit('label',e.target.value)} readOnly={disabled} data-testid="codex-entry-name" />
                     </Field>

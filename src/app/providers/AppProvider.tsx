@@ -18,7 +18,6 @@ import { LlmSessionProvider } from '@/features/llmProfiles/LlmSessionProvider'
 import { CreationOriginProvider } from '@/features/library/creationOrigin'
 import { OriginNavigationProvider } from '@/features/workspaces/originNavigation'
 import { AttestationProvider } from '@/features/legal/attestation/AttestationProvider'
-import { PreviewAllowanceProvider } from '@/features/voices/PreviewAllowanceProvider'
 
 interface AppProviderProps {
     children: ReactNode
@@ -43,7 +42,7 @@ export function AppProvider({ children }: AppProviderProps) {
                                         <FloatingWindowsProvider>
                                             {/* D26: 18+ / Terms attestation gate and prompt. */}
                                             <AttestationProvider>
-                                                <PreviewAllowanceProvider>{children}</PreviewAllowanceProvider>
+                                                {children}
                                             </AttestationProvider>
                                         </FloatingWindowsProvider>
                                     </AudioPlaylistProvider>

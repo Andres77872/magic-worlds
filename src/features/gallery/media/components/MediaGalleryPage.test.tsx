@@ -191,6 +191,21 @@ describe('MediaGalleryPage', () => {
         })
     })
 
+    it('shows each original job total and any refund in both the workspace and card views', async () => {
+        const credit = { action_id: '5', status: 'settled' as const, source: 'included' as const, held_credits: 0,
+            net_credits: 3, released_credits: 0, refunded_credits: 2 }
+        const song = { ...credit, action_id: '7', net_credits: 14, refunded_credits: 0 }
+        serveWorkspaceMedia([{ ...IMAGE_MEDIA, credit }], [{ ...THEME_MEDIA, credit: song }])
+        vi.mocked(apiService.listImageJobs).mockResolvedValue({ items: [{ ...IMAGE_JOB, credit }], limit: 24, offset: 0, next_offset: null })
+        vi.mocked(apiService.listUserThemeSongs).mockResolvedValue({ items: [{ ...THEME_JOB, credit: song }], limit: 24, offset: 0, next_offset: null })
+        render(<MediaGalleryPage />)
+        expect(await screen.findByText('Job · 3 cr')).toHaveAttribute('title', expect.stringContaining('2 cr refunded'))
+        expect(screen.getByText('Job · 14 cr')).toBeInTheDocument()
+        await filterByCardType('character')
+        expect(await screen.findByText('Job · 3 cr')).toHaveAttribute('title', expect.stringContaining('2 cr refunded'))
+        expect(screen.getByText('Job · 14 cr')).toBeInTheDocument()
+    })
+
     it("renders the committed workspace's media with both renderers", async () => {
         render(<MediaGalleryPage />)
 

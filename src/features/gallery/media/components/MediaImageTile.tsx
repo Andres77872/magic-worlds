@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react'
+import { CreditLine } from '@/features/credits/CreditActivity'
 import { useTranslation } from 'react-i18next'
 import { Eye, ImageOff, Trash2 } from 'lucide-react'
 import { AuthenticatedImage, Badge, cx, IconButton } from '@/ui/primitives'
@@ -112,7 +113,10 @@ export function MediaImageTile({ item, deleting = false, onView, onDelete, readO
             )}
 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-ink-900/85 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
-                {item.createdAt && <span className="font-mono text-micro text-parchment-300">{formatWhen(item.createdAt)}</span>}
+                <div className="min-w-0">
+                    {item.credit && <CreditLine credit={item.credit} compact />}
+                    {item.createdAt && <span className="font-mono text-micro text-parchment-300">{formatWhen(item.createdAt)}</span>}
+                </div>
                 <div className="pointer-events-auto ml-auto flex items-center gap-1">
                     <IconButton label={t('mediaGallery.tile.viewFullSize')} size="sm" onClick={onView}>
                         <Eye size={15} strokeWidth={1.75} />

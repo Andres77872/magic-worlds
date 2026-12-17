@@ -15,8 +15,8 @@ function PageDemo({ state: initial }: { state: ImageProfilesConsole }) {
         ...initial, editor, confirm, list,
         actions: {
             ...initial.actions,
-            openCreate: () => setEditor({ mode: 'create', profile: null, draft: emptyDraft(initial.catalog, initial.systemAdmin), propsKey: 1, propsValid: true }),
-            openEdit: profile => setEditor({ mode: 'edit', profile, draft: draftFrom(profile, initial.systemAdmin), propsKey: 1, propsValid: true }),
+            openCreate: () => setEditor({ mode: 'create', profile: null, draft: emptyDraft(initial.catalog), propsKey: 1, propsValid: true }),
+            openEdit: profile => setEditor({ mode: 'edit', profile, draft: draftFrom(profile), propsKey: 1, propsValid: true }),
             closeEditor: () => setEditor(null),
             updateDraft: patch => setEditor(before => before && { ...before, draft: { ...before.draft, ...patch } }),
             chooseModel: model => setEditor(before => before && { ...before, draft: withModel(before.draft, model), propsKey: before.propsKey + 1 }),

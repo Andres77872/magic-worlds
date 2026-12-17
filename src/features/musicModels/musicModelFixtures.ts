@@ -1,7 +1,6 @@
 /**
  * Music model lists as `GET /theme-songs/models` answers them, for tests and
- * stories. The aliases besides `ace_step` are made up: the client shows
- * whatever the server lists.
+ * stories. The fictional choir model exercises a vocals-only provider.
  */
 import type { ThemeSongModel, ThemeSongModelList } from '@/shared/types/media.types'
 
@@ -11,7 +10,7 @@ export const sketchModel: ThemeSongModel = {
 }
 
 export const songModel: ThemeSongModel = {
-    alias: 'lyra_2', name: 'Lyra 2', description: 'A full song with vocals and richer production, slower to compose.',
+    alias: 'lyria_4', name: 'Google Lyria 4', description: 'A full song with expressive vocals or a layered instrumental arrangement.',
     supports_instrumental: true,
 }
 

@@ -32,7 +32,7 @@ const question = original.context.request.message
 const conversation = (version = 0): AssistantConversation => ({ kind: 'novel', story_id: index.id, conversation_id: 7, title: 'The letter', conversation_version: version, active_request_id: null })
 const detail = (version = 0) => ({ conversation: conversation(version), messages: [], target: index, target_cas: { revision: original.context.sourceVersion, content_hash: original.context.sourceVersion } })
 
-function fixture(initialOpen=true) {
+function fixture(initialOpen=true, handoffId?: number, onHandoff?: () => void) {
     let owned = true
     const preview = vi.fn<NovelAssistantSource['preview']>(async () => structuredClone(original))
     const getTurn = vi.fn<NovelAssistantSource['getTurn']>(async () => null)
@@ -44,7 +44,7 @@ function fixture(initialOpen=true) {
     const source: NovelAssistantSource = { key: 'author/workspace/book', storyId: index.id, isCurrent: () => owned,
         prepare: vi.fn(), preview, getTurn, turnState, stopTurn, generation: vi.fn(), sceneDocument: vi.fn(), acceptTogether: vi.fn(), recoverTogether: vi.fn(), undoTogether: vi.fn(), refinement: vi.fn(), refinementForGeneration:vi.fn(), refinementForVariant:vi.fn(), readRefinementSource:vi.fn(), reviewCandidate: vi.fn() }
     const workspace = { workspaceId: 'workspace', isCurrent: () => owned, detachedApi: () => null }
-    const view = renderHook(({ open,readOnly }) => useNovelAssistant({ open, source, workspace, story: index, anchorSceneId: original.context.request.anchorSceneId,
+    const view = renderHook(({ open,readOnly }) => useNovelAssistant({ open, source, workspace, story: index, handoffId, onHandoff, anchorSceneId: original.context.request.anchorSceneId,
         selection: null, readOnly, onAuthRequired: () => {} }), { initialProps: { open: initialOpen,readOnly:false } })
     const seed = () => act(() => {
         const { limits, message, sourceVersion, ...settings } = original.context.request
@@ -61,6 +61,40 @@ beforeEach(() => {
     mocks.createAssistantConversation.mockResolvedValue(detail())
     mocks.getAssistantTurn.mockResolvedValue(null)
     mocks.streamAssistantMessage.mockResolvedValue(undefined)
+})
+
+it('opens the requested novel conversation even with another unsent device draft', async () => {
+    const earlier = fixture(false)
+    act(() => { earlier.result.current.save({ message: 'Finish the lighthouse scene' }) })
+    earlier.unmount()
+    mocks.listAssistantConversations.mockResolvedValue({ conversations: [{ ...conversation(), conversation_id: 8 }] })
+    const consumed = vi.fn()
+    const view = fixture(true, 7, consumed)
+    await waitFor(() => expect(view.result.current.draft.conversationId).toBe(7))
+    expect(mocks.getAssistantConversation).toHaveBeenCalledWith('novel', 7, expect.any(Object))
+    expect(view.result.current.draft.message).toBe('')
+    expect(view.result.current.journals.items.some(item => item.write.message === 'Finish the lighthouse scene')).toBe(true)
+    expect(consumed).toHaveBeenCalled()
+    expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+})
+
+it('leaves a mismatched handoff unopened', async () => {
+    mocks.getAssistantConversation.mockResolvedValue({ ...detail(), conversation: { ...conversation(), story_id: 'other' } })
+    const consumed = vi.fn()
+    const view = fixture(true, 7, consumed)
+    await waitFor(() => expect(view.result.current.assistant.ready).toBe(true))
+    expect(view.result.current.assistant.activeConversation).toBeNull()
+    expect(view.result.current.draft.conversationId).toBeNull()
+    expect(consumed).not.toHaveBeenCalled()
+})
+
+it('keeps the previous unsent question separate when opening on another scene', () => {
+    const view = fixture(false)
+    act(() => { view.result.current.save({ message: 'Check this scene' }) })
+    act(() => { view.result.current.primeTarget('another-scene', null) })
+    expect(view.result.current.draft.settings).toMatchObject({ anchorSceneId: 'another-scene', scope: 'scene' })
+    expect(view.result.current.draft.message).toBe('')
+    expect(view.result.current.journals.items.some(item => item.write.message === 'Check this scene')).toBe(true)
 })
 
 /** Opaque references stand in for the server's checked digest in this hook test. */

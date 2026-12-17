@@ -53,7 +53,7 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
     })
 
     it('reads the account profile unscoped, even through a workspace client (09 §2.1)', async () => {
-        fetchMock.mockImplementation(async () => jsonResponse({ user_hash: 'u1', membership: {} }))
+        fetchMock.mockImplementation(async () => jsonResponse({ user_hash: 'u1' }))
 
         await apiService.withWorkspace(WS_A).getUserProfile()
 

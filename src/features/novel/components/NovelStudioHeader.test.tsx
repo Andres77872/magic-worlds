@@ -173,12 +173,11 @@ describe('NovelStudioHeader focus mode', () => {
     })
 })
 
-it('keeps the writing assistant available for archived reading and restores menu focus',()=>{
+it('keeps the writing assistant visible for archived reading',()=>{
     const open=vi.fn()
     render(<NovelStudioHeader story={story} chapterTitle="Opening" focusMode={false} codexOpen={false} typewriter={false} {...handlers()} readOnly onOpenAssistantContext={open}/>)
-    fireEvent.click(screen.getByTestId('novel-header-more'))
-    fireEvent.click(screen.getByRole('menuitem',{name:'Writing assistant'}))
-    expect(open).toHaveBeenCalledOnce();expect(screen.getByTestId('novel-header-more')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Writing assistant' }))
+    expect(open).toHaveBeenCalledOnce()
 })
 
 it('switches Write, Plan and Review from the header, counts open tasks and keeps the switch out of focus mode', () => {
@@ -236,12 +235,12 @@ describe('NovelStudioHeader panels', () => {
         expect(open).toHaveBeenCalledOnce()
     })
 
-    it('leaves the assistant reachable from the menu while focus mode hides its button', () => {
+    it('keeps the same visible button in focus mode', () => {
         const open = vi.fn()
         render(header({ focusMode: true, onOpenAssistantContext: open }))
-        expect(screen.queryByTestId('novel-header-assistant')).toBeNull()
-        fireEvent.click(screen.getByTestId('novel-header-more'))
-        fireEvent.click(screen.getByRole('menuitem', { name: 'Writing assistant' }))
+        const trigger = screen.getByRole('button', { name: 'Writing assistant' })
+        expect(trigger).toHaveTextContent('Assistant')
+        fireEvent.click(trigger)
         expect(open).toHaveBeenCalledOnce()
     })
 

@@ -24,16 +24,17 @@ describe('workspace tool preferences', () => {
         await waitFor(() => expect(result.current.busy).toBe(false))
         expect(api.saveAppToolPreferences).toHaveBeenCalledExactlyOnceWith({ toolsets: withConversations, version: 1 })
     })
-    it('saves nothing for a change that is only this turn\'s: its mode and editing target', async () => {
+    it('keeps the novel reading scope local to the current chat', async () => {
         const api = client()
         const { result } = renderHook(() => useAppAssistantTools(api as unknown as ApiService, 'alice:workspace-1'))
         await waitFor(() => expect(result.current.busy).toBe(false))
-        act(() => result.current.change({ ...result.current.policy, mode: 'edit', target: { kind: 'world', id: null } }))
+        const scope = { story_id: 'story', anchor_scene_id: 'scene', reveal_policy: 'through_anchor' as const }
+        act(() => result.current.change({ ...result.current.policy, novel_scope: scope }))
         expect(result.current.busy).toBe(false)
-        expect(result.current.policy.target).toEqual({ kind: 'world', id: null })
+        expect(result.current.policy.novel_scope).toEqual(scope)
         expect(api.saveAppToolPreferences).not.toHaveBeenCalled()
     })
-    it('clears local targets immediately on a workspace switch and ignores the old response', async () => {
+    it('resets permissions immediately on a workspace switch and ignores the old response', async () => {
         const old = client(), next = client()
         let resolveOld!: (value: unknown) => void
         old.getAppToolPreferences.mockReturnValue(new Promise(resolve => { resolveOld = resolve }))
@@ -41,7 +42,7 @@ describe('workspace tool preferences', () => {
             initialProps: { api: old, owner: 'alice:workspace-1' },
         })
         rerender({ api: next, owner: 'alice:workspace-2' })
-        expect(result.current.policy.target).toBeNull()
+        expect(result.current.policy.toolsets).toEqual(saved)
         await waitFor(() => expect(result.current.busy).toBe(false))
         await act(async () => { resolveOld({ version: 99, toolsets: withConversations }) })
         expect(result.current.policy.toolsets.conversations_read).toBe(false)

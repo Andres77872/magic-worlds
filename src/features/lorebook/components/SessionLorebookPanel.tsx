@@ -1,3 +1,4 @@
+import { SessionContinuity } from './SessionContinuity'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpenText, Link2, Loader2, Search, Trash2 } from 'lucide-react'
@@ -11,7 +12,7 @@ import { useScopedApi } from '@/shared/hooks/useScopedApi'
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY, useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { ReferenceEmpty, ReferenceGroup, ReferenceRow } from '@/ui/components'
 import { SELECTED_CARD_CLASS } from '@/ui/components/lists/Card'
-import { Badge, Button, Drawer, Icon, IconButton, IconTile, Input, SelectionCheck, cx } from '@/ui/primitives'
+import { Badge, Button, Drawer, Icon, IconButton, IconTile, Input, SelectionCheck, SwitchRow, cx } from '@/ui/primitives'
 import { normalizeLorebookAttachment } from '../lorebookTransforms'
 import { lorebookResourceSearchText, lorebookResourceStats, lorebookResourcesFromMetadata } from '../lorebookResources'
 
@@ -74,6 +75,7 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
     const [attachments, setAttachments] = useState<LorebookAttachment[]>([])
     const [loading, setLoading] = useState(false)
     const [busyId, setBusyId] = useState<string | null>(null)
+    const [freeze, setFreeze] = useState(false)
     const [pickerOpen, setPickerOpen] = useState(false)
     const [query, setQuery] = useState('')
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -122,6 +124,7 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
     }, [lorebooks, query, resourceFeaturesEnabled])
 
     const closePicker = () => {
+        setFreeze(false)
         setPickerOpen(false)
         setQuery('')
         setSelectedIds(new Set<string>())
@@ -174,7 +177,11 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
         try {
             const created: LorebookAttachment[] = []
             for (const lorebookId of selectedIds) {
-                const raw = await api.putLorebookAttachment({
+                const source = lorebooks.find(book => book.id === lorebookId)
+                if (freeze && !source?.sourceStamp) throw new Error(t('lorePlan.saveFirst'))
+                const raw = freeze && source
+                    ? await api.captureLorebook(source, targetKind, normalizedTargetId, false)
+                    : await api.putLorebookAttachment({
                     lorebookId,
                     targetKind,
                     targetId: normalizedTargetId,
@@ -186,6 +193,7 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
             // After a switch the links stay saved in the session's workspace; the new UI is untouched.
             if (!isCurrent(scope)) return
             setAttachments((current) => created.reduce(upsertAttachment, current))
+            window.dispatchEvent(new Event('lorebook:links'))
             syncLorebooksWithAdded(created)
             closePicker()
         } catch (err) {
@@ -206,6 +214,7 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
             await api.deleteLorebookAttachment(attachment.id)
             if (!isCurrent(scope)) return
             setAttachments((current) => removeAttachment(current, attachment.id))
+            window.dispatchEvent(new Event('lorebook:links'))
             syncLorebooksWithRemoved(attachment)
         } catch (err) {
             if (!isCurrent(scope)) return
@@ -255,7 +264,7 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
                                 titleAriaLabel={t('sessionLorebooks.open', { name })}
                                 trailing={
                                     <>
-                                        <Badge tone="arcane" icon={<Icon icon={Link2} size={11} />}>{t('sessionLorebooks.linked')}</Badge>
+                                        <Badge tone="arcane" icon={<Icon icon={Link2} size={11} />}>{t(attachment.mode === 'snapshot' ? 'lorebookStudio.attachPanel.snapshotBadge' : 'sessionLorebooks.linked')}</Badge>
                                         <IconButton
                                             label={t('sessionLorebooks.removeAria', { name })}
                                             size="sm"
@@ -285,6 +294,10 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
                 group
             )}
 
+            {Number(normalizedTargetId) > 0 && <SessionContinuity sessionId={Number(normalizedTargetId)}
+                family={targetKind === 'adventure_session' ? 'adventure-sessions' : 'character-chats'}
+                workspaceId={workspaceId} readOnly={readOnly} />}
+
             <Drawer
                 open={pickerOpen && !readOnly}
                 onClose={closePicker}
@@ -313,6 +326,8 @@ export function SessionLorebookPanel({ targetKind, targetId, label, className, f
             >
                 <div className="flex flex-col gap-3">
                     <p className="m-0 font-ui text-xs text-parchment-400">{t('sessionLorebooks.drawerHint')}</p>
+                    <SwitchRow variant="plain" label={t('lorePlan.freeze')} description={t('lorePlan.freezeHelp')}
+                        disabled={busyId !== null} checked={freeze} onChange={setFreeze} />
                     <div className="relative flex items-center">
                         <span className="pointer-events-none absolute left-3 text-parchment-400">
                             <Icon icon={Search} size={15} />

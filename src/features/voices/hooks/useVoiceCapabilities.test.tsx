@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { createVoiceStore } from '@/shared/voice/voiceStore'
-import { CAPABILITIES_EL_PLUS, voiceContext } from '../fixtures'
+import { ELEVENLABS_CAPABILITIES, voiceContext } from '../fixtures'
 import { useVoiceCapabilities } from './useVoiceCapabilities'
 
 vi.mock('@/infrastructure/api', () => ({ apiService: {} }))
@@ -30,7 +30,7 @@ describe('useVoiceCapabilities (the shared voice data’s capabilities)', () => 
         expect(result.current).toMatchObject({ capabilities: null, loading: true, error: false })
         await act(async () => { answer.resolve(voiceContext()) })
         await waitFor(() => expect(result.current.loading).toBe(false))
-        expect(result.current).toMatchObject({ capabilities: CAPABILITIES_EL_PLUS, error: false })
+        expect(result.current).toMatchObject({ capabilities: ELEVENLABS_CAPABILITIES, error: false })
         expect(getVoiceContext).toHaveBeenCalledTimes(1)
     })
 
@@ -39,8 +39,8 @@ describe('useVoiceCapabilities (the shared voice data’s capabilities)', () => 
         const store = setup(getVoiceContext)
         const first = renderHook(() => useVoiceCapabilities({ store }))
         const second = renderHook(() => useVoiceCapabilities({ store }))
-        await waitFor(() => expect(first.result.current.capabilities).toBe(CAPABILITIES_EL_PLUS))
-        expect(second.result.current.capabilities).toBe(CAPABILITIES_EL_PLUS)
+        await waitFor(() => expect(first.result.current.capabilities).toBe(ELEVENLABS_CAPABILITIES))
+        expect(second.result.current.capabilities).toBe(ELEVENLABS_CAPABILITIES)
         expect(getVoiceContext).toHaveBeenCalledTimes(1)
     })
 
@@ -51,7 +51,7 @@ describe('useVoiceCapabilities (the shared voice data’s capabilities)', () => 
         await waitFor(() => expect(result.current.error).toBe(true))
         expect(result.current).toMatchObject({ capabilities: null, loading: false })
         act(() => result.current.retry())
-        await waitFor(() => expect(result.current.capabilities).toBe(CAPABILITIES_EL_PLUS))
+        await waitFor(() => expect(result.current.capabilities).toBe(ELEVENLABS_CAPABILITIES))
         expect(result.current.error).toBe(false)
     })
 

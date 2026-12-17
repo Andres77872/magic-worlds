@@ -4,7 +4,7 @@ import { voiceWriteErrorKey } from './voiceWriteErrors'
 
 const CODES = [
     ['voice_not_eligible', 'voices.picker.eligibilityError'],
-    ['voice_plan_locked', 'voices.errors.planLocked'],
+    ['voice_group_locked', 'voices.errors.groupLocked'],
     ['voice_invalid', 'voices.errors.invalid'],
     ['voice_reload_required', 'voices.errors.reloadRequired'],
 ] as const

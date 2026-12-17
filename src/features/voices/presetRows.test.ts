@@ -99,7 +99,7 @@ describe('preset rows (R1-FE-02, EP-4)', () => {
         expect(baseVoiceBadges(CATALOG_SELA_LEAVING, 'en')).toEqual(['leaving'])
         expect(baseVoiceBadges(CATALOG_ORRIN_UNTESTED, 'es')).toEqual(['not_tested_language'])
         expect(baseVoiceBadges(catalogVoice({ status: 'removed' }))).toEqual(['retired'])
-        expect(baseVoiceBadges(catalogVoice({ status: 'hidden', locked: true, min_plan: 'pro' }))).toEqual(['locked', 'needs_reselect'])
+        expect(baseVoiceBadges(catalogVoice({ status: 'hidden', locked: true, required_group: 'editors' }))).toEqual(['locked', 'needs_reselect'])
     })
 
     it('labels every emotion, in en and es (05 §5.3)', () => {
@@ -113,14 +113,14 @@ describe('preset rows (R1-FE-02, EP-4)', () => {
 
 describe('voice write refusals (I-36)', () => {
     it('reads the code from the error or its details', () => {
-        expect(voiceWriteErrorCode({ status: 422, code: 'voice_plan_locked' })).toBe('voice_plan_locked')
+        expect(voiceWriteErrorCode({ status: 422, code: 'voice_group_locked' })).toBe('voice_group_locked')
         expect(voiceWriteErrorCode({ status: 422, details: { code: 'voice_invalid' } })).toBe('voice_invalid')
         expect(voiceWriteErrorCode(new Error('boom'))).toBeNull()
         expect(voiceWriteErrorCode(null)).toBeNull()
     })
 
     it('translates known codes only', () => {
-        expect(voiceWriteErrorMessage({ code: 'voice_plan_locked' }, t)).toBe(t('voices.errors.planLocked'))
+        expect(voiceWriteErrorMessage({ code: 'voice_group_locked' }, t)).toBe(t('voices.errors.groupLocked'))
         expect(voiceWriteErrorMessage({ code: 'workspace_archived' }, t)).toBeNull()
     })
 })

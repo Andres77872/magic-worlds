@@ -4,7 +4,9 @@ import { StrictMode, type ReactNode } from 'react'
 import type { VoicePresetPreviewResponse } from '@/shared'
 import { Button } from '@/ui/primitives'
 import { PreviewAllowanceProvider } from './PreviewAllowanceProvider'
-import { PREVIEW_ALLOWANCE_CHANNEL } from './usePreviewAllowance'
+import { CREDIT_REFRESH_CHANNEL } from '@/features/credits/context'
+import { AccountCredits } from '@/features/credits/CreditsProvider'
+import { creditFixture } from '@/features/credits/credit.fixtures'
 import { useVoicePreview, type VoicePreviewInput } from './useVoicePreview'
 import { resetPreviewCreditConfirmation } from './usePreviewCreditConfirm'
 import { PreviewCreditDialog } from './components/PreviewCreditDialog'
@@ -15,7 +17,7 @@ import { voiceContext } from './fixtures'
 import { authSession } from '@/infrastructure/api/authSession'
 import { audioClips } from '@/shared/voice/audioClipCache'
 
-const api = vi.hoisted(() => ({ getUserProfile: vi.fn(), previewVoice: vi.fn(), previewVoicePerformance: vi.fn(),
+const api = vi.hoisted(() => ({ getCredits: vi.fn(), previewVoice: vi.fn(), previewVoicePerformance: vi.fn(),
     fetchProtectedMediaBlob: vi.fn(), getVoiceContext: vi.fn(), listVoiceCatalog: vi.fn(),
     getVoicePerformanceCapabilities: vi.fn(), listPronunciationDictionaries: vi.fn() }))
 vi.mock('@/infrastructure/api', () => ({ apiService: api, isProtectedMediaUrl: () => false }))
@@ -40,7 +42,12 @@ let used: number
 let credits: number
 let block: { promise: Promise<void>; release: () => void } | null
 const cache = new Map<string, string>()
-const profile = () => ({ membership: { previews_left: 10 - used, limits: { voice_preview: { daily_limit: 10 } } } })
+function snapshot(count = used) {
+    const result = creditFixture()
+    result.free_previews_left = Math.max(0, 3 - count)
+    Object.assign(result.limits.voice_preview, { used: count, daily_limit: 10 })
+    return result
+}
 function httpError(status: number, code: string, details: object) { return Object.assign(new Error(code), { status, code, details }) }
 
 async function preview(kind: string, body: Record<string, unknown>): Promise<VoicePresetPreviewResponse> {
@@ -69,7 +76,7 @@ beforeEach(() => {
     used = 2; credits = 0; block = null; cache.clear()
     vi.stubGlobal('BroadcastChannel', Channel)
     vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() })
-    api.getUserProfile.mockImplementation(async () => profile())
+    api.getCredits.mockImplementation(async () => snapshot())
     api.previewVoice.mockImplementation(body => preview('recipe', body))
     api.previewVoicePerformance.mockImplementation(body => preview('authored', body))
     api.fetchProtectedMediaBlob.mockResolvedValue(new Blob(['audio']))
@@ -82,14 +89,17 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllGlobals(); authSession.continueSignedOut() })
 
-const wrapper = ({ children }: { children: ReactNode }) => <PreviewAllowanceProvider userHash="user-a">{children}</PreviewAllowanceProvider>
+function Tab({ children, account = 'user-a' }: { children: ReactNode; account?: string }) {
+    return <AccountCredits key={account} signedIn><PreviewAllowanceProvider userHash={account}>{children}</PreviewAllowanceProvider></AccountCredits>
+}
+const wrapper = Tab
 
 it('seeds one shared allowance in the app’s StrictMode lifecycle', async () => {
-    const strict = ({ children }: { children: ReactNode }) => <StrictMode>{wrapper({ children })}</StrictMode>
+    const strict = ({ children }: { children: ReactNode }) => <StrictMode><Tab>{children}</Tab></StrictMode>
     const { result } = renderHook(() => ({ first: useVoicePreview(), second: useVoicePreview() }), { wrapper: strict })
     await waitFor(() => expect(result.current.first.previewsLeft).toBe(8))
     expect(result.current.second.previewsLeft).toBe(8)
-    expect(api.getUserProfile).toHaveBeenCalledTimes(1)
+    expect(api.getCredits).toHaveBeenCalledTimes(1)
 })
 
 function Surface({ name, authored = false }: { name: string; authored?: boolean }) {
@@ -152,15 +162,15 @@ it('also shares the transition from the main preview to an authored comparison',
 })
 
 it('reconciles another tab through invalidation, but the server cap also protects a missed broadcast', async () => {
-    render(<><PreviewAllowanceProvider userHash="user-a"><Surface name="Tab A" /></PreviewAllowanceProvider>
-        <PreviewAllowanceProvider userHash="user-a"><Surface name="Tab B" authored /></PreviewAllowanceProvider></>)
+    render(<><Tab><Surface name="Tab A" /></Tab>
+        <Tab><Surface name="Tab B" authored /></Tab></>)
     const tabA = within(screen.getByRole('region', { name: 'Tab A' }))
     const tabB = within(screen.getByRole('region', { name: 'Tab B' }))
     await waitFor(() => expect(tabA.getByRole('status')).toHaveTextContent('8'))
     fireEvent.click(tabB.getByRole('button', { name: 'Tab B' }))
     await waitFor(() => expect(tabA.getByRole('button', { name: 'Tab A · 1 credit' })).toBeEnabled())
-    // A sleeping tab can miss every message and keep an old profile snapshot.
-    api.getUserProfile.mockResolvedValue({ membership: { previews_left: 8, limits: { voice_preview: { daily_limit: 10 } } } })
+    // A sleeping tab can miss every message and keep an stale credit snapshot.
+    api.getCredits.mockResolvedValue(snapshot(2))
     fireEvent.focus(window)
     await waitFor(() => expect(tabA.getByRole('button', { name: 'Tab A' })).toBeEnabled())
     fireEvent.click(tabA.getByRole('button', { name: 'Tab A' }))
@@ -189,7 +199,7 @@ it.each(['late response', 'aborted fetch'])('a stopped last-free render with %s 
     await act(async () => { block!.release(); await running; if (server) await server })
     block = null
     expect(result.current.first.clip).toBeNull()
-    expect(result.current.second.previewsLeft).toBe(7)
+    await waitFor(() => expect(result.current.second.previewsLeft).toBe(7))
     await act(() => result.current.second.run({ ...input, textId: 'dialogue' }))
     expect(result.current.second.credit.open).toBe(true)
     expect(credits).toBe(0)
@@ -202,7 +212,7 @@ it('unknown allowance cannot authorize a paid miss, while an unconfirmed cached 
     await act(() => first.result.current.run(input)) // Last free render is cached.
     first.unmount()
     resetPreviewCreditConfirmation()
-    api.getUserProfile.mockRejectedValue(new Error('offline profile'))
+    api.getCredits.mockRejectedValue(new Error('offline'))
     const next = renderHook(() => useVoicePreview(), { wrapper })
     expect(next.result.current.freePreviewsLeft).toBeNull()
     await act(() => next.result.current.run(input))
@@ -216,7 +226,7 @@ it('unknown allowance cannot authorize a paid miss, while an unconfirmed cached 
 
 it('account changes clear allowance and cannot run another account’s pending authorization', async () => {
     used = 3
-    const accountWrapper = ({ children, account }: { children: ReactNode; account: string }) => <PreviewAllowanceProvider userHash={account}>{children}</PreviewAllowanceProvider>
+    const accountWrapper = ({ children, account }: { children: ReactNode; account: string }) => <Tab account={account}>{children}</Tab>
     const { rerender } = render(accountWrapper({ children: <Surface name="Preview" />, account: 'user-a' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Preview · 1 credit' }))
     await screen.findByRole('dialog', { name: 'Preview with credits?' })
@@ -226,7 +236,7 @@ it('account changes clear allowance and cannot run another account’s pending a
     expect(screen.queryByRole('dialog', { name: 'Preview with credits?' })).not.toBeInTheDocument()
     expect(credits).toBe(0)
     expect(Channel.instances.size).toBe(1)
-    expect([...Channel.instances][0].name).toBe(PREVIEW_ALLOWANCE_CHANNEL)
+    expect([...Channel.instances][0].name).toBe(CREDIT_REFRESH_CHANNEL)
 })
 
 it('an older response from another surface cannot restore free renders after a newer response', async () => {
@@ -247,14 +257,14 @@ it('an older response from another surface cannot restore free renders after a n
     expect(result.current.advanced.nextCostsCredit).toBe(true)
 })
 
-it('reconciles same-account storage notifications when BroadcastChannel is unavailable', async () => {
+it('reconciles invalidation via storage when BroadcastChannel is unavailable', async () => {
     vi.stubGlobal('BroadcastChannel', undefined)
     const { result } = renderHook(() => useVoicePreview(), { wrapper })
     await waitFor(() => expect(result.current.previewsLeft).toBe(8))
     used = 3
-    act(() => window.dispatchEvent(new StorageEvent('storage', { key: PREVIEW_ALLOWANCE_CHANNEL, newValue: JSON.stringify({ userHash: 'user-b' }) })))
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'other-key', newValue: '1' })))
     expect(result.current.previewsLeft).toBe(8)
-    act(() => window.dispatchEvent(new StorageEvent('storage', { key: PREVIEW_ALLOWANCE_CHANNEL, newValue: JSON.stringify({ userHash: 'user-a' }) })))
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: CREDIT_REFRESH_CHANNEL, newValue: '2' })))
     await waitFor(() => expect(result.current.previewsLeft).toBe(7))
     expect(result.current.nextCostsCredit).toBe(true)
 })

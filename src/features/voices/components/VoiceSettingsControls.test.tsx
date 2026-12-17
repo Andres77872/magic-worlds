@@ -5,12 +5,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { VoiceSurfaceCapabilities } from '@/shared'
 import { providerSurface } from '@/shared/voice'
-import { CAPABILITIES_EL_PLUS } from '../fixtures'
+import { ELEVENLABS_CAPABILITIES } from '../fixtures'
 import { normalizeSettingsForWrite } from '../voiceSettings'
 import { ControlSlider } from './ControlSlider'
 import { VoiceSettingsControls, visibleControls } from './VoiceSettingsControls'
 
-const standard = providerSurface(CAPABILITIES_EL_PLUS, 'elevenlabs', 'preview') as VoiceSurfaceCapabilities
+const standard = providerSurface(ELEVENLABS_CAPABILITIES, 'elevenlabs', 'preview') as VoiceSurfaceCapabilities
 
 describe('VoiceSettingsControls (R1-FE-02, D13)', () => {
     it('renders stability and similarity with the server’s ranges and defaults, and no speed slider', () => {

@@ -1,8 +1,9 @@
+import { creditFixture } from '@/features/credits/credit.fixtures'
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import type { VoicePresetV2 } from '@/shared'
 import {
-    CAPABILITIES_EL_PLUS,
+    ELEVENLABS_CAPABILITIES,
     CATALOG_ELDRIN,
     PRESET_V2_GLOBAL,
     PRESET_V2_USER,
@@ -24,7 +25,7 @@ const PRESET_LEAVING: VoicePresetV2 = {
 }
 
 const STUDIO_API: VoiceStoryApiOptions = {
-    capabilities: CAPABILITIES_EL_PLUS,
+    capabilities: ELEVENLABS_CAPABILITIES,
     presets: [PRESET_V2_USER, PRESET_LEAVING, PRESET_V2_GLOBAL],
     catalog: [CATALOG_ELDRIN, CATALOG_FISH],
 }
@@ -88,7 +89,7 @@ export const RootTools: Story = {
 
 export const Empty: Story = {
     args: { initialTab: 'saved' },
-    parameters: { voiceApi: { capabilities: CAPABILITIES_EL_PLUS, presets: [] } },
+    parameters: { voiceApi: { capabilities: ELEVENLABS_CAPABILITIES, presets: [] } },
 }
 
 /** The voice data has not answered yet: the studio and its tabs show, the saved list is a placeholder. */
@@ -109,43 +110,22 @@ export const CapabilitiesUnavailable: Story = {
     parameters: { voiceApi: { ...STUDIO_API, capabilities: 'fail' } },
 }
 
-/**
- * AC-S3 / AC-P5: the usage strip (previews, narration characters, call minutes left
- * today) and a Plus account past its 3 free renders: tuned saved voices read
- * "Preview · 1 credit" and the first paid render asks once per session.
- */
-export const UsageAndCredits: Story = {
-    args: { initialTab: 'saved' },
-    parameters: {
-        voiceApi: {
-            ...STUDIO_API,
-            membership: {
-                plan_code: 'plus',
-                previews_left: 6,
-                limits: { voice_preview: { daily_limit: 10, used_today: 4, max_in_flight: 1, in_flight: 0, credit_cost: 1 } },
-                narration_chars_used: 7_250,
-                narration_chars_limit: 20_000,
-                call_seconds_used: 420,
-                call_seconds_limit: 1_800,
-            },
-        },
-    },
+function usedBalance(spent = false) {
+    const balance = creditFixture()
+    balance.free_previews_left = 0
+    balance.limits.voice_preview.used = 4
+    balance.limits.tts_generation.quantity_used = spent ? 2400 : 725
+    balance.limits.voice_call.quantity_used = 42000
+    return balance
 }
 
-/** 05 §7.7: no narration left today, so the usage strip carries the danger `daily_limit` badge. */
+/** The three included previews are spent. A new render requires consent. */
+export const UsageAndCredits: Story = {
+    args: { initialTab: 'saved' },
+    parameters: { voiceApi: { ...STUDIO_API, balance: usedBalance() } },
+}
+
 export const NarrationSpent: Story = {
     args: { initialTab: 'saved' },
-    parameters: {
-        voiceApi: {
-            ...STUDIO_API,
-            membership: {
-                plan_code: 'plus',
-                previews_left: 6,
-                narration_chars_used: 20_000,
-                narration_chars_limit: 20_000,
-                call_seconds_used: 420,
-                call_seconds_limit: 1_800,
-            },
-        },
-    },
+    parameters: { voiceApi: { ...STUDIO_API, balance: usedBalance(true) } },
 }

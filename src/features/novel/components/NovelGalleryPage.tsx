@@ -12,6 +12,7 @@
  * says why; a blocked attempt repeats it).
  */
 
+import { AskAssistantButton } from '@/features/appAssistant/components/AskAssistantButton'
 import { useMemo, useState,useRef,useLayoutEffect, type ReactNode } from 'react'
 import { BookOpenText, Copy, FileUp, Loader2, Plus, Search, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -233,6 +234,7 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                 size="lg"
                 actions={
                     <div className="flex flex-wrap items-center gap-3">
+                        <AskAssistantButton />
                         <Button
                             variant="secondary"
                             iconLeft={<Icon icon={FileUp} size={16} />}

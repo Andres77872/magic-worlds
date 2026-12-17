@@ -3,6 +3,7 @@ import type { Lorebook, LorebookResource } from '@/shared'
 import {
     serializeActivationPreview,
     serializeLorebookAttachment,
+    serializeLorebookDraft,
     serializeLorebookEntry,
     serializeLorebookResource,
     serializeLorebookSnapshot,
@@ -150,4 +151,12 @@ describe('lorebook wire serializers', () => {
         expect(serializeLorebookResource(resource as LorebookResource & Record<string, unknown>, { includeIdentity: true })).toHaveProperty('id', 'resource-1')
         expect(serializeLorebookResource(resource as LorebookResource & Record<string, unknown>, { includeIdentity: false })).not.toHaveProperty('id')
     })
+})
+
+it('keeps private tests and inheritance on the book but omits them from transferable snapshots', () => {
+    const metadata = { resources: [], matchingDefaults:['e'], examples:[{id:'ex',entryId:'e',expected:true,content:'Private'}] }
+    const source = { ...lorebook, metadata, sourceStamp:'a'.repeat(64) }
+    expect(serializeLorebookDraft(source).metadata).toEqual(metadata)
+    expect(serializeLorebookSnapshot(source).metadata).toEqual({ resources: [] })
+    expect(serializeLorebookSnapshot(source)).not.toHaveProperty('sourceStamp')
 })

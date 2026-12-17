@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CreditLine } from '@/features/credits/CreditActivity'
 import { Trans, useTranslation } from 'react-i18next'
 import { Check, Download, Eye, ImageOff, Loader2, Music2, Trash2, Unlink } from 'lucide-react'
 import type { CardMediaTargetType, ImageJobPublic, ThemeSongJobPublic } from '@/shared'
@@ -55,7 +56,7 @@ export interface MediaHistoryDrawerProps {
 
 const PAGE_SIZE = 24
 
-type GalleryImage = { assetId: string; url: string; createdAt: string }
+type GalleryImage = { assetId: string; url: string; createdAt: string; credit?: ImageJobPublic['credit'] }
 
 /** Same-URL test that tolerates relative vs. resolved (absolute) forms. */
 function sameUrl(a?: string, b?: string): boolean {
@@ -68,7 +69,7 @@ function flattenImages(items: ImageJobPublic[]): GalleryImage[] {
     const out: GalleryImage[] = []
     for (const job of items) {
         for (const asset of job.assets ?? []) {
-            if (asset?.url) out.push({ assetId: asset.asset_id, url: asset.url, createdAt: job.created_at })
+            if (asset?.url) out.push({ assetId: asset.asset_id, url: asset.url, createdAt: job.created_at, credit: job.credit })
         }
     }
     return out
@@ -297,7 +298,10 @@ export function MediaHistoryDrawer({
                                             </span>
                                         )}
                                         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-ink-900/85 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
-                                            <span className="font-ui text-[10px] text-parchment-300">{formatWhen(img.createdAt)}</span>
+                                            <div className="min-w-0">
+                                                {img.credit && <CreditLine credit={img.credit} compact />}
+                                                <span className="font-ui text-[10px] text-parchment-300">{formatWhen(img.createdAt)}</span>
+                                            </div>
                                             <div className="flex items-center gap-1">
                                                 <IconButton label={t('creation.common.mediaHistory.viewFullSize')} size="sm" onClick={() => setLightboxUrl(resolved)}>
                                                     <Eye size={15} strokeWidth={1.75} />
@@ -378,6 +382,7 @@ export function MediaHistoryDrawer({
                                                 <div className="flex items-start justify-between gap-3">
                                                     <div className="flex min-w-0 flex-col gap-0.5">
                                                         <span className="truncate font-display text-sm font-semibold text-parchment-50">{title}</span>
+                                                        {job.credit && <CreditLine credit={job.credit} />}
                                                         <span className="font-ui text-[11px] text-parchment-500">{formatWhen(job.created_at)}</span>
                                                     </div>
                                                     <div className="flex shrink-0 items-center gap-1.5">

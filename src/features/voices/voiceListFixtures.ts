@@ -4,7 +4,7 @@
  * context, each with the server's `usable` answer.
  *
  * The voices are a small harbour town's: a storyteller, a tavern regular, the
- * harbour master behind a plan, a voice that is leaving, a lighthouse keeper
+ * harbour master restricted to a group, a voice that is leaving, a lighthouse keeper
  * who narrates but does not take calls, and a Spanish-speaking ferrywoman.
  */
 import type { CatalogVoice, SavedVoice, VoiceContext, VoiceUsable, VoiceUsableBySurface, VoiceUsableSurface } from '@/shared'
@@ -34,7 +34,7 @@ export function refusedOn(code: string, options: { playsAs?: string; surface?: V
     return options.surface === 'narration' ? { narration: answer, call: { ok: true } } : { narration: { ok: true }, call: answer }
 }
 
-/** Refused on both surfaces (a voice that left the catalog, a plan lock). */
+/** Refused on both surfaces (a voice that left the catalog, a group restriction). */
 export function refusedEverywhere(code: string): VoiceUsableBySurface {
     return { narration: { ok: false, code }, call: { ok: false, code } }
 }
@@ -60,7 +60,7 @@ export function listVoice(overrides: Partial<CatalogVoice> = {}): CatalogVoice {
         status: 'active',
         disable_at: null,
         locked: false,
-        min_plan: null,
+        required_group: null,
         replacement: null,
         usable: USABLE,
         ...overrides,
@@ -74,9 +74,9 @@ export const MAREN = listVoice({
     voice_key: LIST_KEYS.maren, display_name: 'Maren', description: 'Bright and quick, a tavern regular.',
     gender: 'female', age: 'young', accent: 'american', house_voice: true, tags: ['dialogue', 'warm'], languages: english(LIST_KEYS.maren),
 })
-export const TOBIAS_PLUS = listVoice({
+export const TOBIAS_RESTRICTED = listVoice({
     voice_key: LIST_KEYS.tobias, display_name: 'Tobias', description: 'A gravel-voiced harbour master.',
-    locked: true, min_plan: 'plus', tags: ['gruff'], languages: english(LIST_KEYS.tobias), usable: refusedEverywhere('voice_plan_locked'),
+    locked: true, required_group: 'artists', tags: ['gruff'], languages: english(LIST_KEYS.tobias), usable: refusedEverywhere('voice_group_locked'),
 })
 export const SELA_LEAVING = listVoice({
     voice_key: LIST_KEYS.sela, display_name: 'Sela', description: 'Soft-spoken, from the northern isles.', gender: 'female',
@@ -93,7 +93,7 @@ export const IDRIS_SPANISH = listVoice({
     languages: [{ language: 'es', native: true, accent: 'castilian', accepted_models: ['standard'], sample_url: sampleUrl(LIST_KEYS.idris, 'es') }],
 })
 
-export const LIST_CATALOG: CatalogVoice[] = [ELDRIN, MAREN, TOBIAS_PLUS, SELA_LEAVING, ORRIN_NARRATION_ONLY, IDRIS_SPANISH]
+export const LIST_CATALOG: CatalogVoice[] = [ELDRIN, MAREN, TOBIAS_RESTRICTED, SELA_LEAVING, ORRIN_NARRATION_ONLY, IDRIS_SPANISH]
 
 export function savedVoice(overrides: Partial<SavedVoice> & { voice?: CatalogVoice | null } = {}): SavedVoice {
     const voice = overrides.voice === undefined ? ELDRIN : overrides.voice
@@ -121,7 +121,7 @@ export const SAVED_FIRESIDE = savedVoice({
     settings: null, emotion: null, language_code: 'en', is_global: true,
 })
 export const SAVED_LIGHTHOUSE = savedVoice({ preset_id: 'saved-lighthouse', name: 'Lighthouse keeper', description: null, voice: ORRIN_NARRATION_ONLY })
-export const SAVED_HERALD = savedVoice({ preset_id: 'saved-herald', name: 'Tidewatch herald', description: null, voice: TOBIAS_PLUS })
+export const SAVED_HERALD = savedVoice({ preset_id: 'saved-herald', name: 'Tidewatch herald', description: null, voice: TOBIAS_RESTRICTED })
 /** A saved voice whose voice left the catalog. */
 export const SAVED_FERRYMAN_GONE = savedVoice({
     preset_id: 'saved-ferryman', name: 'Old ferryman', description: null, voice: null, voice_name: 'Wren', usable: refusedEverywhere('voice_removed'),

@@ -87,6 +87,8 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     initialConversationId?: number | null
     /** A draft-owning surface restores its selected conversation explicitly. */
     resumeNewest?: boolean
+    readOnly?: boolean
+    dirty?: boolean
     /** Reports the active conversation, e.g. so a page can mirror it into the URL. */
     onActiveConversationChange?: (id: number | null) => void
     /** Unbound conversations may still belong to a different local draft. */
@@ -262,6 +264,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     onAuthRequired,
     initialConversationId = null,
     resumeNewest = true,
+    readOnly = false,
+    dirty = false,
     onActiveConversationChange,
     canContinueConversation,
     timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -293,6 +297,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
 
     // Prop mirrors so long-lived callbacks always read the latest values.
     const bindingRef = useRef(binding)
+    const editor = useRef({ readOnly, dirty })
     const onTargetRef = useRef(onTarget)
     const onAppRunRef = useRef(onAppRun)
     const reportedAppRuns = useRef(new Set<string>())
@@ -311,7 +316,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     const tRef = useRef<TFunction>(t)
     const workspaceRef = useRef(workspaceId)
     const initialCollectionsRef = useRef<readonly string[]>(initialCollectionIds ?? [])
-    useEffect(() => {
+    useLayoutEffect(() => {
+        editor.current = { readOnly, dirty }
         bindingRef.current = binding
         onTargetRef.current = onTarget
         onActiveChangeRef.current = onActiveConversationChange
@@ -340,6 +346,14 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     const retryRequestRef = useRef<RetainedTurn<K> | null>(null)
     const retryingRef = useRef(false)
     const initialIdRef = useRef(initialConversationId)
+    const freshThread = useRef(false)
+    const matchesEditor = useCallback((conversation: AssistantConversation) => {
+        if (lifecycle === 'page') return true
+        const scope = adapter.scope(bindingRef.current)
+        return conversation.kind === scope.kind && conversationTargetId(conversation) === scopeTargetId(scope)
+            && (scope.kind !== 'card' || scope.card_type === conversation.card_type)
+            && (!conversation.organization?.workspace_id || conversation.organization.workspace_id === workspaceRef.current)
+    }, [lifecycle, adapter])
     const previousTargetRef = useRef(targetId)
     const previousWorkspaceRef = useRef(workspaceId)
 
@@ -398,6 +412,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         workspaceRef.current = workspaceId
         if (previousWorkspaceRef.current === workspaceId) return
         previousWorkspaceRef.current = workspaceId
+        freshThread.current = false
+        initialIdRef.current = null
         activeRequestRef.current = null
         streamControllerRef.current?.abort(new DOMException('Assistant workspace changed', 'AbortError'))
         streamControllerRef.current = null
@@ -427,17 +443,21 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             .then(async ({ conversations: loaded }) => {
                 if (cancelled) return
                 setUnavailable(false)
-                setConversations(withActive(loaded, activeConversationRef.current))
+                const relevant = loaded.filter(matchesEditor)
+                setConversations(withActive(relevant, activeConversationRef.current))
                 const requested = initialIdRef.current
-                initialIdRef.current = null
-                const id = requested ?? (lifecycle === 'panel' && resumeNewest
-                    ? conversationKey(loaded.find(c => canContinueRef.current?.(c.conversation_id) !== false)) : null)
+                const id = requested ?? (!freshThread.current && lifecycle === 'panel' && resumeNewest
+                    ? conversationKey(relevant.find(c => canContinueRef.current?.(c.conversation_id) !== false)) : null)
                 if (!id || userIsChatting()) return
                 const listedKind = loaded.find((item) => conversationKey(item) === id)?.kind ?? kind
                 const detail = await client.getAssistantConversation(listedKind, id, { timeoutMs: META_TIMEOUT_MS })
-                if (cancelled || userIsChatting()) return
+                if (cancelled || userIsChatting() || freshThread.current) return
                 // A panel only resumes its own kind; the page opens any assistant's conversation.
-                if (lifecycle === 'panel' && detail.conversation.kind !== kind) return
+                initialIdRef.current = null
+                if (!matchesEditor(detail.conversation) || detail.conversation.conversation_id !== id) {
+                    setNotice({ kind: 'error', message: tRef.current('appAssistant.handoff.missing') })
+                    return
+                }
                 setActiveConversation(detail.conversation)
                 setConversations((prev) => withActive(prev, detail.conversation))
                 setMessages(detail.messages ?? [])
@@ -451,7 +471,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         return () => {
             cancelled = true
         }
-    }, [active, isAuthenticated, workspaceId, loadAttempt, listScope, kind, lifecycle, resumeNewest, setActiveConversation, reportError])
+    }, [active, isAuthenticated, workspaceId, loadAttempt, listScope, kind, lifecycle, resumeNewest, matchesEditor, setActiveConversation, reportError])
 
     // When the bound target changes, refresh the list for the new scope but keep
     // the conversation the reader is in. A different target supersedes a turn
@@ -471,7 +491,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         workspaceClient(workspace)
             .listAssistantConversations(listScope(), { timeoutMs: META_TIMEOUT_MS })
             .then(({ conversations: loaded }) => {
-                if (!cancelled && workspaceRef.current === workspace) setConversations(withActive(loaded, activeConversationRef.current))
+                if (!cancelled && workspaceRef.current === workspace) setConversations(withActive(loaded.filter(matchesEditor), activeConversationRef.current))
             })
             .catch(() => {
                 // Non-fatal: the open conversation keeps working either way.
@@ -479,7 +499,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         return () => {
             cancelled = true
         }
-    }, [targetId, active, isAuthenticated, listScope])
+    }, [targetId, active, isAuthenticated, listScope, matchesEditor])
 
     // Abort any in-flight stream on unmount; the server finishes and persists.
     useEffect(() => () => {
@@ -596,7 +616,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 && conversationTargetId(current) === conversationTargetId(detail.conversation)
             const target = kind !== 'lorebook' && detail.conversation.kind === kind && !unchanged ? targetOf(detail) as T | null : null
             if (target) {
-                if (options.applyTarget) {
+                if (options.applyTarget && !editor.current.readOnly && !editor.current.dirty) {
                     onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(detail) })
                     setPendingTarget(null)
                 } else {
@@ -620,11 +640,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         }
         const text = rawText.trim()
         const workspace = workspaceRef.current
-        if (!text || unavailable || streamControllerRef.current || !workspace) return
+        if (editor.current.readOnly || !text || unavailable || streamControllerRef.current || !workspace) return
 
         lastSentRef.current = text
         const kept = retrying && retryRequestRef.current?.text === text ? retryRequestRef.current : null
-        const scopeNow = adapter.scope(bindingRef.current)
+        const sentBinding = bindingRef.current
+        const scopeNow = adapter.scope(sentBinding)
         const openNow = activeConversationRef.current
         const reusable = openNow && openNow.kind === kind && conversationTargetId(openNow) === scopeTargetId(scopeNow)
             && canContinueRef.current?.(openNow.conversation_id) !== false
@@ -723,11 +744,11 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
 
         try {
             // Reuse the open conversation only while it is this kind's and bound to the current target.
-            const scope = adapter.scope(bindingRef.current)
+            const scope = scopeNow
             const existing = activeConversationRef.current
             const conversation = existing && existing.conversation_id === reusable
                 ? existing
-                : await createConversation(client, scope, adapter.title(bindingRef.current, text), controller.signal)
+                : await createConversation(client, scope, adapter.title(sentBinding, text), controller.signal)
             controller.signal.throwIfAborted()
             if (activeRequestRef.current !== requestId) return
             const id = conversationKey(conversation)
@@ -749,9 +770,14 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     }
                     bound = { target: detail.target, cas: detail.target_cas, conversation: detail.conversation }
                 }
-                turnBody = adapter.turnBody(bindingRef.current, text, bound)
+                turnBody = adapter.turnBody(sentBinding, text, bound)
                 if (kind === 'card' && !boundId) collections = [...initialCollectionsRef.current]
                 sent.collections = collections
+            }
+            if (editor.current.readOnly || !matchesEditor(conversation)) {
+                abortReasonRef.current = 'target'
+                controller.abort()
+                controller.signal.throwIfAborted()
             }
             await workspaceClient(workspace, collections).streamAssistantMessage<K>(
                 id,
@@ -823,7 +849,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         const created = !conversationTargetId(conversation) && Boolean(conversationTargetId(event.conversation))
                         // The target belongs to the conversation's workspace; never hand it to another one's form.
                         if (kind !== 'lorebook' && target && (summaries.length || created) && workspaceRef.current === workspace) {
-                            onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
+                            if (editor.current.dirty || editor.current.readOnly) setPendingTarget(target)
+                            else onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
                         }
                         if (workspaceRef.current === workspace) reportAppRun(event.assistant_message, requestId, workspace)
                         return
@@ -958,7 +985,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setStatus('idle')
             }
         }
-    }, [isAuthenticated, onAuthRequired, unavailable, kind, adapter, timeoutMs, createConversation, reloadConversation,
+    }, [isAuthenticated, onAuthRequired, unavailable, kind, adapter, timeoutMs, createConversation, reloadConversation, matchesEditor,
         setActiveConversation, upsertConversation, resetConversationState, reportError, reportAppRun])
 
     const stop = useCallback(() => {
@@ -1018,19 +1045,13 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             onAuthRequired()
             return
         }
-        setNotice(null)
+        if (lifecycle === 'page' || open) return
         setReady(false)
         setOpen(true)
-    }, [isAuthenticated, onAuthRequired])
+    }, [isAuthenticated, onAuthRequired, lifecycle, open])
 
-    const closePanel = useCallback(() => {
-        activeRequestRef.current = null
-        streamControllerRef.current?.abort(new DOMException('Assistant closed', 'AbortError'))
-        streamControllerRef.current = null
-        setStreamingMessageId(null)
-        setStatus('idle')
-        setOpen(false)
-    }, [])
+    // Closing hides the surface. Stop remains the explicit way to interrupt a turn.
+    const closePanel = useCallback(() => setOpen(false), [])
 
     const recheck = useCallback(() => {
         if (streamControllerRef.current) return
@@ -1045,6 +1066,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             return
         }
         if (streamControllerRef.current) return
+        freshThread.current = true
+        initialIdRef.current = null
         setNotice(null)
         resetConversationState()
     }, [isAuthenticated, onAuthRequired, resetConversationState])
@@ -1062,6 +1085,10 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             const listedKind = conversations.find((item) => conversationKey(item) === id)?.kind ?? kind
             const detail = await workspaceClient(workspace).getAssistantConversation(listedKind, id, { timeoutMs: META_TIMEOUT_MS })
             if (activeRequestRef.current !== selectionId) return
+            if (!matchesEditor(detail.conversation) || detail.conversation.conversation_id !== id) {
+                setNotice({ kind: 'error', message: tRef.current('appAssistant.handoff.missing') })
+                return
+            }
             lastRequestIdRef.current = null
             retryRequestRef.current = null
             setActiveConversation(detail.conversation)
@@ -1080,7 +1107,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setStatus('idle')
             }
         }
-    }, [kind, conversations, setActiveConversation, reportError])
+    }, [kind, conversations, setActiveConversation, reportError, matchesEditor])
 
     const deleteConversation = useCallback(async (id: number): Promise<boolean> => {
         const workspace = workspaceRef.current
@@ -1103,7 +1130,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     }, [kind, conversations, reportError, resetConversationState])
 
     const applyPendingTarget = useCallback(() => {
-        if (!pendingTarget) return
+        if (editor.current.readOnly || !pendingTarget) return
         // An explicitly applied snapshot is the saved card as it is now; it carries no creation warnings.
         onTargetRef.current?.(pendingTarget, { organizationWarnings: [] })
         setPendingTarget(null)
@@ -1118,7 +1145,10 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     }, [])
 
     // Until the history arrives the thread is "initializing", unless the reader already started typing.
-    const status: AssistantStatus = rawStatus === 'idle' && isAuthenticated && active && !ready ? 'initializing' : rawStatus
+    const waitingForHistory = rawStatus === 'idle' && isAuthenticated && active && !ready
+    const status: AssistantStatus = waitingForHistory
+        ? initialConversationId != null && !activeConversation ? 'switching' : 'initializing'
+        : rawStatus
 
     return {
         open: active,

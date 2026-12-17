@@ -82,7 +82,7 @@ export function isLlmFeatureEnabled(feature: LlmFeature): boolean {
     return !owner || isFeatureEnabled(owner)
 }
 
-/** Task and membership-operation names use different transport vocabularies. */
+/** Task and credit operation names use different transport vocabularies. */
 const OPERATION_FEATURES: Record<string, FrontendFeatureFlag> = {
     tts: 'voices', tts_job: 'voices', text_to_speech: 'voices', tts_generation: 'voices', voice_preview: 'voices', voice_call: 'calls',
     pdf_import: 'lorebookResources', lorebook_extraction: 'lorebookResources',

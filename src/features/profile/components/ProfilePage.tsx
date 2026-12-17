@@ -3,22 +3,21 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Profile route container. Wires the `/user/me` data hook and auth, and renders
  * the appropriate shell (loading / error / signed-out) around {@link ProfileView}.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { UserCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { apiService } from '@/infrastructure/api'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { Button, Callout, Icon } from '@/ui/primitives'
 import { EmptyState } from '@/ui/components/common/EmptyState'
 import { LoadingSpinner } from '@/ui/components/LoadingSpinner'
 import { isCommunityCardsFeatureEnabled } from '@/shared/featureFlags'
-import { useBillingCatalog } from '@/features/billing/hooks/useBillingCatalog'
+import { useCredits } from '@/features/credits/context'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { useProfileSharedCards } from '../hooks/useProfileSharedCards'
 import { useLlmCapacityUsage } from '../hooks/useLlmCapacityUsage'
 import { ProfileView, type ProfileTab } from './ProfileView'
 
-const PROFILE_TABS: readonly ProfileTab[] = ['membership', 'usage', 'sharing', 'account', 'security']
+const PROFILE_TABS: readonly ProfileTab[] = ['credits', 'usage', 'sharing', 'account', 'security']
 
 function hasEmailCreditGrantClaimIntent(): boolean {
     if (typeof window === 'undefined') return false
@@ -26,15 +25,7 @@ function hasEmailCreditGrantClaimIntent(): boolean {
     return new URLSearchParams(query).get('claimEmailCredits') === '1'
 }
 
-/** Detect a Stripe Checkout/Portal return (`#/profile?billing=success|cancel|portal`). */
-function billingReturnIntent(): 'success' | 'cancel' | 'portal' | null {
-    if (typeof window === 'undefined') return null
-    const [, query = ''] = window.location.hash.split('?')
-    const value = new URLSearchParams(query).get('billing')
-    return value === 'success' || value === 'cancel' || value === 'portal' ? value : null
-}
-
-/** The active section from `#/profile?tab=…`, or null for the default (Membership). */
+/** The active section from `#/profile?tab=…`, or null for the default (Credits). */
 function tabFromHash(hash: string): ProfileTab | null {
     const [, query = ''] = hash.split('?')
     const value = new URLSearchParams(query).get('tab')
@@ -51,39 +42,24 @@ export function ProfilePage() {
     const sharing = useProfileSharedCards()
     const communityCardsEnabled = isCommunityCardsFeatureEnabled()
     // The active section is derived from the URL hash so it's deep-linkable and the
-    // browser Back button steps through sections. Billing/claim returns carry no
-    // `?tab=` and fall through to Membership, where their content lives.
+    // browser Back button steps through sections. Grant links carry no
+    // `?tab=` and fall through to Credits, where their content lives.
     const requestedTab = tabFromHash(currentHash)
-    const activeTab = requestedTab === 'sharing' && !communityCardsEnabled ? 'membership' : requestedTab ?? 'membership'
+    const activeTab = requestedTab === 'sharing' && !communityCardsEnabled ? 'credits' : requestedTab ?? 'credits'
     // Own-key counts load only while the Usage tab is open and re-load with /user/me.
     const llmUsage = useLlmCapacityUsage(profile?.user_hash ?? null, isAuthenticated && activeTab === 'usage', profile)
     const handleTabChange = (tab: ProfileTab) => {
         if (tab === 'sharing' && !communityCardsEnabled) return
         setPage('profile', { hash: `#/profile?tab=${tab}` })
     }
-    // Drives whether the Stripe purchase entry ("Plans & credits") is offered;
-    // false until the server confirms billing is enabled.
-    const { enabled: billingEnabled } = useBillingCatalog()
     const autoClaimEmailCreditGrants = hasEmailCreditGrantClaimIntent()
-    const billingIntent = billingReturnIntent()
-    const billingReconciledRef = useRef(false)
+    const { reload } = useCredits()
 
     useEffect(() => {
         if (!isAuthenticated && autoClaimEmailCreditGrants) {
             openLoginModal()
         }
     }, [autoClaimEmailCreditGrants, isAuthenticated, openLoginModal])
-
-    // Returning from a Stripe Checkout/Portal: reconcile server-side so the plan
-    // upgrade and any purchased credits land, then re-fetch /user/me. Runs once,
-    // best-effort (a transient reconcile failure shouldn't block the profile).
-    useEffect(() => {
-        if (!isAuthenticated || billingReconciledRef.current) return
-        if (billingIntent === 'success' || billingIntent === 'portal') {
-            billingReconciledRef.current = true
-            void apiService.reconcileBilling().catch(() => {}).finally(() => refresh())
-        }
-    }, [billingIntent, isAuthenticated, refresh])
 
     // Patch the auth context (updates the sidebar label + localStorage instantly),
     // then re-fetch /user/me so the hero reflects server truth.
@@ -166,9 +142,8 @@ export function ProfilePage() {
             onDeleteAllData={handleDeleteAllData}
             onDisplayNameUpdated={handleDisplayNameUpdated}
             onAvatarVariantUpdated={handleAvatarVariantUpdated}
-            onRedeemed={refresh}
+            onRedeemed={reload}
             autoClaimEmailCreditGrants={autoClaimEmailCreditGrants}
-            billingEnabled={billingEnabled}
             sharingEnabled={communityCardsEnabled}
             activeTab={activeTab}
             onTabChange={handleTabChange}

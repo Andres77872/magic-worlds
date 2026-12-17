@@ -1,13 +1,15 @@
+import { validLoreVisibility } from '@/infrastructure/api/storyContract'
+import type { LoreVisibility } from '@/shared/types/story.types'
 import { useEffect,useLayoutEffect,useRef,useState } from 'react'
 import { useAuth } from '@/app/hooks'
 import { adoptNovelMutation,isNovelRevision,isRecord,novelMutationKey,readNovelMutation,retireNovelMutation,writeNovelMutation,type NovelJournalRecord } from '@/shared/novelMutationJournal'
 import { canonicalJson } from '@/utils/json'
 import type { CodexEntry } from './useCodex'
 
-type Form={label:string;description:string}
+type Form={label:string;description:string;visibility?:LoreVisibility|null}
 interface Checkpoint {refId:string;baseRevision:number;base:Form;form:Form}
-const seed=(entry:CodexEntry):Checkpoint=>({refId:entry.id,baseRevision:entry.contextRevision??1,base:{label:entry.label,description:entry.description},form:{label:entry.label,description:entry.description}})
-const isForm=(value:unknown):value is Form=>isRecord(value)&&Object.keys(value).length===2&&typeof value.label==='string'&&typeof value.description==='string'
+const seed=(entry:CodexEntry):Checkpoint=>({refId:entry.id,baseRevision:entry.contextRevision??1,base:{label:entry.label,description:entry.description,...(entry.ref.snapshot.loreVisibility ? {visibility:entry.ref.snapshot.loreVisibility} : {})},form:{label:entry.label,description:entry.description,...(entry.ref.snapshot.loreVisibility ? {visibility:entry.ref.snapshot.loreVisibility} : {})}})
+const isForm=(value:unknown):value is Form=>isRecord(value)&&Object.keys(value).every(k=>['label','description','visibility'].includes(k))&&(value.visibility==null||validLoreVisibility(value.visibility))&&typeof value.label==='string'&&typeof value.description==='string'
 const dirty=(value:Checkpoint)=>canonicalJson(value.form)!==canonicalJson(value.base)
 function read(key:string|null,id:string){return readNovelMutation(key,(value):value is Checkpoint=>isRecord(value)&&value.refId===id&&isNovelRevision(value.baseRevision)&&isForm(value.base)&&isForm(value.form))}
 export function useCodexSnapshotDraft(entry:CodexEntry,workspaceId:string|null|undefined,disabled:boolean){
@@ -43,7 +45,7 @@ export function useCodexSnapshotDraft(entry:CodexEntry,workspaceId:string|null|u
             setCheckpoint(account)
         }
     },[entry,key,recovery,checkpoint])
-    function edit(field:keyof Form,value:string){if(!disabled&&!recovery)setCheckpoint((current)=>({...current,form:{...current.form,[field]:value}}))}
+    function edit<K extends keyof Form>(field:K,value:Form[K]){if(!disabled&&!recovery)setCheckpoint((current)=>({...current,form:{...current.form,[field]:value}}))}
     function resume(){
         if(!recovery)return
         const stored=adoptNovelMutation(key,recovery)
@@ -56,6 +58,8 @@ export function useCodexSnapshotDraft(entry:CodexEntry,workspaceId:string|null|u
         const previous=recovery?.write??checkpoint
         const next=seed(entry)
         if(keepLocal)for(const field of ['label','description'] as const)if(previous.form[field]!==previous.base[field])next.form[field]=previous.form[field]
+        if (keepLocal && canonicalJson(previous.form.visibility ?? null) !== canonicalJson(previous.base.visibility ?? null))
+            next.form.visibility = previous.form.visibility
         if(dirty(next)){
             const record=recovery??origin.current
             const stored=writeNovelMutation(key,next)

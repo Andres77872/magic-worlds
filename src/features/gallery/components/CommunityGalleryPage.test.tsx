@@ -104,7 +104,7 @@ describe('CommunityGalleryPage', () => {
         await waitFor(() => expect(apiService.listPublicCards).toHaveBeenCalled())
     })
 
-    it('shows one shelf per card type and leaves adventures out when the plan lacks them', async () => {
+    it('shows one shelf per card type and leaves adventures out when the account lacks access', async () => {
         setTestFeatureFlags({ adventures: false })
         renderCommunity()
 

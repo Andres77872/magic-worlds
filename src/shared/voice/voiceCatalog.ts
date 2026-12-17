@@ -110,7 +110,7 @@ export function toCatalogVoice(raw: unknown): CatalogVoice | null {
         status,
         disable_at: text(wire.disable_at),
         locked: wire.locked === true,
-        min_plan: text(wire.min_plan),
+        required_group: text(wire.required_group),
         replacement: replacement(wire.replacement),
         ...(usable ? { usable } : {}),
     }

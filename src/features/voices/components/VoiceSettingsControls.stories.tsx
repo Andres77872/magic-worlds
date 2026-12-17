@@ -3,10 +3,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import type { VoiceSettingsV2 } from '@/shared'
 import { providerSurface } from '@/shared/voice'
-import { CAPABILITIES_EL_PLUS } from '../fixtures'
+import { ELEVENLABS_CAPABILITIES } from '../fixtures'
 import { VoiceSettingsControls } from './VoiceSettingsControls'
 
-const STANDARD = providerSurface(CAPABILITIES_EL_PLUS, 'elevenlabs', 'preview')
+const STANDARD = providerSurface(ELEVENLABS_CAPABILITIES, 'elevenlabs', 'preview')
 const TUNED: VoiceSettingsV2 = { stability: 0.4, similarity_boost: 0.8 }
 
 const meta = {

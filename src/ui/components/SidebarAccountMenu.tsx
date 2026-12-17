@@ -344,9 +344,9 @@ export function SidebarAccountMenu({
                                     current={currentPage === 'admin-image-profiles'} onClick={() => navigate('admin-image-profiles')} />
                                 <AccountMenuRow
                                     icon={WalletCards}
-                                    label={t('sidebar.membershipAdmin')}
-                                    current={currentPage === 'admin-membership'}
-                                    onClick={() => navigate('admin-membership')}
+                                    label={t('sidebar.accountsAdmin')}
+                                    current={currentPage === 'admin-accounts'}
+                                    onClick={() => navigate('admin-accounts')}
                                 />
                                 <AccountMenuRow
                                     icon={Ticket}

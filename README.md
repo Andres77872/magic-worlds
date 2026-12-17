@@ -4,9 +4,9 @@
 
 # Magic Worlds (Reverie)
 
-A React frontend for an AI-powered roleplay and storytelling platform. Implemented modules cover card creation, conversations, writing and media. Temporary feature access comes from membership-plan grants; server configuration and release acceptance also apply.
+A React frontend for AI roleplay and storytelling. Modules cover card creation, conversations, writing and media.
 
-**Source summary refreshed 2026-10-31:** nine temporary product permissions come from membership plans. The seeded Free plan grants all nine; new custom plans default to none, and root accounts bypass these rollout permissions. Workspaces are available to every signed-in user. These source/configuration facts do not establish deployed availability or release acceptance. Chara Studio reference/edit/mask workflows remain **WIP planned**. See the [documentation index](docs/README.md), [feature availability](docs/FEATURE_STATUS.md) and [remaining work](docs/ROADMAP.md).
+**Account credits and access.** Every development account uses the same [credit policy](docs/credits/07-estado.md). The nine product permissions come from the account's access group. Root bypasses those feature gates and spends credits for product actions. Workspaces are available to every signed-in user. These source/configuration facts do not establish deployed availability or release acceptance. Chara Studio reference/edit/mask workflows remain **WIP planned**. See the [documentation index](docs/README.md), [feature availability](docs/FEATURE_STATUS.md) and [remaining work](docs/ROADMAP.md).
 
 The app is a client for a separate FastAPI backend (REST + WebSockets); all creations are persisted server-side behind authentication.
 
@@ -14,12 +14,12 @@ The app is a client for a separate FastAPI backend (REST + WebSockets); all crea
 
 This is an implementation inventory. Gated modules are WIP when disabled; a source module is not evidence that a deployment enables it.
 
-- **Card creation** — Form-based creators for characters (including player personas), worlds and items, with field templates, AI-assisted suggestions and a shared creation engine (`src/features/creation`). Adventure-template creation requires the `adventures` plan grant
+- **Card creation** — Form-based creators for characters (including player personas), worlds and items, with field templates, AI-assisted suggestions and a shared creation engine (`src/features/creation`). Adventure-template creation requires the `adventures` group grant
 - **Galleries** — Image-forward, searchable galleries for every card type plus a mixed media gallery (generated images and theme songs) with debounced search and infinite scroll (`src/features/gallery`)
-- **Adventure play — plan-granted** — An AI game master runs a session built from your persona, cast, world and adventure template. Sessions keep their own editable snapshot of the cards they use (`src/features/interaction`)
+- **Adventure play — group-granted** — An AI game master runs a session built from your persona, cast, world and adventure template. Sessions keep their own editable snapshot of the cards they use (`src/features/interaction`)
 - **Character chat** — 1:1, character.ai-style conversations with a single character, with greetings and per-character system instructions (`src/features/characterChat`)
-- **Story Studio — plan-granted** — Structured scene editing, revision-checked saves, recovery, Codex, reviewed AI generation and a story-aware assistant (`src/features/novel`); remaining work and release gates are maintained in the novel dossier
-- **Lorebooks — plan-granted** — World-info style lore entries authored in a dedicated studio and attached to play; resources require the additional `lorebookResources` grant (`src/features/lorebook`)
+- **Story Studio — group-granted** — Structured scene editing, revision-checked saves, recovery, Codex, reviewed AI generation and a story-aware assistant (`src/features/novel`); remaining work and release gates are maintained in the novel dossier
+- **Lorebooks — group-granted** — World-info style lore entries authored in a dedicated studio and attached to play; resources require the additional `lorebookResources` grant (`src/features/lorebook`)
 - **Media generation** — AI-generated card portraits and theme songs, TTS narration of GM turns (on-demand or auto-narrate), a background tasks drawer for job status, and a media history drawer to re-point a card's default image/theme
 - **Global audio playlist** — One shared audio element behind a floating playlist dock; theme song buttons and wave players are all views of the same queue, persisted to localStorage (`src/app/providers/AudioPlaylistProvider.tsx`, `src/ui/components/audio`)
 - **Profile & account** — Profile, account/security settings, display-name editing, verification/password flows, login, token refresh and logout confirmation (`src/features/profile`, `src/features/auth`)
@@ -34,9 +34,9 @@ src/
 │   └── router/           # AppRouter maps navigation state → page components
 ├── features/             # Feature-based organization
 │   ├── cards/            # Card preview modal + preview state
-│   ├── admin/            # Root membership, credit, agent and voice consoles
+│   ├── admin/            # Root access, credit, agent and voice consoles
 │   ├── auth/             # Reset/verification/provider-callback pages
-│   ├── billing/          # Gated plans/credit checkout surface
+│   ├── credits/          # Balance, prices, authorizations, receipts and adjustments
 │   ├── appAssistant/     # Gated app-wide assistant and knowledge builder
 │   ├── call/             # Gated call history/page
 │   ├── characterChat/    # 1:1 character chat
@@ -67,6 +67,8 @@ Architectural notes:
 - **Workspaces** are available to every signed-in user, and workspace transport is always required: private requests still carry the protected default workspace, and startup checks backend capabilities. See the [workspace status](docs/workspace_r1/02_current_status_and_findings.md).
 - **Chat is WebSocket-based** (`src/infrastructure/api/chatSocket.ts`): a typed envelope (`delta` / `metadata` / `done` / `error`, plus TTS frames) over a per-session socket, authenticated via a bearer subprotocol. Adventure sessions and character chats share the same transport and chat engine.
 - **Persistence is server-side** for saved content. The browser stores the login identity, user and access token together, plus playlist state and selected editor preferences. After upgrading from the earlier token layout, sign in once. Signing into a different session in another tab retires the current tab’s credentials. BYOK keys are transient client memory. The refresh token lives in an HttpOnly cookie managed by the backend.
+
+**Credits.** Profile → Credits shows included limits, promotional grants and test lots. Profile → Usage lists activity and receipts. Root manages accounts at `#/admin/accounts`. There is no payment integration. See the [audit and provider evidence](docs/credits/08-auditoria.md) and the API repository's `docs/credits/06-operacion.md`.
 
 ## Getting Started
 
@@ -191,7 +193,7 @@ alongside it in `maintenance.prompt.txt`.
 
 ### Project Docs
 
-The `docs/` folder at the repo root holds product and technical design notes (billing model, card enrichment, lorebooks, Story Studio architecture, chat image delivery, known issues). The in-app docs viewer lives in `src/features/docs`.
+The `docs/` folder at the repo root holds product and technical design notes ([account credits](docs/credits/README.md), card enrichment, lorebooks, Story Studio architecture, chat image delivery, known issues). The in-app docs viewer lives in `src/features/docs`.
 
 ## Contributing
 

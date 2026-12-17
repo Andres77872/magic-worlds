@@ -49,7 +49,7 @@ export function catalogModel(catalog: ImageCatalog | null, provider: ImageProvid
     return catalog?.models.find(model => model.provider === provider && model.model_id === modelId)
 }
 
-export function emptyDraft(catalog: ImageCatalog | null, system: boolean): ImageProfileMutation {
+export function emptyDraft(catalog: ImageCatalog | null): ImageProfileMutation {
     const first = catalog?.models[0]
     return {
         name: first?.display_name ?? '',
@@ -58,11 +58,10 @@ export function emptyDraft(catalog: ImageCatalog | null, system: boolean): Image
         model_id: first?.model_id ?? '',
         settings: {},
         provider_options: {},
-        ...(system ? { credit_cost: 1 } : {}),
     }
 }
 
-export function draftFrom(profile: ImageProfile, system: boolean): ImageProfileMutation {
+export function draftFrom(profile: ImageProfile): ImageProfileMutation {
     return {
         name: profile.name,
         description: profile.description,
@@ -70,7 +69,6 @@ export function draftFrom(profile: ImageProfile, system: boolean): ImageProfileM
         model_id: profile.model_id,
         settings: { ...profile.settings },
         provider_options: { ...profile.provider_options },
-        ...(system ? { credit_cost: profile.credit_cost } : {}),
     }
 }
 

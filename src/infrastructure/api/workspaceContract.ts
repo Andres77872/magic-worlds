@@ -5,6 +5,7 @@
  * server-owned `organization` metadata that private read DTOs gain, and the
  * helpers that keep that metadata out of everything the client writes back.
  */
+import { validCompactCredit } from './creditsContract'
 import type {
     CardOrganization,
     Collection,
@@ -211,7 +212,8 @@ export function verifyLibraryPage(value: unknown, workspaceId: string): value is
 
 export function verifyWorkspaceMediaPage(value: unknown, workspaceId: string, mediaKind: string): value is WorkspaceMediaPage {
     return record(value) && isPage(value) && (value.items as unknown[]).every((item) => record(item)
-        && exact(item, ['media_kind', 'asset_id', 'job_id', 'organization', 'asset'])
+        && exact(item, ['media_kind', 'asset_id', 'job_id', 'organization', 'asset', ...('credit' in item ? ['credit'] : [])])
+        && (item.credit === undefined || (text(item.job_id) && validCompactCredit(item.credit)))
         && MEDIA_KINDS.includes(item.media_kind as string) && item.media_kind === mediaKind
         && text(item.asset_id) && nullableText(item.job_id) && isRootOrganization(item.organization)
         && item.organization.workspace_id === workspaceId && record(item.asset))

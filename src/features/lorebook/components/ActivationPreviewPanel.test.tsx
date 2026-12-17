@@ -122,3 +122,20 @@ describe('ActivationPreviewPanel', () => {
         expect(screen.queryByText('Glass pact')).toBeNull()
     })
 })
+
+it('compares without writing and prepares a question without the prompt, sample or another book’s entries', async () => {
+    const data = { ...response(), promptPreview:'Private context', sources:[],
+        results: [{...response().results[0], reasonCode:'missing_secondary'}, {...response().results[0], entryId:'foreign',lorebookId:'other'}] }
+    const simulateLore = vi.fn().mockResolvedValue({version:2, before:data, after:data, frozen:false, hypothetical:false})
+    const onEvidence = vi.fn()
+    const workspace = createWorkspaceTestState({ api:{simulateLore} })
+    render(<WorkspaceTestProvider state={workspace}><ActivationPreviewPanel unchanged={false} lorebook={book} onEvidence={onEvidence} /></WorkspaceTestProvider>)
+    fireEvent.change(screen.getByPlaceholderText('lorebookStudio.activationPreview.samplePlaceholder'), {target:{value:'Private sample'}})
+    fireEvent.click(screen.getByText('lorePlan.compare'))
+    fireEvent.click(screen.getByRole('button',{name:'lorePlan.run'}))
+    fireEvent.click(await screen.findByRole('button',{name:'lorePlan.ask'}))
+    expect(simulateLore).toHaveBeenCalledWith(expect.objectContaining({id:'draft'}), 'Private sample', 'isolated', null)
+    const [text] = onEvidence.mock.calls[0]
+    expect(text).toContain('missing_secondary')
+    expect(text).not.toMatch(/Private|foreign/)
+})

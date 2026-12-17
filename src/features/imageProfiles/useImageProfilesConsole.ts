@@ -1,7 +1,7 @@
 /**
  * State and API calls behind the image model settings: the caller's own image
  * models in **AI settings** (`systemAdmin: false`) and root's console of app
- * image models, their prices and the app default (`systemAdmin: true`).
+ * image models and the app default (`systemAdmin: true`).
  *
  * The caller's list is the shared image model store's: this hook reads none of
  * its own, and what it saves reaches every picker on the page. The catalog is
@@ -144,10 +144,10 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         setBusy(true)
         needCatalog().then(known => {
             propsKey.current += 1
-            setEditor({ mode: profile ? 'edit' : 'create', profile, draft: profile ? draftFrom(profile, systemAdmin) : emptyDraft(known, systemAdmin),
+            setEditor({ mode: profile ? 'edit' : 'create', profile, draft: profile ? draftFrom(profile) : emptyDraft(known),
                 propsKey: propsKey.current, propsValid: true })
         }, failure => setError(errorText(failure))).finally(() => setBusy(false))
-    }, [needCatalog, systemAdmin, errorText])
+    }, [needCatalog, errorText])
 
     const save = useCallback(() => {
         if (!editor || !editor.propsValid) return

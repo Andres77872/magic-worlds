@@ -38,16 +38,18 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
             }
         }
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setOpen(false)
-                setConfirmId(null)
-            }
+            if (event.key !== 'Escape' || !containerRef.current?.contains(event.target as Node)) return
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(false)
+            setConfirmId(null)
+            containerRef.current.querySelector('button')?.focus()
         }
         document.addEventListener('mousedown', onPointerDown)
-        document.addEventListener('keydown', onKeyDown)
+        document.addEventListener('keydown', onKeyDown, true)
         return () => {
             document.removeEventListener('mousedown', onPointerDown)
-            document.removeEventListener('keydown', onKeyDown)
+            document.removeEventListener('keydown', onKeyDown, true)
         }
     }, [open])
 
@@ -74,7 +76,7 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
                 <div
                     role="menu"
                     aria-label={t('creation.common.assistant.assistantConversations')}
-                    className="absolute right-0 top-full z-10 mt-2 w-72 rounded-lg border border-parchment-50/10 bg-ink-700 p-1.5 shadow-lg"
+                    className="absolute right-0 top-full z-10 mt-2 w-72 max-w-[calc(100vw-7rem)] rounded-lg border border-parchment-50/10 bg-ink-700 p-1.5 shadow-lg"
                 >
                     <button
                         type="button"

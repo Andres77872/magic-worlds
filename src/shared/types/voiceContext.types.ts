@@ -14,7 +14,7 @@ export type VoiceUsableSurface = 'narration' | 'call'
 
 /**
  * One surface's answer. `code` is the server's reason when `ok` is false
- * (`not_call_eligible`, `voice_removed`, `voice_plan_locked`, `provider_unavailable`, …);
+ * (`not_call_eligible`, `voice_removed`, `voice_group_locked`, `provider_unavailable`, …);
  * `plays_as` names the voice heard in its place, where the voice is already stored.
  */
 export interface VoiceUsable {

@@ -16,7 +16,7 @@ import {
     SAVED_FIRESIDE,
     SAVED_HARBOUR,
     SELA_LEAVING,
-    TOBIAS_PLUS,
+    TOBIAS_RESTRICTED,
     listVoice,
     refusedEverywhere,
 } from '../voiceListFixtures'
@@ -30,7 +30,7 @@ const SAVED_API: VoiceStoryApiOptions = { presets: [SAVED_HARBOUR, SAVED_FIRESID
 const UNUSABLE_CATALOG = [
     ELDRIN,
     ORRIN_NARRATION_ONLY,
-    TOBIAS_PLUS,
+    TOBIAS_RESTRICTED,
     listVoice({ voice_key: 'vk_c0c0c0c0d1d1d1d1e2e2e2e2f3f3f3f3', display_name: 'Wren', description: 'A voice that left the catalog.', status: 'removed', usable: refusedEverywhere('voice_removed') }),
     listVoice({ voice_key: 'vk_a4a4a4a4b5b5b5b5c6c6c6c6d7d7d7d7', display_name: 'Calder', description: 'A storm-weathered sailor, on a provider that is down.', provider: 'fish_audio', usable: refusedEverywhere('provider_unavailable') }),
 ]

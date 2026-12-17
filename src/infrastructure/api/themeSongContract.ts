@@ -1,4 +1,5 @@
 import type { ThemeSongJobPublic, ThemeSongListResponse, ThemeSongModelList, UserThemeSongListResponse } from '@/shared'
+import { validCompactCredit } from './creditsContract'
 import { hasValidOptionalOrganization } from './workspaceContract'
 
 type RecordValue = Record<string, unknown>
@@ -54,7 +55,8 @@ function error(value: unknown): boolean {
 
 export function verifyThemeSongJob(value: unknown): value is ThemeSongJobPublic {
     return record(value) && fields(value, ['job_id', 'target', 'operation', 'status', 'model_alias',
-        'status_url', 'result_url', 'assets', 'created_at', 'updated_at'], ['instrumental', 'lyrics', 'error', 'organization'])
+        'status_url', 'result_url', 'assets', 'created_at', 'updated_at'], ['instrumental', 'lyrics', 'error', 'organization', 'credit'])
+        && (value.credit === undefined || validCompactCredit(value.credit))
         && hasValidOptionalOrganization(value, 'root')
         && id(value.job_id) && target(value.target) && value.operation === 'theme_song'
         && statuses.includes(value.status as string) && alias(value.model_alias)
@@ -76,7 +78,9 @@ export function verifyUserThemeSongList(value: unknown): value is UserThemeSongL
 }
 
 function musicModel(value: unknown): boolean {
-    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental'])
+    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental'], ['unavailable_reason'])
+        && (value.unavailable_reason === undefined || value.unavailable_reason === 'provider_unavailable'
+            || value.unavailable_reason === 'duration_unsupported')
         && alias(value.alias) && prose(value.name) && prose(value.description) && typeof value.supports_instrumental === 'boolean'
 }
 

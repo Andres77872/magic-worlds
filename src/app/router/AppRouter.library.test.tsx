@@ -102,7 +102,7 @@ describe('AppRouter Library and workspace routing', () => {
             setAllTestFeatureFlags(false)
             mocks.page = page
             renderRouter(coordinator())
-            expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+            expect(await screen.findByText('This feature is not available for your account.')).toBeInTheDocument()
         },
     )
 
@@ -114,7 +114,7 @@ describe('AppRouter Library and workspace routing', () => {
         setTestFeatureFlags({ [child]: true })
         mocks.page = page
         renderRouter(coordinator())
-        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(await screen.findByText('This feature is not available for your account.')).toBeInTheDocument()
     })
 
     // The hash can name a card type or a mode with a grant of its own. These are the
@@ -125,13 +125,13 @@ describe('AppRouter Library and workspace routing', () => {
         ['community', '#/community?card_type=adventure_template', 'adventures', 'Community page'],
         ['community', '#/community?card=adventure_template%3At1', 'adventures', 'Community page'],
         ['chatroom', '#/chatroom?mode=group-chat', 'groupChats', 'Chatroom page'],
-    ] as const)('shows the plan gate on %s at %s without %s, and the page with it', async (page, hash, grant, heading) => {
+    ] as const)('shows the access restriction on %s at %s without %s, and the page with it', async (page, hash, grant, heading) => {
         setAllTestFeatureFlags(true)
         setTestFeatureFlags({ [grant]: false })
         mocks.page = page
         mocks.hash = hash
         renderRouter(coordinator())
-        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(await screen.findByText('This feature is not available for your account.')).toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: heading })).not.toBeInTheDocument()
 
         act(() => setTestFeatureFlags({ [grant]: true }))
@@ -164,7 +164,7 @@ describe('AppRouter Library and workspace routing', () => {
         renderRouter(coordinator())
         expect(await screen.findByTestId('guest-gate')).toBeInTheDocument()
         expect(screen.queryByRole('heading', { name: / page$/ })).not.toBeInTheDocument()
-        expect(screen.queryByText('This feature is not available on your current plan.')).not.toBeInTheDocument()
+        expect(screen.queryByText('This feature is not available for your account.')).not.toBeInTheDocument()
     })
 
     it('renders the globally released Library with every temporary permission off', async () => {
@@ -184,12 +184,12 @@ describe('AppRouter Library and workspace routing', () => {
         setAllTestFeatureFlags(false)
         mocks.page = 'story'
         renderRouter(coordinator())
-        expect(await screen.findByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(await screen.findByText('This feature is not available for your account.')).toBeInTheDocument()
         act(() => setTestFeatureFlags({ novels: true }))
         expect(await screen.findByRole('heading', { name: 'Novel workspace' })).toBeInTheDocument()
         act(() => setTestFeatureFlags({ novels: null }))
         expect(screen.queryByRole('heading', { name: 'Novel workspace' })).not.toBeInTheDocument()
-        expect(screen.getByText('This feature is not available on your current plan.')).toBeInTheDocument()
+        expect(screen.getByText('This feature is not available for your account.')).toBeInTheDocument()
     })
 
     it('holds content while a URL is verified and shows the unavailable target instead of this workspace', async () => {

@@ -24,6 +24,19 @@ describe('cardAssistantAdapter', () => {
         expect(cardAssistantAdapter.title(binding('world', null), 'Invent a world')).toBe('Untitled')
     })
 
+    it('carries the persona role without disclosing an unsaved draft or changing the account default', () => {
+        const persona = binding('character', null, { role: 'persona', name: 'Local draft', is_default_persona: true })
+        expect(cardAssistantAdapter.turnBody(persona, 'Create my persona', null)).toEqual({
+            kind: 'card', message: 'Create my persona', card_type: 'character', current: null, creation_role: 'persona',
+        })
+    })
+
+    it('protects unrelated local edits while preserving the saved revision guard', () => {
+        const dirty = { ...binding('world', 'card-1'), savedOnly: true }
+        const body = cardAssistantAdapter.turnBody(dirty, 'Describe the sky', { target: saved({ id: 'card-1' }), cas: TARGET_CAS })
+        expect(body).toMatchObject({ current: null, expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash })
+    })
+
     it('sends no current card for an unsaved form', () => {
         expect(cardAssistantAdapter.turnBody(binding('world', null), 'Invent a world', null))
             .toEqual({ kind: 'card', message: 'Invent a world', card_type: 'world', current: null })

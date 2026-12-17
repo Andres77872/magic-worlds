@@ -1,6 +1,6 @@
 /**
  * End-user side of the credit-code system: a small affordance in the
- * membership area that redeems a code via `POST /billing/credit-codes/redeem` and
+ * credits section that redeems a code via `POST /user/credits/codes/redeem` and
  * asks the profile to refresh so the wallet balance reflects the new credits.
  */
 import { useState, type FormEvent } from 'react'
@@ -43,12 +43,12 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
             setOpen(false)
             setCode('')
             setToast({
-                title: t('membership.redeem.successTitle'),
-                message: t('membership.redeem.successBody', { count: result.credits_added }),
+                title: t('creditDetails.redeem.successTitle'),
+                message: t('creditDetails.redeem.successBody', { count: result.credits_added }),
             })
             onRedeemed?.()
         } catch (err) {
-            setError(err instanceof Error ? err.message : t('membership.redeem.error'))
+            setError(err instanceof Error ? err.message : t('creditDetails.redeem.error'))
         } finally {
             setSubmitting(false)
         }
@@ -60,8 +60,8 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
                 <div className="flex items-center gap-3">
                     <IconTile icon={Ticket} tone="ember" size="sm" />
                     <div className="min-w-0">
-                        <p className="font-ui text-sm font-semibold text-parchment-50">{t('membership.redeem.cardTitle')}</p>
-                        <p className="font-ui text-[13px] text-parchment-400">{t('membership.redeem.cardBody')}</p>
+                        <p className="font-ui text-sm font-semibold text-parchment-50">{t('creditDetails.redeem.cardTitle')}</p>
+                        <p className="font-ui text-[13px] text-parchment-400">{t('creditDetails.redeem.cardBody')}</p>
                     </div>
                 </div>
                 <Button
@@ -71,14 +71,14 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
                     iconLeft={<Icon icon={Gift} size={15} />}
                     onClick={() => setOpen(true)}
                 >
-                    {t('membership.redeem.button')}
+                    {t('creditDetails.redeem.button')}
                 </Button>
             </section>
 
             <Modal
                 open={open}
                 onClose={close}
-                title={t('membership.redeem.modalTitle')}
+                title={t('creditDetails.redeem.modalTitle')}
                 icon={<Icon icon={Ticket} size={20} className="text-ember-400" />}
                 size="sm"
                 footer={
@@ -93,21 +93,21 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
                             disabled={!canSubmit}
                             iconLeft={<Icon icon={submitting ? Loader2 : Gift} size={15} className={submitting ? 'animate-spin' : undefined} />}
                         >
-                            {t('membership.redeem.submit')}
+                            {t('creditDetails.redeem.submit')}
                         </Button>
                     </>
                 }
             >
                 <form id={FORM_ID} onSubmit={(event) => void handleSubmit(event)}>
                     <Field
-                        label={t('membership.redeem.codeLabel')}
+                        label={t('creditDetails.redeem.codeLabel')}
                         error={error ?? undefined}
-                        helper={t('membership.redeem.codeHelper')}
+                        helper={t('creditDetails.redeem.codeHelper')}
                     >
                         <Input
                             value={code}
                             onChange={(event) => setCode(event.target.value)}
-                            placeholder={t('membership.redeem.codePlaceholder')}
+                            placeholder={t('creditDetails.redeem.codePlaceholder')}
                             autoFocus
                             autoComplete="off"
                             className="font-mono"

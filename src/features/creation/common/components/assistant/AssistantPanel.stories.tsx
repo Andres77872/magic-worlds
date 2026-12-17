@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { MessageCircle } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AssistantBanner } from './AssistantBanner'
 import { AssistantComposer } from './AssistantComposer'
 import { AssistantHeader } from './AssistantHeader'
@@ -18,6 +19,7 @@ import type { AssistantNotice, AssistantStatus, AssistantTurn } from './assistan
  * same layout from the presentational parts to document the end-to-end look.
  */
 function PanelComposition({
+  initiallyOpen = true,
   turns = SAMPLE_CONVERSATION_TURNS,
   status = 'idle',
   streaming = false,
@@ -25,6 +27,7 @@ function PanelComposition({
   pendingCard = false,
   unavailable = false,
 }: {
+  initiallyOpen?: boolean
   turns?: AssistantTurn[]
   status?: AssistantStatus
   streaming?: boolean
@@ -32,12 +35,15 @@ function PanelComposition({
   pendingCard?: boolean
   unavailable?: boolean
 }) {
+  const [open, setOpen] = useState(initiallyOpen)
+  const [message, setMessage] = useState('')
+  const { t } = useTranslation()
   return (
-    <AssistantShell open onOpen={() => {}} fabLabel="Open card assistant" dialogLabel="Card assistant">
+    <AssistantShell open={open} onClose={() => setOpen(false)} onOpen={() => setOpen(true)} launcherLabel="Open card assistant" dialogLabel="Card assistant">
       <AssistantHeader
         cardTitle="The Vitrine Expanse"
         streaming={streaming}
-        onClose={() => {}}
+        onClose={() => setOpen(false)}
         onNewChat={() => {}}
         newChatDisabled={streaming}
         menu={(
@@ -55,13 +61,13 @@ function PanelComposition({
       <AssistantMessageList
         turns={turns}
         status={status}
-        suggestions={unavailable ? [] : ASSISTANT_SUGGESTIONS.world}
-        onSuggestion={() => {}}
+        suggestions={unavailable || message ? [] : ASSISTANT_SUGGESTIONS.world}
+        onSuggestion={key => setMessage(t(key))}
         conversationKey={1}
       />
       {unavailable && <AssistantBanner notice={{ kind: 'info', message: 'This assistant is switched off on this server.' }} />}
       {notice && <AssistantBanner notice={notice} onRetry={() => {}} onReload={() => {}} onDismiss={() => {}} />}
-      <AssistantComposer streaming={streaming} disabled={unavailable} onSend={() => {}} onStop={() => {}} />
+      <AssistantComposer value={message} onValueChange={setMessage} streaming={streaming} disabled={unavailable} onSend={() => {}} onStop={() => {}} />
     </AssistantShell>
   )
 }
@@ -74,7 +80,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          'The floating AI copilot for the card creators and the lorebook studio (FAB bottom-right -> this 420px panel). Composed here statically from the assistant subcomponents; in the app, `AssistantChatbot` + `useAssistant` (with a card or lorebook adapter) add live SSE streaming, tool-call application, quick new-chat reset, and conversation management on top of this exact layout.',
+          'The editor header opens the conversation beside the document or over it on narrow screens. Composed here statically from the assistant subcomponents; in the app, `AssistantChatbot` + `useAssistant` (with a card or lorebook adapter) add live SSE streaming, tool-call application, quick new-chat reset, and conversation management on top of this exact layout.',
       },
     },
   },
@@ -123,15 +129,6 @@ export const Unavailable: Story = {
   render: () => <PanelComposition turns={[]} unavailable />,
 }
 
-/** The collapsed launcher — an ember FAB pinned bottom-right in the app. */
-export const FloatingLauncher: Story = {
-  render: () => (
-    <button
-      type="button"
-      aria-label="Open card assistant"
-      className="grid h-14 w-14 cursor-pointer place-items-center rounded-full bg-ember-500 text-on-ember shadow-lg transition-all hover:bg-ember-400 hover:shadow-glow-ember active:scale-[.98]"
-    >
-      <MessageCircle size={24} />
-    </button>
-  ),
+export const HeaderLauncher: Story = {
+  render: () => <PanelComposition initiallyOpen={false} turns={[]} />,
 }

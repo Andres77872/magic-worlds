@@ -7,9 +7,9 @@ export interface FeatureFlagSnapshot {
     schema_version: 1
     catalog_revision: string
     user_hash: string
-    plan_code: string | null
-    membership_revision: string | null
-    plan_feature_revision: string | null
+    group_code: string | null
+    binding_revision: string | null
+    group_revision: string | null
     flags: FeatureFlagDefinition[]
     permissions: Record<string, boolean>
     valid_for_seconds: number

@@ -115,7 +115,7 @@ function PerformancePanel({ voiceKey, language, emotion, value, onChange, modelI
             <p className="text-caption text-fg-muted">{key('cost')}</p>
             <div className="flex flex-wrap gap-2">{[false, true].map(directed => <Button key={String(directed)} variant="secondary" size="sm" disabled={preview.loading || !text.trim() || Array.from(text).length > capabilities.max_text_chars} onClick={() => run(directed)}>{key(directed ? 'directed' : 'neutral')}{preview.nextCostsCredit ? ` · ${t('voices.preview.costsCredit')}` : ''}</Button>)}</div>
             <PreviewAllowanceHint previewsLeft={preview.previewsLeft} loading={preview.loading} />
-            <PreviewProblemNotice problem={preview.problem} membershipInNewTab />
+            <PreviewProblemNotice problem={preview.problem} creditsInNewTab />
             {clip && <PreviewPlayer src={clip.src} volume={clip.volume} title={key('compare')} transcript={clip.text ?? playedText} lang={clip.language} />}
             {changed && <p role="status" className="font-ui text-caption text-amber-500" data-testid="preview-changed">{t('voices.studio.v2.previewChanged')}</p>}
         </div>

@@ -74,7 +74,7 @@ function StudioAssistantDemo({ interrupted = false, savedReply = false,refinedPr
             turns: savedReply ? [{ message: reply, appliedChanges: [], isStreaming: false, isInterrupted: false }] : [], notice: null, pendingTarget: null,
             applyPendingTarget: noop, dismissPendingTarget: noop, send: done, prepareConversation: async () => conversation, resumeRetainedTurn: done, stop: noop, retry: noop, newConversation: noop,
             selectConversation: done, deleteConversation: async () => true, reloadConversation: async () => true, clearNotice: noop },
-        journals: { items: [], owns: () => true, save: () => null, remove: noop }, save,preserve:()=>true, recover: done, newDraft: () => { setDraft(initial()); setReviewed(false) }, selectConversation: done, deleteConversation: done,
+        journals: { items: [], owns: () => true, save: () => null, remove: noop }, save,preserve:()=>true, primeTarget: noop, recover: done, newDraft: () => { setDraft(initial()); setReviewed(false) }, selectConversation: done, deleteConversation: done,
         prepare: async () => { if (matches) { setReviewed(true); return true } setNotice('This fictional example supports its original compiled question and source choices. It makes no model request.'); return false },
         send: async () => setNotice('Controlled example: no request was sent. Your message and choices remain available.'),
         sendReviewed: async () => setNotice('Controlled example: no request was sent. The reviewed sources and your question remain available.'), checkResult: async()=>{if(stopRequested)setUsageChecked(true)}, resume: done, stop: async()=>setStopRequested(true), checkActive: done, stopActive: done, stopping: false,

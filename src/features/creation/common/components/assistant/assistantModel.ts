@@ -64,6 +64,8 @@ export interface AssistantBindings {
         title: string
         /** The live form payload, including unsaved edits. */
         current: Record<string, unknown>
+        /** Dirty editor content must stay local when the assistant saves a change. */
+        savedOnly?: boolean
     }
     lorebook: {
         targetId: string | null

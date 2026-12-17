@@ -119,7 +119,7 @@ describe('VoiceList', () => {
 
         const reasons: Record<string, string> = {
             'Lighthouse keeper': 'Not for calls · Plays as Maren',
-            'Tidewatch herald': 'Needs Plus',
+            'Tidewatch herald': 'Only for group artists',
             'Old ferryman': 'No longer available',
             'Storm-caller': 'Temporarily unavailable',
         }

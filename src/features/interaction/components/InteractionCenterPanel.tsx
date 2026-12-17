@@ -1,5 +1,6 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
+import { SessionContinuity } from '@/features/lorebook/components/SessionContinuity'
+import { isLorebooksFeatureEnabled, isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { frameBatch } from '@/utils/frameBatch'
 import {Fragment, useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
@@ -9,7 +10,9 @@ import {useAuth, useData} from '../../../app/hooks'
 import {useWorkspace} from '@/app/hooks/useWorkspace'
 import {isPageFocused, usePageFocus} from '@/app/hooks/usePageFocus'
 import {Archive, ArrowDown, Eraser, Loader2, PauseCircle, RotateCcw, Sparkles, VolumeX, X} from 'lucide-react'
-import {Button, Callout, Icon, IconButton, cx} from '../../../ui/primitives'
+import {Button, Callout, Field, Input, Icon, IconButton, cx} from '../../../ui/primitives'
+import { useCredits } from '@/features/credits/context'
+import { imageTariff } from '@/features/credits/imagePrice'
 import {ConfirmDialog} from '@/ui/components'
 import {ChatComposer} from './ChatComposer'
 import {ChatTurn} from './ChatTurn'
@@ -199,7 +202,8 @@ function storedMessageId(turn?: TurnEntry | null): number | undefined {
 }
 
 export function InteractionCenterPanel({sessionId: initialSessionId, ensureSession, turns, setTurns, config, speakerRoster, persona, llmFeature, onEditNarratorVoice, isGroupChat = false, imageRequest: imageRequestOverride}: InteractionCenterPanelProps) {
-    const featureFlagGeneration = useFeatureFlags().generation
+    // Render on permission changes. Long-lived socket handlers read the current grant at invocation.
+    useFeatureFlags()
     const { t } = useTranslation()
     const voicesEnabled = isVoicesFeatureEnabled()
     const [createdSessionId, setCreatedSessionId] = useState<number | null>(null)
@@ -267,15 +271,29 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const imageSettings = useChatImageSettings(config.kind, hasSession ? String(sessionId) : null, chatRef)
     const imageProfiles = useChatImageProfiles(config.showImages && isAuthenticated && !readOnly)
     const composerImageChoice = config.showImages ? chatImageChoice(imageSettings, imageProfiles.loaded ? imageProfiles.profiles : null) : undefined
-    // Images on with the account default is what the server does without the field, so the frame leaves it out.
-    const imageRequest = imageRequestOverride
-        ?? (composerImageChoice?.generate && !composerImageChoice.image_profile_id ? undefined : composerImageChoice)
+    const { balance: creditBalance, failed: creditUnavailable } = useCredits()
+    const requestedImage = imageRequestOverride ?? composerImageChoice
+    const autoProfile = imageProfiles.profiles.find(p => p.profile_id === (requestedImage?.image_profile_id ?? imageProfiles.defaultId))
+    const scenePrice = requestedImage?.generate && autoProfile && creditBalance && !creditUnavailable
+        ? autoProfile.credential_mode === 'user_byok' ? 0 : imageTariff(creditBalance, autoProfile)?.scene
+        : undefined
+    // Pin the displayed profile, its revision and the amount for this turn.
+    // A missing quote never falls back to an unpriced default generation.
+    const imageRequest: ChatImageChoice | undefined = creditBalance || creditUnavailable
+        ? requestedImage?.generate && autoProfile && scenePrice !== undefined
+            ? { ...requestedImage, image_profile_id: autoProfile.profile_id, profile_version: autoProfile.row_version,
+                max_credits: scenePrice, ...(autoProfile.credential_mode === 'user_byok' ? { byok_provider: autoProfile.provider } : {}) }
+            : { generate: false }
+        : imageRequestOverride ?? (composerImageChoice?.generate && !composerImageChoice.image_profile_id ? undefined : composerImageChoice)
     // `generation` errors belong to the reply at the tail and render inline in its
     // notice; `retryable` ones offer a one-tap retry there. Everything else
     // (edit, delete, clear, narration) uses the banner.
-    const [errorState, setErrorState] = useState<{ message: string; retryable: boolean; generation: boolean } | null>(null)
+    const [errorState, setErrorState] = useState<{ message: string; retryable: boolean; generation: boolean; narrationId?: number } | null>(null)
     const setError = useCallback((message: string | null, retryable = false, generation = retryable) => {
         setErrorState(message === null ? null : { message, retryable, generation })
+    }, [])
+    const setNarrationError = useCallback((narrationId: number, message: string) => {
+        setErrorState({ message, retryable: false, generation: false, narrationId })
     }, [])
     const [pendingDeleteTurn, setPendingDeleteTurn] = useState<TurnEntry | null>(null)
     const [isDeletingTurn, setIsDeletingTurn] = useState(false)
@@ -352,6 +370,12 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const regeneratingRef = useRef<{ stopped: boolean } | null>(null)
     // Read by the long-lived socket `onDone` callback (which fires from a WS event,
     // not a render) so it always sees the latest toggle value.
+    // This approval is local to this visit. A persisted switch from an old
+    // session never authorizes any amount in a later session.
+    const [autoMaximum, setAutoMaximum] = useState('')
+    const autoCost = Number(autoMaximum)
+    const approvedAuto = !!creditBalance && !creditUnavailable && Number.isSafeInteger(autoCost)
+        && autoCost > 0 && autoCost <= creditBalance.day.allocation
     const autoNarrateRef = useRef(autoNarrate)
     useEffect(() => {
         autoNarrateRef.current = voicesEnabled && autoNarrate
@@ -364,11 +388,14 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     }, [autoNarrate, autoNarrateKey, voicesEnabled])
     // Stable composer-toolbar callbacks (memoized ChatComposer props).
     const handleToggleAutoNarrate = useCallback(() => {
-        if (isVoicesFeatureEnabled()) setAutoNarrate((on) => !on)
-    }, [featureFlagGeneration])
+        if (isVoicesFeatureEnabled()) {
+            setAutoMaximum('')
+            setAutoNarrate((on) => !on)
+        }
+    }, [])
     // Today's narration allowance (D24), read only once narration is in use here.
     const [narrationRequested, setNarrationRequested] = useState(false)
-    const narrationAllowance = useNarrationAllowance(config.api, turns, voicesEnabled && isAuthenticated && (autoNarrate || narrationRequested))
+    const narrationAllowance = useNarrationAllowance(turns, voicesEnabled && isAuthenticated && (autoNarrate || narrationRequested))
     // D37: the server can pause auto-narration (budget circuit, operator). Auto sends stop and a
     // notice shows; manual play is untouched (09 §4.5).
     const autoNarrationPause = useAutoNarrationPause(config.api, voicesEnabled && isAuthenticated && autoNarrate && !readOnly, turns.length)
@@ -426,11 +453,11 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const stopArmedRef = useRef(false)
     // Pending-narration watchdog timers, keyed by assistantMessageId; cleared when
     // any TTS frame for that message arrives (see TTS_PENDING_WATCHDOG_MS).
-    const ttsWatchdogsRef = useRef<Map<number, number>>(new Map())
+    const ttsWatchdogsRef = useRef(new Map<number, { requestId: string; timer: number }>())
     useEffect(() => {
         const watchdogs = ttsWatchdogsRef.current
         return () => {
-            for (const timer of watchdogs.values()) window.clearTimeout(timer)
+            for (const { timer } of watchdogs.values()) window.clearTimeout(timer)
             watchdogs.clear()
         }
     }, [])
@@ -590,14 +617,31 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         } finally {
             ttsPollInFlightRef.current = false
         }
-    }, [config.api, setTurnState, featureFlagGeneration])
+    }, [config.api, setTurnState])
+
+    // A dismissed quote has no server job. Roll back only the spinner for
+    // this attempt, never an admitted job or a newer request on the same reply.
+    const dismissNarration = useCallback((messageId: number, requestId: string) => {
+        const attempt = ttsWatchdogsRef.current.get(messageId)
+        if (attempt?.requestId !== requestId) return
+        window.clearTimeout(attempt.timer)
+        ttsWatchdogsRef.current.delete(messageId)
+        let changed = false
+        const next = turnsRef.current.map(turn => {
+            const entry = turn as ExtendedTurnEntry
+            if (entry.assistantMessageId !== messageId || entry.ttsJobId || entry.ttsStatus !== 'pending') return turn
+            changed = true
+            return { ...entry, ttsStatus: undefined }
+        })
+        if (changed) setTurnState(next)
+    }, [setTurnState])
 
     const applyTtsFrame = useCallback((frame: Parameters<typeof upsertChatTtsFrame>[1]) => {
         if (!isVoicesFeatureEnabled()) return
         if (frame.assistant_message_id) {
-            const timer = ttsWatchdogsRef.current.get(frame.assistant_message_id)
-            if (timer !== undefined) {
-                window.clearTimeout(timer)
+            const attempt = ttsWatchdogsRef.current.get(frame.assistant_message_id)
+            if (attempt) {
+                window.clearTimeout(attempt.timer)
                 ttsWatchdogsRef.current.delete(frame.assistant_message_id)
             }
         }
@@ -622,7 +666,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             // should read it as manual). Say so, with the generic copy: "You can still play
             // turns" would be wrong here. The turn goes back to idle so it can be tried again.
             setTurnState(idle)
-            setError(t('interaction.center.narrationFailed', { detail: frame.error.detail || t('interaction.center.unknownError') }))
+            setNarrationError(assistantMessageId, t('interaction.center.narrationFailed', { detail: frame.error.detail || t('interaction.center.unknownError') }))
             return
         }
         if (frame.type === 'tts_failed') {
@@ -632,7 +676,8 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 setReportedNotice({ key: workspaceNoticeKey, message: t('workspaceActivity.chat.workspaceArchived') })
             } else {
                 const knownKey = narrationErrorKey(frame.error)
-                setError(knownKey ? t(knownKey) : t('interaction.center.narrationFailed', { detail: frame.error?.detail || t('interaction.center.unknownError') }))
+                setNarrationError(frame.assistant_message_id, llmRecoveryMessage(frame.error, t) ?? (knownKey ? t(knownKey)
+                    : t('interaction.center.narrationFailed', { detail: frame.error?.detail || t('interaction.center.unknownError') })))
             }
         }
         const next = upsertChatTtsFrame(turnsRef.current, frame)
@@ -640,7 +685,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             setTurnState(next)
             if (isPageFocused()) void pollNonTerminalTtsJobs(next)
         }
-    }, [pollNonTerminalTtsJobs, reportAutoNarrationPaused, setError, setTurnState, t, workspaceNoticeKey, featureFlagGeneration])
+    }, [pollNonTerminalTtsJobs, reportAutoNarrationPaused, setNarrationError, setTurnState, t, workspaceNoticeKey])
 
     // The conversation + all turn metadata stream over one per-session WebSocket.
     // Gate the connection behind auth (and a valid session id).
@@ -760,12 +805,14 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 // streams back over the same socket; playback still needs a tap (see
                 // TurnNarration) because WS callbacks have no user-gesture context.
                 if (isVoicesFeatureEnabled() && !interrupted && autoNarrateRef.current && !autoPausedRef.current && !readOnlyRef.current && assistantMessageId && turnId) {
-                    sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId))
+                    if (approvedAuto) sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId), 'auto', autoCost)
+                    else if (!creditBalance && !creditUnavailable) sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId), 'auto')
                 }
             },
             onImageJob: applyImageFrame,
             onImageComplete: applyImageFrame,
             onImageFailed: applyImageFrame,
+            onTtsDismissed: dismissNarration,
             onTtsJob: applyTtsFrame,
             onTtsComplete: applyTtsFrame,
             onTtsFailed: applyTtsFrame,
@@ -1054,38 +1101,34 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             return
         }
         if (socketStatus !== 'open') {
-            setError(t('interaction.center.narrationUnavailable'))
+            setNarrationError(assistantMessageId, t('interaction.center.narrationUnavailable'))
             return
         }
+        // A retry supersedes the warning for this message only.
+        setErrorState(current => current?.narrationId === assistantMessageId ? null : current)
         setNarrationRequested(true)
-        sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId))
+        const requestId = generateUUID()
+        sendTts(assistantMessageId, turnId, requestId)
         let changed = false
         const next = turnsRef.current.map((t) => {
             const entry = t as ExtendedTurnEntry
             const matches = entry.assistantMessageId === assistantMessageId || entry.turnId === turnId
             if (!matches || entry.ttsUrl || hasNonTerminalTtsJob(entry)) return t
             changed = true
-            return { ...entry, ttsStatus: 'pending' as const, ttsError: undefined }
+            // The old terminal job cannot acknowledge a new quote. Keeping its
+            // ID would poll the failed request and block cancellation of this one.
+            return { ...entry, ttsJobId: undefined, ttsStatusUrl: undefined, ttsResultUrl: undefined,
+                ttsStatus: 'pending' as const, ttsError: undefined }
         })
         if (changed) setTurnState(next)
         // Arm the ack watchdog: if no tts_job/tts_failed frame names this message
         // within the window, roll the optimistic `pending` back to idle.
         const watchdogs = ttsWatchdogsRef.current
         const existing = watchdogs.get(assistantMessageId)
-        if (existing !== undefined) window.clearTimeout(existing)
-        watchdogs.set(assistantMessageId, window.setTimeout(() => {
-            watchdogs.delete(assistantMessageId)
-            let rolledBack = false
-            const recovered = turnsRef.current.map((t) => {
-                const entry = t as ExtendedTurnEntry
-                if (entry.assistantMessageId !== assistantMessageId) return t
-                if (entry.ttsJobId || entry.ttsStatus !== 'pending') return t
-                rolledBack = true
-                return { ...entry, ttsStatus: undefined }
-            })
-            if (rolledBack) setTurnState(recovered)
-        }, TTS_PENDING_WATCHDOG_MS))
-    }, [isAuthenticated, narrationBlocked, openLoginModal, sendTts, setTurnState, socketStatus, t, featureFlagGeneration])
+        if (existing) window.clearTimeout(existing.timer)
+        const timer = window.setTimeout(() => dismissNarration(assistantMessageId, requestId), TTS_PENDING_WATCHDOG_MS)
+        watchdogs.set(assistantMessageId, { requestId, timer })
+    }, [dismissNarration, isAuthenticated, narrationBlocked, openLoginModal, sendTts, setNarrationError, setTurnState, socketStatus, t])
 
     // A clip refused with `attestation_required` (D26): open the prompt, then
     // request that clip once more if the user attested.
@@ -1099,7 +1142,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         void attestation.requestAttestation().then((attested) => {
             if (attested && mountedRef.current) requestNarrationRef.current(assistantMessageId, turnId)
         })
-    }, [attestation, featureFlagGeneration])
+    }, [attestation])
 
     // Put the targeted AI turn into a clean streaming state and request a
     // generation over the socket. `history` is everything before that AI turn.
@@ -1354,7 +1397,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             setImageKeyPrompt({ messageId, ...request })
         },
         openDetails: (messageId, jobId) => setImageDetails({ messageId, jobId }),
-    }), [canGenerateImages, regenerateImage, selectImage])
+    }), [canGenerateImages, regenerateImage, selectImage, setImageKeyPrompt, setImageDetails])
     // The composer's toggle and model chip: hidden where new turns cannot carry an image choice.
     const showImageControl = config.showImages && isAuthenticated && !readOnly && !imageProfiles.unavailable
         && socketCapabilities?.chat_images !== false
@@ -1363,14 +1406,14 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         : imageProfiles.failed ? 'failed'
         : imageProfiles.loaded && !composerImageChoice?.image_profile_id && !imageProfiles.defaultId ? 'unavailable' : 'on'
     // The chat's image model is stored with the chat. A refusal is said here; the control already shows the previous model again.
-    const setImageProfileId = (profileId: string | null) => {
+    const setImageProfileId = useCallback((profileId: string | null) => {
         storeImageProfileId(profileId).catch((error: unknown) => {
             if (!mountedRef.current) return
             const code = error instanceof ApiError ? error.code : undefined
             setError(code ? t('aiModels.image.notSaved', { reason: t(`aiModels.image.reason.${code}`, { defaultValue: t('aiModels.image.reason.other') }) })
                 : t('aiModels.image.notSavedOffline'))
         })
-    }
+    }, [storeImageProfileId, setError, t])
     const imageControl = useMemo(() => (showImageControl ? (
         <ChatImageControl
             enabled={imagesEnabled}
@@ -1814,6 +1857,11 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                             actionsDisabled={readOnly || isLoading || isClearingTurns || isSwitchingVersion || (isDeletingTurn && !isDeleteTarget)}
                                             loreMatcher={loreMatcher}
                                         />
+                                        {isLorebooksFeatureEnabled() && !!turn.assistantMessageId && sessionId > 0 &&
+                                            <SessionContinuity key={turn.assistantMessageId} sessionId={sessionId}
+                                                messageId={turn.assistantMessageId} readOnly={readOnly}
+                                                workspaceId={config.workspaceId}
+                                                family={config.kind === 'adventure' ? 'adventure-sessions' : 'character-chats'} />}
                                     </Fragment>
                                 )
                             })}
@@ -1885,7 +1933,22 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                     imageControl={imageControl}
                     imageStatus={imageStatus}
                     accessory={<ModelPicker feature={chatFeature} chat={chatRef ?? undefined} disabled={isLoading || isMutatingTurns} />}
-                    notice={<KeyBar features={chatFeature} className="mb-2" />}
+                    notice={<>
+                        <KeyBar features={chatFeature} className="mb-2" />
+                        {creditBalance && showImageControl && requestedImage?.generate &&
+                            <p className="mb-1 text-caption text-parchment-300">
+                                {scenePrice === undefined ? t('accountCredits.noAutoImage') : t('accountCredits.autoImage', { amount: scenePrice })}
+                            </p>}
+                        {creditBalance && autoNarrate && voicesEnabled &&
+                            <div className="mb-2">
+                                <Field label={t('accountCredits.autoLimit')}
+                                    helper={approvedAuto ? undefined : t('accountCredits.setLimit', { max: creditBalance.day.allocation })}>
+                                    <Input type="number" min={1} max={creditBalance.day.allocation} step={1}
+                                        value={autoMaximum} disabled={isLoading || creditUnavailable}
+                                        onChange={event => setAutoMaximum(event.target.value)} />
+                                </Field>
+                            </div>}
+                    </>}
                     placeholder={config.copy.placeholder}
                     loreMatcher={loreMatcher}
                 />

@@ -1,19 +1,89 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AppAssistantToolsPanel } from './AppAssistantToolsPanel'
 import { allSourceTools, toolCapabilities } from '../appAssistantTools.fixtures'
-import type { AppAssistantTools, AppContentPage } from '@/shared/types/appAssistantTools.types'
-
-const editing: AppAssistantTools = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, lorebooks_edit: true }, mode: 'edit' }
-function results(title: string, cursor: string | null = null): AppContentPage {
-    return {
-        items: [{ ref: { kind: 'lorebook', id: title }, title, description: null, revision: '1', href: '#/lorebook', match: 'record' }],
-        coverage: { returned: 1, considered: 2, complete: !cursor }, next_cursor: cursor,
-    }
-}
+import type { AppAssistantTools } from '@/shared/types/appAssistantTools.types'
 
 describe('assistant tool controls', () => {
+    it('discloses the tools for each source independently without changing preferences', () => {
+        const onChange = vi.fn()
+        const policy = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, resources_read: true, conversations_read: true } }
+        render(<AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={onChange} />)
+        const groups = [
+            ['App guide', ['mw_search_guide']],
+            ['Read and search cards', ['mw_search_content', 'mw_read_card', 'mw_map_content']],
+            ['Read and search lorebooks', ['mw_search_content', 'mw_get_content', 'mw_map_content']],
+            ['Read saved resources', ['mw_search_content', 'mw_get_content', 'mw_map_content']],
+            ['Read and search novels', ['mw_search_content', 'mw_get_content', 'mw_map_content', 'mw_search_novels']],
+            ['Read and search conversations', ['mw_search_conversations', 'mw_read_conversation']],
+        ] as const
+        expect(screen.queryByRole('list')).toBeNull()
+        for (const [name, tools] of groups) {
+            const button = screen.getByRole('button', { name: new RegExp(name), expanded: false })
+            expect(button).toHaveTextContent(`${tools.length}/${tools.length}`)
+            fireEvent.click(button)
+            expect(button).toHaveAttribute('aria-expanded', 'true')
+            const list = within(screen.getByRole('list'))
+            for (const tool of tools) expect(list.getByText(tool)).toBeVisible()
+            expect(list.getAllByText('Enabled')).toHaveLength(tools.length)
+            fireEvent.click(button)
+            expect(screen.queryByRole('list')).toBeNull()
+        }
+        expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('shows the catalog without assuming permissions until capabilities arrive', () => {
+        const props = { policy: allSourceTools, onChange: vi.fn() }
+        const view = render(<AppAssistantToolsPanel {...props} capabilities={null} loading />)
+        const button = screen.getByRole('button', { name: /App guide · Tool availability unknown/ })
+        expect(button).toHaveTextContent('–/1')
+        fireEvent.click(button)
+        expect(screen.getByText('mw_search_guide')).toBeVisible()
+        expect(screen.queryByText('Inactive')).toBeNull()
+        view.rerender(<AppAssistantToolsPanel {...props} capabilities={{ ...toolCapabilities, enabled: false }} />)
+        expect(button).toHaveTextContent('0/1')
+        expect(screen.getByText('Inactive')).toBeInTheDocument()
+        view.rerender(<AppAssistantToolsPanel {...props} capabilities={toolCapabilities} />)
+        expect(button).toHaveTextContent('1/1')
+        expect(screen.getByText('Enabled')).toBeInTheDocument()
+    })
+
+    it('keeps the disclosure open when a source is excluded or the read group is turned off', () => {
+        const onChange = vi.fn()
+        const panel = (policy: AppAssistantTools) => <AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={onChange} />
+        const view = render(panel(allSourceTools))
+        const button = screen.getByRole('button', { name: /Read and search cards/ })
+        fireEvent.click(button)
+        view.rerender(panel({ ...allSourceTools, sources: ['guide'] }))
+        expect(button).toHaveTextContent('0/3')
+        expect(screen.getByRole('switch', { name: 'Read and search cards' })).toBeDisabled()
+        expect(screen.getAllByText('Inactive')).toHaveLength(3)
+        view.rerender(panel({ ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_read: false } }))
+        expect(screen.getAllByText('Inactive')).toHaveLength(3)
+        view.rerender(panel(allSourceTools))
+        expect(button).toHaveTextContent('3/3')
+        expect(screen.getAllByText('Enabled')).toHaveLength(3)
+        expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('can create cards and propose lorebooks in the same chat without a destination form', () => {
+        const toolsets = { ...allSourceTools.toolsets, cards_edit: true, lorebooks_edit: true }
+        const policy: AppAssistantTools = { ...allSourceTools, toolsets, mode: 'edit', target: null }
+        render(<AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={vi.fn()} />)
+        expect(screen.queryByRole('combobox')).toBeNull()
+        expect(screen.queryByRole('textbox')).toBeNull()
+        const cards = screen.getByRole('button', { name: /Create and edit cards/ })
+        const lore = screen.getByRole('button', { name: /Create and edit lorebooks/ })
+        expect(cards).toHaveTextContent('4/4')
+        expect(lore).toHaveTextContent('3/3')
+        fireEvent.click(cards)
+        fireEvent.click(lore)
+        expect(screen.getByText('mw_patch_card').closest('li')).toHaveTextContent('Enabled')
+        expect(screen.getByText('mw_propose_lorebook').closest('li')).toHaveTextContent('Enabled')
+        expect(screen.getAllByText('mw_prepare_edit')).toHaveLength(2)
+    })
+
     it('separates card and lorebook writes and never offers novel editing', () => {
         const changed = vi.fn()
         render(<AppAssistantToolsPanel policy={allSourceTools} capabilities={toolCapabilities} onChange={changed} />)
@@ -47,91 +117,13 @@ describe('assistant tool controls', () => {
             toolsets: expect.objectContaining({ conversations_read: true, novels_read: false, cards_edit: false, lorebooks_edit: false }),
         }))
     })
-    it('turning card reads off clears that selected editing target', () => {
+    it('turning off card reads leaves lorebook editing available', () => {
         const changed = vi.fn()
-        const policy: AppAssistantTools = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_edit: true, lorebooks_edit: true }, mode: 'edit', target: { kind: 'world', id: 'world-1' } }
+        const policy: AppAssistantTools = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_edit: true, lorebooks_edit: true }, mode: 'edit' }
         render(<AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={changed} />)
         fireEvent.click(screen.getByRole('switch', { name: 'Read and search cards' }))
-        expect(changed).toHaveBeenCalledWith(expect.objectContaining({ mode: 'ask', target: null, toolsets: expect.objectContaining({ cards_read: false, cards_edit: false }) }))
-    })
-    it('uses the enabled lorebook family when card editing is unavailable and chooses an existing target', async () => {
-        const changed = vi.fn(), search = vi.fn().mockResolvedValue(results('Saltmarsh lore'))
-        const policy: AppAssistantTools = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, lorebooks_edit: true }, mode: 'edit', target: null }
-        render(<AppAssistantToolsPanel policy={policy} capabilities={{ ...toolCapabilities, cards_edit: false }} onChange={changed} onSearch={search} />)
-        fireEvent.change(screen.getByRole('textbox', { name: 'Find an editing target' }), { target: { value: 'Saltmarsh' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        await waitFor(() => expect(search).toHaveBeenCalledWith('lorebook', 'Saltmarsh', expect.any(AbortSignal), undefined))
-        fireEvent.click(await screen.findByRole('button', { name: 'Saltmarsh lore' }))
-        expect(changed).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'lorebook', id: 'Saltmarsh lore' } }))
-    })
-    it('moves between pages with the same query, retries a failed page and selects a later target', async () => {
-        const changed = vi.fn(), search = vi.fn().mockResolvedValue(results('Dawn', 'next'))
-            .mockResolvedValueOnce(results('Dawn', 'next')).mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValueOnce(results('Dusk')).mockResolvedValueOnce(results('Dawn', 'next')).mockResolvedValueOnce(results('Dusk'))
-        render(<AppAssistantToolsPanel policy={editing} capabilities={toolCapabilities} onChange={changed} onSearch={search} />)
-        fireEvent.change(screen.getByRole('textbox', { name: 'Find an editing target' }), { target: { value: 'Light' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
-        expect(await screen.findByRole('alert')).toBeVisible()
-        expect(screen.getByText('Page 1')).toBeVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-        await screen.findByText('Page 2')
-        expect(search).toHaveBeenLastCalledWith('lorebook', 'Light', expect.any(AbortSignal), 'next')
-        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
-        fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
-        await screen.findByText('Page 1')
-        expect(search).toHaveBeenLastCalledWith('lorebook', 'Light', expect.any(AbortSignal), undefined)
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Dusk' }))
-        expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ target: { kind: 'lorebook', id: 'Dusk' } }))
-    })
-    it('keeps the title of the selected destination when paging to different hits', async () => {
-        const search = vi.fn().mockResolvedValueOnce(results('Dawn', 'next')).mockResolvedValueOnce(results('Dusk'))
-        function Controls() {
-            const [policy, setPolicy] = useState(editing)
-            return <AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={setPolicy} onSearch={search} />
-        }
-        render(<Controls />)
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Dawn' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-        expect(await screen.findByRole('button', { name: 'Dusk' })).toBeVisible()
-        expect(screen.getByText('Saved: Dawn')).toBeVisible()
-    })
-    it('drops stale results and cursors on query change even if an old response arrives later', async () => {
-        let resolveOld!: (page: AppContentPage) => void
-        const search = vi.fn().mockResolvedValueOnce(results('Old', 'next'))
-            .mockReturnValueOnce(new Promise<AppContentPage>(resolve => { resolveOld = resolve }))
-            .mockResolvedValueOnce(results('New'))
-        render(<AppAssistantToolsPanel policy={editing} capabilities={toolCapabilities} onChange={vi.fn()} onSearch={search} />)
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
-        fireEvent.change(screen.getByRole('textbox', { name: 'Find an editing target' }), { target: { value: 'New' } })
-        expect(search.mock.calls[1][2].aborted).toBe(true)
-        expect(screen.queryByText('Old')).toBeNull()
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        await screen.findByRole('button', { name: 'New' })
-        await act(async () => resolveOld(results('Stale', 'stale')))
-        expect(screen.queryByText('Stale')).toBeNull()
-        expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
-    })
-    it('requires an explicit creation destination and only offers writable families', () => {
-        function Controls() {
-            const [policy, setPolicy] = useState<AppAssistantTools>({ ...allSourceTools, toolsets: { ...allSourceTools.toolsets, lorebooks_edit: true }, mode: 'edit', target: null })
-            return <AppAssistantToolsPanel policy={policy} capabilities={toolCapabilities} onChange={setPolicy} />
-        }
-        render(<Controls />)
-        fireEvent.click(screen.getByRole('combobox', { name: 'Editing target' }))
-        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Create lorebook'])
-        fireEvent.click(screen.getByRole('option', { name: 'Create lorebook' }))
-        expect(screen.getByRole('combobox', { name: 'Editing target' })).toHaveTextContent('Create lorebook')
-    })
-    it('aborts a pending search when the panel leaves the workspace', () => {
-        const search = vi.fn().mockReturnValue(new Promise(() => {}))
-        const { unmount } = render(<AppAssistantToolsPanel policy={{ ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_edit: true }, mode: 'edit' }} capabilities={toolCapabilities} onChange={vi.fn()} onSearch={search} />)
-        fireEvent.click(screen.getByRole('button', { name: 'Search saved content' }))
-        const signal = search.mock.calls[0][2] as AbortSignal
-        unmount()
-        expect(signal.aborted).toBe(true)
+        expect(changed).toHaveBeenCalledWith(expect.objectContaining({
+            toolsets: expect.objectContaining({ cards_read: false, cards_edit: false, lorebooks_edit: true }),
+        }))
     })
 })

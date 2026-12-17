@@ -159,11 +159,11 @@ export const termsPageEs = {
 export const voiceErrorsEn = {
     rateLimited: 'You’re going a bit fast. Try again in a moment.',
     budgetUnavailable: 'Voice is unavailable right now. Text keeps working.',
-    freeNotEligible: 'Voice on the Free plan needs a verified email and an account at least 24 hours old.',
+    activationRequired: 'Voice access requires an account at least 24 hours old and is subject to activation limits.',
     // Voice write refusals (I-36), mapped by `voiceWriteErrorKey` in `@/shared/voice/voiceWriteErrors`.
     // `voice_not_eligible` maps to `voices.picker.eligibilityError` (05 §9.3, voiceCatalog.ts).
-    /** `voice_plan_locked`. */
-    planLocked: 'Your plan doesn’t include this voice option.',
+    /** `voice_group_locked`. */
+    groupLocked: 'Your account does not have access to this voice.',
     /** `voice_invalid`. */
     invalid: 'This voice choice isn’t valid. Choose the voice again.',
     /** `voice_reload_required` (409). */
@@ -179,8 +179,8 @@ export const voiceErrorsEn = {
 export const voiceErrorsEs = {
     rateLimited: 'Vas un poco rápido. Inténtalo de nuevo en un momento.',
     budgetUnavailable: 'La voz no está disponible ahora mismo. El texto sigue funcionando.',
-    freeNotEligible: 'La voz en el plan gratuito requiere un correo verificado y una cuenta con al menos 24 horas de antigüedad.',
-    planLocked: 'Tu plan no incluye esta opción de voz.',
+    activationRequired: 'Para usar la voz necesitas una cuenta de al menos 24 horas. Hay un límite de activaciones.',
+    groupLocked: 'Tu cuenta no tiene acceso a esta voz.',
     invalid: 'Esta elección de voz no es válida. Vuelve a elegir la voz.',
     reloadRequired: 'Las voces cambiaron desde que se cargó esta página. Recarga para continuar.',
     regionUnavailable: 'La voz no está disponible en tu región.',

@@ -9,12 +9,15 @@
  * `cancel`, and `ping` frames. Auth rides the handshake via the
  * `Sec-WebSocket-Protocol` subprotocol since browsers can't set headers on a WS.
  */
+import { validCompactCredit } from './creditsContract'
 import { noteModelRefusal } from './aiContext'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { featureFlagRuntime } from '@/shared/featureFlagRuntime'
 
 import type { LlmRequest } from '@/shared/types/llm.types'
 import type { ChatImageRequest, ChatSocketServerMessage } from '../../shared/types/interaction.types'
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
+import { chooseFunding, chooseNarration, creditsChanged } from './creditTransport'
 import { API_BASE_URL } from './baseUrl'
 import { assertLlmCredentialTransport } from './llmCredentialTransport'
 import { authSession, type AuthSessionSnapshot } from './authSession'
@@ -81,6 +84,8 @@ export interface ChatSocketHandlers {
     onMessage: (message: ChatSocketServerMessage) => void
     onStatusChange?: (status: ChatSocketStatus) => void
     onStreamInterrupted?: () => void
+    /** A manual voice request ended at the local prompt before any job was admitted. */
+    onTtsDismissed?: (messageId: number, requestId: string) => void
 }
 
 export class ChatSocket {
@@ -101,6 +106,11 @@ export class ChatSocket {
     // Timestamp of the last inbound frame (any type); drives the liveness check.
     private lastFrameAt = 0
     // A chat frame requested before the socket is OPEN; flushed on connect.
+    private fundingRetry: ((quote: string) => void) | null = null
+    private fundingAbort: AbortController | null = null
+    private readonly narrations = new Map<string, {
+        messageId: number; turnId: string; segments?: number[]; abort: AbortController; timer: ReturnType<typeof setTimeout>
+    }>()
     private pendingChat: string | null = null
     private pendingLlm: (() => LlmRequest) | null = null
     private pendingImage: (() => ChatImageRequest | undefined) | null = null
@@ -137,7 +147,7 @@ export class ChatSocket {
 
         this.setStatus('connecting')
         this.readyReceived = false
-        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws?workspace_id=${encodeURIComponent(this.workspaceId)}`
+        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws?workspace_id=${encodeURIComponent(this.workspaceId)}&credits=${CREDIT_POLICY}`
         let ws: WebSocket
         try {
             ws = new WebSocket(url, [WS_BEARER_SUBPROTOCOL, token])
@@ -183,6 +193,74 @@ export class ChatSocket {
                     this.authRecoveryAttempted = false
                     this.terminalAuthReported = false
                     this.readyReceived = true
+                    creditsChanged()
+                }
+                // An admission refusal must precede all visible output.
+                if (message.type === 'delta' || message.type === 'metadata') {
+                    this.fundingRetry = null
+                }
+                if (message.type === 'tts_complete' || message.type === 'tts_failed' || message.type === 'image_complete'
+                    || message.type === 'image_failed') creditsChanged()
+                if ((message.type === 'tts_failed' || message.type === 'tts_job' || message.type === 'tts_complete')
+                    && message.request_id) {
+                    const id = message.request_id
+                    const attempt = this.narrations.get(id)
+                    if (attempt && attempt.messageId === message.assistant_message_id && attempt.turnId === message.turn_id) {
+                        if (message.type === 'tts_failed' && 'credit' in message && !attempt.abort.signal.aborted) {
+                            const selection = !attempt.segments && chooseNarration(message.credit, attempt.abort.signal)
+                            if (selection) {
+                                void selection.then(indices => {
+                                    if (this.narrations.get(id) !== attempt) return
+                                    this.clearNarration(id)
+                                    if (this.ws !== ws || !this.isOpen) return
+                                    if (indices) this.sendTts(attempt.messageId, attempt.turnId, id, 'manual', undefined, undefined, indices)
+                                    else this.handlers.onTtsDismissed?.(attempt.messageId, id)
+                                })
+                                return
+                            }
+                            const funding = chooseFunding(message.credit as Parameters<typeof chooseFunding>[0], attempt.abort.signal)
+                            if (funding) {
+                                void funding.then(quote => {
+                                    if (this.narrations.get(id) !== attempt) return
+                                    this.clearNarration(id)
+                                    if (this.ws !== ws || !this.isOpen) return
+                                    if (quote) this.sendTts(attempt.messageId, attempt.turnId, id, 'manual', quote, undefined, attempt.segments)
+                                    else this.handlers.onTtsDismissed?.(attempt.messageId, id)
+                                })
+                                return
+                            }
+                        }
+                        this.clearNarration(id)
+                    }
+                }
+                if ((message.type === 'done' || message.type === 'metadata') && !validCompactCredit(message.credit_receipt)) {
+                    // An optional accounting hint cannot invalidate already streamed text.
+                    delete message.credit_receipt
+                }
+                if (message.type === 'done' || message.type === 'error') {
+                    creditsChanged(message.type === 'done' && !message.replayed && message.request_id === this.sentRequestId
+                        ? message.credit_receipt : undefined)
+                    if (message.request_id === this.sentRequestId) {
+                        const retry = this.fundingRetry
+                        this.fundingRetry = null
+                        if (message.type === 'error' && 'credit' in message && retry) {
+                            const abort = new AbortController()
+                            const funding = chooseFunding(message.credit as Parameters<typeof chooseFunding>[0], abort.signal)
+                            if (funding) {
+                                this.fundingAbort = abort
+                                void funding.then(quote => {
+                                    if (this.fundingAbort !== abort || this.ws !== ws || !this.isOpen || this.sentRequestId !== message.request_id) return
+                                    this.fundingAbort = null
+                                    if (quote) retry(quote)
+                                    else {
+                                        this.sentChat = false
+                                        this.handlers.onMessage({ type: 'done', interrupted: true, request_id: message.request_id })
+                                    }
+                                })
+                                return
+                            }
+                        }
+                    }
                 }
                 if ((message.type === 'done' || message.type === 'error') && (!message.request_id || message.request_id === this.sentRequestId)) this.sentChat = false
                 if (message.type === 'error' && typeof message.code === 'string' && message.code.startsWith('FEATURE_FLAG_')) {
@@ -298,7 +376,7 @@ export class ChatSocket {
     }
 
     // Keys (`llm.credentials`, `image.credentials`) are read at this moment, sent once and dropped.
-    private sendChatFrame(ws: WebSocket, frame: string, materialize: () => LlmRequest, materializeImage?: () => ChatImageRequest | undefined): void {
+    private sendChatFrame(ws: WebSocket, frame: string, materialize: () => LlmRequest, materializeImage?: () => ChatImageRequest | undefined, authorization?: string): void {
         let llm: LlmRequest | null = null
         let image: ChatImageRequest | undefined
         const request = JSON.parse(frame)
@@ -308,7 +386,10 @@ export class ChatSocket {
             if (llm.credentials) assertLlmCredentialTransport()
             image = materializeImage?.()
             if (image?.credentials && !API_BASE_URL.startsWith('https://')) delete image.credentials
-            ws.send(JSON.stringify({ ...request, llm, ...(image ? { image } : {}) }))
+            ws.send(JSON.stringify({ ...request, llm, ...(image ? { image } : {}),
+                ...(authorization ? { credit_authorization: authorization } : {}) }))
+            // Keep only the command and factories. Credentials are materialized afresh for the accepted offer.
+            this.fundingRetry = authorization ? null : quote => this.sendChatFrame(ws, frame, materialize, materializeImage, quote)
             this.sentChat = true
             this.sentRequestId = request.request_id
         } catch (failure) {
@@ -380,15 +461,37 @@ export class ChatSocket {
      * based (an in-flight or completed job for the same turn + text + voice is
      * reused rather than re-enqueued).
      */
-    sendTts(assistantMessageId: number, turnId: string, requestId?: string): void {
+    sendTts(assistantMessageId: number, turnId: string, requestId?: string, trigger: 'manual' | 'auto' = 'manual', authorization?: string, ceiling?: number, segments?: number[]): void {
         if (!isVoicesFeatureEnabled() || !this.isOpen) return
-        const frame: Record<string, unknown> = { type: 'tts', assistant_message_id: assistantMessageId, turn_id: turnId }
+        const frame: Record<string, unknown> = { type: 'tts', assistant_message_id: assistantMessageId, turn_id: turnId, trigger }
+        if (trigger === 'manual' && segments) frame.segment_indexes = segments
+        if (trigger === 'manual' && authorization) frame.credit_authorization = authorization
+        if (trigger === 'auto' && ceiling !== undefined) frame.max_credits = ceiling
         if (requestId) frame.request_id = requestId
+        if (requestId && trigger === 'manual' && !authorization) {
+            this.clearNarration(requestId)
+            // Only a fresh manual request on this socket can authorize a retry.
+            // Expire unanswered attempts with the server's five-minute offer.
+            this.narrations.set(requestId, { messageId: assistantMessageId, turnId, segments, abort: new AbortController(),
+                timer: setTimeout(() => this.clearNarration(requestId), 5 * 60 * 1000) })
+        }
         this.ws!.send(JSON.stringify(frame))
+    }
+
+    private clearNarration(id: string): void {
+        const attempt = this.narrations.get(id)
+        if (!attempt) return
+        this.narrations.delete(id)
+        clearTimeout(attempt.timer)
+        attempt.abort.abort()
     }
 
     /** Cancel the in-flight generation (no-op if the socket isn't open). */
     cancel(): void {
+        if (this.fundingAbort) {
+            this.fundingAbort.abort()
+            return
+        }
         const pendingRequest = this.pendingChat ? JSON.parse(this.pendingChat).request_id : null
         this.clearPendingChat()
         if (pendingRequest) {
@@ -597,6 +700,12 @@ export class ChatSocket {
     }
 
     private setStatus(status: ChatSocketStatus): void {
+        if (status === 'closed') {
+            for (const key of this.narrations.keys()) this.clearNarration(key)
+            this.fundingAbort?.abort()
+            this.fundingAbort = null
+            this.fundingRetry = null
+        }
         if (status === 'closed' && this.sentChat) {
             this.sentChat = false
             if (!this.closedByUser) this.handlers.onStreamInterrupted?.()

@@ -6,6 +6,7 @@ import type { AiRefusal } from '@/shared/types/aiContext.types'
 export function useRefusalReason(): (refusal: Pick<AiRefusal, 'code' | 'missing'>) => string {
     const { t } = useTranslation()
     return useCallback(refusal => {
+        if (refusal.code === 'CREDIT_TARIFF_UNAVAILABLE') return t('accountCredits.unavailable')
         if (refusal.code === 'PROFILE_INCOMPATIBLE' && refusal.missing?.length) {
             return t('aiModels.reason.needs', { capabilities: refusal.missing.map(capability => t(`aiModels.capability.${capability}`)).join(', ') })
         }

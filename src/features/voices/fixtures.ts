@@ -85,7 +85,7 @@ export function catalogVoice(overrides: Partial<CatalogVoice> = {}): CatalogVoic
         status: 'active',
         disable_at: null,
         locked: false,
-        min_plan: null,
+        required_group: null,
         replacement: null,
         ...overrides,
     }
@@ -106,7 +106,7 @@ export const CATALOG_TOBIAS_LOCKED = catalogVoice({
     display_name: 'Tobias',
     description: 'A gravel-voiced harbour master.',
     locked: true,
-    min_plan: 'plus',
+    required_group: 'artists',
 })
 export const CATALOG_SELA_LEAVING = catalogVoice({
     voice_key: VOICE_KEY_SELA,
@@ -173,8 +173,8 @@ function parsedCapabilities(): VoiceCapabilities {
     return capabilities
 }
 
-/** The voice capabilities, from the BFF body. Every plan reads the same ones (there is one narration tier, D-7). */
-export const CAPABILITIES_EL_PLUS = parsedCapabilities()
+/** The voice capabilities, from the BFF body. They apply to every account. */
+export const ELEVENLABS_CAPABILITIES = parsedCapabilities()
 
 /** The fixed preview lines the voice context carries, by language. */
 export const PREVIEW_TEXTS_BY_LANGUAGE: Readonly<Record<string, PreviewTextItem[]>> = {
@@ -204,7 +204,7 @@ export interface VoiceContextFixture {
 
 /** `GET /voices/context`, parsed: what the shared voice data holds. */
 export function voiceContext({
-    capabilities = CAPABILITIES_EL_PLUS,
+    capabilities = ELEVENLABS_CAPABILITIES,
     saved = [],
     catalog = CATALOG_PAGE,
     voices = [],

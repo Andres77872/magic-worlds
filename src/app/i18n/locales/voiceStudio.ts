@@ -145,8 +145,8 @@ export const voiceStudioPageEn = {
     keepEditing: 'Keep editing',
     /** 05 §6.4: the action next to a preview's 409 `voice_unavailable`. */
     pickAnotherVoice: 'Pick another voice',
-    /** 05 §6.4: the membership-page link next to "Not enough credits for another preview." */
-    viewMembership: 'View membership',
+    /** 05 §6.4: the credits page link next to "Not enough credits for another preview." */
+    viewCredits: 'View credits',
     /** Screen-reader suffix of a link the editor opens in a new tab (it keeps the unsaved draft). */
     opensInNewTab: '(opens in a new tab)',
     /**
@@ -204,7 +204,7 @@ export const voiceStudioPageEs = {
     discardConfirm: 'Descartar cambios',
     keepEditing: 'Seguir editando',
     pickAnotherVoice: 'Elegir otra voz',
-    viewMembership: 'Ver membresía',
+    viewCredits: 'Ver créditos',
     opensInNewTab: '(se abre en una pestaña nueva)',
     previewNamed: 'Escuchar {{name}}, {{voice}}, {{language}}',
     previewNamedVoice: 'Escuchar {{name}}, {{voice}}',

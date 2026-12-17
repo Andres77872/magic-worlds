@@ -7,9 +7,8 @@
  * consumers resolve the visible label via `t(option.labelKey)`. `description`
  * is likewise a key; the Select primitive resolves it where shown.
  *
- * Note: the backend stores but does not yet evaluate selective logic /
- * secondary keys during activation; revisit these descriptions when
- * evaluation lands.
+ * The server evaluates the selected trigger condition. Placement determines
+ * order inside the same lore block.
  */
 import type { LorebookEntryType, LorebookInsertionPosition, LorebookSelectiveLogic } from '@/shared'
 import type { SelectOption } from '@/ui/primitives'

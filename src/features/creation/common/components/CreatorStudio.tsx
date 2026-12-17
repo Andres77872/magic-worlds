@@ -12,7 +12,7 @@
  * This keeps the shell entity-agnostic while submit/keydown stay with the state.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { Button, Icon, PageHeader, cx } from '@/ui/primitives'
@@ -25,6 +25,7 @@ export interface CreatorStudioProps {
     onBack: () => void
     isLoading?: boolean
     /** The primary Save/Update button — rendered in the header (use form="…"). */
+    assistantRef?: Ref<HTMLDivElement>
     headerActions?: ReactNode
     /** Optional StudioSectionNav, shown sticky atop the editor column on desktop. */
     nav?: ReactNode
@@ -42,6 +43,7 @@ export function CreatorStudio({
     icon,
     onBack,
     isLoading = false,
+    assistantRef,
     headerActions,
     nav,
     preview,
@@ -108,6 +110,7 @@ export function CreatorStudio({
                         <Button variant="ghost" onClick={onBack} iconLeft={<Icon icon={ArrowLeft} size={16} />}>
                             {t('creation.common.back')}
                         </Button>
+                        {assistantRef && <div ref={assistantRef} />}
                         {headerActions}
                     </>
                 }

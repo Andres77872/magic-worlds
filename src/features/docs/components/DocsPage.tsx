@@ -46,11 +46,11 @@ export function DocsPage() {
     const { setPage } = useNavigation()
     const { isAuthenticated, openLoginModal } = useAuth()
     const docs = useMemo(() => {
-        const planAccess = !isAuthenticated ? 'signIn'
+        const accountAccess = !isAuthenticated ? 'signIn'
             : flags.phase === 'ready' ? 'known'
             : flags.phase === 'idle' || flags.phase === 'loading' ? 'checking'
             : 'unavailable'
-        const content = getDocsContent(t, planAccess)
+        const content = getDocsContent(t, accountAccess)
         // The App map and its search index use the same visible destinations.
         return { ...content, mapItems: content.mapItems.filter((item) => isRouteFeatureEnabled(item.page, item.hash ?? pageHash(item.page))) }
     }, [t, isAuthenticated, flags])

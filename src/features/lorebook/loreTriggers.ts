@@ -46,7 +46,7 @@ export interface TriggerMatcher {
 }
 
 /**
- * Compile one key into a RegExp: regex keys are used verbatim; literal keys are
+ * Compile a literal or a simple optional-character expression. Literal keys are
  * escaped and (optionally) wrapped in word boundaries.
  * Whole-word boundaries use zero-width lookarounds (not the consuming `[^\w]` form)
  * so match offsets are exact for scanning. Returns null for empty/invalid keys.
@@ -58,14 +58,17 @@ export function buildKeyRegex(
 ): RegExp | null {
     const needle = key.trim()
     if (!needle) return null
-    const flags = `${options.caseSensitive ? '' : 'i'}${global ? 'g' : ''}`
+    const flags = `u${options.caseSensitive ? '' : 'i'}${global ? 'g' : ''}`
     try {
         if (options.regex) {
+            // Browser highlighting is only a hint. Leave arbitrary expressions to
+            // the server's time-bounded matcher, never run them on the UI thread.
+            if (!/^[\p{L}\p{M}\p{N}_ -]+(?:\?[\p{L}\p{M}\p{N}_ -]*)?$/u.test(needle)) return null
             return new RegExp(needle, flags)
         }
         const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const pattern = options.matchWholeWords
-            ? `(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`
+            ? `(?<![\\p{L}\\p{M}\\p{N}_])${escaped}(?![\\p{L}\\p{M}\\p{N}_])`
             : escaped
         return new RegExp(pattern, flags)
     } catch {

@@ -3,6 +3,7 @@ import { fn } from 'storybook/test'
 import type { AssistantActivity, AssistantTurn } from '@/features/creation/common/components/assistant/assistantModel'
 import type { AssistantChatMessage, AssistantConversation } from '@/shared/types/assistant.types'
 import { APP_ASSISTANT_SUGGESTIONS } from '../assistantSuggestions'
+import { AskAssistantAction } from './AskAssistantButton'
 import { AppAssistantView } from './AppAssistantView'
 
 function turn(id: number, role: AssistantChatMessage['role'], content: string, extra: Partial<AssistantTurn> = {}): AssistantTurn {
@@ -83,10 +84,8 @@ const KNOWLEDGE = {
 }
 
 /**
- * The app-wide assistant page (`#/assistant`, "Assistant" beside Explore and
- * Community). History on the left, the thread in the center, and "what the
- * assistant knows" on the right; arcane marks the AI side, ember the reader's
- * own actions. Replies link back into the app with in-app hashes.
+ * The general assistant keeps history beside the chat. Context opens on demand.
+ * Replies link back into the app with in-app hashes.
  */
 const meta = {
     title: 'Assistant/App assistant',
@@ -189,4 +188,8 @@ export const ServerUnavailable: Story = {
 
 export const SignedOut: Story = {
     args: { signedIn: false },
+}
+
+export const GalleryAction: Story = {
+    render: () => <AskAssistantAction onOpen={fn()} />,
 }

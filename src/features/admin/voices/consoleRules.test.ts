@@ -35,7 +35,7 @@ describe('publishChecklist (05 §8.3)', () => {
         // Not in the loaded pages: unknown, so only its presence is checked.
         expect(replacementRow(undefined)).toMatchObject({ passed: true })
         expect(replacementRow({ ...valid, status: 'hidden' })).toMatchObject({ passed: false, noteKey: 'admin.voices.publishFailures.replacement_not_active' })
-        expect(replacementRow({ ...valid, visibility: 'plan_gated', min_plan: 'plus' })).toMatchObject({ passed: false, noteKey: 'admin.voices.publishFailures.replacement_plan_gated' })
+        expect(replacementRow({ ...valid, visibility: 'group_restricted', required_group: 'artists' })).toMatchObject({ passed: false, noteKey: 'admin.voices.publishFailures.replacement_group_restricted' })
         expect(replacementRow({ ...valid, gender: 'male' })).toMatchObject({ passed: false, noteKey: 'admin.voices.publishFailures.replacement_mismatch' })
         // The fixture pair points at each other: a two-cycle the BFF refuses.
         expect(replacementRow(replacementVoice)).toMatchObject({ passed: false, noteKey: 'admin.voices.publishFailures.replacement_cycle' })
@@ -89,10 +89,10 @@ describe('publishChecklist (05 §8.3)', () => {
         expect(premade.find((check) => check.id === 'sourceKind')?.noteKey).toBe('admin.voices.catalog.publishChecklist.premade')
     })
 
-    it('requires a minimum plan only for plan-gated publishing, and has no legacy-route item (I-68)', () => {
-        expect(failing(publishChecklist(readyVoice, { visibility: 'plan_gated' }))).toEqual(['minPlan'])
+    it('requires a group when publishing a restricted voice', () => {
+        expect(failing(publishChecklist(readyVoice, { visibility: 'group_restricted' }))).toEqual(['requiredGroup'])
         expect(publishChecklist(readyVoice, { visibility: 'public' }).map((check) => check.id)).not.toContain('legacyFallback')
-        expect(failing(publishChecklist({ ...readyVoice, min_plan: 'plus' }, { visibility: 'plan_gated' }))).toEqual([])
+        expect(failing(publishChecklist({ ...readyVoice, required_group: 'artists' }, { visibility: 'group_restricted' }))).toEqual([])
     })
 })
 
@@ -195,7 +195,7 @@ describe('replacementCandidates and progress', () => {
             candidate('vk_remix', { source_kind: 'remixed', sort_rank: 9 }),
             candidate('vk_library', { source_kind: 'library_noticed' }),
             candidate('vk_ivc', { source_kind: 'ivc' }),
-            candidate('vk_gated', { visibility: 'plan_gated', min_plan: 'plus' }),
+            candidate('vk_gated', { visibility: 'group_restricted', required_group: 'artists' }),
             candidate('vk_ineligible', { call_eligible: false }),
             candidate('vk_hidden', { status: 'hidden' }),
             candidate('vk_cycle', { replacement_voice_key: readyVoice.voice_key }),
@@ -217,7 +217,7 @@ describe('replacementCandidates and progress', () => {
         expect(replacementProblem(readyVoice, candidate('vk_premade', { source_kind: 'premade_deprecated' }))).toBe('replacement_premade')
         expect(problem('vk_ivc')).toBe('replacement_not_owned')
         expect(problem('vk_library')).toBe('replacement_not_owned')
-        expect(problem('vk_gated')).toBe('replacement_plan_gated')
+        expect(problem('vk_gated')).toBe('replacement_group_restricted')
         expect(problem('vk_ineligible')).toBe('replacement_not_call_eligible')
         expect(problem('vk_cycle')).toBe('replacement_cycle')
         expect(problem('vk_es')).toBe('replacement_mismatch')

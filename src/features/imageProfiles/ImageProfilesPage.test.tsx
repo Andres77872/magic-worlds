@@ -77,17 +77,16 @@ it('does not warn about a missing key no active app model needs', async () => {
     expect(screen.queryByText(/has no OpenRouter key/)).not.toBeInTheDocument()
 })
 
-it('creates an app image model with a price from the catalog', async () => {
+it('creates an app image model with its settings and no separate price', async () => {
     mocks.root = true
     mocks.create.mockResolvedValue({ ...kreaProfile, profile_id: 'new-profile', name: 'Krea 2 Turbo' })
     render(<AdminImageProfilesPage />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'New image model' }))
-    expect(await screen.findByLabelText('Credits per image')).toHaveValue(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Krea 2 Turbo', description: '', provider: 'fal',
-        model_id: 'fal-ai/krea-2/turbo', settings: {}, provider_options: {}, credit_cost: 1 }, true))
+        model_id: 'fal-ai/krea-2/turbo', settings: {}, provider_options: {} }, true))
 })
 
 it('explains why the app default cannot be archived', async () => {

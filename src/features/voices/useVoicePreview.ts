@@ -6,7 +6,7 @@
  *   and a sequence number drops any late response, so a slow preview never
  *   replaces a newer one (the D30 preview race).
  * - Allowance is shared per account through PreviewAllowanceProvider, seeded
- *   from membership usage and reconciled across tabs and interrupted requests.
+ *   from account usage and reconciled across tabs and interrupted requests.
  * - Unconfirmed requests authorize zero credits. A server price precondition
  *   opens the session confirmation and retries the same input with a cap of 1.
  *   A cached result succeeds at cap 0 without consuming that confirmation.
@@ -22,11 +22,8 @@
  *   one narration quality, so no tier is sent (the server refuses one).
  * - Every clip carries its `signature` (`previewSignature`), so a screen can
  *   tell a clip of other settings from one of the settings shown.
- * - The credit state (AC-P5, 05 §6.3): `freePreviewsLeft` is the free renders
- *   left today. An answer's `free_previews_left` sets it; otherwise it is
- *   derived from the plan's `voice_preview` hard limit (`membership.limits`)
- *   and D18's 3 free renders a day. Until the profile read answers, the
- *   allowance the voice context carries (`seed`) is shown. `nextCostsCredit`
+ * - The account ledger reports remaining renders and free slots separately.
+ *   While it loads the voice context supplies both values. nextCostsCredit
  *   says the next render (a cache miss) costs 1 credit: previews left, none
  *   of them free.
  * - `usage` is the same profile read's D24 usage (narration, calls), for the
@@ -35,6 +32,7 @@
  *   rate-limit copy and retries once after that wait (`tokenBucketRetryDelayMs`).
  *   The daily allowance and the in-flight cap are never retried.
  */
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -56,7 +54,6 @@ import { clipVolume } from '@/shared/voice/clipVolume'
 import { usePreviewAllowance } from './usePreviewAllowance'
 import { previewCreditConfirmed, usePreviewCreditConfirm } from './usePreviewCreditConfirm'
 
-export { FREE_PREVIEWS_PER_DAY, deriveFreePreviewsLeft } from './usePreviewAllowance'
 
 /** A settings preview (EP-6): a voice and its settings, reading one fixed line (or, with `authoredText`, a comparison line). */
 export interface VoicePreviewInput {
@@ -102,6 +99,7 @@ interface PreviewState {
     status: Status
     clip: VoicePreviewClip | null
     problem: VoicePreviewProblem | null
+    creditCode?: string
 }
 
 const IDLE: PreviewState = { status: 'idle', clip: null, problem: null }
@@ -166,7 +164,7 @@ export const MAX_AUTO_RETRY_AFTER_SECONDS = 30
  * recipe-preview token bucket (and the reservation race) answer `rate_limited`
  * with `retry_after_seconds` and a `Retry-After` header; the daily allowance
  * answers `daily_limit_reached` with `previews_left: 0`, and the in-flight cap
- * `membership_in_flight_limit`. Only the first is retried, and only when it
+ * `CREDIT_CONCURRENCY_LIMIT`. Only the first is retried, and only when it
  * says how long to wait.
  */
 export function tokenBucketRetryDelayMs(error: unknown): number | null {
@@ -310,7 +308,7 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
         const allowanceRequest = beginRequest()
         // A hint (including an unknown or stale free count) never authorizes a debit.
         const maxCreditCost = approved || previewCreditConfirmed(account) ? 1 : 0
-        setState((current) => ({ ...current, status: 'loading', problem: null }))
+        setState((current) => ({ ...current, status: 'loading', problem: null, creditCode: undefined }))
 
         const once = () => input.authoredText !== undefined
             ? apiService.previewVoicePerformance({ voice_key: input.voiceKey, text: input.authoredText,
@@ -384,7 +382,8 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
                 // The server's own count wins when the profile reports one.
                 refreshAllowance()
             }
-            setState((current) => ({ ...current, status: 'error', problem }))
+            const creditCode = typeof failure?.code === 'string' && failure.code.startsWith('CREDIT_') ? failure.code : undefined
+            setState((current) => ({ ...current, status: 'error', problem, creditCode }))
         } finally {
             if (controller.current === abort) controller.current = null
         }
@@ -428,7 +427,9 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
         loading: state.status === 'loading',
         clip: state.clip,
         problem: state.problem,
-        error: previewProblemMessage(state.problem, t),
+        error: state.problem && state.creditCode
+            ? llmRecoveryMessage({ code: state.creditCode }, t) ?? previewProblemMessage(state.problem, t)
+            : previewProblemMessage(state.problem, t),
         previewsLeft: left,
         /** Free renders left today (AC-P5); null when unknown. */
         freePreviewsLeft: free,

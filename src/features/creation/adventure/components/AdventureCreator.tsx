@@ -170,6 +170,7 @@ function AdventureCreatorForm() {
     const [themeSongUrl, setThemeSongUrl] = useState<string | undefined>(editingTemplate?.theme_song_url)
     // Template id resolved at save time, so theme persistence never races `editingTemplate` state.
     const savedIdRef = useRef<string | null>(editingTemplate?.id ?? null)
+    const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [showErrors, setShowErrors] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
@@ -481,6 +482,8 @@ function AdventureCreatorForm() {
 
     const chatbot = (
         <AssistantChatbot
+            launcherHost={assistantHost}
+            dirty={dirty}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'adventure_template',
@@ -502,7 +505,7 @@ function AdventureCreatorForm() {
     if (template === undefined) {
         return (
             <>
-                <CreatorIntro title={t('creation.adventure.createTitle')} icon={<Icon icon={MapIcon} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.adventure.createTitle')} icon={<Icon icon={MapIcon} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
                     <TemplateGallery
                         templates={ADVENTURE_TEMPLATES}
                         fields={adventureFields}
@@ -538,6 +541,7 @@ function AdventureCreatorForm() {
     return (
         <>
         <CreatorStudio
+            assistantRef={setAssistantHost}
             title={editingTemplate ? t('creation.adventure.editTitle') : t('creation.adventure.createTitle')}
             icon={<Icon icon={MapIcon} size={28} />}
             onBack={handleStudioBack}

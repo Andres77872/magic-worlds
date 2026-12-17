@@ -53,6 +53,8 @@ export function serializeLorebookResource(
 function metadataWire(metadata: unknown): { resources: RecordLike[] } {
     const resources = isRecord(metadata) && Array.isArray(metadata.resources) ? metadata.resources : []
     return {
+        ...(isRecord(metadata) && Array.isArray(metadata.matchingDefaults) ? { matchingDefaults: metadata.matchingDefaults } : {}),
+        ...(isRecord(metadata) && Array.isArray(metadata.examples) ? { examples: metadata.examples } : {}),
         resources: resources
             .filter(isRecord)
             .map((resource) => serializeLorebookResource(resource as Partial<LorebookResource> & RecordLike, { includeIdentity: true })),
@@ -111,7 +113,7 @@ export function serializeLorebookSnapshot(lorebook: Lorebook): RecordLike {
         tags: lorebook.tags,
         enabled: lorebook.enabled,
         settings: settingsWire(lorebook.settings),
-        metadata: metadataWire(lorebook.metadata),
+        metadata: { resources: metadataWire(lorebook.metadata).resources },
         entries: lorebook.entries.map((entry) => serializeLorebookEntry(entry as EntryLike, { includeIdentity: true })),
     }
 }

@@ -123,7 +123,7 @@ describe('useCardDraft', () => {
 
     it('maps a voice write refusal to its copy key and hands the failure to onError', async () => {
         vi.spyOn(apiService, 'getCardDraft').mockResolvedValue({ id: 'c5', is_draft: false, latest_version_number: 0 })
-        const refusal = new ApiError(422, 'Plan locked', { code: 'voice_plan_locked' })
+        const refusal = new ApiError(422, 'Plan locked', { code: 'voice_group_locked' })
         vi.spyOn(apiService, 'saveCardDraft').mockRejectedValue(refusal)
         const onError = vi.fn()
         const { result } = renderHook(() => useCardDraft({ cardType: 'character', cardId: 'c5' }))
@@ -135,7 +135,7 @@ describe('useCardDraft', () => {
         })
         expect(ok).toBe(false)
         expect(onError).toHaveBeenCalledExactlyOnceWith(refusal)
-        await waitFor(() => expect(result.current.error).toBe('voices.errors.planLocked'))
+        await waitFor(() => expect(result.current.error).toBe('voices.errors.groupLocked'))
     })
 
     it('keeps the generic draftSave key for a non-voice failure and still reports it', async () => {

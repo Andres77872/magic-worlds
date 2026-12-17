@@ -11,6 +11,8 @@
  * A pure view: the host says what is picked and receives the change.
  */
 import { useMemo, type ReactNode } from 'react'
+import { imagePriceText, imageTariff } from '@/features/credits/imagePrice'
+import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ImageIcon, KeyRound } from 'lucide-react'
 import type { ImageDefaultProblem, ImageProfile, ImageProvider } from '@/shared/types/imageProfile.types'
@@ -72,13 +74,17 @@ export function ImageModelPickerView({ variant = 'field', label, status, models,
     const fallback = defaultId ? models.find(profile => profile.profile_id === defaultId) : undefined
     const active = chosen ?? fallback
     const providerName = (profile: ImageProfile) => profile.key_endpoint?.label ?? t(`imageProfiles.providers.${profile.provider}`)
-    const price = (profile: ImageProfile) => profile.credential_mode === 'user_byok'
-        ? t('aiModels.image.byok') : t('aiModels.image.credits', { count: profile.credit_cost })
+    const { balance } = useCredits()
+    const price = (profile: ImageProfile) => {
+        if (profile.credential_mode === 'user_byok') return t('aiModels.image.byok')
+        return imagePriceText(balance, profile, t)
+    }
     const needsKey = (profile: ImageProfile | undefined) => profile?.credential_mode === 'user_byok' && !keys.held.includes(profile.provider)
 
     const groups = useMemo((): ComboboxGroup[] => {
         const option = (profile: ImageProfile): ComboboxOption => ({
             value: profile.profile_id, label: profile.name,
+            disabled: !!balance && profile.credential_mode === 'platform' && !imageTariff(balance, profile),
             description: `${profile.model_display_name ?? profile.model_id} · ${price(profile)}`,
             keywords: [profile.model_display_name ?? '', profile.model_id, profile.provider],
             trailing: profile.credential_mode === 'user_byok' && !keys.held.includes(profile.provider)
@@ -93,18 +99,18 @@ export function ImageModelPickerView({ variant = 'field', label, status, models,
                 description: fallback ? `${t(`aiModels.image.follow.${follows}`)} · ${fallback.model_display_name ?? fallback.model_id} · ${price(fallback)}`
                     : t('aiModels.image.follow.none'),
                 keywords: [fallback?.model_display_name ?? '', t(`aiModels.origin.${follows}`)],
-                disabled: !fallback,
+                disabled: !fallback || (!!balance && fallback.credential_mode === 'platform' && !imageTariff(balance, fallback)),
             }] },
             { id: 'app', label: t('aiModels.image.groups.app'), options: models.filter(profile => profile.scope === 'system' && listed(profile)).map(option) },
             { id: 'own', label: t('aiModels.image.groups.own'), options: models.filter(profile => profile.scope === 'user' && listed(profile)).map(option) },
         ]
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `price` reads only `t`
-    }, [models, fallback, value, follows, keys.held, t])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- price reads the current balance and translator
+    }, [models, fallback, value, follows, keys.held, t, balance])
 
     const shown: { name: string; state?: string; tone?: PickerTone } = status === 'failed'
         ? { name: t('aiModels.trigger.fallback'), state: t('aiModels.image.state.failed'), tone: 'muted' }
         : !active ? { name: t('aiModels.image.notSet'), state: t('aiModels.image.state.notSet'), tone: 'red' }
-            : { name: active.name,
+            : { name: balance ? active.name + ' · ' + price(active) : active.name,
                 state: saving ? t('aiModels.image.state.saving') : needsKey(active) ? t('aiModels.image.state.needsKey')
                     : chosen ? undefined : t(`aiModels.image.state.${follows}`),
                 tone: needsKey(active) ? 'amber' : 'model' }

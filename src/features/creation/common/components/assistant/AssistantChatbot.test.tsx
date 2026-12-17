@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantConversation, AssistantStreamEvent, AssistantTurnResponse } from '@/shared/types/assistant.types'
 import type { Lorebook } from '@/shared/types/lorebook.types'
@@ -60,7 +60,6 @@ import { cardAssistantAdapter } from './cardAssistantAdapter'
 
 const CONVO = assistantConversationFixture('card', { title: 'Alpha', updated_at: '2026-06-10T10:00:00Z' })
 const OTHER = assistantConversationFixture('card', { conversation_id: 3, title: 'Beta', updated_at: '2026-06-09T10:00:00Z' })
-const CARD_ASSISTANT_POSITION_KEY = 'magic_worlds:assistant_position:v1:card-assistant'
 
 function cardProps(overrides: Record<string, unknown> = {}) {
     return {
@@ -77,7 +76,7 @@ function openPanel(name = /open card assistant/i) {
     fireEvent.click(screen.getByRole('button', { name }))
 }
 
-function sendMessage(text: string, placeholder = /ask for a change/i) {
+function sendMessage(text: string, placeholder = /write a message/i) {
     fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value: text } })
     fireEvent.click(screen.getByRole('button', { name: /send message/i }))
 }
@@ -94,7 +93,6 @@ beforeEach(() => {
     mocks.workspace = createWorkspaceTestState({ api: mocks })
     vi.clearAllMocks()
     navigation.currentHash = ''
-    localStorage.removeItem(CARD_ASSISTANT_POSITION_KEY)
     mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
     mocks.createAssistantConversation.mockResolvedValue({ conversation: CONVO, messages: [], target: null, target_cas: null })
     mocks.getAssistantConversation.mockResolvedValue({ conversation: CONVO, messages: [], target: null, target_cas: null })
@@ -144,7 +142,7 @@ describe('AssistantChatbot (card)', () => {
         expect(navigation.replaceHash).not.toHaveBeenCalled()
     })
 
-    it('opens the panel from the FAB and shows the empty state with suggestions', async () => {
+    it('opens the panel from its visible launcher and shows the empty state with suggestions', async () => {
         render(<AssistantChatbot {...cardProps()} />)
 
         openPanel()
@@ -155,65 +153,82 @@ describe('AssistantChatbot (card)', () => {
         expect(mocks.listAssistantConversations).toHaveBeenCalledWith({ kind: 'card', card_type: 'world' }, expect.any(Object))
     })
 
-    it('drags the floating panel from the header grip and persists the position', () => {
+    it('keeps unsent text on Escape and brings focus back to the header', async () => {
         render(<AssistantChatbot {...cardProps()} />)
-
+        const launcher = screen.getByRole('button', { name: /open card assistant/i })
+        expect(launcher).toHaveTextContent('Assistant')
+        launcher.focus()
         openPanel()
-        const dialog = screen.getByRole('dialog', { name: /card assistant/i })
-        vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
-            x: 460,
-            y: 40,
-            left: 460,
-            top: 40,
-            right: 880,
-            bottom: 680,
-            width: 420,
-            height: 640,
-            toJSON: () => ({}),
-        } as DOMRect)
-
-        const handle = screen.getByRole('button', { name: /drag assistant/i })
-        fireEvent.pointerDown(handle, { pointerId: 5, button: 0, clientX: 470, clientY: 50 })
-        fireEvent.pointerMove(handle, { pointerId: 5, clientX: 520, clientY: 90 })
-        fireEvent.pointerUp(handle, { pointerId: 5, clientX: 520, clientY: 90 })
-
-        expect(dialog).toHaveStyle({ left: '510px', top: '80px' })
-        expect(JSON.parse(localStorage.getItem(CARD_ASSISTANT_POSITION_KEY) ?? 'null')).toEqual({ x: 510, y: 80 })
+        const input = await screen.findByRole('textbox')
+        fireEvent.change(input, { target: { value: 'Make it foggy' } })
+        fireEvent.keyDown(input, { key: 'Escape' })
+        await waitFor(() => expect(launcher).toHaveFocus())
+        expect(screen.queryByRole('dialog')).toBeNull()
+        openPanel()
+        expect(await screen.findByRole('textbox')).toHaveValue('Make it foggy')
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
     })
 
-    it('restores and clamps a saved floating panel position', async () => {
-        localStorage.setItem(CARD_ASSISTANT_POSITION_KEY, JSON.stringify({ x: 9999, y: 9999 }))
-        render(<AssistantChatbot {...cardProps()} />)
-
+    it('keeps history readable but blocks editing a historical version', async () => {
+        render(<AssistantChatbot {...cardProps({ historicalVersion: 2 })} />)
         openPanel()
-        const dialog = screen.getByRole('dialog', { name: /card assistant/i })
-        const expectedX = Math.max(16, window.innerWidth - 420 - 16)
-        const expectedY = Math.max(16, window.innerHeight - 640 - 16)
-
-        await waitFor(() => expect(dialog).toHaveStyle({ left: `${expectedX}px`, top: `${expectedY}px` }))
+        expect(await screen.findByText(/Viewing version 2/)).toBeVisible()
+        expect(screen.getByRole('textbox')).toBeDisabled()
+        expect(screen.queryByText('Invent a world from scratch')).toBeNull()
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
     })
 
-    it('keeps the close control clickable while the header has a drag handle', () => {
-        render(<AssistantChatbot {...cardProps()} />)
-
-        openPanel()
-        fireEvent.click(screen.getByRole('button', { name: /close card assistant/i }))
-
-        expect(screen.queryByRole('dialog', { name: /card assistant/i })).toBeNull()
-    })
-
-    it('clicking a suggestion chip sends its prompt through the stream', async () => {
+    it('a suggestion drafts editable text and only Send starts a turn', async () => {
         render(<AssistantChatbot {...cardProps()} />)
 
         openPanel()
         await waitFor(() => expect(screen.getByText('Invent a world from scratch')).toBeInTheDocument())
         fireEvent.click(screen.getByText('Invent a world from scratch'))
+        expect(mocks.createAssistantConversation).not.toHaveBeenCalled()
+        expect(screen.getByRole('textbox')).toHaveValue('Invent a world where the tide rises only once a year.')
+        expect(screen.getByRole('textbox')).toHaveFocus()
+        sendMessage('Invent a world where the tide rises twice a year.')
 
         await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
         expect(mocks.streamAssistantMessage.mock.calls[0][1]).toMatchObject({
             kind: 'card',
-            message: expect.stringContaining('Invent a new world from scratch'),
+            message: 'Invent a world where the tide rises twice a year.',
         })
+    })
+
+    it('does not let a late save overwrite an editor that switched to a historical version', async () => {
+        let finish: (() => void) | undefined
+        const props = cardProps()
+        mocks.streamAssistantMessage.mockImplementation(((_id, _body, emit, options) => new Promise<void>(resolve => {
+            finish = () => {
+                emit(finalEvent(options.requestId, {
+                    target: { id: 'world-1', name: 'A new world' } as AssistantTurnResponse<'card'>['target'],
+                    applied_actions: [{ type: 'replace_card', target_id: 'world-1' }],
+                }, { ...CONVO, card_id: 'world-1' }))
+                resolve()
+            }
+        })) satisfies StreamHandler)
+        const { rerender } = render(<AssistantChatbot {...props} />)
+        openPanel()
+        sendMessage('Make a new world')
+        await waitFor(() => expect(finish).toBeDefined())
+        rerender(<AssistantChatbot {...props} historicalVersion={2} />)
+        await act(async () => finish?.())
+        expect(props.onTarget).not.toHaveBeenCalled()
+        expect(screen.queryByRole('button', { name: 'Load in editor' })).toBeNull()
+        expect(screen.getByRole('textbox')).toBeDisabled()
+    })
+
+    it('keeps the panel open when Escape dismisses the history menu', async () => {
+        render(<AssistantChatbot {...cardProps()} />)
+        openPanel()
+        const history = screen.getByRole('button', { name: 'Conversations' })
+        await waitFor(() => expect(history).toBeEnabled())
+        fireEvent.click(history)
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(screen.getByRole('dialog')).toBeVisible()
+        expect(history).toHaveFocus()
     })
 
     it('renders assistant replies as markdown', async () => {
@@ -358,7 +373,7 @@ describe('AssistantChatbot (card)', () => {
         await waitFor(() => expect(screen.getByText(/saved card snapshot/i)).toBeInTheDocument())
         expect(onTarget).not.toHaveBeenCalled()
 
-        fireEvent.click(screen.getByRole('button', { name: /apply to form/i }))
+        fireEvent.click(screen.getByRole('button', { name: /load in editor/i }))
         await waitFor(() => expect(onTarget).toHaveBeenCalledWith(snapshot, { organizationWarnings: [] }))
     })
 
@@ -389,7 +404,7 @@ describe('AssistantChatbot (card)', () => {
         await waitFor(() => expect(screen.getByText('This assistant is switched off on this server.')).toBeInTheDocument())
         expect(screen.queryByText('Invent a world from scratch')).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Hello' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Hello' } })
         expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
     })
 })
@@ -429,7 +444,7 @@ describe('AssistantChatbot (lorebook)', () => {
         expect(screen.getByText('Create a new lorebook')).toBeInTheDocument()
         expect(mocks.listAssistantConversations).toHaveBeenCalledWith({ kind: 'lorebook' }, expect.any(Object))
 
-        sendMessage('Add a guild', /ask for a lorebook change/i)
+        sendMessage('Add a guild', /write a message/i)
 
         expect(await screen.findByText('Lorebook saved')).toBeInTheDocument()
         expect(onTarget).not.toHaveBeenCalled()

@@ -27,7 +27,7 @@ export const ACCEPTANCE_MODELS = [STANDARD_MODEL_ID] as const
 // ---- Catalog enums, in display order ----
 
 export const CATALOG_STATUSES: VoiceCatalogStatus[] = ['draft', 'active', 'hidden', 'deprecating', 'removed', 'blocked', 'failed']
-export const CATALOG_VISIBILITIES: VoiceVisibility[] = ['admin', 'public', 'plan_gated']
+export const CATALOG_VISIBILITIES: VoiceVisibility[] = ['admin', 'public', 'group_restricted']
 export const SOURCE_KINDS: VoiceSourceKind[] = [
     'owned_reference', 'licensed_reference',
     'designed',

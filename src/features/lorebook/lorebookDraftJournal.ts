@@ -70,6 +70,9 @@ export function openLorebookDraft(scope: string | null, hash: string, editing: L
             else key = sessionStorage.getItem(`${scope}:active`)
         } catch { /* A fresh tab still has an identity in its URL. */ }
     }
+    if (scope && !key && !fresh && editing?.id) {
+        try { key = sessionStorage.getItem(`${scope}:book:${editing.id}`) } catch { /* storage unavailable */ }
+    }
     const found = read(scope, key)
     if (found && (explicit || !editing?.id || found.draft.id === editing.id)) return found
     const draft = fresh || explicit ? blank() : editing ?? blank()
@@ -88,7 +91,8 @@ export function saveLorebookDraft(scope: string | null, state: Checkpoint) {
             base: state.base === state.draft ? 'draft' : state.base,
             submitted: state.submitted === state.draft ? 'draft' : state.submitted,
         }))
-        sessionStorage.setItem(`${scope}:active`, state.key)
+        if (state.draft.id) sessionStorage.setItem(`${scope}:book:${state.draft.id}`, state.key)
+        else sessionStorage.setItem(`${scope}:active`, state.key)
         // Only opaque pointers leave the tab. The authored draft is tab-local.
         if (state.conversationId && !chatOwnsAnotherDraft(scope, state.conversationId, state.key))
             localStorage.setItem(`${scope}:chat:${state.conversationId}`, state.key)
@@ -99,6 +103,8 @@ export function saveLorebookDraft(scope: string | null, state: Checkpoint) {
 export function finishLorebookDraft(scope: string | null, key: string) {
     if (!scope) return
     try {
+        const id = read(scope, key)?.draft.id
+        if (id && sessionStorage.getItem(`${scope}:book:${id}`) === key) sessionStorage.removeItem(`${scope}:book:${id}`)
         sessionStorage.removeItem(`${scope}:draft:${key}`)
         if (sessionStorage.getItem(`${scope}:active`) === key) sessionStorage.removeItem(`${scope}:active`)
         // The independent chat -> key pointer stays valid: the chat may

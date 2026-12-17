@@ -151,6 +151,8 @@ export interface ChatImageGeneration extends ChatImageGenerationSummary {
  */
 export interface ChatImageRequest {
     generate: boolean
+    max_credits?: number
+    profile_version?: number
     image_profile_id?: string
     credentials?: { api_key: string }
 }
@@ -337,7 +339,7 @@ export type ChatSocketServerMessage = ChatFrameIdentity & (
     | { type: 'ready'; capabilities?: ChatSocketCapabilities }
     | { type: 'speakers'; roster: ChatSpeakerRosterEntry[]; narrator?: ChatNarratorIdentity | null }
     | { type: 'delta'; content: string }
-    | { type: 'metadata'; forwardOptions?: ForwardOption[]; imagePrompt?: string }
+    | { type: 'metadata'; credit_receipt?: import('./credits.types').TaskCredit; forwardOptions?: ForwardOption[]; imagePrompt?: string }
     | { type: 'segments'; responseFormat: string; segments: ChatResponseSegment[]; displayText?: string }
     | { type: 'image_job'; adventure_id: number; assistant_message_id: number; turn_id: string; job_id: string; status: Extract<ImageLifecycleStatus, 'pending' | 'in_progress' | 'mirroring'>; status_url: string; result_url: string; generation?: ChatImageGenerationSummary | null }
     | { type: 'image_complete'; adventure_id: number; assistant_message_id: number; turn_id: string; job_id: string; status: 'completed'; assets: ChatImageAsset[]; status_url?: string; result_url?: string; generation?: ChatImageGenerationSummary | null }
@@ -351,7 +353,7 @@ export type ChatSocketServerMessage = ChatFrameIdentity & (
      * `partial` (with `interrupted`): the server stored the text the reader saw of the stopped turn with it.
      * A completed turn whose follow-up metadata call failed has no `metadata` frame and `image_scheduled` false.
      */
-    | { type: 'done'; interrupted?: boolean; partial?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean }
+    | { type: 'done'; credit_receipt?: import('./credits.types').TaskCredit; replayed?: boolean; interrupted?: boolean; partial?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean }
     /** `partial`: the server stored the text the reader saw of the failed turn with it. */
     | { type: 'error'; message: string; category?: string; code?: string; partial?: boolean }
     | { type: 'pong' }

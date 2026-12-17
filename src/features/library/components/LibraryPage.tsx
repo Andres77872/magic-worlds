@@ -1,3 +1,4 @@
+import { AskAssistantButton } from '@/features/appAssistant/components/AskAssistantButton'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * LibraryPage — the Workspace R1 unified card browser (document 08 "Selected
@@ -772,6 +773,7 @@ export function LibraryPage() {
                 size="lg"
                 actions={
                     <div className="flex flex-wrap items-center gap-3">
+                        <AskAssistantButton />
                         {isGroupChatsFeatureEnabled() && !readOnly && !inCollection && (
                             <Button
                                 variant="secondary"

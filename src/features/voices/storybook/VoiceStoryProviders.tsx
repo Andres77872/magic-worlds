@@ -4,6 +4,7 @@
  * stub that reports where an action would go instead of navigating.
  */
 import { useState, type ComponentProps, type ReactNode } from 'react'
+import { CreditsProvider } from '@/features/credits/CreditsProvider'
 import { AuthContext } from '@/app/providers/AuthProvider'
 import { NavigationContext } from '@/app/providers/NavigationProvider'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
@@ -60,7 +61,7 @@ export function VoiceStoryProviders({ children }: { children: ReactNode }) {
             <NavigationContext.Provider value={navigation}>
                 <WorkspaceContext.Provider value={workspace}>
                     {notice && <p role="status" className="mb-3 font-ui text-caption text-fg-subtle">{notice}</p>}
-                    {children}
+                    <CreditsProvider>{children}</CreditsProvider>
                 </WorkspaceContext.Provider>
             </NavigationContext.Provider>
         </AuthContext.Provider>

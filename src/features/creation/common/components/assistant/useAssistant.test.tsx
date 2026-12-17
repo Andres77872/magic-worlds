@@ -830,7 +830,7 @@ describe.each(KINDS)('useAssistant (%s): history', (kind) => {
         expect(result.current.notice).toEqual({ kind: 'error', message: i18n.t('creation.common.assistant.notices.deleteBusy') })
     })
 
-    it('ignores late callbacks after closing and sending a newer request', async () => {
+    it('preserves a turn on close and ignores late callbacks after an explicit stop', async () => {
         const first = controllableStream()
         const { result, props } = await mount(kind)
         let firstPending!: Promise<void>
@@ -838,12 +838,15 @@ describe.each(KINDS)('useAssistant (%s): history', (kind) => {
         await waitFor(() => expect(first.emit).toBeDefined())
         const late = first.emit!
         act(() => result.current.closePanel())
+        expect(result.current.status).toBe('streaming')
+        act(() => result.current.openPanel())
+        act(() => result.current.stop())
+        await act(async () => { await firstPending })
         const second = controllableStream()
         second.emit = undefined
         let secondPending!: Promise<void>
         act(() => { secondPending = result.current.send('Second') })
         await waitFor(() => expect(second.emit).toBeDefined())
-        await act(async () => { await firstPending })
         expect(result.current.status).toBe('streaming')
         act(() => late({ type: 'assistant_delta', delta: 'Stale' }))
         act(() => late(finalEvent(kind, first.requestId!, kind === 'app' ? {} : { target: SAVED[kind] } as Partial<AssistantTurnResponse>)))
@@ -1456,13 +1459,13 @@ describe('requests refused before they were admitted', () => {
         expect(streamCalls()[1][3].requestId).not.toBe(streamCalls()[0][3].requestId)
     })
 
-    it('explains how to switch modes for an unavailable tool but keeps stream errors separate', async () => {
+    it('explains which permissions to check for an unavailable tool but keeps stream errors separate', async () => {
         mocks.streamAssistantMessage
             .mockRejectedValueOnce(new ApiError(403, 'Unavailable', { code: 'ASSISTANT_TOOL_UNAVAILABLE' }))
             .mockRejectedValueOnce(new ApiError(502, 'Bad stream', { code: 'LLM_EXECUTION_STREAM_INVALID' }))
         const { result } = await mount('app')
         await act(async () => { await result.current.send('Create a character card') })
-        expect(result.current.notice?.message).toContain('Edit selected')
+        expect(result.current.notice?.message).toBe(i18n.t('creation.common.assistant.notices.toolUnavailableInAsk'))
         await act(async () => { await result.current.send('What characters do I have?') })
         expect(result.current.notice?.message).toBe(i18n.t('llmProfiles.recovery.LLM_EXECUTION_STREAM_INVALID'))
     })

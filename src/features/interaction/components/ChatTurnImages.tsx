@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { useTranslation } from 'react-i18next'
 import { ImagePlus, Info, KeyRound, RefreshCw, RotateCcw } from 'lucide-react'
 import type { ChatImageError, ChatImageGeneration } from '../../../shared'
@@ -153,6 +154,8 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
+    const creditMessage = llmRecoveryMessage(failure.error, t)
+    if (creditMessage) return <SceneImageNotice>{creditMessage}</SceneImageNotice>
     if (isKeyNeeded(failure.error)) {
         const addKey = actions?.addKeyAndGenerate
         return (

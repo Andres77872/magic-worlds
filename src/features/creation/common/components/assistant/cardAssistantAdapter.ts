@@ -65,9 +65,12 @@ export const cardAssistantAdapter: AssistantAdapter<'card'> = {
             kind: 'card',
             message,
             card_type: binding.cardType,
-            current: normalizedCurrentCard(binding.current, binding.targetId, binding.cardType, bound.target),
+            current: binding.savedOnly ? null : normalizedCurrentCard(binding.current, binding.targetId, binding.cardType, bound.target),
             expected_revision: bound.cas.revision,
             expected_content_hash: bound.cas.content_hash,
         }
-        : { kind: 'card', message, card_type: binding.cardType, current: null },
+        : {
+            kind: 'card', message, card_type: binding.cardType, current: null,
+            ...(binding.cardType === 'character' && binding.current.role === 'persona' ? { creation_role: 'persona' as const } : {}),
+        },
 }

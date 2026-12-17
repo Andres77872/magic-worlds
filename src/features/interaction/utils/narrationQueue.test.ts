@@ -70,7 +70,7 @@ describe('narrationQueue clip classes', () => {
         expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'moderation_unavailable' })).toBe('interaction.narration.moderationUnavailable')
         expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'voice_unavailable' })).toBe('interaction.narration.voiceUnavailable')
         expect(narrationErrorKey({ category: 'rate_limited', detail: 'x', code: 'rate_limited' })).toBe('voices.errors.rateLimited')
-        expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'voice_not_eligible' })).toBe('voices.errors.freeNotEligible')
+        expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'voice_not_eligible' })).toBe('voices.errors.activationRequired')
         expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'narration_paused' })).toBe('voices.errors.budgetUnavailable')
         expect(narrationErrorKey({ category: 'unavailable', detail: 'x', code: 'auto_narration_paused' })).toBe('interaction.narration.autoPaused')
         expect(narrationErrorKey({ category: 'failed', detail: 'x', code: 'something_new' })).toBeNull()

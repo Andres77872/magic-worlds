@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { LorebookIssue } from '@/shared'
-import { Badge, Icon, cx } from '@/ui/primitives'
+import { Badge, Button, Icon, cx } from '@/ui/primitives'
 
 const ISSUE_VIEW = {
     info: { icon: Info, badge: 'neutral' as const, className: 'border-parchment-50/10 bg-parchment-50/[.04]' },
@@ -11,7 +11,7 @@ const ISSUE_VIEW = {
 
 /** Issue codes with a localized message template under `lorebookStudio.issues.message.*`. */
 const LOCALIZED_CODES = new Set([
-    'name_required',
+    'name_required', 'name_size', 'entry_title', 'entry_number', 'entry_regex_invalid', 'secondary_needed', 'entry_token_budget_invalid', 'scan_depth_invalid', 'token_budget_invalid',
     'empty_book',
     'entry_content_required',
     'entry_keys_missing',
@@ -20,7 +20,7 @@ const LOCALIZED_CODES = new Set([
     'duplicate_key',
 ])
 
-export function LorebookIssueList({ issues }: { issues: LorebookIssue[] }) {
+export function LorebookIssueList({ issues, onSelect }: { issues: LorebookIssue[]; onSelect?: (id: string) => void }) {
     const { t } = useTranslation()
 
     if (issues.length === 0) {
@@ -50,7 +50,8 @@ export function LorebookIssueList({ issues }: { issues: LorebookIssue[] }) {
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Badge tone={view.badge}>{issue.code.replace(/_/g, ' ')}</Badge>
-                                {issue.entryId && (
+                                {issue.entryId && onSelect && <Button size="sm" variant="ghost" onClick={() => onSelect(issue.entryId!)}>{t('lorePlan.go')}</Button>}
+                                {issue.entryId && !onSelect && (
                                     <span className="font-mono text-meta text-parchment-400">{issue.entryId.slice(0, 8)}</span>
                                 )}
                             </div>

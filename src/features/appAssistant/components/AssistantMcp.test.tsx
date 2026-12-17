@@ -16,6 +16,26 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
 }
 
 describe('Assistant MCP connections', () => {
+    it('shows the MCP name and actions without changing the shared selection', async () => {
+        const api = service({ ...access, groups: ['cards_read'] })
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        const read = await dialog.findByRole('button', { name: /Read and search cards · 4 MCP actions/ })
+        const edit = dialog.getByRole('button', { name: /Create and edit cards · 10 MCP actions/ })
+        expect(dialog.queryByText('mw_cards_read')).toBeNull()
+        fireEvent.click(read)
+        expect(dialog.getByText('mw_cards_read')).toBeVisible()
+        expect(dialog.getByText('context · search · read · map')).toBeVisible()
+        fireEvent.click(edit)
+        expect(dialog.getByText('mw_cards_edit')).toBeVisible()
+        expect(dialog.getByText(/create · replace · patch/)).toBeVisible()
+        expect(dialog.getByRole('switch', { name: 'Create and edit cards' })).not.toBeChecked()
+        expect(dialog.getByRole('button', { name: 'Save permissions' })).toBeDisabled()
+        expect(api.saveMcpAccess).not.toHaveBeenCalled()
+        expect(api.getMcpAccess).toHaveBeenCalledOnce()
+    })
+
     it('pages the review queue, retains the current page on failure and only decides on the visible change', async () => {
         const change = (title: string): McpOperation => ({
             title, group: 'cards_edit', preparation_id: title, state: 'pending', review_hash: title.repeat(64),

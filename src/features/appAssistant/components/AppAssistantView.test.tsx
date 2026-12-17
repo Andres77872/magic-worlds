@@ -65,12 +65,32 @@ describe('AppAssistantView', () => {
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     })
 
-    it('greets with what it can read and sends a starter question in the reader’s language', () => {
+    it('greets with what it can read and drafts a starter question in the reader’s language', () => {
         const view = props()
         render(<AppAssistantView {...view} />)
         expect(screen.getByTestId('assistant-knowledge-summary')).toHaveTextContent('12 cards · 3 lorebooks')
         fireEvent.click(screen.getByRole('button', { name: /Summarize my library/ }))
+        expect(view.onSend).not.toHaveBeenCalled()
+        expect(screen.getByRole('textbox')).toHaveFocus()
+        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
         expect(view.onSend).toHaveBeenCalledWith(expect.stringMatching(/^Summarize my library: /))
+    })
+
+    it('retains the next question when the first message acquires an id, isolated by thread and workspace', () => {
+        const view = props({ draftScope: 'author/workspace' })
+        const active = { conversation_id: 4, kind: 'app' as const, title: 'New world' }
+        const { rerender } = render(<AppAssistantView {...view} status="streaming" />)
+        const input = () => screen.getByRole('textbox')
+        fireEvent.change(input(), { target: { value: 'And the islands?' } })
+        rerender(<AppAssistantView {...view} status="streaming" activeConversation={active} />)
+        expect(input()).toHaveValue('And the islands?')
+        rerender(<AppAssistantView {...view} activeConversation={{ ...active, conversation_id: 8 }} />)
+        expect(input()).toHaveValue('')
+        rerender(<AppAssistantView {...view} draftScope="author/other" activeConversation={active} />)
+        expect(input()).toHaveValue('')
+        rerender(<AppAssistantView {...view} activeConversation={active} />)
+        expect(input()).toHaveValue('And the islands?')
+        expect(view.onSend).not.toHaveBeenCalled()
     })
 
     it('keeps the history readable but sends nothing while the workspace is archived', () => {
@@ -336,7 +356,7 @@ describe('AppAssistantView', () => {
             turns: [turn(1, 'user', 'Make her an archivist.'), turn(2, 'assistant', 'Done.')],
         })
         render(<AppAssistantView {...view} />)
-        const thread = screen.getByRole('region', { name: 'Assistant' })
+        const thread = screen.getByRole('region', { name: 'General assistant' })
         expect(within(thread).getByRole('banner')).toHaveTextContent('CharacterMira Vell')
         expect(within(thread).getByText('Make her an archivist.')).toBeInTheDocument()
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -358,7 +378,9 @@ describe('AppAssistantView', () => {
     it('shows what reaches the model and lets the reader toggle sources and focus', () => {
         const view = props()
         render(<AppAssistantView {...view} />)
-        const panel = screen.getByRole('complementary', { name: 'What the assistant knows' })
+        expect(screen.queryByRole('switch')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Show what the assistant knows' }))
+        const panel = screen.getByRole('dialog', { name: 'What the assistant knows' })
         expect(within(panel).getByText('3 lorebooks')).toBeInTheDocument()
 
         const lorebooks = within(panel).getByRole('switch', { name: 'Include Lorebooks' })

@@ -207,6 +207,7 @@ export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, 
                 onClone={codex.cloneLorebookEntries}
             />}
             <CodexEntryDrawer
+                visibilityOptions={codex.visibilityOptions}
                 workspaceId={workspaceId}
                 entry={editingEntry?(codex.resolveEntry(editingEntry.id)??editingEntry):null}
                 busy={codex.busy||Boolean(codex.pending)}

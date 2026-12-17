@@ -12,7 +12,7 @@ import { authSession } from '@/infrastructure/api/authSession'
 import { adventures, characters, characterChats, worlds } from '@/ui/components/lists/fixtures'
 import { libraryCardToSnapshotCard } from '@/features/interaction/utils/adventureSnapshot'
 import type { Adventure, CallSummary, CatalogQuery, PreviewTextItem, VoiceContextQuery, VoicePresetV2 } from '@/shared'
-import { CAPABILITIES_EL_PLUS, CATALOG_ELDRIN, CATALOG_MAREN_HOUSE, CATALOG_PAGE, voiceContext } from '@/features/voices/fixtures'
+import { ELEVENLABS_CAPABILITIES, CATALOG_ELDRIN, CATALOG_MAREN_HOUSE, CATALOG_PAGE, voiceContext } from '@/features/voices/fixtures'
 import * as voiceConsole from './voices/fixtures'
 
 export type AuditState = 'populated' | 'empty' | 'loading' | 'error' | 'signed-out' | 'restricted'
@@ -67,7 +67,7 @@ export function installPlayAdminAuditApi(state: AuditState = 'populated') {
     Object.assign(target, {
         // Workspace-scoped clients answer from the same offline fakes.
         withWorkspace: () => apiService,
-        getVoiceCapabilities: () => load(CAPABILITIES_EL_PLUS),
+        getVoiceCapabilities: () => load(ELEVENLABS_CAPABILITIES),
         // The shared voice data (the voice picker, Voice Studio): one read of everything a voice screen shows.
         getVoiceContext: (_held?: unknown, query: VoiceContextQuery = {}) => load(voiceContext({
             saved: empty ? [] : auditPresets,

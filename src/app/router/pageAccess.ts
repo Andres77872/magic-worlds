@@ -6,7 +6,7 @@ import type { PageType } from '@/shared/types'
  * - `private`: workspace content (cards, sessions, chats, calls, lorebooks,
  *   resources, stories, media, assistant). Waits for the workspace handshake and
  *   shows the blocking unavailable/stale states.
- * - `account`: account-wide pages (profile, billing, model/image profiles,
+ * - `account`: account-wide pages (profile, model/image profiles,
  *   voices, notifications, admin consoles). Never wait for the handshake.
  * - `public`: no workspace content (landing, community, shared card, docs,
  *   legal, auth flows). Never wait for the handshake; a guest may still see a
@@ -38,11 +38,10 @@ export const PAGE_ACCESS: Readonly<Record<PageType, PageAccess>> = {
     'ai-settings': 'account',
     'admin-llm-profiles': 'account',
     'admin-image-profiles': 'account',
-    billing: 'account',
     'voice-studio': 'account',
     'admin-voices': 'account',
     'admin-credit-codes': 'account',
-    'admin-membership': 'account',
+    'admin-accounts': 'account',
     docs: 'public',
     about: 'public',
     contact: 'public',
@@ -77,7 +76,7 @@ export function pageNeedsWorkspace(page: PageType, isAuthenticated: boolean): bo
  *
  * Pages that already have a guest mode stay off this list: the creators (draft,
  * then sign in to save), story (reauthentication gate), assistant, profile
- * (email credit-claim links), billing, the model/image/voice settings, admin
+ * (email credit-claim links), the model/image/voice settings, admin
  * consoles, and the session pages a guest can only reach through a link.
  */
 export type GuestGateKind = 'library' | 'play' | 'media' | 'notifications' | 'community'

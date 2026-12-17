@@ -158,7 +158,7 @@ describe('AdventureCreator AI generation', () => {
         render(<AdventureCreator />)
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: 'Generate a volcano heist' } })
+        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a volcano heist' } })
         fireEvent.click(screen.getByRole('button', { name: /send message/i }))
 
         await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))
@@ -199,7 +199,7 @@ describe('AdventureCreator AI generation', () => {
         // current card would have no cast or world, and the patch would delete them.
         mocks.setEditingTemplate.mockImplementation((value: Record<string, unknown> | null) => { mocks.editingTemplate = value })
         const send = async (text: string) => {
-            fireEvent.change(screen.getByPlaceholderText(/ask for a change/i), { target: { value: text } })
+            fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: text } })
             fireEvent.click(screen.getByRole('button', { name: /send message/i }))
         }
         try {
@@ -552,7 +552,7 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
 
     it.each([
         ['voice_not_eligible', 'This voice can’t be picked right now. Choose another.'],
-        ['voice_plan_locked', 'Your plan doesn’t include this voice option.'],
+        ['voice_group_locked', 'Your account does not have access to this voice.'],
         ['voice_invalid', 'This voice choice isn’t valid. Choose the voice again.'],
     ])('shows the voice copy for a 422 %s and stays in the editor', async (code, copy) => {
         mocks.updateAdventureTemplate.mockRejectedValue(refusal(422, code))
@@ -575,13 +575,13 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
     })
 
     it('a refused cover save shows the voice copy instead of the media error', async () => {
-        mocks.updateAdventureTemplate.mockRejectedValue(refusal(422, 'voice_plan_locked'))
+        mocks.updateAdventureTemplate.mockRejectedValue(refusal(422, 'voice_group_locked'))
         mocks.editingTemplate = { ...mocks.editingTemplate, image_url: '/generated-images/old.png' }
         render(<AdventureCreator />)
 
         fireEvent.click(screen.getByRole('button', { name: /remove image/i }))
 
-        expect(await screen.findByText('Your plan doesn’t include this voice option.')).toBeInTheDocument()
+        expect(await screen.findByText('Your account does not have access to this voice.')).toBeInTheDocument()
     })
 })
 

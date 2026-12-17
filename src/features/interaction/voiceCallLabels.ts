@@ -83,7 +83,7 @@ const CALL_ERROR_CODE_KEY: Record<string, string> = {
     // Voice gates (D26, D37; 09 §2.2): attestation, token bucket, Free prerequisites, spent budget.
     attestation_required: 'attestation.callRequired',
     rate_limited: 'voices.errors.rateLimited',
-    voice_not_eligible: 'voices.errors.freeNotEligible',
+    voice_not_eligible: 'voices.errors.activationRequired',
     narration_paused: 'voices.errors.budgetUnavailable',
     // `voice_error{category:"tts_unavailable", code}` (03 §5.8, 08 §5.8; 09 §4.6): the code
     // picks the copy so these never read as the generic provider failure.

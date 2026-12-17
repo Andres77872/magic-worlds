@@ -5,10 +5,10 @@ import { Icon } from './Icon'
 import { Badge } from './Badge'
 import { Tabs, TabPanel, type TabOption } from './Tabs'
 
-type Section = 'membership' | 'usage' | 'sharing' | 'account' | 'security'
+type Section = 'credits' | 'usage' | 'sharing' | 'account' | 'security'
 
 const sections: TabOption<Section>[] = [
-  { value: 'membership', label: 'Membership', icon: <Icon icon={CreditCard} size={16} /> },
+  { value: 'credits', label: 'Credits', icon: <Icon icon={CreditCard} size={16} /> },
   { value: 'usage', label: 'Usage', icon: <Icon icon={Activity} size={16} /> },
   { value: 'sharing', label: 'Shared cards', icon: <Icon icon={Share2} size={16} /> },
   { value: 'account', label: 'Account', icon: <Icon icon={Mail} size={16} /> },
@@ -40,7 +40,7 @@ const meta = {
     'aria-label': 'Profile sections',
     idBase: 'demo',
     options: sections,
-    value: 'membership',
+    value: 'credits',
     onChange: () => {},
   },
 } satisfies Meta<typeof Tabs<Section>>
@@ -57,9 +57,9 @@ function TabsDemo({
   variant?: 'underline' | 'pill'
   options?: TabOption<Section>[]
 }) {
-  const [value, setValue] = useState<Section>('membership')
+  const [value, setValue] = useState<Section>('credits')
   const labels: Record<Section, string> = {
-    membership: 'Plan tiers, pay-as-you-go wallet and credit redemption.',
+    credits: 'Plan tiers, pay-as-you-go wallet and credit redemption.',
     usage: "Today's quota meters and the month-to-date breakdown.",
     sharing: 'Public cards and unlisted share links you control.',
     account: 'The email addresses linked to your account.',
@@ -118,7 +118,7 @@ export const WithTrailingCount: Story = {
   parameters: { controls: { disable: true } },
   render: () => {
     const withCounts: TabOption<Section>[] = [
-      { value: 'membership', label: 'Membership', icon: <Icon icon={CreditCard} size={16} /> },
+      { value: 'credits', label: 'Credits', icon: <Icon icon={CreditCard} size={16} /> },
       { value: 'sharing', label: 'Shared cards', icon: <Icon icon={Share2} size={16} />, trailing: <Badge tone="neutral">12</Badge> },
       { value: 'account', label: 'Account', icon: <Icon icon={Mail} size={16} />, trailing: <Badge tone="ember">2</Badge> },
     ]

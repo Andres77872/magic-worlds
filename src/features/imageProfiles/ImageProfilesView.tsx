@@ -4,6 +4,8 @@
  * models. A player's own image models live in **AI settings**.
  */
 import type { ReactNode } from 'react'
+import { useCredits } from '@/features/credits/context'
+import { imagePriceText } from '@/features/credits/imagePrice'
 import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Crown, ImageIcon, Info, Layers, Loader2, Plus, RefreshCw, Sparkles, Star } from 'lucide-react'
@@ -22,6 +24,7 @@ interface ImageProfilesViewProps {
 
 export function ImageProfilesView({ state }: ImageProfilesViewProps) {
     const { t } = useTranslation()
+    const { balance } = useCredits()
     const { loading, busy, catalog, list, editor, actions } = state
     const items = list?.items ?? []
     const order = (profiles: ImageProfile[]) => [...profiles].sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived'))
@@ -69,7 +72,7 @@ export function ImageProfilesView({ state }: ImageProfilesViewProps) {
                     placeholder={t('imageProfiles.page.globalDefault')} options={globalChoices.map(profile => ({ value: profile.profile_id, label: profile.name,
                         disabled: !profile.available,
                         description: `${profile.model_display_name ?? profile.model_id} · ${profile.available
-                            ? t('imageProfiles.card.credits', { count: profile.credit_cost }) : t('imageProfiles.card.unavailable')}` }))}
+                            ? imagePriceText(balance, profile, t) : t('imageProfiles.card.unavailable')}` }))}
                     onChange={value => { if (value && value !== systemDefault) actions.setGlobalDefault(value) }} />
             </div>}
         </section>

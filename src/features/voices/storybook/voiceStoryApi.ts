@@ -28,7 +28,9 @@ import type {
     VoicePresetV2Write,
     VoicePreviewAllowance,
 } from '@/shared'
-import { CAPABILITIES_EL_PLUS, CATALOG_PAGE, PRESET_V2_USER, voiceContext } from '../fixtures'
+import { creditFixture } from '@/features/credits/credit.fixtures'
+import type { CreditBalance } from '@/shared/types/credits.types'
+import { ELEVENLABS_CAPABILITIES, CATALOG_PAGE, PRESET_V2_USER, voiceContext } from '../fixtures'
 import { STORY_USER_HASH } from './VoiceStoryProviders'
 
 export interface VoiceStoryApiOptions {
@@ -43,11 +45,7 @@ export interface VoiceStoryApiOptions {
     catalog?: CatalogVoice[] | 'unavailable' | 'loading'
     /** Page size of the fake catalog, to show "Load more". */
     catalogPageSize?: number
-    /**
-     * `GET /user/me`'s membership (usage fields, `limits.voice_preview`): the preview
-     * allowance, the credit label and the Studio usage strip. Unset, the read fails.
-     */
-    membership?: Record<string, unknown>
+    balance?: CreditBalance
 }
 
 const STORY_PREVIEW_TEXTS: { items: PreviewTextItem[] } = {
@@ -82,7 +80,7 @@ function storyCatalogPage(catalog: CatalogVoice[], filters: CatalogQuery, cursor
 }
 
 export function installVoiceStoryApi(options: VoiceStoryApiOptions = {}): () => void {
-    const capabilities = options.capabilities ?? CAPABILITIES_EL_PLUS
+    const capabilities = options.capabilities ?? ELEVENLABS_CAPABILITIES
     const catalog = options.catalog ?? CATALOG_PAGE
     const catalogItems = Array.isArray(catalog) ? catalog : []
     const pageSize = options.catalogPageSize ?? 24
@@ -150,10 +148,7 @@ export function installVoiceStoryApi(options: VoiceStoryApiOptions = {}): () => 
         deleteVoicePreset: async (presetId: string) => {
             presets = presets.filter((row) => row.preset_id !== presetId)
         },
-        getUserProfile: async () => {
-            if (!options.membership) throw new StoryApiError('The voice story has no profile.', 0)
-            return { membership: options.membership }
-        },
+        getCredits: async () => options.balance ?? creditFixture(),
         getUserPreferences: async () => preferences,
         updateUserPreferences: async (body: UserPreferencesUpdate) => {
             preferences = { ...preferences, ...body }

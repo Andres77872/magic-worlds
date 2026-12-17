@@ -125,7 +125,7 @@ export function publishChecklist(voice: AdminCatalogVoice, context: PublishConte
             { id: 'fishAccepted', passed: languages.length > 0, labelKey: 'admin.voices.fish.accepted' },
             { id: 'samples', passed: languages.length > 0 && languages.every((language) => hasSample(voice, language)), labelKey: 'admin.voices.catalog.publishChecklist.samples' },
             { id: 'sourceKind', passed: ['owned_reference', 'licensed_reference', 'designed'].includes(voice.source_kind), labelKey: 'admin.voices.fish.source' },
-            ...(context.visibility === 'plan_gated' ? [{ id: 'minPlan', passed: Boolean(voice.min_plan?.trim()), labelKey: 'admin.voices.catalog.publishChecklist.minPlan' }] : []),
+            ...(context.visibility === 'group_restricted' ? [{ id: 'requiredGroup', passed: Boolean(voice.required_group?.trim()), labelKey: 'admin.voices.catalog.publishChecklist.requiredGroup' }] : []),
         ]
     }
     const flashLanguages = acceptedLanguages(voice)
@@ -154,8 +154,8 @@ export function publishChecklist(voice: AdminCatalogVoice, context: PublishConte
             noteKey: sourceNote,
         },
     ]
-    if (context.visibility === 'plan_gated') {
-        checks.push({ id: 'minPlan', passed: Boolean(voice.min_plan?.trim()), labelKey: 'admin.voices.catalog.publishChecklist.minPlan' })
+    if (context.visibility === 'group_restricted') {
+        checks.push({ id: 'requiredGroup', passed: Boolean(voice.required_group?.trim()), labelKey: 'admin.voices.catalog.publishChecklist.requiredGroup' })
     }
     return checks
 }
@@ -326,7 +326,7 @@ export type ReplacementProblem =
     | 'replacement_not_active'
     | 'replacement_premade'
     | 'replacement_not_owned'
-    | 'replacement_plan_gated'
+    | 'replacement_group_restricted'
     | 'replacement_not_call_eligible'
     | 'replacement_cycle'
     | 'replacement_mismatch'
@@ -334,7 +334,7 @@ export type ReplacementProblem =
 /**
  * The BFF rule (04 §5.3 I-3, R0 build with §5.4): not the voice itself; `active`;
  * an owned design or remix (before L-2, `HEARD_SOURCE_KINDS`); visibility `public`
- * or `admin` (not `plan_gated`); `call_eligible`; not a two-cycle; the same
+ * or `admin` (not `group_restricted`); `call_eligible`; not a two-cycle; the same
  * primary language and gender, and the same age bucket when the voice has one.
  * Null when the candidate qualifies.
  */
@@ -353,7 +353,7 @@ function replacementTargetProblem(candidate: AdminCatalogVoice): ReplacementProb
     if (candidate.status !== 'active') return 'replacement_not_active'
     if (candidate.source_kind === 'premade_deprecated') return 'replacement_premade'
     if (!HEARD_SOURCE_KINDS.has(candidate.source_kind)) return 'replacement_not_owned'
-    if (candidate.visibility === 'plan_gated') return 'replacement_plan_gated'
+    if (candidate.visibility === 'group_restricted') return 'replacement_group_restricted'
     if (!candidate.call_eligible) return 'replacement_not_call_eligible'
     return null
 }

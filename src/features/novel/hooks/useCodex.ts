@@ -53,6 +53,7 @@ export interface CodexEntry {
 export type CodexMentionEntry = EditorCodexEntry
 
 export interface CodexApi {
+    visibilityOptions?: { scenes: { value: string; label: string }[]; actors: { value: string; label: string }[] }
     /** The open novel and its Codex revision, for reads that follow Codex changes. */
     storyId: string | null
     contextRevision?: number
@@ -65,7 +66,7 @@ export interface CodexApi {
     addCards: (cards: Array<{ kind: StoryCardKind; cardId: string }>) => Promise<void>
     cloneLorebookEntries: (lorebook: Lorebook, entryIds: string[]) => Promise<void>
     toggleEntry: (entry: CodexEntry) => Promise<void>
-    saveSnapshot: (entry: CodexEntry, patch: { label: string; description: string }) => Promise<void>
+    saveSnapshot: (entry: CodexEntry, patch: { label: string; description: string; visibility?: StoryCardSnapshot['loreVisibility'] | null }) => Promise<void>
     /** Write reviewed details into the novel's copy only; an empty alias clears it, source pins stay. */
     saveSnapshotFields: (entry: CodexEntry, fields: Partial<Record<StoryFactCodexField, string>>) => Promise<StoryCodexAcknowledgement | undefined>
     /** A new reference that exists only in this novel's Codex (no library card). */
@@ -214,7 +215,7 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
     )
 
     const saveSnapshot = useCallback(
-        async (entry: CodexEntry, patch: { label: string; description: string }) => {
+        async (entry: CodexEntry, patch: { label: string; description: string; visibility?: StoryCardSnapshot['loreVisibility'] | null }) => {
             if (!storyId || !isContentTypeFeatureEnabled(entry.kind)) return
             // Merge, never replace: card snapshots keep stored race/category/source pins.
             const snapshot: StoryCardSnapshot = {
@@ -222,6 +223,8 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
                 name: patch.label,
                 description: patch.description,
             }
+            if (patch.visibility) snapshot.loreVisibility = patch.visibility
+            else if (patch.visibility === null) delete snapshot.loreVisibility
             await track({op:'update',id:entry.id,patch:{snapshot}},entry.contextRevision)
         },
         [storyId, track, featureFlagGeneration],
@@ -331,6 +334,13 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
 
     return {
         storyId,
+        visibilityOptions: {
+            scenes: story?.chapters.filter(c => !c.trashedAt && !c.mergedInto).flatMap(c => c.scenes
+                .filter(s => !s.trashedAt && !s.mergedInto)
+                .map(s => ({ value: s.id, label: [c.title, s.title].join(' · ') }))) ?? [],
+            actors: [...new Map(allEntries.filter(e => e.kind === 'character' && !e.ref.removedAt)
+                .map(e => [e.ref.cardId, { value: e.ref.cardId, label: e.label }])).values()],
+        },
         contextRevision: story?.contextRevision,
         entries,
         removedEntries,restoreEntry,resolveEntry,

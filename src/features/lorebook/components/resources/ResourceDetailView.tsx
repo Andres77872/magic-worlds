@@ -208,6 +208,9 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
                             ) : (
                                 <>
                                     {onSyncMetadata && (
+                                        <ModelPicker feature="lorebook_extraction" disabled={saving || metadataTaskActive || readOnly} />
+                                    )}
+                                    {onSyncMetadata && (
                                         <Button
                                             variant="secondary"
                                             type="button"

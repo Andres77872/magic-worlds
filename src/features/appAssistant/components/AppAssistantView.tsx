@@ -1,18 +1,10 @@
-/**
- * AppAssistantView — the presentational assistant page: every assistant's
- * conversation history on the left, the thread in the center, and "what the
- * assistant knows" on the right. Below `lg` the history moves into a drawer;
- * below `xl` the context panel does. A card or lorebook conversation reads here
- * and continues in its editor. Everything arrives through props so Storybook
- * can render every state without the API.
- *
- * Arcane marks the assistant's side (header, context panel, "thinking");
- * ember stays with the reader's own actions (send, active thread, new chat).
- */
+/** The thread stays in the foreground. Sources, focus and permissions are optional. */
 import type { MouseEvent, ReactNode } from 'react'
-import { useState } from 'react'
+import { useMediaQuery } from '@/ui/primitives/useMediaQuery'
+import { useMessageDraft } from '@/features/creation/common/components/assistant/assistantSession'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, History, LogIn, MessageSquarePlus, MessagesSquare, RefreshCw, SlidersHorizontal, Sparkles, Unplug } from 'lucide-react'
+import { ArrowRight, History, LogIn, MessageSquarePlus, MessageSquareText, RefreshCw, SlidersHorizontal, Unplug } from 'lucide-react'
 import { Button, Drawer, Eyebrow, Icon, IconButton, IconTile, Tag, cx } from '@/ui/primitives'
 import { AssistantBanner } from '@/features/creation/common/components/assistant/AssistantBanner'
 import { AssistantComposer } from '@/features/creation/common/components/assistant/AssistantComposer'
@@ -61,6 +53,8 @@ export interface AppAssistantViewProps {
     /** The entry of a missing key, shown above the input, and the check made before a message is taken. */
     keyBar?: ReactNode
     sendGate?: () => true | Promise<boolean>
+    draftScope?: string
+    review?: ReactNode
     toolControl?: ReactNode
     sendDisabled?: boolean
     activity?: AssistantActivity
@@ -85,7 +79,7 @@ function SignedOutState({ onLogin }: { onLogin: () => void }) {
     const { t } = useTranslation()
     return (
         <div className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center gap-5 px-5 py-16 text-center">
-            <IconTile icon={MessagesSquare} tone="arcane" size="lg" />
+            <IconTile icon={MessageSquareText} tone="arcane" size="lg" />
             <Eyebrow tone="arcane">{t('appAssistant.eyebrow')}</Eyebrow>
             <h1 className="font-display text-h2 font-semibold text-parchment-50">{t('appAssistant.signedOut.title')}</h1>
             <p className="font-narrative text-narrative text-parchment-300">{t('appAssistant.signedOut.body')}</p>
@@ -194,6 +188,18 @@ export function AppAssistantView(props: AppAssistantViewProps) {
     const busy = props.status === 'streaming' || props.status === 'switching'
     const active = props.activeConversation
     const activeId = active?.conversation_id ?? null
+    const draft = useMessageDraft(props.draftScope ?? 'app', activeId, streaming)
+    const input = useRef<HTMLTextAreaElement>(null)
+    const permanentHistory = useMediaQuery('(min-width: 1024px)')
+    const newChat = () => {
+        setHistoryOpen(false)
+        if (activeId === null) draft.clear(null)
+        props.onNewConversation()
+    }
+    const startMessage = (message: string) => {
+        draft.change(message)
+        input.current?.focus()
+    }
     // Another assistant's conversation reads here and continues in its editor.
     const foreign = active !== null && active.kind !== 'app' ? active : null
     const activeTag = active ? assistantTag(active) : null
@@ -216,10 +222,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
             activeId={activeId}
             busy={busy || offline}
             loading={!props.historyReady}
-            onNew={() => {
-                setHistoryOpen(false)
-                props.onNewConversation()
-            }}
+            onNew={newChat}
             onSelect={(id) => {
                 setHistoryOpen(false)
                 props.onSelectConversation(id)
@@ -230,9 +233,8 @@ export function AppAssistantView(props: AppAssistantViewProps) {
 
     const context = (
         <div className="flex flex-col gap-5">
-            {props.modelControl}
-            {props.toolControl}
             <AssistantKnowledgePanel {...props.knowledge} disabled={props.knowledge.disabled || streaming} />
+            {props.toolControl}
         </div>
     )
 
@@ -257,12 +259,12 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                 {rail}
             </aside>
 
-            <section aria-label={t('appAssistant.title')} className="flex min-w-0 flex-1 flex-col">
+            <section aria-label={t('appAssistant.title')} className="flex min-w-0 flex-1 flex-col overflow-y-auto">
                 <header className="flex shrink-0 items-center gap-1.5 border-b border-line-faint px-2 py-2 sm:gap-3 sm:px-6 sm:py-3">
                     <IconButton label={t('appAssistant.history.open')} className="lg:hidden" onClick={() => setHistoryOpen(true)}>
                         <Icon icon={History} />
                     </IconButton>
-                    <IconTile icon={Sparkles} size="sm" tone="arcane" className={cx('mr-1 sm:mr-0', streaming && 'animate-think')} />
+                    <IconTile icon={MessageSquareText} size="sm" tone="arcane" className={cx('mr-1 sm:mr-0', streaming && 'animate-think')} />
                     <div className="min-w-0 flex-1">
                         <h1 className="truncate font-display text-h3 font-semibold text-parchment-50">{t('appAssistant.title')}</h1>
                         <p className="flex min-w-0 items-center gap-2 font-ui text-caption text-parchment-300">
@@ -278,23 +280,34 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                             </span>
                         </p>
                     </div>
-                    <IconButton label={t('appAssistant.history.newChat')} disabled={busy || offline} className="lg:hidden" onClick={props.onNewConversation}>
+                    <IconButton label={t('appAssistant.history.newChat')} disabled={busy || offline} className="lg:hidden" onClick={newChat}>
                         <Icon icon={MessageSquarePlus} />
                     </IconButton>
-                    <IconButton label={t('appAssistant.knowledge.open')} className="xl:hidden" onClick={() => setContextOpen(true)}>
-                        <Icon icon={SlidersHorizontal} />
-                    </IconButton>
+                    {!foreign && <Button variant="ghost" size="sm" className="min-h-11" aria-label={t('appAssistant.knowledge.open')}
+                        aria-haspopup="dialog" iconLeft={<Icon icon={SlidersHorizontal} size={16} />} onClick={() => setContextOpen(true)}>
+                        <span className="hidden sm:inline">{t('assistantChat.context')}</span>
+                        {props.knowledge.focus.length > 0 && <span>{props.knowledge.focus.length}</span>}
+                    </Button>}
                 </header>
 
+                {!foreign && <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1 px-3 py-2 sm:px-4">
+                    {props.modelControl}
+                    {props.knowledge.focus.map(ref => (
+                        <Button key={ref.kind + ref.id} variant="ghost" size="sm" disabled={streaming}
+                            aria-label={t('appAssistant.focus.remove', { name: ref.name })} onClick={() => props.knowledge.onRemoveFocus(ref)}>
+                            <span className="max-w-40 truncate">{ref.name}</span> ×
+                        </Button>
+                    ))}
+                </div>}
                 <div className="flex min-h-0 flex-1 flex-col" onClickCapture={handleThreadClick}>
                     {offline && showWelcome ? (
                         <OfflineState checking={props.status === 'initializing'} onRecheck={props.onRecheck} />
                     ) : showWelcome ? (
                         <Welcome
-                            suggestions={props.suggestions}
+                            suggestions={draft.value ? [] : props.suggestions}
                             knowledgeSummary={props.knowledgeSummary}
                             disabled={busy || Boolean(props.readOnly || props.sendDisabled)}
-                            onSend={props.onSend}
+                            onSend={startMessage}
                         />
                     ) : (
                         <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
@@ -302,7 +315,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                                 turns={props.turns}
                                 status={props.status}
                                 suggestions={[]}
-                                onSuggestion={props.onSend}
+                                onSuggestion={startMessage}
                                 conversationKey={activeId}
                                 renderActivity={pending => <AppAssistantActivity pending={pending} activity={props.activity} />}
                                 renderDetails={turn => {
@@ -333,7 +346,13 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                         />
                     ) : (
                         <>
+                            {props.review}
                             <AssistantComposer
+                                thread={activeId}
+                                readOnly={props.readOnly}
+                                inputRef={input}
+                                value={draft.value}
+                                onValueChange={draft.change}
                                 bare
                                 streaming={streaming}
                                 stopping={props.activity?.stopping}
@@ -351,21 +370,13 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                 </div>
             </section>
 
-            <aside
-                aria-label={t('appAssistant.knowledge.title')}
-                className="hidden w-80 shrink-0 overflow-y-auto border-l border-parchment-50/[.08] bg-ink-900/40 px-4 py-5 [scrollbar-width:thin] xl:block"
-            >
-                {context}
-            </aside>
-
             <Drawer
-                open={historyOpen}
+                open={historyOpen && !permanentHistory}
                 onClose={() => setHistoryOpen(false)}
                 size="sm"
                 eyebrow={t('appAssistant.eyebrow')}
                 title={t('appAssistant.history.title')}
                 icon={<Icon icon={History} size={18} />}
-                className="lg:hidden"
             >
                 <div className="flex h-full min-h-[60vh] flex-col">{rail}</div>
             </Drawer>
@@ -376,7 +387,6 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                 eyebrow={t('appAssistant.eyebrow')}
                 title={t('appAssistant.knowledge.title')}
                 icon={<Icon icon={SlidersHorizontal} size={18} />}
-                className="xl:hidden"
             >
                 {context}
             </Drawer>

@@ -29,7 +29,7 @@ export const ROADMAP_STAGES: readonly RoadmapStage[] = ['available', 'progress',
 
 export type PhaseStatus = 'done' | 'current' | 'partial' | 'planned' | 'considering'
 
-export type DocsPlanAccess = 'known' | 'signIn' | 'checking' | 'unavailable'
+export type DocsAccess = 'known' | 'signIn' | 'checking' | 'unavailable'
 
 export type RoadmapInitiativeId = 'novels' | 'charaStudio' | 'appAssistant' | 'contentSafety'
 
@@ -153,7 +153,6 @@ const ROADMAP_SOURCES: readonly {
     { key: 'appAssistant', state: 'partial', feature: 'appAssistant', initiative: 'appAssistant' },
     { key: 'contentSafety', state: 'partial', initiative: 'contentSafety' },
     { key: 'billing', state: 'implemented' },
-    { key: 'patreon', state: 'planned' },
 ]
 
 /** Finished, bounded work confirmed against source in the latest review (newest first). */
@@ -168,7 +167,7 @@ const DONE_SOURCES: readonly { id: string; area: string }[] = [
     { id: 'chatStream', area: 'core' },
     { id: 'savedHistory', area: 'adventures' },
     { id: 'voiceCatalog', area: 'voices' },
-    { id: 'planVoiceLimits', area: 'billing' },
+    { id: 'voiceLimits', area: 'billing' },
     { id: 'assistantPreviews', area: 'appAssistant' },
 ]
 
@@ -252,14 +251,13 @@ export function roadmapStage(state: RoadmapState, enabled: boolean | null): Road
     return state === 'partial' ? 'progress' : 'available'
 }
 
-function roadmapItems(t: TFunction, planAccess: DocsPlanAccess): DocsRoadmapItem[] {
+function roadmapItems(t: TFunction, accountAccess: DocsAccess): DocsRoadmapItem[] {
     return ROADMAP_SOURCES.map(({ key, state, feature, initiative }) => {
-        const enabled = feature && planAccess === 'known' ? isFeatureEnabled(feature) : null
+        const enabled = feature && accountAccess === 'known' ? isFeatureEnabled(feature) : null
         let availability: string
         if (state === 'planned') availability = 'planned'
-        else if (key === 'billing') availability = 'checkout'
         else if (!feature) availability = 'ungated'
-        else if (enabled === null) availability = planAccess
+        else if (enabled === null) availability = accountAccess
         else availability = enabled ? 'enabled' : 'disabled'
         return {
             id: key,
@@ -321,8 +319,8 @@ function formatList(t: TFunction, values: string[]): string {
     return `${values.slice(0, -1).join(', ')} ${t('docs.roadmap.and')} ${values[values.length - 1]}`
 }
 
-export function getRoadmapContent(t: TFunction, planAccess: DocsPlanAccess = 'known'): DocsRoadmap {
-    const items = roadmapItems(t, planAccess)
+export function getRoadmapContent(t: TFunction, accountAccess: DocsAccess = 'known'): DocsRoadmap {
+    const items = roadmapItems(t, accountAccess)
     return {
         title: t('docs.roadmap.title'),
         intro: t('docs.roadmap.intro'),
