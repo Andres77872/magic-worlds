@@ -5,6 +5,7 @@ import { authorizeAdditional, chooseNarration } from '@/infrastructure/api/credi
 import { CREDIT_POLICY, type CreditBalance } from '@/shared/types/credits.types'
 import { CreditsProvider } from './CreditsProvider'
 import { CreditPanel } from './CreditPanels'
+import { CreditActivity } from './CreditActivity'
 import { AdminCreditDialog } from './AdminCreditDialog'
 import { members } from '@/features/admin/accounts/accounts.fixtures'
 
@@ -28,6 +29,20 @@ const balance: CreditBalance = {
 afterEach(() => {
     session.user.user_hash = 'alice'
     vi.restoreAllMocks()
+})
+
+it('labels the scene receipt without exposing the profile, prompt or private reference', async () => {
+    vi.spyOn(apiService, 'getCreditHistory').mockResolvedValue({ next_before: null, items: [{
+        request_id: 'scene', operation: 'image_generation', variant: 'openai/gpt-image-2.6/flare/edit/16:9',
+        with_character_reference: true, policy_revision: CREDIT_POLICY, status: 'settled', as_of: balance.as_of,
+        action_id: '25', job_id: 'job-2', sources: ['included'], max_credits: 4, net_credits: 4, held_credits: 0,
+        released_credits: 0, refunded_credits: 0, settled_credits: 4, quantity: 0, unit: null,
+        account_sequence: 3, erased: false,
+    }] })
+    render(<CreditActivity sequence={3} />)
+    expect(await screen.findByText('Scene with a reference')).toBeVisible()
+    expect(screen.getByText(/4 cr used · Included credits/)).toBeVisible()
+    expect(screen.queryByText(/openai\//)).toBeNull()
 })
 
 it('shows the two independent periods and asks before spending a whole test package charge', async () => {

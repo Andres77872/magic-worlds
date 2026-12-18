@@ -1,0 +1,16 @@
+.studio-canvas {
+    background-color: var(--color-ink-900);
+    background-image: radial-gradient(circle, var(--color-line-faint) 0.06rem, transparent 0.075rem);
+    background-size: 1.35rem 1.35rem;
+}
+
+/* The range stays native for fine keyboard and touch adjustment. Its thumb
+   is represented by the separator drawn across the full image. */
+.studio-comparison:focus-within {
+    box-shadow: var(--ring-ember);
+}
+.studio-comparison input[type="range"] {
+    margin: 0;
+    cursor: ew-resize;
+    opacity: 0;
+}

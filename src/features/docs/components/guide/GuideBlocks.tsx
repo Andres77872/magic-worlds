@@ -101,24 +101,6 @@ export function ConnectorAddress({ mcp }: { mcp: DocsContent['mcp'] }) {
     )
 }
 
-export function ConnectorApps({ items }: { items: GuideItem[] }) {
-    return (
-        <ul className="m-0 grid list-none gap-4 p-0 @3xl:grid-cols-3">
-            {items.map(({ title, body, icon }) => (
-                <li key={title} className="min-w-0">
-                    <Card className="h-full p-4">
-                        <h3 className="m-0 flex items-center gap-2 font-display text-xl font-semibold text-fg">
-                            <Icon icon={icon} size={18} className="shrink-0 text-ember-300" />
-                            <HighlightText text={title} />
-                        </h3>
-                        <p className="m-0 mt-2 font-ui text-body text-fg-muted"><HighlightText text={body} /></p>
-                    </Card>
-                </li>
-            ))}
-        </ul>
-    )
-}
-
 function FeatureCard({ item, tone, note }: { item: GuideItem; tone: DocsTone; note?: string }) {
     return (
         <article className="flex min-w-0 gap-4 border-t border-line-faint py-5">

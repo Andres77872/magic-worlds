@@ -4,6 +4,7 @@
  * and `/theme-songs`. Image jobs reuse `ImageJobPublicResponse` / `ChatImageAsset`.
  */
 
+import type { StudioCandidate, StudioRequest } from './characterVisual.types'
 import type { ChatImageAsset, ChatImageError, ImageLifecycleStatus } from './interaction.types'
 import type { TaskCredit } from './credits.types'
 import type { RootOrganization } from './workspace.types'
@@ -18,6 +19,7 @@ export type ImageAspectRatio = '1:1' | '16:9' | '4:3' | '3:4' | '9:16'
  * client never supplies the raw image prompt.
  */
 export interface CardPortraitRequest {
+    studio?: StudioRequest
     card_type: CardMediaTargetType
     /**
      * Optional saved-card id: only tags the job so the media gallery can filter
@@ -183,9 +185,10 @@ export interface ThemeSongCreateRequest {
  * needs `created_at` to show recency and `assets[]` to render thumbnails.
  */
 export interface ImageJobPublic {
+    studio?: StudioCandidate
     credit?: TaskCredit
     job_id: string
-    operation?: 'text_to_image' | 'image_edit'
+    operation?: 'text_to_image' | 'image_edit' | 'reference_to_image'
     status: ImageLifecycleStatus
     model_alias?: string
     generation_prompt?: string | null

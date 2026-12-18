@@ -1,11 +1,7 @@
 /**
- * Companion safeguards copy (R2-BE-01 FE, 13 §2.7), spread top-level as
- * `voiceSafety.*`.
- *
- * Only generic, product-approved lines live here. Crisis-line names and
- * numbers are legal content: they stay as LEGAL_PENDING drafts in
- * `@/features/safety/crisisResources` and are never rendered until counsel
- * signs them (CN-7). Break-nudge copy is neutral: no guilt, no streaks.
+ * Companion safeguards copy, spread top-level as `voiceSafety.*`.
+ * Generic emergency guidance; optional specific crisis resources live in
+ * `@/features/safety/crisisResources`. Break-nudge copy is neutral.
  */
 export const voiceSafetyEn = {
     title: 'Voice is paused',

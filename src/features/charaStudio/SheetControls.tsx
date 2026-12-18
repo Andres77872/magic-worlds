@@ -1,0 +1,128 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { Button, Callout, Field, Icon, IconButton, Input, Textarea, cx } from '@/ui/primitives'
+import { CELL_EPSILON, type SheetCell, type VisualResource } from '@/shared/types/characterVisual.types'
+import { grid, markerName, type Template } from './studioModel'
+import type { Sheet } from './useSheet'
+
+interface Props {
+    sheet: Sheet
+    slot: Template
+    image: VisualResource
+    disabled: boolean
+    onSave: (version: VisualResource) => Promise<boolean>
+}
+
+export function SheetControls(props: Props) {
+    const { t } = useTranslation()
+    const { image, sheet, disabled, onSave } = props
+    const { position, markers, cells, draft, adjusting, setAdjusting } = sheet
+    const label = image.kind === 'poses' ? 'poseNumber' : image.kind === 'expressions' ? 'expressionNumber' : 'figureNumber'
+    const updateMarkers = async (remove?: number) => {
+        const next = [...markers]
+        if (remove !== undefined) next.splice(remove, 1)
+        else if (draft?.marker.note.trim()) next[draft.index] = { ...draft.marker, note: draft.marker.note.trim() }
+        else return
+        if (await onSave({ ...image, markers: next })) sheet.setDraft(undefined)
+    }
+    return <div className="space-y-3">
+        <div className="flex items-center gap-2 rounded-lg border border-line bg-ink-900 p-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-ember-500 text-body font-bold text-on-ember">{position}</span>
+            <div className="min-w-0 flex-1">
+                <div className="text-caption text-parchment-300">{t('charaStudio.selection')}</div>
+                <p role="status" className="font-semibold">{t('charaStudio.' + label, { n: position })}</p>
+            </div>
+            <IconButton label={t('charaStudio.prev')} disabled={position <= 1 || !!draft} onClick={() => sheet.choose(position - 1)}>
+                <Icon icon={ChevronLeft} />
+            </IconButton>
+            <IconButton label={t('charaStudio.next')} disabled={position >= cells.length || !!draft} onClick={() => sheet.choose(position + 1)}>
+                <Icon icon={ChevronRight} />
+            </IconButton>
+        </div>
+        {(!image.cells?.length || adjusting) ? <GridControls {...props} /> : <>
+            {!draft && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setAdjusting(cells)}>
+                {t('charaStudio.adjustCells')}
+            </Button>}
+            {markers.map((marker, index) => marker.position !== position || index === draft?.index ? null
+                : <div key={index} className="flex items-center gap-2 rounded-md border border-line bg-ink-900 p-2">
+                    <span className={cx('grid size-7 shrink-0 place-items-center rounded-full text-label font-bold text-on-ember',
+                        marker.intent === 'keep' ? 'bg-verdant-500' : 'bg-blood-300')}>{markerName(index)}</span>
+                    <div className="min-w-0 flex-1 text-label">
+                        <p className="text-caption text-parchment-200">{t('charaStudio.' + marker.intent)}</p>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{marker.note}</p>
+                    </div>
+                    <IconButton label={t('charaStudio.editMarker', { letter: markerName(index), note: marker.note })}
+                        disabled={disabled || !!draft} onClick={() => sheet.edit(index)}>
+                        <Icon icon={Pencil} size={16} />
+                    </IconButton>
+                    <IconButton label={t('charaStudio.removeMarker', { letter: markerName(index) })} disabled={disabled || !!draft}
+                        onClick={() => void updateMarkers(index)}><Icon icon={Trash2} size={16} /></IconButton>
+                </div>)}
+            {draft && <div className="space-y-3 rounded-lg border border-ember-500/50 bg-ink-900 p-3">
+                <p className="font-semibold">{t('charaStudio.marker', { letter: markerName(draft.index) })}</p>
+                <div className="flex flex-wrap gap-2">
+                    {(['keep', 'change'] as const).map(intent => <Button key={intent} variant="secondary" size="sm"
+                        aria-pressed={draft.marker.intent === intent} className="aria-pressed:border-ember-500 aria-pressed:bg-ember-500/10"
+                        onClick={() => sheet.update({ intent })}>{t('charaStudio.' + intent)}</Button>)}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                    {([['left', ArrowLeft, -1, 0], ['up', ArrowUp, 0, -1], ['down', ArrowDown, 0, 1], ['right', ArrowRight, 1, 0]] as const)
+                        .map(([name, glyph, x, y]) => <IconButton key={name} label={t('charaStudio.' + name)} size="sm"
+                            onClick={() => sheet.move(x * 0.01, y * 0.01)}><Icon icon={glyph} size={16} /></IconButton>)}
+                    <span className="ml-1 text-caption text-parchment-200" role="status">
+                        {Math.round(draft.marker.x * 100)}% · {Math.round(draft.marker.y * 100)}%
+                    </span>
+                </div>
+                <Field label={t('charaStudio.note')}>
+                    <Textarea value={draft.marker.note} rows={3} onChange={e => sheet.update({ note: e.target.value })}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                e.preventDefault()
+                                if (!disabled) void updateMarkers()
+                            }
+                        }} />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={disabled || !draft.marker.note.trim()} onClick={() => void updateMarkers()}>{t('charaStudio.saveNote')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => sheet.setDraft(undefined)}>{t('charaStudio.cancel')}</Button>
+                </div>
+            </div>}
+        </>}
+    </div>
+}
+
+const valid = (cell: SheetCell) => cell.x >= 0 && cell.y >= 0 && cell.width > 0 && cell.height > 0 &&
+    cell.x <= 1 && cell.y <= 1 && cell.width <= 1 && cell.height <= 1 &&
+    cell.x + cell.width <= 1 + CELL_EPSILON && cell.y + cell.height <= 1 + CELL_EPSILON
+
+function GridControls({ sheet, image, slot, disabled, onSave }: Props) {
+    const { t } = useTranslation()
+    const { cells, cell, position, setAdjusting } = sheet
+    const [reset, setReset] = useState(0)
+    const overlap = cells.some((a, index) => cells.some((b, other) => index < other &&
+        Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > CELL_EPSILON &&
+        Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > CELL_EPSILON))
+    const good = cells.length > 0 && cells.every(valid) && !overlap
+    const change = (key: keyof SheetCell, n: number) => {
+        setAdjusting(cells.map((item, i) => i !== position - 1 ? item : { ...item, [key]: n / 100 }))
+    }
+    const save = async () => {
+        if (good && await onSave({ ...image, cells })) setAdjusting(undefined)
+    }
+    return <div className="space-y-3">
+        <p className="text-label text-parchment-200">{t('charaStudio.verify')}</p>
+        {cell && <div className="grid grid-cols-2 gap-2">
+            {(['x', 'y', 'width', 'height'] as const).map(key => <Field key={`${position}-${key}-${reset}`} label={t('charaStudio.' + key)}>
+                <Input type="number" min={0} max={100} step="any" defaultValue={Number((cell[key] * 100).toFixed(4))}
+                    onChange={e => change(key, Number(e.target.value))} />
+            </Field>)}
+        </div>}
+        {!good && <Callout tone="warning" role="alert">{t(overlap ? 'charaStudio.overlap' : 'llmProfiles.recovery.VISUAL_CELL_INVALID')}</Callout>}
+        <Button size="sm" full disabled={!good || disabled} onClick={() => void save()}>{t('charaStudio.confirmGrid')}</Button>
+        <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => { setAdjusting(grid(slot.columns, slot.rows)); setReset(v => v + 1) }}>{t('charaStudio.resetGrid')}</Button>
+            {image.cells && <Button size="sm" variant="ghost" onClick={() => setAdjusting(undefined)}>{t('charaStudio.cancel')}</Button>}
+        </div>
+    </div>
+}

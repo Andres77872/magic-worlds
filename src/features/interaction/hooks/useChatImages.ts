@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChatImageGeneration, ImageProvider, TurnEntry } from '../../../shared'
+import type { ChatImageGeneration, ChatImageRegenerateOptions, TurnEntry } from '../../../shared'
 import { ApiError, type ApiService, type ChatImageBasePath } from '../../../infrastructure/api'
 import { isPageVisible, usePageVisible } from '@/app/hooks/usePageFocus'
 import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
-import { generateUUID } from '@/utils/uuid'
+import { generateUUID, makeRequestId } from '@/utils/uuid'
 import {
   applyFrame as applyFrameToMap,
   applyJobResult,
@@ -47,15 +47,7 @@ export interface ChatTurnImagesView {
   startFailure?: ChatImageStartFailure
 }
 
-export interface ChatImageRegenerateOptions {
-  maxCredits?: number
-  profileVersion?: number
-  /** An edited scene prompt; omitted, the server uses the turn's own. */
-  prompt?: string
-  imageProfileId?: string
-  /** A personal (BYOK) profile's provider: its held key is attached to this one request. */
-  provider?: ImageProvider | null
-}
+export type { ChatImageRegenerateOptions } from '../../../shared'
 
 export type ChatImageRegenerateOutcome = 'started' | 'failed' | 'skipped'
 
@@ -115,9 +107,15 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     activeRef.current = active
     latest.current = { api, basePath, sessionId }
   })
+  const slowTimers = useRef(new Set<number>())
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false }
+    const timers = slowTimers.current
+    return () => {
+      mountedRef.current = false
+      for (const timer of timers) window.clearTimeout(timer)
+      timers.clear()
+    }
   }, [])
 
   const commit = useCallback((patch: Partial<Omit<ImagesState, 'views'>>) => {
@@ -168,6 +166,35 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     }
   }, [commit])
 
+  // HTTP 202 can arrive before the job id exists. Give the listing and live
+  // frames time to converge. Only a player action may retry the original id.
+  const recoverSlowStart = useCallback((messageId: number, placeholderId: string, requestId: string, retry: ChatImageRegenerateOptions) => {
+    const { sessionId: session, basePath: path } = latest.current
+    const deadline = Date.now() + IMAGE_START_STALL_MS
+    const pending = () => mountedRef.current && latest.current.sessionId === session && latest.current.basePath === path &&
+      stateRef.current.map.get(messageId)?.generations.some(job => job.job_id === placeholderId)
+    const check = async () => {
+      if (!pending()) return
+      if (activeRef.current && isPageVisible()) {
+        await lookUpImages(messageId)
+        if (!pending()) return
+        if (Date.now() >= deadline) {
+          const map = removeGeneration(stateRef.current.map, messageId, placeholderId)
+          commit({ map: markStartFailure(map, messageId, {
+            status: 'failed', error: { category: 'request', detail: 'Job not confirmed.' }, retry, requestId,
+          }) })
+          return
+        }
+      }
+      const timer = window.setTimeout(() => {
+        slowTimers.current.delete(timer)
+        void check()
+      }, IMAGE_RECOVERY_INTERVAL_MS)
+      slowTimers.current.add(timer)
+    }
+    void check()
+  }, [commit, lookUpImages])
+
   // A projection that could not read a message's images marks them unknown. The
   // chat keeps what it shows and reads that message's own list instead: once per
   // failed projection, and again (at most every IMAGE_RECOVERY_INTERVAL_MS) when
@@ -216,7 +243,8 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
 
   const regenerate = useCallback(async (assistantMessageId: number, options: ChatImageRegenerateOptions = {}): Promise<ChatImageRegenerateOutcome> => {
     const { api: client, basePath: path, sessionId: session } = latest.current
-    if (!enabled || !isChatImageBasePath(path) || !Number.isSafeInteger(session) || session < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1) return 'skipped'
+    if (!enabled || !activeRef.current || !isChatImageBasePath(path) || !Number.isSafeInteger(session) || session < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1) return 'skipped'
+    if ((options.subject || options.subjects) && (path !== 'character-chats' || !options.imageProfileId || options.maxCredits == null || !options.profileVersion)) return 'skipped'
     const placeholderId = `${LOCAL_JOB_PREFIX}${generateUUID()}`
     const prompt = options.prompt?.trim()
     const placeholder: ChatImageGeneration = {
@@ -230,6 +258,9 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       ...(options.provider ? { provider: options.provider } : {}),
     }
     const current = stateRef.current
+    const last = current.map.get(assistantMessageId)?.startFailure
+    const recover = last?.requestId && last.retry && sameScene(last.retry, options) ? last.requestId : undefined
+    const requestId = path === 'character-chats' && options.maxCredits != null ? recover ?? makeRequestId('mw-scene') : undefined
     commit({
       map: putGeneration(clearStartFailure(current.map, assistantMessageId), assistantMessageId, placeholder),
       selection: without(current.selection, assistantMessageId),
@@ -239,6 +270,9 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     const credentials = options.provider ? providerKeyVault.credentials(imageKeyEndpoint(options.provider)) : undefined
     const body = {
       ...(prompt ? { prompt } : {}),
+      ...(options.sourceJobId ? { source_job_id: options.sourceJobId } : {}),
+      ...(path === 'character-chats' && options.subject ? { subject: options.subject } : {}),
+      ...(path === 'character-chats' && options.subjects ? { subjects: options.subjects } : {}),
       ...(options.imageProfileId ? { image_profile_id: options.imageProfileId } : {}),
       ...(credentials ? { credentials } : {}),
     }
@@ -246,11 +280,13 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       const generation = options.maxCredits === undefined
         ? await client.generateChatMessageImage(path, session, assistantMessageId, body)
         : await client.generateChatMessageImage(path, session, assistantMessageId, body, {
-            maxCredits: options.maxCredits, profileVersion: options.profileVersion,
+            maxCredits: options.maxCredits, profileVersion: options.profileVersion, ...(requestId ? { requestId } : {}),
           })
       if (!mountedRef.current) return 'started'
       if (generation) {
         commit({ map: putGeneration(stateRef.current.map, assistantMessageId, { ...generation, assistant_message_id: assistantMessageId }, placeholderId) })
+      } else if (requestId) {
+        recoverSlowStart(assistantMessageId, placeholderId, requestId, options)
       } else {
         // The job was slow to create; frames and the listing deliver it and take the placeholder's place.
         void lookUpImages(assistantMessageId)
@@ -258,13 +294,19 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       return 'started'
     } catch (error) {
       if (!mountedRef.current) return 'failed'
-      const withoutPlaceholder = removeGeneration(stateRef.current.map, assistantMessageId, placeholderId)
-      commit({ map: markStartFailure(withoutPlaceholder, assistantMessageId, startFailureFromError(error, options)) })
+      const latestMap = stateRef.current.map
+      const withoutPlaceholder = removeGeneration(latestMap, assistantMessageId, placeholderId)
+      const uncertain = error instanceof TypeError || error instanceof ApiError && (error.status === 0 || error.isTransient)
+      // A socket frame may have confirmed the job while its POST response was lost.
+      if (uncertain && withoutPlaceholder === latestMap) return 'started'
+      const failure = startFailureFromError(error, options)
+      if (uncertain && requestId) failure.requestId = requestId
+      commit({ map: markStartFailure(withoutPlaceholder, assistantMessageId, failure) })
       return 'failed'
     } finally {
       delete (body as { credentials?: unknown }).credentials
     }
-  }, [commit, enabled, lookUpImages])
+  }, [commit, enabled, lookUpImages, recoverSlowStart])
 
   // --- polling -------------------------------------------------------------
   const visible = usePageVisible()
@@ -290,7 +332,9 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
         poll.inFlight = true
         try {
           const result = await latest.current.api.getImageJob(jobId)
-          if (mountedRef.current && activeRef.current) commit({ map: applyJobResult(stateRef.current.map, result) })
+          if (mountedRef.current && activeRef.current && result.operation !== 'image_edit') {
+            commit({ map: applyJobResult(stateRef.current.map, { ...result, operation: result.operation }) })
+          }
         } catch (error) {
           console.warn('Failed to poll image job:', error)
         } finally {
@@ -363,6 +407,12 @@ export function isChatImageBasePath(value: string): value is ChatImageBasePath {
   return value === 'adventure-sessions' || value === 'character-chats'
 }
 
+function sameScene(left: ChatImageRegenerateOptions, right: ChatImageRegenerateOptions): boolean {
+  return left.sourceJobId === right.sourceJobId && left.prompt?.trim() === right.prompt?.trim() &&
+    left.imageProfileId === right.imageProfileId && left.profileVersion === right.profileVersion &&
+    left.maxCredits === right.maxCredits && JSON.stringify(left.subject ?? left.subjects) === JSON.stringify(right.subject ?? right.subjects)
+}
+
 /** Reads a refused request into the failure the turn shows; error text is filtered by the store. */
 function startFailureFromError(error: unknown, options: ChatImageRegenerateOptions): ChatImageStartFailure {
   const profile = {
@@ -374,12 +424,12 @@ function startFailureFromError(error: unknown, options: ChatImageRegenerateOptio
     const status = code.includes('quota') || error.category === 'quota' || error.status === 402
       ? 'quota_exceeded' as const
       : code === 'image_generation_disabled' ? 'unavailable' as const : 'failed' as const
-    return { status, error: { category: error.category || 'request', detail: error.message, ...(code ? { code } : {}) }, ...profile }
+    return { status, error: { category: error.category || 'request', detail: error.message, ...(code ? { code } : {}) }, ...profile, retry: options }
   }
   if (error instanceof Error && error.message === 'IMAGE_CREDENTIAL_HTTPS_REQUIRED') {
     return { status: 'failed', error: { category: 'request', detail: error.message, code: 'image_credential_https_required' }, ...profile }
   }
-  return { status: 'failed', error: { category: 'request', detail: 'Image generation failed.' }, ...profile }
+  return { status: 'failed', error: { category: 'request', detail: 'Image generation failed.' }, ...profile, retry: options }
 }
 
 function deriveViews(previous: ReadonlyMap<number, ChatTurnImagesView>, state: Omit<ImagesState, 'views'>): ReadonlyMap<number, ChatTurnImagesView> {

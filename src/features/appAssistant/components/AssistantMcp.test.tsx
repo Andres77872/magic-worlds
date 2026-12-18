@@ -112,7 +112,7 @@ describe('Assistant MCP connections', () => {
         expect(api.getMcpAccess).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const dialog = within(screen.getByRole('dialog'))
-        expect(await dialog.findAllByRole('switch')).toHaveLength(8)
+        expect(await dialog.findAllByRole('switch')).toHaveLength(11)
         const edit = dialog.getByRole('switch', { name: 'Create and edit cards' })
         expect(edit).toBeDisabled()
         fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
@@ -122,6 +122,43 @@ describe('Assistant MCP connections', () => {
         await dialog.findByText('No changes to review.')
         fireEvent.click(dialog.getByRole('button', { name: 'Revoke access' }))
         await waitFor(() => expect(api.saveMcpAccess).toHaveBeenLastCalledWith({ ...access, version: 1 }))
+    })
+
+    it('shares collection tools only on top of card reading and drops what depends on a removed group', async () => {
+        const api = service()
+        render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        const collections = within(await dialog.findByRole('region', { name: 'Collections' }))
+        const cards = dialog.getByRole('switch', { name: 'Read and search cards' })
+        const read = collections.getByRole('switch', { name: 'Read collections' })
+        const edit = collections.getByRole('switch', { name: 'Create and edit collections' })
+        const organize = collections.getByRole('switch', { name: 'Organize cards in collections' })
+        expect(read).toBeDisabled()
+        fireEvent.click(cards)
+        fireEvent.click(read)
+        fireEvent.click(edit)
+        fireEvent.click(organize)
+        fireEvent.click(cards)
+        for (const group of [read, edit, organize]) expect(group).not.toBeChecked()
+        fireEvent.click(cards)
+        fireEvent.click(read)
+        fireEvent.click(organize)
+        fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+        await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith(
+            { ...access, groups: ['cards_read', 'collections_read', 'collection_members_edit'] }))
+        await dialog.findByText('Permissions saved.')
+        // Organizing applies at once, so it leaves nothing to review.
+        expect(api.listMcpOperations).not.toHaveBeenCalled()
+    })
+
+    it('explains that collection tools follow card reading in Assistant', async () => {
+        const off = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_read: false } }
+        render(<AssistantMcp api={service()} policy={off} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const collections = within(await screen.findByRole('region', { name: 'Collections' }))
+        expect(collections.getByRole('switch', { name: 'Read collections' })).toBeDisabled()
+        expect(collections.getAllByText('Turn on Read and search cards in Assistant first.')).toHaveLength(3)
     })
 
     it('requires separate confirmation for the exact deletion and displays untrusted content as text', async () => {

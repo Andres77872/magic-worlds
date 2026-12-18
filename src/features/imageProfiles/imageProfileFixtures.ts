@@ -53,7 +53,7 @@ export const kreaProfile: ImageProfile = {
 export const gptProfile: ImageProfile = {
     ...kreaProfile, profile_id: '0b6f1d7e-4f6a-4c55-9a1e-7a3f0c1d2e02', name: 'GPT Image 2.5 Flare', description: 'Reads long briefs well; slower.',
     model_id: 'openai/gpt-image-2.5/flare/text-to-image', model_display_name: 'GPT Image 2.5 Flare', family: 'gpt-image',
-    settings: { quality: 'low' }, row_version: 1,
+    settings: { quality: 'low' }, row_version: 1, supports_character_reference: true, reference_scene_credits: 2,
 }
 
 export const geminiProfile: ImageProfile = {

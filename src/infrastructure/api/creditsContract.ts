@@ -70,7 +70,13 @@ export function readCredits(value: unknown): CreditBalance {
         && positive(p.audio_ms_per_credit) && positive(p.micros_per_credit)
         && amounts(p.free_previews) && data.free_previews_left <= p.free_previews
         && Array.isArray(p.packs) && p.packs.length && p.packs.every(positive))
-    check(object(p.images) && Object.values(p.images).every(r => r && [r.scene, r.square, r.portrait, r.landscape].every(positive))
+    check(object(p.images) && Object.values(p.images).every(r => r && [r.scene, r.square, r.portrait, r.landscape].every(positive)
+            && (r.reference_scene === undefined || positive(r.reference_scene))
+            && (!r.reference_prices || (['scene', '3:4', '16:9', '1:1'] as const).every(key => {
+                const rates = r.reference_prices?.[key]
+                return Array.isArray(rates) && rates.length > 0 && rates.every(positive)
+                    && (key !== 'scene' || rates[0] === r.reference_scene)
+            })))
         && object(p.songs) && Object.values(p.songs).every(r => r && positive(r.credits) && positive(r.seconds))
         && object(p.narration) && Object.values(p.narration).every(r => r && ['characters', 'utf8_bytes'].includes(r.unit)
             && positive(r.micros_per_unit)))
@@ -101,6 +107,8 @@ export function readCreditReceipt(value: unknown, key?: string): CreditReceipt {
         && Array.isArray(row.sources) && row.sources.length === 1 && validTaskCredit({ ...row, source: row.sources[0] })
         && (row.job_id === null || typeof row.job_id === 'string' && /^[\w-]+$/.test(row.job_id))
         && typeof row.erased === 'boolean' && typeof row.variant === 'string'
+        && (row.with_character_reference === undefined ||
+            row.operation === 'image_generation' && typeof row.with_character_reference === 'boolean')
         && (row.unit === null || ['milliseconds', 'characters'].includes(row.unit))
         && amounts(row.max_credits, row.quantity, row.account_sequence, row.settled_credits)
         && row.settled_credits === row.net_credits + row.refunded_credits
@@ -126,13 +134,27 @@ export function readAdminCredits(value: unknown, uid: number): AdminCredits {
 }
 
 export function readMediaQuote(value: unknown, id: string, request: MediaQuoteRequest): MediaQuote {
-    const q = value as MediaQuote
+    const q = value as MediaQuote & { basis?: Record<string, unknown> }
     check(q?.request_id === id && q.operation === request.activity && q.preview_only === true
         && (q.mode === 'active' || q.mode === 'paused') && q.policy_revision === CREDIT_POLICY
         && amounts(q.max_credits, q.activation_revision, q.account_sequence) && positive(q.expires_at)
         && (q.payer === 'platform' || q.payer === 'user_byok' && !q.max_credits)
         && typeof q.requires_confirmation === 'boolean' && Array.isArray(q.funding_options)
         && q.eligible === (q.funding_options.length > 0) && (q.eligible ? q.reason_code === null : typeof q.reason_code === 'string'))
+    if (request.activity === 'image_generation' && request.with_character_reference) {
+        // A text-only quote must never authorize sharing or paying for an image input.
+        check(q.basis?.profile_id === request.profile_id && q.basis.row_version === request.expected_row_version
+            && q.basis.aspect_ratio === '16:9' && q.basis.with_character_reference === true
+            && q.basis.reference_count === (request.reference_count ?? 1) && q.basis.writer_included === false
+            && (q.payer === 'user_byok' || positive(q.max_credits)))
+    }
+    if (request.activity === 'card_image_generation' && request.studio_mode) {
+        check(q.basis?.profile_id === request.profile_id && q.basis.row_version === request.expected_row_version
+            && q.basis.aspect_ratio === request.aspect_ratio && q.basis.studio_mode === request.studio_mode
+            && q.basis.writer_included === true && q.basis.reference_count === request.reference_count
+            && q.basis.with_character_reference === request.with_character_reference
+            && (q.payer === 'user_byok' || positive(q.max_credits)))
+    }
     for (const option of q.funding_options) {
         check(option && option.max_credits === q.max_credits && option.requires_confirmation === q.requires_confirmation
             && (q.payer === 'user_byok' ? option.source === 'user_byok' : option.remaining_after !== undefined

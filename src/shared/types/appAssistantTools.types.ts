@@ -33,11 +33,15 @@ export interface AppToolCapabilities {
 }
 export interface AppToolPreferences { version: number; toolsets: AssistantToolsets }
 
+/** MCP groups with no Assistant switch: only a connected app organizes collections, at once and without review. */
+export const MCP_ONLY_GROUPS = ['collections_read', 'collections_edit', 'collection_members_edit'] as const
+export type McpOnlyGroup = typeof MCP_ONLY_GROUPS[number]
+export type McpGroup = keyof AssistantToolsets | McpOnlyGroup
 export interface McpAccess {
     workspace_id: string
     version: number
     mixed: boolean
-    groups: Array<keyof AssistantToolsets>
+    groups: McpGroup[]
     novel_scope: AppAssistantTools['novel_scope']
 }
 export interface McpOperation {

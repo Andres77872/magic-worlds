@@ -75,6 +75,8 @@ import { isLlmRequestSpent, llmIntents } from './llmIntent'
 import { isLlmResolutionSource, type ChatModelChoices, type LlmFeature, type LlmRequest, type LlmSelection } from '@/shared/types/llm.types'
 import { parseChatModelChoices, readChatModelChoices } from './chatModelsContract'
 import type { ImageCatalog, ImageProfile, ImageProfileList, ImageProfileMutation } from '@/shared/types/imageProfile.types'
+import type { SceneProvenance, StudioCandidate, VisualMediaChange, VisualSelection } from '@/shared/types/characterVisual.types'
+import { readVisualSelection } from './characterVisualContract'
 import type {
     LlmPage, LlmModelPage, LlmProfileSummary, LlmProfileDetail, LlmProfileMutation, LlmPreferences,
     LlmPreferencesView, LlmConnection,
@@ -368,13 +370,16 @@ export interface AdventureSessionMessagesResponse {
 
 export interface CharacterChatMessagesResponse {
     chat_id: number
+    visual_selection?: VisualSelection
     version: number
     messages: StoredConversationMessage[]
     /** The models this chat keeps for itself. Absent when the server did not say: what is held then stays as it is. */
     model_choices?: ChatModelChoices
 }
 
-export interface ImageJobPublicResponse {
+export interface ImageJobPublicResponse extends Omit<SceneProvenance, 'operation'> {
+    operation?: 'text_to_image' | 'image_edit' | 'reference_to_image'
+    studio?: StudioCandidate
     job_id: string
     status: ImageLifecycleStatus
     status_url: string
@@ -3397,7 +3402,7 @@ class ApiService {
     async setCardMedia(
         cardType: VersionableCardType,
         cardId: string,
-        media: { image_url?: string | null; theme_song_url?: string | null },
+        media: { image_url?: string | null; theme_song_url?: string | null } | VisualMediaChange,
     ): Promise<CardDraftDocument> {
         if (cardType) assertContentTypeFeatureEnabled(cardType)
         const token = this.getStoredToken()
@@ -5407,9 +5412,9 @@ class ApiService {
      * `credentials` (a personal profile's key) only ever travels over HTTPS.
      */
     async generateChatMessageImage(basePath: ChatImageBasePath, sessionId: number, messageId: number, body: ChatImageGenerateBody = {},
-        approval?: { maxCredits: number; profileVersion?: number }): Promise<ChatImageGeneration | null> {
+        approval?: { maxCredits: number; profileVersion?: number; requestId?: string }): Promise<ChatImageGeneration | null> {
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
-        const key = this.createClientId('mw-scene')
+        const key = approval?.requestId ?? this.createClientId('mw-scene')
         const value = await trackResourceTaskRequest(() => this.createMediaJob('image_generation', key, undefined,
             () => this.authenticatedRequest<unknown>(
                 chatMessageImagesPath(basePath, sessionId, messageId), this.getStoredToken(), {
@@ -5846,7 +5851,7 @@ class ApiService {
      */
     async listImageJobs(
         opts: {
-            status?: 'completed' | 'failed' | 'canceled' | 'pending' | 'in_progress' | 'mirroring'
+            status?: 'all' | 'completed' | 'failed' | 'canceled' | 'pending' | 'in_progress' | 'mirroring'
             limit?: number
             offset?: number
             /** Narrow to jobs tagged with a card at creation (legacy jobs are untagged). */
@@ -5858,7 +5863,9 @@ class ApiService {
         const status = opts.status ?? 'completed'
         const limit = opts.limit ?? 24
         const offset = opts.offset ?? 0
-        let query = `status=${encodeURIComponent(status)}&limit=${limit}&offset=${offset}`
+        // Omit the server filter for studio history, including work in progress.
+        const filter = status === 'all' ? '' : `status=${encodeURIComponent(status)}&`
+        let query = `${filter}limit=${limit}&offset=${offset}`
         if (opts.cardType) query += `&card_type=${encodeURIComponent(opts.cardType)}`
         if (opts.cardId) query += `&card_id=${encodeURIComponent(opts.cardId)}`
         const page = await this.authenticatedRequest<unknown>(`/images/jobs?${query}`, token, { method: 'GET' })
@@ -6112,6 +6119,26 @@ class ApiService {
         })
     }
 
+    /** Codex writes change the private selection. Read the newest page without downloading the transcript again. */
+    async getCharacterChatImages(chatId: number): Promise<VisualSelection> {
+        const page = await this.authenticatedRequest<CharacterChatMessagesResponse>(
+            `/character-chats/${chatId}/messages?limit=1`, this.getStoredToken(), { method: 'GET', cache: 'no-store' })
+        const selection = page.chat_id === chatId && readVisualSelection(page.visual_selection)
+        if (!selection) throw new ApiError(502, 'Invalid room image selection.', { code: 'chat_image_contract' })
+        return selection
+    }
+
+    async refreshCharacterChatImages(chatId: number, revision: number, cardIds?: string[]): Promise<VisualSelection> {
+        const response = await this.authenticatedRequest<unknown>(
+            `/character-chats/${chatId}/images/refresh`, this.getStoredToken(), {
+                method: 'POST', cache: 'no-store',
+                body: { expected_visual_revision: revision, ...(cardIds ? { card_ids: cardIds } : {}) } as unknown as BodyInit,
+            })
+        const selection = readVisualSelection(response)
+        if (!selection) throw new ApiError(502, 'Invalid room image selection.', { code: 'chat_image_contract' })
+        return selection
+    }
+
     async getCharacterChatMessages(chatId: number): Promise<CharacterChatMessagesResponse> {
         const token = this.getStoredToken()
         const limit = 200
@@ -6133,7 +6160,9 @@ class ApiService {
             if (typeof nextBefore !== 'number' || nextBefore < 1 || nextBefore >= (beforeSequence ?? Number.POSITIVE_INFINITY)) break
             beforeSequence = nextBefore
         }
-        return withChatModelChoices({ ...(response as CharacterChatMessagesResponse), messages })
+        const { visual_selection, ...history } = response as CharacterChatMessagesResponse
+        const visual = history.chat_id === chatId ? readVisualSelection(visual_selection) : undefined
+        return withChatModelChoices({ ...history, messages, ...(visual ? { visual_selection: visual } : {}) })
     }
 
     /** Recent voice calls across all of the user's character chats (call-history feed). */

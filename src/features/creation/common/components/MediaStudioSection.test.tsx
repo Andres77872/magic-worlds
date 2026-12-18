@@ -25,6 +25,7 @@ vi.mock('@/infrastructure/api', () => {
     const apiService: Record<string, unknown> = {
         quoteMedia: vi.fn(async () => null),
         uploadCardImage: vi.fn(),
+        listImageJobs: vi.fn(),
         generateCardPortrait: vi.fn(),
         getImageProfiles: vi.fn(async () => ({ version: 'img-none', items: [], system_default_profile_id: null, user_default_profile_id: null,
             effective_default_profile_id: null, default_problem: null })),
@@ -124,6 +125,19 @@ const progress = () => screen.queryAllByRole('status').find(node => node.textCon
 const imageModel = (name: string) => screen.findByRole('button', { name: `Image model: ${name}` })
 
 describe('MediaStudioSection image actions', () => {
+    it('uses the asset id from image history for a chat reference and leaves the portrait alone', async () => {
+        const onChoose = vi.fn()
+        const list = apiService.listImageJobs as unknown as Mock
+        list.mockResolvedValueOnce({ items: [{ created_at: '2026-12-01T12:00:00Z',
+            assets: [{ asset_id: 'face', url: '/images/assets/face' }] }], next_offset: null })
+        const { props } = renderPanel({ chatReference: { onChoose, disabled: false } })
+        fireEvent.click(screen.getByRole('button', { name: 'Browse your gallery' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Use in chats' }))
+        expect(onChoose).toHaveBeenCalledExactlyOnceWith('face')
+        expect(props.onImageUrl).not.toHaveBeenCalled()
+        expect(props.ensureSaved).not.toHaveBeenCalled()
+    })
+
     it('Remove clears the image via onImageUrl(undefined)', () => {
         const onImageUrl = vi.fn()
         renderPanel({ imageUrl: '/portrait.png', onImageUrl })

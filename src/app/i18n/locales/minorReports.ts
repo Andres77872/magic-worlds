@@ -1,15 +1,12 @@
 /**
- * "Report a minor" copy (R2-BE-02 FE, 13 §3.4), spread top-level as
- * `minorReports.*`: the Contact-page form and, under `admin.*`, the root
- * review module of the voice console.
- *
- * The success copy never says whether anything happened to the reported
- * account. Legal wording for the Contact page (CN-9) replaces these lines when
- * counsel signs; nothing here is a legal placeholder.
+ * "Report a minor" copy, spread top-level as `minorReports.*`: the
+ * Contact-page form and, under `admin.*`, the root review module of the voice
+ * console. The success copy never says whether anything happened to the
+ * reported account.
  */
 export const minorReportsEn = {
     title: 'Report a possible minor',
-    intro: 'If you believe someone using Reverie is under 18, tell us. Our team reviews every report.',
+    intro: 'If you believe someone using Reverie is under 18, let us know. Every report is reviewed.',
     subjectKind: {
         label: 'What are you reporting?',
         public_card: 'A public card',
@@ -98,7 +95,7 @@ export const minorReportsEn = {
 
 export const minorReportsEs: typeof minorReportsEn = {
     title: 'Denunciar a un posible menor',
-    intro: 'Si crees que alguien que usa Reverie es menor de 18 años, avísanos. Nuestro equipo revisa cada denuncia.',
+    intro: 'Si crees que alguien que usa Reverie es menor de 18 años, avísanos. Cada denuncia se revisa.',
     subjectKind: {
         label: '¿Qué quieres denunciar?',
         public_card: 'Una carta pública',

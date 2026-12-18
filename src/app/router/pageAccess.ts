@@ -21,6 +21,7 @@ export const PAGE_ACCESS: Readonly<Record<PageType, PageAccess>> = {
     landing: 'public',
     library: 'private',
     character: 'private',
+    'chara-studio': 'private',
     world: 'private',
     item: 'private',
     adventure: 'private',
@@ -83,6 +84,7 @@ export type GuestGateKind = 'library' | 'play' | 'media' | 'notifications' | 'co
 
 const GUEST_GATES: Readonly<Partial<Record<PageType, GuestGateKind>>> = {
     library: 'library',
+    'chara-studio': 'library',
     'gallery-lorebooks': 'library',
     'gallery-resources': 'library',
     'gallery-stories': 'library',

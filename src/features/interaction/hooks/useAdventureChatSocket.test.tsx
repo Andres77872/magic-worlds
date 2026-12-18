@@ -670,6 +670,22 @@ describe('useAdventureChatSocket image choice', () => {
     expect(JSON.stringify(socketInstances[0].sendChat.mock.calls.map((call) => (call[4] as Materialize)()))).not.toContain('FAKE_LEAKED_KEY')
   })
 
+  it('freezes a studio selection without keeping editor annotations or any provider key', async () => {
+    const { result } = renderHook(() => useAdventureChatSocket(7, {}))
+    ready({ chat_images: true })
+    const pose = { asset_id: 'poses', position: 3, note: 'Private note' }
+    const choice = { generate: true, image_profile_id: PROFILE, profile_version: 2, max_credits: 5,
+        subjects: [{ card_id: 'one', revision: 2, pose }, { card_id: 'two', revision: 2, variant_asset_id: 'blue' }] }
+    result.current.sendChat('At the dock', 'room-studio', undefined, undefined, false, choice)
+    pose.position = 1
+    await flush()
+    result.current.sendChat('At the dock', 'room-studio')
+    await flush()
+    const expected = { ...choice, subjects: [{ card_id: 'one', revision: 2, pose: { asset_id: 'poses', position: 3 } }, choice.subjects[1]] }
+    expect(imageOf(0)).toEqual(expected)
+    expect(imageOf(1)).toEqual(expected)
+  })
+
   it('starts a new request without the previous request choice', async () => {
     const { result } = renderHook(() => useAdventureChatSocket(7, {}))
     ready({ chat_images: true })

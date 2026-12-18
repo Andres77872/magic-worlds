@@ -1,9 +1,11 @@
+import type { VisualSuggestion } from '@/shared/types/characterVisual.types'
+import { readSuggestion, suggestionFromMessage } from '@/features/charaStudio/studioModel'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, X } from 'lucide-react'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useNavigation } from '@/app/hooks'
-import { Button, IconButton } from '@/ui/primitives'
+import { Button, Field, IconButton, Input } from '@/ui/primitives'
 import { LorebookProposals, type LorebookReviewControls } from '@/features/lorebook/components/LorebookProposals'
 import type { AssistantDocumentKind, AssistantTargetOf } from '@/shared/types/assistant.types'
 import { KeyBar } from '@/features/llmProfiles/KeyBar'
@@ -40,6 +42,13 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     readOnly?: boolean
     evidence?: { text: string }
     launcherHost?: HTMLElement | null
+    studio?: {
+        host: HTMLElement | null
+        onClose: () => void
+        onPrepare: (suggestion: VisualSuggestion) => void
+        hasName: boolean
+        onName: (name: string) => void
+    }
     historicalVersion?: number | null
     dirty?: boolean
     contextNotice?: string
@@ -170,7 +179,22 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
         draft.change([draft.value, item.text].filter(Boolean).join('\n\n'))
         composer.current?.focus()
     }, [props.evidence, assistant, readOnly, busy, draft])
-    const examples = persona ? [
+    const { studio } = props
+    const inlineHost = studio?.host
+    const { openPanel, closePanel } = assistant
+    useEffect(() => {
+        if (inlineHost) openPanel()
+    }, [inlineHost, openPanel])
+    useEffect(() => {
+        if (inlineHost) return closePanel
+    }, [inlineHost, closePanel])
+    const idea = studio && draft.value.trim() ? suggestionFromMessage(draft.value) : undefined
+    const askName = !!idea && !studio?.hasName
+    const examples = studio ? [
+        { labelKey: 'charaStudio.idea', prompt: 'charaStudio.ideaPrompt' },
+        { labelKey: 'charaStudio.poseIdea', prompt: 'charaStudio.posePrompt' },
+        { labelKey: 'charaStudio.faceIdea', prompt: 'charaStudio.facePrompt' },
+    ] : persona ? [
         { labelKey: 'assistantChat.personaIdea', prompt: 'assistantChat.personaIdea' },
         { labelKey: 'assistantChat.personaTrait', prompt: 'assistantChat.personaTrait' },
     ] : config.suggestions(binding).filter(suggestion => !binding.targetId || ![
@@ -191,15 +215,16 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
             open={assistant.open}
             onOpen={assistant.openPanel}
             launcherHost={props.launcherHost}
+            inlineHost={inlineHost}
             onClose={assistant.closePanel}
             launcherLabel={[t(copy.fabLabel), persona ? t('assistantChat.persona') : null, binding.title].filter(Boolean).join(' · ')}
             dialogLabel={t(copy.dialogLabel)}
         >
             <AssistantHeader
-                title={persona ? t('assistantChat.persona') : t(copy.title)}
+                title={studio ? t('charaStudio.guided') : persona ? t('assistantChat.persona') : t(copy.title)}
                 cardTitle={props.binding.title}
                 streaming={streaming}
-                onClose={assistant.closePanel}
+                onClose={studio?.onClose ?? assistant.closePanel}
                 closeLabel={t(copy.close)}
                 onNewChat={newChat}
                 newChatDisabled={busy}
@@ -256,8 +281,18 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                     composer.current?.focus()
                 }}
                 conversationKey={conversationKey(assistant.activeConversation)}
-                emptyTitle={historical ? t('assistantChat.historyTitle') : persona ? t('assistantChat.personaTitle') : t(copy.emptyTitle)}
-                emptyDescription={t(historical ? 'assistantChat.historyOnly' : kind === 'card'
+                renderDetails={studio && !readOnly ? turn => {
+                    const { message } = turn
+                    if (turn.isStreaming || turn.isInterrupted || message.status !== 'completed') return null
+                    const action = message.role === 'assistant' ? readSuggestion(message.tool_calls)
+                        : message.role === 'user' ? suggestionFromMessage(message.content) : undefined
+                    if (!action) return null
+                    return <Button size="sm" variant="arcane" disabled={busy} onClick={() => studio.onPrepare(action)}>
+                        {t('charaStudio.prepare', { label: t('charaStudio.' + action.kind), n: action.position ?? '' })}
+                    </Button>
+                } : undefined}
+                emptyTitle={studio ? t('charaStudio.design') : historical ? t('assistantChat.historyTitle') : persona ? t('assistantChat.personaTitle') : t(copy.emptyTitle)}
+                emptyDescription={t(studio ? 'charaStudio.designHelp' : historical ? 'assistantChat.historyOnly' : kind === 'card'
                     ? persona ? 'assistantChat.personaHelp' : binding.targetId ? 'assistantChat.savedCard' : 'assistantChat.newCard'
                     : copy.emptyDescription)}
             />
@@ -274,6 +309,22 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 />
             )}
 
+            {studio && !readOnly && draft.value.trim() && <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+                {askName && <div className="w-full space-y-2">
+                    <Field label={t('charaStudio.emptyName')}>
+                        <Input
+                        onBlur={event => { if (event.target.value.trim()) studio.onName(event.target.value.trim()) }}
+                        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+                    </Field>
+                    <Button variant="secondary" size="sm" onClick={() => {
+                        draft.change([draft.value, t('charaStudio.suggestPrompt')].join('\n'))
+                        composer.current?.focus()
+                    }}>{t('charaStudio.suggestName')}</Button>
+                </div>}
+                <Button size="sm" variant="arcane" disabled={busy || askName} onClick={() => studio.onPrepare(idea ?? { kind: 'portrait', instruction: draft.value.trim() })}>
+                    {t('charaStudio.prepare', { label: t('charaStudio.' + (idea?.kind ?? 'portrait')), n: idea?.position ?? '' })}
+                </Button>
+            </div>}
             <AssistantComposer
                 thread={activeId}
                 readOnly={readOnly}
@@ -282,7 +333,7 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 onValueChange={draft.change}
                 streaming={streaming}
                 disabled={assistant.status === 'switching' || assistant.unavailable || readOnly}
-                placeholder={t(copy.composerPlaceholder)}
+                placeholder={t(studio ? 'charaStudio.composer' : copy.composerPlaceholder)}
                 onSend={send}
                 onStop={assistant.stop}
                 gate={keyGate.ensure}

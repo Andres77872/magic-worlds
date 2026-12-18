@@ -34,7 +34,7 @@ afterEach(() => {
 })
 
 describe('CrisisResourcesPanel', () => {
-    it('shows only the approved generic lines while the crisis list is a draft', () => {
+    it('shows only the generic emergency guidance when no named crisis lines are configured', () => {
         const { container } = renderPanel()
 
         expect(screen.getByText('Voice is paused for now. Text chat keeps working.')).toBeTruthy()
@@ -66,7 +66,7 @@ describe('CrisisResourcesPanel', () => {
         expect(screen.queryByText(/Voice comes back/)).toBeNull()
     })
 
-    it('lists signed resources once counsel signs them', () => {
+    it('lists named resources when configured', () => {
         crisis.signed = [{ id: 'intl', country: null, name: 'Signed line', contact: '000' }]
         renderPanel()
         const list = screen.getByRole('region', { name: 'Support' })

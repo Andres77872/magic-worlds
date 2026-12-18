@@ -1,6 +1,6 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppContentPage, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
-import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
+import { MCP_ONLY_GROUPS, type McpAccess, type McpOperation } from '@/shared/types/appAssistantTools.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /**
@@ -17,6 +17,7 @@ const kinds = ['character','persona','world','item','adventure_template','lorebo
 const sources = ['guide','library','lorebooks','resources','novels','conversations']
 const conversationKinds = ['assistant_chat', 'character_chat', 'group_chat', 'adventure_session']
 const toolsets = ['cards_edit', 'cards_read', 'conversations_read', 'guide_read', 'lorebooks_edit', 'lorebooks_read', 'novels_read', 'resources_read']
+const mcpGroups: readonly string[] = [...toolsets, ...MCP_ONLY_GROUPS]
 const href = (v: unknown): v is string => text(v, 512) && v.startsWith('#/')
 const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0
 const keys = (v: Record<string, unknown>, required: string[], optional: string[] = []) =>
@@ -24,7 +25,7 @@ const keys = (v: Record<string, unknown>, required: string[], optional: string[]
 export function isMcpAccess(v: unknown): v is McpAccess {
     return object(v) && keys(v, ['workspace_id', 'version', 'mixed', 'groups', 'novel_scope'])
         && id(v.workspace_id) && count(v.version) && typeof v.mixed === 'boolean'
-        && Array.isArray(v.groups) && v.groups.every(group => typeof group === 'string' && toolsets.includes(group))
+        && Array.isArray(v.groups) && v.groups.every(group => typeof group === 'string' && mcpGroups.includes(group))
         && new Set(v.groups).size === v.groups.length && (v.novel_scope === null ||
             v.groups.includes('novels_read') && object(v.novel_scope) && id(v.novel_scope.story_id) && id(v.novel_scope.anchor_scene_id)
             && v.novel_scope.reveal_policy === 'through_anchor')

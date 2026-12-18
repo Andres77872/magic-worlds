@@ -25,6 +25,7 @@ import {
     FileText,
     Flame,
     Images,
+    Palette,
     Library,
     ListChecks,
     MessageCircle,
@@ -85,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
         items: [
             { page: 'gallery-lorebooks', labelKey: 'sidebar.nav.lorebooks', icon: BookOpen },
             { page: 'gallery-resources', labelKey: 'sidebar.nav.resources', icon: FileText },
+            { page: 'chara-studio', labelKey: 'charaStudio.title', icon: Palette },
             { page: 'gallery-media', labelKey: 'sidebar.nav.media', icon: Images },
             { page: 'voice-studio', labelKey: 'sidebar.nav.voices', icon: AudioLines },
         ],

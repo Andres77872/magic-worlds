@@ -39,6 +39,15 @@ const callbacks = () => ({
 })
 
 describe('CharacterChatCodexPanel participant validation', () => {
+    it('hides a disabled Codex reference immediately even when its image update has not arrived', () => {
+        const reference = { card_id: 'other', asset_id: 'face', name: 'Mira', role: 'codex' as const }
+        const props = { participantCardIds, references: [reference], ...callbacks() }
+        const view = render(<CharacterChatCodexPanel {...props} cards={[card('other', 'Mira')]} />)
+        expect(screen.getByRole('list')).toHaveTextContent('Mira')
+        view.rerender(<CharacterChatCodexPanel {...props} cards={[card('other', 'Mira', false)]} />)
+        expect(screen.queryByRole('list')).toBeNull()
+    })
+
     it('keeps an unavailable source in Codex and in the picker without mutating it', () => {
         sourceCheck.state = 'ready'
         sourceCheck.statuses.set('character:gone', { card_type: 'character', card_id: 'gone', available: false,

@@ -7,11 +7,11 @@ import { CONSENT_COPY } from '@/features/legal/documents'
 import { VoiceConsentModal } from './VoiceConsentModal'
 
 describe('VoiceConsentModal', () => {
-    it('shows the expanded Fish processing disclosure before accepting voice-v3', () => {
+    it('shows the expanded Fish processing disclosure before accepting voice-v3, without a draft notice', () => {
         render(<VoiceConsentModal open consentVersion="voice-v3" onAccept={vi.fn()} onDecline={vi.fn()} />)
         expect(screen.getByText(CONSENT_COPY['voice-v3'].en.processing)).toBeInTheDocument()
         expect(screen.getByText(/Fish Audio/)).toBeInTheDocument()
-        expect(screen.getByTestId('voice-consent-draft')).toBeInTheDocument()
+        expect(screen.queryByTestId('voice-consent-draft')).toBeNull()
     })
     it('renders accessible voice, AI, provider, transcript, and raw-audio disclosures', () => {
         render(<VoiceConsentModal open onAccept={vi.fn()} onDecline={vi.fn()} />)
@@ -73,7 +73,7 @@ describe('VoiceConsentModal', () => {
             expect(within(dialog).getByText(CONSENT_COPY['voice-v2'].en.processing)).toBeInTheDocument()
             expect(within(dialog).getByText(/ElevenLabs/)).toBeInTheDocument()
             expect(within(dialog).queryByTestId('voice-consent-draft')).toBeNull()
-            expect(within(dialog).queryByText('Draft — pending legal review')).toBeNull()
+            expect(within(dialog).queryByText('Draft')).toBeNull()
             // The other disclosures stay.
             expect(within(dialog).getByText(/microphone access/i)).toBeInTheDocument()
             expect(within(dialog).getAllByRole('listitem')).toHaveLength(6)

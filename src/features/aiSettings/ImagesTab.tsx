@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ImageIcon, KeyRound, Plus } from 'lucide-react'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
+import { chatDefaultProfileId, chatReferenceHint } from '@/features/imageProfiles/imageProfileModel'
 import { ImageProfileCard } from '@/features/imageProfiles/ImageProfileCard'
 import { ImageProfileEditor } from '@/features/imageProfiles/ImageProfileEditor'
 import { useImageProfilesConsole } from '@/features/imageProfiles/useImageProfilesConsole'
@@ -23,6 +24,8 @@ export function ImagesTab() {
     const { t } = useTranslation()
     const state = useImageProfilesConsole(false)
     const { list, busy, editor, actions } = state
+    const chatDefaultId = chatDefaultProfileId(list)
+    const inherited = list?.items.find(profile => profile.profile_id === chatDefaultId)
     const [saved, setSaved] = useState<{ key: number; text: string; undo: (() => Promise<void>) | null } | null>(null)
     const [failed, setFailed] = useState(false)
     const own = [...(list?.items ?? [])].filter(profile => profile.scope === 'user')
@@ -48,6 +51,10 @@ export function ImagesTab() {
                 <ImageModelPicker variant="field" className="min-w-0 flex-1" onSaved={defaultSaved}
                     onNotSaved={() => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.images.notSaved'), undo: null }) }} />
             </div>
+            {list && <p role="status" className="max-w-[72ch] font-ui text-caption text-parchment-300">
+                {inherited && <>{t('chatImages.visual.inherited', { name: inherited.name })} {t(chatReferenceHint(inherited), { count: inherited.reference_scene_credits ?? 0 })} </>}
+                {t('chatImages.visual.pickPersonal')}
+            </p>}
         </section>
 
         <section className="flex flex-col gap-4">

@@ -18,6 +18,7 @@ const PAGE_TO_HASH: Record<PageType, string> = {
     landing: '#/',
     library: '#/library',
     character: '#/character',
+    'chara-studio': '#/chara-studio',
     world: '#/world',
     item: '#/item',
     adventure: '#/adventure',
@@ -207,18 +208,30 @@ export function buildCardEditHash(cardType: CardEditType, cardId: string, versio
     return `#/${cardType}?${params.toString()}`
 }
 
+export function charaStudioHash(cardId?: string | null, guided = false) {
+    const params = new URLSearchParams(cardId ? { card: cardId } : { new: '1' })
+    if (guided) params.set('view', 'chat')
+    return '#/chara-studio?' + params.toString()
+}
+
+export function isCharaStudioIndex(hash: string) {
+    const { params } = splitAppHash(hash)
+    return !params.get('card') && params.get('new') !== '1'
+}
+
 export function parseCardEditHash(
     hash: string = typeof window === 'undefined' ? '' : window.location.hash,
 ): CardEditHashTarget | null {
     const withoutHash = hash.startsWith('#') ? hash.slice(1) : hash
     const [path, query = ''] = withoutHash.split('?')
-    const match = path.match(/^\/(character|world|item)$/)
+    const match = path.match(/^\/(character|chara-studio|world|item)$/)
     if (!match) return null
-    const cardType = match[1] as CardEditType
+    const studio = match[1] === 'chara-studio'
+    const cardType = studio ? 'character' : match[1] as CardEditType
     const cardId = new URLSearchParams(query).get('card')
     if (!cardId) return null
     return {
-        page: cardType,
+        page: studio ? 'chara-studio' : cardType,
         cardType,
         cardId,
         version: normalizeCardEditVersion(new URLSearchParams(query).get('version')),
@@ -370,6 +383,8 @@ export function legacyContentRef(page: PageType, hash: string): ContentResolveQu
             const reveal = parseLibraryHash(hash)?.reveal
             return reveal ? { kind: 'card', id: reveal.cardId, card_type: reveal.cardType } : null
         }
+        case 'chara-studio':
+            return card ? { kind: 'card', id: card, card_type: 'character' } : null
         case 'character':
         case 'world':
         case 'item':

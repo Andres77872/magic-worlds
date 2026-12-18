@@ -1,5 +1,7 @@
 # Compatibilidad de las referencias visuales
 
+> Este documento conserva una etapa anterior de diseño o implementación. Para abrir el estudio y comprobar el alcance actual consulta [Chara Studio en la aplicación](13_chara_studio.md).
+
 **Propuesta de producto · [MW-25](https://arz.youtrack.cloud/issue/MW-25)**
 
 **El modelo de imagen elegido para cada solicitud determina si se envían referencias de personaje.** La regla incluye GPT Image 2.5 y GPT Image 2.6, tanto Flare como Sunburst. El estudio, la organización de los recursos y la elección de portada y referencia siguen disponibles con cualquier modelo. Una imagen subida o creada con otro modelo también puede ser una buena referencia.
@@ -50,11 +52,11 @@ El contenido de ayuda de [ImageModelPickerView](../../src/features/imageProfiles
 
 Usar el perfil efectivo de la operación. En la ficha manda la elección del editor. En un turno automático y en **Regenerar** desde el mensaje cuenta el modelo de imagen actual de la sala o el predeterminado que hereda. El diálogo parte de ese mismo valor y permite cambiarlo para una única solicitud. El modelo de texto, el nombre personalizado del perfil, el proveedor por sí solo y el modelo que produjo el dibujo original no deciden la compatibilidad.
 
-En [Imagen de escena](../../src/features/interaction/components/ChatImageDetailsDialog.tsx), sustituir el `Select` actual por el [ImageModelPicker](../../src/features/imageProfiles/ImageModelPicker.tsx) que ya usa el proyecto. Usar `value` y `onChange` para la elección local y `offered` para los perfiles admitidos en el chat. Así se conserva el acceso a las claves y a la lista compartida sin modificar las preferencias.
+En [Imagen de escena](../../src/features/interaction/components/ChatImageDetailsDialog.tsx), el [ImageModelPicker](../../src/features/imageProfiles/ImageModelPicker.tsx) usa `value` y `onChange` para la elección local y `offered` para los perfiles admitidos en el chat. Así se conserva el acceso a las claves y a la lista compartida sin modificar las preferencias.
 
-La propuesta es que el [catálogo](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) declare en cada [perfil](../../src/shared/types/imageProfile.types.ts) si admite referencias de personaje y edición en su ruta. Obtener esa información con la lectura compartida actual. El servidor vuelve a comprobar el identificador exacto y la operación al preparar el trabajo. Si el perfil cambia tras la selección, actualizar el aviso y la cotización antes de enviar datos o cobrar. No cambiar el modelo, proveedor ni pagador por cuenta del jugador.
+El [catálogo](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) identifica la ruta de cada [perfil](../../src/shared/types/imageProfile.types.ts). El [MVP](12_mvp_referencia_visual.md) publica `supports_character_reference` y `reference_scene_credits` en la lista compartida. La API vuelve a comprobar la versión del perfil, la operación y el coste. La edición libre de la ficha sigue pendiente.
 
-| Variante en fal | Identificador registrado para generar | Operación visual documentada que falta conectar |
+| Variante en fal | Identificador registrado para generar | Operación conectada para la escena manual |
 |---|---|---|
 | 2.5 Flare | `openai/gpt-image-2.5/flare/text-to-image` | [2.5 Flare Edit](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) |
 | 2.5 Sunburst | `openai/gpt-image-2.5/sunburst/text-to-image` | [2.5 Sunburst Edit](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit/api) |
@@ -65,15 +67,34 @@ Las cuatro rutas de edición de fal aceptan `image_urls` y admiten hasta 16 imá
 
 El catálogo también identifica las variantes de OpenRouter con el formato `openai/gpt-image-2.6-flare`. Su [API de imágenes](https://openrouter.ai/docs/guides/overview/multimodal/image-generation) describe `input_references` según el modelo y la ruta. El [motor de escenas](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/engine.py) actual exige fal. Se mantiene esa disponibilidad. Un modelo que el chat ya rechaza no pasa a ser utilizable por el hecho de omitir referencias.
 
+## Marcadores y ediciones locales
+
+**Revisión del 18 de diciembre de 2026.** Un marcador del estudio vincula una nota a un punto de una imagen. Puede existir en cualquier ficha, aunque el perfil activo solo genere desde texto. La posibilidad de enviar esa indicación visual depende de la ruta efectiva.
+
+| Ruta de edición en fal | Lo que declara el esquema | Uso propuesto para la misma interacción |
+|---|---|---|
+| [GPT Image 2.5 Flare](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) y [Sunburst](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit/api) | `image_urls` y `mask_url`. No aparece `markup_image_url` en estos esquemas. | Enviar la viñeta y la instrucción. Si existe una región bien delimitada, se puede usar la máscara de fal. Para un punto sin región, explicar la ubicación en texto y permitir revisar la selección. |
+| [GPT Image 2.6 Flare](https://fal.ai/models/openai/gpt-image-2.6/flare/edit/api) y [Sunburst](https://fal.ai/models/openai/gpt-image-2.6/sunburst/edit/api) | Además de la máscara, aparece `markup_image_url`. Es un PNG transparente con las dimensiones de la primera imagen. Ambas entradas se excluyen entre sí. | Para detalles, dibujar una guía temporal a partir del punto y explicar la operación en el mensaje. Si se usa máscara, omitir la capa de anotación. |
+
+La [guía directa de OpenAI](https://developers.openai.com/api/docs/guides/image-generation#guide-an-edit-with-markup) describe `markup` en modelos compatibles de ambas versiones. En este proyecto cuenta el contrato de fal. Comprobar cada ruta antes de habilitarla. Para cambiar la postura completa suele bastar el recorte de la figura y la instrucción. Conservar una región dentro de esa figura es una petición al modelo. [La máscara puede ser aproximada](https://developers.openai.com/api/docs/guides/image-generation#edit-an-image-using-a-mask).
+
+Usar como primera entrada la imagen que efectivamente se edita. Si se recortó la pose 3, recalcular los puntos dentro de ese recorte y usar sus dimensiones. Las demás imágenes autorizadas pueden aportar identidad. Omitir las guías de la portada, de los archivos guardados y de las futuras escenas.
+
 ## Coste y disponibilidad real
 
-En la comprobación local del [piloto Plus 10](../../../../PycharmProjects/magic-worlds-api/src/services/billing/plus10.py), la generación desde texto a calidad baja devolvió estos créditos de plataforma para Flare y Sunburst.
+La [política de precios](../../../../PycharmProjects/magic-worlds-api/src/services/billing/policy.py) `credits.2` conserva las tarifas de texto del [reporte previo](11_reporte.md#compatibilidad-y-coste-comprobados) y añade una escena manual con una referencia. Las dos variantes de fal, Flare y Sunburst, usan estos créditos de plataforma con calidad baja.
 
-| Versión | Retrato 3:4 | Escena 16:9 | Operación visual de fal |
+| Versión | Retrato 3:4 | Escena 16:9 por texto | Escena 16:9 con referencia |
 |---|---:|---:|---|
-| GPT Image 2.5 | 3 | 1 | Tarifa pendiente |
-| GPT Image 2.6 | 5 | 3 | Tarifa pendiente |
+| GPT Image 2.5 | 3 | 1 | 2 |
+| GPT Image 2.6 | 5 | 3 | 4 |
 
-Reutilizar la [cotización de la ficha](../../src/features/credits/MediaCreditHint.tsx) y el [cálculo de escena](../../src/features/credits/imagePrice.ts). El [contrato de cotización](../../src/shared/types/credits.types.ts) todavía distingue solo la generación de ficha y la música. Para ofrecer una operación visual, la interfaz y el servidor deben distinguir su precio del que corresponde a generar por texto. Las tarifas anteriores solo describen la generación por texto. Si falta precio para una operación solicitada, conservar la selección, explicar la indisponibilidad de esa imagen y permitir que continúe la conversación. No cobrar una segunda generación como recuperación automática.
+La tarifa fija de la app usa la [base B05](../../../../PycharmProjects/magic-worlds-api/docs/credits/01-plan-efectivo.md#b05) de 1.344 × 768 sin escritor y una entrada de imagen estimada de 1.000 tokens. El coste de entrada publicado por fal es de 8 USD por millón de tokens de imagen, según [GPT Image 2.5](https://fal.ai/models/openai/gpt-image-2.5/sunburst/edit) y [GPT Image 2.6](https://fal.ai/models/openai/gpt-image-2.6/flare/edit). El número de tokens de la referencia es un supuesto de cálculo. El proveedor puede facturar un importe diferente.
+
+En microdólares, la salida de 2.5 más la descripción y la referencia suman 3.300 + 1.250 + 8.000 = 12.550. En 2.6 suman 13.860 + 1.250 + 8.000 = 23.110. Se divide entre 7.500 y se redondea hacia arriba una sola vez. El resultado es el total por imagen entregada.
+
+En una lámina de personaje generada por texto, usar la relación de aspecto del trabajo. En la [prueba de ficha horizontal](11_reporte.md#compatibilidad-y-coste-comprobados), GPT Image 2.6 devolvió 4 créditos para 16:9, frente a 5 para el retrato y 3 para una escena de chat 16:9. Una lámina creada con referencia requiere la tarifa visual pendiente.
+
+El [selector de escenas](../../src/features/credits/imagePrice.ts) compara la tarifa del perfil con el saldo vigente. Antes de generar con referencia, el [diálogo](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) comprueba la [cotización de la API](../../../../PycharmProjects/magic-worlds-api/src/routes/credits.py) y muestra el importe y el saldo previsto. Si falta precio o la selección ha cambiado, se conserva la descripción para revisar el perfil o elegir **Solo texto**. Una generación fallida nunca inicia otra de pago por su cuenta.
 
 La [guía de OpenAI](https://developers.openai.com/api/docs/guides/image-generation) describe ambas versiones y las limitaciones de continuidad visual. La compatibilidad permite enviar referencias. La semejanza efectiva del personaje requiere comprobar resultados reales.

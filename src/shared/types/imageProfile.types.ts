@@ -72,6 +72,12 @@ export interface ImageProfile {
     provider: ImageProvider
     model_id: string
     model_display_name: string | null
+    /** Server capability for the exact route. Missing means no visual input. */
+    supports_character_reference?: boolean
+    supports_image_edit?: boolean
+    supports_markup?: boolean
+    /** Null when the platform has no edit tariff. A personal profile returns zero. */
+    reference_scene_credits?: number | null
     family: string | null
     settings: Record<string, ImageSettingValue>
     provider_options: Record<string, unknown>

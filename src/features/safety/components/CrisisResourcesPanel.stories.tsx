@@ -14,7 +14,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'What a voice safety pause shows (R2-BE-01): voice is paused, when it comes back if the server says, and the generic "contact your local emergency services" line in ember. Named crisis lines are legal content and stay hidden until counsel signs them, so a pending placeholder never renders.',
+                    'What a voice safety pause shows: voice is paused, when it comes back if the server says, and the generic "contact your local emergency services" line in ember. Optional named crisis lines render only when configured in crisisResources.',
             },
         },
     },

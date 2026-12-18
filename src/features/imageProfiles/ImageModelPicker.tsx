@@ -27,8 +27,14 @@ export function useImageModelKeys(): ImageModelKeys {
     }
 }
 
+interface ImageOffer {
+    models: readonly ImageProfile[]
+    defaultId: string | null
+}
+
 interface ImageModelPickerProps {
     variant?: 'chip' | 'field'
+    forCharacterScene?: boolean
     label?: string
     /** The pick a host keeps itself. With `onChange`, the picker reads and changes that instead of the saved default. */
     value?: string | null
@@ -38,27 +44,33 @@ interface ImageModelPickerProps {
     /** Saved default only: told when a change was not saved. */
     onNotSaved?: () => void
     /** What this host can run on, and what it runs on with no pick. Defaults to every runnable model and the list's own default. */
-    offered?: (list: ImageProfileList) => { models: ImageProfile[]; defaultId: string | null }
+    offered?: ImageOffer | ((list: ImageProfileList) => ImageOffer)
     disabled?: boolean
     note?: string
     extra?: ReactNode
     className?: string
 }
 
-export function ImageModelPicker({ variant, label, value, onChange, onSaved, onNotSaved, offered, disabled, note, extra, className }: ImageModelPickerProps) {
+export function ImageModelPicker({ variant, forCharacterScene, label, value, onChange, onSaved, onNotSaved, offered, disabled, note, extra, className }: ImageModelPickerProps) {
     // Both optional: the picker also renders outside the app shell (tests, stories).
     const navigation = useContext(NavigationContext)
     const isRoot = useContext(AuthContext)?.user?.user_type === 'root'
-    const { list, status, saving, reload } = useImageModels()
+    // A chat already holds its filtered slice of the same shared list.
+    const supplied = typeof offered === 'object' ? offered : null
+    const { list, status, saving, reload } = useImageModels(!supplied)
     const keys = useImageModelKeys()
     const held = onChange !== undefined
-    const scope = list ? offered?.(list) ?? { models: pickableProfiles(list.items), defaultId: list.effective_default_profile_id } : { models: [], defaultId: null }
+    const scope = supplied ?? (list && typeof offered === 'function' ? offered(list) : {
+        models: list ? pickableProfiles(list.items) : [],
+        defaultId: list?.effective_default_profile_id ?? null,
+    })
     // Saved mode: the first row is the app's choice and the pick is the caller's default. Held mode: the first row is the default in force.
     const savedPick = list?.user_default_profile_id ?? null
     const followed = held ? scope.defaultId
         : list && scope.models.some(profile => profile.profile_id === list.system_default_profile_id) ? list.system_default_profile_id : null
     return <ImageModelPickerView variant={variant} label={label} className={className} disabled={disabled} isRoot={isRoot} note={note} extra={extra}
-        status={list ? 'ready' : status === 'failed' || status === 'unavailable' ? 'failed' : 'loading'}
+        forCharacterScene={forCharacterScene}
+        status={supplied || list ? 'ready' : status === 'failed' || status === 'unavailable' ? 'failed' : 'loading'}
         models={scope.models} known={list?.items} keys={keys} saving={!held && saving}
         value={held ? value ?? null : savedPick} defaultId={followed}
         follows={held && list?.user_default_profile_id && list.user_default_profile_id === scope.defaultId ? 'default' : 'recommended'}

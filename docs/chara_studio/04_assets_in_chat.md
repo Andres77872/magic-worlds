@@ -1,6 +1,8 @@
 # De la ficha al chatroom
 
-**Propuesta · [MW-25](https://arz.youtrack.cloud/issue/MW-25)**
+> Este documento conserva una etapa anterior de diseño o implementación. Para abrir el estudio y comprobar el alcance actual consulta [Chara Studio en la aplicación](13_chara_studio.md).
+
+**Propuesta · [MW-25](https://arz.youtrack.cloud/issue/MW-25) · [MVP manual implementado](12_mvp_referencia_visual.md)**
 
 Mara tiene una portada de perfil, una referencia principal de rostro y un dibujo con abrigo de gala. Al incluirla en una conversación, el jugador ya ha hecho la elección importante en la ficha. Si Mara aparece en una escena con GPT Image 2.5 o 2.6 y la ruta admite referencias, la aplicación usa su imagen automáticamente. La portada sigue sirviendo de avatar.
 
@@ -53,6 +55,15 @@ El formato de metadatos es una ampliación propuesta. Hoy [la validación del tu
 | Ningún personaje visible tiene referencia | Generar por texto. Una portada sin la marca **Para chats** no se adjunta automáticamente. |
 | Modelo distinto de GPT Image 2.5 o 2.6 | Mantener toda la generación habitual por texto. Omitir la búsqueda de recursos visuales, su transferencia y las alusiones a imágenes numeradas. |
 
+## Una pose o un gesto para esta escena
+
+En [Probar en chat](09_maquetas_ui.md#probar-en-chat), Mara usa su retrato como identidad. Si el jugador quiere que se sorprenda al ver el puerto, puede elegir **Expresión 5 · Sorpresa**. Si quiere verla de pie y de perfil, puede añadir la **Pose 3** que acaba de aprobar. Ambos apoyos son opcionales y afectan solo a la próxima imagen. Las ilustraciones anteriores conservan su aspecto.
+
+- Al preparar la escena, mostrar la miniatura de cada selección. Conservar el identificador de la lámina, su versión y el número de posición. Una edición posterior de esa posición no sustituye la ilustración elegida en una sala anterior.
+- Si el modelo admite referencias y Mara está en plano, usar la referencia principal y solo los [recortes elegidos](08_roadmap_and_gaps.md#cómo-editar-una-sola-viñeta). Explicar en la instrucción qué imagen aporta identidad, gesto o postura. Dejar fuera la cuadrícula, las anotaciones y las demás figuras.
+- Sin referencia principal, ofrecer **Usar en chats** en la ficha. Elegir una pose por sí sola no activa el envío de imágenes. Con otro modelo, conservar la selección y mostrar el [aviso discreto](03_gpt_generation_and_editing.md#aviso-discreto).
+- Si un recorte solicitado ya no está disponible, avisar antes de cobrar. Permitir elegir otro o retirarlo. Evitar sustituirlo por la lámina entera o por otra versión de la misma posición.
+
 ## Regenerar sin perder el aspecto
 
 Al pulsar **Regenerar** sobre una variante, partir de su descripción y de los personajes de esa ilustración. El resultado anterior permanece en el mismo mensaje.
@@ -60,7 +71,7 @@ Al pulsar **Regenerar** sobre una variante, partir de su descripción y de los p
 - **Botón rápido.** Usar el modelo actual de la sala. Si admite referencias, recuperar las de la variante elegida mientras sigan autorizadas. Tras pasar de GPT a otro modelo, regenerar una antigua ilustración de GPT usa solo texto. El modelo histórico queda visible en los detalles de la imagen original.
 - **Imagen de escena.** Empezar con el mismo modelo que el botón rápido. Permitir una elección diferente solo para esa imagen. Volver a evaluar las referencias al cambiar esa elección. Conservar los cambios del jugador al introducir una clave o reintentar.
 
-Hoy el [botón rápido](../../src/features/interaction/components/ChatTurnImages.tsx) y el diálogo recuperan el perfil del resultado anterior. El [diálogo](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) puede omitir el texto cuando el jugador no lo modifica y la [API](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat_images.py) prefiere el texto del mensaje original. En la propuesta, tanto el botón rápido como el diálogo identifican el resultado seleccionado. Si se modifica la descripción, permitir revisar los sujetos antes de enviar. La imagen entera de la escena previa solo se toma como origen si el jugador la elige para editar en la ficha.
+El [botón rápido](../../src/features/interaction/components/ChatTurnImages.tsx) y el [diálogo](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) toman el perfil actual de la sala e identifican la variante mediante `source_job_id`. La [API](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat_images.py) usa la descripción editada si la hay, después la de la variante y por último la del turno. El trabajo de origen permite recuperar la descripción sin adjuntar la imagen completa de la escena.
 
 Si una imagen anterior se generó por texto y ahora se elige GPT, proponer las referencias disponibles de los sujetos identificados. En **Añadir personaje**, ofrecer solo fichas habilitadas de esta sala. Permitir retirar un sujeto para esta imagen sin quitarlo del chat. Para una generación antigua sin registro de entradas, indicar «Sin datos de referencia» en el historial. Mostrar «Generada solo con texto» únicamente cuando se conozca ese hecho.
 

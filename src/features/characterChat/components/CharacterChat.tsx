@@ -8,9 +8,10 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * (mirrors `editingInProgress` for adventures).
  */
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CharacterChatCodexCard, CharacterChatSession, TurnEntry } from '../../../shared'
+import type { CharacterChatCodexCard, CharacterChatSession, TurnEntry, VisualSelection } from '../../../shared'
+import { ApiError } from '@/infrastructure/api'
 import type { CodexLibraryCardSelection } from '@/features/codex'
 import { useNavigation, useData, useAuth } from '../../../app/hooks'
 import { characterChatConfig } from '../../interaction/chatSessionConfig'
@@ -25,6 +26,8 @@ import { CallScreen } from '../../call'
 import { chatDisplayTitle } from '@/utils/chatTitle'
 import { CharacterChatSidebar } from './CharacterChatSidebar'
 import { SessionSceneNarration } from '@/features/interaction/components/SceneNarrationPanel'
+import { ReferenceList, RefreshReferences } from '@/features/interaction/components/SceneReferences'
+import { Eyebrow } from '@/ui/primitives'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 
 export function CharacterChat() {
@@ -167,13 +170,52 @@ function CharacterChatView({
     // Workspace R1: the chat keeps its own workspace (this view remounts per chat).
     const { workspaceId: sessionWorkspaceId, api: sessionApi } = useSessionWorkspace(organizationWorkspaceId(chat))
     const readOnly = useWorkspaceReadOnly(sessionWorkspaceId)
+    // A history read started before a refresh must not undo the new selection.
+    const [pinned, setVisual] = useState<VisualSelection>()
+    const [initialScene] = useState(chat.studioScene)
+    const { setActiveCharacterChat } = useData()
+    useEffect(() => {
+        if (chat.studioScene) setActiveCharacterChat({ ...chat, studioScene: undefined })
+    }, [chat, setActiveCharacterChat])
+    const [stale, setStale] = useState(false)
+    const visual = useMemo(() => {
+        if (!pinned) return undefined
+        const enabled = new Set(chat.codexCards?.filter(card => card.enabled && card.kind === 'character').map(card => card.cardId))
+        return { ...pinned, references: pinned.references.filter(ref => ref.role !== 'codex' || enabled.has(ref.card_id)) }
+    }, [pinned, chat.codexCards])
+    const acceptVisual = useCallback((next: VisualSelection) => {
+        setVisual(previous => previous && (previous.revision > next.revision ||
+            previous.revision === next.revision && previous.automatic_references === next.automatic_references) ? previous : next)
+        setStale(false)
+    }, [])
+    const syncCodex = async (change: Promise<unknown>) => {
+        const result = await change
+        if (!sessionApi || chat.isDraft) return result
+        try {
+            acceptVisual(await sessionApi.getCharacterChatImages(Number(chat.id)))
+        } catch {
+            // The Codex write succeeded. Offer a new read, never a second write.
+            setStale(true)
+        }
+        return result
+    }
+    const refreshImages = !readOnly && sessionApi && visual && !chat.isDraft ? async () => {
+        try {
+            acceptVisual(await sessionApi.refreshCharacterChatImages(Number(chat.id), visual.revision))
+        } catch (error) {
+            if (error instanceof ApiError && error.code === 'VISUAL_REVISION_CONFLICT') {
+                acceptVisual(await sessionApi.getCharacterChatImages(Number(chat.id)))
+            }
+            throw error
+        }
+    } : undefined
 
     // Text-only here — voice is its own CallScreen surface. Stable config per character.
     const chatConfig = useMemo(
         () => (sessionWorkspaceId && sessionApi
-            ? characterChatConfig({ workspaceId: sessionWorkspaceId, api: sessionApi }, chatTitle, { group: isGroup, t })
+            ? characterChatConfig({ workspaceId: sessionWorkspaceId, api: sessionApi }, chatTitle, { group: isGroup, t, onVisualSelection: acceptVisual })
             : null),
-        [chatTitle, isGroup, sessionApi, sessionWorkspaceId, t],
+        [chatTitle, isGroup, sessionApi, sessionWorkspaceId, t, acceptVisual],
     )
     // Cast identities for segment attribution: persisted turns only keep
     // speaker_id/speaker_name, so portraits resolve from this roster (segment
@@ -211,12 +253,24 @@ function CharacterChatView({
                         mode="text"
                         voiceEnabled={voiceEnabled}
                         codexCards={chat.codexCards ?? []}
-                        onAddCodexCards={onAddCodexCards}
-                        onToggleCodexCard={onToggleCodexCard}
-                        onRemoveCodexCard={onRemoveCodexCard}
+                        onAddCodexCards={cards => cards.some(card => card.kind === 'character')
+                            ? syncCodex(onAddCodexCards(cards)) : onAddCodexCards(cards)}
+                        onToggleCodexCard={(card, enabled) => card.kind === 'character'
+                            ? syncCodex(onToggleCodexCard(card, enabled)) : onToggleCodexCard(card, enabled)}
+                        onRemoveCodexCard={card => card.kind === 'character'
+                            ? syncCodex(onRemoveCodexCard(card)) : onRemoveCodexCard(card)}
+                        codexReferences={visual?.references.filter(ref => ref.role === 'codex')}
                         onSetMode={onSetMode}
                         onBack={onBack}
                         onEditCharacter={onEditCharacter}
+                        sceneReferences={visual && <section className="space-y-2">
+                            <Eyebrow tone="muted">{t('chatImages.visual.active')}</Eyebrow>
+                            {visual.references.some(ref => ref.role !== 'codex') &&
+                                <ReferenceList references={visual.references.filter(ref => ref.role !== 'codex')} />}
+                            {!visual.references.length && <p className="text-caption text-parchment-300">{t('chatImages.visual.noSelection')}</p>}
+                            {stale && <p role="status" className="text-caption text-amber-500">{t('chatImages.visual.refreshError')}</p>}
+                            {refreshImages && <RefreshReferences onRefresh={refreshImages} />}
+                        </section>}
                         sceneNarration={sessionApi && !chat.isDraft ? <SessionSceneNarration api={sessionApi} basePath="character-chats"
                             sessionId={Number(chat.id)} turns={turns} revision={JSON.stringify(cast.map(card => [card.id, card.voice]))} readOnly={readOnly} /> : null}
                     />
@@ -230,6 +284,9 @@ function CharacterChatView({
                         turns={turns}
                         setTurns={setTurns}
                         config={chatConfig}
+                        visual={visual}
+                        initialScene={initialScene}
+                        onRefreshImages={refreshImages}
                         llmFeature={chat.kind === 'character_group' ? 'chat_group' : 'chat_character'}
                         speakerRoster={speakerRoster}
                         persona={chat.persona}

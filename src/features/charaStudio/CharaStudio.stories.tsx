@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { userEvent, within } from 'storybook/test'
+import { i18n } from '@/app/i18n'
+import { CreditsContext } from '@/features/credits/context'
+import { creditFixture } from '@/features/credits/credit.fixtures'
+import { gptProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { apiService } from '@/infrastructure/api'
+import { imageModels } from '@/shared/ai/imageModels'
+import { ownedImageUrl } from '@/shared/imageAssets'
+import { referenceQuote } from '@/test/fixtures/characterVisual'
+import cover from '@/test/fixtures/charaStudio/cover.webp'
+import blue from '@/test/fixtures/charaStudio/blue.webp'
+import body from '@/test/fixtures/charaStudio/body.webp'
+import faces from '@/test/fixtures/charaStudio/faces.webp'
+import poses from '@/test/fixtures/charaStudio/poses.webp'
+import CharaStudio from './CharaStudio'
+import { grid, type Identity, type Library, type StudioApi, type VisualState } from './studioModel'
+
+const artwork: Record<string, string> = { cover, blue, body, faces, poses }
+const balance = creditFixture()
+balance.prices.images[gptProfile.model_id].reference_prices = {
+    scene: [2, 3, 4], '16:9': [4, 5, 6], '3:4': [4, 5, 6], '1:1': [4, 5, 6],
+}
+const model = { ...gptProfile, supports_image_edit: true }
+const workspaceId = '11111111-1111-4111-8111-111111111111'
+const unavailable = async () => { throw new Error('No connected account in this story.') }
+const api: StudioApi = {
+    listImageJobs: async () => ({ items: [], limit: 24, offset: 0 }),
+    listWorkspaceMedia: async () => ({
+        items: Object.keys(artwork).map(asset_id => ({
+            media_kind: 'image', asset_id, job_id: null, organization: { workspace_id: workspaceId },
+            asset: { asset_id, url: ownedImageUrl(asset_id) },
+        })), total: Object.keys(artwork).length, limit: 24, offset: 0,
+    }),
+    generateCardPortrait: async input => ({
+        job_id: 'test', status_url: '', result_url: '', status: 'completed', studio: input.studio,
+        assets: [{ asset_id: 'blue', url: ownedImageUrl('blue'), content_type: 'image/webp' }],
+    }),
+    uploadCardImage: async () => ({ asset_id: 'cover', url: ownedImageUrl('cover'), content_type: 'image/webp' }),
+    getImageJob: unavailable, waitForImageJob: unavailable, getCharacterChatMessages: unavailable,
+    refreshCharacterChatImages: unavailable, generateChatMessageImage: unavailable, listChatMessageImages: unavailable,
+}
+
+function initial(): Library {
+    return {
+        primary_asset_id: 'cover',
+        resources: [
+            { asset_id: 'cover', label: i18n.t('charaStudio.portraitHelp'), kind: 'portrait' },
+            { asset_id: 'body', label: '', kind: 'body' },
+            { asset_id: 'faces', label: '', kind: 'expressions', cells: grid(4, 2) },
+            { asset_id: 'poses', label: '', kind: 'poses', cells: grid(3, 1),
+                markers: [{ position: 3, x: .59, y: .58, intent: 'keep', note: 'Keep the compass.' }] },
+        ],
+    }
+}
+
+function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' }) {
+    const [identity, setIdentity] = useState<Identity>({ name: 'Mara', race: 'Cartographer', description: '' })
+    const [library, setLibrary] = useState<Library>(() => state === 'empty' ? { primary_asset_id: null } : initial())
+    const [url, setUrl] = useState<string | undefined>(state === 'empty' ? undefined : ownedImageUrl('cover'))
+    const [pending, setPending] = useState(true)
+    const noop = () => {}
+    const clear = () => setPending(false)
+    const visual: VisualState = {
+        id: null, api, workspaceId, library, saved: { ...library, revision: 0 },
+        saving: state === 'busy', loading: false, dirty: false, pending: undefined, undo: undefined,
+        problem: !pending ? undefined : state === 'conflict' ? 'conflict' : state === 'failed' ? 'loadFailed' : undefined,
+        reload: clear, discard: clear, choose: noop, retry: async () => true, attach: async () => true,
+        undoChange: async () => false, redoChange: async () => false,
+        write: async (next, coverUrl) => {
+            setLibrary(next)
+            if (coverUrl !== undefined) setUrl(coverUrl ?? undefined)
+            return true
+        },
+    }
+    return <CreditsContext.Provider value={{ balance, failed: false, reload: noop }}>
+        <main className="flex h-dvh flex-col overflow-auto">
+            <CharaStudio {...identity} visual={visual} cardId={null} cover={url} readOnly={state === 'readOnly'}
+                persona={false} submitting={false} guided={false} onGuided={noop} onChatHost={noop} onIdentity={setIdentity}
+                onBack={noop} onHome={noop} onSave={noop} onDirty={noop} onSuggestion={noop} />
+        </main>
+    </CreditsContext.Provider>
+}
+
+const meta = {
+    title: 'Creation/Character/Chara Studio',
+    component: Demo,
+    tags: ['autodocs'],
+    args: { state: 'ready' },
+    parameters: {
+        layout: 'fullscreen',
+        docs: { description: { component: 'The private visual sheet and editor. Ember marks the current choice, violet the image action. The original Mara illustrations, model and estimate are local fixtures. The proposal uses a prepared blue coat and spends no credits.' } },
+    },
+    beforeEach() {
+        const fetchBlob = apiService.fetchProtectedMediaBlob
+        const quote = apiService.quoteMedia
+        const read = imageModels.getSnapshot
+        const snapshot = { ...read(), status: 'ready' as const,
+            list: { ...userList, items: [model], user_default_profile_id: null,
+                system_default_profile_id: model.profile_id, effective_default_profile_id: model.profile_id } }
+        imageModels.getSnapshot = () => snapshot
+        apiService.fetchProtectedMediaBlob = async url => {
+            const file = artwork[url.split('/').pop() ?? '']
+            if (!file) throw new Error('No local artwork.')
+            return (await fetch(file)).blob()
+        }
+        apiService.quoteMedia = async input => ({ ...referenceQuote(input.activity === 'card_image_generation' && input.reference_count ? 4 : 3),
+            operation: input.activity })
+        return () => {
+            apiService.fetchProtectedMediaBlob = fetchBlob
+            apiService.quoteMedia = quote
+            imageModels.getSnapshot = read
+        }
+    },
+} satisfies Meta<typeof Demo>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const VisualSheet: Story = {}
+export const Empty: Story = { args: { state: 'empty' } }
+export const Busy: Story = { args: { state: 'busy' } }
+export const ReadOnly: Story = { args: { state: 'readOnly' } }
+export const Failed: Story = { args: { state: 'failed' } }
+export const Conflict: Story = { args: { state: 'conflict' } }
+export const Proposal: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement)
+        await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.openTemplate', { label: i18n.t('charaStudio.portrait') }) }))
+        await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.costume') }))
+        await userEvent.click(await canvas.findByRole('button', { name: new RegExp(i18n.t('charaStudio.tryEdit')) }))
+        await canvas.findByRole('slider', { name: i18n.t('charaStudio.compare') })
+    },
+}
+export const NumberedSheet: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement)
+        await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.openTemplate', { label: i18n.t('charaStudio.poses') }) }))
+        await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.poseNumber', { n: 3 }) }))
+    },
+}

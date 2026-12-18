@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Mic, ShieldCheck, Waves } from 'lucide-react'
-import { IN_APP_COPY_DRAFTS, consentCopyFor, legalLanguage, releasedInAppCopy, type ConsentVersion } from '@/features/legal/documents'
+import { consentCopyFor, legalLanguage, type ConsentVersion } from '@/features/legal/documents'
 import { Badge, Button, Icon, Modal } from '@/ui/primitives'
 
 export interface VoiceConsentModalProps {
@@ -61,13 +61,9 @@ export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleCons
     }, [open, stepShowing])
     const copy = consentCopyFor(consentVersion)
     const language = legalLanguage(i18n.language)
-    // R2-FE-01 (13 §5.8 "With voice-v2"): the scoped retention line, once its draft is final (voice-v2 is, I-71).
-    const noRecordings = releasedInAppCopy('consentNoRecordings', language)
     const disclosure = (id: (typeof DISCLOSURES)[number]) => {
         if (id === 'processing') return copy[language].processing
-        const key = `interaction.voiceConsent.disclosures.${id}`
-        if (noRecordings && key === IN_APP_COPY_DRAFTS.consentNoRecordings.id) return noRecordings
-        return t(key)
+        return t(`interaction.voiceConsent.disclosures.${id}`)
     }
     return (
         <Modal

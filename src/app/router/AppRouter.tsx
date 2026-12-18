@@ -39,6 +39,7 @@ import { StoryReauthenticationGate } from './StoryReauthenticationGate'
 import { LinkedEditorGate } from './LinkedEditorGate'
 import { isRouteFeatureEnabled } from './linkAvailability'
 import { guestGateFor, pageNeedsWorkspace } from './pageAccess'
+import { isCharaStudioIndex } from '@/features/gallery/galleryLinks'
 import {
     WorkspaceStaleDialog,
     WorkspaceStaleNotice,
@@ -50,6 +51,7 @@ import {
 // is never co-bundled with a light one (NovelGalleryPage). Named exports → default.
 const LandingPage = lazy(() => import('../../features/landing/components/LandingPage').then(m => ({ default: m.LandingPage })))
 const CharacterCreator = lazy(() => import('../../features/creation/character/components/CharacterCreator').then(m => ({ default: m.CharacterCreator })))
+const CharaStudioHome = lazy(() => import('@/features/charaStudio/CharaStudioHome'))
 const WorldCreator = lazy(() => import('../../features/creation/world/components/WorldCreator').then(m => ({ default: m.WorldCreator })))
 const ItemCreator = lazy(() => import('../../features/creation/item/components/ItemCreator').then(m => ({ default: m.ItemCreator })))
 const AdventureCreator = lazy(() => import('../../features/creation/adventure/components/AdventureCreator').then(m => ({ default: m.AdventureCreator })))
@@ -131,9 +133,13 @@ export function AppRouter() {
     // Keep the page mounted so the result survives without resubmitting the proof.
     // A committed workspace switch remounts private pages: no state crosses workspaces.
     const publicLink = currentPage === 'verify-email' || currentPage === 'password-reset'
+    // Both editors share the same live draft. The library and a workspace
+    // change still remount the form and clear its private visual state.
+    const studioIndex = currentPage === 'chara-studio' && isCharaStudioIndex(currentHash)
+    const studioEditor = currentPage === 'chara-studio' && !studioIndex
     const pageKey = publicLink
         ? currentPage
-        : `${currentPage}:${currentPage === 'story' ? accountKey : authEpoch}${needsWorkspace ? `:${workspace.workspaceEpoch ?? 0}` : ''}`
+        : `${studioEditor ? 'character' : currentPage}:${currentPage === 'story' ? accountKey : authEpoch}${needsWorkspace ? `:${workspace.workspaceEpoch ?? 0}` : ''}`
 
     useEffect(() => {
         // Navigating elsewhere takes precedence over a pending invitation.
@@ -246,7 +252,8 @@ export function AppRouter() {
                                     {currentPage === 'community' && <CommunityGalleryPage />}
                                     {currentPage === 'assistant' && <AppAssistantPage />}
                                     {currentPage === 'shared-card' && <SharedCardPage />}
-                                    {currentPage === 'character' && <CharacterCreator />}
+                                    {studioIndex && <CharaStudioHome />}
+                                    {(currentPage === 'character' || studioEditor) && <CharacterCreator />}
                                     {currentPage === 'world' && <WorldCreator />}
                                     {currentPage === 'item' && <ItemCreator />}
                                     {currentPage === 'adventure' && <LinkedEditorGate page="adventure"><AdventureCreator /></LinkedEditorGate>}

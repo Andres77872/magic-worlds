@@ -1,17 +1,29 @@
-# Chara Studio · Propuesta de implementación
+# Chara Studio
 
-**[MW-25](https://arz.youtrack.cloud/issue/MW-25) · 16 de diciembre de 2026 · Propuesta pendiente de implementación**
+**18 de diciembre de 2026 · [MW-32](https://arz.youtrack.cloud/issue/MW-32) · Pantalla propia e integración con la API en desarrollo.**
 
-El objetivo es que el jugador diseñe a su personaje una vez en la ficha y pueda reconocerlo en distintas ilustraciones del chat. La ficha guarda la apariencia elegida. Cada escena aporta la acción, el entorno y la composición.
+Abre **Recursos → Chara Studio** en la barra lateral. En inglés es **Assets → Chara Studio**. El enlace directo es [`#/chara-studio`](http://localhost:5173/#/chara-studio). Desde **Editar personaje** también puedes pulsar **Chara Studio** sin perder el borrador narrativo.
 
-**Chara Studio se puede abrir con cualquier modelo de imagen.** Solo GPT Image 2.5 y GPT Image 2.6, en sus variantes Flare y Sunburst, pueden usar las imágenes de la ficha como referencia en esta propuesta. El usuario conserva el modelo que eligió.
+[**Guía, estado y verificación**](13_chara_studio.md) · [**Plan**](10_plan_implementacion.md) · [**Maquetas**](09_maquetas_ui.md) · [**Diagnóstico inicial**](11_reporte.md) · [**PDF del plan original**](Chara-Studio-plan-y-reporte.pdf)
+
+Para probar una escena, abre la ficha, elige una imagen y pulsa **Usar en chats**. En **Probar en chat** puedes elegir una conversación, un gesto y una postura. Si esa sala ya existía, pulsa **Actualizar imágenes en esta sala**. **Ilustrar la última respuesta** permite revisar el texto, el perfil y el importe antes de generar. La clave de plataforma de fal se queda en la API.
+
+El envío automático depende de que la versión publicada del chat identifique a los sujetos visibles. Las versiones consultadas en desarrollo aún requieren publicar ese cambio en Magic. La sala informa cuando solo está disponible la ilustración manual con referencias. La evaluación de semejanza y el coste efectivo del proveedor siguen pendientes.
+
+## Recorrido
+
+La **ficha visual** reúne los recursos del personaje. **Crear por chat** acompaña al jugador desde su primera idea. La **mesa de edición** sirve para portada y cuerpo completo. En las láminas se puede [cambiar solo la pose 3](09_maquetas_ui.md#cambiar-la-pose-3) o [retocar uno de los ocho gestos](09_maquetas_ui.md#editar-un-gesto) con instrucciones y marcadores.
+
+![Ficha de Mara con sus cuatro plantillas visuales y la referencia de chat](maquetas/ficha-visual.webp)
+
+**Chara Studio se puede abrir con cualquier modelo de imagen.** Solo GPT Image 2.5 y GPT Image 2.6, en sus variantes Flare y Sunburst, pueden usar las imágenes de la ficha como referencia en esta versión. El usuario conserva el modelo que eligió.
 
 ## Del retrato a la escena
 
-1. En la ficha de Mara, pulsas **Imágenes del personaje**. Generas desde la descripción, subes un dibujo o eliges uno de tu galería.
+1. En **Crear por chat**, describes a Mara o eliges una imagen de la galería. Si ya tienes su ficha, pulsas **Imágenes del personaje**. Puedes pedir solo las plantillas que te interesen.
 2. Pulsas **Usar en chats** sobre la imagen que mejor muestra su rostro y sus marcas. La ficha la guarda como referencia principal. Puedes dejar otra imagen como portada.
 3. Con un modelo que admita edición, abres **Editar imagen** y pides «Cambia el abrigo verde por uno azul marino». Comparas el resultado con el original y lo guardas como **Abrigo de gala**. La portada y la referencia principal siguen como estaban.
-4. Abres una sala con Mara. Cuando aparece en una ilustración, se usa su referencia automáticamente si el modelo de esa escena la admite. Puedes elegir el abrigo de gala para esa ilustración desde **Imagen de escena**.
+4. Abres una sala con Mara. Si el agente identifica a Mara como visible, el turno puede usar su referencia con un modelo compatible. Puedes elegir el abrigo de gala para esa ilustración desde **Imagen de escena**.
 5. Si eliges un modelo sin referencias, sigues generando por texto y conservas todos los recursos de Mara. Al volver a un modelo compatible, recuperas la referencia sin volver a adjuntarla.
 
 ## Qué cambia al elegir el modelo
@@ -30,17 +42,18 @@ Al elegir cualquier modelo distinto de GPT Image 2.5 o 2.6, queda una línea dis
 
 El aviso desaparece al volver a un modelo compatible. Cambiar el modelo conserva las fichas y el historial. La siguiente ilustración, incluida una regeneración rápida, usa la elección actual de la sala. El jugador puede elegir otro modelo para una sola imagen desde el diálogo de escena.
 
-## Qué se reutiliza y qué falta
-
-Hoy existen la generación de retratos, las subidas, la portada, el historial de medios y varias ilustraciones por mensaje. El diálogo de escena permite editar la descripción y volver a generar. **Todavía falta enviar la imagen de origen a GPT y guardar referencias por personaje.** La [auditoría de diciembre](01_current_project.md) documenta la diferencia.
-
-La propuesta amplía el editor de ficha, el selector de modelos y los trabajos de imagen existentes. El punto de partida para las escenas es fal, que ya utiliza el chat. Las máscaras y las hojas de vistas son opcionales. No hacen falta para guardar una imagen y usarla en una sala.
+## Documentación
 
 | Documento | Decisión que explica |
 |---|---|
+| [13 · Chara Studio](13_chara_studio.md) | Accesos, edición, créditos, pruebas y dependencias de publicación de MW-32 |
+| [12 · MVP de referencia visual](12_mvp_referencia_visual.md) | Primer recorrido con una referencia manual de MW-29 y MW-31 |
+| [10 · Plan de implementación](10_plan_implementacion.md) | Dependencias, contratos propuestos, pruebas de aceptación y orden de publicación |
+| [11 · Reporte de preparación](11_reporte.md) y [PDF](Chara-Studio-plan-y-reporte.pdf) | Punto de partida, decisiones y propuesta de evaluación |
+| [09 · Vistas del estudio](09_maquetas_ui.md) | Creación por chat, edición por posición y ejemplos en móvil y escritorio |
 | [02 · Experiencia desde la ficha](02_ai_image_section.md) | Dónde editar, cómo comparar y qué cambia cada acción |
 | [04 · Referencias en chatrooms](04_assets_in_chat.md) | Qué personajes aparecen, qué se envía y cómo se regenera |
 | [03 · Compatibilidad y aviso](03_gpt_generation_and_editing.md) | Qué modelo cuenta, textos en español e inglés y límites actuales |
 | [08 · Integración y alcance](08_roadmap_and_gaps.md) | Cambios concretos sobre lo existente y cómo verificar el resultado |
 | [05 · Ejemplos](05_best_practices_and_prompts.md) | Cómo mantener identidad, vestuario y encuadre en distintas escenas |
-| [01 · Estado actual](01_current_project.md) y [07 · Evidencias](07_sources.md) | Revisión del proyecto, proveedores, estudios comparables y pruebas de la base actual |
+| [01 · Diagnóstico inicial](01_current_project.md) y [07 · Evidencias](07_sources.md) | Revisión del proyecto, proveedores, estudios comparables y pruebas de la base actual |

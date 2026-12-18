@@ -1322,6 +1322,96 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.queryByRole('button', { name: /Generated images/ })).toBeNull()
     })
 
+    it('keeps references available for manual illustrations when the chat release cannot name visible subjects', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
+        const sendChat = vi.fn()
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        const visual = { revision: 5, automatic_references: false,
+            references: [{ card_id: 'mara', name: 'Mara', asset_id: 'face', role: 'character' as const }] }
+        const config = makeConfig({ kind: 'character', basePath: 'character-chats' })
+        function Harness() {
+            const [turns, setTurns] = useState<TurnEntry[]>([])
+            return <InteractionCenterPanel sessionId={7} turns={turns} setTurns={setTurns} config={config} visual={visual}
+                initialScene={{ selection: visual, subjects: [{ card_id: 'mara', revision: 5 }], maximum: 2,
+                    profileId: gptProfile.profile_id, profileVersion: 1 }} />
+        }
+        render(<WorkspaceTestProvider state={workspace}><Harness /></WorkspaceTestProvider>)
+        await screen.findByText(/Automatic images in this chat use text/)
+        expect(screen.queryByRole('button', { name: /Next scene/ })).toBeNull()
+        fireEvent.change(screen.getByPlaceholderText('What next?'), { target: { value: 'At the dock' } })
+        fireEvent.click(screen.getByLabelText('Send message'))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
+        expect(sendChat.mock.calls[0][5]).toEqual({ generate: true, image_profile_id: gptProfile.profile_id,
+            profile_version: 1, max_credits: 1 })
+    })
+
+    it('uses the approved studio pose for one turn and returns to the room defaults after admission', async () => {
+        const balance = creditFixture()
+        balance.prices.images[gptProfile.model_id].reference_prices = { scene: [2, 3, 4], '3:4': [4], '1:1': [4], '16:9': [4] }
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance, failed: false, reload: vi.fn() })
+        const sendChat = vi.fn()
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        const visual = { revision: 5, references: [{ card_id: 'mara', name: 'Mara', asset_id: 'face', role: 'character' as const,
+            views: [{ asset_id: 'poses', kind: 'poses' as const, label: 'Poses', cells: [{ x: 0, y: 0, width: 1, height: 1 }] }] }] }
+        const subjects = [{ card_id: 'mara', revision: 5, pose: { asset_id: 'poses', position: 1 } }]
+        const config = makeConfig({ kind: 'character', basePath: 'character-chats' })
+        function Harness() {
+            const [turns, setTurns] = useState<TurnEntry[]>([])
+            return <InteractionCenterPanel sessionId={7} turns={turns} setTurns={setTurns} config={config} visual={visual}
+                initialScene={{ selection: visual, subjects, maximum: 3, profileId: gptProfile.profile_id, profileVersion: 1 }} />
+        }
+        render(<WorkspaceTestProvider state={workspace}><Harness /></WorkspaceTestProvider>)
+        await screen.findByText(/Up to 3 cr/)
+        fireEvent.change(screen.getByPlaceholderText('What next?'), { target: { value: 'At the dock' } })
+        fireEvent.click(screen.getByLabelText('Send message'))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
+        expect(sendChat.mock.calls[0][5]).toEqual({ generate: true, image_profile_id: gptProfile.profile_id,
+            profile_version: 1, max_credits: 3, subjects })
+        const calls = hookMocks.useAdventureChatSocket.mock.calls
+        const handlers = calls[calls.length - 1][1]
+        act(() => handlers.onDone({ interrupted: false, assistantMessageId: 201, turnId: 'turn-new', imageScheduled: true }))
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Use chat defaults' })).not.toBeInTheDocument())
+    })
+
+    it('quickly regenerates a visual variant on the current text-only room profile without sending subject ids', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
+        const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
+            job_id: 'img-2', status: 'pending', assets: [], trigger: 'regenerate', image_profile_id: kreaProfile.profile_id,
+        })
+        const seed: TurnEntry[] = [initialTurns[0], { ...initialTurns[1], imageGenerations: [{
+            job_id: 'blue', status: 'completed', trigger: 'regenerate', prompt: 'The blue coat.',
+            operation: 'reference_to_image', references_used: [{ card_id: 'mara', asset_id: 'face', name: 'Mara', role: 'character' }],
+            image_profile_id: gptProfile.profile_id, credit_cost: 0, credential_mode: 'user_byok',
+            assets: [{ asset_id: 'a1', url: '/generated-images/a1.png', content_type: 'image/png' }],
+        }] }]
+        renderPanel(makeConfig({ kind: 'character', basePath: 'character-chats', loadTurns: async () => seed }), seed)
+        await screen.findByText('This model won’t use character references.')
+        fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
+            { source_job_id: 'blue', image_profile_id: kreaProfile.profile_id },
+            { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) })
+    })
+
+    it('opens a manual scene for a saved character greeting without calling the provider until confirmation', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
+        const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
+            job_id: 'scene', status: 'pending', assets: [], trigger: 'regenerate',
+        })
+        renderPanel(makeConfig({ kind: 'character', basePath: 'character-chats', loadTurns: async () => initialTurns }))
+        await screen.findByText('This model won’t use character references.')
+        fireEvent.click(await screen.findByRole('button', { name: 'Generate image' }))
+        const dialog = screen.getByRole('dialog', { name: 'Scene image' })
+        expect(generate).not.toHaveBeenCalled()
+        const submit = within(dialog).getByRole('button', { name: /Create image/ })
+        expect(submit).toBeDisabled()
+        fireEvent.change(within(dialog).getByRole('textbox', { name: 'Scene prompt' }), { target: { value: 'Mara in the harbor.' } })
+        fireEvent.click(submit)
+        await waitFor(() => expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
+            { prompt: 'Mara in the harbor.', image_profile_id: kreaProfile.profile_id },
+            { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) }))
+    })
+
     it('opens an image\'s prompt and model, and regenerates an edited prompt on another model', async () => {
         vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
@@ -1342,7 +1432,7 @@ describe('InteractionCenterPanel message deletion', () => {
         const prompt = within(dialog).getByRole('textbox', { name: 'Scene prompt' })
         expect(prompt).toHaveValue('A heavy oak door creaks open.')
         fireEvent.change(prompt, { target: { value: 'The door bursts into splinters.' } })
-        fireEvent.click(within(dialog).getByRole('combobox'))
+        fireEvent.click(within(dialog).getByRole('button', { name: /^Model: Krea/ }))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
         fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate · 1 credit' }))
 

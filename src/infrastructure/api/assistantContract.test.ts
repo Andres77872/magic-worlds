@@ -99,6 +99,17 @@ describe('app tool transport', () => {
         expect(fetchMock).toHaveBeenCalledOnce()
     })
 
+    it('accepts the MCP-only collection groups and nothing outside the known set', async () => {
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const api = apiService.withWorkspace(workspace)
+        const groups = ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit']
+        const settings = { workspace_id: workspace, groups, version: 3, novel_scope: null, mixed: false }
+        fetchMock.mockResolvedValueOnce(json(settings))
+            .mockResolvedValueOnce(json({ ...settings, groups: [...groups, 'collections_admin'] }))
+        expect(await api.getMcpAccess()).toEqual(settings)
+        await expect(api.getMcpAccess()).rejects.toMatchObject({ status: 502 })
+    })
+
     it('sends the scoped read policy and checks the returned search records', async () => {
         const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }
         const page = { items: [hit], next_cursor: 'c1', coverage: { complete: false, returned: 1, considered: 2 } }

@@ -59,6 +59,7 @@ export interface AssistantBindings {
     novel:{storyId:string;title:string;preview:NovelAssistantTurnPreview|null}
     card: {
         cardType: AssistantCardType
+        visualStudio?: boolean
         /** The saved card being edited; null while it is still a draft form. */
         targetId: string | null
         title: string

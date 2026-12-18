@@ -76,10 +76,13 @@ interface ShellProps extends PanelProps {
     onOpen: () => void
     launcherLabel: string
     launcherHost?: HTMLElement | null
+    /** An inline host owns its layout and focus. Null while its page is hidden. */
+    inlineHost?: HTMLElement | null
 }
 
-export function AssistantShell({ launcherHost, onOpen, launcherLabel, ...panel }: ShellProps) {
+export function AssistantShell({ launcherHost, inlineHost, onOpen, launcherLabel, ...panel }: ShellProps) {
     const { t } = useTranslation()
+    if (inlineHost !== undefined) return inlineHost ? createPortal(panel.children, inlineHost) : null
     const button = <Button type="button" variant="arcane" size="sm" aria-label={panel.open ? t('assistantChat.close') : launcherLabel} title={launcherLabel}
         className="min-h-11" aria-haspopup="dialog" aria-expanded={panel.open}
         iconLeft={<Icon icon={MessageSquareText} size={17} />}

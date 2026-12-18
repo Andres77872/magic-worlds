@@ -61,8 +61,11 @@ import { docsArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
 import { foldDocsText } from './docsQuery'
+import { getMcpContent, MCP_ADDRESS, mcpExportLines, mcpSearchBlocks, type DocsMcpGuide } from './mcpContent'
 import { getRoadmapContent, roadmapSearchBlocks, type DocsAccess, type DocsRoadmap } from './roadmapContent'
 
+export { mcpExportLines }
+export type { DocsMcpGuide } from './mcpContent'
 export type { DocsRoadmap, DocsRoadmapItem, RoadmapDoneEntry, RoadmapInitiative, RoadmapPhase, RoadmapStage, PhaseStatus } from './roadmapContent'
 
 export type DocsTone = 'ember' | 'arcane'
@@ -140,6 +143,7 @@ export interface DocsContent {
         utilityRail: string
     }
     sections: NavSection[]
+    mcpGuide: DocsMcpGuide
     roadmap: DocsRoadmap
     primaryActions: ActionTarget[]
     quickStart: GuideItem[]
@@ -168,6 +172,7 @@ export interface DocsContent {
     search: {
         label: string
         placeholder: string
+        placeholderMcp: string
         placeholderRoadmap: string
         clear: string
         shortcutHint: string
@@ -176,6 +181,7 @@ export interface DocsContent {
     views: {
         label: string
         guide: string
+        mcp: string
         roadmap: string
     }
     nav: {
@@ -299,6 +305,7 @@ const MAP_ITEM_SOURCES: readonly MapItemSource[] = [
     { key: 'calls', icon: Phone, page: 'calls' },
     { key: 'lorebooks', icon: BookOpen, page: 'gallery-lorebooks' },
     { key: 'resources', icon: FileText, tone: 'arcane', page: 'gallery-resources' },
+    { key: 'charaStudio', icon: Images, tone: 'ember', page: 'chara-studio' },
     { key: 'media', icon: Images, page: 'gallery-media' },
     { key: 'voiceStudio', icon: AudioLines, page: 'voice-studio' },
     // One card type each: the Library with that type filter.
@@ -330,6 +337,7 @@ const LIBRARY_GUIDE_SOURCES: readonly GuideItemSource[] = [
 const CARD_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'identity', icon: UserCircle },
     { key: 'prose', icon: BookOpenText },
+    { key: 'charaStudio', icon: Images },
     { key: 'attributes', icon: Wand2 },
     { key: 'triggers', icon: Tags },
     { key: 'assistant', icon: Bot, tone: 'arcane', badge: true },
@@ -359,9 +367,6 @@ const ASSISTANT_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'edit', icon: Pencil },
     { key: 'scope', icon: ShieldCheck },
 ]
-
-// The connector is reached from the other app, even when Docs runs on localhost.
-const MCP_ADDRESS = 'https://api-magic-worlds.arz.ai/mcp'
 
 const MCP_APPS: readonly GuideItemSource[] = [
     { key: 'codexPlugin', icon: Plug },
@@ -535,6 +540,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
             intro: t(`docs.sections.${section.key}.intro`),
             note: noteFor(SECTION_FEATURES[section.id]),
         })),
+        mcpGuide: getMcpContent(t, accountAccess),
         roadmap: getRoadmapContent(t, accountAccess),
         primaryActions: PRIMARY_ACTION_SOURCES.map((action) => ({
             icon: action.icon,
@@ -585,6 +591,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
         search: {
             label: t('docs.search.label'),
             placeholder: t('docs.search.placeholder'),
+            placeholderMcp: t('docs.search.placeholderMcp'),
             placeholderRoadmap: t('docs.search.placeholderRoadmap'),
             clear: t('docs.search.clear'),
             shortcutHint: t('docs.search.shortcutHint'),
@@ -593,6 +600,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
         views: {
             label: t('docs.views.label'),
             guide: t('docs.views.guide'),
+            mcp: t('docs.views.mcp'),
             roadmap: t('docs.views.roadmap'),
         },
         nav: {
@@ -659,6 +667,10 @@ export function sectionSearchBlocks(docs: DocsContent, sectionId: string): strin
         for (const item of items) blocks.push(foldDocsText(`${item.title} ${withNote(item)}`))
     }
     switch (sectionId) {
+        case 'mcp':
+            heading.push(docs.mcpGuide.title, docs.mcpGuide.intro, docs.mcpGuide.teaser.summary, docs.mcpGuide.teaser.clientsBadge)
+            blocks.push(...mcpSearchBlocks(docs.mcpGuide))
+            break
         case 'roadmap':
             heading.push(docs.roadmap.title, docs.roadmap.intro, docs.roadmap.reviewed, docs.roadmap.note)
             blocks.push(...roadmapSearchBlocks(docs.roadmap))

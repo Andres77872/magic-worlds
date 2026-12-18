@@ -3,14 +3,15 @@
  * Section order, tone and copy come from `docsContent.ts`; this file only maps
  * a section id to its block layout.
  */
-import { ArrowUpRight, Compass, FolderOpen, Server } from 'lucide-react'
+import { Compass, FolderOpen, Server } from 'lucide-react'
 import type { PageType } from '@/shared'
-import { Button, Icon, SectionHeader } from '@/ui/primitives'
+import { SectionHeader } from '@/ui/primitives'
 import { DOC_MAP_GROUPS, guideItemsFor, type DocsContent, type NavSection } from '../docsContent'
 import type { RoadmapInitiativeId } from '../roadmapContent'
 import { GuideNav } from './GuideNav'
 import { GuideSection } from './GuideSection'
-import { ConnectorAddress, ConnectorApps, FeatureGrid, MapPanel, PracticeList, StepList, UtilityRow } from './GuideBlocks'
+import { FeatureGrid, MapPanel, PracticeList, StepList, UtilityRow } from './GuideBlocks'
+import { McpTeaser } from './McpTeaser'
 import { RoadmapTeaser } from './RoadmapTeaser'
 
 interface GuideViewProps {
@@ -24,7 +25,10 @@ interface GuideViewProps {
     onSelectSection: (id: string) => void
     onBackToTop: () => void
     onOpenPage: (page: PageType, gated?: boolean, hash?: string) => void
+    onOpenMcp: (anchor?: string) => void
     onOpenRoadmap: (initiative?: RoadmapInitiativeId) => void
+    /** MCP match summary while searching, shown in the MCP section. */
+    mcpMatches?: string
     /** Roadmap match summary while searching, shown in the roadmap section. */
     roadmapMatches?: string
     empty: { title: string; body: string }
@@ -45,7 +49,9 @@ export function GuideView({
     onSelectSection,
     onBackToTop,
     onOpenPage,
+    onOpenMcp,
     onOpenRoadmap,
+    mcpMatches,
     roadmapMatches,
     empty,
 }: GuideViewProps) {
@@ -57,17 +63,14 @@ export function GuideView({
                 return <StepList items={docs.quickStart} />
             case 'mcp':
                 return (
-                    <div className="@container flex min-w-0 flex-col gap-5">
-                        <ConnectorAddress mcp={docs.mcp} />
-                        <ConnectorApps items={docs.mcp.apps} />
-                        <FeatureGrid items={docs.mcp.tips} tone={section.tone} columns="@xl:grid-cols-2" />
-                        {!section.note && (
-                            <Button variant="secondary" size="sm" className="self-start"
-                                iconRight={<Icon icon={ArrowUpRight} size={16} />} onClick={() => onOpenPage('assistant', true)}>
-                                {docs.mcp.openAssistant}
-                            </Button>
-                        )}
-                    </div>
+                    <McpTeaser
+                        mcp={docs.mcp}
+                        guide={docs.mcpGuide}
+                        sectionNote={section.note}
+                        matches={mcpMatches}
+                        onOpenMcp={onOpenMcp}
+                        onOpenAssistant={() => onOpenPage('assistant', true)}
+                    />
                 )
             case 'roadmap':
                 return (

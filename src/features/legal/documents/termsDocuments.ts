@@ -8,11 +8,8 @@
  * Deploy order: a new version ships here first (status `final`, with an
  * effective date); ops bumps the BFF version only after that release is live.
  *
- * `tos-v1` is the counsel outline already published on the Terms page: its
- * text is the `legal.pages.terms.sections.*` copy, read from the same locale
- * module so the page stays word for word what it was. The owner published it
- * as it stands on 2026-12-07 (the app is internal only), so an account can
- * accept it and use voice. Counsel's final terms (CN-2) ship as a new version.
+ * `tos-v1` is read from `legal.pages.terms.sections.*` so the Terms page and
+ * the versioned registry stay in sync. Future updates ship as a new version.
  */
 import { termsPageEn, termsPageEs } from '@/app/i18n/locales/voiceAccess'
 import { isShippable, type LegalDraft } from './legalPending'

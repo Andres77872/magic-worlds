@@ -65,7 +65,8 @@ export function AdminCreditDialog({ member, actor, onClose, onSaved }: Props) {
         ...(data?.packs ?? []).map(pack => ({ value: '#' + pack.event_id, label: t('accountCredits.adjust') + ' · #' + pack.event_id + ' · ' + pack.available })),
         ...(data?.recent ?? []).filter(row => row.status === 'settled' && row.net_credits > 0).map(row => ({
             value: 'refund-' + row.action_id, label: t('accountCredits.refund', {
-                id: row.action_id, activity: t(`accountCredits.operations.${row.operation}`), amount: row.net_credits,
+                id: row.action_id, amount: row.net_credits,
+                activity: t(row.with_character_reference ? 'accountCredits.referenceScene' : `accountCredits.operations.${row.operation}`),
             }),
         })),
         { value: 'day', label: t('accountCredits.resetDay') },

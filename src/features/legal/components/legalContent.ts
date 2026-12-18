@@ -329,8 +329,7 @@ export function getLegalPages(t: TFunction, options: LegalPageOptions = {}): Rec
                 },
             ],
         },
-        // The versioned document from the registry (R2-FE-01). `tos-v1` is the
-        // counsel outline (13 §3.3); the draft notice stays while a version is a draft.
+        // The versioned document from the registry; the draft notice only shows for draft versions.
         terms: {
             page: 'terms',
             eyebrow: t('legal.pages.terms.eyebrow'),

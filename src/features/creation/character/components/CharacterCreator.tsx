@@ -8,10 +8,10 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  */
 
 import type { FormEvent, KeyboardEvent } from 'react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { AudioLines, Bot, Drama, Plus, UserCircle } from 'lucide-react'
-import type { Character, EffectiveVoice, StoredCharacterVoice } from '@/shared'
+import { AudioLines, Bot, Drama, Palette, Plus, UserCircle } from 'lucide-react'
+import type { Character, EffectiveVoice, StoredCharacterVoice, VisualSuggestion } from '@/shared'
 import type { CharacterRole } from '@/shared/types/character.types'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { hasAssignedVoice, isEffectiveVoice, keepStoredVoice, readEffectiveVoice, voiceDisplayName } from '@/shared/voice'
@@ -72,7 +72,7 @@ import {
     type CardTemplate,
 } from '../../common/engine'
 import { voiceSaveErrorKey } from '../../common/engine/useCreatorWorkspace'
-import { buildCardEditHash, isPersonaCreatorHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, charaStudioHash, isPersonaCreatorHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
@@ -80,7 +80,11 @@ import { CreatorIntro, TemplateGallery } from '../../common/templates'
 import { getCharacterFields, getCharacterSections, getRaceOptions } from '../fields'
 import { CHARACTER_TEMPLATES } from '../templates'
 import { CharacterPreviewCard } from './CharacterPreviewCard'
+import { CharacterVisualPanel } from './CharacterVisualPanel'
+import type { Identity } from '@/features/charaStudio/studioModel'
+import { useCharacterVisual } from '../useCharacterVisual'
 
+const CharaStudio = lazy(() => import('@/features/charaStudio/CharaStudio'))
 const FORM_ID = 'character-form'
 
 // Ghost example text seeds the user's own content (description/greeting/direction)
@@ -142,7 +146,16 @@ export function CharacterCreator() {
 function CharacterCreatorForm() {
     useFeatureFlags()
     const { t } = useTranslation()
-    const { goBack, cardEdit, replaceHash } = useNavigation()
+    const { goBack, cardEdit, replaceHash, currentPage, currentHash, setPage } = useNavigation()
+    const inStudio = currentPage === 'chara-studio'
+    const byChat = inStudio && new URLSearchParams(currentHash?.split('?')[1]).get('view') === 'chat'
+    const [imageChoice, setImageChoice] = useState<string | null>(null)
+    const studioModel = { value: imageChoice, onChange: setImageChoice }
+    const [studioHost, setStudioHost] = useState<HTMLDivElement | null>(null)
+    const [suggestion, setSuggestion] = useState<VisualSuggestion>()
+    const [studioDirty, setStudioDirty] = useState(false)
+    const returnTo = useRef<{ node: HTMLElement | null; scroll: number } | null>(null)
+    const savedHash = (id: string) => inStudio ? charaStudioHash(id, byChat) : buildCardEditHash('character', id)
     const { editingCharacter, setEditingCharacter, loadData, characters = [] } = useData()
     const { isAuthenticated, openLoginModal } = useAuth()
     // Workspace R1: new cards save to the captured origin; existing ones stay in their own workspace.
@@ -315,7 +328,45 @@ function CharacterCreatorForm() {
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
     const { dirty, markClean } = useDirtyPayload(JSON.stringify(buildPayload()))
-    const guard = useUnsavedChangesGuard({ when: dirty })
+    const visualReadOnly = creator.readOnly || draft.isHistorical || typeof version === 'number'
+    const visual = useCharacterVisual(editingCharacter?.id ?? null, isAuthenticated ? creator.cardWorkspaceId : null, visualReadOnly, {
+        url: imageUrl, set: next => {
+            setImageUrl(next)
+            if (editingCharacter) {
+                setEditingCharacter({ ...editingCharacter, image_url: next })
+                if (!dirty) markClean()
+                void loadData({ silent: true })
+            }
+        },
+    })
+    const guard = useUnsavedChangesGuard({ when: dirty || visual.dirty || studioDirty })
+    const openStudio = (node: HTMLElement) => {
+        if (!isAuthenticated) return openLoginModal()
+        returnTo.current = { node, scroll: document.querySelector('[data-app-main]')?.scrollTop ?? 0 }
+        if (template === undefined) setTemplate(null)
+        guard.skip(() => setPage('chara-studio', { hash: charaStudioHash(editingCharacter?.id), replace: true }))
+    }
+    const setByChat = (enabled: boolean) => replaceHash(charaStudioHash(editingCharacter?.id, enabled))
+    const backToCard = () => {
+        setTemplate(value => value ?? null)
+        setSuggestion(undefined)
+        setStudioDirty(false)
+        guard.skip(() => setPage('character', {
+            hash: editingCharacter ? buildCardEditHash('character', editingCharacter.id, version) : '#/character', replace: true,
+        }))
+        requestAnimationFrame(() => {
+            const scroller = document.querySelector('[data-app-main]')
+            if (scroller) scroller.scrollTop = returnTo.current?.scroll ?? 0
+            const node = returnTo.current?.node
+            if (node?.isConnected) node.focus({ preventScroll: true })
+            else document.getElementById('character-name')?.focus({ preventScroll: true })
+        })
+    }
+    const studioEntry = !draft.isHistorical && typeof version !== 'number' &&
+        <Button variant="secondary" size="sm" className="min-h-11" disabled={isSubmitting}
+            iconLeft={<Icon icon={Palette} size={17} className="text-ember-400" />} onClick={e => openStudio(e.currentTarget)}>
+            {t('charaStudio.title')}
+        </Button>
 
     /**
      * Ensure the card exists on the server and return its id — auto-saving first
@@ -347,9 +398,10 @@ function CharacterCreatorForm() {
         const saved = toCharacter(created as CharacterCardResponse)
         creator.rememberCreated(saved.organization)
         if (saved.id) {
+            void visual.attach(saved.id)
             setEditingCharacter(saved)
             // Stamp the new id into the URL so a refresh mid-edit restores this card.
-            replaceHash(buildCardEditHash('character', saved.id))
+            replaceHash(savedHash(saved.id))
         }
         markClean(JSON.stringify(payload))
         savedIdRef.current = saved.id
@@ -407,6 +459,14 @@ function CharacterCreatorForm() {
             template={{ name, description, subtype: race, category: guided.toCategoryPayload() }}
             imageUrl={imageUrl}
             onImageUrl={handleImageUrl}
+            imageChoice={studioModel}
+            chatReference={isAuthenticated && !visualReadOnly && creator.cardWorkspaceId ? {
+                assetId: visual.id ? visual.saved?.primary_asset_id : visual.pending,
+                onChoose: visual.choose,
+                disabled: Boolean(isSubmitting || visual.saving || !visual.saved || visual.problem === 'conflict'),
+                notice: visual.saving ? t('common.saving') : visual.problem ? t(`chatImages.visual.${visual.problem}`)
+                    : !visual.id && visual.dirty ? t('chatImages.visual.draft') : undefined,
+            } : undefined}
             themeSongUrl={themeSongUrl}
             onThemeSongUrl={handleThemeSongUrl}
             onGeneratedThemeSongUrl={setThemeSongUrl}
@@ -419,8 +479,8 @@ function CharacterCreatorForm() {
         />
     )
 
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault()
+    const handleSubmit = async (e?: FormEvent, identity?: Identity) => {
+        e?.preventDefault()
         if (creator.readOnly) {
             setSaveError(t('workspaceContent.saveErrors.archived'))
             return
@@ -432,13 +492,13 @@ function CharacterCreatorForm() {
             return
         }
         setTouched(true)
-        if (!name || !race) return
+        if (!(identity?.name ?? name).trim() || !(identity?.race ?? race).trim() || isSubmitting) return
 
         setIsSubmitting(true)
         setSaveError(null)
         setVoiceFieldError(null)
         try {
-            const payload = buildPayload()
+            const payload = { ...buildPayload(), ...identity }
             if (editingCharacter) {
                 // Edit mode: save to the private draft and stay in the editor. Publishing (a
                 // separate action) is what makes the changes live and cuts a new version.
@@ -467,9 +527,13 @@ function CharacterCreatorForm() {
                 const saved = toCharacter(created as CharacterCardResponse)
                 creator.rememberCreated(saved.organization)
                 markClean(JSON.stringify(payload))
+                // The character already exists even if the independent gallery link fails.
+                // Keep its id and offer to retry just the link in this editor.
+                const linked = saved.id && visual.dirty ? await visual.attach(saved.id) : true
+                if (!creator.isCurrent(scope)) return
                 let returned = false
                 // The payload was just persisted: leave without consulting the (stale-dirty) guard.
-                if (saved.id) guard.skip(() => { returned = creator.returnToLibrary({ cardType: 'character', cardId: saved.id }) })
+                if (!inStudio && saved.id && linked) guard.skip(() => { returned = creator.returnToLibrary({ cardType: 'character', cardId: saved.id }) })
                 if (returned) {
                     void loadData({ silent: true })
                     return
@@ -477,8 +541,9 @@ function CharacterCreatorForm() {
                 if (saved.id) {
                     setEditingCharacter(saved)
                     savedIdRef.current = saved.id
+                    if (inStudio && linked) setDraftToast({ tone: 'success', message: t('charaStudio.saved') })
                     // Stamp the new id into the URL so a refresh keeps the freshly-created card.
-                    replaceHash(buildCardEditHash('character', saved.id))
+                    replaceHash(savedHash(saved.id))
                 }
                 await loadData({ silent: true })
             }
@@ -517,8 +582,9 @@ function CharacterCreatorForm() {
         setOrganizationWarnings(meta?.organizationWarnings ?? [])
         setEditingCharacter(applied)
         const newId = card.id || card.uuid || null
+        if (!editingCharacter && newId) void visual.attach(newId)
         savedIdRef.current = newId
-        if (newId) replaceHash(buildCardEditHash('character', newId))
+        if (newId) replaceHash(savedHash(newId))
         // An edit of the saved card went into its draft: hold that draft's stamp, or the next
         // Save or Publish from this editor is refused as if someone else had changed it.
         if (newId && editingCharacter?.id === newId) void draft.adoptLatest()
@@ -559,7 +625,7 @@ function CharacterCreatorForm() {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !isSubmitting) handleStudioBack()
+        if (e.key === 'Escape' && !e.defaultPrevented && e.currentTarget.contains(e.target as Node) && !isSubmitting) handleStudioBack()
     }
 
     const setCardRole = (nextRole: CharacterRole) => {
@@ -601,11 +667,16 @@ function CharacterCreatorForm() {
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
+            studio={inStudio ? {
+                host: studioHost, onClose: () => setByChat(false), hasName: !!name.trim(), onName: setName,
+                onPrepare: change => { setSuggestion(change); setByChat(false) },
+            } : undefined}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'character',
+                visualStudio: inStudio,
                 targetId: editingCharacter?.id ?? null,
                 title: name.trim() || t('creation.character.untitled'),
                 current: buildPayload(),
@@ -632,7 +703,7 @@ function CharacterCreatorForm() {
     // The chatbot is rendered as a stable sibling of BOTH screens so the
     // gallery → form transition never remounts an in-flight conversation.
     // The template gallery is the true "create" entry — only when there's no card and no route id.
-    if (template === undefined && !editingCharacter && !routeHasId) {
+    if (!inStudio && template === undefined && !editingCharacter && !routeHasId) {
         return (
             <>
                 <CreatorIntro
@@ -642,6 +713,7 @@ function CharacterCreatorForm() {
                     onBack={handleBack}
                     destination={<CreationDestination origin={creator.origin} />}
                 >
+                    <div className="mb-4">{studioEntry}</div>
                     <TemplateGallery
                         templates={CHARACTER_TEMPLATES}
                         fields={characterFields}
@@ -676,6 +748,7 @@ function CharacterCreatorForm() {
 
     return (
         <>
+        <div className={inStudio ? 'hidden' : 'contents'}>
         <CreatorStudio
             assistantRef={setAssistantHost}
             title={editingCharacter ? t('creation.character.editTitle') : t('creation.character.createTitle')}
@@ -686,6 +759,7 @@ function CharacterCreatorForm() {
             nav={<StudioSectionNav items={navItems} />}
             headerActions={
                 <>
+                    {studioEntry}
                     <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
                         {isSubmitting
                             ? t('common.saving')
@@ -818,7 +892,7 @@ function CharacterCreatorForm() {
                                 value={name}
                                 onChange={setName}
                                 onBlur={() => markFieldTouched('name')}
-                                autoFocus
+                                autoFocus={!inStudio}
                                 className="text-xl font-medium font-display"
                                 placeholder={firstClass.name ?? t('creation.character.fieldsForm.namePlaceholder')}
                             />
@@ -840,6 +914,9 @@ function CharacterCreatorForm() {
                                 placeholder={firstClass.race ?? t('creation.character.fieldsForm.racePlaceholder')}
                             />
                         </CreatorField>
+                        {isAuthenticated && !draft.isHistorical && typeof version !== 'number' &&
+                            <CharacterVisualPanel key={editingCharacter?.id ?? 'new'} visual={visual}
+                                workspaceId={creator.cardWorkspaceId} readOnly={visualReadOnly || isSubmitting} onOpenStudio={openStudio} />}
                     </StudioSection>
                 </ReadOnlyFieldset>
 
@@ -1092,7 +1169,25 @@ function CharacterCreatorForm() {
                 />
             </form>
         </CreatorStudio>
+        </div>
         {chatbot}
+        {inStudio && <Suspense fallback={<LoadingSpinner />}>
+            <CharaStudio imageChoice={studioModel} name={name} race={race} description={description} cover={imageUrl} persona={isPersona}
+                cardId={savedCardId} visual={visual} readOnly={visualReadOnly} submitting={isSubmitting}
+                onIdentity={(next, save) => {
+                    setName(next.name)
+                    setRace(next.race)
+                    setDescription(next.description)
+                    if (save) void handleSubmit(undefined, next)
+                }}
+                error={saveError} onSave={() => void handleSubmit()} onBack={backToCard}
+                onHome={() => guard.confirm(() => {
+                    setEditingCharacter(null)
+                    guard.skip(() => setPage('chara-studio', { hash: '#/chara-studio', replace: true }))
+                })}
+                guided={byChat} onGuided={setByChat} onChatHost={setStudioHost}
+                suggestion={suggestion} onSuggestion={setSuggestion} onDirty={setStudioDirty} />
+        </Suspense>}
         <Toast
             open={draftToast !== null}
             tone={draftToast?.tone ?? 'success'}

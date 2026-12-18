@@ -1,4 +1,4 @@
-export const CREDIT_POLICY = 'credits.1'
+export const CREDIT_POLICY = 'credits.3'
 
 export interface CreditPeriod {
     id: string
@@ -58,11 +58,13 @@ export interface CreditSnapshot {
         }>
     }
 }
+export type ReferencePrices = Record<'scene' | '3:4' | '16:9' | '1:1', number[]>
+
 export interface CreditBalance extends CreditSnapshot {
     prices: {
         text: Record<string, number>
         text_models: string[]
-        images: Record<string, { scene: number; portrait: number; square: number; landscape: number }>
+        images: Record<string, { scene: number; reference_scene?: number; reference_prices?: ReferencePrices; portrait: number; square: number; landscape: number }>
         songs: Record<string, { credits: number; seconds: number }>
         audio_ms_per_credit: number
         free_previews: number
@@ -119,6 +121,7 @@ export interface CreditReceipt extends Omit<TaskCredit, 'source'> {
     operation: string
     policy_revision: string
     variant: string
+    with_character_reference?: boolean
     job_id: string | null
     as_of: string
     erased: boolean
@@ -136,7 +139,9 @@ export interface CreditPage {
 }
 
 export type MediaQuoteRequest =
-    | { activity: 'card_image_generation'; profile_id: string; expected_row_version: number; card_type: string }
+    | { activity: 'image_generation'; profile_id: string; expected_row_version: number; with_character_reference: true; reference_count?: number }
+    | { activity: 'card_image_generation'; profile_id: string; expected_row_version: number; card_type: string;
+        aspect_ratio?: string; studio_mode?: 'edit' | 'create'; with_character_reference?: boolean; reference_count?: number }
     | { activity: 'theme_song_generation'; model_alias: string }
 export interface MediaQuote {
     preview_only: true

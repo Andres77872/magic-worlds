@@ -5,7 +5,7 @@ type AuthenticatedImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> 
     src?: string | null
 }
 
-const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 export function AuthenticatedImage({ src, onError, ...props }: AuthenticatedImageProps) {
     const media = useAuthenticatedMediaUrl(src, 'image/*')

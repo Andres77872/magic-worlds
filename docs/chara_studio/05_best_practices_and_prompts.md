@@ -1,6 +1,6 @@
 # Ejemplo de uso · Mara, la cartógrafa
 
-Estos ejemplos ilustran la [propuesta de Chara Studio](README.md). La dirección artística y la regeneración a partir de texto existen hoy. Las instrucciones que dependen de una imagen de entrada requieren la integración visual propuesta. Los ejemplos son originales y aún no se han probado con generaciones reales.
+Estos ejemplos ilustran la [propuesta de Chara Studio](README.md). La dirección artística y la regeneración a partir de texto existen hoy. Las instrucciones que dependen de una imagen de entrada requieren la integración visual propuesta. Las [maquetas](09_maquetas_ui.md) simulan la edición con ilustraciones preparadas. Estas instrucciones son ejemplos para validar con generaciones reales.
 
 ## Crear una referencia reconocible
 
@@ -33,6 +33,30 @@ Elegir el dibujo que contiene los rasgos que interesa conservar. Las sugerencias
 | Fondo | «Sustituye el fondo por una puerta de piedra al anochecer. Conserva el tamaño y la posición de Mara». | Comprobar encuadre y contorno de las orejas. |
 
 Guardar el abrigo azul como **Abrigo de gala**. Si el rostro empieza a cambiar tras varias ediciones, volver al original y rehacer solo el cambio necesario. Para una serie de expresiones, partir del mismo rostro y mantener el encuadre. Las hojas de vistas son una ayuda opcional. [Edición por instrucciones](https://intercom.help/leonardo-ai/en/articles/11483692-using-omni-models-and-the-inline-editor).
+
+## Crear y corregir una lámina por chat
+
+> **Jugador** — Tengo el retrato de Mara. Quiero verla en movimiento.
+>
+> **Asistente** — ¿Te sirve una lámina con Mara caminando, leyendo un mapa y siguiendo un rastro?
+>
+> **Jugador** — Sí. De cuerpo entero, con espacio para la cola.
+>
+> **Asistente** — Aquí están las tres poses. Puedes tocar una o indicarme su número.
+>
+> **Jugador** — Cambia la pose 3 por una de pie, de perfil. Conserva la capa y la brújula.
+>
+> **Asistente** — Preparé una propuesta para la pose 3. Puedes compararla con la anterior o verla en la lámina.
+
+La [demostración de posturas](09_maquetas_ui.md#cambiar-la-pose-3) parte de ese último cambio. Se puede indicar **A · Conservar** en la capa y **B · Cambiar** junto a la mano con la nota «Lleva esta mano a la cintura». Si la selección actual es la pose 2, preguntar «Has elegido la 2 y escribiste la 3. ¿Cuál cambio?» antes de generar. Si el mensaje y la selección coinciden, continuar sin otra pregunta.
+
+| Intención | Ejemplo de instrucción para la imagen | Qué revisar |
+|---|---|---|
+| Crear una lámina de gestos | «Un solo dibujo con dos filas de cuatro retratos de Mara. Arriba, calma, alegría, tristeza y enojo. Abajo, sorpresa, miedo, asco y picardía. Mantén escala y ángulo, deja margen entre rostros y omite texto y números». | Confirmar que hay ocho rostros completos y que las orejas no invaden otro recuadro. |
+| Editar la expresión 5 | «Sustituye la sorpresa por una sonrisa segura y sutil. Conserva la media luna bajo el ojo izquierdo, el pelaje y la inclinación de la cabeza». | Comparar ojos, hocico y marca en el [rostro ampliado](maquetas/comparar-expresion.webp). |
+| Editar la pose 3 | «Muestra a Mara de pie, de perfil, con la mano sobre la cintura. Conserva la capa verde, la brújula, el tamaño de la figura y la luz. Deja visibles las botas y la cola». | Revisar el [recorte y su posición en la lámina](maquetas/comparar-pose.webp). Comprobar que las dos primeras figuras permanecen intactas. |
+
+La selección identifica el recorte antes de enviar la petición. El modelo trabaja con la figura elegida. Los [marcadores](03_gpt_generation_and_editing.md#marcadores-y-ediciones-locales) aportan detalles opcionales. Al probar en una sala, [separar identidad, gesto y postura](04_assets_in_chat.md#una-pose-o-un-gesto-para-esta-escena).
 
 ## La misma sala con distintos modelos
 

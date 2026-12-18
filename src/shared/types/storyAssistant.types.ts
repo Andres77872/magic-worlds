@@ -198,6 +198,13 @@ export interface NovelAssistantTurnPreview {
     refinement?:NovelRefinementSource
     preset?:NovelPresetSnapshot
     schemaVersion:1;kind:'novel_turn_preview';conversationId:number;conversationVersion:number;storyId:string
-    context:StoryAssistantContext;profile:Omit<import('./llmProfile.types').EffectiveLlmProfile,'project_hash'>&{provider_options:Record<string,unknown>};payload:{agt:Record<string,unknown>;messages:Array<{role:string;content:string}>;inputs?:Record<string,string>;domain?:Record<string,unknown>}
+    context:StoryAssistantContext;profile:Omit<import('./llmProfile.types').EffectiveLlmProfile,'project_hash'>&{provider_options:Record<string,unknown>}
+    payload:{
+        agt:Record<string,unknown>
+        messages:Array<{role:string;content:string}>
+        inputs?:Record<string,string>
+        domain?:Record<string,unknown>
+        agent_source?:{agent_id:string;revision_id:string;content_hash:string}
+    }
     promptHash:string;inputEstimate:number;history:{included:number[];excluded:Array<{messageId:number;reason:'scope'|'source_changed'|'source_unavailable'|'budget'}>}
 }

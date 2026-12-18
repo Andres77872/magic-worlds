@@ -1,11 +1,7 @@
 /**
- * Copy for voice access in R0 (D26, D24, D37): the 18+ and Terms of Service
- * attestation (`attestation.*`), the draft Terms of Service page
- * (`legal.pages.terms`), voice refusals (`voices.errors.*`, 09 §2.2) and the
- * voice usage rows of the usage monitor (`usage.voice.*`).
- *
- * The Terms page is an outline built from the 13 §3.3 checklist. Its text is
- * not the agreement: counsel drafts that (CN-2), and the page says so.
+ * Copy for voice access: the 18+ and Terms of Service attestation
+ * (`attestation.*`), the Terms of Service page (`legal.pages.terms`), voice
+ * refusals (`voices.errors.*`) and voice usage rows (`usage.voice.*`).
  */
 export const attestationEn = {
     title: 'Confirm your age and the terms',
@@ -50,53 +46,53 @@ export const attestationEs = {
 export const termsPageEn = {
     eyebrow: 'Terms',
     title: 'Terms of Service',
-    subtitle: 'Reverie is called Magic Worlds in the published Terms.',
+    subtitle: 'Simple rules for using Reverie, an independent AI storytelling project.',
     updated: 'December 7, 2026',
     version: 'Terms version: {{version}}',
     effectiveDate: 'In effect from {{date}}',
     imageAlt: 'Terms of Service',
     draftNotice: {
-        title: 'Draft — pending legal review',
-        body: 'This page is an outline. The final Terms of Service are being prepared with legal counsel and are not in effect yet. Each section says what it will cover.',
+        title: 'Draft',
+        body: 'This version is a draft and is not in effect yet.',
     },
     highlights: {
         adults: {
             title: 'Adults only',
-            body: 'Reverie is for people 18 or older. The final terms set out the exact age rule.',
+            body: 'Reverie is for people 18 or older (or the local age of majority).',
         },
         providers: {
             title: 'AI providers',
-            body: 'The final terms will name the AI providers that process your content and the rules of theirs that apply to you.',
+            body: 'Third-party AI and voice providers process your requests to run the app.',
         },
         voices: {
             title: 'AI voices',
-            body: 'Every voice in Reverie is AI-generated and labelled as an AI voice.',
+            body: 'Every voice in Reverie is AI-generated and not a real person.',
         },
     },
     sections: {
         eligibility: {
             title: 'Eligibility and age',
-            body1: 'Pending legal review. This section will require you to be 18 or older, or the age of majority where you live if that is higher, and will confirm that Magic Worlds is not offered to anyone younger.',
+            body1: 'You must be 18 or older—or the age of majority where you live, if higher—to use Reverie. The service is not offered to minors.',
         },
         acceptableUse: {
             title: 'Acceptable use',
-            body1: 'Pending legal review. This section will list prohibited content and conduct, including content that sexualises minors, encourages self-harm, or harasses or impersonates real people; extracting or scraping the service; using its outputs to train AI models; and automated abuse or using several accounts to get around limits.',
+            body1: 'Do not use Reverie for illegal activity or prohibited content, including content that sexualises minors, encourages self-harm, or harasses or impersonates real people. NSFW content is not allowed while the service is free. Do not scrape the service, use its outputs to train AI models, or use automation or multiple accounts to bypass limits.',
         },
         providers: {
             title: 'Third-party AI providers',
-            body1: 'Pending legal review. This section will name the providers that process your content to write stories, generate voices, transcribe speech and screen content for safety, and will explain which of their usage policies apply to voice features.',
+            body1: 'To generate stories, images, music, voices and call transcripts—and to run automated safety checks—Reverie sends prompts and related content to third-party AI and voice providers. Those providers process requests under their own usage and retention policies.',
         },
         enforcement: {
             title: 'Enforcement',
-            body1: 'Pending legal review. This section will describe when we may block or remove content and suspend voice features or accounts, including temporary voice holds and limits after repeated violations.',
+            body1: 'Content may be blocked or removed, and voice features or accounts may be limited, paused, or closed if these rules are broken or to protect the service and its users.',
         },
         aiVoices: {
             title: 'AI-generated voices',
-            body1: 'Pending legal review. This section will explain that voices are AI-generated, are labelled as AI voices, and may be retired and replaced.',
+            body1: 'Voices are generated by AI, are not real people, and may change or be removed at any time. Do not treat AI characters or voices as human, emergency, medical, legal, or professional advice.',
         },
         changes: {
             title: 'Accepting and updating the terms',
-            body1: 'Pending legal review. This section will explain how you accept the terms when you create an account and how we ask you to accept them again when they change.',
+            body1: 'Reverie is an independent project provided “as is”, without guarantees of availability, accuracy, or permanent storage—keep your own copy of anything important. By creating an account or using Reverie you agree to these terms; if they change, you may be asked to accept the updated version to continue.',
         },
     },
 }
@@ -104,53 +100,53 @@ export const termsPageEn = {
 export const termsPageEs = {
     eyebrow: 'Términos',
     title: 'Términos del servicio',
-    subtitle: 'En los Términos publicados, Reverie figura como Magic Worlds.',
+    subtitle: 'Reglas simples para usar Reverie, un proyecto independiente de historias con IA.',
     updated: '7 de diciembre de 2026',
     version: 'Versión de los términos: {{version}}',
     effectiveDate: 'En vigor desde el {{date}}',
     imageAlt: 'Términos del servicio',
     draftNotice: {
-        title: 'Borrador: pendiente de revisión legal',
-        body: 'Esta página es un esquema. Los Términos del servicio definitivos se están preparando con asesoría legal y todavía no están en vigor. Cada sección indica lo que cubrirá.',
+        title: 'Borrador',
+        body: 'Esta versión es un borrador y todavía no está en vigor.',
     },
     highlights: {
         adults: {
             title: 'Solo para personas adultas',
-            body: 'Reverie es para personas de 18 años o más. Los términos definitivos fijan la regla de edad exacta.',
+            body: 'Reverie es para personas de 18 años o más (o la mayoría de edad en tu país).',
         },
         providers: {
             title: 'Proveedores de IA',
-            body: 'Los términos definitivos nombrarán a los proveedores de IA que procesan tu contenido y las reglas suyas que se te aplican.',
+            body: 'Proveedores externos de IA y voz procesan tus solicitudes para que la app funcione.',
         },
         voices: {
             title: 'Voces de IA',
-            body: 'Todas las voces de Reverie se generan con IA y se identifican como voces de IA.',
+            body: 'Todas las voces de Reverie se generan con IA y no son personas reales.',
         },
     },
     sections: {
         eligibility: {
             title: 'Requisitos y edad',
-            body1: 'Pendiente de revisión legal. Esta sección exigirá que tengas 18 años o más, o la mayoría de edad de tu país si es mayor, y confirmará que Magic Worlds no se ofrece a nadie menor.',
+            body1: 'Debes tener 18 años o más —o la mayoría de edad en tu país, si es mayor— para usar Reverie. El servicio no está dirigido a menores.',
         },
         acceptableUse: {
             title: 'Uso aceptable',
-            body1: 'Pendiente de revisión legal. Esta sección enumerará el contenido y las conductas prohibidas, como el contenido que sexualiza a menores, fomenta las autolesiones o acosa o suplanta a personas reales; la extracción o el scraping del servicio; usar sus resultados para entrenar modelos de IA; y el abuso automatizado o el uso de varias cuentas para eludir límites.',
+            body1: 'No uses Reverie para actividades ilegales ni contenido prohibido, incluido contenido que sexualice a menores, fomente autolesiones o acose o suplante a personas reales. El contenido NSFW no está permitido mientras el servicio sea gratuito. No hagas scraping del servicio, no uses sus salidas para entrenar modelos de IA ni uses automatización o varias cuentas para eludir límites.',
         },
         providers: {
             title: 'Proveedores de IA externos',
-            body1: 'Pendiente de revisión legal. Esta sección nombrará a los proveedores que procesan tu contenido para escribir historias, generar voces, transcribir voz y revisar la seguridad del contenido, y explicará qué políticas de uso suyas se aplican a las funciones de voz.',
+            body1: 'Para generar historias, imágenes, música, voces y transcripciones de llamadas —y para ejecutar controles automáticos de seguridad— Reverie envía los prompts y el contenido relacionado a proveedores externos de IA y voz. Esos proveedores procesan las solicitudes según sus propias políticas de uso y retención.',
         },
         enforcement: {
             title: 'Aplicación de las normas',
-            body1: 'Pendiente de revisión legal. Esta sección describirá cuándo podemos bloquear o retirar contenido y suspender las funciones de voz o las cuentas, incluidas las suspensiones temporales de voz y los límites tras infracciones repetidas.',
+            body1: 'Se puede bloquear o eliminar contenido, así como limitar, pausar o cerrar funciones de voz o cuentas si se incumplen estas reglas o para proteger el servicio y a sus usuarios.',
         },
         aiVoices: {
             title: 'Voces generadas con IA',
-            body1: 'Pendiente de revisión legal. Esta sección explicará que las voces se generan con IA, se identifican como voces de IA y pueden retirarse y sustituirse.',
+            body1: 'Las voces se generan con IA, no son personas reales y pueden cambiar o retirarse en cualquier momento. No trates a los personajes ni a las voces de IA como personas reales ni como asesoría médica, legal, de emergencia o profesional.',
         },
         changes: {
             title: 'Aceptación y cambios de los términos',
-            body1: 'Pendiente de revisión legal. Esta sección explicará cómo aceptas los términos al crear una cuenta y cómo te pediremos que los aceptes de nuevo cuando cambien.',
+            body1: 'Reverie es un proyecto independiente ofrecido «tal cual», sin garantías de disponibilidad, precisión ni almacenamiento permanente; guarda tu propia copia de lo que sea importante. Al crear una cuenta o usar Reverie aceptas estos términos; si cambian, es posible que debas aceptar la versión actualizada para continuar.',
         },
     },
 }

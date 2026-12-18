@@ -1,4 +1,4 @@
-import { TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets } from '@/shared/types/appAssistantTools.types'
+import { TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets, type McpGroup } from '@/shared/types/appAssistantTools.types'
 
 export type ToolGroup = keyof AssistantToolsets
 
@@ -57,4 +57,19 @@ export const MCP_ACTIONS = {
     resources_read: contentActions,
     novels_read: contentActions,
     conversations_read: ['context', 'search', 'read'],
-} satisfies Record<ToolGroup, readonly string[]>
+    collections_read: ['context', 'search', 'read'],
+    collections_edit: ['context', 'create', 'update', 'delete'],
+    collection_members_edit: ['context', 'add', 'remove', 'move'],
+} satisfies Record<McpGroup, readonly string[]>
+
+/** What each MCP group needs shared first. Removing a group also removes what depends on it. */
+export const MCP_REQUIRES: Partial<Record<McpGroup, McpGroup>> = {
+    cards_edit: 'cards_read', lorebooks_edit: 'lorebooks_read', collections_read: 'cards_read',
+    collections_edit: 'collections_read', collection_members_edit: 'collections_read',
+}
+
+export function withoutMcpGroup(groups: readonly McpGroup[], removed: McpGroup): McpGroup[] {
+    const kept = groups.filter(group => group !== removed)
+    const orphan = kept.find(group => MCP_REQUIRES[group] && !kept.includes(MCP_REQUIRES[group]))
+    return orphan ? withoutMcpGroup(kept, orphan) : kept
+}

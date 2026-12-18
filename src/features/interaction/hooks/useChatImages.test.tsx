@@ -44,6 +44,56 @@ describe('useChatImages', () => {
         vi.restoreAllMocks()
     })
 
+    it('keeps the same request identity when recovering an uncertain visual POST and changes it for a new scene', async () => {
+        const { api, result } = setup({ basePath: 'character-chats' })
+        const options = { imageProfileId: 'gpt', sourceJobId: 'blue', maxCredits: 0, profileVersion: 2,
+            subject: { card_id: 'mara', revision: 4 } }
+        api.generateChatMessageImage.mockRejectedValueOnce(new TypeError('connection lost'))
+        await act(async () => { await result.current.regenerate(101, options) })
+        expect(result.current.views.get(101)?.startFailure?.retry).toEqual(options)
+        const requestId = result.current.views.get(101)?.startFailure?.requestId
+        expect(requestId).toBeTruthy()
+        await act(async () => { await result.current.regenerate(101, options) })
+        expect(api.generateChatMessageImage).toHaveBeenLastCalledWith('character-chats', 7, 101,
+            { image_profile_id: 'gpt', source_job_id: 'blue', subject: options.subject },
+            { maxCredits: 0, profileVersion: 2, requestId })
+        await act(async () => { await result.current.regenerate(101, { ...options, prompt: 'A new scene' }) })
+        expect(api.generateChatMessageImage).toHaveBeenLastCalledWith('character-chats', 7, 101,
+            expect.objectContaining({ prompt: 'A new scene' }), expect.objectContaining({ requestId: expect.not.stringMatching(requestId!) }))
+    })
+
+    it('distinguishes a different clean crop in the same room and never sends it to an adventure', async () => {
+        const { api, result } = setup({ basePath: 'character-chats' })
+        const options = { imageProfileId: 'gpt', sourceJobId: 'blue', maxCredits: 4, profileVersion: 2,
+            subjects: [{ card_id: 'mara', revision: 4, expression: { asset_id: 'face', position: 5 } },
+                { card_id: 'iven', revision: 4, variant_asset_id: 'hood' }] }
+        api.generateChatMessageImage.mockRejectedValueOnce(new TypeError('connection lost'))
+        await act(async () => { await result.current.regenerate(101, options) })
+        const id = result.current.views.get(101)?.startFailure?.requestId
+        expect(id).toBeTruthy()
+        const updated = [{ ...options.subjects[0], expression: { asset_id: 'face', position: 3 } }, options.subjects[1]]
+        await act(async () => { await result.current.regenerate(101, { ...options, subjects: updated }) })
+        expect(api.generateChatMessageImage).toHaveBeenLastCalledWith('character-chats', 7, 101,
+            { image_profile_id: 'gpt', source_job_id: 'blue', subjects: updated },
+            { maxCredits: 4, profileVersion: 2, requestId: expect.not.stringMatching(id!) })
+        const adventure = setup()
+        expect(await adventure.result.current.regenerate(101, options)).toBe('skipped')
+        expect(adventure.api.generateChatMessageImage).not.toHaveBeenCalled()
+    })
+
+    it('shows the same private reference after a socket completion and rehydration', () => {
+        const { result } = setup({ basePath: 'character-chats' })
+        const provenance = { operation: 'reference_to_image' as const,
+            references_used: [{ card_id: 'mara', name: 'Mara', role: 'character' as const, asset_id: 'face' }] }
+        act(() => result.current.applyFrame({ type: 'image_complete', adventure_id: 7, assistant_message_id: 101,
+            turn_id: 'one', job_id: 'scene', status: 'completed', assets: [], generation: provenance }))
+        expect(result.current.views.get(101)?.generations[0]).toMatchObject(provenance)
+        act(() => result.current.adoptHydrated([{ id: '101', type: 'ai', content: '', timestamp: '', assistantMessageId: 101,
+            imageGenerations: [{ job_id: 'scene', status: 'completed', assets: [], ...provenance }] }]))
+        expect(result.current.views.get(101)?.generations).toHaveLength(1)
+        expect(result.current.views.get(101)?.generations[0]).toMatchObject(provenance)
+    })
+
     it('polls every unfinished job with a 2 s, 4 s, then 10 s backoff', async () => {
         const { api, result } = setup()
         act(() => {
@@ -175,6 +225,41 @@ describe('useChatImages', () => {
         expect(api.listChatMessageImages).toHaveBeenCalledWith('adventure-sessions', 7, 101)
         // Newest-first from the server, oldest-first on screen, and no placeholder left behind.
         expect(result.current.views.get(101)!.generations.map((generation) => generation.job_id)).toEqual(['img-1', 'img-slow'])
+    })
+
+    it('recovers a late reference job after the first empty listing without another POST', async () => {
+        const { api, result } = setup({ basePath: 'character-chats' })
+        api.generateChatMessageImage.mockResolvedValueOnce(null)
+        api.listChatMessageImages.mockResolvedValueOnce([]).mockResolvedValueOnce([
+            { job_id: 'late', status: 'completed', assets: [], trigger: 'regenerate', operation: 'reference_to_image',
+                references_used: [{ card_id: 'mara', asset_id: 'face', name: 'Mara', role: 'character' }] },
+        ])
+        const options = { imageProfileId: 'gpt', maxCredits: 0, profileVersion: 2, subject: { card_id: 'mara', revision: 1 } }
+        await act(async () => { await result.current.regenerate(101, options) })
+        await advance(40_000)
+        expect(api.generateChatMessageImage).toHaveBeenCalledOnce()
+        expect(api.listChatMessageImages).toHaveBeenCalledTimes(2)
+        expect(result.current.views.get(101)?.generations).toMatchObject([{ job_id: 'late', references_used: [{ asset_id: 'face' }] }])
+    })
+
+    it('keeps the approval id and the earlier image if a 202 never supplies a job id', async () => {
+        const { api, result } = setup({ basePath: 'character-chats' })
+        act(() => result.current.applyFrame(jobFrame(101, 'original', 'auto')))
+        api.generateChatMessageImage.mockResolvedValueOnce(null)
+        const options = { imageProfileId: 'gpt', sourceJobId: 'original', maxCredits: 0, profileVersion: 2,
+            subject: { card_id: 'mara', revision: 1 } }
+        await act(async () => { await result.current.regenerate(101, options) })
+        await advance(40_000)
+        const view = result.current.views.get(101)!
+        expect(view.generations.map(job => job.job_id)).toEqual(['original'])
+        expect(view.startFailure?.retry).toEqual(options)
+        const requestId = view.startFailure?.requestId
+        expect(requestId).toBeTruthy()
+        expect(api.generateChatMessageImage).toHaveBeenCalledOnce()
+        await act(async () => { await result.current.regenerate(101, options) })
+        expect(api.generateChatMessageImage).toHaveBeenLastCalledWith('character-chats', 7, 101,
+            expect.objectContaining({ subject: options.subject, source_job_id: 'original' }),
+            expect.objectContaining({ requestId }))
     })
 
     it('shows a refused regenerate as a quota failure on the turn', async () => {

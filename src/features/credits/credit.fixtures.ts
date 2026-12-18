@@ -17,7 +17,8 @@ export function creditFixture(): CreditBalance {
             app_assistant: 5, lorebook_assistant: 1, novel_assistant: 5, lorebook_extraction: 8 },
         text_models: ['model'], images: {
             'fal-ai/krea-2/turbo': { scene: 2, portrait: 3, square: 3, landscape: 3 },
-            'openai/gpt-image-2.5/flare/text-to-image': { scene: 1, portrait: 3, square: 3, landscape: 3 },
+            'openai/gpt-image-2.5/flare/text-to-image': { scene: 1, reference_scene: 2, portrait: 3, square: 3, landscape: 3 },
+            'openai/gpt-image-2.6/sunburst/text-to-image': { scene: 3, reference_scene: 4, portrait: 5, square: 5, landscape: 4 },
         },
         narration: { 'drama-3': { unit: 'utf8_bytes', micros_per_unit: 10 } }, songs: { lyria_4: { credits: 14, seconds: 120 } },
         packs: [500, 1000, 2500, 5000], free_previews: 3, audio_ms_per_credit: 10000, micros_per_credit: 7500,

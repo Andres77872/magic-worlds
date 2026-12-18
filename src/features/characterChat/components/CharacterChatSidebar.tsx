@@ -7,7 +7,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { useId, type ReactNode } from 'react'
 import { ArrowLeft, MessageCircle, Pencil, Phone, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { Character, CharacterChatCodexCard } from '../../../shared'
+import type { Character, CharacterChatCodexCard, SceneReference } from '../../../shared'
 import type { CodexLibraryCardSelection } from '@/features/codex'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
 import { ChatVoiceIndicator } from '@/features/interaction/components/voice/ChatVoiceIndicator'
@@ -34,11 +34,13 @@ interface CharacterChatSidebarProps {
     voiceEnabled?: boolean
     onSetMode?: (mode: 'text' | 'voice') => void
     codexCards?: CharacterChatCodexCard[]
+    codexReferences?: SceneReference[]
     onAddCodexCards?: (cards: CodexLibraryCardSelection[]) => Promise<unknown>
     onToggleCodexCard?: (card: CharacterChatCodexCard, enabled: boolean) => Promise<unknown>
     onRemoveCodexCard?: (card: CharacterChatCodexCard) => Promise<unknown>
     onBack: () => void
     sceneNarration?: ReactNode
+    sceneReferences?: ReactNode
     onEditCharacter: (character: Character) => void
 }
 
@@ -54,11 +56,13 @@ export function CharacterChatSidebar({
     voiceEnabled = false,
     onSetMode,
     codexCards = [],
+    codexReferences,
     onAddCodexCards,
     onToggleCodexCard,
     onRemoveCodexCard,
     onBack,
     sceneNarration,
+    sceneReferences,
     onEditCharacter,
 }: CharacterChatSidebarProps) {
     useFeatureFlags()
@@ -126,6 +130,7 @@ export function CharacterChatSidebar({
                             {onAddCodexCards && onToggleCodexCard && onRemoveCodexCard && (
                                 <CharacterChatCodexPanel
                                     cards={codexCards}
+                                    references={codexReferences}
                                     participantCardIds={characterChatParticipantIds({ characters: cast, persona })}
                                     participantCards={[...cast, ...(persona ? [persona] : [])].map((card) => ({
                                         kind: 'character', cardId: card.id, snapshot: { ...card },
@@ -143,6 +148,7 @@ export function CharacterChatSidebar({
                         </div>
                     )}
 
+                    {sceneReferences}
                     {sceneNarration}
 
                     {isGroup ? (

@@ -2,11 +2,9 @@
  * Shown when voice is paused after a self-harm signal (R2-BE-01 FE; 13 §2.7):
  * in the chat's pause notice and on the call screen (`voice_safety_pause`).
  *
- * It renders the approved generic lines only: voice is paused (with when it
- * comes back, when the server says) and "contact your local emergency
- * services". Named crisis lines come from {@link shippableCrisisResources},
- * which stays empty until counsel signs them (CN-7), so a pending placeholder
- * can never render.
+ * It renders the generic lines: voice is paused (with when it comes back, when
+ * the server says) and "contact your local emergency services". Optional named
+ * crisis lines come from {@link shippableCrisisResources}.
  */
 import { useTranslation } from 'react-i18next'
 import { LifeBuoy } from 'lucide-react'

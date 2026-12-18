@@ -2,11 +2,37 @@
 
 La [auditoría MW-24](https://arz.youtrack.cloud/issue/MW-24) describe el funcionamiento existente. La [propuesta MW-25](https://arz.youtrack.cloud/issue/MW-25) explica la experiencia solicitada para GPT Image 2.5 y 2.6. Ambas se documentaron el 16 de diciembre de 2026, hora de Ciudad de México.
 
+## Edición localizada y asistencia por chat
+
+Revisión del 18 de diciembre de 2026 para las [vistas de MW-28](09_maquetas_ui.md). Se contrastaron las guías de producto con los trabajos de investigación indicados abajo. La decisión de interfaz combina **un número estable para cada figura**, una letra para cada detalle anotado y un mensaje que indica el cambio.
+
+### Qué tomar de las herramientas actuales
+
+| Patrón observado | Aplicación en Chara Studio |
+|---|---|
+| [Recraft](https://www.recraft.ai/blog/character-reference-sheet) parte de una imagen base y distingue vistas, expresiones y poses. [Scenario](https://help.scenario.com/articles/2974691727-scenario-apps-for-gaming) describe láminas y transferencia de pose. | Proponer por separado portada, cuerpo completo, gestos y posturas. La postura puede cambiar sin redefinir quién es Mara. |
+| [Photoshop AI Assistant](https://helpx.adobe.com/photoshop/desktop/use-ai-assistant/work-with-ai-assistant.html) combina conversación, sugerencias, revisión y aplicación. | Borrador visible junto al chat. Tras una descripción libre, ofrecer una siguiente acción útil y dejar que el jugador escriba otra. |
+| [ChatGPT Images](https://help.openai.com/en/articles/11084440-images-in-chatgpt) permite comentar sobre la imagen y acumular notas antes de enviar. [Lovart](https://www.lovart.ai/docs/edit-your-design/advanced-ai-editing) combina marcas locales e instrucciones. | Permitir «pose 3» sin dibujar. Para un detalle, tocar, escribir una nota y revisar el conjunto antes de generar. |
+| [Figma](https://help.figma.com/hc/en-us/articles/360041068574-Add-comments-to-files) vincula comentarios a posiciones o regiones y permite [moverlos o editarlos](https://help.figma.com/hc/en-us/articles/360041547853-Move-or-edit-comments). | Cada nota pertenece a una viñeta y una versión. El mismo identificador aparece junto al dibujo y en el listado. Ofrecer limpieza visual y edición desde el listado. |
+| [Krita AI Diffusion](https://docs.interstice.cloud/selections/) distingue el contexto que ve el modelo de la región donde se aplica el resultado. | La figura de cuerpo completo sirve de contexto. El editor solo sustituye la superficie elegida de la lámina. |
+| [HAX sobre ambigüedad](https://www.microsoft.com/en-us/haxtoolkit/guideline/scope-services-when-in-doubt/) y [corrección](https://www.microsoft.com/en-us/haxtoolkit/guideline/support-efficient-correction/) recomienda aclarar y facilitar la recuperación. | Preguntar si la posición escrita contradice la seleccionada. Ofrecer ajustar, descartar y deshacer. |
+| [W3C sobre arrastre](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) y [estados](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) | Dar alternativas con botones, teclado y toque. Anunciar qué posición se eligió y cuándo está lista la propuesta. |
+
+### Investigación relevante para las láminas
+
+- [Set-of-Mark](https://arxiv.org/abs/2310.11441) estudió cómo identificar regiones con marcas diferenciadas en tareas de comprensión visual. Respalda explorar referencias inequívocas como «3» y «A». El estudio no evalúa la fidelidad de GPT Image al editar una pose.
+- [Inter-Edit, CVPR 2026](https://openaccess.thecvf.com/content/CVPR2026/papers/Liu_Inter-Edit_First_Benchmark_for_Interactive_Instruction-Based_Image_Editing_CVPR_2026_paper.pdf) evalúa instrucciones junto con indicaciones espaciales imprecisas. [VibeEdit](https://arxiv.org/abs/2610.12229) investiga marcas y notas breves en el lienzo. De ambos se toma la idea de señalar un detalle sin pedir al jugador que dibuje un contorno perfecto.
+- [MIRAGE](https://arxiv.org/abs/2604.05180) estudia los errores al editar varias instancias similares. Una lámina de ocho caras es un caso que conviene comprobar expresamente. [GIE-Bench](https://arxiv.org/abs/2505.11493) separa el cumplimiento de la instrucción de la preservación de lo demás. Conviene medir ambos por separado.
+
+**Conclusión para esta app.** Si la indicación es «cambia la pose 3», el editor ya conoce la posición. Puede aislarla antes de pedir la edición y conservar las otras dos al recomponer el resultado. La [compatibilidad de las anotaciones en fal](03_gpt_generation_and_editing.md#marcadores-y-ediciones-locales) decide qué guía se puede enviar. La comparación visual sigue siendo necesaria para detectar cambios dentro de la propia pose.
+
+Estas fuentes orientan el diseño. La revisión excluyó el entrenamiento de modelos, la reproducción de experimentos y las mediciones de calidad de los proveedores en este proyecto.
+
 ## Comprobaciones para la propuesta
 
 - El [selector compartido](../../src/features/imageProfiles/ImageModelPicker.tsx) recibe la selección de la pantalla o el valor predeterminado. [PickerView](../../src/ui/components/ai/PickerView.tsx) coloca la ayuda extendida en el menú. [ChatComposer](../../src/features/interaction/components/ChatComposer.tsx) dispone de un espacio visible incluso con los controles plegados. Esto fundamenta el [aviso discreto](03_gpt_generation_and_editing.md#aviso-discreto).
 - Se consultó el [catálogo local](../../../../PycharmProjects/magic-worlds-api/src/services/image_generation/catalog.py) para Flare y Sunburst de ambas versiones. Los cuatro modelos figuran en fal y en OpenRouter. Ninguno de los cuatro identificadores de edición de fal estaba registrado.
-- La función de [precios del piloto](../../../../PycharmProjects/magic-worlds-api/src/services/billing/plus10.py) devolvió para cada variante, a calidad baja, 3 créditos por retrato 3:4 y 1 por escena 16:9 en 2.5. En 2.6 devolvió 5 y 3. Las cuatro rutas de edición devolvieron `CREDIT_TARIFF_UNAVAILABLE` para ambos formatos. La consulta fue local y no consumió créditos.
+- La función de [precios del piloto](../../../../PycharmProjects/magic-worlds-api/src/services/billing/policy.py) devolvió para cada variante, a calidad baja, 3 créditos por retrato 3:4 y 1 por escena 16:9 en 2.5. En 2.6 devolvió 5 y 3. Las cuatro rutas de edición devolvieron `CREDIT_TARIFF_UNAVAILABLE` para ambos formatos. La consulta fue local y no consumió créditos. La revisión `0a5f0cf` de la API renombró el archivo a `policy.py`.
 - La [lectura de propiedades](../../../../PycharmProjects/magic-worlds-api/src/database/mysql/card_body.py), el [contrato de medios](../../../../PycharmProjects/magic-worlds-api/src/routes/cards/_common.py), las [copias del chat](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_character_chat.py) y la [validación del turno](../../../../PycharmProjects/magic-worlds-api/src/routes/user/route_chat.py) son estrictos. La propuesta identifica los cambios necesarios para conservar referencias y reconocer personajes en plano.
 
 ## Documentación de los proveedores
@@ -51,7 +77,7 @@ La auditoría no incluyó generación de pago, pruebas de calidad con imágenes 
 
 ## Estudios y productos comparables
 
-Las referencias de producto, usabilidad e investigación que siguen conservan la fecha de consulta del 13 al 15 de octubre de 2026. Se revisaron documentos públicos y resúmenes de investigación. No se reprodujeron los experimentos ni se evaluaron las herramientas con jugadores del proyecto.
+La tabla siguiente y las dos secciones finales recogen la investigación del 13 al 15 de octubre de 2026. Los productos revisados de nuevo en diciembre aparecen también en la sección de edición localizada. Se revisaron documentos públicos y resúmenes de investigación. No se reprodujeron los experimentos ni se evaluaron las herramientas con jugadores del proyecto.
 
 | Producto | Aplicación a esta propuesta |
 |---|---|

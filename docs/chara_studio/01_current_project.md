@@ -1,5 +1,7 @@
 # Estado de Chara Studio y cambios desde octubre
 
+> Este documento conserva una etapa anterior de diseño o implementación. Para abrir el estudio y comprobar el alcance actual consulta [Chara Studio en la aplicación](13_chara_studio.md).
+
 **Auditoría del 16 de diciembre de 2026, Ciudad de México · [MW-24](https://arz.youtrack.cloud/issue/MW-24).** Se comparó el diseño del 15 de octubre con el frontend `803afb2a`, la API `7e33cb8` y los cambios locales relevantes. La [hoja de ruta de la app](../../src/features/docs/components/roadmapContent.ts) mantiene el estudio como **planificado**.
 
 La [propuesta MW-25](README.md) permite acceder al estudio con cualquier modelo y reserva las referencias visuales de personaje para GPT Image 2.5 y 2.6. El comportamiento que sigue describe la base disponible antes de implementar esa propuesta.

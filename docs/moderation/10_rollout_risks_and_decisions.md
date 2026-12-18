@@ -1,82 +1,106 @@
-# Bounded delivery plan and risks
+# Entrega y aceptación de la moderación
 
-**Lifecycle: active implementation proposal, unimplemented native integration. Reviewed 2026-10-15.** Requirements and examples below define the intended feature; they do not establish current support. Use [00](00_current_status_and_findings.md) for source status; this document owns scope and delivery.
+**Plan pendiente de implementación** · [Decisiones finales](README.md) · [Hoja de ruta](../ROADMAP.md#main-assistant-improvement-and-native-moderation)
 
-Date: **2026-10-15**. Proposed implementation; Markdown only in this task.
+## Alcance
 
-## 1. Accepted requirements
+Implementar en `magic-worlds-api` el protocolo, los adaptadores, la persistencia y las comprobaciones antes de cada transferencia. En `magic-worlds` limitar el trabajo a los editores de perfiles LLM e imagen, Administración → Moderación, el cierre neutro y los avisos de procesamiento afectados. Reutilizar autenticación, permisos, contratos de transporte, trabajos, facturación y controles de seguridad existentes.
 
-| ID | Requirement |
-|---|---|
-| D01 | Use `cloudflare/clef-omni` for moderation for now |
-| D02 | Native direct moderation execution inside `/home/andres/PycharmProjects/magic-worlds-api` |
-| D03 | No moderation generation profile/feature/graph or api.magic_llm execution; service independent of generation infrastructure |
-| D04 | Enabled inputs checked before generation and actual outputs before protected release |
-| D05 | Every LLM and image profile has an application `moderation_enabled` switch, default true for new and existing profiles |
-| D06 | Same behavior across generation providers/models/features, platform/BYOK, and actual text/image/audio modalities |
-| D07 | Only directly necessary profile fields/editors, media/content guards, local persistence and tests; no unrelated refactor |
+Mantener intactos `api.magic_llm`, los grafos, los precios y los flujos de reportes y asistencia en crisis. Se excluyen un servicio adicional, un editor de políticas, la selección automática de motor y las sanciones.
 
-D05/D06 expand the earlier text/speech-only scope. They permit application metadata on generation profiles while D03 keeps moderator execution independent. OpenRouter Decisions remains the proposed first transport; no second adapter is required.
+## Evidencia local y preparación
 
-## 2. Six limited work packages
+**Listo para iniciar por fases.** Empezar por el contrato de los adaptadores y la persistencia. Antes de activar cada servicio, demostrar el rechazo sin despacho posterior, el coste neto cero y la continuidad del usuario. El código revisado todavía permite cobrar la transcripción antes de resolver el turno de voz.
 
-| Package | Deliverable | Acceptance |
+**Corte del 18 de diciembre de 2026.** Se revisaron las copias de trabajo locales de `magic-worlds` (base `8c3298d457c4`) y `magic-worlds-api` (base `7ac8f9d99395`), con cambios sin confirmar. El contraste cubre código, contratos, documentación de proveedores y pruebas con dobles. Se desconoce la configuración efectiva de producción. No se hicieron inferencias reales ni se midieron latencia, precisión o coste de los moderadores.
+
+| Comprobación | Evidencia actual | Consecuencia para el plan |
 |---|---|---|
-| MOD-01 | Direct text/image/audio client, small service, local policy, dedicated key, pooling and total deadline | N01/N02/N06; safe contract fixtures |
-| MOD-02 | Default-on profile DTO/view/revision/resolution fields, two columns, legacy omission handling, BFF-local flag propagation and image job snapshot | P01–P11; no gateway contract change |
-| MOD-03 | One switch in existing LLM/image editors and necessary type/parser/draft/save changes | P12; focused frontend tests/build |
-| MOD-04 | Small common input/output guards at current feature boundaries and native replacement of legacy speech classifier | N03/N04/N07; on/off truth table and revision consistency |
-| MOD-05 | Actual image/audio checks, private candidate staging/release holds, upload/cache/download/music coverage | M01–M11; no unchecked media exposure or live producer stall |
-| MOD-06 | Relevant regressions, safe provider canaries, policy evaluation, measured text/media latency and compatible rollout notes | All [09](09_validation_and_benchmarks.md) evidence; no claims based only on mocks |
+| Control de voz | En [`ModerationGate`](/home/andres/PycharmProjects/magic-worlds-api/src/services/speech/moderation.py:435) el modo obligatorio detiene una unidad sin clasificar y el opcional puede dejarla pasar. Las [pruebas de ambos modos](/home/andres/PycharmProjects/magic-worlds-api/tests/services/test_moderation_gate.py:260) conservan los rechazos explícitos. | Distinguir un apagado autorizado de un fallo técnico. |
+| Despacho de texto | [`complete_execution`](/home/andres/PycharmProjects/magic-worlds-api/src/services/llm_execution_transport.py:595) y [`stream_execution`](/home/andres/PycharmProjects/magic-worlds-api/src/services/llm_execution_transport.py:636) tienen un paso `on_dispatch` opcional. | Verificar la carga definitiva y su autorización en las dos rutas. |
+| Perfiles y administración | En [`ProfileConfig`](/home/andres/PycharmProjects/magic-worlds-api/src/models/llm_profiles.py:39) y [`ImageProfileFields`](/home/andres/PycharmProjects/magic-worlds-api/src/models/image_profiles.py:22) falta el ajuste previsto. [La vista actual](../../src/features/admin/voices/components/metrics/ModerationMetricsView.tsx:12) consume [agregados de voz](/home/andres/PycharmProjects/magic-worlds-api/src/routes/admin_voice_metrics.py:200). | Probar migración, edición y registros individuales nuevos. Los agregados no permiten reconstruir el historial. |
 
-The [ROADMAP](../ROADMAP.md) moderation row tracks the whole program; MOD-01–MOD-06 here are its delivery packages, and MOD-01 here means only the client package.
+### Un crédito de transcripción pese al rechazo de síntesis
 
-MOD-01/02 establish behavior; MOD-03 exposes the requested control; MOD-04/05 wire content and delivery; MOD-06 verifies the result. These are feature slices, not new services or infrastructure projects.
+En dos llamadas independientes con audio sintético de 1 000 ms y la misma frase de respuesta, se usó [`VoiceCallEngine.accept_segment`](/home/andres/PycharmProjects/magic-worlds-api/src/services/voice_orchestration/engine.py:2116) con servicios simulados y saldo en memoria. Solo cambió el veredicto del control previo a síntesis. En ambos casos el segmento quedó en `accepted`.
 
-Every changed file must support this feature directly. Necessary local splitting of image preparation from final commit and audio buffering are moderation changes; rewriting billing, provider runtimes, profile selection, reporting, or generic orchestration is not.
+| Caso | Transcripción | Frases enviadas a síntesis | Audio de respuesta | Créditos de prueba |
+|---|---:|---:|---:|---:|
+| Permitido | 1 000 ms | 1 | 1 384 ms | 1 |
+| Denegado por el control anterior | 1 000 ms | 0 | 0 ms | 1 |
 
-## 3. Sequence and compatibility
+[`_intake_segment`](/home/andres/PycharmProjects/magic-worlds-api/src/services/voice_orchestration/engine.py:2435) registra la transcripción antes de conocer la decisión de síntesis. [`next_charge`](/home/andres/PycharmProjects/magic-worlds-api/src/services/billing/audio.py:87) redondea hacia arriba los milisegundos acumulados en [bloques de 10 000 ms](/home/andres/PycharmProjects/magic-worlds-api/src/services/billing/policy.py:15) y resta los créditos confirmados. Al inicio, 1 000 ms ya consumen un crédito. En el caso denegado solo quedó ese registro. La corrección deberá dejar **cero créditos y cero cuota consumida** por el intento sin alterar turnos anteriores. Esta reproducción no acredita cargos en cuentas reales.
 
-1. Add default-on schema/DTO compatibility and native client tests. Defaults must cover old revisions/drafts/jobs, not only newly created profiles.
-2. Carry application flags locally; preserve the strict gateway execution payload. Verify normal profile publication, selection, retries, and image job recovery.
-3. Add the two existing-editor switches and same-operation input/output guards. Disabled is an explicit saved state, never an outage fallback.
-4. Add actual image/audio inspection with release holds. Cover uploads and unprofiled media by default; verify all provider completion and replay paths.
-5. Run safe text/image/audio contract probes, reviewed policy evaluation, and backend-region latency measurements. This task performed no paid probes.
-6. Enable tested behavior in staging, exercise failures/cancellation and version compatibility, then deploy through the normal process. Describe incomplete surfaces honestly until their tests pass.
+<details>
+<summary>Pruebas de referencia y reproducción local</summary>
 
-Do not activate a “moderated” profile implementation that only checks prompts/transcripts while media is released unchecked. The UI field alone is not feature completion.
+- **API.** Pasaron 249 pruebas de moderación de voz, llamadas, transporte, liquidación y percentiles.
+- **Interfaz.** Pasaron 122 pruebas de métricas, contratos, narración y conexiones de chat y voz. La respuesta 503 de [la prueba de indisponibilidad](../../src/infrastructure/api/__tests__/adminVoiceMetricsApi.test.ts:64) es simulada.
+- **Reproducción adicional.** En dos instancias nuevas de [`_engine`](/home/andres/PycharmProjects/magic-worlds-api/tests/voice/test_voice_call_billing.py:50), configurar `FakeGroqSttClient` con `fake_stt_transcript(duration_ms=1000)`, `FakeTurnScopedSpeechCall` y la misma `SENTENCE` del [caso de bloqueo](/home/andres/PycharmProjects/magic-worlds-api/tests/services/test_speech_moderation_call_path.py:50). Alternar `allow_all_gate()` y `ScriptedModerationGate(BLOCK)`. Ejecutar `_start_and_upload` con 1 000 ms y perfil `call`. Comparar `result.status`, `call.pushed_texts()`, `billing.records` y los tiempos de `metadata.billing`. Estas dos llamadas se realizaron aparte de las 371 pruebas.
 
-## 4. Related storage and explicit exclusions
+En `magic-worlds-api`
 
-Allowed persistence changes are the two profile columns, compatible draft JSON handling, image job snapshot, and minimal review metadata in existing structures. No new moderation tables, approval receipts, outbox, policy management platform, quota service, billing ledger, or bulk historical reclassification.
+~~~bash
+.venv/bin/python -B -m pytest -q -p no:cacheprovider --disable-warnings \
+  tests/services/test_moderation_gate.py \
+  tests/services/test_speech_moderation_call_path.py \
+  tests/services/test_llm_execution_transport.py \
+  tests/services/test_turn_charge.py \
+  tests/voice/test_voice_call_billing.py \
+  tests/services/test_speech_metrics.py::test_percentile_is_nearest_rank
+~~~
 
-No changes to api.magic_llm, magic-agents, magic-llm, or api.auth. The frontend changes are only the requested profile control and necessary contracts/error handling, not new screens or a dashboard.
+En `magic-worlds`
 
-Report races/cursors/identity, companion detection, account penalty redesign/delivery, warning notifications, and general public-card text review workflow stay separate. Existing provider safety filters remain unchanged.
+~~~bash
+pnpm exec vitest run \
+  src/features/admin/voices/components/metrics/ModerationMetricsView.test.tsx \
+  src/infrastructure/api/__tests__/adminVoiceMetricsApi.test.ts \
+  src/features/interaction/utils/narrationQueue.test.ts \
+  src/features/interaction/voiceCallLabels.test.ts \
+  src/infrastructure/api/chatSocket.test.ts \
+  src/infrastructure/api/voiceSocket.test.ts \
+  --reporter=dot --no-cache
+~~~
 
-## 5. Risk register
+</details>
 
-| Risk | Necessary mitigation/evidence |
+## Paquetes de entrega
+
+| Paquete | Trabajo delimitado | Evidencia para cerrar |
+|---|---|---|
+| MOD-01 | Integrar los dos adaptadores y su política en la API. | Probar [el contrato común](README.md#protocolo-y-adaptadores) con respuestas válidas, incompletas, incompatibles, errores y un tercer adaptador de prueba. El consumidor no distingue proveedores. |
+| MOD-02 | Persistir los ajustes de servicio, los dos campos de perfil y la marca privada. | Aplicar el valor predeterminado activo a perfiles y trabajos anteriores sin campo. Conservar `false` explícito, revisiones e idempotencia al editar, publicar, revertir, recuperar o reiniciar en otra réplica. |
+| MOD-03 | Conectar editores, [Motores y Detecciones](README.md#administración) y respuestas públicas. | Verificar cambios simultáneos, aislamiento por rol y ámbito, privacidad, filtros y estadísticas. Probar navegación directa, teclado, móvil, español e inglés. |
+| MOD-04 | Controlar entradas, salidas y herramientas. Sustituir la ejecución del clasificador de voz anterior. | Interceptar los envíos normales y en streaming, las rutas directas, las repeticiones y la recuperación. Una detección temprana no produce ningún envío de generación. |
+| MOD-05 | Cubrir archivos, imágenes, voz, música y liquidación de operaciones mixtas. | Verificar bytes reales, retención previa a entrega, liberación única del cargo, concurrencia, reconexión y continuidad. |
+| MOD-06 | Validar cobertura, calidad, privacidad, coste y latencia por servicio y modalidad. | Registrar pruebas con datos autorizados y mediciones desde la región de la API. Verificar fallos, alertas y reversión antes de habilitar tráfico. |
+
+## Secuencia de integración
+
+1. **Contratos y datos.** Registrar adaptadores en el ciclo de vida de la API. Añadir `moderation_enabled NOT NULL DEFAULT 1` a `tb_llm_profile_revision` y `tb_image_profile`. Sembrar únicamente filas ausentes de configuración. Excluir los controles de `provider_options` y del plan enviado a Magic.
+2. **Primer turno completo.** Revisar lo conocido antes de [admitir](/home/andres/PycharmProjects/magic-worlds-api/src/database/mysql/llm_execution_admission.py). Contrastar `admission.payload` una vez cerrada la transacción. Exigir autorización antes de `on_dispatch` en `complete_execution` y `stream_execution`. Cubrir también [las devoluciones anticipadas](/home/andres/PycharmProjects/magic-worlds-api/src/services/llm_workflow_execution.py). Conectar la marca y la liberación antes de exponer controles al usuario.
+3. **Herramientas y medios.** Incluir resultados reutilizados, escritores, colas y llamadas directas a fal y OpenRouter. Verificar todos los candidatos en almacenamiento privado antes de la transacción final. La entrega asíncrona conserva la configuración original. Si un trabajo anterior a la migración carece de revisión de servicio, fijar la vigente antes del siguiente envío. Una referencia ilegible detiene el trabajo.
+4. **Voz.** Separar disponibilidad de llamadas, narración y estudio. Sustituir el control anterior sin apagar toda la voz ni restaurar su modo opcional. Evitar que `callbot` o una transcripción facturen el turno antes de aprobar el audio. Desconectar la actividad anterior `moderation` sin romper las [referencias de despliegue](/home/andres/PycharmProjects/magic-worlds-api/src/services/agent_releases.py) ni migrar otros grafos.
+5. **Activación.** Publicar cada combinación de servicio y modalidad solo cuando todas sus rutas, incluidas recuperación y entrega, tengan evidencia de aceptación. Antes de habilitar un motor, comprobar credenciales, tratamiento de datos, permisos del destino, política y compatibilidad de todas las réplicas. Actualizar los avisos de procesamiento aplicables. No enviar tráfico real rechazado para medir otro proveedor.
+
+## Casos críticos de aceptación
+
+| Escenario | Resultado verificable |
 |---|---|
-| Missing/omitted legacy field turns moderation off | True defaults at schema/DTO/read boundary; omission/update tests |
-| Flag leaks into strict gateway plan or provider fields | BFF-local propagation; serialized-contract regression |
-| Input checked under one profile, output generated under another | Same selected revision/operation context; existing conflict handling |
-| Parent LLM false bypasses image true | Independent flags; four-way mixed-operation tests |
-| BYOK/direct/non-fal/non-ElevenLabs paths escape checks | Common normalized boundary; provider/mode/modality matrix |
-| Prompt/transcript is mistaken for media review | Actual-byte fixtures and before-release tests |
-| First image URL/audio frame escapes while check is pending | Private staging/release hold; real emission-boundary assertions |
-| Audio windows miss later context or final tail | Full non-live clip baseline; evaluated live windows with complete coverage |
-| Whole-turn hold stalls playback-driven call producer | Bounded windows finish before end_turn; test look-ahead and approved-release clocks |
-| Network classification extends DB locks | Local prepare/check/commit split using existing job locks |
-| Cached/legacy asset is labeled safe without inspection | Eligible content/config identity or recheck/withhold |
-| Provider latency misses real-time requirements | Warm pooling, small valid media, measured first playback and failures; no bypass |
-| Arbitrary thresholds harm accuracy | Per-modality/language evaluation before enforcement |
-| Old binary ignores new controls after rollback | Retain compatible native implementation; withhold affected operations |
+| Servicio o perfil apagado, cobertura incompleta, credencial ausente, respuesta inválida, 429 o plazo agotado | Reproducir la [tabla de precedencia](README.md#perfiles-y-precedencia). Distinguir una omisión válida de indisponibilidad. Sin sustitución de motor, permiso implícito ni marca falsa. |
+| Entrada denegada o salida generada denegada | Contar llamadas y bytes. Cero transferencias posteriores del material, cero entrega no autorizada, marca privada única y siguiente turno permitido. Verificar errores sin traducir, historial, subtítulos, tareas, recibos y notificaciones. |
+| Último uso disponible, operación con clave propia, caída tras reservar o reintento concurrente | Liberar reserva y cuota una sola vez. Conservar el despacho real, conciliar el uso diario y permitir una solicitud nueva. Un error de persistencia impide entregar hasta cerrar la operación de forma segura. |
+| Chat permitido con imagen hija denegada, webhook y sondeo simultáneos, caché o descarga | Conservar el chat y cerrar únicamente el trabajo hijo. El trabajo denegado queda sin cargo, enlaces, permisos nuevos ni candidatos visibles. |
+| Micrófono, transcripción, voz de respuesta, muestra, lote de narración y canción instrumental | Comprobar principio, solapamientos y final. Si se detecta riesgo en la entrada, impedir la transcripción. Si se detecta después, liberar también su coste. Probar interrupción y reconexión sin bloquear la producción de audio. |
+| Cambio de motor, apagado o revocación | El siguiente turno usa la nueva revisión. El histórico conserva la anterior. Las operaciones en curso nunca cambian de motor en silencio. Probar dos editores y una respuesta tardía de otra sesión. |
+| Detecciones con varias categorías, fechas iguales y tiempos ausentes | Con 51 marcas simultáneas y páginas de 50 devolver 50 y 1 sin duplicados. Una marca en dos categorías suma una al total. Para 5, 80, 120, 300, 420 ms y un nulo, el rango más próximo da p50 de 120 y p95 de 420 ms sobre cinco medidas. |
+| Pérdida del rol, otro proyecto, borrado o vencimiento | Denegar acceso también por ID o cursor anterior. Verificar opciones, cifras y detalle. Vaciar la vista al cambiar de cuenta. Ninguna consulta administrativa ejecuta inferencia o cambia el saldo. |
 
-## 6. Definition of done
+## Rendimiento y reversión
 
-The native moderator remains independent; every profile defaults on and supports an authorized explicit off; every selected setting is applied consistently across relevant inputs/outputs/providers; actual images/audio are checked before exposure; and tests/evaluation/latency evidence demonstrate it.
+Reutilizar conexiones asíncronas independientes por origen. Aplicar un único plazo, medido con reloj monotónico, a la cola, la preparación, la red y la decisión. Nunca esperar a proveedores manteniendo bloqueos de MySQL ni adelantar generación o transcripción para ocultar latencia. Reutilizar evidencia solo para la misma unidad, operación, contenido, contexto, destino y revisiones. Separar las consultas estadísticas del procesamiento del turno.
 
-An explicitly disabled operation is reported as skipped, not approved. Unprofiled and legacy missing-field operations default on. No unrelated audit gap is claimed fixed.
+Medir en frío y en caliente p50, p95 y p99, tiempo hasta primer texto o audio aprobado, errores, coste, cobertura y omisiones. Separar servicio, modelo, política, modalidad, idioma y tamaño. Comparar falsos positivos y omisiones de detección con ejemplos etiquetados en español e inglés, separados de los de calibración. Incluir ficción, consultas de ayuda, texto en imágenes, ruido, canto y música instrumental. Los objetivos de latencia y umbrales requieren evidencia por combinación.
 
-Rollback preserves saved flags and schema compatibility, and restores a tested direct Omni version. It must not silently restore graph-based moderation, optional unclassified behavior for enabled profiles, text-only substitution for media, or a different model/credential.
+Ante un envío o entrega indebidos, un cargo incorrecto, una marca perdida o una fuga de información, alertar y detener la ruta afectada. Restaurar una configuración validada como nueva revisión. Conservar las liquidaciones y las marcas vigentes. Si falla la consulta administrativa, aislar esa lectura sin desactivar la protección ni el registro.

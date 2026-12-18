@@ -155,6 +155,7 @@ interface AssistantTurnBodies {
         kind: 'card'
         card_type: AssistantCardType
         creation_role?: 'persona'
+        visual_studio?: true
         current?: Record<string, unknown> | null
         expected_revision?: string
         expected_content_hash?: string

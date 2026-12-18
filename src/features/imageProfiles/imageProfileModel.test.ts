@@ -10,6 +10,10 @@ const sdxl = model('fal-ai/fast-lightning-sdxl')
 const sana = model('fal-ai/sana')
 
 describe('imageOptionsParser', () => {
+    it.each(['image_urls', 'mask_url', 'markup_image_url'])('reserves %s for server-authorized inputs', field => {
+        expect(imageOptionsParser(gpt)(JSON.stringify({ [field]: 'unexpected' })).ok).toBe(false)
+    })
+
     it('reserves the provider field a setting is sent as', () => {
         // SDXL Lightning sends output_format as "format", as the server checks it.
         expect(imageOptionsParser(sdxl)('{"format": "png"}').ok).toBe(false)

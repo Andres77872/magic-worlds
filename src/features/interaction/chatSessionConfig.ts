@@ -14,6 +14,7 @@ import type {
     ChatTtsSegmentClip,
     ForwardOption,
     TurnEntry,
+    VisualSelection,
 } from '../../shared'
 import { segmentsToPlainText } from '@/utils/chatSegments'
 import type { ApiService } from '../../infrastructure/api'
@@ -161,7 +162,7 @@ export function storedMessagesToTurns(messages: StoredConversationMessage[]): Tu
  * which every model control of that chat reads. A read that fails, or an answer without the block, leaves what
  * the store holds as it is.
  */
-async function readHistory<T extends { model_choices?: ChatModelChoices }>(chat: ChatRef, read: () => Promise<T>): Promise<T> {
+export async function readHistory<T extends { model_choices?: ChatModelChoices }>(chat: ChatRef, read: () => Promise<T>): Promise<T> {
     const done = chatModels.reading(chat)
     try {
         const history = await read()
@@ -223,39 +224,37 @@ export function adventureChatConfig({ workspaceId, api }: ChatSessionScope): Cha
 export function characterChatConfig(
     { workspaceId, api }: ChatSessionScope,
     characterName: string,
-    opts?: { group?: boolean; t?: TFunction },
+    opts?: { group?: boolean; t?: TFunction; onVisualSelection?: (next: VisualSelection) => void },
 ): ChatSessionConfig {
     const t = opts?.t ?? i18n.t
     const name = characterName?.trim() || t('characterChat.fallbackTitle')
     const subject = opts?.group ? t('characterChat.conversation.group') : name
+    const loadTurns = async (sessionId: number) => {
+        const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
+        if (history.chat_id === sessionId && history.visual_selection) opts?.onVisualSelection?.(history.visual_selection)
+        return storedMessagesToTurns(history.messages)
+    }
     return {
         workspaceId,
         api,
         kind: 'character',
         basePath: 'character-chats',
-        loadTurns: async (sessionId) => {
-            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
-            return storedMessagesToTurns(history.messages)
-        },
+        loadTurns,
         updateMessage: async (sessionId, messageId, content) => {
             await api.updateCharacterChatMessage(sessionId, messageId, content)
-            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
-            return storedMessagesToTurns(history.messages)
+            return loadTurns(sessionId)
         },
         deleteMessage: async (sessionId, messageId) => {
             await api.deleteCharacterChatMessage(sessionId, messageId)
-            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
-            return storedMessagesToTurns(history.messages)
+            return loadTurns(sessionId)
         },
         selectReply: async (sessionId, messageId) => {
             await api.activateCharacterChatMessage(sessionId, messageId)
-            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
-            return storedMessagesToTurns(history.messages)
+            return loadTurns(sessionId)
         },
         clearMessages: async (sessionId) => {
             await api.clearCharacterChatMessages(sessionId)
-            const history = await readHistory({ basePath: 'character-chats', sessionId, workspaceId }, () => api.getCharacterChatMessages(sessionId))
-            return storedMessagesToTurns(history.messages)
+            return loadTurns(sessionId)
         },
         aiLabel: name,
         showForwardOptions: true,
