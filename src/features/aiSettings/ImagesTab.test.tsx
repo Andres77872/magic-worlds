@@ -24,6 +24,15 @@ beforeEach(async () => {
 afterEach(() => { authSession.continueSignedOut(); vi.restoreAllMocks() })
 
 describe('the Images tab of AI settings', () => {
+    it('describes the model the chat can inherit even when the account has a personal image default', async () => {
+        render(<ImagesTab />)
+        const help = await screen.findByText(/Chats without their own image model use/)
+        expect(help).toHaveTextContent(kreaProfile.name)
+        expect(help).toHaveTextContent(/won’t use character references/)
+        expect(help).toHaveTextContent(/select a personal profile in the chat/)
+        expect(apiService.getImageProfiles).toHaveBeenCalledOnce()
+    })
+
     it('shows the caller’s own image models from the shared list, and never the app’s as editable', async () => {
         render(<ImagesTab />)
         expect(await screen.findByRole('heading', { name: personalProfile.name })).toBeInTheDocument()

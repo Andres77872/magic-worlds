@@ -4,12 +4,15 @@ import type {
   ChatImageError,
   ChatImageGeneration,
   ChatImageGenerationSummary,
+  ChatImageRegenerateOptions,
   ChatImageTrigger,
   ChatSocketServerMessage,
   ImageLifecycleStatus,
   ImageProvider,
+  SceneProvenance,
   TurnEntry,
 } from '../../../shared'
+import { readSceneReferences } from '@/infrastructure/api/characterVisualContract'
 
 /**
  * Chat scene images, keyed by assistant message id and then by job id.
@@ -24,6 +27,9 @@ export type ChatImageFrame = Extract<ChatSocketServerMessage, { type: 'image_job
 
 /** A failure with no job behind it: the image never started (quota, missing key, a refused regenerate). */
 export interface ChatImageStartFailure {
+  /** Local retry intent, without credentials. Never stored or included in a turn. */
+  retry?: ChatImageRegenerateOptions
+  requestId?: string
   status: ImageLifecycleStatus
   error: ChatImageError
   /** The profile the refused request named, so "Add key & generate" can retry it. */
@@ -43,7 +49,7 @@ export interface ChatMessageImages {
 export type ChatImageMap = ReadonlyMap<number, ChatMessageImages>
 
 /** A job read from `GET /images/jobs/{id}`. */
-export interface ImageJobHydration {
+export interface ImageJobHydration extends SceneProvenance {
   job_id: string
   status: ImageLifecycleStatus
   status_url?: string | null
@@ -109,6 +115,8 @@ export function applyJobResult(map: ChatImageMap, result: ImageJobHydration): Ch
   for (const [messageId, entry] of map) {
     if (!entry.generations.some((generation) => generation.job_id === result.job_id)) continue
     const incoming = sanitizeGeneration({
+      operation: result.operation,
+      references_used: result.references_used,
       job_id: result.job_id,
       status: result.status,
       status_url: result.status_url ?? null,
@@ -276,6 +284,11 @@ export function sanitizeGeneration(value: Partial<ChatImageGeneration> & { job_i
 function summaryFields(value: ChatImageGenerationSummary | null | undefined): ChatImageGenerationSummary {
   if (!value || typeof value !== 'object') return {}
   const result: ChatImageGenerationSummary = {}
+  const references = readSceneReferences(value.references_used)
+  if (value.operation === 'text_to_image' || value.operation === 'reference_to_image') {
+    result.operation = value.operation
+    if (references && Boolean(references.length) === (value.operation === 'reference_to_image')) result.references_used = references
+  }
   if (typeof value.image_profile_id === 'string' && value.image_profile_id) result.image_profile_id = value.image_profile_id
   if (typeof value.profile_name === 'string' && value.profile_name.trim()) result.profile_name = value.profile_name
   if (typeof value.model === 'string' && value.model.trim()) result.model = value.model
@@ -391,7 +404,7 @@ function sameGeneration(left: ChatImageGeneration, right: ChatImageGeneration): 
     const a = left[key]
     const b = right[key]
     if (a === b) continue
-    if (key === 'assets' || key === 'error') {
+    if (key === 'assets' || key === 'error' || key === 'references_used') {
       if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) return false
       continue
     }

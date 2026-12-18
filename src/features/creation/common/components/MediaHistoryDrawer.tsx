@@ -42,6 +42,13 @@ export interface MediaHistoryDrawerProps {
     currentThemeSongUrl?: string
     /** Point the card's image at `url` (or clear it with `undefined`). */
     onSelectImage: (url: string | undefined) => void
+    /** Private chat identity is independent of the portrait chosen above. */
+    chatReference?: {
+        assetId?: string | null
+        onChoose: (assetId: string) => void
+        disabled: boolean
+        notice?: string
+    }
     /** Point the card's theme at `url` (or clear it with `undefined`). */
     onSelectTheme: (url: string | undefined) => void
     /** Active tab — controlled by the parent so opening can target a tab. */
@@ -88,6 +95,7 @@ export function MediaHistoryDrawer({
     currentImageUrl,
     currentThemeSongUrl,
     onSelectImage,
+    chatReference,
     onSelectTheme,
     tab,
     onTabChange,
@@ -271,6 +279,9 @@ export function MediaHistoryDrawer({
                     </p>
 
                     {imgError && <p className="text-sm text-blood-500">{imgError}</p>}
+                    {chatReference && <p role="status" className="text-label text-parchment-200">
+                        {chatReference.notice ?? t('chatImages.visual.historyHelp')}
+                    </p>}
 
                     {images.length === 0 && !imgLoading && !imgError ? (
                         <EmptyState
@@ -283,15 +294,17 @@ export function MediaHistoryDrawer({
                             {images.map((img) => {
                                 const current = sameUrl(currentImageUrl, img.url)
                                 const resolved = resolveMediaUrl(img.url)
+                                const forChat = chatReference?.assetId === img.assetId
                                 return (
+                                  <div key={img.assetId} className="flex min-w-0 flex-col gap-2">
                                     <div
-                                        key={img.assetId}
                                         className={cx(
                                             'group relative aspect-square overflow-hidden rounded-xl border bg-ink-800',
                                             current ? 'border-arcane-400 ring-2 ring-arcane-400/40' : 'border-parchment-50/10',
                                         )}
                                     >
-                                        <AuthenticatedImage src={resolved} alt={cardName} loading="lazy" className="h-full w-full object-cover" />
+                                        <AuthenticatedImage src={resolved} alt={cardName} loading="lazy"
+                                            className={cx('h-full w-full', chatReference ? 'object-contain' : 'object-cover')} />
                                         {current && (
                                             <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-arcane-500/90 px-2 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-wide text-parchment-50">
                                                 <Check size={11} strokeWidth={2.5} /> {t('creation.common.mediaHistory.current')}
@@ -326,6 +339,12 @@ export function MediaHistoryDrawer({
                                             </div>
                                         </div>
                                     </div>
+                                    {chatReference && img.assetId && <Button variant="secondary" size="sm" aria-pressed={forChat}
+                                        disabled={forChat || chatReference.disabled} onClick={() => chatReference.onChoose(img.assetId)}
+                                        className="w-full whitespace-normal!" iconLeft={forChat ? <Icon icon={Check} size={14} /> : undefined}>
+                                        {t(forChat ? 'chatImages.visual.active' : 'chatImages.visual.useImage')}
+                                    </Button>}
+                                  </div>
                                 )
                             })}
                         </div>

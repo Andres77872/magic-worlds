@@ -2,6 +2,7 @@
  * Interaction and messaging types
  */
 import type { ImageProvider } from './imageProfile.types'
+import type { SceneProvenance, SceneSubject } from './characterVisual.types'
 import type { LlmRequest } from './llm.types'
 import type { VoiceSubstitutionReason } from './voiceCatalog.types'
 
@@ -104,10 +105,9 @@ export type ChatImageCredentialMode = 'platform' | 'user_byok'
 
 /**
  * The model and cost of one chat image job, as the REST reads carry them.
- * Image frames may carry it as `generation` in a later server; today they
- * carry ids and status only, and never prompt text.
+ * Image frames carry provenance in `generation`, never prompt text.
  */
-export interface ChatImageGenerationSummary {
+export interface ChatImageGenerationSummary extends SceneProvenance {
     image_profile_id?: string | null
     profile_name?: string | null
     model?: string | null
@@ -150,6 +150,7 @@ export interface ChatImageGeneration extends ChatImageGenerationSummary {
  * being sent and is never stored.
  */
 export interface ChatImageRequest {
+    subjects?: SceneSubject[]
     generate: boolean
     max_credits?: number
     profile_version?: number
@@ -157,8 +158,24 @@ export interface ChatImageRequest {
     credentials?: { api_key: string }
 }
 
-/** Body of `POST /<basePath>/<id>/messages/<mid>/images`; the prompt defaults to the turn's own. */
+/** Local manual intent, safe to keep for a retry. Credentials are read at dispatch only. */
+export interface ChatImageRegenerateOptions {
+    sourceJobId?: string
+    subject?: SceneSubject
+    subjects?: SceneSubject[]
+    maxCredits?: number
+    profileVersion?: number
+    /** An explicit edit overrides the selected variant, then the turn's own scene. */
+    prompt?: string
+    imageProfileId?: string
+    provider?: ImageProvider | null
+}
+
+/** Body of `POST /<basePath>/<id>/messages/<mid>/images`. */
 export interface ChatImageGenerateBody {
+    source_job_id?: string
+    subject?: SceneSubject
+    subjects?: SceneSubject[]
     prompt?: string
     image_profile_id?: string
     credentials?: { api_key: string }

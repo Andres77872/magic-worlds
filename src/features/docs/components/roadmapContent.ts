@@ -128,7 +128,7 @@ export interface DocsRoadmap {
     done: RoadmapDoneEntry[]
 }
 
-export const ROADMAP_REVIEWED_DATE = '2026-12-07'
+export const ROADMAP_REVIEWED_DATE = '2026-12-18'
 
 const ROADMAP_SOURCES: readonly {
     key: string
@@ -139,7 +139,7 @@ const ROADMAP_SOURCES: readonly {
     { key: 'core', state: 'implemented' },
     { key: 'models', state: 'partial' },
     { key: 'novels', state: 'partial', feature: 'novels', initiative: 'novels' },
-    { key: 'charaStudio', state: 'planned', initiative: 'charaStudio' },
+    { key: 'charaStudio', state: 'partial', initiative: 'charaStudio' },
     { key: 'lorebooks', state: 'implemented', feature: 'lorebooks' },
     { key: 'resources', state: 'implemented', feature: 'lorebookResources' },
     { key: 'workspaces', state: 'implemented' },
@@ -157,6 +157,10 @@ const ROADMAP_SOURCES: readonly {
 
 /** Finished, bounded work confirmed against source in the latest review (newest first). */
 const DONE_SOURCES: readonly { id: string; area: string }[] = [
+    { id: 'accountCredits', area: 'billing' },
+    { id: 'mcpDelegatedAccess', area: 'appAssistant' },
+    { id: 'conversationalAssistant', area: 'appAssistant' },
+    { id: 'guestShowcase', area: 'core' },
     { id: 'assistantConversations', area: 'appAssistant' },
     { id: 'chatModels', area: 'models' },
     { id: 'aiSettings', area: 'models' },
@@ -183,10 +187,10 @@ const NOVEL_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: numbe
 
 /** Chara Studio backlog grouped into user-visible phases (CHARA-1/4, 2/3/5, 6/7, 8, 9). */
 const CHARA_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: number[] }[] = [
-    { id: 'references', status: 'planned', dependsOn: [] },
-    { id: 'edit', status: 'planned', dependsOn: [1] },
-    { id: 'scenes', status: 'planned', dependsOn: [1, 2] },
-    { id: 'rollout', status: 'planned', dependsOn: [2, 3] },
+    { id: 'references', status: 'done', dependsOn: [] },
+    { id: 'edit', status: 'done', dependsOn: [1] },
+    { id: 'scenes', status: 'current', dependsOn: [1] },
+    { id: 'rollout', status: 'partial', dependsOn: [2, 3] },
     { id: 'masks', status: 'considering', dependsOn: [2] },
 ]
 
@@ -226,14 +230,14 @@ const INITIATIVE_SOURCES: readonly {
         id: 'charaStudio',
         icon: Palette,
         art: docsArt.media,
-        today: ['portraits', 'uploads', 'history', 'library'],
+        today: ['portraits', 'uploads', 'history', 'library', 'reference', 'manual'],
         phases: CHARA_PHASES,
     },
     {
         id: 'appAssistant',
         icon: Bot,
         art: docsArt.library,
-        today: ['answers', 'sources', 'editors', 'controls', 'tools'],
+        today: ['answers', 'sources', 'editors', 'controls', 'tools', 'mcp', 'activity'],
         phases: ASSISTANT_PHASES,
     },
     {

@@ -2,6 +2,7 @@ import { lorePlan } from './lorePlan'
 import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
 import { appAssistantTools } from './appAssistantTools'
+import { docsMcp } from './docsMcp'
 import { novelAssistant } from './novelAssistant'
 import { novelVariants } from './novelVariants'
 import { novelAssistantContext } from './novelAssistantContext'
@@ -58,6 +59,7 @@ import { adminVoicesEn } from './adminVoices'
 import { workspacesEn } from './workspaces'
 import { libraryEn, workspaceUiEn } from './library'
 import { workspaceActivityEn } from './workspaceActivity'
+import { charaStudioEn } from './charaStudio'
 import { chatImagesEn } from './chatImages'
 import { workspaceContentEn } from './workspaceContent'
 import { attestationEn, termsPageEn, voiceErrorsEn, voiceUsageEn } from './voiceAccess'
@@ -91,6 +93,7 @@ export const en = {
     library: libraryEn,
     workspaceUi: workspaceUiEn,
     workspaceActivity: workspaceActivityEn,
+    charaStudio: charaStudioEn,
     chatImages: chatImagesEn,
     imageGeneration: {
         stages: {
@@ -1065,7 +1068,7 @@ export const en = {
                 aiContent: 'AI characters and replies are fictional. They may be inaccurate or offensive and do not provide professional advice.',
                 noPersonalData: 'Keep personal or sensitive information out of your chats and creations.',
                 credits: 'AI features may use credits. Some tools become unavailable when you run out.',
-                voice: 'Voice calls require explicit consent and microphone access. Providers transcribe your speech and generate AI replies. Transcripts, call details and the character’s audio are saved with the chat; raw microphone audio is not stored.',
+                voice: 'Voice narration and calls use third-party providers; calls require your consent and microphone access. Transcripts, call details and the character’s audio are saved with the chat; raw microphone audio is not stored.',
             },
             cookieConsent: {
                 title: 'Cookies and storage',
@@ -1255,6 +1258,7 @@ export const en = {
                 },
             },
             docs: {
+                mcpGuide: docsMcp.en,
                 availability: {
                     disabled: 'Your account does not have access to {{features}}.',
                     signIn: 'Sign in to check whether you have access to {{features}}.',
@@ -1284,16 +1288,20 @@ export const en = {
                 views: {
                     label: 'Docs views',
                     guide: 'Guide',
+                    mcp: 'MCP',
                     roadmap: 'Roadmap',
                 },
                 search: {
                     label: 'Search the docs',
                     placeholder: 'Search the guide…',
+                    placeholderMcp: 'Search the MCP guide…',
                     placeholderRoadmap: 'Search the roadmap…',
                     clear: 'Clear search',
                     shortcutHint: 'to search',
                     results_one: '{{count}} section matches',
                     results_other: '{{count}} sections match',
+                    mcpResults_one: '{{count}} MCP entry matches',
+                    mcpResults_other: '{{count}} MCP entries match',
                     roadmapResults_one: '{{count}} roadmap entry matches',
                     roadmapResults_other: '{{count}} roadmap entries match',
                     empty: {
@@ -1346,7 +1354,7 @@ export const en = {
                         label: 'Play modes',
                         eyebrow: 'Adventures and chat',
                         title: 'Use the right mode for the scene',
-                        intro: 'Adventure mode is for Game Master-led sessions. Character chat is for direct one-on-one conversations. Both use the same conversation surface, but they carry different context.',
+                        intro: 'Adventure mode is for Game Master-led sessions. Character chat covers direct one-on-one conversations and group chats. They share the same conversation surface while carrying different context.',
                     },
                     aiSettings: {
                         label: 'AI settings',
@@ -1357,14 +1365,14 @@ export const en = {
                     assistant: {
                         label: 'Assistant',
                         eyebrow: 'Questions and changes',
-                        title: 'Use the app Assistant',
-                        intro: 'Open Assistant from the sidebar to ask about the app or the content in your current workspace. Choose the sources it can use before you send a request.',
+                        title: 'Use General assistant',
+                        intro: 'Open General assistant from the sidebar to ask about the app or the content in your current workspace. Write directly, or open Context when you want to pin references or adjust sources and tool permissions.',
                     },
                     mcp: {
                         label: 'MCP connections',
                         eyebrow: 'Connected apps',
                         title: 'Connect Reverie to another app',
-                        intro: 'Follow the steps for the app you use. Sign in with your Reverie account and approve access when prompted. You don’t need any keys.',
+                        intro: 'Connect Claude, Codex, ChatGPT, or Gemini to your Reverie workspace over MCP. Sign in with your Reverie account and approve edits in the app — no API keys required.',
                     },
                     voicePresets: {
                         label: 'Saved voices',
@@ -1517,30 +1525,32 @@ export const en = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            tagline: 'Edit character images and keep a reusable set of references, so a character looks like themselves across portraits, outfits and scenes.',
-                            scope: 'Edits will use supported image models. The cover changes only when you choose an edit or variant as the cover.',
+                            tagline: 'Open Chara Studio under Assets or from the character editor.',
+                            scope: 'Use GPT Image 2.5 or 2.6, Flare or Sunburst, to edit images and send references to fal. You see the credit price before you generate. A personal fal key requires HTTPS and may incur provider charges.',
                             today: {
-                                portraits: 'Portrait generation from card details and your art direction',
-                                uploads: 'Upload, replace or remove a portrait',
-                                history: 'Choose an earlier image from media history as the cover',
-                                library: 'Generated portraits you can filter by card in the media library',
+                                portraits: 'Start with an idea in Create by chat or use the character description.',
+                                uploads: 'Upload an image or pick one from your gallery.',
+                                history: 'Compare a proposal with the original and save, discard or undo.',
+                                library: 'Keep portraits, full-body images, expressions, poses and custom templates together.',
+                                reference: 'Choose Use in chats independently of the cover. Each room keeps its own selection.',
+                                manual: 'Open Generate image on a reply. Choose the characters, a pose or an expression, then review the price and confirm.',
                             },
                             phases: {
                                 references: {
                                     title: 'Character reference library',
-                                    body: 'Keep chosen images with a character — identity, outfit or expression — separately from the cover portrait.',
+                                    body: 'Private versions and notes stay on your character. Shared copies omit them.',
                                 },
                                 edit: {
                                     title: 'Edit from an image',
-                                    body: 'Pick a source image, describe one change such as an outfit, expression or pose, compare before and after, and keep the result.',
+                                    body: 'Mark a detail to keep or change. Compare one selected figure before applying an edit to the sheet.',
                                 },
                                 scenes: {
-                                    title: 'Consistent characters in scenes',
-                                    body: 'Chat and adventure illustrations use the references of the characters shown in the scene, with clear rules for shared cards and saved sessions.',
+                                    title: 'Consistent characters in chat scenes',
+                                    body: 'Try in chat lets you prepare the next illustration. Automatic scenes use text when the visible characters are unknown.',
                                 },
                                 rollout: {
                                     title: 'Quality review and rollout',
-                                    body: 'Tested results for portraits, outfits, expressions, poses and two-character scenes are recorded before the studio is offered.',
+                                    body: 'Check identity, poses and lighting across model variants, including two-character scenes.',
                                 },
                                 masks: {
                                     title: 'Mask editing',
@@ -1551,13 +1561,15 @@ export const en = {
                         appAssistant: {
                             title: 'Assistant tools',
                             tagline: 'Find answers in the Guide and your workspace, or describe what you want to create or change.',
-                            scope: 'The assistant can work on one card or lorebook per request. Novels, resources and conversations are read-only in the app Assistant. Use Story Studio for novel edits.',
+                            scope: 'The assistant can work on one card or lorebook per request. Novels, resources and conversations are read-only in General assistant and MCP. Use Story Studio for novel edits.',
                             today: {
                                 answers: 'Questions about the app, your library, lorebooks, resources and novels, with answers that link to what they mention',
                                 sources: 'Choose what the assistant knows and pin up to six records for it to focus on',
-                                editors: 'Card and lorebook editors have their own assistants that can change what you have open',
+                                editors: 'Card, lorebook and novel editors share a header assistant that works with the open document without upfront mode pickers',
                                 controls: 'Stop, retry, copy and choose the model for each reply',
                                 tools: 'Tools that search cards, lorebooks, novels and conversations and create or edit a card or lorebook, with cited sources and proposals you can review and apply',
+                                mcp: 'Delegated MCP connections for external apps (Claude, Codex, ChatGPT, Gemini) with workspace permissions and human review of edits',
+                                activity: 'Live tool progress, elapsed time and expandable run steps showing what the assistant read or changed',
                             },
                             phases: {
                                 shared: {
@@ -1650,9 +1662,9 @@ export const en = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            current: 'Portrait generation, uploads and choosing an earlier image as the cover exist; editing from an image, reusable reference images and variants are planned, and mask editing is under consideration.',
-                            next: 'Decide which image edits are supported and how kept reference images are stored, then build editing and the variant library.',
-                            decision: 'Which edits each image model supports, how references work with shared cards and saved sessions, and whether the studio is released separately.',
+                            current: 'Use the visual sheet, edit one pose or expression and illustrate a reply with several characters. Choose an app profile for credits or a personal fal key.',
+                            next: 'Check automatic subject selection on the deployed agents and evaluate consistency across poses, clothes and lighting.',
+                            decision: 'Which models preserve the character’s features across changes in pose, lighting and clothing.',
                         },
                         lorebooks: {
                             title: 'Lorebooks',
@@ -1710,8 +1722,8 @@ export const en = {
                         },
                         appAssistant: {
                             title: 'App assistant',
-                            current: 'Assistant answers questions and links to your workspace content. Its tools can search your cards, lorebooks, novels and conversations, create or edit one card, or prepare a lorebook proposal for review.',
-                            next: 'Finish testing access by permission and model, and recovery of interrupted turns without duplicate changes.',
+                            current: 'General assistant answers questions, shows live tool activity, and links to your workspace content. Its tools search cards, lorebooks, novels and conversations, create or edit one card, or prepare a lorebook proposal for review. External apps can use the same workspace-scoped tools over MCP with human approval in Reverie.',
+                            next: 'Finish acceptance testing across deployed permissions, models, external MCP hosts and recovery of interrupted turns without duplicate changes.',
                             decision: 'How long to keep content sent with each question. Novel editing remains in Story Studio.',
                         },
                         contentSafety: {
@@ -1722,12 +1734,28 @@ export const en = {
                         },
                         billing: {
                             title: 'Account credits',
-                            current: 'Your account shares a daily allowance and a 30-day allowance across workspaces. The Credits page shows both balances and your activity receipts.',
-                            next: 'Check the cost before generating content and use the receipt to review credits used or returned.',
-                            decision: 'When the included balance runs out, you can wait for it to renew or confirm the use of available extra credits. Purchases are disabled.',
+                            current: 'Your account shares a daily UTC allowance and a 30-day allowance across workspaces, separate from access permissions. Your profile → Credits shows balances, extra credits, code redemption and email grants; Your profile → Usage shows monthly activity, daily limits and credit receipts.',
+                            next: 'Finish production rollout checks for credit quotes, receipt reconciliation and refunds across all nine activity categories.',
+                            decision: 'Whether and when to open external credit purchases or top-ups, and how included allowances and activity limits evolve.',
                         },
                     },
                     done: {
+                        accountCredits: {
+                            title: 'Account credits and separate access groups',
+                            body: 'Included daily and 30-day allowances, extra credit wallets, upfront cost quotes, itemized credit receipts, code redemption and resumable email grants now live under Your profile, separate from feature access groups.',
+                        },
+                        mcpDelegatedAccess: {
+                            title: 'Delegated MCP access and live tool activity',
+                            body: 'Connect external apps such as Claude, Codex, ChatGPT or Gemini over OAuth with per-workspace tool permissions, human diff review for edits, and live step-by-step tool progress in General assistant.',
+                        },
+                        conversationalAssistant: {
+                            title: 'Unified conversational assistant in every editor',
+                            body: 'Card, lorebook and novel editors share a header assistant alongside General assistant, letting you ask or request edits directly without picking modes upfront.',
+                        },
+                        guestShowcase: {
+                            title: 'Readable public scenes and guided first-chat setup',
+                            body: 'Signed-out visitors can read six illustrated example scenes in English or Spanish before registering, and empty workspaces offer a quick first-chat setup.',
+                        },
                         assistantConversations: {
                             title: 'Search your conversations and novels from Assistant',
                             body: 'Assistant can search and read your saved conversations and novels when you allow those sources, and cite the messages and passages it used.',
@@ -1770,7 +1798,7 @@ export const en = {
                         },
                         voiceLimits: {
                             title: 'Daily voice limits',
-                            body: 'You can check how much narration and call time you have left today on the Credits page.',
+                            body: 'You can check how much narration and call time you have left today under Your profile → Usage and in Voice Studio.',
                         },
                         assistantPreviews: {
                             title: 'Preview linked cards from assistant replies',
@@ -1781,7 +1809,7 @@ export const en = {
                 quickStart: {
                     beginExplore: {
                         title: 'Begin at Explore',
-                        body: 'Explore shows a tour when you’re signed out or starting with an empty workspace. As you add cards and sessions, it becomes a dashboard for searching and resuming your work.',
+                        body: 'When signed out, Explore lets you read six illustrated example scenes before creating an account. In an empty workspace it offers a guided first-chat setup and quick creation shortcuts; once you add content, it becomes a dashboard for searching and resuming your work.',
                     },
                     smallCast: {
                         title: 'Make a small cast — and a persona',
@@ -1814,7 +1842,7 @@ export const en = {
                             body: 'Browse cards shared by other members and import a copy into your workspace. You need an account with Community access.',
                         },
                         assistant: {
-                            title: 'Assistant',
+                            title: 'General assistant',
                             body: 'Ask about Reverie or your workspace, describe a new card or lorebook, or name one you want to change.',
                         },
                         chatroom: {
@@ -1865,6 +1893,10 @@ export const en = {
                             title: 'Media',
                             body: 'Every generated image and theme song in one archive. Filter by media type, card type, or a specific card.',
                         },
+                        charaStudio: {
+                            title: 'Chara Studio',
+                            body: 'Open Assets → Chara Studio in the sidebar, or choose Chara Studio in Edit Character. Pick a character or start a new one with Create by chat.',
+                        },
                         voiceStudio: {
                             title: 'Voices',
                             body: 'Open Voice Studio to browse voices, listen to samples, and manage saved or recommended voices.',
@@ -1881,7 +1913,7 @@ export const en = {
                         },
                         docs: {
                             title: 'Docs',
-                            body: 'Open Docs from the account menu any time to read the Guide and Roadmap.',
+                            body: 'Open Docs from the account menu or the Explore footer any time to read the Guide, MCP documentation, and Roadmap.',
                         },
                         tasks: {
                             title: 'Tasks',
@@ -1894,7 +1926,7 @@ export const en = {
                         },
                         profile: {
                             title: 'Your profile',
-                            body: 'Open your profile from the account menu to see your credits, usage, shared cards, and account settings. The Danger zone on the Security tab lists what deleting your data removes and what it keeps.',
+                            body: 'Open your profile from the account menu to view Credits (daily and 30-day balances, extra credits, code redemption, and email grants), Usage (monthly activity, daily limits, and receipts), shared cards, and account settings. The Danger zone on the Security tab lists what deleting your data removes and what it keeps.',
                         },
                         aiSettings: {
                             title: 'AI settings',
@@ -1902,7 +1934,7 @@ export const en = {
                             tag: 'Signed in',
                         },
                         auth: {
-                            title: 'Log in / Log out',
+                            title: 'Sign in / Log out',
                             body: 'Sign in to save your work and see your available features. When you’re signed in, Log out is in the account menu.',
                         },
                     },
@@ -1938,6 +1970,10 @@ export const en = {
                         prose: {
                             title: 'Long prose shapes behavior',
                             body: 'Descriptions, greetings, roleplay direction, world overview, and scenario premise give the assistant and chat engine the material they need.',
+                        },
+                        charaStudio: {
+                            title: 'Choose a look in Chara Studio',
+                            body: 'Open Cover, Full body, Expressions or Poses. Upload a picture, choose one from the gallery or generate a proposal and compare before saving. Use in chats sets a private reference. Use as cover changes the cover. In Try in chat you can pick a pose and an expression to illustrate a reply. For an existing chat, use Update images in this chat to bring in your changes.',
                         },
                         attributes: {
                             title: 'Attributes stay flexible',
@@ -1979,11 +2015,11 @@ export const en = {
                         },
                         narration: {
                             title: 'Narration is optional',
-                            body: 'Use Play narration on an eligible reply, or turn on Auto-narrate in the composer for new replies. Your daily voice limit applies. The browser may need your first click before playing sound.',
+                            body: 'Use Play narration on an eligible reply to see its price before generating (replaying saved audio is free; if a turn exceeds your allowance, choose which parts to narrate), or turn on Auto-narrate in the composer and set a maximum included-credit limit per turn. Your daily voice limit applies. The browser may need your first click before playing sound.',
                         },
                         oneOnOne: {
-                            title: 'One-on-one chat uses the same engine',
-                            body: 'Start a chat from a character card. The sidebar shows the character, greeting, and edit shortcut; the center panel handles the conversation.',
+                            title: 'Character and group chat use the same engine',
+                            body: 'Start a one-on-one chat from a character card, or pick 2 to 6 characters for a group chat from Chatroom when available. The sidebar shows the cast, greeting, and edit shortcuts; the center panel handles the conversation.',
                             badge: 'Character chat',
                         },
                     },
@@ -2012,7 +2048,7 @@ export const en = {
                     assistant: {
                         ask: {
                             title: 'Ask about the app or your workspace',
-                            body: 'Open General assistant in the sidebar or select Ask the assistant in Library. Ask a question or request a change. You can name a card in your message. Pinning a reference is optional.',
+                            body: 'Open General assistant in the sidebar or select Ask the assistant in Library, Lorebooks, Resources, or Novels. Ask a question or request a change and follow live tool progress as it works. You can name a card in your message; pinning a reference is optional.',
                         },
                         tools: {
                             title: 'Choose what it can search and read',
@@ -2032,7 +2068,7 @@ export const en = {
                         copy: 'Copy address',
                         copied: 'Address copied',
                         copyFailed: 'Select the address above and copy it manually.',
-                        openAssistant: 'Open Assistant',
+                        openAssistant: 'Open General assistant',
                         codexPlugin: {
                             title: 'Install the plugin',
                             body: 'In Codex or ChatGPT, open Plugins and connect Magic Worlds. If it’s missing, choose + → Add custom MCP server. Name it Magic Worlds, paste the address, then create and install the plugin. In a new chat, type @ and select Magic Worlds.',
@@ -2055,11 +2091,11 @@ export const en = {
                         },
                         access: {
                             title: 'Change or stop sharing',
-                            body: 'Choose a workspace and open Assistant → MCP connections. On small screens, tap the sliders first. Choose the tools to share and select Save permissions, or select Revoke access to stop sharing. This applies to all your MCP connections in this workspace.',
+                            body: 'Choose a workspace and open General assistant → Context → MCP connections (on small screens, tap the sliders icon first). Choose the tools to share and select Save permissions, or select Revoke access to stop sharing. This applies to all your MCP connections in this workspace.',
                         },
                         review: {
                             title: 'Review a suggested edit',
-                            body: 'Enable reading and editing for cards or lorebooks in Assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh and review the change. Approve or reject it. If you approve it, return to the same chat and ask to apply it.',
+                            body: 'Enable reading and editing for cards or lorebooks in General assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh to browse pending changes with Previous / Next, confirm deletions if required, and Approve or Reject. If you approve it, return to the same chat and ask to apply it.',
                         },
                     },
                     voicePresets: {
@@ -2104,8 +2140,8 @@ export const en = {
                             badge: 'Character chat',
                         },
                         setup: {
-                            title: 'Check the voice and model before calling',
-                            body: 'Call setup shows the voice that will speak and the model that will answer. Use Change voice to pick a compatible voice. The model picker sets which model answers calls.',
+                            title: 'Check voice, model, and credits before calling',
+                            body: 'Call setup shows the voice that will speak, the model that will answer, and your remaining call credits and audio time today. Use Change voice to pick a compatible voice, choose the call model with the model picker, and optionally set an extra-credit limit if included credits run out.',
                         },
                         consent: {
                             title: 'Review consent before the mic turns on',
@@ -2117,7 +2153,7 @@ export const en = {
                         },
                         controls: {
                             title: 'Use the live controls',
-                            body: 'Use Mute microphone to pause your audio, Interrupt to stop the current spoken reply, or End call to stop the call and return to text.',
+                            body: 'Use Mute microphone (or press M) to pause your audio, Interrupt to stop the current spoken reply, or End call to stop the call and return to text.',
                             badge: 'Controls',
                         },
                         record: {
@@ -2210,8 +2246,8 @@ export const en = {
                             body: 'Open Media to find generated images and themes by type or source card. Use it when you want to reuse an asset instead of generating again.',
                         },
                         profile: {
-                            title: 'Check usage and data deletion in Profile',
-                            body: 'Your profile shows your credits and usage by activity. On the Security tab, Delete all my data removes saved creations, conversations, custom model settings and generated media, and keeps your account. The same tab shows the progress of file cleanup.',
+                            title: 'Check credits, receipts, and data deletion in Profile',
+                            body: 'Your profile shows daily and 30-day included balances, extra credits, code redemption, and email grants on the Credits tab, and monthly activity, daily limits, and receipts on the Usage tab. On the Security tab, Delete all my data removes saved creations, conversations, custom model settings and generated media, and keeps your account. The same tab shows the progress of file cleanup.',
                         },
                     },
                 },
@@ -2683,7 +2719,7 @@ export const en = {
                     privacy: {
                         eyebrow: 'Privacy Policy',
                         title: 'How Reverie handles data',
-                        subtitle: 'What we save, why we save it and what you control. Some published notices refer to Reverie as Magic Worlds.',
+                        subtitle: 'What is saved, why it is saved, and what you can control.',
                         imageAlt: 'A glowing arcane ward shielding a locked grimoire.',
                         updated: 'October 15, 2026',
                         highlights: {
@@ -2730,7 +2766,7 @@ export const en = {
                             voice: {
                                 title: 'Voice narration, calls and transcripts',
                                 body1: 'When you select a Fish Audio voice, narration, previews and supported call replies send the text and voice instructions to Fish Audio using the selected speech model. Fish Audio processes those requests under its own retention policies; our ElevenLabs history cleanup does not manage Fish requests. Other voices use ElevenLabs. In calls, Groq transcribes your speech. ElevenLabs processes the text sent to it, may store it in the United States, and may have its safety team review it to enforce its usage policy. We delete it from ElevenLabs’ history on a regular schedule, and we have opted out of ElevenLabs using it to train its models. Before text is spoken, an automated safety check reviews it using the AI providers that already process your stories for generation.',
-                                body2: 'Magic Worlds does not store raw microphone audio. The final transcript, call metadata and the AI’s spoken replies are saved with the chat so the conversation can continue. Our providers may keep request data under their own retention policies.',
+                                body2: 'Reverie does not store raw microphone audio. The final transcript, call metadata and the AI’s spoken replies are saved with the chat so the conversation can continue. Providers may keep request data under their own retention policies.',
                                 body3: 'Ending the call stops microphone capture and voice playback. Browser microphone permission can also be revoked through your browser settings.',
                             },
                             controls: {
@@ -3718,6 +3754,15 @@ export const en = {
                     noNsfw: 'No illegal or NSFW content',
                     pagesNav: 'Information links',
                     pages: 'Information',
+                    mcpNav: 'MCP connector links',
+                    mcp: 'MCP',
+                    mcpSummary: 'Delegate reads and reviewed card or lorebook edits to Claude, Codex, or Gemini.',
+                    mcpLinks: {
+                        overview: 'MCP overview & capabilities',
+                        clients: 'Connect Claude, Codex & Gemini',
+                        workflows: 'Example workflows',
+                        safety: 'Permissions & review',
+                    },
                     contact: 'Contact',
                     viewSource: 'View frontend source',
                 },

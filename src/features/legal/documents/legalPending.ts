@@ -1,12 +1,11 @@
 /**
- * The legal-document registry primitives (R2-FE-01): a versioned document
- * carries its status, and copy that counsel has not written yet carries the
- * {@link LEGAL_PENDING} marker. The ship gate (`legalDocuments.gate.test.ts`)
- * keeps the marker out of anything wired or final; {@link shippable} is the
- * runtime second line of defence.
+ * Legal-document registry primitives: a versioned document carries its status,
+ * and incomplete placeholders carry the {@link LEGAL_PENDING} marker. The ship
+ * gate (`legalDocuments.gate.test.ts`) keeps drafts and placeholders out of
+ * published documents; {@link shippable} is the runtime second line of defence.
  */
 
-/** Marks copy counsel still has to write. Never rendered to users. */
+/** Marks placeholder copy that must never be rendered to users. */
 export const LEGAL_PENDING = '[[LEGAL_PENDING]]'
 
 export type LegalDocStatus = 'draft' | 'final'

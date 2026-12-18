@@ -21,7 +21,7 @@ export const PLATFORM_KEY_ENV: Record<ImageProvider, string> = { fal: 'FAL_KEY',
 // Mirrors RESERVED_PROVIDER_FIELDS: fields the adapters own on every request.
 const ADAPTER_FIELDS = ['prompt', 'negative_prompt', 'model', 'n', 'num_images', 'image_size', 'aspect_ratio', 'size',
     'sync_mode', 'webhook_url', 'stream', 'image_url', 'image_urls', 'input_references', 'reference_image_urls',
-    'mask_url', 'user', 'api_key', 'authorization', 'fal_key', 'request_id', 'status_url', 'response_url', 'cancel_url']
+    'mask_url', 'markup_image_url', 'user', 'api_key', 'authorization', 'fal_key', 'request_id', 'status_url', 'response_url', 'cancel_url']
 
 /** Custom fields may not shadow an adapter field, one of the model's own settings or the field a setting is sent as. */
 export function imageOptionsParser(model: ImageCatalogModel | undefined): (text: string) => ProviderOptionsResult {
@@ -124,6 +124,17 @@ export function pickableProfiles(profiles: ImageProfile[]): ImageProfile[] {
  */
 export function chatPickableProfiles(profiles: ImageProfile[]): ImageProfile[] {
     return pickableProfiles(profiles).filter(profile => profile.provider === 'fal')
+}
+
+export function supportsReference(profile?: ImageProfile): boolean {
+    return profile?.provider === 'fal' && profile.supports_character_reference === true
+}
+
+/** Model capability and price are both published by the server for this exact profile. */
+export function chatReferenceHint(profile: ImageProfile) {
+    if (!supportsReference(profile)) return 'chatImages.visual.textOnly'
+    if (profile.reference_scene_credits == null) return 'chatImages.visual.unpriced'
+    return profile.reference_scene_credits > 0 ? 'chatImages.visual.manualPlatform' : 'chatImages.visual.manual'
 }
 
 /**

@@ -1,13 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { releasedInAppCopy } from '@/features/legal/documents/consentCopy'
-import { legalLanguage } from '@/features/legal/documents/legalPending'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 
 /** Shared by the first sign-in, password registration and direct app entry. */
 export function PreviewNotice({ includeTerms = true }: { includeTerms?: boolean }) {
     useFeatureFlags()
-    const { t, i18n } = useTranslation()
+    const { t } = useTranslation()
     return (
         <details className="group text-label leading-relaxed text-fg-muted">
             <summary className="cursor-pointer rounded-sm font-semibold text-ember-400 hover:text-ember-300">
@@ -24,7 +22,7 @@ export function PreviewNotice({ includeTerms = true }: { includeTerms?: boolean 
                 <li>{t('warning.noPersonalData')}</li>
                 <li>{t('warning.credits')}</li>
                 {isVoicesFeatureEnabled() && (
-                    <li>{releasedInAppCopy('warningVoice', legalLanguage(i18n.language)) ?? t('warning.voice')}</li>
+                    <li>{t('warning.voice')}</li>
                 )}
             </ul>
             <p className="flex flex-wrap gap-x-4 gap-y-1">

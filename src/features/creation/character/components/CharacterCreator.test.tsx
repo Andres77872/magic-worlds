@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
     getCardVersion: vi.fn(),
     getPublishedBody: vi.fn(),
     setCardMedia: vi.fn(),
+    listWorkspaceMedia: vi.fn(),
     listCardVersions: vi.fn(),
     isAuthenticated: true,
     editingCharacter: null as Record<string, unknown> | null,
@@ -108,6 +109,7 @@ vi.mock('@/infrastructure/api', () => ({
         getCardVersion: mocks.getCardVersion,
         getPublishedBody: mocks.getPublishedBody,
         setCardMedia: mocks.setCardMedia,
+        listWorkspaceMedia: mocks.listWorkspaceMedia,
         listCardVersions: mocks.listCardVersions,
         waitForImageJob: vi.fn(),
         listThemeSongs: vi.fn().mockResolvedValue({ items: [] }),
@@ -141,6 +143,7 @@ beforeEach(() => {
     mocks.origin.isCaptured = false
     mocks.origin.returnToLibrary.mockImplementation(() => false)
     mocks.getCollection.mockResolvedValue({ id: TEST_COLLECTION_ID, name: 'Heroes' })
+    mocks.getCharacter.mockImplementation(async id => ({ id, visual: { revision: 0, primary_asset_id: null } }))
 })
 
 /** The workspace scope (id + initial collections) a mocked API call was made through. */
@@ -493,6 +496,91 @@ describe('CharacterCreator portrait persistence', () => {
                 expect.objectContaining({ image_url: '/generated-images/p.png' }),
             ),
         )
+    })
+
+    async function chooseFace() {
+        mocks.listWorkspaceMedia.mockResolvedValue({
+            items: [{ media_kind: 'image', asset_id: 'face', job_id: null, organization: { workspace_id: TEST_WORKSPACE_ID },
+                asset: { asset_id: 'face', url: '/images/assets/face' } }],
+            total: 1, limit: 24, offset: 0,
+        })
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Choose reference' })).toBeEnabled())
+        fireEvent.click(screen.getByRole('button', { name: 'Choose reference' }))
+        const picker = await screen.findByRole('dialog', { name: 'Choose a chat reference' })
+        fireEvent.click(await within(picker).findByRole('button', { name: 'Image 1' }))
+        expect(mocks.setCardMedia).not.toHaveBeenCalled()
+        fireEvent.click(within(picker).getByRole('button', { name: 'Use in chats' }))
+    }
+
+    it('binds a gallery image separately from the cover and can remove and undo without generation', async () => {
+        mocks.getCharacter.mockResolvedValue({ id: 'char-1', image_url: '/images/assets/cover', visual: { revision: 2, primary_asset_id: null } })
+        mocks.setCardMedia.mockImplementation(async (_type, id, body) => ({
+            id, visual: { revision: body.expected_visual_revision + 1, ...body.visual },
+        }))
+        render(<CharacterCreator />)
+        await chooseFace()
+        await screen.findByText('For chats')
+        expect(mocks.setCardMedia).toHaveBeenCalledWith('character', 'char-1', {
+            visual: { primary_asset_id: 'face' }, expected_visual_revision: 2,
+        })
+        expect(scopeOf(mocks.setCardMedia)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [] })
+        fireEvent.click(screen.getByRole('button', { name: 'Remove reference' }))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled())
+        expect(mocks.setCardMedia).toHaveBeenLastCalledWith('character', 'char-1', {
+            visual: { primary_asset_id: null }, expected_visual_revision: 3,
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+        await screen.findByText('For chats')
+        expect(mocks.setCardMedia).toHaveBeenLastCalledWith('character', 'char-1', {
+            visual: { primary_asset_id: 'face' }, expected_visual_revision: 4,
+        })
+        expect(mocks.generateCardPortrait).not.toHaveBeenCalled()
+        expect(mocks.saveCardDraft).not.toHaveBeenCalled()
+    })
+
+    it('preserves the candidate alongside the newer saved reference and waits for an explicit retry', async () => {
+        mocks.getCharacter.mockResolvedValueOnce({ id: 'char-1', visual: { revision: 1, primary_asset_id: null } })
+            .mockResolvedValue({ id: 'char-1', visual: { revision: 2, primary_asset_id: 'other' } })
+        mocks.setCardMedia.mockRejectedValueOnce(Object.assign(new ApiError(409, 'Conflict'), { code: 'VISUAL_REVISION_CONFLICT' }))
+            .mockResolvedValueOnce({ id: 'char-1', visual: { revision: 3, primary_asset_id: 'face' } })
+        render(<CharacterCreator />)
+        await chooseFace()
+        fireEvent.click(await screen.findByRole('button', { name: 'Reload reference' }))
+        expect(await screen.findByText('Saved reference')).toBeInTheDocument()
+        expect(screen.getByText('Your choice')).toBeInTheDocument()
+        expect(mocks.setCardMedia).toHaveBeenCalledOnce()
+        fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }))
+        await screen.findByText('For chats')
+        expect(mocks.setCardMedia).toHaveBeenLastCalledWith('character', 'char-1', {
+            visual: { primary_asset_id: 'face' }, expected_visual_revision: 2,
+        })
+    })
+
+    it('keeps an unsaved choice out of the authored card and retries only the failed link after creation', async () => {
+        mocks.editingCharacter = null
+        captureFolderOrigin()
+        mocks.createCharacter.mockResolvedValue({ id: 'new-card', name: 'Mara', race: 'Elf' })
+        mocks.setEditingCharacter.mockImplementationOnce(card => { mocks.editingCharacter = card })
+        mocks.setCardMedia.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+            id: 'new-card', visual: { revision: 1, primary_asset_id: 'face' },
+        })
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        await chooseFace()
+        expect(screen.getByText(/will be saved when you create/)).toBeInTheDocument()
+        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Mara' } })
+        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Elf' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
+        await screen.findByText(/Character created. The chat reference still needs/)
+        expect(mocks.origin.returnToLibrary).not.toHaveBeenCalled()
+        expect(mocks.createCharacter.mock.calls[0][0]).not.toHaveProperty('visual')
+        fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }))
+        await screen.findByText('For chats')
+        expect(mocks.createCharacter).toHaveBeenCalledOnce()
+        expect(mocks.setCardMedia).toHaveBeenCalledTimes(2)
+        expect(mocks.setCardMedia).toHaveBeenLastCalledWith('character', 'new-card', {
+            visual: { primary_asset_id: 'face' }, expected_visual_revision: 0,
+        })
     })
 })
 

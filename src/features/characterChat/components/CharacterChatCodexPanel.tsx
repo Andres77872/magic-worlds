@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
-import type { CharacterChatCodexCard } from '@/shared'
+import type { CharacterChatCodexCard, SceneReference } from '@/shared'
+import { ReferenceList } from '@/features/interaction/components/SceneReferences'
 import { useFloatingWindows } from '@/app/hooks'
 import { cardWindow } from '@/features/floatingWindows'
 import { CodexCardPickerDrawer, KIND_ICONS, snapshotDisplayDescription, snapshotDisplayLabel, snapshotToCardPreview, type CodexLibraryCardSelection } from '@/features/codex'
@@ -13,6 +14,7 @@ import { resolveMediaUrl } from '@/infrastructure/api'
 
 interface CharacterChatCodexPanelProps {
     cards: CharacterChatCodexCard[]
+    references?: SceneReference[]
     participantCardIds: ReadonlySet<string>
     participantCards?: readonly CodexContextCard[]
     onAddCards: (cards: CodexLibraryCardSelection[]) => Promise<unknown>
@@ -24,7 +26,7 @@ interface CharacterChatCodexPanelProps {
 
 const NO_PARTICIPANT_CARDS: readonly CodexContextCard[] = []
 
-export function CharacterChatCodexPanel({ cards, participantCardIds, participantCards = NO_PARTICIPANT_CARDS, onAddCards, onToggleCard, onRemoveCard, workspaceId }: CharacterChatCodexPanelProps) {
+export function CharacterChatCodexPanel({ cards, references, participantCardIds, participantCards = NO_PARTICIPANT_CARDS, onAddCards, onToggleCard, onRemoveCard, workspaceId }: CharacterChatCodexPanelProps) {
     const { t } = useTranslation()
     const { openWindow } = useFloatingWindows()
     const [pickerOpen, setPickerOpen] = useState(false)
@@ -90,6 +92,8 @@ export function CharacterChatCodexPanel({ cards, participantCardIds, participant
                         const label = snapshotDisplayLabel(card.snapshot, card.cardId)
                         const description = snapshotDisplayDescription(card.snapshot)
                         const arcane = card.kind === 'world'
+                        const reference = card.enabled && card.kind === 'character' &&
+                            references?.find(ref => ref.role === 'codex' && ref.card_id === card.cardId)
                         const status = cardSourceStatusText(card.kind, card.snapshot, sources.statuses.get(`${card.kind}:${card.cardId}`), sources.state, t)
                         return (
                             <div key={card.id}>
@@ -129,6 +133,7 @@ export function CharacterChatCodexPanel({ cards, participantCardIds, participant
                                     }
                                 />
                                 <p className="m-0 px-2 pb-1 font-ui text-caption text-parchment-400" data-testid="chat-codex-source-status">{status}</p>
+                                {reference && <div className="px-2 pb-2"><ReferenceList references={[reference]} /></div>}
                             </div>
                         )
                     })}

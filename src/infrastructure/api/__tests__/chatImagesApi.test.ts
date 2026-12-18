@@ -1,6 +1,8 @@
 import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiService } from '../index'
+import { TEST_WORKSPACE_ID } from '@/shared/hooks/testing/workspaceTestUtils'
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
 
 function jsonResponse(body: unknown, status = 200): Response {
     return {
@@ -17,6 +19,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 const generation = { job_id: 'img-2', status: 'pending', assets: [], trigger: 'regenerate', credential_mode: 'platform' }
+const visual = { revision: 2, references: [{ card_id: 'mara', asset_id: 'face', name: 'Mara', role: 'character' }] }
 
 describe('chat message images API', () => {
     beforeEach(() => {
@@ -42,6 +45,62 @@ describe('chat message images API', () => {
         expect(url).toMatch(/\/character-chats\/7\/messages\/101\/images$/)
         expect(init.method).toBe('POST')
         expect(JSON.parse(String(init.body))).toEqual({ prompt: 'A lantern-lit bridge.' })
+    })
+
+    it.each([0, 2, 4])('sends a scoped, replayable approval for a reference at %i credits', async maxCredits => {
+        const fetchMock = vi.fn(async () => jsonResponse({ generation }, 202))
+        vi.stubGlobal('fetch', fetchMock)
+        const payload = { image_profile_id: 'gpt', subject: { card_id: 'mara', revision: 2 }, source_job_id: 'blue' }
+        await apiService.withWorkspace(TEST_WORKSPACE_ID).generateChatMessageImage('character-chats', 7, 101, payload, {
+            maxCredits, profileVersion: 8, requestId: 'mw-scene-recover',
+        })
+        const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+        const headers = new Headers(init.headers)
+        expect(headers.get('X-Workspace-Id')).toBe(TEST_WORKSPACE_ID)
+        expect(headers.get('X-Request-Id')).toBe('mw-scene-recover')
+        expect(headers.get('X-Image-Profile-Version')).toBe('8')
+        expect(headers.get('X-Credit-Max')).toBe(String(maxCredits))
+        expect(headers.get('X-Credit-Policy')).toBe(CREDIT_POLICY)
+        expect(JSON.parse(String(init.body))).toEqual(payload)
+    })
+
+    it('refreshes only selected participants without sending raw files or card bodies', async () => {
+        const fetchMock = vi.fn(async () => jsonResponse(visual))
+        vi.stubGlobal('fetch', fetchMock)
+        const api = apiService.withWorkspace(TEST_WORKSPACE_ID)
+        await expect(api.refreshCharacterChatImages(7, 1, ['mara'])).resolves.toEqual(visual)
+        const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+        expect(url).toMatch(/\/character-chats\/7\/images\/refresh$/)
+        expect(init.method).toBe('POST')
+        expect(new Headers(init.headers).get('X-Workspace-Id')).toBe(TEST_WORKSPACE_ID)
+        expect(JSON.parse(String(init.body))).toEqual({ expected_visual_revision: 1, card_ids: ['mara'] })
+    })
+
+    it('reads the latest selection after a Codex change without requesting older pages or refreshing other pins', async () => {
+        const fetchMock = vi.fn(async () => jsonResponse({ chat_id: 7, messages: [{ sequence_no: 3 }], visual_selection: visual }))
+        vi.stubGlobal('fetch', fetchMock)
+        const api = apiService.withWorkspace(TEST_WORKSPACE_ID)
+        expect(await api.getCharacterChatImages(7)).toEqual(visual)
+        expect(fetchMock).toHaveBeenCalledOnce()
+        const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+        expect(url).toMatch(/\/character-chats\/7\/messages\?limit=1$/)
+        expect(init.method).toBe('GET')
+    })
+
+    it('keeps the conversation but rejects malformed or foreign selections', async () => {
+        const fetchMock = vi.fn()
+        vi.stubGlobal('fetch', fetchMock)
+        const api = apiService.withWorkspace(TEST_WORKSPACE_ID)
+        const history = { chat_id: 7, version: 1, messages: [{ content: 'Hello' }] }
+        const bad = { ...visual, references: [{ ...visual.references[0], asset_id: '../other' }] }
+        fetchMock.mockResolvedValueOnce(jsonResponse({ ...history, visual_selection: visual }))
+            .mockResolvedValueOnce(jsonResponse({ ...history, visual_selection: bad }))
+            .mockResolvedValueOnce(jsonResponse({ ...history, chat_id: 8, visual_selection: visual }))
+            .mockResolvedValueOnce(jsonResponse({ ...visual, references: [...visual.references, ...visual.references] }))
+        expect((await api.getCharacterChatMessages(7)).visual_selection).toEqual(visual)
+        expect(await api.getCharacterChatMessages(7)).toEqual(history)
+        expect((await api.getCharacterChatMessages(7)).visual_selection).toBeUndefined()
+        await expect(api.refreshCharacterChatImages(7, 1)).rejects.toMatchObject({ code: 'chat_image_contract' })
     })
 
     it('answers null when the job was slow to create', async () => {

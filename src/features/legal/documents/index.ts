@@ -11,18 +11,9 @@ export {
 export {
     CONSENT_COPY,
     CURRENT_CONSENT_VERSION,
-    IN_APP_COPY_DRAFTS,
-    IN_APP_COPY_SWITCHES,
     consentCopyFor,
-    inAppCopyOverlay,
-    installInAppCopyRelease,
-    isInAppCopyReleased,
-    releasedInAppCopy,
     type ConsentCopy,
     type ConsentVersion,
-    type InAppCopyDraft,
-    type InAppCopyDraftId,
-    type InAppCopySwitches,
 } from './consentCopy'
 export {
     LATEST_TERMS_VERSION,

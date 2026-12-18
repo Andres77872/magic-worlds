@@ -1,3 +1,4 @@
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
 import { setAllTestFeatureFlags as grantFixtureFeatures } from '@/shared/hooks/testing/featureFlagTestUtils'
 beforeEachGrantedFeatures(() => grantFixtureFeatures(true))
@@ -333,7 +334,7 @@ describe('useVoiceCallController', () => {
     })
 
     it('authorizes extra credits on the selected call only', async () => {
-        const budget = { source: 'dev_pack', day_id: 'day', cycle_id: 'cycle', max_credits: 2, policy_revision: 'credits.1' } as const
+        const budget = { source: 'dev_pack', day_id: 'day', cycle_id: 'cycle', max_credits: 2, policy_revision: CREDIT_POLICY } as const
         const first = renderController()
         await act(async () => { await first.result.current.startCall(budget) })
         expect(mocks.socketApi!.start).toHaveBeenLastCalledWith(expect.objectContaining({ credit_budget: budget }))

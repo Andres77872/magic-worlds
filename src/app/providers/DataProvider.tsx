@@ -1762,7 +1762,7 @@ export function DataProvider({ children }: DataProviderProps) {
     // and the media gallery, adventure editor and assistant read every card.
     // Other pages read their own records.
     useEffect(() => {
-        if (currentPage === 'library' || currentPage === 'character') {
+        if (currentPage === 'library' || currentPage === 'character' || currentPage === 'chara-studio') {
             void ensurePlayCatalog('characters')
         } else if (currentPage === 'calls') {
             void ensurePlayCatalog('characters')

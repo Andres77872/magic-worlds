@@ -1,6 +1,7 @@
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
+import { getMcpContent } from './mcpContent'
 import { getRoadmapContent, ROADMAP_STAGES, roadmapStage } from './roadmapContent'
 
 afterEach(() => {
@@ -124,6 +125,45 @@ describe('getRoadmapContent', () => {
         setTestFeatureFlags({ novels: true })
         const on = getRoadmapContent(i18n.getFixedT('en'))
         expect(on.initiatives.find((initiative) => initiative.id === 'novels')?.stage).toBe('progress')
-        expect(on.initiatives.find((initiative) => initiative.id === 'charaStudio')?.stage).toBe('planned')
+        expect(on.initiatives.find((initiative) => initiative.id === 'charaStudio')?.stage).toBe('progress')
+    })
+
+    it.each(['en', 'es'])('resolves every MCP guide string in %s without missing keys', (language) => {
+        const mcp = getMcpContent(i18n.getFixedT(language))
+        const strings = [
+            mcp.eyebrow,
+            mcp.title,
+            mcp.intro,
+            mcp.addressTitle,
+            mcp.address,
+            mcp.addressNote,
+            mcp.copy,
+            mcp.copied,
+            mcp.copyFailed,
+            mcp.jump,
+            mcp.openGuide,
+            mcp.showMatches,
+            mcp.openAssistant,
+            mcp.emptyTitle,
+            mcp.emptyBody,
+            mcp.firstStep.title,
+            mcp.firstStep.body,
+            ...Object.values(mcp.labels),
+            ...Object.values(mcp.teaser),
+            ...Object.values(mcp.sections).flatMap((section) => [section.jump, section.eyebrow, section.title, section.intro]),
+            ...mcp.clients.flatMap((client) => [client.title, client.badge, client.body, client.command]),
+            ...mcp.capabilities.flatMap((cap) => [cap.title, cap.tool, cap.body]),
+            ...mcp.limits.flatMap((limit) => [limit.title, limit.body]),
+            ...mcp.workflows.flatMap((workflow) => [workflow.title, workflow.summary, workflow.prompt, ...workflow.requires, ...workflow.steps]),
+            ...mcp.safety.flatMap((item) => [item.title, item.body]),
+        ]
+        for (const value of strings) {
+            expect(value).not.toMatch(/^docs\./)
+            expect(value).not.toMatch(/^appAssistantTools\./)
+            expect(value).not.toContain('{{')
+        }
+        expect(mcp.capabilities).toHaveLength(11)
+        expect(mcp.clients.map((client) => client.id)).toEqual(['claude', 'codex', 'gemini'])
+        expect(mcp.workflows.length).toBeGreaterThanOrEqual(6)
     })
 })

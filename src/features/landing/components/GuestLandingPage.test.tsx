@@ -126,11 +126,19 @@ describe('Guest reading', () => {
         expect(setPage).not.toHaveBeenCalled()
     })
 
-    it('opens the docs from the footer without asking guests to sign in', () => {
+    it('opens docs and MCP sections from the footer without asking guests to sign in', () => {
         render(<GuestLandingPage />)
         const links = within(screen.getByRole('navigation', { name: 'Information links' }))
         fireEvent.click(links.getByRole('button', { name: 'Docs' }))
         expect(setPage).toHaveBeenCalledWith('docs')
+        fireEvent.click(links.getByRole('button', { name: 'Roadmap' }))
+        expect(setPage).toHaveBeenCalledWith('docs', { hash: '#/docs?view=roadmap' })
+
+        const mcpLinks = within(screen.getByRole('navigation', { name: 'MCP connector links' }))
+        fireEvent.click(mcpLinks.getByRole('button', { name: 'MCP overview & capabilities' }))
+        expect(setPage).toHaveBeenCalledWith('docs', { hash: '#/docs?view=mcp' })
+        fireEvent.click(mcpLinks.getByRole('button', { name: 'Example workflows' }))
+        expect(setPage).toHaveBeenCalledWith('docs', { hash: '#/docs?view=mcp&section=mcp-workflows' })
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 

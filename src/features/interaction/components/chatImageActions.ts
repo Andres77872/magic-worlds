@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react'
-import type { ImageProvider } from '../../../shared'
+import type { ChatImageGeneration, ImageProvider } from '../../../shared'
 import type { ChatImageRegenerateOptions } from '../hooks/useChatImages'
 
 /** A personal (BYOK) profile that needs the user's provider key before it can run. */
 export interface ChatImageKeyRequest {
     provider: ImageProvider
     imageProfileId?: string | null
+    options?: ChatImageRegenerateOptions
 }
 
 /**
@@ -22,6 +23,10 @@ export interface ChatImageActions {
     addKeyAndGenerate?: (assistantMessageId: number, request: ChatImageKeyRequest) => void
     /** Opens one image's prompt, model and metadata. */
     openDetails?: (assistantMessageId: number, jobId: string) => void
+    /** Character chats can compose a manual image before the first job exists. */
+    openScene?: (assistantMessageId: number) => void
+    /** Null means the player needs to review the next scene before dispatch. */
+    quickOptions?: (source: ChatImageGeneration) => ChatImageRegenerateOptions | null
 }
 
 export const ChatImageActionsContext = createContext<ChatImageActions | null>(null)

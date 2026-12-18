@@ -31,7 +31,7 @@ import { Button, Eyebrow, Field, Icon, IconButton, ImageLightbox, Portrait, Sect
 import { AudioWavePlayer } from '@/ui/components/audio'
 import { ImageGenerationStatus, type ImageGenerationStage } from '@/ui/components'
 import { CreatorField, CreatorTextarea } from './CreatorField'
-import { MediaHistoryDrawer } from './MediaHistoryDrawer'
+import { MediaHistoryDrawer, type MediaHistoryDrawerProps } from './MediaHistoryDrawer'
 import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
 import { ImageKeyDialog } from '@/features/imageProfiles/ImageKeyDialog'
 import { useImageModelKeys } from '@/features/imageProfiles/ImageModelPicker'
@@ -39,7 +39,7 @@ import { ImageModelPickerView } from '@/features/imageProfiles/ImageModelPickerV
 import { AuthContext } from '@/app/providers/AuthProvider'
 import { MusicModelPicker } from '@/features/musicModels/MusicModelPicker'
 import { selectedMusicModel, useMusicModels } from '@/shared/ai/musicModels'
-import { useImageGenerationProfile, type ImageGenerationSelection } from '@/features/imageProfiles/useImageGenerationProfile'
+import { useImageGenerationProfile, type ImageChoice, type ImageGenerationSelection } from '@/features/imageProfiles/useImageGenerationProfile'
 import type { ImageProvider } from '@/shared/types/imageProfile.types'
 import { ReadOnlyFieldset } from './ReadOnlyFieldset'
 
@@ -95,6 +95,8 @@ export interface MediaStudioSectionProps {
     /** Current portrait URL (as returned by the backend; may be relative). */
     imageUrl?: string
     onImageUrl: (url: string | undefined) => void
+    chatReference?: MediaHistoryDrawerProps['chatReference']
+    imageChoice?: ImageChoice
     /** Current theme-song URL (as returned by the backend; may be relative). */
     themeSongUrl?: string
     /** Persist an explicitly selected theme onto the card (history picker). */
@@ -175,6 +177,8 @@ export function MediaStudioSection({
     template,
     imageUrl,
     onImageUrl,
+    chatReference,
+    imageChoice,
     themeSongUrl,
     onThemeSongUrl,
     onGeneratedThemeSongUrl,
@@ -208,7 +212,7 @@ export function MediaStudioSection({
     const [imgNotice, setImgNotice] = useState<string | null>(null)
     const [viewerOpen, setViewerOpen] = useState(false)
     const imgAbortRef = useRef<AbortController | null>(null)
-    const imageProfile = useImageGenerationProfile(isAuthenticated)
+    const imageProfile = useImageGenerationProfile(isAuthenticated, imageChoice)
     const { balance, failed: creditFailure } = useCredits()
     const shown = imageProfile.selected
     const portraitPrice = balance && shown ? cardPrice(balance, shown, cardType) : undefined
@@ -217,7 +221,7 @@ export function MediaStudioSection({
         activity: 'card_image_generation', profile_id: shown.profile_id,
         expected_row_version: shown.row_version, card_type: cardType,
     } : null, portraitPrice)
-    const portraitBlocked = blocked || !!portrait.refusal || !!(balance && shown && portraitPrice === undefined)
+    const portraitBlocked = blocked || !!(imageChoice?.value && !shown) || !!portrait.refusal || !!(balance && shown && portraitPrice === undefined)
     const portraitSuffix = portraitPrice !== undefined ? ' · ' + t('accountCredits.price', { amount: portraitPrice }) : ''
     // Busy from the click on: an unloaded image model list loads before the job starts.
     const imgBusy = imgJobBusy || imageProfile.preparing
@@ -530,8 +534,12 @@ export function MediaStudioSection({
                     models={imageProfile.profiles} known={imageProfile.known} value={imageProfile.chosen} defaultId={imageProfile.defaultId}
                     follows={imageProfile.follows} problem={imageProfile.problem} keys={imageKeys} disabled={imgBusy} isRoot={isRoot}
                     onChange={imageProfile.select} onRetry={imageProfile.reload} />
+                {imageChoice?.value && imageProfile.loaded && !shown &&
+                    <p role="status" className="text-label text-amber-500">{t('imageProfiles.errors.IMAGE_PROFILE_UNAVAILABLE')}</p>}
             </Field>
             <MediaCreditHint estimate={portrait} />
+            {cardType === 'character' && shown && shown.supports_character_reference === false &&
+                <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.textOnly')}</p>}
             {writerRow('image_prompt', t('aiModels.image.writer'), imgBusy)}
         </div>
     )
@@ -598,6 +606,7 @@ export function MediaStudioSection({
             themeTargetId={themeTargetId}
             workspaceId={workspaceId}
             currentImageUrl={imageUrl}
+            chatReference={readOnly ? undefined : chatReference}
             currentThemeSongUrl={themeUrl}
             onSelectImage={(url) => onImageUrl(url)}
             onSelectTheme={(url) => {

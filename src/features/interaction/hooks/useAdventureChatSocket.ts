@@ -79,6 +79,7 @@ export interface AdventureChatSocketErrorDetail {
  */
 export interface ChatImageChoice {
     generate: boolean
+    subjects?: ChatImageRequest['subjects']
     max_credits?: number
     profile_version?: number
     image_profile_id?: string
@@ -438,6 +439,11 @@ function readCapabilities(value: unknown): ChatSocketCapabilities | null {
 function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
     return {
         generate: choice.generate === true,
+        ...(choice.subjects?.length ? { subjects: choice.subjects.map(({ card_id, revision, variant_asset_id, pose, expression }) => ({
+            card_id, revision, ...(variant_asset_id && { variant_asset_id }),
+            ...(pose && { pose: { asset_id: pose.asset_id, position: pose.position } }),
+            ...(expression && { expression: { asset_id: expression.asset_id, position: expression.position } }),
+        })) } : {}),
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
@@ -452,6 +458,7 @@ function imageRequest(choice: ChatImageChoice | undefined): ChatImageRequest | u
     const credentials = choice.byok_provider ? providerKeyVault.credentials(imageKeyEndpoint(choice.byok_provider)) : undefined
     return {
         generate: true,
+        ...(choice.subjects?.length ? { subjects: choice.subjects } : {}),
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),

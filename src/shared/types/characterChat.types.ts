@@ -26,6 +26,8 @@ export interface CharacterChatCodexCard {
 }
 
 export interface CharacterChatSession {
+    /** Consumed once by the mounted composer. Never sent as chat content. */
+    studioScene?: import('./characterVisual.types').StudioScene
     /** Local setup only; no server session exists until the first interaction. */
     isDraft?: boolean
     /** Keeps the mounted composer/call stable when the server assigns an id. */

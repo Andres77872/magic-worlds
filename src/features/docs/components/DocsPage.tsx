@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpenText, Info, Route } from 'lucide-react'
+import { BookOpenText, Info, Plug, Route } from 'lucide-react'
 import { useAuth, useNavigation } from '@/app/hooks'
 import { docsHeroArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
@@ -20,11 +20,13 @@ import { pageHash } from '@/features/gallery/galleryLinks'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { Button, Icon, IconTile, PageHeader, TabPanel, Tabs, tabPanelId, useIsDesktop, type TabOption } from '@/ui/primitives'
 import { DOC_SECTION_IDS, getDocsContent, sectionSearchBlocks } from './docsContent'
+import { mcpSearchBlocks } from './mcpContent'
 import { roadmapSearchBlocks, type RoadmapInitiativeId } from './roadmapContent'
 import { DocsQueryContext, docsNeedles, matchesDocsQuery } from './docsQuery'
 import { DocsSearchField } from './DocsSearchField'
 import { focusDocsTarget, isAboveViewport, scrollDocsTargetIntoView } from './docsScroll'
 import { GuideView } from './guide/GuideView'
+import { McpView } from './mcp/McpView'
 import { RoadmapView } from './roadmap/RoadmapView'
 import { INITIATIVE_ANCHORS } from './roadmap/roadmapMeta'
 import { useDocsRoute, type DocsView } from '../hooks/useDocsRoute'
@@ -65,10 +67,12 @@ export function DocsPage() {
 
     // Rebuild the search index with the current copy and available destinations.
     const searchIndex = useMemo(() => docs.sections.map((section) => [section.id, sectionSearchBlocks(docs, section.id)] as const), [docs])
+    const mcpIndex = useMemo(() => mcpSearchBlocks(docs.mcpGuide), [docs.mcpGuide])
     const roadmapIndex = useMemo(() => roadmapSearchBlocks(docs.roadmap), [docs.roadmap])
     const filtering = normalized.length > 0
     // Each view looks for the phrase while it holds it, and for its words otherwise.
     const guideNeedles = useMemo(() => docsNeedles(normalized, searchIndex.flatMap(([, blocks]) => blocks)), [searchIndex, normalized])
+    const mcpNeedles = useMemo(() => docsNeedles(normalized, mcpIndex), [mcpIndex, normalized])
     const roadmapNeedles = useMemo(() => docsNeedles(normalized, roadmapIndex), [roadmapIndex, normalized])
     const matchedIds = useMemo(
         () => (filtering
@@ -77,6 +81,10 @@ export function DocsPage() {
         [searchIndex, guideNeedles, filtering],
     )
     const isMatch = useCallback((id: string) => !matchedIds || matchedIds.has(id), [matchedIds])
+    const mcpMatches = useMemo(
+        () => mcpIndex.filter((block) => matchesDocsQuery(block, mcpNeedles)).length,
+        [mcpIndex, mcpNeedles],
+    )
     const roadmapMatches = useMemo(
         () => roadmapIndex.filter((block) => matchesDocsQuery(block, roadmapNeedles)).length,
         [roadmapIndex, roadmapNeedles],
@@ -86,7 +94,9 @@ export function DocsPage() {
         ? ''
         : view === 'guide'
           ? t('docs.search.results', { count: matchedIds?.size ?? 0 })
-          : t('docs.search.roadmapResults', { count: roadmapMatches })
+          : view === 'mcp'
+            ? t('docs.search.mcpResults', { count: mcpMatches })
+            : t('docs.search.roadmapResults', { count: roadmapMatches })
 
     useEffect(() => {
         const { view: targetView, section } = route
@@ -119,6 +129,19 @@ export function DocsPage() {
         if (isAboveViewport(TOOLBAR_ID)) afterPaint(() => scrollDocsTargetIntoView(TOOLBAR_ID))
     }
 
+    const jumpInMcp = (anchor: string) => {
+        navigate({ view: 'mcp', section: anchor })
+    }
+
+    const openMcp = (anchor?: string) => {
+        if (anchor) {
+            jumpInMcp(anchor)
+        } else {
+            navigate({ view: 'mcp', section: null })
+            afterPaint(() => scrollDocsTargetIntoView(TOOLBAR_ID))
+        }
+    }
+
     const jumpInRoadmap = (anchor: string) => {
         navigate({ view: 'roadmap', section: anchor })
     }
@@ -148,13 +171,21 @@ export function DocsPage() {
 
     const viewOptions: TabOption<DocsView>[] = [
         { value: 'guide', label: docs.views.guide, icon: <Icon icon={BookOpenText} size={16} /> },
+        { value: 'mcp', label: docs.views.mcp, icon: <Icon icon={Plug} size={16} /> },
         { value: 'roadmap', label: docs.views.roadmap, icon: <Icon icon={Route} size={16} /> },
     ]
     const actions = docs.primaryActions.filter((action) => isPageFeatureEnabled(action.page))
     const primaryPage = actions.some((action) => action.page === 'adventure') ? 'adventure' : actions[0]?.page
+    const activeNeedles = view === 'guide' ? guideNeedles : view === 'mcp' ? mcpNeedles : roadmapNeedles
+    const searchPlaceholder =
+        view === 'guide'
+            ? docs.search.placeholder
+            : view === 'mcp'
+              ? docs.search.placeholderMcp
+              : docs.search.placeholderRoadmap
 
     return (
-        <DocsQueryContext.Provider value={view === 'guide' ? guideNeedles : roadmapNeedles}>
+        <DocsQueryContext.Provider value={activeNeedles}>
             <div className="relative mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 py-6 sm:px-8 sm:py-10">
                 <section aria-labelledby="docs-title" className="relative overflow-hidden rounded-2xl border border-line-faint">
                     <img src={docsHeroArt} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-[.22]" />
@@ -203,7 +234,7 @@ export function DocsPage() {
                                 value={query}
                                 onChange={setQuery}
                                 label={docs.search.label}
-                                placeholder={view === 'guide' ? docs.search.placeholder : docs.search.placeholderRoadmap}
+                                placeholder={searchPlaceholder}
                                 clearLabel={docs.search.clear}
                                 shortcut={{ modifier, hint: docs.search.shortcutHint }}
                                 resultText={resultText}
@@ -224,10 +255,15 @@ export function DocsPage() {
                         onSelectSection={goToSection}
                         onBackToTop={backToToc}
                         onOpenPage={goToPage}
+                        onOpenMcp={openMcp}
                         onOpenRoadmap={openRoadmap}
+                        mcpMatches={mcpMatches ? t('docs.search.mcpResults', { count: mcpMatches }) : undefined}
                         roadmapMatches={roadmapMatches ? t('docs.search.roadmapResults', { count: roadmapMatches }) : undefined}
                         empty={docs.search.empty}
                     />
+                </TabPanel>
+                <TabPanel value="mcp" idBase={VIEW_ID} active={view}>
+                    <McpView mcp={docs.mcpGuide} onJump={jumpInMcp} onOpenAssistant={() => goToPage('assistant', true)} />
                 </TabPanel>
                 <TabPanel value="roadmap" idBase={VIEW_ID} active={view}>
                     <RoadmapView roadmap={docs.roadmap} onJump={jumpInRoadmap} />

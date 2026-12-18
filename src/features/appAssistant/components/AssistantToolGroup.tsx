@@ -1,18 +1,17 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Minus } from 'lucide-react'
-import type { AppAssistantTools } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, McpGroup } from '@/shared/types/appAssistantTools.types'
 import { Button, Icon, Switch, cx } from '@/ui/primitives'
 import { appGroupTools, MCP_ACTIONS, type ToolGroup } from '../toolCatalog'
 
 type Props = {
-    group: ToolGroup
     disabled?: boolean
     description?: string
     onChange: (checked: boolean) => void
 } & (
-    | { mcp?: false; policy: AppAssistantTools; available: boolean | null }
-    | { mcp: true; checked: boolean }
+    | { mcp?: false; group: ToolGroup; policy: AppAssistantTools; available: boolean | null }
+    | { mcp: true; group: McpGroup; checked: boolean }
 )
 
 /** Inspecting a group stays available even when its permission cannot be changed. */
@@ -22,9 +21,9 @@ export function AssistantToolGroup(props: Props) {
     const [open, setOpen] = useState(false)
     const id = useId()
     const label = t(`appAssistantTools.${group}`)
-    const checked = props.mcp ? props.checked : props.policy.toolsets[group]
+    const checked = props.mcp ? props.checked : props.policy.toolsets[props.group]
     const unknown = !props.mcp && props.available === null
-    const entries = props.mcp ? null : appGroupTools(group, props.policy, props.available === true)
+    const entries = props.mcp ? null : appGroupTools(props.group, props.policy, props.available === true)
     const active = entries?.filter(entry => entry.enabled).length ?? 0
     const total = entries?.length ?? MCP_ACTIONS[group].length
     const count = entries ? `${unknown ? '–' : active}/${total}` : String(total)

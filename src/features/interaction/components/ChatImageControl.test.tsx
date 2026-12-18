@@ -35,6 +35,14 @@ beforeEach(async () => {
 afterEach(() => { providerKeyVault.clear(); authSession.continueSignedOut() })
 
 describe('ChatImageControl', () => {
+    it('compares platform scene prices without advertising reference support on a text-only model', () => {
+        renderControl({ forCharacterScene: true, profileId: gptProfile.profile_id })
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
+        const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
+        expect(panel.getByRole('option', { name: /GPT Image 2.5 Flare.*Text 1 · With reference 2 cr/ })).toBeVisible()
+        expect(panel.getByRole('option', { name: /Krea 2 Turbo.*2 cr/ })).not.toHaveTextContent('With reference')
+    })
+
     it('toggles scene images and hides the model chip while they are off', () => {
         const handlers = renderControl({ enabled: false })
         const toggle = screen.getByRole('button', { name: 'Generated images off' })

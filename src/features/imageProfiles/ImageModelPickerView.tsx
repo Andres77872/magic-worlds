@@ -36,6 +36,8 @@ export interface ImageModelKeys {
 
 export interface ImageModelPickerViewProps {
     variant?: 'chip' | 'field'
+    /** Show text and reference prices only where a character scene can use both. */
+    forCharacterScene?: boolean
     /** The control's name. Defaults to "Image model". */
     label?: string
     status: 'loading' | 'ready' | 'failed'
@@ -66,7 +68,7 @@ export interface ImageModelPickerViewProps {
     className?: string
 }
 
-export function ImageModelPickerView({ variant = 'field', label, status, models, known, value, defaultId, follows, problem = null, keys,
+export function ImageModelPickerView({ variant = 'field', forCharacterScene, label, status, models, known, value, defaultId, follows, problem = null, keys,
     saving = false, disabled = false, isRoot = false, note, extra, onChange, onRetry, onManage, defaultOpen = false, className }: ImageModelPickerViewProps) {
     const { t } = useTranslation()
     const title = label ?? t('aiModels.image.label')
@@ -77,7 +79,7 @@ export function ImageModelPickerView({ variant = 'field', label, status, models,
     const { balance } = useCredits()
     const price = (profile: ImageProfile) => {
         if (profile.credential_mode === 'user_byok') return t('aiModels.image.byok')
-        return imagePriceText(balance, profile, t)
+        return imagePriceText(balance, profile, t, forCharacterScene)
     }
     const needsKey = (profile: ImageProfile | undefined) => profile?.credential_mode === 'user_byok' && !keys.held.includes(profile.provider)
 
@@ -105,12 +107,15 @@ export function ImageModelPickerView({ variant = 'field', label, status, models,
             { id: 'own', label: t('aiModels.image.groups.own'), options: models.filter(profile => profile.scope === 'user' && listed(profile)).map(option) },
         ]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- price reads the current balance and translator
-    }, [models, fallback, value, follows, keys.held, t, balance])
+    }, [models, fallback, value, follows, keys.held, t, balance, forCharacterScene])
 
     const shown: { name: string; state?: string; tone?: PickerTone } = status === 'failed'
         ? { name: t('aiModels.trigger.fallback'), state: t('aiModels.image.state.failed'), tone: 'muted' }
         : !active ? { name: t('aiModels.image.notSet'), state: t('aiModels.image.state.notSet'), tone: 'red' }
-            : { name: balance ? active.name + ' · ' + price(active) : active.name,
+            // Character scenes show both prices in the menu and at confirmation.
+            // Keep the closed control readable on small screens.
+            : { name: balance && (!forCharacterScene || active.credential_mode === 'user_byok')
+                    ? active.name + ' · ' + price(active) : active.name,
                 state: saving ? t('aiModels.image.state.saving') : needsKey(active) ? t('aiModels.image.state.needsKey')
                     : chosen ? undefined : t(`aiModels.image.state.${follows}`),
                 tone: needsKey(active) ? 'amber' : 'model' }

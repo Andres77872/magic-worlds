@@ -11,18 +11,21 @@ import { SELECTED_CARD_CLASS } from '@/ui/components/lists/Card'
 import { useCardGallery } from '@/features/gallery/hooks/useCardGallery'
 
 export type OwnedImagePickerApi=Pick<ApiService,'listWorkspaceMedia'|'uploadCardImage'>
-interface Props {open:boolean;api:OwnedImagePickerApi;workspaceId:string;sessionKey:string;initialAssetId?:string|null;readOnly?:boolean;onClose:()=>void;onChoose:(id:string)=>void}
+interface Props {open:boolean;api:OwnedImagePickerApi;workspaceId:string;sessionKey:string;initialAssetId?:string|null;readOnly?:boolean;onClose:()=>void;onChoose:(id:string)=>void;purpose?:'cover'|'chatReference'|'studio'}
 interface Choice {id:string;url:string}
 export function OwnedImagePickerDrawer(props:Props){return props.open?<PickerSession key={props.sessionKey+':'+props.workspaceId} {...props}/>:null}
-function ImageChoice({item,selected,label,onChoose,disabled}:{item:Choice;selected:boolean;label:string;onChoose:()=>void;disabled:boolean}){
+function ImageChoice({item,selected,label,onChoose,disabled,reference}:{item:Choice;selected:boolean;label:string;onChoose:()=>void;disabled:boolean;reference:boolean}){
     const {t}=useTranslation(),[failed,setFailed]=useState(false)
     return <Button variant="secondary" disabled={disabled} aria-pressed={selected} aria-label={label} onClick={onChoose} className={`h-auto w-full flex-col gap-2 whitespace-normal p-3 ${selected?SELECTED_CARD_CLASS:''}`}>
-        {failed?<div className="flex h-32 w-full items-center justify-center rounded-md bg-ink-700"><Icon icon={ImageOff} size={24}/></div>:<AuthenticatedImage src={item.url} alt="" loading="lazy" className="h-32 w-full rounded-md object-cover" onError={()=>setFailed(true)}/>}
+        {failed?<div className="flex h-32 w-full items-center justify-center rounded-md bg-ink-700"><Icon icon={ImageOff} size={24}/></div>:<AuthenticatedImage src={item.url} alt="" loading="lazy"
+            className={reference?'h-52 w-full rounded-md bg-ink-900 object-contain':'h-32 w-full rounded-md object-cover'} onError={()=>setFailed(true)}/>}
         <span>{label}</span>{failed&&<span className="text-caption text-parchment-300">{t('novelEditor.covers.unavailable')}</span>}
     </Button>
 }
-function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false,onClose,onChoose}:Props){
+function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false,onClose,onChoose,purpose}:Props){
     const {t}=useTranslation(),copy=(key:string,options?:Record<string,unknown>)=>t('novelEditor.covers.'+key,options)
+    const pickerCopy=(key:'pickerTitle'|'pickerHelp'|'useImage'|'emptyHelp')=>
+        purpose==='studio'?t('charaStudio.'+key):purpose==='chatReference'?t('chatImages.visual.'+key):copy(key)
     const [selected,setSelected]=useState(initialAssetId??null),[uploading,setUploading]=useState(false),[uploadError,setUploadError]=useState<string|null>(null),[reload,setReload]=useState(0)
     const input=useRef<HTMLInputElement>(null),mounted=useRef(true),uploadFlight=useRef(false),controller=useRef<AbortController|null>(null)
     const live=useRef({api,sessionKey,readOnly})
@@ -49,20 +52,21 @@ function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false
         finally{uploadFlight.current=false;if(mounted.current)setUploading(false);controller.current=null}
     }
     const canChoose=selected&&(selected===initialAssetId||gallery.items.some((item)=>item.id===selected))
-    return <Drawer open onClose={onClose} title={copy('pickerTitle')} size="lg" footer={<>
+    return <Drawer open onClose={onClose} title={pickerCopy('pickerTitle')} size="lg" footer={<>
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button disabled={readOnly||uploading||!canChoose} onClick={()=>{if(selected){onChoose(selected);onClose()}}}>{copy('useImage')}</Button>
+        <Button disabled={readOnly||uploading||!canChoose} onClick={()=>{if(selected){onChoose(selected);onClose()}}}>{pickerCopy('useImage')}</Button>
     </>}>
         <div className="space-y-4">
-            <p className="text-body text-parchment-200">{copy('pickerHelp')}</p>
+            <p className="text-body text-parchment-200">{pickerCopy('pickerHelp')}</p>
             <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={readOnly||uploading} iconLeft={<Icon icon={Upload} size={16}/>} onClick={()=>input.current?.click()}>{copy(uploading?'uploading':'upload')}</Button>
                 <Button variant="ghost" disabled={uploading} onClick={()=>{setReload((value)=>value+1);gallery.refresh()}}>{copy('refresh')}</Button></div>
             <input ref={input} type="file" accept={[...IMAGE_UPLOAD_TYPES].join(',')} hidden disabled={readOnly||uploading} aria-label={copy('upload')} onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(file)void upload(file)}}/>
             {uploadError&&<Callout tone="warning" role="alert">{copy(uploadError)}</Callout>}
             {gallery.error&&<Callout tone="warning" role="alert">{copy('loadFailed')}</Callout>}
             <CardGrid items={gallery.items} getItemKey={(item)=>item.id} loading={gallery.loading} hasMore={gallery.hasMore} loadingMore={gallery.loadingMore} onLoadMore={gallery.loadMore}
-                emptyStateTitle={copy('empty')} emptyStateDescription={copy('emptyHelp')}
-                renderCard={(item,index)=><ImageChoice key={item.id+':'+reload} item={item} selected={selected===item.id} disabled={readOnly||uploading} label={copy('imageLabel',{number:index+1})} onChoose={()=>setSelected(item.id)}/>}/>
+                emptyStateTitle={copy('empty')} emptyStateDescription={pickerCopy('emptyHelp')}
+                density={purpose==='chatReference'||purpose==='studio'?'compact':'comfortable'}
+                renderCard={(item,index)=><ImageChoice key={item.id+':'+reload} reference={purpose==='chatReference'||purpose==='studio'} item={item} selected={selected===item.id} disabled={readOnly||uploading} label={copy('imageLabel',{number:index+1})} onChoose={()=>setSelected(item.id)}/>}/>
         </div>
     </Drawer>
 }

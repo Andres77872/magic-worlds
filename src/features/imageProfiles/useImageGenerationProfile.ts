@@ -29,10 +29,17 @@ function defaultProfile(list: ImageProfileList): ImageProfile | undefined {
     return pickableProfiles(list.items).find(profile => profile.profile_id === list.effective_default_profile_id)
 }
 
-export function useImageGenerationProfile(enabled: boolean) {
+export interface ImageChoice {
+    value: string | null
+    onChange: (id: string | null) => void
+}
+
+export function useImageGenerationProfile(enabled: boolean, preference?: ImageChoice) {
     // The shared list: this hook adds no read of its own.
     const { list, status, reload } = useImageModels(enabled)
-    const [chosen, setChosen] = useState<string | null>(null)
+    const [localChoice, setLocalChoice] = useState<string | null>(null)
+    const chosen = preference ? preference.value : localChoice
+    const setChosen = preference?.onChange ?? setLocalChoice
     const [pending, setPending] = useState<PendingKey | null>(null)
     // A generation waiting for the list to load before it runs.
     const [preparing, setPreparing] = useState(false)
@@ -54,7 +61,9 @@ export function useImageGenerationProfile(enabled: boolean) {
 
     const profiles = pickableProfiles(list?.items ?? [])
     const defaultId = list?.effective_default_profile_id ?? null
-    const selectedId = chosen && profiles.some(profile => profile.profile_id === chosen) ? chosen : defaultId
+    // A shared studio pick remains explicit when its profile is withdrawn.
+    // Require a new choice before quoting or submitting on another payer.
+    const selectedId = chosen && (preference || profiles.some(profile => profile.profile_id === chosen)) ? chosen : defaultId
     const selected: ImageProfile | undefined = profiles.find(profile => profile.profile_id === selectedId)
 
     /** Runs on `profile`, asking for the user's key first for a personal one; without one the server resolves the default. */
@@ -88,15 +97,19 @@ export function useImageGenerationProfile(enabled: boolean) {
     const recover = useCallback((code: string | null | undefined, run: GenerationRun) => {
         const upper = code?.toUpperCase()
         if (upper === 'IMAGE_PROFILE_UNAVAILABLE' || upper === 'IMAGE_PROFILE_NOT_FOUND') {
-            setChosen(null)
+            if (!preference) setChosen(null)
             void reloaded()
         } else if (upper === 'PROVIDER_CREDENTIALS_MISSING') {
+            if (preference?.value) {
+                void reloaded()
+                return
+            }
             void reloaded().then(next => {
                 const profile = next ? defaultProfile(next) : undefined
                 if (profile?.credential_mode === 'user_byok') runOn(profile, run)
             })
         }
-    }, [reloaded, runOn])
+    }, [reloaded, runOn, setChosen, preference])
 
     /** Stores the entered key and continues the waiting generation. Throws the session error codes. */
     const submitKey = useCallback((key: string) => {
@@ -125,6 +138,7 @@ export function useImageGenerationProfile(enabled: boolean) {
         keyPrompt: pending?.provider ?? null,
         select: setChosen,
         request,
+        requestProfile: runOn,
         recover,
         reload,
         submitKey,

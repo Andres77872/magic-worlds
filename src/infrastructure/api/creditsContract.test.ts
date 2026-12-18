@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { creditFixture as response } from '@/features/credits/credit.fixtures'
 import { CREDIT_POLICY } from '@/shared/types/credits.types'
-import { readAdminCredits, readCredits, readMediaQuote } from './creditsContract'
+import { readAdminCredits, readCreditReceipt, readCredits, readMediaQuote } from './creditsContract'
+import { referenceQuote } from '@/test/fixtures/characterVisual'
 
 describe('server credit contract', () => {
     it('checks ownership, grants and availability across calendar months', () => {
@@ -36,5 +37,34 @@ describe('server credit contract', () => {
         expect(() => readMediaQuote(quote, 'two', request)).toThrow()
         expect(() => readMediaQuote({ ...quote, mode: 'compare' }, 'one', request)).toThrow()
         expect(() => readMediaQuote({ ...quote, max_credits: 35 }, 'one', request)).toThrow()
+    })
+
+    it('requires one quoted reference with the exact profile, version and format', () => {
+        const request = { activity: 'image_generation', profile_id: 'profile', expected_row_version: 3,
+            with_character_reference: true } as const
+        const basis = { profile_id: 'profile', row_version: 3, aspect_ratio: '16:9', with_character_reference: true,
+            reference_count: 1, writer_included: false }
+        for (const price of [0, 2, 4]) {
+            const quote = { ...referenceQuote(price), basis }
+            expect(readMediaQuote(quote, 'preview', request)).toBe(quote)
+            for (const change of [{ profile_id: 'other' }, { row_version: 2 }, { with_character_reference: false },
+                { aspect_ratio: '1:1' }, { reference_count: 2 }, { writer_included: true }]) {
+                expect(() => readMediaQuote({ ...quote, basis: { ...basis, ...change } }, 'preview', request)).toThrow()
+            }
+        }
+        expect(() => readMediaQuote({ ...referenceQuote(), basis, payer: 'platform', funding_options: [],
+            eligible: false, reason_code: 'CREDIT_PRICE_UNAVAILABLE' }, 'preview', request)).toThrow()
+        expect(() => readMediaQuote(referenceQuote(2), 'preview', request)).toThrow()
+    })
+
+    it('rejects a free platform tariff without losing prior receipts after a price revision', () => {
+        const account = response()
+        account.prices.images['openai/gpt-image-2.5/flare/text-to-image'].reference_scene = 0
+        expect(() => readCredits(account)).toThrow('CREDIT_POLICY_UNAVAILABLE')
+        const receipt = { action_id: '81', request_id: 'old', operation: 'image_generation', variant: 'scene',
+            policy_revision: 'credits.1', sources: ['included'], status: 'settled', job_id: 'img-4',
+            max_credits: 1, settled_credits: 1, held_credits: 0, released_credits: 0, refunded_credits: 0,
+            net_credits: 1, erased: false, unit: null, quantity: 0, account_sequence: 1, as_of: account.as_of }
+        expect(readCreditReceipt(receipt)).toBe(receipt)
     })
 })

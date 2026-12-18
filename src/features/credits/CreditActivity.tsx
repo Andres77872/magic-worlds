@@ -14,10 +14,10 @@ export function CreditLine({ credit, narration = false, compact = false }: { cre
     const state = credit.status === 'running' ? 'held' : credit.status
     const parts = [
         narration ? t('accountCredits.turnTotal') : null,
-        t(`accountCredits.receipt.${state}`, { amount }),
+        t(`accountCredits.receipt.${state}`, { count: amount }),
         t(`accountCredits.${credit.source}`),
-        credit.released_credits && state !== 'released' ? t('accountCredits.receipt.released', { amount: credit.released_credits }) : null,
-        credit.refunded_credits ? t('accountCredits.receipt.refunded', { amount: credit.refunded_credits }) : null,
+        credit.released_credits && state !== 'released' ? t('accountCredits.receipt.released', { count: credit.released_credits }) : null,
+        credit.refunded_credits ? t('accountCredits.receipt.refunded', { count: credit.refunded_credits }) : null,
     ]
     const detail = parts.filter(Boolean).join(' · ')
     if (compact && state === 'settled') {
@@ -64,7 +64,9 @@ export function CreditActivity({ sequence }: { sequence: number }) {
         <ul className="divide-y divide-line-faint">
             {result.items.map(row => <li key={row.action_id} className="flex flex-col gap-1 py-3">
                 <div className="flex flex-wrap justify-between gap-1">
-                    <span className="font-semibold text-parchment-50">{t(`accountCredits.operations.${row.operation}`)}</span>
+                    <span className="font-semibold text-parchment-50">
+                        {t(row.with_character_reference ? 'accountCredits.referenceScene' : `accountCredits.operations.${row.operation}`)}
+                    </span>
                     <time className="text-caption text-parchment-300" dateTime={row.as_of}>{date.format(new Date(row.as_of))} · #{row.action_id}</time>
                 </div>
                 <CreditLine credit={{ ...row, source: row.sources[0] }} />

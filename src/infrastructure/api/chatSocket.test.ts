@@ -1,3 +1,4 @@
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
 import { authSession } from '@/infrastructure/api/authSession'
 import { setTestAccessToken, storedTestToken } from '@/test-utils/authSession'
 import { beforeEach as beforeEachGrantedFeatures } from 'vitest'
@@ -105,7 +106,7 @@ describe('ChatSocket auth recovery', () => {
         expect(url.pathname).toMatch(/\/adventure-sessions\/3\/ws$/)
         expect(url.searchParams.get('workspace_id')).toBe(WORKSPACE_ID)
         expect([...url.searchParams.keys()]).toEqual(['workspace_id', 'credits'])
-        expect(url.searchParams.get('credits')).toBe('credits.1')
+        expect(url.searchParams.get('credits')).toBe(CREDIT_POLICY)
         expect(protocolsOf(MockWebSocket.instances[0])).toEqual(['mw.bearer.v1', 'old-token'])
         socket.close()
     })
@@ -147,7 +148,7 @@ describe('ChatSocket auth recovery', () => {
             approve = (e as CustomEvent).detail.resolve
         }, { once: true })
         ws.emitMessage({ type: 'error', request_id: 'intent-1', code: 'CREDIT_CYCLE_EXHAUSTED', credit: {
-            policy_revision: 'credits.1', operation: 'chat_interaction', code: 'CREDIT_CYCLE_EXHAUSTED',
+            policy_revision: CREDIT_POLICY, operation: 'chat_interaction', code: 'CREDIT_CYCLE_EXHAUSTED',
             funding_options: [{ source: 'dev_pack', max_credits: 2, quote_id: 'receipt', expires_at: Math.floor(Date.now()/1000)+60 }],
         } })
         expect(ws.send).toHaveBeenCalledTimes(1)
@@ -170,7 +171,7 @@ describe('ChatSocket auth recovery', () => {
             resolve(null)
         }, { once: true })
         ws.emitMessage({ type: 'error', request_id: 'intent-2', code: 'CREDIT_DAY_EXHAUSTED', credit: {
-            policy_revision: 'credits.1', operation: 'chat_interaction', code: 'CREDIT_DAY_EXHAUSTED',
+            policy_revision: CREDIT_POLICY, operation: 'chat_interaction', code: 'CREDIT_DAY_EXHAUSTED',
             funding_options: [{ source: 'dev_pack', max_credits: 2, quote_id: 'receipt', expires_at: Math.floor(Date.now()/1000)+60 }],
         } })
         await flushPromises()
@@ -196,7 +197,7 @@ describe('ChatSocket auth recovery', () => {
             ;(event as CustomEvent).detail.resolve(null)
         }, { once: true })
         ws.emitMessage({ type: 'tts_failed', assistant_message_id: 12, turn_id: 'turn', request_id: 'selected',
-            credit: { operation: 'tts_generation', policy_revision: 'credits.1', ...offer } })
+            credit: { operation: 'tts_generation', policy_revision: CREDIT_POLICY, ...offer } })
         await flushPromises()
         expect(onTtsDismissed).toHaveBeenCalledWith(12, 'selected')
         expect(onMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'tts_failed' }))
@@ -214,7 +215,7 @@ describe('ChatSocket auth recovery', () => {
             ;(event as CustomEvent).detail.resolve('signed')
         })
         const failure = { type: 'tts_failed', assistant_message_id: 12, turn_id: 'turn', request_id: 'manual-tts',
-            credit: { code: 'CREDIT_AUTH_REQUIRED', operation: 'tts_generation', policy_revision: 'credits.1',
+            credit: { code: 'CREDIT_AUTH_REQUIRED', operation: 'tts_generation', policy_revision: CREDIT_POLICY,
                 funding_options: [{ source: 'included', max_credits: 3, quote_id: 'signed', expires_at: Math.floor(Date.now()/1000)+60 }] } }
         window.addEventListener('credits:consent', approve)
         try {
@@ -242,7 +243,7 @@ describe('ChatSocket auth recovery', () => {
         const ws = MockWebSocket.instances[0]
         ws.emitOpen()
         const frame = { type: 'tts_failed', request_id: 'pick', assistant_message_id: 12, turn_id: 'turn' }
-        const details = { policy_revision: 'credits.1', operation: 'tts_generation' }
+        const details = { policy_revision: CREDIT_POLICY, operation: 'tts_generation' }
         const select = { ...details, code: 'CREDIT_QUANTITY_LIMIT', available: 75, max_segments: 12,
             segments: [{ index: 1, characters: 40 }, { index: 3, characters: 38 }] }
         const fund = { ...details, code: 'CREDIT_AUTH_REQUIRED',
@@ -585,7 +586,7 @@ describe('ChatSocket auth recovery', () => {
         const url = new URL(MockWebSocket.instances[0].url)
         expect(url.pathname).toMatch(/\/character-chats\/7\/ws$/)
         expect(url.searchParams.get('workspace_id')).toBe(WORKSPACE_ID)
-        expect(url.searchParams.get('credits')).toBe('credits.1')
+        expect(url.searchParams.get('credits')).toBe(CREDIT_POLICY)
         expect(MockWebSocket.instances[0].url).not.toContain('/ws-voice')
 
         MockWebSocket.instances[0].emitOpen()

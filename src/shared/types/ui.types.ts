@@ -19,6 +19,7 @@ export type PageType =
     | 'landing'
     | 'library'
     | 'character'
+    | 'chara-studio'
     | 'world'
     | 'item'
     | 'adventure'

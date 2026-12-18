@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Plug } from 'lucide-react'
 import { Button, Modal, SwitchRow } from '@/ui/primitives'
 import type { ApiService } from '@/infrastructure/api'
-import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
-import { TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
+import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpGroup, McpOperation } from '@/shared/types/appAssistantTools.types'
+import { MCP_ONLY_GROUPS, TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
 import { useAssistantPages } from '../hooks/useAssistantPages'
+import { MCP_REQUIRES, withoutMcpGroup } from '../toolCatalog'
 import { AssistantPageControls } from './AssistantPageControls'
 import { AssistantToolGroup } from './AssistantToolGroup'
 
@@ -14,7 +15,7 @@ type Group = keyof AssistantToolsets
 type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean }
 
 const groups = Object.keys(TOOLSET_SOURCES) as Group[]
-const dependency: Partial<Record<Group, Group>> = { cards_edit: 'cards_read', lorebooks_edit: 'lorebooks_read' }
+const isMcpOnly = (group: McpGroup): group is typeof MCP_ONLY_GROUPS[number] => (MCP_ONLY_GROUPS as readonly string[]).includes(group)
 
 function useCopy() {
     const { t } = useTranslation()
@@ -61,11 +62,27 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
             setDraft(undefined); setSaved(true)
         } catch { setError(true) } finally { setBusy(false) }
     }
-    const toggle = (key: Group, checked: boolean) => {
+    const toggle = (key: McpGroup, checked: boolean) => {
         if (!access) return
-        const next = checked ? [...access.groups, key] : access.groups.filter(g => g !== key && dependency[g] !== key)
+        const next = checked ? [...access.groups, key] : withoutMcpGroup(access.groups, key)
         edit({ ...access, groups: next, novel_scope: !next.includes('novels_read') ? null
             : key === 'novels_read' ? scope : access.novel_scope })
+    }
+    // Collection groups have no Assistant switch, but listing a collection names its cards.
+    const offered = (key: McpGroup) => isMcpOnly(key)
+        ? policy.toolsets.cards_read && capabilities.sources.includes('library')
+        : policy.toolsets[key] && capabilities.sources.includes(TOOLSET_SOURCES[key])
+            && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit)
+    const switchFor = (key: McpGroup) => {
+        const checked = access?.groups.includes(key) ?? false
+        const requires = MCP_REQUIRES[key]
+        const available = offered(key)
+        const needsRead = requires && !access?.groups.includes(requires)
+        const unavailable = isMcpOnly(key) ? copy('needsCards') : copy('disabled')
+        return <AssistantToolGroup key={key} mcp group={key} checked={checked}
+            disabled={busy || disabled || !checked && (!available || needsRead)}
+            description={!available ? unavailable : needsRead ? copy('needsRead') : undefined}
+            onChange={value => toggle(key, value)} />
     }
     return <div className="space-y-4 font-ui text-label text-parchment-200">
         <p>{copy('intro')}</p>
@@ -81,18 +98,15 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
         {current && access && <>
             {current.mixed && <p className="text-amber-500">{copy('mixed')}</p>}
             <div className="grid items-start gap-2 sm:grid-cols-2">
-                {groups.map(key => {
-                    const checked = access.groups.includes(key)
-                    const requires = dependency[key]
-                    const available = policy.toolsets[key] && capabilities.sources.includes(TOOLSET_SOURCES[key])
-                        && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit)
-                    const needsRead = requires && !access.groups.includes(requires)
-                    return <AssistantToolGroup key={key} mcp group={key} checked={checked}
-                        disabled={busy || disabled || !checked && (!available || needsRead)}
-                        description={!available ? copy('disabled') : needsRead ? copy('needsRead') : undefined}
-                        onChange={value => toggle(key, value)} />
-                })}
+                {groups.map(switchFor)}
             </div>
+            <section aria-labelledby="mcp-collections" className="space-y-2">
+                <h4 id="mcp-collections" className="font-semibold text-parchment-50">{copy('collections')}</h4>
+                <p>{copy('collectionsHint')}</p>
+                <div className="grid items-start gap-2 sm:grid-cols-2">
+                    {MCP_ONLY_GROUPS.map(switchFor)}
+                </div>
+            </section>
             {access.groups.includes('novels_read') && <div className="space-y-2">
                 <p>{access.novel_scope ? copy('boundary') : copy('allNovels')}</p>
                 {access.novel_scope && <p className="break-all font-mono text-caption">
@@ -109,7 +123,7 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
                 <Button variant="secondary" disabled={busy || disabled || (current.version > 0 && !current.groups.length)}
                     onClick={() => void save({ ...current, groups: [], novel_scope: null })}>{copy('revoke')}</Button>
             </div>
-            {(current.mixed || current.groups.some(g => g.endsWith('_edit') && policy.toolsets[g])) &&
+            {(current.mixed || current.groups.some(g => (g === 'cards_edit' || g === 'lorebooks_edit') && policy.toolsets[g])) &&
                 <Reviews key={current.version + ':' + revision} api={api} disabled={busy || !!draft || !!disabled} />}
         </>}
     </div>

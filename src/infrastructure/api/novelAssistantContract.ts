@@ -204,9 +204,20 @@ export function verifyNovelAssistantRecord(v:unknown,storyId:string,executionId?
         :candidate.selection===null&&p.sources[0].complete&&['replace_scene','append_scene'].includes(String(candidate.operation))
 }
 
-/** The turn's frozen state: the payload's private `domain` (the static file), or its graph's metadata (an earlier server). */
+/** The backend pins this reference in the prompt hash. The browser never selects the agent. */
+function validAgentSource(source:unknown):boolean {
+    return isRecord(source)&&exact(source,['agent_id','revision_id','content_hash'])
+        &&typeof source.agent_id==='string'&&/^agt-[A-Za-z0-9_-]+$/.test(source.agent_id)
+        &&typeof source.revision_id==='string'&&/^[A-Za-z0-9_.:-]+$/.test(source.revision_id)
+        &&typeof source.content_hash==='string'&&/^[a-f0-9]{64}$/.test(source.content_hash)
+}
+
+/** Static previews keep state in domain. Earlier previews stored it in graph metadata. */
 function frozenNovelState(payload:Record<string,unknown>):unknown {
-    if(exact(payload,['agt','messages','inputs','domain']))return isRecord(payload.inputs)?payload.domain:undefined
+    const pinned='agent_source' in payload
+    if(pinned&&!validAgentSource(payload.agent_source))return undefined
+    if(exact(payload,['agt','messages','inputs','domain',...(pinned?['agent_source']:[])]))
+        return isRecord(payload.inputs)?payload.domain:undefined
     return exact(payload,['agt','messages'])&&isRecord(payload.agt)?payload.agt.metadata:undefined
 }
 

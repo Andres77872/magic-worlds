@@ -1,9 +1,7 @@
 /**
- * The legal ship gate (R2-FE-01). Copy counsel has not written carries
- * LEGAL_PENDING; this test keeps it out of everything a user can see:
- * the wired privacy variant, every `final` document, and the locale files.
- * Flipping the privacy variant or marking a document final therefore
- * requires replacing every marker first.
+ * Legal ship gate: ensures every shipped document in the registries is final
+ * and free of placeholder markers, and that no placeholder ever enters the
+ * locale bundles.
  */
 import { describe, expect, it } from 'vitest'
 import { en } from '@/app/i18n/locales/en'
@@ -11,7 +9,7 @@ import { es } from '@/app/i18n/locales/es'
 import { minorReportsEn, minorReportsEs } from '@/app/i18n/locales/minorReports'
 import { voiceSafetyEn, voiceSafetyEs } from '@/app/i18n/locales/voiceSafety'
 import { CRISIS_RESOURCES } from '@/features/safety/crisisResources'
-import { CONSENT_COPY, IN_APP_COPY_DRAFTS, IN_APP_COPY_SWITCHES, consentCopyFor } from './consentCopy'
+import { CONSENT_COPY, consentCopyFor } from './consentCopy'
 import { LEGAL_PENDING, containsLegalPending, isShippable, shippable, type LegalDraft } from './legalPending'
 import { PRIVACY_VOICE_VARIANT, PRIVACY_VOICE_VARIANTS, privacyVoiceCopy, type PrivacyVoiceCopy } from './privacyVoiceCopy'
 import { TERMS_DOCUMENTS } from './termsDocuments'
@@ -21,7 +19,6 @@ const DOCUMENTS: Array<[string, LegalDraft<unknown>]> = [
     ...Object.entries(TERMS_DOCUMENTS).map(([version, doc]): [string, LegalDraft<unknown>] => [`terms ${version}`, doc]),
     ...Object.entries(PRIVACY_VOICE_VARIANTS).map(([variant, doc]): [string, LegalDraft<unknown>] => [`privacy ${variant}`, doc]),
     ...Object.entries(CONSENT_COPY).map(([version, doc]): [string, LegalDraft<unknown>] => [`consent ${version}`, doc]),
-    ...Object.entries(IN_APP_COPY_DRAFTS).map(([id, doc]): [string, LegalDraft<unknown>] => [`in-app ${id}`, doc]),
     ['crisis resources', CRISIS_RESOURCES],
 ]
 
@@ -47,26 +44,23 @@ describe('legal ship gate', () => {
         }
     })
 
-    it('wires only a final privacy variant: the ElevenLabs text, published (I-71)', () => {
+    it('wires a final privacy variant and final consent copies', () => {
         const wired = PRIVACY_VOICE_VARIANTS[PRIVACY_VOICE_VARIANT]
         expect(PRIVACY_VOICE_VARIANT).toBe('elevenlabsOnly')
         expect(wired.status).toBe('final')
         expect(isShippable(wired)).toBe(true)
         expect(privacyVoiceCopy('en')).toBe(wired.en)
         expect(privacyVoiceCopy('es')).toBe(wired.es)
-    })
-
-    it('ships the consent copy the BFF requires as final, and switches the in-app release on (I-71)', () => {
-        expect(consentCopyFor().status).toBe('final')
         expect(isShippable(consentCopyFor())).toBe(true)
-        expect(IN_APP_COPY_SWITCHES.privacy).toBe(PRIVACY_VOICE_VARIANTS[PRIVACY_VOICE_VARIANT])
-        expect(IN_APP_COPY_SWITCHES.consentV2).toBe(consentCopyFor())
+        expect(isShippable(consentCopyFor('voice-v3'))).toBe(true)
     })
 
-    it.each(DOCUMENTS)('ships %s only when final documents are marker-free', (_name, doc) => {
+    it.each(DOCUMENTS)('ships %s as final and marker-free in both languages', (_name, doc) => {
         expect(doc.en).toBeDefined()
         expect(doc.es).toBeDefined()
-        if (doc.status === 'final') expect(containsLegalPending(doc)).toBe(false)
+        expect(doc.status).toBe('final')
+        expect(containsLegalPending(doc)).toBe(false)
+        expect(isShippable(doc)).toBe(true)
     })
 
     it('gives every final Terms of Service version an effective date in both languages', () => {
@@ -80,15 +74,11 @@ describe('legal ship gate', () => {
     it('never puts the marker in the locale files', () => {
         expect(containsLegalPending(en)).toBe(false)
         expect(containsLegalPending(es)).toBe(false)
-        // Modules G spreads into en/es (checked directly until the spreads land).
         expect(containsLegalPending([voiceSafetyEn, voiceSafetyEs, minorReportsEn, minorReportsEs])).toBe(false)
     })
 
     it('falls back from a draft to the published document at runtime', () => {
         const published = PRIVACY_VOICE_VARIANTS[PRIVACY_VOICE_VARIANT]
-        // Unshippable variants: a draft whose prose carries the marker mid-sentence, a
-        // marker-free draft (refused on status alone) and a final one that still carries
-        // the marker (refused on the marker alone).
         const prose = (text: string): PrivacyVoiceCopy => ({ title: published.en.title, body: [text, ...published.en.body.slice(1)] })
         const markedDraft: LegalDraft<PrivacyVoiceCopy> = {
             id: 'privacy-voice-marked-draft',
@@ -102,7 +92,6 @@ describe('legal ship gate', () => {
             expect(isShippable(draft), draft.id).toBe(false)
             expect(shippable(draft, published), draft.id).toBe(published)
             expect(shippable(published, draft), draft.id).toBe(published)
-            // The Privacy page never shows it: the section falls back to the published locale text.
             expect(privacyVoiceCopy('en', draft), draft.id).toBeNull()
             expect(privacyVoiceCopy('es', draft), draft.id).toBeNull()
         }

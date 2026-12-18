@@ -112,46 +112,88 @@ describe('DocsPage', () => {
 
     it.each([
         ['en', 'MCP connections', 'Copy address', 'Address copied', 'Which workspaces can I use?', 'List the cards in My library.'],
-        ['es', 'Conexiones MCP', 'Copiar dirección', 'Dirección copiada', '¿Qué espacios de trabajo puedo usar?', 'Lista las tarjetas de Mi biblioteca'],
-    ])('finds the MCP walkthrough and copies the connector address in %s', async (language, label, copy, copied, prompt, scopedPrompt) => {
+        ['es', 'Conexiones MCP', 'Copiar dirección', 'Dirección copiada', '¿Qué espacios de trabajo puedo usar?', 'Lista las cartas de Mi biblioteca'],
+    ])('finds the MCP teaser and full MCP view, copies address/commands, and opens General assistant in %s', async (language, label, copy, copied, prompt, scopedPrompt) => {
         await i18n.changeLanguage(language)
+        const t = i18n.getFixedT(language)
         const writeText = vi.fn().mockResolvedValue(undefined)
         vi.stubGlobal('navigator', { clipboard: { writeText } })
         render(<DocsPage />)
 
         fireEvent.click(screen.getByRole('button', { name: label }))
         expect(replaceHash).toHaveBeenCalledWith('#/docs?section=mcp')
-        const section = document.getElementById('mcp')!
-        const choices = within(section).getByRole('list')
-        const step = (key: string) => within(choices).getByRole('heading', { name: i18n.t(`docs.guides.mcp.${key}.title`) }).closest('li')
-        expect(step('codexPlugin')).toHaveTextContent('ChatGPT')
-        expect(step('codexLocal')).toHaveTextContent('Streamable HTTP')
-        expect(step('claude')).toHaveTextContent('Claude')
-        expect(section).toHaveTextContent(prompt)
-        expect(section).toHaveTextContent(scopedPrompt)
-        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.save'))
-        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.revoke'))
-        expect(section).toHaveTextContent(i18n.t('appAssistantTools.mcp.refresh'))
-        const search = screen.getByRole('searchbox')
-        for (const value of ['Codex', 'ChatGPT', 'Claude', 'MCP', 'api-magic-worlds.arz.ai']) {
-            fireEvent.change(search, { target: { value } })
-            expect(section).toBeVisible()
-            expect(Array.from(section.querySelectorAll('mark'), mark => mark.textContent?.toLowerCase())).toContain(value.toLowerCase())
-        }
-        fireEvent.click(within(section).getByRole('button', { name: copy }))
-        expect(await within(section).findByRole('button', { name: copied })).toBeVisible()
+        const teaserSection = document.getElementById('mcp')!
+        expect(teaserSection).toHaveTextContent('Claude')
+        expect(teaserSection).toHaveTextContent('Codex')
+        expect(teaserSection).toHaveTextContent('Gemini')
+        fireEvent.click(within(teaserSection).getByRole('button', { name: copy }))
+        expect(await within(teaserSection).findByRole('button', { name: copied })).toBeVisible()
         expect(writeText).toHaveBeenCalledWith('https://api-magic-worlds.arz.ai/mcp')
-        fireEvent.click(within(section).getByRole('button', { name: i18n.t('docs.guides.mcp.openAssistant') }))
+
+        // Open the dedicated MCP view from the Guide teaser.
+        fireEvent.click(within(teaserSection).getByRole('button', { name: t('docs.mcpGuide.openGuide') }))
+        expect(replaceHash).toHaveBeenLastCalledWith('#/docs?view=mcp')
+        expect(screen.getByRole('tab', { name: t('docs.views.mcp') })).toHaveAttribute('aria-selected', 'true')
+
+        const mcpPanel = document.getElementById('docs-mcp')!
+        expect(mcpPanel).toHaveTextContent('ChatGPT')
+        expect(mcpPanel).toHaveTextContent('Streamable HTTP')
+        expect(mcpPanel).toHaveTextContent('Claude')
+        expect(mcpPanel).toHaveTextContent('Gemini')
+        expect(mcpPanel).toHaveTextContent(prompt)
+        expect(mcpPanel).toHaveTextContent(scopedPrompt)
+        expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.save'))
+        expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.revoke'))
+        expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.refresh'))
+        for (const tool of ['mw_guide_read', 'mw_cards_read', 'mw_cards_edit', 'mw_lorebooks_read', 'mw_lorebooks_edit', 'mw_resources_read', 'mw_novels_read', 'mw_conversations_read',
+            'mw_collections_read', 'mw_collections_edit', 'mw_collection_members_edit']) {
+            expect(mcpPanel).toHaveTextContent(tool)
+        }
+
+        const search = screen.getByRole('searchbox')
+        expect(search).toHaveAttribute('placeholder', t('docs.search.placeholderMcp'))
+        for (const value of ['Codex', 'ChatGPT', 'Claude', 'Gemini', 'MCP', 'api-magic-worlds.arz.ai']) {
+            fireEvent.change(search, { target: { value } })
+            expect(mcpPanel).toBeVisible()
+            expect(Array.from(mcpPanel.querySelectorAll('mark'), mark => mark.textContent?.toLowerCase())).toContain(value.toLowerCase())
+        }
+        fireEvent.change(search, { target: { value: '' } })
+
+        const copyCommandButtons = within(mcpPanel).getAllByRole('button', { name: t('docs.mcpGuide.labels.copyCommand') })
+        expect(copyCommandButtons).toHaveLength(3)
+        fireEvent.click(copyCommandButtons[2])
+        expect(writeText).toHaveBeenLastCalledWith('gemini mcp add --transport http magic-worlds https://api-magic-worlds.arz.ai/mcp')
+
+        const openButtons = within(mcpPanel).getAllByRole('button', { name: t('docs.mcpGuide.openAssistant') })
+        fireEvent.click(openButtons[0])
         expect(setPage).toHaveBeenCalledWith('assistant')
     })
 
     it('keeps the MCP guide readable when the account lacks access to Assistant', () => {
         setTestFeatureFlags({ appAssistant: false })
+        const t = i18n.getFixedT('en')
         render(<DocsPage />)
         const section = document.getElementById('mcp')!
-        expect(section).toHaveTextContent(i18n.t('docs.availability.disabled', { features: 'Assistant' }))
+        expect(section).toHaveTextContent(t('docs.availability.disabled', { features: 'Assistant' }))
         expect(within(section).getByRole('button', { name: 'Copy address' })).toBeVisible()
-        expect(within(section).queryByRole('button', { name: 'Open Assistant' })).toBeNull()
+        expect(within(section).queryByRole('button', { name: t('docs.mcpGuide.openAssistant') })).toBeNull()
+
+        fireEvent.click(screen.getByRole('tab', { name: t('docs.views.mcp') }))
+        const mcpPanel = document.getElementById('docs-mcp')!
+        expect(mcpPanel).toHaveTextContent(t('docs.availability.disabled', { features: 'Assistant' }))
+        expect(within(mcpPanel).getByRole('button', { name: 'Copy address' })).toBeVisible()
+        expect(within(mcpPanel).queryByRole('button', { name: t('docs.mcpGuide.openAssistant') })).toBeNull()
+    })
+
+    it('opens a specific MCP section directly from a deep-linked hash', async () => {
+        currentHash = '#/docs?view=mcp&section=mcp-workflows'
+        const t = i18n.getFixedT('en')
+        render(<DocsPage />)
+
+        expect(screen.getByRole('tab', { name: t('docs.views.mcp') })).toHaveAttribute('aria-selected', 'true')
+        const workflowsTitle = document.getElementById('mcp-workflows-title')!
+        expect(workflowsTitle.textContent).toBe(t('docs.mcpGuide.sections.workflows.title'))
+        await waitFor(() => expect(workflowsTitle).toHaveFocus())
     })
 
     it('documents the saved-voice controls and preview costs', () => {
@@ -302,11 +344,11 @@ describe('DocsPage', () => {
         expect(novel.textContent).toContain(t('docs.roadmap.availability.disabled'))
         expect(novel.textContent).toContain(t('docs.roadmap.statuses.partial'))
         expect(novel.textContent).toContain(t('docs.roadmap.items.novels.next'))
-        expect(chara.textContent).toContain(t('docs.roadmap.statuses.planned'))
+        expect(chara.textContent).toContain(t('docs.roadmap.statuses.partial'))
         expect(chara.textContent).toContain(t('docs.roadmap.items.charaStudio.decision'))
         expect(billing.textContent).toContain(t('docs.roadmap.availability.ungated'))
         expect(novel.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('off')
-        expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('planned')
+        expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('progress')
     })
 
     it('keeps unfinished scope visible when the novel feature is enabled', () => {
@@ -319,7 +361,7 @@ describe('DocsPage', () => {
         expect(novel.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('progress')
     })
 
-    it('finds planned Chara Studio through docs search', () => {
+    it('finds Chara Studio through docs search', () => {
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
         fireEvent.change(screen.getByRole('searchbox', { name: t('docs.search.label') }), { target: { value: 'Chara Studio' } })
@@ -461,6 +503,14 @@ describe('DocsPage', () => {
         fireEvent.click(screen.getByRole('button', { name: t('docs.map.items.characters.title') }))
 
         expect(setPage).toHaveBeenCalledWith('library', { hash: '#/library?card_type=character&character_role=character' })
+        expect(openLoginModal).not.toHaveBeenCalled()
+    })
+
+    it('opens the dedicated Chara Studio workspace from the guide map', () => {
+        authed = true
+        render(<DocsPage />)
+        fireEvent.click(screen.getByRole('button', { name: 'Chara Studio' }))
+        expect(setPage).toHaveBeenCalledWith('chara-studio')
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
@@ -722,17 +772,17 @@ describe('DocsPage', () => {
             expect(novel.textContent).toContain(t('docs.roadmap.initiatives.novels.today.codex'))
         })
 
-        it('keeps Chara Studio planned with mask editing under consideration', () => {
+        it('shows image editing available and chat scene rollout in progress', () => {
             const t = i18n.getFixedT('en')
             render(<DocsPage />)
             openRoadmapTab()
 
             const chara = document.getElementById('chara-studio')!
-            expect(chara.querySelector('[aria-current="step"]')).toBeNull()
+            expect(chara.querySelector('[aria-current="step"]')?.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.phases.scenes.title'))
             const statuses = [...chara.querySelectorAll('[data-phase-status]')].map((phase) => phase.getAttribute('data-phase-status'))
-            expect(statuses).toEqual(['planned', 'planned', 'planned', 'planned', 'considering'])
-            expect(chara.textContent).toContain(t('docs.roadmap.progress.notStarted', { count: 5 }))
-            expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('planned')
+            expect(statuses).toEqual(['done', 'done', 'current', 'partial', 'considering'])
+            expect(chara.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.today.manual'))
+            expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('progress')
         })
 
         it('filters areas by status with the legend toggles', () => {
@@ -747,8 +797,8 @@ describe('DocsPage', () => {
             expect(planned).toHaveAttribute('aria-pressed', 'true')
             const shown = [...roadmapPanel().querySelectorAll('[data-roadmap-item]')].map((item) => item.getAttribute('data-roadmap-item'))
             const total = getDocsContent(t).roadmap.items.length
-            expect(shown).toEqual(['charaStudio', 'groupCalls'])
-            expect(screen.getByText(t('docs.roadmap.showing', { shown: 2, total }))).toBeTruthy()
+            expect(shown).toEqual(['groupCalls'])
+            expect(screen.getByText(t('docs.roadmap.showing', { shown: 1, total }))).toBeTruthy()
 
             fireEvent.click(planned)
             expect(planned).toHaveAttribute('aria-pressed', 'false')

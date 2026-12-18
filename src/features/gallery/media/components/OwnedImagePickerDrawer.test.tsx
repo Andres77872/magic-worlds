@@ -7,6 +7,19 @@ const workspace='11111111-1111-4111-8111-111111111111'
 const page=(ids:string[]=[],owner=workspace):WorkspaceMediaPage=>({items:ids.map((id)=>({media_kind:'image',asset_id:id,job_id:null,organization:{workspace_id:owner},asset:{asset_id:id,url:'/images/assets/'+id}})),total:ids.length,limit:24,offset:0})
 const api={listWorkspaceMedia:vi.fn(),uploadCardImage:vi.fn()} satisfies OwnedImagePickerApi
 beforeEach(()=>{vi.resetAllMocks();api.listWorkspaceMedia.mockResolvedValue(page(['image-one']))})
+it('previews an uploaded portrait but waits for Use in chats before linking it',async()=>{
+    const choose=vi.fn(),close=vi.fn()
+    api.uploadCardImage.mockResolvedValueOnce({asset_id:'portrait',url:'/images/assets/portrait',content_type:'image/webp'})
+    render(<OwnedImagePickerDrawer open api={api} workspaceId={workspace} sessionKey="mara" purpose="chatReference" onChoose={choose} onClose={close}/>)
+    await screen.findByRole('button',{name:'Image 1'})
+    fireEvent.change(screen.getByLabelText('Upload image'),{target:{files:[new File(['test'],'mara.webp',{type:'image/webp'})]}})
+    const use=screen.getByRole('button',{name:'Use in chats'})
+    await waitFor(()=>expect(use).toBeEnabled())
+    expect(choose).not.toHaveBeenCalled()
+    fireEvent.click(use)
+    expect(choose).toHaveBeenCalledExactlyOnceWith('portrait')
+    expect(close).toHaveBeenCalledOnce()
+})
 it('keeps records selectable when a file preview is unavailable and requires an explicit choice',async()=>{
     const choose=vi.fn(),close=vi.fn();render(<OwnedImagePickerDrawer open api={api} workspaceId={workspace} sessionKey="owner-one" onChoose={choose} onClose={close}/>)
     const image=await screen.findByRole('button',{name:'Image 1'})

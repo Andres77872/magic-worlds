@@ -36,13 +36,24 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     const found = generations.findIndex((generation) => generation.job_id === images?.selectedJobId)
     const index = found >= 0 ? found : generations.length - 1
     const selected = generations[index]
-    const regenerate = (generation?: ChatImageGeneration) => actions?.regenerate(messageId, regenerateOptions(generation))
+    const next = selected && actions?.quickOptions ? actions.quickOptions(selected) : undefined
+    const regenerate = (generation?: ChatImageGeneration) => {
+        if (!generation && actions?.openScene) return actions.openScene(messageId)
+        if (generation && next === null) return actions?.openDetails?.(messageId, generation.job_id)
+        actions?.regenerate(messageId, next ?? regenerateOptions(generation))
+    }
     const startFailure = images?.startFailure
-    const retryStart = () => { if (startFailure) actions?.regenerate(messageId, retryOptions(startFailure)) }
+    const retryStart = () => {
+        if (!startFailure) return
+        if (startFailure.retry) actions?.regenerate(messageId, startFailure.retry)
+        else if (actions?.openScene) actions.openScene(messageId)
+        else actions?.regenerate(messageId, retryOptions(startFailure))
+    }
 
     let body: ReactNode = null
     if (selected) {
-        body = <GenerationBody messageId={messageId} generation={selected} actions={actions} onRegenerate={() => regenerate(selected)} />
+        body = <GenerationBody messageId={messageId} generation={selected} actions={actions} onRegenerate={() => regenerate(selected)}
+            nextCost={next === undefined ? selected.credit_cost : next?.maxCredits} />
     } else if (startFailure) {
         body = <FailureNotice messageId={messageId} failure={startFailure} actions={actions} onRetry={retryStart} />
     } else if (images?.scheduled && images.stalled) {
@@ -53,7 +64,7 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
         )
     } else if (images?.scheduled) {
         body = <SceneImagePlaceholder stage="starting" />
-    } else if (hasPrompt && canGenerate) {
+    } else if ((hasPrompt || actions?.openScene) && canGenerate) {
         body = (
             <Button variant="ghost" size="sm" className="self-start" iconLeft={<Icon icon={ImagePlus} size={16} />} onClick={() => regenerate()}>
                 {t('interaction.image.generate')}
@@ -89,11 +100,12 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     )
 }
 
-function GenerationBody({ messageId, generation, actions, onRegenerate }: {
+function GenerationBody({ messageId, generation, actions, onRegenerate, nextCost }: {
     messageId: number
     generation: ChatImageGeneration
     actions: ChatImageActions | null
     onRegenerate: () => void
+    nextCost?: number | null
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
@@ -114,7 +126,7 @@ function GenerationBody({ messageId, generation, actions, onRegenerate }: {
                     </SceneImageNotice>
                 )
             }
-            const cost = generation.credit_cost ?? 0
+            const cost = nextCost ?? 0
             const regenerateLabel = cost > 0 ? t('interaction.image.regenerateCost', { count: cost }) : t('interaction.image.regenerate')
             const overlay = (
                 <>
@@ -154,15 +166,21 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
-    const creditMessage = llmRecoveryMessage(failure.error, t)
-    if (creditMessage) return <SceneImageNotice>{creditMessage}</SceneImageNotice>
+    const creditMessage = llmRecoveryMessage({ code: failure.error.code?.toUpperCase() }, t)
+    if (creditMessage) return <SceneImageNotice action={canGenerate && actions?.openScene &&
+        <NoticeButton icon={ImagePlus} onClick={() => actions.openScene?.(messageId)}>{t('chatImages.details.title')}</NoticeButton>}>
+        {creditMessage}
+    </SceneImageNotice>
     if (isKeyNeeded(failure.error)) {
         const addKey = actions?.addKeyAndGenerate
         return (
             <SceneImageNotice
                 tone="quiet"
                 action={canGenerate && addKey && (
-                    <NoticeButton icon={KeyRound} onClick={() => addKey(messageId, { provider: failure.provider ?? 'fal', imageProfileId: failure.image_profile_id })}>
+                    <NoticeButton icon={KeyRound} onClick={() => addKey(messageId, {
+                        provider: failure.provider ?? 'fal', imageProfileId: failure.image_profile_id,
+                        ...(failure.retry ? { options: failure.retry } : {}),
+                    })}>
                         {t('interaction.image.addKeyAndGenerate')}
                     </NoticeButton>
                 )}
@@ -177,7 +195,7 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
     }
     return (
         <SceneImageNotice action={canGenerate && <NoticeButton icon={RotateCcw} onClick={onRetry}>{t('interaction.image.retry')}</NoticeButton>}>
-            {failure.error.detail || t('interaction.image.failed')}
+            {failure.requestId ? t('chatImages.visual.unconfirmed') : failure.error.detail || t('interaction.image.failed')}
         </SceneImageNotice>
     )
 }
