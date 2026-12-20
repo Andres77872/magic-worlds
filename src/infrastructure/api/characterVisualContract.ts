@@ -1,4 +1,4 @@
-import { CELL_EPSILON, VISUAL_KINDS, type CharacterVisual, type SceneReference, type VisualSelection, type SceneView,
+import { CELL_EPSILON, MAX_GRID_CELLS, STUDIO_OPERATIONS, VISUAL_KINDS, type VisualSuggestion, type CharacterVisual, type SceneReference, type VisualSelection, type SceneView,
     type VisualResource, type SheetCell, type ViewChoice, type VisualTemplate } from '@/shared/types/characterVisual.types'
 
 // job_file.asset_id and tb_card.card_id. The client builds protected paths from ids only.
@@ -11,6 +11,17 @@ function revision(value: unknown): value is number {
 
 const asset = (v: unknown): v is string => typeof v === 'string' && ASSET_ID.test(v)
 const positive = (v: unknown): v is number => revision(v) && v > 0
+
+/** Both assistants use the same schema. A proposal cannot supply files or a budget. */
+export function isVisualSuggestion(value: unknown): value is VisualSuggestion {
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+        || Object.keys(value).some(key => !['kind', 'instruction', 'position', 'operation'].includes(key))) return false
+    const { kind, instruction, position, operation } = value as VisualSuggestion
+    return VISUAL_KINDS.includes(kind) && typeof instruction === 'string' && !!instruction.trim()
+        && (operation === undefined || STUDIO_OPERATIONS.includes(operation))
+        && (position === undefined || positive(position) && position <= MAX_GRID_CELLS
+            && (kind === 'expressions' || kind === 'poses') && operation !== 'create' && operation !== 'manage')
+}
 const relative = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1
 const cell = (r: SheetCell) => r && relative(r.x) && relative(r.y) && relative(r.width) && relative(r.height)
     && r.width > 0 && r.height > 0 && r.x + r.width <= 1 + CELL_EPSILON && r.y + r.height <= 1 + CELL_EPSILON

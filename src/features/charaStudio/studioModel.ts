@@ -1,8 +1,10 @@
 import type { ImageChoice } from '@/features/imageProfiles/useImageGenerationProfile'
 import type { TFunction } from 'i18next'
-import { CELL_EPSILON, VISUAL_KINDS, type CharacterVisual, type SheetCell, type StudioInput, type StudioRequest, type VisualKind,
+import type { RefObject } from 'react'
+import { CELL_EPSILON, MAX_GRID_CELLS, type CharacterVisual, type SheetCell, type StudioInput, type StudioRequest, type VisualKind,
     type VisualResource, type VisualSuggestion, type VisualTemplate } from '@/shared/types/characterVisual.types'
 import { ownedImageUrl } from '@/shared/imageAssets'
+import { isVisualSuggestion } from '@/infrastructure/api/characterVisualContract'
 import type { useCharacterVisual } from '@/features/creation/character/useCharacterVisual'
 
 type CharacterMedia = ReturnType<typeof useCharacterVisual>
@@ -21,6 +23,8 @@ export interface Identity {
     description: string
 }
 export interface StudioProps extends Identity {
+    /** The assistant owns the surrounding dialog and the narrative editor. */
+    assistant?: { onBusy: (busy: boolean) => void; scroll: RefObject<HTMLDivElement | null>; onDirty?: (dirty: boolean) => void }
     imageChoice?: ImageChoice
     cardId: string | null
     cover?: string
@@ -43,9 +47,7 @@ export interface StudioProps extends Identity {
 
 export const BASICS: VisualKind[] = ['portrait', 'expressions', 'body', 'poses']
 export const EXTRA: VisualKind[] = ['angles', 'outfits', 'scene', 'custom']
-// Each selectable cell needs an accessible DOM target. Guard the editor against
-// exhausting the tab's memory before allocating a grid from numeric user input.
-export const MAX_GRID_CELLS = 1024
+export { MAX_GRID_CELLS }
 export const validGrid = (columns: number, rows: number) => Number.isSafeInteger(columns)
     && Number.isSafeInteger(rows) && columns > 0 && rows > 0 && columns * rows <= MAX_GRID_CELLS
 
@@ -114,16 +116,58 @@ export function namedPositions(message: string) {
         position: Number(number),
     }))
 }
+function requestedTemplate(words: string): VisualKind | undefined {
+    if (/\b(ilustra\w* (?:la |una )?escena|illustrate (?:the |a )?scene)\b/.test(words)) return 'scene'
+    if (/\b(cuerpo (?:completo|entero)|full[ -]body|head to toe)\b/.test(words)) return 'body'
+    if (/\b(poses|posturas)\b/.test(words)) return 'poses'
+    if (/\b(expresiones|gestos|expressions|gestures)\b/.test(words)) return 'expressions'
+    if (/\b(retrato|portada|portrait|cover)\b/.test(words)) return 'portrait'
+    if (/\b(atuendos?|outfits?)\b/.test(words)) return 'outfits'
+    if (/\b(angulos|angles)\b/.test(words)) return 'angles'
+    if (/\b(pose|postura)\b/.test(words)) return 'poses'
+    if (/\b(expresion|gesto|expression|gesture)\b/.test(words)) return 'expressions'
+    if (/\b(chara studio|lamina|image|imagen|ilustracion|illustration)\b/.test(words)) return 'portrait'
+}
+
 export function suggestionFromMessage(instruction: string): VisualSuggestion | undefined {
     if (!instruction.trim()) return
     const [first] = namedPositions(instruction)
     if (first?.kind) return { position: first.position, kind: first.kind, instruction }
-    const kind = /\b(poses?|posturas?)\b/i.test(instruction) ? 'poses'
-        : /\b(expresiones|expresi[oó]n|gestos?|expressions?)\b/i.test(instruction) ? 'expressions'
-        : /\b(cuerpo (?:completo|entero)|full[ -]body|head to toe)\b/i.test(instruction) ? 'body'
-        : /\b(retrato|portada|portrait|cover)\b/i.test(instruction) ? 'portrait' : undefined
-    return kind ? { kind, instruction } : undefined
+    const words = instruction.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    const manage = /\b(referencia (?:del |de |para (?:el |los )?)?chats?|chat reference|historial de imagenes|image history|cambiar? (?:de |la )?lamina|switch sheet)\b/.test(words)
+        || /\b(usar?|set|use)\b/.test(words) && /\b(portada|cover|usar? en chats|use in chats)\b/.test(words)
+        || /\b(organiza\w*|ordena\w*|recupera\w*|restaura\w*|organize|restore|recover)\b/.test(words)
+            && /\b(imagenes|retratos?|laminas?|images?|portraits?|sheets?)\b/.test(words)
+    const repeat = /\b(regener\w*|rehaz|redraw|redo|repite|vuelve a generar)\b/.test(words)
+    // Weak words such as "expression" or "poses" also occur in narrative
+    // requests. Never steer a greeting or backstory to Studio on those alone.
+    const explicit = /\b(chara studio|retrato|portada|portrait|lamina|images?|imagen|ilustracion|illustration|dibuja\w*|draw)\b/.test(words)
+    if (!explicit && !manage && /\b(saludo|historia|trasfondo|dialogo|texto|greeting|story|backstory|dialogue|text)\b/.test(words)) return
+    const kind = requestedTemplate(words) ?? (repeat && /\b(los|all) (?:8|ocho|eight)\b/.test(words)
+        ? 'expressions' : manage ? 'portrait' : undefined)
+    if (!kind) return
+    const operation = manage ? 'manage' : repeat ? 'regenerate'
+        : /\b(edita\w*|cambia\w*|modifica\w*|retoca\w*|edit|change|modify|retouch)\b/.test(words) ? 'edit'
+        : /\b(crea\w*|genera\w*|dibuja\w*|nuev[ao]|draw|new|make)\b/.test(words) ? 'create' : undefined
+    return { kind, instruction, ...(operation && { operation }) }
 }
+
+/** Explicit composer entry. Unrecognized text stays editable, without a model call. */
+export function studioIdea(text: string): VisualSuggestion {
+    return suggestionFromMessage(text) ?? { kind: 'portrait', instruction: text.trim() }
+}
+
+/** The shared card release also serves older Worlds installations. It supplies
+ * the template and art direction. Only the author's own request can fill a
+ * missing action. Never infer one from the assistant's prose. */
+export function completeStudioIdea(idea: VisualSuggestion | undefined, question?: string) {
+    if (!idea || idea.operation || idea.position != null || !question) return idea
+    const request = suggestionFromMessage(question)
+    if (!request || request.kind !== idea.kind) return idea
+    if (request.position != null) return { ...idea, position: request.position }
+    return request.operation ? { ...idea, operation: request.operation } : idea
+}
+
 /** A card assistant suggestion is data, never an action. Ignore prose, other tools and malformed turns. */
 export function readSuggestion(calls: unknown): VisualSuggestion | undefined {
     if (!Array.isArray(calls)) return
@@ -132,10 +176,7 @@ export function readSuggestion(calls: unknown): VisualSuggestion | undefined {
         const args = call?.function?.arguments
         try {
             const value = (typeof args === 'string' ? JSON.parse(args) : args)?.visual_suggestion
-            if (!value || !VISUAL_KINDS.includes(value.kind) || typeof value.instruction !== 'string' || !value.instruction.trim()) continue
-            if (value.position != null && (!Number.isSafeInteger(value.position) || value.position < 1
-                || value.kind !== 'expressions' && value.kind !== 'poses')) continue
-            return { kind: value.kind, instruction: value.instruction, ...(value.position && { position: value.position }) }
+            if (isVisualSuggestion(value)) return value
         } catch { /* A partial streamed tool call has no action. */ }
     }
 }

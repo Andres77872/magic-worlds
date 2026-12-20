@@ -4,6 +4,20 @@ import { isAppAssistantRun, isAppContentHit, isAppEvidence, isAppToolCapabilitie
 import { toolCapabilities, allSourceTools } from '@/features/appAssistant/appAssistantTools.fixtures'
 
 describe('app tool wire contracts', () => {
+    it('accepts an editable visual suggestion only for the authorized kind and the saved receipt, with no private file', () => {
+        const suggestion = { kind: 'poses', position: 3, operation: 'edit', instruction: 'Look left.' }
+        const studio = { ref: savedRun.actions[0].ref, suggestion }
+        expect(isAppAssistantRun({ ...savedRun, studio })).toBe(true)
+        expect(isAppAssistantRun({ ...savedRun, actions: [], studio: { ...studio, ref: null } })).toBe(true)
+        for (const ref of [null, { kind: 'world', id: 'w1' }, { ...studio.ref, id: 'another' }]) {
+            expect(isAppAssistantRun({ ...savedRun, studio: { ...studio, ref } })).toBe(false)
+        }
+        for (const fields of [{ position: 0 }, { position: 1.5 }, { operation: 'create' }, { instruction: '  ' },
+            { operation: 'run' }, { kind: 'portrait' }, { source_asset_id: 'private' }, { max_credits: 4 }]) {
+            expect(isAppAssistantRun({ ...savedRun, studio: { ...studio, suggestion: { ...suggestion, ...fields } } })).toBe(false)
+        }
+        expect(isAppAssistantRun({ ...savedRun, sources: ['guide'], studio })).toBe(false)
+    })
     it('measures a search hit as the server does, in characters rather than UTF-16 units', () => {
         // The server cuts a description at 220 characters; emoji count once there and twice in a JS string.
         const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: '🌊'.repeat(220), revision: 'r1', href: '#/library', match: 'title' }

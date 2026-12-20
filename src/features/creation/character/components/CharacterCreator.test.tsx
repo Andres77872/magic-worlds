@@ -209,6 +209,26 @@ describe('CharacterCreator AI generation', () => {
         mocks.createCharacter.mockResolvedValue({ id: 'char-1', name: 'Nyra', race: 'moon elf' })
     })
 
+    it('opens Chara Studio from the character assistant over the unsaved form and returns to the same message', async () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+        const chat = within(screen.getByRole('dialog', { name: /card assistant/i }))
+        const input = chat.getByRole('textbox')
+        fireEvent.change(input, { target: { value: 'Crea un retrato bajo la lluvia' } })
+        const studio = chat.getByRole('button', { name: 'Chara Studio' })
+        await waitFor(() => expect(studio).toBeEnabled())
+        fireEvent.click(studio)
+        const editor = within(await screen.findByRole('dialog', { name: 'Chara Studio' }))
+        expect(editor.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-pressed', 'true')
+        expect(editor.getByRole('textbox', { name: 'Art direction' })).toHaveValue('Crea un retrato bajo la lluvia')
+        fireEvent.click(editor.getByRole('button', { name: 'Back to the assistant' }))
+        expect(input).toHaveValue('Crea un retrato bajo la lluvia')
+        expect(mocks.setPage).not.toHaveBeenCalled()
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+        expect(mocks.generateCardPortrait).not.toHaveBeenCalled()
+    })
+
     it('sends a creator conversation turn and populates the creator in edit mode (no navigation)', async () => {
         render(<CharacterCreator />)
 

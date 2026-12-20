@@ -1,16 +1,18 @@
 /**
- * In-app product docs (#/docs): a candlelit hero, a Guide / Roadmap view switch
- * (WAI-ARIA tabs) with one search that narrows whichever view is open, and
- * linkable state in the hash (`#/docs?view=roadmap&section=novel-studio`).
+ * In-app product docs (#/docs): a candlelit hero, a view switch (WAI-ARIA tabs)
+ * with one search that narrows whichever view is open, and linkable state in
+ * the hash (`#/docs?view=roadmap&section=novel-studio`).
  *
  * - Guide: "On this page" nav + data-driven sections (GuideView).
+ * - MCP: the connector for other apps (McpView).
+ * - Chara Studio: a character's images, from the first portrait to a chat scene (CharaStudioDocsView).
  * - Roadmap: featured initiatives with phases + every area by status (RoadmapView).
  *
- * Guide and Roadmap share a search and the account's feature-access snapshot.
+ * The views share a search and the account's feature-access snapshot.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpenText, Info, Plug, Route } from 'lucide-react'
+import { BookOpenText, Info, Palette, Plug, Route } from 'lucide-react'
 import { useAuth, useNavigation } from '@/app/hooks'
 import { docsHeroArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
@@ -19,6 +21,8 @@ import { isRouteFeatureEnabled } from '@/app/router/linkAvailability'
 import { pageHash } from '@/features/gallery/galleryLinks'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { Button, Icon, IconTile, PageHeader, TabPanel, Tabs, tabPanelId, useIsDesktop, type TabOption } from '@/ui/primitives'
+import { CharaStudioDocsView } from './charaStudio/CharaStudioDocsView'
+import { charaStudioSearchBlocks } from './charaStudioContent'
 import { DOC_SECTION_IDS, getDocsContent, sectionSearchBlocks } from './docsContent'
 import { mcpSearchBlocks } from './mcpContent'
 import { roadmapSearchBlocks, type RoadmapInitiativeId } from './roadmapContent'
@@ -68,11 +72,13 @@ export function DocsPage() {
     // Rebuild the search index with the current copy and available destinations.
     const searchIndex = useMemo(() => docs.sections.map((section) => [section.id, sectionSearchBlocks(docs, section.id)] as const), [docs])
     const mcpIndex = useMemo(() => mcpSearchBlocks(docs.mcpGuide), [docs.mcpGuide])
+    const charaStudioIndex = useMemo(() => charaStudioSearchBlocks(docs.charaStudioGuide), [docs.charaStudioGuide])
     const roadmapIndex = useMemo(() => roadmapSearchBlocks(docs.roadmap), [docs.roadmap])
     const filtering = normalized.length > 0
     // Each view looks for the phrase while it holds it, and for its words otherwise.
     const guideNeedles = useMemo(() => docsNeedles(normalized, searchIndex.flatMap(([, blocks]) => blocks)), [searchIndex, normalized])
     const mcpNeedles = useMemo(() => docsNeedles(normalized, mcpIndex), [mcpIndex, normalized])
+    const charaStudioNeedles = useMemo(() => docsNeedles(normalized, charaStudioIndex), [charaStudioIndex, normalized])
     const roadmapNeedles = useMemo(() => docsNeedles(normalized, roadmapIndex), [roadmapIndex, normalized])
     const matchedIds = useMemo(
         () => (filtering
@@ -85,6 +91,10 @@ export function DocsPage() {
         () => mcpIndex.filter((block) => matchesDocsQuery(block, mcpNeedles)).length,
         [mcpIndex, mcpNeedles],
     )
+    const charaStudioMatches = useMemo(
+        () => charaStudioIndex.filter((block) => matchesDocsQuery(block, charaStudioNeedles)).length,
+        [charaStudioIndex, charaStudioNeedles],
+    )
     const roadmapMatches = useMemo(
         () => roadmapIndex.filter((block) => matchesDocsQuery(block, roadmapNeedles)).length,
         [roadmapIndex, roadmapNeedles],
@@ -96,7 +106,9 @@ export function DocsPage() {
           ? t('docs.search.results', { count: matchedIds?.size ?? 0 })
           : view === 'mcp'
             ? t('docs.search.mcpResults', { count: mcpMatches })
-            : t('docs.search.roadmapResults', { count: roadmapMatches })
+            : view === 'chara-studio'
+              ? t('docs.search.charaStudioResults', { count: charaStudioMatches })
+              : t('docs.search.roadmapResults', { count: roadmapMatches })
 
     useEffect(() => {
         const { view: targetView, section } = route
@@ -142,6 +154,19 @@ export function DocsPage() {
         }
     }
 
+    const jumpInCharaStudio = (anchor: string) => {
+        navigate({ view: 'chara-studio', section: anchor })
+    }
+
+    const openCharaStudioGuide = (anchor?: string) => {
+        if (anchor) {
+            jumpInCharaStudio(anchor)
+        } else {
+            navigate({ view: 'chara-studio', section: null })
+            afterPaint(() => scrollDocsTargetIntoView(TOOLBAR_ID))
+        }
+    }
+
     const jumpInRoadmap = (anchor: string) => {
         navigate({ view: 'roadmap', section: anchor })
     }
@@ -169,20 +194,29 @@ export function DocsPage() {
         else setPage(page)
     }
 
+    // The studio follows the same availability as its App map entry.
+    const openCharaStudio = isRouteFeatureEnabled('chara-studio', pageHash('chara-studio'))
+        ? (hash?: string) => goToPage('chara-studio', true, hash)
+        : undefined
+
     const viewOptions: TabOption<DocsView>[] = [
         { value: 'guide', label: docs.views.guide, icon: <Icon icon={BookOpenText} size={16} /> },
         { value: 'mcp', label: docs.views.mcp, icon: <Icon icon={Plug} size={16} /> },
+        { value: 'chara-studio', label: docs.views.charaStudio, icon: <Icon icon={Palette} size={16} /> },
         { value: 'roadmap', label: docs.views.roadmap, icon: <Icon icon={Route} size={16} /> },
     ]
     const actions = docs.primaryActions.filter((action) => isPageFeatureEnabled(action.page))
     const primaryPage = actions.some((action) => action.page === 'adventure') ? 'adventure' : actions[0]?.page
-    const activeNeedles = view === 'guide' ? guideNeedles : view === 'mcp' ? mcpNeedles : roadmapNeedles
+    const activeNeedles =
+        view === 'guide' ? guideNeedles : view === 'mcp' ? mcpNeedles : view === 'chara-studio' ? charaStudioNeedles : roadmapNeedles
     const searchPlaceholder =
         view === 'guide'
             ? docs.search.placeholder
             : view === 'mcp'
               ? docs.search.placeholderMcp
-              : docs.search.placeholderRoadmap
+              : view === 'chara-studio'
+                ? docs.search.placeholderCharaStudio
+                : docs.search.placeholderRoadmap
 
     return (
         <DocsQueryContext.Provider value={activeNeedles}>
@@ -227,7 +261,8 @@ export function DocsPage() {
                                 idBase={VIEW_ID}
                                 aria-label={docs.views.label}
                                 variant="pill"
-                                className="self-start"
+                                // Four views do not fit one row on a phone: two rows of two there.
+                                className="self-start max-sm:grid max-sm:w-full max-sm:grid-cols-2"
                             />
                             <DocsSearchField
                                 inputRef={searchRef}
@@ -256,14 +291,20 @@ export function DocsPage() {
                         onBackToTop={backToToc}
                         onOpenPage={goToPage}
                         onOpenMcp={openMcp}
+                        onOpenCharaStudioGuide={openCharaStudioGuide}
+                        onOpenCharaStudio={openCharaStudio && (() => openCharaStudio())}
                         onOpenRoadmap={openRoadmap}
                         mcpMatches={mcpMatches ? t('docs.search.mcpResults', { count: mcpMatches }) : undefined}
+                        charaStudioMatches={charaStudioMatches ? t('docs.search.charaStudioResults', { count: charaStudioMatches }) : undefined}
                         roadmapMatches={roadmapMatches ? t('docs.search.roadmapResults', { count: roadmapMatches }) : undefined}
                         empty={docs.search.empty}
                     />
                 </TabPanel>
                 <TabPanel value="mcp" idBase={VIEW_ID} active={view}>
                     <McpView mcp={docs.mcpGuide} onJump={jumpInMcp} onOpenAssistant={() => goToPage('assistant', true)} />
+                </TabPanel>
+                <TabPanel value="chara-studio" idBase={VIEW_ID} active={view}>
+                    <CharaStudioDocsView guide={docs.charaStudioGuide} onJump={jumpInCharaStudio} onOpenStudio={openCharaStudio} />
                 </TabPanel>
                 <TabPanel value="roadmap" idBase={VIEW_ID} active={view}>
                     <RoadmapView roadmap={docs.roadmap} onJump={jumpInRoadmap} />

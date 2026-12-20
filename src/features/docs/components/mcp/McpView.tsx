@@ -19,8 +19,9 @@ import {
     ShieldCheck,
     Sparkles,
 } from 'lucide-react'
-import { Badge, Button, Callout, Card, Eyebrow, Icon, IconTile, PageHeader, Tag, cx } from '@/ui/primitives'
+import { Badge, Button, Callout, Card, Eyebrow, Icon, IconTile, PageHeader, Tag } from '@/ui/primitives'
 import { writeClipboardText } from '@/ui/components/common/clipboard'
+import { CopyableBlock } from '../CopyableBlock'
 import { HighlightText } from '../HighlightText'
 import { matchesDocsQuery, useDocsQuery } from '../docsQuery'
 import { AvailabilityNote } from '../guide/GuideBlocks'
@@ -43,61 +44,6 @@ interface McpViewProps {
     onJump: (anchor: string) => void
     /** Open the General assistant page (hidden when account lacks access). */
     onOpenAssistant: () => void
-}
-
-function CopyableBlock({
-    text,
-    copyLabel,
-    copiedLabel,
-    copyFailedLabel,
-    variant = 'code',
-}: {
-    text: string
-    copyLabel: string
-    copiedLabel: string
-    copyFailedLabel: string
-    variant?: 'code' | 'prompt'
-}) {
-    const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
-    const copy = async () => {
-        try {
-            await writeClipboardText(text)
-            setStatus('copied')
-        } catch {
-            setStatus('failed')
-        }
-    }
-
-    return (
-        <div className="flex flex-col gap-2 rounded-lg border border-line-faint bg-ink-900/90 p-3">
-            <div className="flex items-start justify-between gap-3">
-                <p
-                    className={cx(
-                        'm-0 min-w-0 flex-1 select-all wrap-anywhere',
-                        variant === 'code'
-                            ? 'font-mono text-caption leading-relaxed text-parchment-100'
-                            : 'font-narrative text-body leading-relaxed text-parchment-100',
-                    )}
-                >
-                    <HighlightText text={text} />
-                </p>
-                <Button
-                    size="xs"
-                    variant="secondary"
-                    className="shrink-0"
-                    onClick={copy}
-                    iconLeft={<Icon icon={status === 'copied' ? Check : Copy} size={14} />}
-                >
-                    <span aria-live="polite">{status === 'copied' ? copiedLabel : copyLabel}</span>
-                </Button>
-            </div>
-            {status === 'failed' && (
-                <p role="status" className="m-0 font-ui text-caption text-amber-500">
-                    {copyFailedLabel}
-                </p>
-            )}
-        </div>
-    )
 }
 
 function ServerAddressBanner({ mcp }: { mcp: DocsMcpGuide }) {

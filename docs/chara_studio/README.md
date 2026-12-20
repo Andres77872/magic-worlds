@@ -1,8 +1,16 @@
 # Chara Studio
 
-**18 de diciembre de 2026 · [MW-32](https://arz.youtrack.cloud/issue/MW-32) · Pantalla propia e integración con la API en desarrollo.**
+**19 de diciembre de 2026 · [MW-38](https://arz.youtrack.cloud/issue/MW-38) · Uso desde el asistente general y el de ficha.**
+
+[**Reporte de asistentes**](16_reporte_asistentes.md) · [**Plan, alcance y pruebas**](15_plan_asistentes.md) · [Estudio independiente · MW-32](https://arz.youtrack.cloud/issue/MW-32)
+
+**Magic tiene activas las dos revisiones privadas de ficha.** El general y las fichas nuevas y existentes devolvieron propuestas estructuradas con Haiku 5.5, Sonnet 5.5 y Sol 6.2. Sol se probó en Magic y aún carece de tarifa de plataforma en Worlds. Queda pendiente desplegar la web y la API. Consulta las [revisiones activas](16_reporte_asistentes.md#publicación-en-magic) y las [pruebas con modelos reales](16_reporte_asistentes.md#pruebas-con-modelos-reales).
+
+Desde el asistente general, activa **Biblioteca**, **Leer y buscar tarjetas** y **Crear y editar tarjetas** en Contexto. En el asistente de personaje o persona ya tienes la ficha abierta. Escribe «Cambia el gesto 5 por una sonrisa» y pulsa **Chara Studio** para preparar el cambio sin enviar un turno de texto. También puedes enviar la petición y revisar la propuesta en la conversación. Comprueba el recorte y el precio antes de generar.
 
 Abre **Recursos → Chara Studio** en la barra lateral. En inglés es **Assets → Chara Studio**. El enlace directo es [`#/chara-studio`](http://localhost:5173/#/chara-studio). Desde **Editar personaje** también puedes pulsar **Chara Studio** sin perder el borrador narrativo.
+
+La guía de uso dentro de la aplicación está en **Docs → Chara Studio** ([`#/docs?view=chara-studio`](http://localhost:5173/#/docs?view=chara-studio)). La sección **Chara Studio** de la Guía ([`#/docs?section=character-images`](http://localhost:5173/#/docs?section=character-images)) la resume y enlaza a cada parte.
 
 [**Auditoría de UX y prueba real con fal**](14_auditoria_ux.md) · [**Guía, estado y verificación**](13_chara_studio.md) · [**Plan**](10_plan_implementacion.md) · [**Maquetas**](09_maquetas_ui.md) · [**Diagnóstico inicial**](11_reporte.md) · [**PDF del plan original**](Chara-Studio-plan-y-reporte.pdf)
 
@@ -50,6 +58,8 @@ El aviso desaparece al volver a un modelo compatible. Cambiar el modelo conserva
 
 | Documento | Decisión que explica |
 |---|---|
+| [16 · Reporte de asistentes](16_reporte_asistentes.md) | Uso, límites, compatibilidad con los agentes publicados y resultados de verificación |
+| [15 · Plan de asistentes](15_plan_asistentes.md) | Acciones de imagen en ambos chats, autorización, protección del borrador y criterios de aceptación |
 | [14 · Auditoría de UX](14_auditoria_ux.md) | Generación, cambio de versión y de un solo gesto, recibos y comparación de píxeles repetible en Chromium |
 | [13 · Chara Studio](13_chara_studio.md) | Accesos, edición, créditos, pruebas y dependencias de publicación de MW-32 |
 | [12 · MVP de referencia visual](12_mvp_referencia_visual.md) | Primer recorrido con una referencia manual de MW-29 y MW-31 |

@@ -24,6 +24,9 @@ import { AssistantKnowledgePanel, type AssistantKnowledgePanelProps } from './As
 import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
 import { AppAssistantRunDetails } from './AppAssistantRunDetails'
 import { AppAssistantActivity } from './AppAssistantActivity'
+import { AssistantStudioButton, UseStudioReply } from '@/features/charaStudio/AssistantStudioButton'
+import { completeStudioIdea, suggestionFromMessage } from '@/features/charaStudio/studioModel'
+import type { StudioProposal } from '@/shared/types/characterVisual.types'
 
 export interface AppAssistantViewProps {
     signedIn: boolean
@@ -71,6 +74,8 @@ export interface AppAssistantViewProps {
     onContinueInEditor: (conversation: AssistantConversation) => void
     /** In-app links (`#/…`) inside replies; the page decides how each opens. */
     onNavigateLink: (href: string) => void
+    onStudio?: (request: StudioProposal) => void
+    studioAvailable?: boolean
     /** Drawers and modals owned by the page (focus picker, card preview). */
     overlays?: ReactNode
 }
@@ -206,6 +211,7 @@ export function AppAssistantView(props: AppAssistantViewProps) {
     const activeLabel = active ? conversationLabel(active, props.targetNames) : null
     const showWelcome = !props.turns.length && !busy && !foreign
     const offline = Boolean(props.unavailable)
+    const studio = !props.readOnly && !foreign && !offline ? props.onStudio : undefined
 
     if (!props.signedIn) {
         return (
@@ -292,6 +298,8 @@ export function AppAssistantView(props: AppAssistantViewProps) {
 
                 {!foreign && <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1 px-3 py-2 sm:px-4">
                     {props.modelControl}
+                    {studio && <AssistantStudioButton disabled={busy || !!props.sendDisabled} draft={draft.value}
+                        onPrepare={suggestion => props.studioAvailable ? studio({ ref: null, suggestion }) : setContextOpen(true)} />}
                     {props.knowledge.focus.map(ref => (
                         <Button key={ref.kind + ref.id} variant="ghost" size="sm" disabled={streaming}
                             aria-label={t('appAssistant.focus.remove', { name: ref.name })} onClick={() => props.knowledge.onRemoveFocus(ref)}>
@@ -318,9 +326,31 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                                 onSuggestion={startMessage}
                                 conversationKey={activeId}
                                 renderActivity={pending => <AppAssistantActivity pending={pending} activity={props.activity} />}
-                                renderDetails={turn => {
+                                renderDetails={(turn, next, previous) => {
                                     const run = turn.message.metadata?.app_run
-                                    return isAppAssistantRun(run, undefined, turn.message.content) ? <AppAssistantRunDetails run={run} /> : null
+                                    const valid = isAppAssistantRun(run, undefined, turn.message.content) ? run : undefined
+                                    const ready = studio && props.studioAvailable && !turn.isInterrupted && !turn.isStreaming
+                                        && turn.message.status === 'completed'
+                                    const reply = next?.message.metadata?.app_run
+                                    const paired = ready && turn.message.role === 'user' && next?.message.role === 'assistant'
+                                        && !next.isInterrupted && !next.isStreaming && next.message.status === 'completed'
+                                        && isAppAssistantRun(reply, undefined, next.message.content) ? reply : undefined
+                                    if (paired?.studio) return null
+                                    const question = previous?.message.role === 'user' && previous.message.status === 'completed'
+                                        && previous.message.conversation_id === turn.message.conversation_id ? previous.message.content : undefined
+                                    const idea = ready && turn.message.role === 'user' ? suggestionFromMessage(turn.message.content)
+                                        : ready && turn.message.role === 'assistant' ? completeStudioIdea(valid?.studio?.suggestion, question) : undefined
+                                    const target = valid?.studio?.ref ?? paired?.actions[0]?.ref
+                                    return <>
+                                        {valid && <AppAssistantRunDetails run={valid} />}
+                                        {studio && ready && valid && !valid.studio && !valid.actions.length &&
+                                            <UseStudioReply previous={previous} reply={turn} disabled={busy || !!props.sendDisabled}
+                                                onPrepare={suggestion => studio({ suggestion, ref: null })} />}
+                                        {studio && idea && <AssistantStudioButton disabled={busy || !!props.sendDisabled}
+                                            idea={idea} onPrepare={suggestion => studio({ suggestion,
+                                                ref: target?.kind === 'character' || target?.kind === 'persona'
+                                                    ? { kind: target.kind, id: target.id } : null })} />}
+                                    </>
                                 }}
                             />
                         </div>
@@ -388,6 +418,9 @@ export function AppAssistantView(props: AppAssistantViewProps) {
                 title={t('appAssistant.knowledge.title')}
                 icon={<Icon icon={SlidersHorizontal} size={18} />}
             >
+                {studio && !props.studioAvailable && <p role="status" className="mb-4 text-label text-ember-300">
+                    {t('charaStudio.assistant.permissions')}
+                </p>}
                 {context}
             </Drawer>
 

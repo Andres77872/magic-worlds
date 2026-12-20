@@ -86,7 +86,7 @@ export function VisualSheet({ studio, templates, drafts, onIdentity, onAdd, onHi
             </h2>
             {studio.race.trim() && <><span className="size-1.5 rotate-45 bg-ember-500" />
                 <span className="text-body text-parchment-200">{studio.race}</span></>}
-            {!readOnly && <IconButton label={t('charaStudio.editIdentity')} onClick={onIdentity}><Icon icon={Pencil} size={17} /></IconButton>}
+            {!readOnly && (!studio.assistant || !studio.cardId) && <IconButton label={t('charaStudio.editIdentity')} onClick={onIdentity}><Icon icon={Pencil} size={17} /></IconButton>}
         </div>
     </div>
     const disabled = visual.saving || visual.loading || readOnly
@@ -113,7 +113,7 @@ export function VisualSheet({ studio, templates, drafts, onIdentity, onAdd, onHi
     return <div className="mx-auto w-full max-w-screen-2xl flex-1 space-y-5 px-4 py-5 sm:px-7 lg:space-y-7 lg:px-9 lg:py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
             {heading}
-            <Button size="sm" variant="ghost" className="sm:hidden!" onClick={studio.onBack}>{t('charaStudio.back')}</Button>
+            {!studio.assistant && <Button size="sm" variant="ghost" className="sm:hidden!" onClick={studio.onBack}>{t('charaStudio.back')}</Button>}
             {actions}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-[1fr_1.25fr_.87fr] lg:gap-6">
@@ -162,8 +162,8 @@ export function StudioFooter({ studio, onReference, onTest, onSave }: {
             </button>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <Button variant="secondary" className="flex-1 whitespace-normal sm:flex-auto" iconLeft={<Icon icon={MessageCircle} size={17} />} onClick={onTest}>{t('charaStudio.test')}</Button>
-                <Button className="flex-1 whitespace-normal sm:flex-auto" disabled={studio.readOnly || studio.submitting || studio.visual.saving || !!(studio.cardId && studio.visual.staged)}
-                    onClick={onSave}>{t(studio.submitting ? 'common.saving' : 'charaStudio.save')}</Button>
+                {(!studio.assistant || !studio.cardId) && <Button className="flex-1 whitespace-normal sm:flex-auto" disabled={studio.readOnly || studio.submitting || studio.visual.saving || !!(studio.cardId && studio.visual.staged)}
+                    onClick={onSave}>{t(studio.submitting ? 'common.saving' : 'charaStudio.save')}</Button>}
             </div>
         </div>
     </footer>

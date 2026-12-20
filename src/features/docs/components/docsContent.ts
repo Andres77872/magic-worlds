@@ -37,6 +37,7 @@ import {
     MicOff,
     MoreHorizontal,
     Music2,
+    Palette,
     Pencil,
     Phone,
     PhoneOff,
@@ -60,11 +61,19 @@ import {
 import { docsArt } from '@/assets/marketing'
 import type { PageType } from '@/shared'
 import { isFeatureEnabled, type FrontendFeatureFlag } from '@/shared/featureFlags'
+import {
+    CHARA_STUDIO_SECTION_ID,
+    charaStudioExportLines,
+    charaStudioSearchBlocks,
+    getCharaStudioContent,
+    type DocsCharaStudioGuide,
+} from './charaStudioContent'
 import { foldDocsText } from './docsQuery'
 import { getMcpContent, MCP_ADDRESS, mcpExportLines, mcpSearchBlocks, type DocsMcpGuide } from './mcpContent'
 import { getRoadmapContent, roadmapSearchBlocks, type DocsAccess, type DocsRoadmap } from './roadmapContent'
 
-export { mcpExportLines }
+export { CHARA_STUDIO_SECTION_ID, charaStudioExportLines, mcpExportLines }
+export type { DocsCharaStudioGuide } from './charaStudioContent'
 export type { DocsMcpGuide } from './mcpContent'
 export type { DocsRoadmap, DocsRoadmapItem, RoadmapDoneEntry, RoadmapInitiative, RoadmapPhase, RoadmapStage, PhaseStatus } from './roadmapContent'
 
@@ -144,6 +153,7 @@ export interface DocsContent {
     }
     sections: NavSection[]
     mcpGuide: DocsMcpGuide
+    charaStudioGuide: DocsCharaStudioGuide
     roadmap: DocsRoadmap
     primaryActions: ActionTarget[]
     quickStart: GuideItem[]
@@ -173,6 +183,7 @@ export interface DocsContent {
         label: string
         placeholder: string
         placeholderMcp: string
+        placeholderCharaStudio: string
         placeholderRoadmap: string
         clear: string
         shortcutHint: string
@@ -182,6 +193,7 @@ export interface DocsContent {
         label: string
         guide: string
         mcp: string
+        charaStudio: string
         roadmap: string
     }
     nav: {
@@ -205,6 +217,7 @@ type SectionId =
     | 'map'
     | 'library'
     | 'cards'
+    | 'charaStudio'
     | 'play'
     | 'aiSettings'
     | 'assistant'
@@ -259,6 +272,7 @@ const SECTION_SOURCES: readonly SectionSource[] = [
     { id: 'map', key: 'map', icon: Info },
     { id: 'library', key: 'library', icon: Search },
     { id: 'cards', key: 'cards', icon: Users },
+    { id: CHARA_STUDIO_SECTION_ID, key: 'charaStudio', icon: Palette },
     { id: 'play', key: 'play', icon: Swords },
     { id: 'ai-settings', key: 'aiSettings', icon: Sparkles, tone: 'arcane' },
     { id: 'assistant', key: 'assistant', icon: Bot, tone: 'arcane' },
@@ -338,6 +352,8 @@ const CARD_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'identity', icon: UserCircle },
     { key: 'prose', icon: BookOpenText },
     { key: 'charaStudio', icon: Images },
+    { key: 'studioAssistants', icon: Bot, tone: 'arcane' },
+    { key: 'studioSheets', icon: Images },
     { key: 'attributes', icon: Wand2 },
     { key: 'triggers', icon: Tags },
     { key: 'assistant', icon: Bot, tone: 'arcane', badge: true },
@@ -541,6 +557,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
             note: noteFor(SECTION_FEATURES[section.id]),
         })),
         mcpGuide: getMcpContent(t, accountAccess),
+        charaStudioGuide: getCharaStudioContent(t),
         roadmap: getRoadmapContent(t, accountAccess),
         primaryActions: PRIMARY_ACTION_SOURCES.map((action) => ({
             icon: action.icon,
@@ -592,6 +609,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
             label: t('docs.search.label'),
             placeholder: t('docs.search.placeholder'),
             placeholderMcp: t('docs.search.placeholderMcp'),
+            placeholderCharaStudio: t('docs.search.placeholderCharaStudio'),
             placeholderRoadmap: t('docs.search.placeholderRoadmap'),
             clear: t('docs.search.clear'),
             shortcutHint: t('docs.search.shortcutHint'),
@@ -601,6 +619,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
             label: t('docs.views.label'),
             guide: t('docs.views.guide'),
             mcp: t('docs.views.mcp'),
+            charaStudio: t('docs.views.charaStudio'),
             roadmap: t('docs.views.roadmap'),
         },
         nav: {
@@ -619,7 +638,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
     }
 }
 
-/** The guide cards a section renders, by section id (empty for map/roadmap/practices). */
+/** The guide cards a section renders, by section id (empty for the map, practices and the sections that summarize another view). */
 export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[] {
     switch (sectionId) {
         case 'start':
@@ -657,7 +676,8 @@ export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[]
  * not scattered across the section. Derived from the existing content so
  * search needs no extra keys; called once per section, memoized in the view.
  * The roadmap section indexes every roadmap entry, so a roadmap term found
- * from the Guide surfaces its summary and the link into the Roadmap view.
+ * from the Guide surfaces its summary and the link into the Roadmap view. The
+ * MCP and Chara Studio sections index their own views the same way.
  */
 export function sectionSearchBlocks(docs: DocsContent, sectionId: string): string[] {
     const section = docs.sections.find((entry) => entry.id === sectionId)
@@ -670,6 +690,10 @@ export function sectionSearchBlocks(docs: DocsContent, sectionId: string): strin
         case 'mcp':
             heading.push(docs.mcpGuide.title, docs.mcpGuide.intro, docs.mcpGuide.teaser.summary, docs.mcpGuide.teaser.clientsBadge)
             blocks.push(...mcpSearchBlocks(docs.mcpGuide))
+            break
+        case CHARA_STUDIO_SECTION_ID:
+            heading.push(docs.charaStudioGuide.teaser.summary, docs.charaStudioGuide.teaser.templatesBadge)
+            blocks.push(...charaStudioSearchBlocks(docs.charaStudioGuide))
             break
         case 'roadmap':
             heading.push(docs.roadmap.title, docs.roadmap.intro, docs.roadmap.reviewed, docs.roadmap.note)

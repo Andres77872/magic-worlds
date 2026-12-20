@@ -16,13 +16,15 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  * Clicking a record link (or a card's View) previews it over the thread; a
  * card's Open, and every other link in a reply, opens in a new browser tab.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LorebookProposals } from '@/features/lorebook/components/LorebookProposals'
 import { useAuth, useData, useFloatingWindows, useLanguage, useNavigation } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import type { PageType } from '@/shared'
+import type { StudioProposal } from '@/shared/types/characterVisual.types'
+import { LoadingSpinner } from '@/ui/components'
 import { isContentTypeFeatureEnabled,isNovelsFeatureEnabled } from '@/shared/featureFlags'
 import type { AssistantConversation } from '@/shared/types/assistant.types'
 import { buildCardEditHash, buildLinkedEditorHash, pageHash } from '@/features/gallery/galleryLinks'
@@ -56,6 +58,7 @@ import type { AppAssistantTools, AssistantContentKind, AssistantSource } from '@
 import { invalidateRemotePreview } from '../hoverCards/hoverCardCache'
 
 const contextSources = new Set<AssistantSource>(KNOWLEDGE_SOURCE_KEYS)
+const AppAssistantStudio = lazy(() => import('./AppAssistantStudio'))
 
 function conversationIdFromHash(hash: string): number | null {
     const [, query = ''] = hash.split('?')
@@ -132,6 +135,16 @@ export function AppAssistantPage() {
             if (code === 'ASSISTANT_TOOLSET_DISABLED' || code === 'ASSISTANT_TOOL_UNAVAILABLE') toolSettings.refresh()
         },
     })
+
+    const studioScope = JSON.stringify([accountKey, selectedWorkspaceId, assistant.activeConversation?.conversation_id])
+    const [studio, setStudio] = useState<{ scope: string; request: StudioProposal }>()
+    const studioOffered = isAuthenticated && !!workspaceApi && !!selectedWorkspaceId && !readOnly && !assistant.unavailable
+        && toolSettings.capabilities?.enabled && toolSettings.capabilities.cards_edit && !toolSettings.failed
+        && (!assistant.activeConversation || assistant.activeConversation.kind === 'app'
+            && (!assistant.activeConversation.organization?.workspace_id
+                || assistant.activeConversation.organization.workspace_id === selectedWorkspaceId))
+    const canUseStudio = !!studioOffered && !toolSettings.busy && tools.toolsets.cards_edit && tools.toolsets.cards_read
+    if (studio && (!canUseStudio || studio.scope !== studioScope)) setStudio(undefined)
 
     const refreshedRuns = useRef(new Set<string>())
     useEffect(() => {
@@ -336,6 +349,8 @@ export function AppAssistantPage() {
                         loading: knowledge.resourcesLoading,
                     }}
                     modelControl={modelControl}
+                    studioAvailable={canUseStudio}
+                    onStudio={studioOffered ? request => setStudio({ scope: studioScope, request }) : undefined}
                     keyBar={<KeyBar features="app_assistant" className="mb-2" />}
                     sendGate={keyGate.ensure}
                     sendDisabled={toolSettings.busy}
@@ -377,6 +392,10 @@ export function AppAssistantPage() {
                     onNavigateLink={navigateLink}
                     overlays={(
                         <>
+                            {canUseStudio && studio?.scope === studioScope && selectedWorkspaceId && <Suspense fallback={<LoadingSpinner />}>
+                                <AppAssistantStudio request={studio.request} workspaceId={selectedWorkspaceId}
+                                    characters={knowledge.library.characters} onClose={() => setStudio(undefined)} />
+                            </Suspense>}
                             <AssistantFocusPicker
                                 open={pickerOpen}
                                 onClose={() => setPickerOpen(false)}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { userEvent, within } from 'storybook/test'
 import { i18n } from '@/app/i18n'
+import { useTranslation } from 'react-i18next'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture } from '@/features/credits/credit.fixtures'
 import { gptProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
@@ -15,6 +16,9 @@ import body from '@/test/fixtures/charaStudio/body.webp'
 import faces from '@/test/fixtures/charaStudio/faces.webp'
 import poses from '@/test/fixtures/charaStudio/poses.webp'
 import CharaStudio from './CharaStudio'
+import AssistantStudioDialog from './AssistantStudioDialog'
+import { AssistantStudioButton } from './AssistantStudioButton'
+import { createWorkspaceTestState, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { grid, type Identity, type Library, type StudioApi, type VisualState } from './studioModel'
 
 const artwork: Record<string, string> = { cover, blue, body, faces, poses }
@@ -55,7 +59,10 @@ function initial(): Library {
     }
 }
 
-function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' }) {
+function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' | 'assistant' }) {
+    const { t, i18n: locale } = useTranslation()
+    const [open, setOpen] = useState(true)
+    const [workspace] = useState(() => createWorkspaceTestState({ api: apiService, selectedWorkspaceId: workspaceId }))
     const [identity, setIdentity] = useState<Identity>({ name: 'Mara', race: 'Cartographer', description: '' })
     const [library, setLibrary] = useState<Library>(() => state === 'empty' ? { primary_asset_id: null } : initial())
     const [url, setUrl] = useState<string | undefined>(state === 'empty' ? undefined : ownedImageUrl('cover'))
@@ -74,13 +81,19 @@ function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'fai
             return true
         },
     }
-    return <CreditsContext.Provider value={{ balance, failed: false, reload: noop }}>
+    const idea = { operation: 'edit' as const, kind: 'expressions' as const, position: 5, instruction: t('charaStudio.smilePrompt') }
+    return <WorkspaceTestProvider state={workspace}><CreditsContext.Provider value={{ balance, failed: false, reload: noop }}>
         <main className="flex h-dvh flex-col overflow-auto">
-            <CharaStudio {...identity} visual={visual} cardId={null} cover={url} readOnly={state === 'readOnly'}
+            {state === 'assistant' ? <div className="m-auto">
+                <AssistantStudioButton idea={idea} disabled={false} onPrepare={() => setOpen(true)} />
+                {open && <AssistantStudioDialog key={locale.language} character={{ ...identity, visual: { ...visual, id: 'mara' }, cardId: 'mara', cover: url,
+                    readOnly: false, persona: false, submitting: false, onIdentity: noop, onSave: noop }}
+                    idea={idea} onClose={() => setOpen(false)} />}
+            </div> : <CharaStudio {...identity} visual={visual} cardId={null} cover={url} readOnly={state === 'readOnly'}
                 persona={false} submitting={false} guided={false} onGuided={noop} onChatHost={noop} onIdentity={setIdentity}
-                onBack={noop} onHome={noop} onSave={noop} onDirty={noop} onSuggestion={noop} />
+                onBack={noop} onHome={noop} onSave={noop} onDirty={noop} onSuggestion={noop} />}
         </main>
-    </CreditsContext.Provider>
+    </CreditsContext.Provider></WorkspaceTestProvider>
 }
 
 const meta = {
@@ -118,6 +131,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const VisualSheet: Story = {}
+export const AssistantReview: Story = { args: { state: 'assistant' } }
 export const Empty: Story = { args: { state: 'empty' } }
 export const Busy: Story = { args: { state: 'busy' } }
 export const ReadOnly: Story = { args: { state: 'readOnly' } }

@@ -104,6 +104,68 @@ beforeEach(() => {
 })
 
 describe('AssistantChatbot (card)', () => {
+    it.each([
+        ['Regenera los ocho gestos sin cambiar el orden.', 'expressions', 'regenerate'],
+        ['Crea un retrato en acuarela.', 'portrait', 'create'],
+        ['Cambia el abrigo del retrato.', 'portrait', 'edit'],
+        ['Cambia la referencia del chat.', 'portrait', 'manage'],
+    ])('opens the published card suggestion using the author’s action for %s', async (question, kind, operation) => {
+        const conversation = { ...CONVO, card_type: 'character' as const }
+        const record = assistantTurnFixture('card', 'studio-published', { conversation })
+        const suggestion = { kind, instruction: 'Luz cálida al atardecer.' }
+        record.user_message.content = question
+        record.assistant_message.content = 'Revisa la dirección en Chara Studio.'
+        record.assistant_message.tool_calls = [{ id: 'call-test', type: 'function', function: {
+            name: 'mw_no_card_change', arguments: JSON.stringify({
+                response: record.assistant_message.content, visual_suggestion: suggestion,
+            }),
+        } }]
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [conversation] })
+        mocks.getAssistantConversation.mockResolvedValue(record)
+        const onStudio = vi.fn()
+        render(<AssistantChatbot {...cardProps()} binding={{ cardType: 'character', title: 'Mara', targetId: null, current: {} }}
+            onStudio={onStudio} />)
+        openPanel()
+        await screen.findByText(record.assistant_message.content)
+        expect(onStudio).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByRole('button', { name: /^Prepare / }))
+        expect(onStudio).toHaveBeenCalledExactlyOnceWith({ ...suggestion, operation })
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+    })
+
+    it.each([true, false])('prepares a character image from a saved conversation with structured support %s', async structured => {
+        const conversation = { ...CONVO, card_type: 'character' as const }
+        const record = assistantTurnFixture('card', 'studio-1', { conversation })
+        const suggestion = { kind: 'expressions', operation: 'edit', position: 5, instruction: 'An amused smile.' }
+        record.user_message.content = 'Cambia el gesto 5 por una sonrisa.'
+        record.assistant_message.content = 'A slight smile, with the original light.'
+        record.assistant_message.tool_calls = [{ id: 'call-test', type: 'function', function: {
+            name: 'mw_no_card_change', arguments: JSON.stringify({
+                response: record.assistant_message.content, ...(structured && { visual_suggestion: suggestion }),
+            }),
+        } }]
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [conversation] })
+        mocks.getAssistantConversation.mockResolvedValue(record)
+        const onStudio = vi.fn()
+        render(<AssistantChatbot {...cardProps()} binding={{ cardType: 'character', title: 'Mara', targetId: null, current: {} }}
+            onStudio={onStudio} />)
+        openPanel()
+        await screen.findByText(record.assistant_message.content)
+        expect(onStudio).not.toHaveBeenCalled()
+        const prepare = screen.getByRole('button', { name: 'Prepare Expression 5' })
+        if (structured) {
+            expect(screen.queryByRole('button', { name: 'Use reply as art direction' })).toBeNull()
+            fireEvent.click(prepare)
+            expect(onStudio).toHaveBeenCalledExactlyOnceWith(suggestion)
+        } else {
+            fireEvent.click(prepare)
+            expect(onStudio).toHaveBeenCalledWith({ kind: 'expressions', position: 5, instruction: record.user_message.content })
+            fireEvent.click(screen.getByRole('button', { name: 'Use reply as art direction' }))
+            expect(onStudio).toHaveBeenLastCalledWith({ kind: 'expressions', position: 5, instruction: record.assistant_message.content })
+        }
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+    })
+
     it("runs in the creator's captured workspace and adds the origin's collection to the first card", async () => {
         render(<AssistantChatbot {...cardProps({ workspaceId: OTHER_WORKSPACE_ID, initialCollectionIds: [TEST_COLLECTION_ID] })} />)
         openPanel()

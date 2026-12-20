@@ -3,6 +3,7 @@ import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
 import { appAssistantTools } from './appAssistantTools'
 import { docsMcp } from './docsMcp'
+import { docsCharaStudio } from './docsCharaStudio'
 import { novelAssistant } from './novelAssistant'
 import { novelVariants } from './novelVariants'
 import { novelAssistantContext } from './novelAssistantContext'
@@ -1293,6 +1294,7 @@ export const es = {
             },
             docs: {
                 mcpGuide: docsMcp.es,
+                charaStudioGuide: docsCharaStudio.es,
                 availability: {
                     disabled: 'Tu cuenta no tiene acceso a {{features}}.',
                     signIn: 'Inicia sesión para comprobar si tienes acceso a {{features}}.',
@@ -1323,12 +1325,14 @@ export const es = {
                     label: 'Vistas de la documentación',
                     guide: 'Guía',
                     mcp: 'MCP',
+                    charaStudio: 'Chara Studio',
                     roadmap: 'Hoja de ruta',
                 },
                 search: {
                     label: 'Buscar en la documentación',
                     placeholder: 'Busca en la guía…',
                     placeholderMcp: 'Busca en la guía MCP…',
+                    placeholderCharaStudio: 'Busca en la guía de Chara Studio…',
                     placeholderRoadmap: 'Busca en la hoja de ruta…',
                     clear: 'Limpiar búsqueda',
                     shortcutHint: 'para buscar',
@@ -1336,6 +1340,8 @@ export const es = {
                     results_other: '{{count}} secciones coinciden',
                     mcpResults_one: '{{count}} entrada de MCP coincide',
                     mcpResults_other: '{{count}} entradas de MCP coinciden',
+                    charaStudioResults_one: '{{count}} entrada de Chara Studio coincide',
+                    charaStudioResults_other: '{{count}} entradas de Chara Studio coinciden',
                     roadmapResults_one: '{{count}} entrada de la hoja de ruta coincide',
                     roadmapResults_other: '{{count}} entradas de la hoja de ruta coinciden',
                     empty: {
@@ -1383,6 +1389,12 @@ export const es = {
                         eyebrow: 'Creación de cartas',
                         title: 'Crea cartas que el resto de la app pueda reutilizar',
                         intro: 'Edita los detalles de un personaje, mundo, objeto o aventura. Comprueba la vista previa, añade medios y guarda. Usa el asistente de cartas cuando necesites ayuda.',
+                    },
+                    charaStudio: {
+                        label: 'Chara Studio',
+                        eyebrow: 'Imágenes del personaje',
+                        title: 'Dale a tu personaje un aspecto coherente',
+                        intro: 'Chara Studio reúne la portada, el cuerpo completo, las expresiones y las posturas de un personaje, y permite que los chats las usen como referencia.',
                     },
                     play: {
                         label: 'Modos de juego',
@@ -2008,6 +2020,14 @@ export const es = {
                         charaStudio: {
                             title: 'Elige la apariencia con Chara Studio',
                             body: 'Abre Portada, Cuerpo completo, Expresiones o Posturas. Sube una imagen, elige una de la galería o crea una propuesta y compara el resultado antes de guardarlo. Usar en chats elige la referencia privada y Usar de portada cambia la portada. En Probar en chat puedes elegir una pose y un gesto para ilustrar una respuesta. En una sala anterior pulsa Actualizar imágenes en esta sala para traer los cambios.',
+                        },
+                        studioAssistants: {
+                            title: 'Usa Chara Studio desde el asistente',
+                            body: 'En el asistente general activa Biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas en Contexto. Escribe «Cambia el gesto 5 de Mara por una sonrisa» y pulsa Chara Studio para preparar la imagen sin enviar el mensaje. Si lo envías, busca Preparar o Usar respuesta como indicación. Comprueba el personaje o la persona. El asistente de ficha usa la ficha abierta. Elige Crear, Editar, Regenerar u Organizar. Revisa el original, la instrucción, el modelo y el precio antes de generar. Compara y guarda la versión que prefieras. El turno de texto y la imagen se cobran por separado.',
+                        },
+                        studioSheets: {
+                            title: 'Cambia una expresión o regenera la lámina',
+                            body: 'En Expresiones elige el retrato para crear ocho gestos. Para editar una lámina, revisa los recuadros y pulsa Confirmar posiciones y guardar. Cambiar un gesto permite elegir un rostro, añadir marcadores y aplicar solo el recorte. Regenerar los 8 permite cambiar la referencia, el orden y la indicación del conjunto. En Posturas también puedes cambiar una sola pose. Cambiar lámina y el Historial de imágenes permiten recuperar versiones sin generar otra imagen. La portada y la referencia del chat se eligen por separado.',
                         },
                         attributes: {
                             title: 'Los atributos se mantienen flexibles',

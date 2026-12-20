@@ -11,7 +11,10 @@ import { useCallback, useState } from 'react'
 import { useNavigation } from '@/app/hooks'
 import { pageHash } from '@/features/gallery/galleryLinks'
 
-export type DocsView = 'guide' | 'mcp' | 'roadmap'
+export type DocsView = 'guide' | 'mcp' | 'chara-studio' | 'roadmap'
+
+/** The views named in the hash; the Guide is the page without a `view`. */
+const LINKED_VIEWS: readonly DocsView[] = ['mcp', 'chara-studio', 'roadmap']
 
 export interface DocsRoute {
     view: DocsView
@@ -22,7 +25,7 @@ export function parseDocsHash(hash: string): DocsRoute {
     const query = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : ''
     const params = new URLSearchParams(query)
     const rawView = params.get('view')
-    const view: DocsView = rawView === 'roadmap' ? 'roadmap' : rawView === 'mcp' ? 'mcp' : 'guide'
+    const view = LINKED_VIEWS.find((linked) => linked === rawView) ?? 'guide'
     return {
         view,
         section: params.get('section') || null,
@@ -31,7 +34,7 @@ export function parseDocsHash(hash: string): DocsRoute {
 
 export function buildDocsHash({ view, section }: Partial<DocsRoute>): string {
     const params = new URLSearchParams()
-    if (view === 'roadmap' || view === 'mcp') params.set('view', view)
+    if (view && view !== 'guide') params.set('view', view)
     if (section) params.set('section', section)
     const query = params.toString()
     return `${pageHash('docs')}${query ? `?${query}` : ''}`

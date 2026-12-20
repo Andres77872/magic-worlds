@@ -138,6 +138,24 @@ type Story = StoryObj<typeof meta>
 
 export const Welcome: Story = {}
 
+const studioAnswer = 'Review the fifth expression before generating a new version of the sheet.'
+export const CharacterImages: Story = {
+    args: {
+        activeConversation: CONVERSATIONS[0],
+        onStudio: fn(),
+        studioAvailable: true,
+        turns: [
+            turn(1, 'user', 'Give Mira a wry smile in panel five.'),
+            { ...turn(2, 'assistant', studioAnswer), message: { ...ANSWER, content: studioAnswer, metadata: {
+                app_run: { ...RUN, answer: studioAnswer, steps: [], studio: {
+                    ref: { kind: 'character', id: 'c1' },
+                    suggestion: { operation: 'edit', kind: 'expressions', position: 5, instruction: 'A wry smile.' },
+                } },
+            } } },
+        ],
+    },
+}
+
 export const Conversation: Story = {
     args: {
         activeConversation: CONVERSATIONS[0],

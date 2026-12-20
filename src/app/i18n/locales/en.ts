@@ -3,6 +3,7 @@ import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
 import { appAssistantTools } from './appAssistantTools'
 import { docsMcp } from './docsMcp'
+import { docsCharaStudio } from './docsCharaStudio'
 import { novelAssistant } from './novelAssistant'
 import { novelVariants } from './novelVariants'
 import { novelAssistantContext } from './novelAssistantContext'
@@ -1283,6 +1284,7 @@ export const en = {
             },
             docs: {
                 mcpGuide: docsMcp.en,
+                charaStudioGuide: docsCharaStudio.en,
                 availability: {
                     disabled: 'Your account does not have access to {{features}}.',
                     signIn: 'Sign in to check whether you have access to {{features}}.',
@@ -1313,12 +1315,14 @@ export const en = {
                     label: 'Docs views',
                     guide: 'Guide',
                     mcp: 'MCP',
+                    charaStudio: 'Chara Studio',
                     roadmap: 'Roadmap',
                 },
                 search: {
                     label: 'Search the docs',
                     placeholder: 'Search the guide…',
                     placeholderMcp: 'Search the MCP guide…',
+                    placeholderCharaStudio: 'Search the Chara Studio guide…',
                     placeholderRoadmap: 'Search the roadmap…',
                     clear: 'Clear search',
                     shortcutHint: 'to search',
@@ -1326,6 +1330,8 @@ export const en = {
                     results_other: '{{count}} sections match',
                     mcpResults_one: '{{count}} MCP entry matches',
                     mcpResults_other: '{{count}} MCP entries match',
+                    charaStudioResults_one: '{{count}} Chara Studio entry matches',
+                    charaStudioResults_other: '{{count}} Chara Studio entries match',
                     roadmapResults_one: '{{count}} roadmap entry matches',
                     roadmapResults_other: '{{count}} roadmap entries match',
                     empty: {
@@ -1373,6 +1379,12 @@ export const en = {
                         eyebrow: 'Card creation',
                         title: 'Build cards that the rest of the app can reuse',
                         intro: 'Edit the details of a character, world, item, or adventure. Check the preview, add media, and save. Use the card assistant when you want help.',
+                    },
+                    charaStudio: {
+                        label: 'Chara Studio',
+                        eyebrow: 'Character images',
+                        title: 'Give your character a consistent look',
+                        intro: 'Chara Studio keeps a character’s cover, full-body image, expressions and poses in one place, and lets chats use them as a reference.',
                     },
                     play: {
                         label: 'Play modes',
@@ -1998,6 +2010,14 @@ export const en = {
                         charaStudio: {
                             title: 'Choose a look in Chara Studio',
                             body: 'Open Cover, Full body, Expressions or Poses. Upload a picture, choose one from the gallery or generate a proposal and compare before saving. Use in chats sets a private reference. Use as cover changes the cover. In Try in chat you can pick a pose and an expression to illustrate a reply. For an existing chat, use Update images in this chat to bring in your changes.',
+                        },
+                        studioAssistants: {
+                            title: 'Use Chara Studio from the assistant',
+                            body: 'In the general assistant, enable Library, Read and search cards and Create and edit cards in Context. Type “Change expression 5 on Mara’s sheet to a smile” and choose Chara Studio to prepare the image without sending a message. If you send it, look for Prepare or Use reply as art direction. Check the character or persona. The card assistant uses the open card. Choose Create, Edit, Regenerate or Organize. Review the original, direction, model and price before generating. Compare and save the version you prefer. Text turns and images are billed separately.',
+                        },
+                        studioSheets: {
+                            title: 'Change one expression or regenerate the sheet',
+                            body: 'In Expressions, pick a portrait to create eight faces. To edit an expression sheet, review the boxes and choose Confirm positions and save. Edit one expression lets you choose a face, add markers and apply just that crop. Regenerate all 8 lets you change the reference, order and direction for the set. In Poses you can also change a single pose. Switch sheet and Image history let you recover previous versions without generating another image. The cover and chat reference are separate choices.',
                         },
                         attributes: {
                             title: 'Attributes stay flexible',

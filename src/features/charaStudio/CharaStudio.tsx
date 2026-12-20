@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Flame, MessageCircle, Moon, Redo2, Undo2 } from 'lucide-react'
+import { ArrowLeft, Flame, MessageCircle, Moon, Redo2, Undo2, X } from 'lucide-react'
 import { createImageRequestPool, ImageRequestContext } from '@/infrastructure/api/imageRequestPool'
 import { ConfirmDialog } from '@/ui/components'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
@@ -8,12 +8,13 @@ import { ImageKeyDialog } from '@/features/imageProfiles/ImageKeyDialog'
 import { useImageGenerationProfile } from '@/features/imageProfiles/useImageGenerationProfile'
 import { OwnedImagePickerDrawer } from '@/features/gallery/media/components/OwnedImagePickerDrawer'
 import { Button, Callout, Icon, IconButton, cx } from '@/ui/primitives'
-import type { ImageJobPublic, VisualResource } from '@/shared'
+import type { ImageJobPublic, VisualResource, VisualSuggestion } from '@/shared'
 import { BASICS, assetFromUrl, belongsTo, preset, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
 import { StudioFooter, VisualSheet } from './VisualSheet'
 import { IdentityDialog, ReferenceDialog, StudioHistory, TemplateDialog } from './StudioDialogs'
 import { ImageEditor } from './ImageEditor'
 import { ScenePreview } from './ScenePreview'
+import { StudioPreparation } from './StudioPreparation'
 import { defaultIdentity, newDraft, nextSheetLabel, previewId, slotKey, unfinished, type Drafts,
     type EditorTarget as Target, type PatchDraft } from './editorDraft'
 import './studio.css'
@@ -39,6 +40,7 @@ function StudioSession(studio: StudioProps) {
     const [scene, setScene] = useState(false)
     const [dialog, setDialog] = useState<Dialog>()
     const [busy, setBusy] = useState(false)
+    const [preparationDirty, setPreparationDirty] = useState(false)
     const [imagePool] = useState(createImageRequestPool)
     const [drafts, setDrafts] = useState<Drafts>(() => new Map())
     const [exitAction, setExitAction] = useState<() => void>()
@@ -54,13 +56,12 @@ function StudioSession(studio: StudioProps) {
         return { slot, source: coverId ? images.find(image => image.asset_id === coverId) ?? resource(coverId, slot)
             : images.find(image => belongsTo(image, slot)) }
     }
-    const active = target ?? (suggestion ? findTarget(preset(suggestion.kind, t)) : undefined)
+    const active = target
+    const preparing = !!suggestion && !guided && !scene && !readOnly
     const editing = !!active && !guided && !scene
     const key = active && slotKey(active.slot)
     const kept = key ? drafts.get(key) : undefined
-    const editor = !active ? undefined : kept && suggestion && kept.suggestion !== suggestion && !kept.proposal
-        ? { ...kept, text: suggestion.instruction, selected: suggestion.position, suggestion }
-        : kept ?? newDraft(active, suggestion)
+    const editor = !active ? undefined : kept ?? newDraft(active)
     const patch: PatchDraft = change => {
         if (!editor || !key) return
         setDrafts(current => {
@@ -76,15 +77,23 @@ function StudioSession(studio: StudioProps) {
         return copy
     })
     const coverId = assetFromUrl(studio.cover)
-    const hasLocalChanges = [...drafts.values()].some(draft => unfinished(draft) || draft.proposal || draft.retry ||
+    const hasLocalChanges = preparationDirty || [...drafts.values()].some(draft => unfinished(draft) || draft.proposal || draft.retry ||
         draft.source && draft.source.asset_id !== coverId && !images.some(image => image.asset_id === draft.source?.asset_id))
-    useEffect(() => {
+    const guardNavigation = studio.assistant?.onDirty
+    // The dialog's close action must see the saved state as soon as the
+    // successful write is visible, including a quick Escape after Apply.
+    useLayoutEffect(() => {
         onDirty(hasLocalChanges)
-        return () => onDirty(false)
-    }, [hasLocalChanges, onDirty])
+        guardNavigation?.(hasLocalChanges || busy)
+        return () => { onDirty(false); guardNavigation?.(false) }
+    }, [hasLocalChanges, onDirty, guardNavigation, busy])
     const locked = busy || studio.submitting || visual.saving
+    const reportBusy = (next: boolean) => {
+        setBusy(next)
+        studio.assistant?.onBusy(next)
+    }
     const leaveEditor = (next: () => void) => {
-        if (editing && editor && unfinished(editor)) setExitAction(() => next)
+        if (preparationDirty || editing && editor && unfinished(editor)) setExitAction(() => next)
         else next()
     }
     const back = () => {
@@ -102,6 +111,17 @@ function StudioSession(studio: StudioProps) {
         onSuggestion(undefined)
         if (guided) onGuided(false)
         setScene(false)
+    }
+    const prepare = (next: Target, idea: VisualSuggestion) => {
+        const id = slotKey(next.slot)
+        const previous = drafts.get(id)
+        const start = () => {
+            const draft = newDraft(next, idea)
+            setDrafts(current => new Map(current).set(id, draft))
+            open(next)
+        }
+        if (previous && (unfinished(previous) || previous.proposal || previous.retry)) setExitAction(() => start)
+        else start()
     }
     const recover = (job: ImageJobPublic) => {
         const candidate = job.studio
@@ -144,32 +164,33 @@ function StudioSession(studio: StudioProps) {
     const pending = !!(staged && studio.cardId && !saving)
     const conflict = problem === 'loadFailed' || problem === 'conflict'
     const onClose = () => setDialog(undefined)
+    const scroll = studio.assistant?.scroll
     useEffect(() => {
         const node = header.current
-        const root = node?.closest('[data-app-main]')
-        if (root) root.scrollTop = 0
-        node?.focus({ preventScroll: true })
-    }, [editing, visit, guided, scene])
-    const root = !editing && !guided && !scene
+        const root = scroll?.current ?? node?.closest('[data-app-main]')
+        root?.scrollTo?.({ top: 0 })
+        if (!scroll || !preparing) node?.focus({ preventScroll: true })
+    }, [editing, visit, guided, scene, preparing, scroll])
+    const root = !editing && !guided && !scene && !preparing
     const undo = async (redo: boolean) => {
         const success = await (redo ? visual.redoChange() : visual.undoChange())
         if (success) { clear(key); back(); setNotice(t(redo ? 'charaStudio.redone' : 'charaStudio.undone')) }
     }
     return <ImageRequestContext.Provider value={imagePool}><section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50',
-        !root && 'lg:min-h-0')} aria-label={t('charaStudio.title')}>
+        !root && !preparing && 'lg:min-h-0')} aria-label={t('charaStudio.title')}>
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-line px-2 py-2 sm:gap-2 sm:px-6 sm:py-3 lg:px-8 lg:py-4">
             <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-                {root ? <IconButton label={t('charaStudio.home')} disabled={locked} onClick={studio.onHome}>
+                {root && !studio.assistant && <IconButton label={t('charaStudio.home')} disabled={locked} onClick={studio.onHome}>
                     <span className="relative grid size-9 place-items-center text-arcane-300">
                         <Icon icon={Moon} size={32} strokeWidth={1.25} /><Icon icon={Flame} size={15} className="absolute text-ember-400" />
-                    </span></IconButton>
-                    : <IconButton label={t('charaStudio.sheet')} disabled={locked} onClick={() => leaveEditor(() => { if (editor && unfinished(editor)) clear(key); back() })}><Icon icon={ArrowLeft} /></IconButton>}
+                    </span></IconButton>}
+                {!root && !preparing && <IconButton label={t('charaStudio.sheet')} disabled={locked}
+                    onClick={() => leaveEditor(() => { if (editor && unfinished(editor)) clear(key); back() })}><Icon icon={ArrowLeft} /></IconButton>}
                 <h1 tabIndex={-1} ref={header} className="shrink-0 font-display text-h3 font-semibold outline-none sm:text-h2">
                     {t('charaStudio.title')}
                 </h1>
-                <div className="hidden h-5 w-px bg-line-strong sm:block" />
-                {root ? <Button size="sm" className="max-sm:hidden!" variant="ghost" onClick={studio.onBack} disabled={locked}>{t('charaStudio.back')}</Button>
-                    : <span className="hidden max-w-48 truncate text-label text-parchment-200 sm:block">
+                {root && !studio.assistant && <Button size="sm" className="max-sm:hidden!" variant="ghost" onClick={studio.onBack} disabled={locked}>{t('charaStudio.back')}</Button>}
+                {!root && !preparing && <span className="hidden max-w-48 truncate border-l border-line-strong pl-3 text-label text-parchment-200 sm:block">
                         {guided ? t('charaStudio.guided') : scene ? t('charaStudio.test') : studio.name || t('charaStudio.unsaved')}
                     </span>}
             </div>
@@ -178,12 +199,15 @@ function StudioSession(studio: StudioProps) {
                     <Icon icon={Undo2} /></IconButton>}
                 {canRedo && <IconButton label={t('charaStudio.redo')} onClick={() => leaveEditor(() => void undo(true))} disabled={locked || readOnly}>
                     <Icon icon={Redo2} /></IconButton>}
-                {!guided && !scene && <Button disabled={locked || readOnly} variant="ghost" size="sm" aria-label={t('charaStudio.guided')}
+                {!studio.assistant && !guided && !scene && <Button disabled={locked || readOnly} variant="ghost" size="sm" aria-label={t('charaStudio.guided')}
                     className="min-h-11 max-sm:px-2!" iconLeft={<Icon icon={MessageCircle} />} onClick={() => leaveEditor(showChat)}>
                     <span className="hidden sm:inline">{t('charaStudio.guided')}</span>
                 </Button>}
-                {!scene && <ImageModelPicker variant="chip" priceNote={t('charaStudio.priceAtAction')} disabled={locked || readOnly} value={profile.chosen}
+                {!scene && !preparing && <ImageModelPicker variant="chip" priceNote={t('charaStudio.priceAtAction')} disabled={locked || readOnly} value={profile.chosen}
                     onChange={profile.select} className="min-h-10 max-w-36 min-[480px]:max-w-52 sm:max-w-64" />}
+                {studio.assistant && <Button size="sm" variant="ghost" className="min-h-11 max-sm:px-2!"
+                    aria-label={t('charaStudio.assistant.return')} iconLeft={<Icon icon={X} />} disabled={locked}
+                    onClick={studio.onBack}><span className="hidden sm:inline">{t('charaStudio.assistant.return')}</span></Button>}
             </div>
         </header>
         {!editing && !scene && profile.selected && !profile.selected.supports_character_reference &&
@@ -195,18 +219,20 @@ function StudioSession(studio: StudioProps) {
         {studio.error && <Callout role="alert" tone="warning">{studio.error}</Callout>}
         {(problem || pending) && <Callout tone="warning" role="alert">
             <div className="flex flex-wrap items-center gap-3">
-                {t('chatImages.visual.' + (problem ?? 'pending'))}
+                {t(studio.assistant && problem === 'createdPending' ? 'charaStudio.assistant.linkPending'
+                    : 'chatImages.visual.' + (problem ?? 'pending'))}
                 {conflict ? <Button variant="secondary" size="sm" onClick={visual.reload}>{t('chatImages.visual.reload')}</Button>
                     : pending && <Button size="sm" disabled={readOnly} onClick={() => void visual.retry()}>{t('chatImages.visual.retry')}</Button>}
                 {pending && <Button variant="ghost" size="sm" onClick={visual.discard}>{t('chatImages.visual.discard')}</Button>}
             </div>
         </Callout>}
-        {editing && active && editor ? <ImageEditor key={visit} studio={studio} profile={profile} slot={active.slot} templates={slots}
+        {preparing && suggestion ? visual.saved && <StudioPreparation studio={studio} idea={suggestion}
+            onManage={() => leaveEditor(back)} onPrepare={prepare} onDirty={setPreparationDirty} />
+            : editing && active && editor ? <ImageEditor key={visit} studio={studio} profile={profile} slot={active.slot} templates={slots}
             drafts={drafts} editor={editor} patch={patch} onPickIdentity={() => setDialog('pickIdentity')}
-            onBusy={setBusy} onLeave={leaveEditor}
+            onBusy={reportBusy} onLeave={leaveEditor}
             onTemplate={slot => {
                 if (slotKey(slot) === key) return
-                if (suggestion && editor.suggestion !== kept?.suggestion) patch({})
                 open(findTarget(slot))
             }} onAdd={() => setDialog('template')}
             onIdentity={() => setDialog('identity')} onGallery={() => leaveEditor(() => setDialog('gallery'))}

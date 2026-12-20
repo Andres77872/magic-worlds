@@ -19,6 +19,8 @@ Magic Worlds has four assistants. They share one client core and one set of BFF 
 
 The app assistant answers questions about the whole app, such as features, where things live, and how to use them. It also answers questions about the signed-in user's own content: library cards (characters, personas, worlds, items, adventures), lorebooks, resources, and novels.
 
+For characters and personas, the general assistant and the card assistant can open [Chara Studio inside the conversation](../chara_studio/16_reporte_asistentes.md). A visual suggestion is an editable proposal. The author chooses the source and reviews image costs separately. The general assistant needs Library, Read and search cards and Create and edit cards.
+
 ## Enabling it
 
 - **Backend:** `ASSISTANTS_ENABLED` in `magic-worlds-api/.env` lists the kinds the server offers (for example `card,lorebook,app,novel`). Every kind needs `MAGIC_LLM_API_URL`, which BFF startup requires ([startup](../../../../PycharmProjects/magic-worlds-api/src/main.py)). The `app` kind runs on the model resolved for the **App assistant** activity: the caller's pick or default, otherwise the app's.
@@ -146,7 +148,7 @@ Each `app` attempt uses the `app_assistant` profile. The BFF sends one graph req
 - Record discovery and approved-fact scans look at up to 1,001 rows and report partial coverage. A partial no-match is not proof of absence, and a map covers explicit references in the enabled families, not every relationship one could infer.
 - The selected edit document and the accumulated input must fit the selected model's budget.
 
-Deletion, publication, media generation, imports, resource editing, workspace moves and arbitrary network, SQL or shell tools are outside the workflow.
+The assistant can prepare an image idea for Chara Studio. Generation and media writes require the author's actions in the editor. Deletion, publication, imports, resource editing, workspace moves and arbitrary network, SQL or shell tools remain outside the assistant workflow.
 
 ### Storage and the guide
 
@@ -200,7 +202,8 @@ For example, an app turn:
 }
 ```
 
-- `message`: 1 to 4,000 chars.
+- The `message` field carries the user's full, non-empty message. The request body and model context budgets apply.
+- Character and persona turns can set `visual_studio: true` for visual design. See the [proposal and target contract](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/assistant.md#chara-studio).
 - `tools` (app): required. The turn's tool policy, as above ([App assistant tools](../../../../PycharmProjects/magic-worlds-api/docs/api_usage/app_assistant_tools.md)). It is part of the execution's frozen payload, which replay and retry need. Do not describe it as unpersisted. See the retention gap below.
 - `locale` (app): `en` or `es`. Reply in this language.
 - `page` (app): optional. It is a base hash route matching `^#/[A-Za-z0-9/_-]{0,128}$`; query strings are not accepted in this field. The client sends the origin page via `pageHash`, not a record deep link.
@@ -250,7 +253,7 @@ The BFF can recover a committed agent response after a lost final event or lease
 
 ### App prompt (server-owned graph)
 
-The BFF owns the [app assistant prompt](../../../../PycharmProjects/magic-worlds-api/src/agent_graphs/runtime/app_assistant.v3.json).
+Magic serves the [private agent revision](../../../../PycharmProjects/magic-worlds-api/src/agent_graphs/README.md). Worlds supplies the authorized tools for the turn. The [app assistant seed](../../../../PycharmProjects/magic-worlds-api/scripts/agent_seeds/runtime/app_assistant.v3.json) documents the initial definition.
 
 1. **Role.** The Magic Worlds assistant explains how the app works and helps the user with their own saved content. It never invents features, settings, records or steps.
 2. **Tools.** The file declares the private connection alias and the executable names. Turn inputs provide the allowed schemas. `app_reply` names cited evidence. Card actions and lorebook proposals are terminal decisions. Plain text is accepted without citations.

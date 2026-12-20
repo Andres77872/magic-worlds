@@ -509,7 +509,7 @@ describe('DocsPage', () => {
     it('opens the dedicated Chara Studio workspace from the guide map', () => {
         authed = true
         render(<DocsPage />)
-        fireEvent.click(screen.getByRole('button', { name: 'Chara Studio' }))
+        fireEvent.click(within(document.getElementById('map')!).getByRole('button', { name: 'Chara Studio' }))
         expect(setPage).toHaveBeenCalledWith('chara-studio')
         expect(openLoginModal).not.toHaveBeenCalled()
     })
@@ -710,6 +710,128 @@ describe('DocsPage', () => {
         const nav = screen.getByRole('navigation', { name: content.navAriaLabel })
         expect(nav.querySelector('details summary')?.textContent).toContain(content.nav.onThisPage)
         expect(within(document.getElementById('voice')!).getByRole('button', { name: content.nav.backToTop })).toBeTruthy()
+    })
+
+    describe('chara studio view', () => {
+        function studioPanel() {
+            return document.getElementById('docs-chara-studio')!
+        }
+
+        it.each([
+            ['en', 'Chara Studio', 'Eight expressions', 'Change expression 5 on Mara’s sheet to a smile'],
+            ['es', 'Chara Studio', 'Ocho expresiones', 'Cambia el gesto 5 de Mara por una sonrisa'],
+        ])('goes from the Guide section to the full view and copies an example direction in %s', async (language, label, facePrompt, direction) => {
+            await i18n.changeLanguage(language)
+            const t = i18n.getFixedT(language)
+            const writeText = vi.fn().mockResolvedValue(undefined)
+            vi.stubGlobal('navigator', { clipboard: { writeText } })
+            render(<DocsPage />)
+
+            const nav = within(screen.getByRole('navigation', { name: t('docs.nav.ariaLabel') }))
+            fireEvent.click(nav.getByRole('button', { name: label }))
+            expect(replaceHash).toHaveBeenCalledWith('#/docs?section=character-images')
+
+            const section = document.getElementById('character-images')!
+            expect(section).toHaveTextContent(t('docs.charaStudioGuide.teaser.summary'))
+            fireEvent.click(within(section).getByRole('button', { name: t('docs.charaStudioGuide.openGuide') }))
+            expect(replaceHash).toHaveBeenLastCalledWith('#/docs?view=chara-studio')
+            expect(screen.getByRole('tab', { name: t('docs.views.charaStudio') })).toHaveAttribute('aria-selected', 'true')
+            expect(screen.getByRole('searchbox', { name: t('docs.search.label') })).toHaveAttribute('placeholder', t('docs.search.placeholderCharaStudio'))
+
+            // Controls are named as the studio names them.
+            const panel = studioPanel()
+            for (const key of ['portrait', 'body', 'expressions', 'poses', 'makePrimary', 'makeCover', 'history', 'test', 'manualScene']) {
+                expect(panel).toHaveTextContent(t(`charaStudio.${key}`))
+            }
+            expect(panel).toHaveTextContent(t('charaStudio.regenAll', { n: 8 }))
+            expect(panel).toHaveTextContent(t('chatImages.visual.textOnly'))
+            expect(t('charaStudio.faceIdea')).toBe(facePrompt)
+
+            const workflow = panel.querySelector('[data-chara-workflow="assistant"]') as HTMLElement
+            expect(workflow).toHaveTextContent(direction)
+            fireEvent.click(within(workflow).getByRole('button', { name: t('docs.charaStudioGuide.labels.copyDirection') }))
+            await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(direction))
+            expect(within(workflow).getByRole('button', { name: t('docs.charaStudioGuide.labels.copied') })).toBeVisible()
+        })
+
+        it('opens the studio, a new character and Create by chat from the view', () => {
+            currentHash = '#/docs?view=chara-studio'
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+
+            const panel = within(studioPanel())
+            fireEvent.click(panel.getAllByRole('button', { name: t('charaStudio.open') })[0])
+            expect(setPage).toHaveBeenLastCalledWith('chara-studio')
+            fireEvent.click(panel.getByRole('button', { name: t('charaStudio.new') }))
+            expect(setPage).toHaveBeenLastCalledWith('chara-studio', { hash: '#/chara-studio?new=1' })
+            fireEvent.click(panel.getByRole('button', { name: t('charaStudio.guided') }))
+            expect(setPage).toHaveBeenLastCalledWith('chara-studio', { hash: '#/chara-studio?new=1&view=chat' })
+            expect(openLoginModal).not.toHaveBeenCalled()
+        })
+
+        it('asks guests to sign in before opening the studio', () => {
+            authed = false
+            currentHash = '#/docs?view=chara-studio'
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+
+            fireEvent.click(within(studioPanel()).getByRole('button', { name: t('charaStudio.guided') }))
+
+            expect(openLoginModal).toHaveBeenCalledTimes(1)
+            expect(setPage).not.toHaveBeenCalled()
+        })
+
+        it('opens a specific section directly from a deep-linked hash', async () => {
+            currentHash = '#/docs?view=chara-studio&section=studio-workflows'
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+
+            expect(screen.getByRole('tab', { name: t('docs.views.charaStudio') })).toHaveAttribute('aria-selected', 'true')
+            const title = document.getElementById('studio-workflows-title')!
+            expect(title.textContent).toBe(t('docs.charaStudioGuide.sections.workflows.title'))
+            await waitFor(() => expect(title).toHaveFocus())
+        })
+
+        it('keeps the Roadmap anchor of the same name on the Roadmap', () => {
+            currentHash = '#/docs?view=roadmap&section=chara-studio'
+            render(<DocsPage />)
+
+            expect(document.querySelectorAll('#chara-studio')).toHaveLength(1)
+            expect(roadmapPanel().contains(document.getElementById('chara-studio'))).toBe(true)
+        })
+
+        it('narrows the view with the shared search and reports the matches', () => {
+            currentHash = '#/docs?view=chara-studio'
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'marker' } })
+
+            const panel = studioPanel()
+            expect(panel.querySelector('[data-chara-workflow="onePose"]')).toBeVisible()
+            expect(panel.querySelector('[data-chara-limit="markers"]')).toBeVisible()
+            expect(panel.querySelector('[data-chara-workflow="outfit"]')).not.toBeVisible()
+            expect(document.getElementById('studio-start')).not.toBeVisible()
+            expect(Array.from(panel.querySelectorAll('mark'), (mark) => mark.textContent?.toLowerCase())).toContain('marker')
+            const visibleEntries = panel.querySelectorAll('[data-chara-workflow]:not([hidden]), [data-chara-limit]:not([hidden])').length
+            expect(document.getElementById('docs-toolbar')).toHaveTextContent(t('docs.search.charaStudioResults', { count: visibleEntries }))
+
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'a term the studio guide never uses' } })
+            expect(screen.getByRole('heading', { name: t('docs.charaStudioGuide.emptyTitle') })).toBeVisible()
+        })
+
+        it('offers the matching Chara Studio entries from the Guide section', () => {
+            const t = i18n.getFixedT('en')
+            render(<DocsPage />)
+
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Regenerate all 8' } })
+
+            const section = document.getElementById('character-images')!
+            expect(section).toBeVisible()
+            fireEvent.click(within(section).getByRole('button', { name: t('docs.charaStudioGuide.showMatches') }))
+            expect(replaceHash).toHaveBeenLastCalledWith('#/docs?view=chara-studio')
+            expect(studioPanel().querySelector('[data-chara-workflow="regenerate"]')).toBeVisible()
+        })
     })
 
     describe('roadmap view', () => {

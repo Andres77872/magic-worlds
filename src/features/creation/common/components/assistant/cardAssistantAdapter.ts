@@ -1,6 +1,7 @@
 import type { AssistantCardDocument, AssistantCardType } from '@/shared/types/assistant.types'
 import type { AssistantAdapter } from './assistantModel'
 import { stripCardBodyOrganization } from '@/infrastructure/api/workspaceContract'
+import { suggestionFromMessage } from '@/features/charaStudio/studioModel'
 
 /** Current-card input is optional, but when present the backend requires a saved id. */
 function normalizedCurrentCard(
@@ -59,19 +60,21 @@ export const cardAssistantAdapter: AssistantAdapter<'card'> = {
     lifecycle: 'panel',
     scope: (binding) => ({ kind: 'card', card_type: binding.cardType, ...(binding.targetId ? { card_id: binding.targetId } : {}) }),
     title: (binding) => binding.title,
-    turnBody: (binding, message, bound) => bound
-        ? {
+    turnBody: (binding, message, bound) => {
+        const visual = binding.cardType === 'character' && (binding.visualStudio || suggestionFromMessage(message))
+            ? { visual_studio: true as const } : {}
+        return bound ? {
             kind: 'card',
             message,
             card_type: binding.cardType,
-            ...(binding.visualStudio && binding.cardType === 'character' && { visual_studio: true as const }),
+            ...visual,
             current: binding.savedOnly ? null : normalizedCurrentCard(binding.current, binding.targetId, binding.cardType, bound.target),
             expected_revision: bound.cas.revision,
             expected_content_hash: bound.cas.content_hash,
-        }
-        : {
+        } : {
             kind: 'card', message, card_type: binding.cardType, current: null,
-            ...(binding.visualStudio && binding.cardType === 'character' && { visual_studio: true as const }),
+            ...visual,
             ...(binding.cardType === 'character' && binding.current.role === 'persona' ? { creation_role: 'persona' as const } : {}),
-        },
+        }
+    },
 }

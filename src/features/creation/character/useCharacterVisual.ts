@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { CharacterVisual } from '@/shared'
+import type { CharacterCardResponse } from '@/shared/types/aiCard.types'
 import { useScopedApi } from '@/shared/hooks/useScopedApi'
 import { readCharacterVisual } from '@/infrastructure/api/characterVisualContract'
 import { ApiError } from '@/infrastructure/api'
@@ -31,7 +32,8 @@ function initial(id: string | null, workspaceId: string | null): State {
 
 /** Private references have their own revision. Never fold them into the narrative draft. */
 export function useCharacterVisual(cardId: string | null, workspaceId: string | null, readOnly: boolean,
-                                   cover?: { url?: string; set: (url: string | undefined) => void }) {
+                                   cover?: { url?: string; set: (url: string | undefined) => void },
+                                   onLoaded?: (card: CharacterCardResponse) => void) {
     const api = useScopedApi(workspaceId)
     const [state, set] = useState<State>(() => initial(cardId, workspaceId))
     const request = useRef(0)
@@ -40,24 +42,34 @@ export function useCharacterVisual(cardId: string | null, workspaceId: string | 
     const needsRead = cardId !== null && !!workspaceId && !current.saved && !current.problem
     const staged = current.staged
     const pending = staged?.library.primary_asset_id
-    const reconcileCover = useEffectEvent((url: string | null | undefined) => {
-        if (current.reconcileCover && url !== undefined) cover?.set(url ?? undefined)
+    const needsIdentity = !!onLoaded
+    const loaded = useEffectEvent((card: CharacterCardResponse) => {
+        onLoaded?.(card)
+        if (current.reconcileCover && card.image_url !== undefined) cover?.set(card.image_url ?? undefined)
     })
     useEffect(() => {
         if (!api || !cardId || !needsRead) return
         let canceled = false
-        void api.getCharacter(cardId).then(card => {
+        void api.getCharacter(cardId).then(async card => {
             const saved = readCharacterVisual(card?.visual)
-            if (!saved || card.id !== cardId) throw new Error('Invalid visual selection')
+            if (!saved || card.id !== cardId || card.organization?.workspace_id && card.organization.workspace_id !== workspaceId)
+                throw new Error('Invalid visual selection')
+            // The general assistant works with the private draft. Cover and
+            // visual revision always come from the media owner, never the draft.
+            const draft = !canceled && needsIdentity && card.has_draft
+                ? await api.getCardDraft('character', cardId) : undefined
+            if (draft && (draft.id !== cardId || draft.is_historical ||
+                draft.role !== undefined && draft.role !== (card.role ?? 'character'))) throw new Error('Invalid draft')
             if (!canceled) {
-                reconcileCover(card.image_url)
+                loaded(draft ? { ...card, name: draft.name, description: draft.description, race: draft.race,
+                    role: draft.role ?? card.role } : card)
                 set({ id: cardId, workspaceId, saved, staged })
             }
         }).catch(() => {
             if (!canceled) set({ id: cardId, workspaceId, staged, problem: 'loadFailed' })
         })
         return () => { canceled = true }
-    }, [api, cardId, workspaceId, needsRead, staged])
+    }, [api, cardId, workspaceId, needsRead, staged, needsIdentity])
     useEffect(() => () => { request.current++ }, [api, workspaceId])
     useEffect(() => {
         // Creating through the assistant can start the link before the new id
