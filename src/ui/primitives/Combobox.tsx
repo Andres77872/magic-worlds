@@ -17,6 +17,8 @@ import { Icon } from './Icon'
 export interface ComboboxOption<T extends string = string> {
     value: T
     label: string
+    /** A spoken label when an option needs more than its visible first line to be identified. */
+    accessibleLabel?: string
     /** A second line: what the option is, or why it cannot be chosen. */
     description?: ReactNode
     /** Text the filter also matches (a vendor, an ID). */
@@ -160,7 +162,7 @@ export function Combobox<T extends string>({ label, groups, value, onChange, sea
                         {group.options.map(option => {
                             const selected = option.value === value
                             const isActive = option.value === current?.value
-                            return <div key={option.value} id={optionId(option.value)} role="option" aria-selected={selected}
+                            return <div key={option.value} id={optionId(option.value)} role="option" aria-selected={selected} aria-label={option.accessibleLabel}
                                 data-active={isActive || undefined}
                                 aria-disabled={option.disabled || disabled || undefined}
                                 onPointerMove={() => { if (!isActive) setActive(option.value) }}

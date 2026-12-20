@@ -33,15 +33,12 @@ import type {
     VoiceSurfaceCapabilities,
 } from '@/shared/types'
 
+import { isSpeechModel, isSpeechProvider } from './speechAdapters'
+
 const CONTROL_KEYS: readonly VoiceControlKey[] = ['stability', 'similarity_boost', 'style', 'use_speaker_boost', 'speed']
 const SURFACES: readonly VoiceSurface[] = ['narration', 'call', 'preview', 'admin_lab']
 /** D13: these two ride along at their defaults and are never offered to users. */
 const NOT_USER_EDITABLE: ReadonlySet<VoiceControlKey> = new Set<VoiceControlKey>(['style', 'use_speaker_boost'])
-/** The playback models each provider may name; anything else is not offered. */
-const PROVIDER_MODELS: Readonly<Record<VoiceProvider, readonly VoiceModelCapabilities['model_id'][]>> = {
-    elevenlabs: ['eleven_v4', 'eleven_v4_turbo'],
-    fish_audio: ['drama-3', 's2.1-pro'],
-}
 /** The only Fish profile the client renders recipes for. */
 const FISH_PROFILE_ID = 'fish_drama_3'
 
@@ -151,9 +148,9 @@ function models(provider: VoiceProvider, raw: unknown): VoiceModelCapabilities[]
     return raw.flatMap((item) => {
         const model = record(item)
         const id = model?.model_id
-        if (!model || typeof id !== 'string' || !(PROVIDER_MODELS[provider] as readonly string[]).includes(id)) return []
+        if (!model || !isSpeechModel(provider, id)) return []
         return [{
-            model_id: id as VoiceModelCapabilities['model_id'],
+            model_id: id,
             label: typeof model.label === 'string' ? model.label : id,
             settings: strings(model.settings),
             surfaces: strings(model.surfaces),
@@ -169,7 +166,7 @@ function providerEntries(raw: unknown): VoiceProviderCapabilities[] {
     if (!Array.isArray(raw)) return []
     return raw.flatMap((item) => {
         const entry = record(item)
-        if (!entry || (entry.provider !== 'elevenlabs' && entry.provider !== 'fish_audio')) return []
+        if (!entry || !isSpeechProvider(entry.provider)) return []
         if (typeof entry.profile_id !== 'string' || !entry.profile_id) return []
         if (entry.provider === 'fish_audio' && entry.profile_id !== FISH_PROFILE_ID) return []
         const provider: VoiceProvider = entry.provider

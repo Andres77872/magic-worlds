@@ -1,3 +1,5 @@
+import { digest, fields, identity as providerId, prose, record } from '@/infrastructure/api/builtinSelectionContract'
+import { validCompactCredit } from '@/infrastructure/api/creditsContract'
 import type {
   ChatImageAsset,
   ChatImageCredentialMode,
@@ -30,6 +32,8 @@ export interface ChatImageStartFailure {
   /** Local retry intent, without credentials. Never stored or included in a turn. */
   retry?: ChatImageRegenerateOptions
   requestId?: string
+  /** The receipt was absent. The same order still reuses the original id. */
+  retryId?: string
   status: ImageLifecycleStatus
   error: ChatImageError
   /** The profile the refused request named, so "Add key & generate" can retry it. */
@@ -50,6 +54,7 @@ export type ChatImageMap = ReadonlyMap<number, ChatMessageImages>
 
 /** A job read from `GET /images/jobs/{id}`. */
 export interface ImageJobHydration extends SceneProvenance {
+  credit?: ChatImageGenerationSummary['credit']
   job_id: string
   status: ImageLifecycleStatus
   status_url?: string | null
@@ -71,7 +76,6 @@ const TERMINAL_STATUSES = new Set<ImageLifecycleStatus>([
 
 const KNOWN_STATUSES = new Set<ImageLifecycleStatus>([...TERMINAL_STATUSES, 'pending', 'in_progress', 'mirroring'])
 const TRIGGERS = new Set<ChatImageTrigger>(['auto', 'regenerate'])
-const PROVIDERS = new Set<ImageProvider>(['fal', 'openrouter'])
 const CREDENTIAL_MODES = new Set<ChatImageCredentialMode>(['platform', 'user_byok'])
 
 export function isTerminalImageStatus(status: ImageLifecycleStatus | undefined | null): boolean {
@@ -85,12 +89,14 @@ export function applyFrame(map: ChatImageMap, frame: ChatImageFrame): ChatImageM
   if (!isMessageId(messageId)) return map
   const current = map.get(messageId)
   if (frame.type === 'image_failed' && !frame.job_id) {
+    // A different tab's error must not discard a still-recoverable intent.
+    if (current?.startFailure?.requestId || current?.startFailure?.retryId) return map
     // A job-less failure: nothing will follow for it, so it ends "starting".
     const startFailure: ChatImageStartFailure = {
       status: knownStatus(frame.status, 'failed'),
       error: safeError(frame.error),
       ...(frame.generation?.image_profile_id ? { image_profile_id: frame.generation.image_profile_id } : {}),
-      ...(frame.generation?.provider && PROVIDERS.has(frame.generation.provider) ? { provider: frame.generation.provider } : {}),
+      ...(providerId(frame.generation?.provider) ? { provider: frame.generation.provider } : {}),
     }
     return withEntry(map, messageId, { generations: current?.generations ?? [], startFailure })
   }
@@ -113,7 +119,8 @@ export function applyFrame(map: ChatImageMap, frame: ChatImageFrame): ChatImageM
 /** Folds a polled job into the message that owns it; a job no message owns is ignored. */
 export function applyJobResult(map: ChatImageMap, result: ImageJobHydration): ChatImageMap {
   for (const [messageId, entry] of map) {
-    if (!entry.generations.some((generation) => generation.job_id === result.job_id)) continue
+    const job = entry.generations.find(generation => generation.job_id === result.job_id)
+    if (!job) continue
     const incoming = sanitizeGeneration({
       operation: result.operation,
       references_used: result.references_used,
@@ -124,6 +131,9 @@ export function applyJobResult(map: ChatImageMap, result: ImageJobHydration): Ch
       assets: result.assets ?? [],
       error: result.error ?? null,
     })
+    if (incoming && job.terms && job.credential_mode === 'platform' && validCompactCredit(result.credit)) {
+      incoming.credit = result.credit
+    }
     return incoming ? upsertGenerations(map, messageId, [incoming], { clearStart: false }) : map
   }
   return map
@@ -236,6 +246,8 @@ export function newestGeneration(entry: ChatMessageImages | undefined): ChatImag
 
 /** Optimistic regenerate placeholders carry a local id until the server answers. */
 export const LOCAL_JOB_PREFIX = 'local:'
+/** A versioned order only yields to its HTTP answer or its own receipt. */
+export const RECEIPT_JOB_PREFIX = LOCAL_JOB_PREFIX + 'receipt:'
 export function isLocalJobId(jobId: string): boolean {
   return jobId.startsWith(LOCAL_JOB_PREFIX)
 }
@@ -293,9 +305,21 @@ function summaryFields(value: ChatImageGenerationSummary | null | undefined): Ch
   if (typeof value.profile_name === 'string' && value.profile_name.trim()) result.profile_name = value.profile_name
   if (typeof value.model === 'string' && value.model.trim()) result.model = value.model
   if (typeof value.model_display_name === 'string' && value.model_display_name.trim()) result.model_display_name = value.model_display_name
-  if (typeof value.provider === 'string' && PROVIDERS.has(value.provider)) result.provider = value.provider
+  if (providerId(value.provider)) result.provider = value.provider
   if (typeof value.credential_mode === 'string' && CREDENTIAL_MODES.has(value.credential_mode)) result.credential_mode = value.credential_mode
-  if (typeof value.credit_cost === 'number' && Number.isFinite(value.credit_cost) && value.credit_cost >= 0) result.credit_cost = value.credit_cost
+  if (typeof value.credit_cost === 'number' && Number.isSafeInteger(value.credit_cost) && value.credit_cost >= 0) result.credit_cost = value.credit_cost
+  const terms = value.terms
+  if (result.credential_mode === 'platform' && result.provider && result.image_profile_id && result.references_used
+    && terms && record(terms) && fields(terms, ['effective_model', 'provider_name', 'profile_version', 'offering_revision',
+      'reference_count', 'visual_revision']) && digest(terms.offering_revision) && prose(terms.effective_model) && prose(terms.provider_name)
+    && Number.isSafeInteger(terms.profile_version) && terms.profile_version > 0
+    && Number.isSafeInteger(terms.reference_count) && terms.reference_count >= 0
+    && (result.references_used.length > 0
+      ? terms.reference_count > 0 && terms.visual_revision != null && Number.isSafeInteger(terms.visual_revision) && terms.visual_revision >= 0
+      : terms.reference_count === 0 && terms.visual_revision === null && terms.effective_model === result.model)) {
+    result.terms = terms
+    if (validCompactCredit(value.credit)) result.credit = value.credit
+  }
   if (typeof value.aspect_ratio === 'string' && /^\d+(\.\d+)?:\d+(\.\d+)?$/.test(value.aspect_ratio)) result.aspect_ratio = value.aspect_ratio
   if (typeof value.trigger === 'string' && TRIGGERS.has(value.trigger)) result.trigger = value.trigger
   if (typeof value.created_at === 'string' && value.created_at) result.created_at = value.created_at
@@ -358,7 +382,8 @@ function upsertGenerations(map: ChatImageMap, messageId: number, incoming: reado
     const index = list.findIndex((existing) => existing.job_id === generation.job_id)
     if (index < 0) {
       if (options.takesPlaceholder && !isLocalJobId(generation.job_id) && generation.trigger !== 'auto') {
-        const placeholder = list.findIndex((existing) => isLocalJobId(existing.job_id))
+        const placeholder = list.findIndex(existing =>
+          isLocalJobId(existing.job_id) && !existing.job_id.startsWith(RECEIPT_JOB_PREFIX))
         if (placeholder >= 0) list.splice(placeholder, 1)
       }
       list.splice(insertionIndex(list, generation), 0, generation)
@@ -372,7 +397,8 @@ function upsertGenerations(map: ChatImageMap, messageId: number, incoming: reado
     }
   }
   const dropsSchedule = Boolean(current?.scheduled) && list.length > 0
-  const dropsStart = options.clearStart && Boolean(current?.startFailure) && changed
+  const dropsStart = options.clearStart && changed && current?.startFailure
+    && !current.startFailure.requestId && !current.startFailure.retryId
   if (!changed && !dropsSchedule && !dropsStart) return map
   let entry: ChatMessageImages = { ...(current ?? {}), generations: changed ? orderGenerations(list) : current!.generations }
   if (dropsSchedule) entry = withoutSchedule(entry)
@@ -386,6 +412,13 @@ function mergeGeneration(existing: ChatImageGeneration, incoming: ChatImageGener
   const next: ChatImageGeneration = { ...existing }
   for (const [key, value] of Object.entries(incoming) as Array<[keyof ChatImageGeneration, unknown]>) {
     if (key === 'status' || key === 'assets' || key === 'error') continue
+    if (key === 'credit' && existing.credit && incoming.credit) {
+      const previous = existing.credit
+      const update = incoming.credit
+      // A late poll cannot reopen a settled action or undo a refund.
+      if (previous.action_id !== update.action_id || previous.refunded_credits > update.refunded_credits
+        || (['settled', 'released'].includes(previous.status) && previous.status !== update.status)) continue
+    }
     if (value !== undefined && value !== null) (next as unknown as Record<string, unknown>)[key] = value
   }
   if (!keepStatus) {
@@ -404,7 +437,7 @@ function sameGeneration(left: ChatImageGeneration, right: ChatImageGeneration): 
     const a = left[key]
     const b = right[key]
     if (a === b) continue
-    if (key === 'assets' || key === 'error' || key === 'references_used') {
+    if (key === 'assets' || key === 'error' || key === 'references_used' || key === 'terms' || key === 'credit') {
       if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) return false
       continue
     }

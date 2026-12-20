@@ -42,15 +42,17 @@ describe('cardAssistantAdapter', () => {
             .toEqual({ kind: 'card', message: 'Invent a world', card_type: 'world', current: null })
     })
 
-    it.each(['character', 'world', 'item'] as const)('sends server revision metadata and preserves unsaved %s fields', (cardType) => {
+    it.each(['character', 'world', 'item', 'adventure_template'] as const)('sends server revision metadata and preserves unsaved %s fields', (cardType) => {
         const body = cardAssistantAdapter.turnBody(
             binding(cardType, 'card-1', { name: 'Unsaved name', category: null, place_type: 'country', is_draft: false }),
             'Refine this',
             { target: saved({ id: 'card-1', name: 'Saved name', ...PUBLISHED_REVISION, is_draft: false }), cas: TARGET_CAS },
         )
+        // An adventure also says what its scene leaves out (see below).
+        const scene = cardType === 'adventure_template' ? { persona: null, characters: [], world: null } : {}
         expect(body).toEqual({
             kind: 'card', message: 'Refine this', card_type: cardType,
-            current: { id: 'card-1', name: 'Unsaved name', category: null, ...PUBLISHED_REVISION },
+            current: { id: 'card-1', name: 'Unsaved name', category: null, ...scene, ...PUBLISHED_REVISION },
             expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
         })
     })
@@ -63,15 +65,22 @@ describe('cardAssistantAdapter', () => {
         expect(body.current).toEqual({ id: 'world-1', name: 'Glass', ...revision })
     })
 
-    it('sends adventure concurrency values without versioned-card metadata', () => {
+    it('sends an adventure’s whole scene with its draft revision, like any versioned card', () => {
+        const revision = { ...PUBLISHED_REVISION, has_draft: true, is_draft: true,
+            draft_updated_at: '2026-09-19T00:45:00', draft_based_on_version_number: 3, based_on_version_number: 3 }
         const body = cardAssistantAdapter.turnBody(binding('adventure_template', 'adventure-1', { name: 'A quest' }), 'Add a twist',
-            { target: null, cas: TARGET_CAS })
+            { target: saved({ id: 'adventure-1', name: 'Saved quest', ...revision }), cas: TARGET_CAS })
         expect(body).toEqual({
             kind: 'card', message: 'Add a twist', card_type: 'adventure_template',
             // An adventure without a protagonist, cast or world says so; the server requires the whole scene.
-            current: { id: 'adventure-1', name: 'A quest', persona: null, characters: [], world: null, category: null },
+            current: { id: 'adventure-1', name: 'A quest', persona: null, characters: [], world: null, category: null, ...revision },
             expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
         })
+    })
+
+    it('refuses a bound adventure turn without the saved template’s revision', () => {
+        expect(() => cardAssistantAdapter.turnBody(binding('adventure_template', 'adventure-1'), 'Edit',
+            { target: null, cas: TARGET_CAS })).toThrow('Missing card assistant revision metadata')
     })
 
     it('refuses a bound turn whose saved snapshot has no revision metadata', () => {

@@ -97,7 +97,24 @@ export interface CallCreditBudget {
     cycle_id: string
     policy_revision: typeof CREDIT_POLICY
 }
+/** Only the prepared, uncached parts of a manual narration. The product
+ * character allowance and the provider's pricing unit are independent. */
+export interface NarrationEstimate {
+    payer: 'platform'
+    micros_per_credit: number
+    parts: {
+        index: number
+        provider_name: string
+        model_id: string
+        model_name: string
+        unit: 'characters' | 'utf8_bytes'
+        units: number
+        micros_per_unit: number
+    }[]
+}
+
 export interface CreditPrompt {
+    narration?: NarrationEstimate
     operation: string
     quantity?: number
     unit?: string
@@ -138,12 +155,15 @@ export interface CreditPage {
     next_before: string | null
 }
 
-export type MediaQuoteRequest =
-    | { activity: 'image_generation'; profile_id: string; expected_row_version: number; with_character_reference: true; reference_count?: number }
+export type MediaQuoteRequest = { expected_offering_revision?: string } & (
+    | { activity: 'image_generation'; profile_id: string; expected_row_version: number; with_character_reference?: true; reference_count?: number }
     | { activity: 'card_image_generation'; profile_id: string; expected_row_version: number; card_type: string;
         aspect_ratio?: string; studio_mode?: 'edit' | 'create'; with_character_reference?: boolean; reference_count?: number }
     | { activity: 'theme_song_generation'; model_alias: string }
+)
 export interface MediaQuote {
+    as_of?: string
+    basis?: { effective_model?: string; offering_revision?: string }
     preview_only: true
     mode: 'active' | 'paused'
     request_id: string
@@ -162,6 +182,7 @@ export interface MediaQuote {
 }
 
 export interface NarrationPrompt {
+    narration?: NarrationEstimate
     segments: { index: number; characters: number }[]
     available: number
     max_segments: number

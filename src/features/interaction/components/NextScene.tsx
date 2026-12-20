@@ -4,7 +4,7 @@ import { Images } from 'lucide-react'
 import type { ImageProfile, SceneSubject, VisualSelection } from '@/shared'
 import { Button, Callout, Icon, Modal } from '@/ui/primitives'
 import { useCredits } from '@/features/credits/context'
-import { MAX_REFERENCE_IMAGES } from '@/features/credits/imagePrice'
+import { imageInputLimit } from '@/features/credits/imagePrice'
 import { inputCount, sceneOptions } from '../utils/manualScene'
 import { SceneReferences } from './SceneReferences'
 
@@ -46,7 +46,7 @@ function EditScene({ selection, selected, onChoose, profile, onClose }: Props & 
         <p className="mb-4 text-label text-parchment-200">{t('charaStudio.autoHelp')}</p>
         <SceneReferences selection={selection} selected={choices} onSelect={setChoices} confirmText={count === null} />
         {count === null ? <Callout tone="warning">{t('chatImages.visual.missing')}</Callout>
-            : count > MAX_REFERENCE_IMAGES ? <Callout tone="warning">{t('charaStudio.refLimit', { count, max: MAX_REFERENCE_IMAGES })}</Callout>
+            : count > imageInputLimit(profile) ? <Callout tone="warning">{t('charaStudio.refLimit', { count, max: imageInputLimit(profile) })}</Callout>
             : <p className="mt-4 text-label text-ember-300">{terms ? t('charaStudio.max', { n: terms.maxCredits }) : t('accountCredits.unavailable')}</p>}
     </Modal>
 }

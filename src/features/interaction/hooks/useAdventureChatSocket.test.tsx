@@ -670,6 +670,25 @@ describe('useAdventureChatSocket image choice', () => {
     expect(JSON.stringify(socketInstances[0].sendChat.mock.calls.map((call) => (call[4] as Materialize)()))).not.toContain('FAKE_LEAKED_KEY')
   })
 
+  it('keeps the approved revision on resend and omits only the picture on a legacy replica', async () => {
+    const onImageOmitted = vi.fn()
+    const { result } = renderHook(() => useAdventureChatSocket(7, { onImageOmitted }))
+    const approved = { generate: true, image_profile_id: PROFILE, profile_version: 2, max_credits: 5, offering_revision: 'a'.repeat(64) }
+    ready({ chat_images: true, image_selection_version: 2 })
+    result.current.sendChat('At sea', 'one', undefined, undefined, false, approved)
+    await flush()
+    expect(imageOf(0)).toEqual(approved)
+    result.current.sendChat('At sea', 'one', undefined, undefined, false, { ...approved, offering_revision: 'b'.repeat(64) })
+    await flush()
+    expect(imageOf(1)).toEqual(approved)
+    ready({ chat_images: true })
+    result.current.sendChat('Sail onward', 'two', undefined, undefined, false, approved)
+    await flush()
+    expect(socketInstances[0].sendChat.mock.calls[2][0]).toBe('Sail onward')
+    expect(imageOf(2)).toEqual({ generate: false })
+    expect(onImageOmitted).toHaveBeenCalledTimes(1)
+  })
+
   it('freezes a studio selection without keeping editor annotations or any provider key', async () => {
     const { result } = renderHook(() => useAdventureChatSocket(7, {}))
     ready({ chat_images: true })

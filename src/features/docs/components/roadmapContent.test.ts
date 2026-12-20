@@ -162,7 +162,7 @@ describe('getRoadmapContent', () => {
             expect(value).not.toMatch(/^appAssistantTools\./)
             expect(value).not.toContain('{{')
         }
-        expect(mcp.capabilities).toHaveLength(11)
+        expect(mcp.capabilities).toHaveLength(12)
         expect(mcp.clients.map((client) => client.id)).toEqual(['claude', 'codex', 'gemini'])
         expect(mcp.workflows.length).toBeGreaterThanOrEqual(6)
     })

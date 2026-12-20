@@ -55,12 +55,13 @@ vi.mock('@/app/hooks', () => ({
 
 // The shared model choice says whether anything can run the conversation; the picker itself is a stand-in.
 vi.mock('@/shared/ai/useModelChoice', () => ({
-    useModelChoice: () => ({ status: 'ready', current: model.unassigned ? null : { profile_id: 'call-model', name: 'Haiku' } }),
+    useModelChoice: () => ({ status: 'ready', app: [{ profile_id: 'other-builtin' }], current: model.unassigned ? null : { profile_id: 'call-model', name: 'Haiku' } }),
 }))
 vi.mock('@/features/llmProfiles/ModelPicker', () => ({
-    ModelPicker: ({ disabled = false }: { disabled?: boolean }) => {
+    ModelPicker: ({ disabled = false, onSelectionChange }: { disabled?: boolean; onSelectionChange: (pick: unknown) => void }) => {
         model.disabled = disabled
-        return <span>{model.unassigned ? 'No model' : 'Haiku'}</span>
+        return <button disabled={disabled} onClick={() => onSelectionChange({ mode: 'profile', profile_id: 'other-builtin' })}>
+            {model.unassigned ? 'No model' : 'Haiku'}</button>
     },
 }))
 
@@ -264,6 +265,42 @@ describe('CallScreen call setup', () => {
         expect(await screen.findByText('No model')).toBeInTheDocument()
         await waitFor(() => expect(startButton()).toBeDisabled())
         expect(controller.startCall).not.toHaveBeenCalled()
+    })
+
+    it('keeps a platform model local to this call and sends it only on start', async () => {
+        renderCall(ELEVEN)
+        await waitFor(() => expect(startButton()).toBeEnabled())
+        const save = vi.spyOn(apiService, 'pickAiModel')
+        fireEvent.click(within(startDialog()).getByRole('button', { name: 'Haiku' }))
+        expect(controller.startCall).not.toHaveBeenCalled()
+        expect(save).not.toHaveBeenCalled()
+        fireEvent.click(startButton())
+        await waitFor(() => expect(controller.startCall).toHaveBeenCalledWith(undefined, { mode: 'profile', profile_id: 'other-builtin' }))
+    })
+
+    it('checks the chat language before starting, and keeps a global voice independent of the one-call model', async () => {
+        const published = { ...SAVED_HARBOUR, is_global: true }
+        const save = vi.spyOn(apiService, 'pickAiModel')
+        let finish!: (value: VoiceContext) => void
+        getVoiceContext.mockImplementationOnce(() => new Promise<VoiceContext>(resolve => { finish = resolve }))
+        getVoiceContext.mockResolvedValue(callContext({ saved: [published] }))
+        renderCall(ELEVEN)
+        expect(await screen.findByText('Checking the voice for this chat…')).toBeInTheDocument()
+        expect(startButton()).toBeDisabled()
+        await waitFor(() => expect(finish).toBeDefined())
+        await act(async () => finish(callContext({ saved: [published] })))
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Saved' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Use Harbour master' }))
+        expect(controller.options?.callVoice).toEqual(voiceFromPreset(published))
+        expect(controller.startCall).not.toHaveBeenCalled()
+        fireEvent.click(within(startDialog()).getByRole('button', { name: 'Haiku' }))
+        expect(controller.startCall).not.toHaveBeenCalled()
+        expect(save).not.toHaveBeenCalled()
+        await waitFor(() => expect(startButton()).toBeEnabled())
+        fireEvent.click(startButton())
+        await waitFor(() => expect(controller.startCall).toHaveBeenCalledWith(undefined, { mode: 'profile', profile_id: 'other-builtin' }))
+        expect(controller.options?.callVoice).toEqual(voiceFromPreset(published))
     })
 
     it('locks profile changes while the call is starting', async () => {

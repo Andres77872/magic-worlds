@@ -55,4 +55,11 @@ describe('LorebookCard', () => {
         expect(onEdit).toHaveBeenCalledTimes(1)
         expect(onOpen).not.toHaveBeenCalled()
     })
+
+    it('marks a book whose edits wait in an unpublished draft', () => {
+        const { rerender } = render(<LorebookCard lorebook={{ ...LOREBOOK, hasDraft: false }} onClick={vi.fn()} />)
+        expect(screen.queryByText('Draft')).toBeNull()
+        rerender(<LorebookCard lorebook={{ ...LOREBOOK, hasDraft: true }} onClick={vi.fn()} />)
+        expect(screen.getByText('Draft')).toBeInTheDocument()
+    })
 })

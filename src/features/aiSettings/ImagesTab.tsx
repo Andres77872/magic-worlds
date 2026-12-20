@@ -5,7 +5,6 @@
  * The same pattern as the Text tab: one picker that saves as it changes, with
  * a way back, then cards. The list is the one every image picker shares.
  */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ImageIcon, KeyRound, Plus } from 'lucide-react'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
@@ -13,12 +12,9 @@ import { chatDefaultProfileId, chatReferenceHint } from '@/features/imageProfile
 import { ImageProfileCard } from '@/features/imageProfiles/ImageProfileCard'
 import { ImageProfileEditor } from '@/features/imageProfiles/ImageProfileEditor'
 import { useImageProfilesConsole } from '@/features/imageProfiles/useImageProfilesConsole'
-import { imageModels } from '@/shared/ai/imageModels'
+import { MEDIA_UNDO_MS } from '@/ui/components/ai/MediaPreferenceToast'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Button, Callout, Icon, SectionHeader, Toast } from '@/ui/primitives'
-
-/** How long a saved change can be undone: the same as the text rows. */
-const UNDO_MS = 4_000
 
 export function ImagesTab() {
     const { t } = useTranslation()
@@ -26,16 +22,8 @@ export function ImagesTab() {
     const { list, busy, editor, actions } = state
     const chatDefaultId = chatDefaultProfileId(list)
     const inherited = list?.items.find(profile => profile.profile_id === chatDefaultId)
-    const [saved, setSaved] = useState<{ key: number; text: string; undo: (() => Promise<void>) | null } | null>(null)
-    const [failed, setFailed] = useState(false)
     const own = [...(list?.items ?? [])].filter(profile => profile.scope === 'user')
         .sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived'))
-    const nameOf = (profileId: string | null) => list?.items.find(profile => profile.profile_id === profileId)?.name
-    const defaultSaved = (profileId: string | null, previous: string | null) => {
-        setFailed(false)
-        setSaved({ key: Date.now(), undo: () => imageModels.setDefault(previous),
-            text: profileId ? t('aiSettings.images.saved', { name: nameOf(profileId) ?? '' }) : t('aiSettings.images.savedFollow') })
-    }
 
     return <div className="flex flex-col gap-10">
         <section className="flex flex-col gap-4">
@@ -48,8 +36,7 @@ export function ImagesTab() {
                     <span className="font-ui text-body font-semibold text-parchment-50">{t('aiModels.image.label')}</span>
                     <span className="font-ui text-caption text-parchment-400">{t('aiSettings.images.rowHint')}</span>
                 </div>
-                <ImageModelPicker variant="field" className="min-w-0 flex-1" onSaved={defaultSaved}
-                    onNotSaved={() => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.images.notSaved'), undo: null }) }} />
+                <ImageModelPicker variant="field" className="min-w-0 sm:flex-1" />
             </div>
             {list && <p role="status" className="max-w-[72ch] font-ui text-caption text-parchment-300">
                 {inherited && <>{t('chatImages.visual.inherited', { name: inherited.name })} {t(chatReferenceHint(inherited), { count: inherited.reference_scene_credits ?? 0 })} </>}
@@ -68,9 +55,7 @@ export function ImagesTab() {
                 {own.map(profile => <ImageProfileCard key={profile.profile_id} profile={profile} disabled={busy}
                     isDefault={profile.profile_id === list?.user_default_profile_id && profile.profile_id === list?.effective_default_profile_id}
                     defaultLabel={t('imageProfiles.card.yourDefault')} makeDefaultLabel={t('imageProfiles.card.useByDefault')}
-                    onMakeDefault={() => { const previous = list?.user_default_profile_id ?? null
-                        void imageModels.setDefault(profile.profile_id).then(() => defaultSaved(profile.profile_id, previous),
-                            () => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.images.notSaved'), undo: null }) }) }}
+                    onMakeDefault={() => actions.setUserDefault(profile.profile_id)}
                     onEdit={() => actions.openEdit(profile)} onArchive={() => actions.requestArchive(profile)} />)}
             </div> : list && <p className="font-ui text-body text-parchment-300">{t('aiSettings.images.none')}</p>}
         </section>
@@ -86,11 +71,6 @@ export function ImagesTab() {
             message={t('imageProfiles.confirmArchive', { name: state.confirm?.name ?? '' })}
             onCancel={actions.cancelArchive} onConfirm={actions.confirmArchive} />
 
-        <Toast key={saved?.key} open={saved !== null} tone={failed ? 'error' : 'success'} title={saved?.text ?? ''} autoCloseMs={UNDO_MS}
-            onClose={() => setSaved(null)}
-            action={saved?.undo ? { label: t('aiSettings.rows.undo'), onClick: () => {
-                void saved.undo!().then(() => setSaved(null), () => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.rows.undoFailed'), undo: null }) })
-            } } : undefined} />
-        {state.notice && !saved && <Toast open tone="success" title={state.notice} onClose={actions.clearNotice} autoCloseMs={UNDO_MS} />}
+        {state.notice && <Toast open tone="success" title={state.notice} onClose={actions.clearNotice} autoCloseMs={MEDIA_UNDO_MS} />}
     </div>
 }

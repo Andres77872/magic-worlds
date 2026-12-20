@@ -17,25 +17,19 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import type { ThemeSongModel, ThemeSongModelList } from '@/shared/types/media.types'
+import { builtinSelection } from './builtinSelection'
+import { musicProblem } from './mediaOffers'
+import { mediaSelectionSync, type SelectionSync } from './mediaSelectionSync'
+import { createMediaSelectionStore, MEDIA_FRESH_MS, type MediaSnapshot, type SelectionSession } from './mediaSelectionStore'
 
-/** How long a list is used without asking again: the image models' window, so two screens in a row cost one read. */
-export const MUSIC_MODELS_FRESH_MS = 30_000
-
-/** `unavailable`: theme songs are switched off on this server. */
-export type MusicModelsStatus = 'idle' | 'loading' | 'ready' | 'failed' | 'unavailable'
-
-export interface MusicModelsSnapshot {
-    accountKey: string | null
-    /** Null until the first read lands. With a choice being saved, it already reads as it will. */
-    list: ThemeSongModelList | null
-    status: MusicModelsStatus
-    /** A change of choice is on its way to the server. */
-    saving: boolean
-}
+export const MUSIC_MODELS_FRESH_MS = MEDIA_FRESH_MS
+export type MusicModelsSnapshot = MediaSnapshot<ThemeSongModelList>
+export type MusicModelsStatus = MusicModelsSnapshot['status']
 
 export interface MusicModelsDeps {
     api: Pick<typeof apiService, 'getThemeSongModels' | 'setThemeSongPreference'>
-    session: { getSnapshot(): { accountKey: string | null; sessionPhase: string }; subscribe(listener: () => void): () => void }
+    session: SelectionSession
+    sync?: SelectionSync
     now: () => number
 }
 
@@ -44,136 +38,63 @@ export function selectedMusicModel(list: ThemeSongModelList | null): ThemeSongMo
     return list?.models.find(model => model.alias === list.selected_alias)
 }
 
+/** Current music intent, including a retired pick and the distinct model shown in its place. */
+export function builtinMusicChoice(snapshot: MusicModelsSnapshot) {
+    const { list, saving, refreshFailed } = snapshot
+    const model = selectedMusicModel(list)
+    if (!list || !model) return null
+    return builtinSelection({
+        use: 'theme_song_generation', reference: { kind: 'music', alias: model.alias },
+        pick: list.selection?.pick, origin: list.selection?.origin ?? null, offer: model.offer,
+        problem: list.selection?.problem ?? musicProblem(model), saving, stale: refreshFailed,
+    })
+}
+
+/** A harmless reread can replace the list object during a card save. Require
+ * the same intent, effective offer and availability before using the quote. */
+export function matchesReviewedSong(reviewed: ThemeSongModelList | null, current: ThemeSongModelList | null) {
+    if (!current || !reviewed || current.selection?.problem) return false
+    const model = selectedMusicModel(current)
+    const before = selectedMusicModel(reviewed)
+    return !!model && !musicProblem(model) && model.alias === before?.alias
+        && current.selection?.preference_version === reviewed.selection?.preference_version
+        && model.offer?.offering_revision === before.offer?.offering_revision
+        && model.supports_instrumental === before.supports_instrumental
+}
+
+/** A v1 list only tells us the effective alias. It cannot safely be undone. */
+export function musicIntent(list: ThemeSongModelList): string | null | undefined {
+    const pick = list.selection?.pick
+    return pick?.kind === 'inherit' ? null : pick?.alias
+}
+
 export function createMusicModelsStore(deps: MusicModelsDeps) {
-    const listeners = new Set<() => void>()
-    /** The account the list belongs to; null while signed out. */
-    let accountKey = owner()
-    /** Bumped when the account changes: every answer that started before it is dropped. */
-    let epoch = 0
-    let confirmed: ThemeSongModelList | null = null
-    let fetchedAt = 0
-    let reading: Promise<void> | null = null
-    let failure: 'failed' | 'unavailable' | null = null
-    /** The choice being saved (null: follow the default): `undefined` when none is. */
-    let pending: string | null | undefined
-    /** Bumped by every write: only the answer to the latest one is kept, and a read that started before it is dropped. */
-    let writes = 0
-    let snapshot = build()
-    // Followed for the life of the store: a list read for one account is dropped the moment that account signs out.
-    deps.session.subscribe(syncAccount)
-
-    function signedIn(): boolean { return deps.session.getSnapshot().sessionPhase === 'authenticated' }
-    function owner(): string | null { return signedIn() ? deps.session.getSnapshot().accountKey : null }
-
-    function build(): MusicModelsSnapshot {
-        let list = confirmed
-        if (list && pending !== undefined) {
-            // What the list will read once the choice is saved: the server only keeps an offered model.
-            const offered = pending !== null && list.models.some(model => model.alias === pending)
-            list = { ...list, selected_alias: offered ? pending! : list.default_alias }
-        }
-        return {
-            accountKey, list, saving: pending !== undefined,
-            status: list ? 'ready' : failure ?? (reading ? 'loading' : 'idle'),
-        }
-    }
-
-    function emit(): void {
-        snapshot = build()
-        for (const listener of listeners) listener()
-    }
-
-    function syncAccount(): void {
-        const current = owner()
-        if (current === accountKey) return
-        accountKey = current
-        epoch += 1
-        confirmed = null
-        fetchedAt = 0
-        reading = null
-        failure = null
-        pending = undefined
-        emit()
-        if (listeners.size > 0) void revalidate()
-    }
-
-    /** Reads the list unless a read is under way or the one held is still fresh. Never rejects. */
-    function revalidate(force = false): Promise<void> {
-        syncAccount()
-        if (!signedIn()) return Promise.resolve()
-        if (reading) return reading
-        if (!force && confirmed && deps.now() - fetchedAt < MUSIC_MODELS_FRESH_MS) return Promise.resolve()
-        const started = epoch
-        const writesBefore = writes
-        const duringWrite = pending !== undefined
-        const run = deps.api.getThemeSongModels().then(list => {
-            if (epoch !== started) return
-            // A choice was being written when this read began, or has been since: its answer is the newer list.
-            if (!duringWrite && writes === writesBefore && pending === undefined) confirmed = list
-            fetchedAt = deps.now()
-            failure = null
-        }, (error: unknown) => {
-            if (epoch !== started) return
-            // 503: theme songs are off here. Anything else is a read that can be tried again.
-            failure = (error as { status?: unknown } | null)?.status === 503 ? 'unavailable' : 'failed'
-        }).finally(() => {
-            if (epoch !== started) return
-            reading = null
-            emit()
-        })
-        reading = run
-        if (!confirmed) emit()
-        return run
-    }
-
-    return {
-        subscribe(listener: () => void): () => void {
-            listeners.add(listener)
-            return () => { listeners.delete(listener) }
+    const store = createMediaSelectionStore<ThemeSongModelList>({
+        session: deps.session, now: deps.now, sync: deps.sync,
+        intent: musicIntent,
+        destination(list, value) {
+            const model = list.models.find(row => row.alias === value)
+            return model && !musicProblem(model) ? model.offer?.offering_revision ?? model.alias : undefined
         },
-        getSnapshot(): MusicModelsSnapshot { return snapshot },
-
-        /** Reads the list if none is held or the one held is no longer fresh. Never rejects: the snapshot says how it went. */
-        load(): Promise<void> { return revalidate() },
-
-        /** Asks the server again now (a retry). */
-        refresh(): Promise<void> { return revalidate(true) },
-
-        /**
-         * Remembers `alias` as the caller's music model (`null`: follow the default). Shown at once; the server's
-         * answer replaces it. Rejects with the server's reason, and the list is read again so the server's choice shows.
-         */
-        async choose(alias: string | null): Promise<void> {
-            syncAccount()
-            const started = epoch
-            const write = ++writes
-            pending = alias
-            emit()
-            let list: ThemeSongModelList
-            try {
-                list = await deps.api.setThemeSongPreference(alias)
-            } catch (error) {
-                if (epoch === started && write === writes) {
-                    pending = undefined
-                    emit()
-                    void revalidate(true)
-                }
-                throw error
-            }
-            // A later choice is on its way: its answer is the one kept.
-            if (epoch !== started || write !== writes) return
-            confirmed = list
-            fetchedAt = deps.now()
-            failure = null
-            pending = undefined
-            emit()
+        read: () => deps.api.getThemeSongModels(),
+        write: (value, version) => version
+            ? deps.api.setThemeSongPreference(value, version)
+            : deps.api.setThemeSongPreference(value),
+        preview(list, value) {
+            const alias = value !== null && list.models.some(model => model.alias === value) ? value : null
+            return { ...list, selected_alias: alias ?? list.default_alias,
+                ...(list.selection && { selection: { ...list.selection, problem: undefined,
+                    origin: alias ? 'user_default' : 'system_default',
+                    pick: alias ? { kind: 'model', alias } : { kind: 'inherit' },
+                } }) }
         },
-    }
+    })
+    return store
 }
 
 export type MusicModelsStore = ReturnType<typeof createMusicModelsStore>
 
-export const musicModels = createMusicModelsStore({ api: apiService, session: authSession, now: () => Date.now() })
+export const musicModels = createMusicModelsStore({ api: apiService, session: authSession, now: () => Date.now(), sync: mediaSelectionSync('music') })
 
 /**
  * The shared music model list. `enabled: false` reads nothing (a visitor, or a control that is not shown yet).

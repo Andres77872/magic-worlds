@@ -4,8 +4,10 @@ import { BookmarkCheck, ChevronRight, ContactRound, Footprints, History, Images,
 import { AuthenticatedImage, Button, Eyebrow, Icon, IconButton, cx } from '@/ui/primitives'
 import type { VisualKind, VisualResource } from '@/shared'
 import { BASICS, type StudioProps, type Template, belongsTo, preset, resourcesOf, resourceUrl } from './studioModel'
+import { previewId, slotKey, type Drafts } from './editorDraft'
 
 interface SheetProps {
+    drafts: Drafts
     studio: StudioProps
     templates: Template[]
     onOpen: (slot: Template, image?: VisualResource) => void
@@ -28,14 +30,16 @@ export function TemplateImage({ kind, src, compact = false }: { kind: VisualKind
     </span>
 }
 
-function Tile({ slot, image, studio, onOpen, tall, compact }: Pick<SheetProps, 'studio' | 'onOpen'> & {
-    slot: Template; image?: VisualResource; tall?: boolean; compact?: boolean
+function Tile({ slot, image, studio, onOpen, tall, compact, preview }: Pick<SheetProps, 'studio' | 'onOpen'> & {
+    slot: Template; image?: VisualResource; tall?: boolean; compact?: boolean; preview?: string
 }) {
     const { t } = useTranslation()
     const portrait = slot.kind === 'portrait' && !slot.id
-    const src = portrait ? studio.cover || resourceUrl(image) : resourceUrl(image)
+    const linkedUrl = portrait ? studio.cover || resourceUrl(image) : resourceUrl(image)
+    const src = preview ? resourceUrl({ asset_id: preview }) : linkedUrl
     const primary = src && src === resourceUrl({ asset_id: studio.visual.library.primary_asset_id ?? '' })
-    const help = portrait && studio.cover && studio.cover !== resourceUrl(image) ? t('charaStudio.currentCover')
+    const help = preview && src !== linkedUrl ? t('charaStudio.inProgress')
+        : portrait && studio.cover && studio.cover !== resourceUrl(image) ? t('charaStudio.currentCover')
         : image?.label && image.label !== slot.label ? image.label
         : slot.id ? t('charaStudio.moreHelp', { ...slot }) : t('charaStudio.' + slot.kind + 'Help')
     return <button type="button" aria-label={t('charaStudio.openTemplate', { label: slot.label })}
@@ -43,7 +47,7 @@ function Tile({ slot, image, studio, onOpen, tall, compact }: Pick<SheetProps, '
         className={cx('group relative flex w-full min-w-0 flex-col text-left transition disabled:cursor-default',
             compact ? 'gap-2 text-center' : 'overflow-hidden rounded-xl border border-line-strong bg-ink-800 hover:border-ember-500/60 hover:shadow-card-hover',
             !src && !compact && 'border-dashed', tall && 'h-full')}
-        onClick={() => onOpen(slot, portrait && studio.cover ? undefined : image)}>
+        onClick={() => onOpen(slot)}>
         <span className={cx('relative block w-full overflow-hidden',
             compact ? 'aspect-[4/3] rounded-lg border border-line bg-ink-700 group-hover:border-ember-500'
                 : tall ? 'min-h-48 flex-1 lg:min-h-0' : 'aspect-[2/1] min-h-32',
@@ -66,12 +70,12 @@ function Tile({ slot, image, studio, onOpen, tall, compact }: Pick<SheetProps, '
     </button>
 }
 
-export function VisualSheet({ studio, templates, onIdentity, onAdd, onHistory, onGallery, onOpen }: SheetProps) {
+export function VisualSheet({ studio, templates, drafts, onIdentity, onAdd, onHistory, onGallery, onOpen }: SheetProps) {
     const { t } = useTranslation()
     const { guided, visual, readOnly, onChatHost } = studio
     const images = resourcesOf(visual.library)
     const tile = (slot: Template, tall = false, compact = false) =>
-        <Tile key={slot.id ?? slot.kind} studio={studio} onOpen={onOpen} slot={slot} tall={tall} compact={compact}
+        <Tile key={slotKey(slot)} preview={previewId(drafts.get(slotKey(slot)))} studio={studio} onOpen={onOpen} slot={slot} tall={tall} compact={compact}
             image={images.find(item => belongsTo(item, slot))} />
     const basic = (kind: VisualKind, tall = false) => tile(preset(kind, t), tall)
     const heading = <div className="min-w-0 space-y-1">

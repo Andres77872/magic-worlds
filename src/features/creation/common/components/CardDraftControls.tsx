@@ -20,7 +20,7 @@ import { History } from 'lucide-react'
 import type { VersionableCardType } from '@/shared'
 import type { CardDraftDocument, CardPublishResult } from '@/shared/types/cardVersion.types'
 import { useNavigation } from '@/app/hooks'
-import { buildCardEditHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, cardEditTypeFor } from '@/features/gallery/galleryLinks'
 import { isDraftChanged, type UseCardDraftApi } from '../engine'
 import { Badge, Button, Icon, Input, Modal } from '@/ui/primitives'
 import { Toast } from '@/ui/primitives/Toast'
@@ -116,7 +116,7 @@ export function CardDraftControls({
         if (body) {
             onHydrate(body)
             // Restore stages the version into the draft → drop any `?version=` so the URL = draft.
-            replaceHash(buildCardEditHash(cardType, cardId))
+            replaceHash(buildCardEditHash(cardEditTypeFor(cardType), cardId))
             setHistoryOpen(false)
             setToast({ tone: 'success', message: t('cardVersions.history.restored', { number: versionNumber }) })
         } else if (!watched.seen.changed) {
@@ -153,7 +153,7 @@ export function CardDraftControls({
 
     /** View a version READ-ONLY via the URL (`?version=<n>`); never touches the draft. */
     const handleView = (versionNumber: number) => {
-        replaceHash(buildCardEditHash(cardType, cardId, versionNumber))
+        replaceHash(buildCardEditHash(cardEditTypeFor(cardType), cardId, versionNumber))
         setHistoryOpen(false)
     }
 

@@ -1,3 +1,8 @@
+import { i18n } from '@/app/i18n'
+import wire from '@/test/fixtures/builtinMedia.json'
+import { imageModels } from '@/shared/ai/imageModels'
+import { referenceQuote } from '@/test/fixtures/characterVisual'
+import { musicModels } from '@/shared/ai/musicModels'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture, fixtureContext } from '@/features/credits/credit.fixtures'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -7,7 +12,7 @@ import { apiService } from '@/infrastructure/api'
 import { AuthContext } from '@/app/providers/AuthProvider'
 import { authSession } from '@/infrastructure/api/authSession'
 import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
-import { gptProfile, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { emptyList, gptProfile, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
 import { choirModel, musicModelList, sketchModel, songModel, withMusicChoice } from '@/features/musicModels/musicModelFixtures'
 import { taskFromThemeSongJob, type BackgroundTaskPublic, type ThemeSongJobPublic } from '@/shared'
 import type { ReactNode } from 'react'
@@ -27,6 +32,9 @@ vi.mock('@/infrastructure/api', () => {
         uploadCardImage: vi.fn(),
         listImageJobs: vi.fn(),
         generateCardPortrait: vi.fn(),
+        getCreditReceipt: vi.fn(),
+        getImageJob: vi.fn(),
+        setImagePreference: vi.fn(),
         getImageProfiles: vi.fn(async () => ({ version: 'img-none', items: [], system_default_profile_id: null, user_default_profile_id: null,
             effective_default_profile_id: null, default_problem: null })),
         waitForImageJob: vi.fn(),
@@ -433,16 +441,24 @@ describe('MediaStudioSection image model', () => {
         expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
     })
 
-    it('asks for the key when the server ran a personal default the list did not know', async () => {
-        profilesMock.mockRejectedValueOnce(new Error('offline'))
-        profilesMock.mockRejectedValueOnce(new Error('offline'))
+    it('does not dispatch an unreviewed default after both reads fail', async () => {
+        profilesMock.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+        renderPanel()
+        await imageModel('Model, could not be loaded')
+        fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
+        await waitFor(() => expect(profilesMock).toHaveBeenCalledTimes(2))
+        expect(genMock).not.toHaveBeenCalled()
+    })
+
+    it('asks for the key when a confirmed legacy list did not know the new personal default', async () => {
+        profilesMock.mockResolvedValueOnce(emptyList)
         profilesMock.mockResolvedValueOnce(userList)
         genMock.mockRejectedValueOnce(apiError(422, 'This profile runs on your own provider key; add the key before generating.',
             'validation', 'provider_credentials_missing'))
         genMock.mockResolvedValueOnce({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         const { props } = renderPanel()
 
-        expect(await imageModel('Model, could not be loaded')).toBeInTheDocument()
+        await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading image model' })).not.toBeInTheDocument())
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('dialog', { name: 'Your fal.ai key' })).toBeInTheDocument()
@@ -488,6 +504,217 @@ describe('MediaStudioSection image model', () => {
     })
 })
 
+describe('Builtin portrait approval', () => {
+    const picture = wire.images.items[0]
+    const draw = apiService.generateCardPortrait as unknown as Mock
+    const receipt = apiService.getCreditReceipt as unknown as Mock
+    const resume = apiService.getImageJob as unknown as Mock
+    const models = apiService.getImageProfiles as unknown as Mock
+    const quotes = apiService.quoteMedia as unknown as Mock
+    const generate = () => screen.findByRole('button', { name: /generate (profile|setting) image · 9 cr/i })
+    const review = () => within(screen.getByRole('dialog', { name: 'Review image' }))
+    const send = () => fireEvent.click(review().getByRole('button', { name: 'Generate · 9 cr' }))
+    const recover = async () => fireEvent.click(await screen.findByRole('button', { name: 'Check image status' }))
+    const completed = { job_id: 'original', status: 'completed', assets: [{ url: '/result.png' }] }
+
+    function setup(props: Partial<MediaStudioSectionProps> = {}, list: unknown = wire.images) {
+        const balance = creditFixture()
+        balance.prices.images[picture.offer.price_key] = { scene: 6, portrait: 9, square: 9, landscape: 9 }
+        const credits = { ...fixtureContext, balance }
+        models.mockResolvedValueOnce(list)
+        quotes.mockImplementation(async ({ activity }) => activity !== 'card_image_generation' ? null : {
+            ...referenceQuote(9), operation: activity, as_of: balance.as_of, expires_at: Math.floor(Date.parse(balance.as_of) / 1000) + 300,
+            basis: { effective_model: picture.model_id, offering_revision: picture.offer.offering_revision },
+        })
+        return { ...renderPanel(props, credits), credits }
+    }
+
+    afterEach(() => { quotes.mockResolvedValue(null) })
+
+    it('keeps all the direction and card details on cancel and sends only after explicit approval', async () => {
+        const template = { name: 'Glass Coast', subtype: 'Archipelago', description: 'An emerald sea',
+            category: [{ name: 'Wind', description: 'On the islands', attributes: [{ gusts: 'East' }] }] }
+        const { props } = setup({ cardType: 'world', template })
+        const direction = screen.getByRole('textbox', { name: /add art direction/i })
+        const idea = 'Glass, sea foam and feathers. '.repeat(129) + 'Keep the bronze ship.'
+        fireEvent.change(direction, { target: { value: idea } })
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        expect(review().getByText(idea)).toBeVisible()
+        expect(review().getByText(/Glass Coast · Archipelago/)).toBeVisible()
+        expect(review().getByText(/16:9/)).toBeVisible()
+        expect(review().getByText('gusts · East')).toBeVisible()
+        expect(JSON.stringify(quotes.mock.calls)).not.toContain('Glass Coast')
+        fireEvent.click(review().getByRole('button', { name: 'Cancel' }))
+        expect(draw).not.toHaveBeenCalled()
+        expect(direction).toHaveValue(idea)
+        draw.mockResolvedValueOnce(completed)
+        fireEvent.click(button)
+        send()
+        await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/result.png'))
+        expect(draw.mock.calls[0][0]).toEqual({ ...template, extra_direction: idea, aspect_ratio: '16:9',
+            card_type: 'world', image_profile_id: picture.profile_id })
+        const options = draw.mock.calls[0][1]
+        expect(options).toMatchObject({ requestId: expect.any(String), idempotencyKey: options.requestId,
+            referenceCount: 0, maxCredits: 9, offeringRevision: picture.offer.offering_revision })
+        expect(apiService.setImagePreference).not.toHaveBeenCalled()
+    })
+
+    it.each(['workspace', 'login', 'draft', 'offer'] as const)('retires open consent after a change of %s', async change => {
+        const { rerender, props, credits } = setup()
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        expect(review().getByRole('button', { name: 'Generate · 9 cr' })).toBeEnabled()
+        if (change === 'login') {
+            models.mockResolvedValueOnce(wire.images)
+            await act(async () => { authSession.authenticate('bob', token) })
+        } else if (change === 'offer') {
+            models.mockResolvedValueOnce({ ...wire.images, items: [{ ...picture, offer: { ...picture.offer, offering_revision: 'b'.repeat(64) } }] })
+            await act(async () => { await imageModels.refresh() })
+        } else {
+            const changed = change === 'workspace' ? { workspaceId: OTHER_WORKSPACE_ID } : { template: { name: 'Rin' } }
+            rerender(<CreditsContext.Provider value={credits}><MediaStudioSection {...props} {...changed} /></CreditsContext.Provider>)
+        }
+        expect(await review().findByRole('alert')).toHaveTextContent(/request has changed/i)
+        expect(review().queryByRole('button', { name: /generate/i })).toBeNull()
+        expect(draw).not.toHaveBeenCalled()
+        expect(apiService.setImagePreference).not.toHaveBeenCalled()
+    })
+
+    it('preserves an unavailable saved choice until a builtin replacement is picked for this editor only', async () => {
+        const blocked = { ...picture, name: 'Unavailable', available: false, profile_id: 'withdrawn',
+            offer: { ...picture.offer, uses: { ...picture.offer.uses, card_image_generation: {
+                executable: false, selectable: false, reason: 'provider_unavailable',
+            } } } }
+        const fallback = { ...wire.images, items: [blocked, picture, personalProfile],
+            default_problem: { code: 'IMAGE_PROVIDER_UNAVAILABLE', profile_id: blocked.profile_id, source: 'user_default' },
+            user_default_profile_id: blocked.profile_id }
+        setup({}, fallback)
+        expect(await screen.findByText(/The provider is unavailable. Choose another model/)).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Generate profile image' })).toBeDisabled()
+        fireEvent.click(screen.getByRole('button', { name: /Image model: Unavailable/ }))
+        expect(screen.getByRole('option', { name: /My Sana/ })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('option', { name: /^Demo image.*Demo Media/ }))
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        expect(review().getByText(/Demo Media gets the prompt/)).toBeVisible()
+        fireEvent.click(review().getByRole('button', { name: 'Cancel' }))
+        expect(draw).not.toHaveBeenCalled()
+        expect(apiService.setImagePreference).not.toHaveBeenCalled()
+    })
+
+    it('treats an explicit platform refusal as a refusal, preserves the editor and never asks for a key', async () => {
+        draw.mockRejectedValueOnce({ status: 503, code: 'image_provider_unavailable', message: 'internal detail' })
+        setup()
+        const input = screen.getByRole('textbox', { name: /add art direction/i })
+        fireEvent.change(input, { target: { value: 'Amber lantern' } })
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        models.mockResolvedValueOnce(wire.images)
+        fireEvent.click(button)
+        send()
+        expect(await screen.findByText(/connection to this provider is unavailable/i)).toBeVisible()
+        expect(input).toHaveValue('Amber lantern')
+        expect(screen.queryByText(/internal detail/)).toBeNull()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Check image status' })).toBeNull()
+        expect(receipt).not.toHaveBeenCalled()
+        expect(draw).toHaveBeenCalledOnce()
+    })
+
+    it('checks the original receipt and refuses an unrelated job without a second admission', async () => {
+        draw.mockRejectedValueOnce(new TypeError('response lost'))
+        const { props } = setup({ workspaceId: OTHER_WORKSPACE_ID })
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        send()
+        const key = draw.mock.calls[0][1].requestId
+        receipt.mockResolvedValueOnce({ request_id: key, operation: 'card_image_generation', job_id: 'original', erased: false })
+        resume.mockResolvedValueOnce({ ...completed, organization: { workspace_id: 'wrong' } })
+            .mockResolvedValueOnce({ ...completed, job_id: 'unrelated' }).mockResolvedValueOnce(completed)
+        await recover()
+        await waitFor(() => expect(resume).toHaveBeenCalledTimes(1))
+        expect(receipt).toHaveBeenCalledWith(key, expect.any(AbortSignal))
+        await recover()
+        await waitFor(() => expect(resume).toHaveBeenCalledTimes(2))
+        expect(props.onImageUrl).not.toHaveBeenCalled()
+        await recover()
+        await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/result.png'))
+        expect(receipt).toHaveBeenCalledOnce()
+        expect(resume.mock.calls).toEqual([['original'], ['original'], ['original']])
+        expect(draw).toHaveBeenCalledOnce()
+    })
+
+    it('permits a reviewed same-id retry only after the server confirms there is no receipt', async () => {
+        draw.mockRejectedValueOnce(new TypeError('timeout')).mockResolvedValueOnce(completed)
+        receipt.mockRejectedValueOnce({ status: 404 }).mockRejectedValueOnce({ status: 404, code: 'CREDIT_RECEIPT_NOT_FOUND' })
+        const { props } = setup()
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        send()
+        await recover()
+        await waitFor(() => expect(receipt).toHaveBeenCalledOnce())
+        await recover()
+        expect(await screen.findByText(/No receipt was found/)).toBeVisible()
+        fireEvent.click(await generate())
+        expect(draw).toHaveBeenCalledOnce()
+        send()
+        await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/result.png'))
+        expect(draw.mock.calls[1][1].requestId).toBe(draw.mock.calls[0][1].requestId)
+    })
+
+    it.each(['account', 'workspace'] as const)('drops a late job and stops polling after switching %s', async scope => {
+        const wait = apiService.waitForImageJob as unknown as Mock
+        let release!: (job: unknown) => void
+        draw.mockResolvedValueOnce({ ...completed, status: 'pending', assets: [] })
+        wait.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+        const { props, credits, rerender } = setup()
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        send()
+        await waitFor(() => expect(wait).toHaveBeenCalledOnce())
+        const signal = wait.mock.calls[0][1].signal
+        if (scope === 'workspace') {
+            rerender(<CreditsContext.Provider value={credits}><MediaStudioSection {...props} workspaceId={OTHER_WORKSPACE_ID} /></CreditsContext.Provider>)
+        } else {
+            models.mockResolvedValueOnce(wire.images)
+            await act(async () => { authSession.authenticate('other-account', token) })
+        }
+        expect(signal.aborted).toBe(true)
+        await act(async () => { release(completed) })
+        expect(props.onImageUrl).not.toHaveBeenCalled()
+        expect(screen.queryByRole('button', { name: 'Check image status' })).toBeNull()
+        expect(screen.queryByText(/stopped waiting/i)).toBeNull()
+        expect(draw).toHaveBeenCalledOnce()
+    })
+
+    it('stops the wait locally and resumes the accepted job without sending it again', async () => {
+        const wait = apiService.waitForImageJob as unknown as Mock
+        draw.mockResolvedValueOnce({ ...completed, status: 'pending', assets: [] })
+        wait.mockImplementationOnce((_id, { signal }) => new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')))
+        }))
+        const { props } = setup()
+        const button = await generate()
+        await waitFor(() => expect(button).toBeEnabled())
+        fireEvent.click(button)
+        send()
+        await waitFor(() => expect(wait).toHaveBeenCalledOnce())
+        fireEvent.click(screen.getByRole('button', { name: /stop waiting/i }))
+        resume.mockResolvedValueOnce(completed)
+        await recover()
+        await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/result.png'))
+        expect(receipt).not.toHaveBeenCalled()
+        expect(draw).toHaveBeenCalledOnce()
+    })
+})
+
 describe('MediaStudioSection theme generation', () => {
     const themeMock = apiService.generateThemeSong as unknown as Mock
     const listMock = apiService.listThemeSongs as unknown as Mock
@@ -508,6 +735,78 @@ describe('MediaStudioSection theme generation', () => {
         act(() => { background.set([taskFromThemeSongJob(job)]) })
     }
     const savedCard = () => ({ ensureSaved: vi.fn().mockResolvedValue('card-1'), themeTargetId: 'card-1' })
+
+    it.each(['compact', 'full'] as const)('binds both builtin offers, prices and receipts to their choices in %s', async layout => {
+        const balance = creditFixture()
+        const picture = wire.images.items[0]
+        const demo = wire.music.models.find(item => item.alias === 'demo_song')!
+        balance.prices.images[picture.offer.price_key] = { scene: 6, portrait: 9, square: 9, landscape: 9 }
+        balance.prices.songs = { lyria_4: { credits: 14, seconds: 60 }, demo_song: { credits: 8, seconds: 60 } }
+        const quotes = apiService.quoteMedia as unknown as Mock
+        quotes.mockImplementation(async ({ activity, model_alias }) => {
+            const image = activity === 'card_image_generation'
+            const offer = image ? picture.offer : wire.music.models.find(row => row.alias === model_alias)!.offer
+            const price = image ? 9 : model_alias === 'lyria_4' ? 14 : 8
+            return {
+                operation: activity, eligible: true, mode: 'active', payer: 'platform', max_credits: price,
+                as_of: balance.as_of, expires_at: Math.floor(Date.parse(balance.as_of) / 1000) + 300,
+                basis: { effective_model: offer.model_id, offering_revision: offer.offering_revision },
+                policy_hash: balance.policy_hash, activation_revision: balance.activation_revision, account_sequence: balance.account_sequence,
+                funding_options: [{ source: 'included', remaining_after: 83, max_credits: price, requires_confirmation: false }],
+            }
+        })
+        const images = apiService.getImageProfiles as unknown as Mock
+        const draw = apiService.generateCardPortrait as unknown as Mock
+        images.mockResolvedValueOnce(wire.images)
+        draw.mockResolvedValueOnce({ job_id: 'j1', status: 'completed', assets: [{ url: '/demo.png' }] })
+        musicReadMock.mockResolvedValue(wire.music)
+        let commit!: (value: unknown) => void
+        musicWriteMock.mockImplementationOnce(() => new Promise(resolve => { commit = resolve }))
+        listMock.mockResolvedValue({ items: [] })
+        themeMock.mockResolvedValueOnce(themeJob('demo', 'pending', { model_alias: demo.alias }))
+        renderPanel({ ...savedCard(), layout }, { ...fixtureContext, balance })
+
+        const pictureButton = await screen.findByRole('button', { name: /generate (profile image|portrait) · 9 cr/i })
+        await waitFor(() => expect(pictureButton).toBeEnabled())
+        fireEvent.click(pictureButton)
+        const review = within(await screen.findByRole('dialog', { name: 'Review image' }))
+        expect(review.getByText('Elara')).toBeVisible()
+        expect(review.getByText(picture.model_id)).toBeVisible()
+        expect(review.getByText(/Demo Media gets the prompt/)).toBeVisible()
+        expect(draw).not.toHaveBeenCalled()
+        fireEvent.click(review.getByRole('button', { name: /Generate · 9 cr/ }))
+        await waitFor(() => expect(draw).toHaveBeenCalledTimes(1))
+        expect(draw.mock.calls[0][0]).toMatchObject({ image_profile_id: picture.profile_id })
+        expect(draw.mock.calls[0][0]).not.toHaveProperty('credentials')
+        expect(draw.mock.calls[0][1]).toMatchObject({ offeringRevision: picture.offer.offering_revision,
+            maxCredits: 9, imageProfileVersion: picture.row_version })
+        expect(quotes).toHaveBeenCalledWith(expect.objectContaining({
+            expected_offering_revision: picture.offer.offering_revision,
+        }), expect.any(AbortSignal))
+
+        fireEvent.click(await screen.findByRole('button', { name: /^Music model: Google Lyria 4/ }))
+        fireEvent.click(screen.getByRole('option', { name: /Demo Song.*Demo Media/ }))
+        expect(musicWriteMock).toHaveBeenCalledWith('demo_song', wire.music.selection.preference_version)
+        const compose = await screen.findByRole('button', { name: /generate theme · 8 cr/i })
+        expect(compose).toBeDisabled()
+        expect(screen.queryByText('Music model changed to Demo Song')).toBeNull()
+        expect(quotes.mock.calls.some(([request]) => request.model_alias === demo.alias)).toBe(false)
+        await act(async () => commit({ ...wire.music, selected_alias: demo.alias, selection: wire.songSaved }))
+        await waitFor(() => expect(compose).toBeEnabled())
+        expect(screen.getByText('Music model changed to Demo Song')).toBeInTheDocument()
+        expect(quotes).toHaveBeenCalledWith(expect.objectContaining({
+            model_alias: demo.alias, expected_offering_revision: demo.offer.offering_revision,
+        }), expect.any(AbortSignal))
+        fireEvent.click(compose)
+        await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
+        expect(themeMock.mock.calls[0][0]).toMatchObject({ model_alias: demo.alias, instrumental: false })
+        expect(themeMock.mock.calls[0][0]).not.toHaveProperty('credentials')
+        expect(themeMock.mock.calls[0][1]).toMatchObject({ offeringRevision: demo.offer.offering_revision, maxCredits: 8 })
+        expect(musicReadMock).toHaveBeenCalledTimes(1)
+        expect(images).toHaveBeenCalledTimes(1)
+        expect(quotes).toHaveBeenCalledTimes(3)
+        quotes.mockResolvedValue(null)
+    })
 
     it('sends the model the server has chosen, and no instrumental flag', async () => {
         listMock.mockResolvedValue({ items: [] })
@@ -547,7 +846,7 @@ describe('MediaStudioSection theme generation', () => {
         expect(themeMock).not.toHaveBeenCalled()
     })
 
-    it('names no model before the list is in, so the server uses the remembered one', async () => {
+    it('waits for a confirmed model before asking the server to compose', async () => {
         listMock.mockResolvedValue({ items: [] })
         musicReadMock.mockReturnValue(new Promise(() => {}))
         themeMock.mockResolvedValue(themeJob('t1', 'pending'))
@@ -556,8 +855,8 @@ describe('MediaStudioSection theme generation', () => {
         expect(screen.getByRole('status', { name: 'Loading music model' })).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
 
-        await waitFor(() => expect(themeMock).toHaveBeenCalledTimes(1))
-        expect(themeMock.mock.calls[0][0]).not.toHaveProperty('model_alias')
+        expect(screen.getByRole('button', { name: /generate theme/i })).toBeDisabled()
+        expect(themeMock).not.toHaveBeenCalled()
     })
 
     it.each(['compact', 'full'] as const)('remembers the picked model and forwards it with the instrumental toggle in the %s layout', async (layout) => {
@@ -579,7 +878,133 @@ describe('MediaStudioSection theme generation', () => {
         expect(themeMock.mock.calls[0][0]).toMatchObject({ model_alias: sketchModel.alias, instrumental: true })
     })
 
-    it('turns instrumental off for a model that always sings', async () => {
+    it.each(['compact', 'full'] as const)('keeps the draft instrumental until the author resolves an incompatible pick in %s', async layout => {
+        listMock.mockResolvedValue({ items: [] })
+        themeMock.mockResolvedValue(themeJob('t2', 'pending', { model_alias: choirModel.alias }))
+        const { props } = renderPanel({ ...savedCard(), layout })
+        const selector = await music(songModel.name)
+        const instrumental = screen.getByRole('switch', { name: /instrumental/i })
+        const direction = screen.getByPlaceholderText(/tempo, instruments|brooding orchestral/i)
+        fireEvent.change(direction, { target: { value: 'A quiet cello' } })
+        fireEvent.click(instrumental)
+        fireEvent.click(selector)
+        fireEvent.click(screen.getByRole('option', { name: /Choir 1/ }))
+        expect(await music(choirModel.name)).toBeEnabled()
+        expect(await screen.findByText(/needs vocals/)).toBeInTheDocument()
+        expect(instrumental).toBeChecked()
+        expect(instrumental).toBeEnabled()
+        const compose = screen.getByRole('button', { name: /generate theme/i })
+        expect(compose).toBeDisabled()
+        fireEvent.click(compose)
+        expect(props.ensureSaved).not.toHaveBeenCalled()
+        expect(direction).toHaveValue('A quiet cello')
+        fireEvent.click(instrumental)
+        expect(compose).toBeEnabled()
+        fireEvent.click(compose)
+        await waitFor(() => expect(themeMock).toHaveBeenCalledOnce())
+        expect(themeMock.mock.calls[0][0]).toMatchObject({
+            model_alias: choirModel.alias, instrumental: false, description: 'A quiet cello',
+        })
+    })
+
+    it.each([
+        ['en', 'up to 240 s', 'The price stays the same even if the song ends earlier.'],
+        ['es', 'hasta 240 s', 'El precio se mantiene aunque la canción termine antes.'],
+    ])('explains the published maximum and fixed charge before submission (%s)', async (locale, limit, explanation) => {
+        await i18n.changeLanguage(locale)
+        try {
+            const alias = 'minimax_music_3'
+            const balance = creditFixture()
+            balance.prices.songs = { [alias]: { credits: 67, seconds: 240 }, lyria_4: { credits: 14, seconds: 60 } }
+            const models = wire.music.models.map(item => item.alias !== alias ? item : {
+                ...item, unavailable_reason: undefined,
+                offer: { ...item.offer, duration_seconds: 240, duration_mode: 'maximum',
+                    uses: { theme_song_generation: { selectable: true, executable: true } } },
+            })
+            musicReadMock.mockResolvedValue({ ...wire.music, models, selected_alias: alias,
+                selection: { ...wire.songSaved, pick: { kind: 'model', alias } } })
+            listMock.mockResolvedValue({ items: [] })
+            renderPanel(savedCard(), { ...fixtureContext, balance })
+            const name = new RegExp(`MiniMax Music 3.*${limit}.*67 cr`)
+            const picker = await screen.findByRole('button', { name })
+            expect(picker).toHaveTextContent(limit)
+            expect(picker).toHaveAccessibleDescription(explanation)
+            expect(screen.getByText(explanation)).toBeVisible()
+            fireEvent.click(picker)
+            expect(screen.getByRole('option', { name })).toBeVisible()
+            expect(screen.getByRole('option', { name: /^Google Lyria 4/ })).not.toHaveTextContent(/up to|hasta/)
+            expect(themeMock).not.toHaveBeenCalled()
+        } finally {
+            await i18n.changeLanguage('en')
+        }
+    })
+
+    it('refuses to use a price for a different duration and preserves the song direction', async () => {
+        const balance = creditFixture()
+        balance.prices.songs = { lyria_4: { credits: 9, seconds: 30 } }
+        musicReadMock.mockResolvedValue(wire.music)
+        listMock.mockResolvedValue({ items: [] })
+        const { props } = renderPanel(savedCard(), { ...fixtureContext, balance })
+        const direction = screen.getByPlaceholderText(/tempo, instruments/i)
+        fireEvent.change(direction, { target: { value: 'A quiet cello' } })
+        expect(await screen.findByText(/Refresh the price for 60 seconds/)).toBeInTheDocument()
+        const compose = screen.getByRole('button', { name: /generate theme/i })
+        expect(compose).toBeDisabled()
+        fireEvent.click(compose)
+        expect(props.ensureSaved).not.toHaveBeenCalled()
+        expect(themeMock).not.toHaveBeenCalled()
+        expect(direction).toHaveValue('A quiet cello')
+        fireEvent.click(screen.getByRole('button', { name: /^Music model: Google Lyria 4/ }))
+        expect(screen.getByRole('option', { name: /^Google Lyria 4.*60 s/ })).toHaveAttribute('aria-disabled', 'true')
+        expect(screen.queryByRole('option', { name: /30 s/ })).toBeNull()
+    })
+
+    it.each(['reread', 'changed', 'login'])('checks the reviewed song after the card save (%s)', async change => {
+        listMock.mockResolvedValue({ items: [] })
+        let finish!: (id: string) => void
+        const saving = new Promise<string>(resolve => { finish = resolve })
+        const { props } = renderPanel({ ...savedCard(), ensureSaved: vi.fn(() => saving) })
+        await music(songModel.name)
+        fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
+        expect(props.ensureSaved).toHaveBeenCalledOnce()
+        themeMock.mockResolvedValue(themeJob('after-save', 'pending'))
+        if (change === 'login') {
+            await act(async () => { authSession.authenticate('alice', token) })
+        } else {
+            musicReadMock.mockResolvedValueOnce(withMusicChoice(change === 'changed' ? sketchModel.alias : songModel.alias))
+            await act(async () => { await musicModels.refresh() })
+        }
+        await act(async () => { finish('card-1'); await saving })
+        if (change === 'reread') {
+            await waitFor(() => expect(themeMock).toHaveBeenCalledOnce())
+            expect(themeMock.mock.calls[0][0].model_alias).toBe(songModel.alias)
+        } else {
+            expect(await screen.findByText(/changed while saving the card/)).toBeInTheDocument()
+            expect(themeMock).not.toHaveBeenCalled()
+            expect(await music(change === 'changed' ? sketchModel.name : songModel.name)).toBeEnabled()
+        }
+    })
+
+    it.each(['retired', 'duration'])('explains a blocked choice without preparing a different song (%s)', async reason => {
+        listMock.mockResolvedValue({ items: [] })
+        const list = structuredClone(wire.music)
+        if (reason === 'retired') {
+            Object.assign(list.selection, { problem: 'model_retired', pick: { kind: 'model', alias: 'retired' } })
+        } else {
+            Object.assign(list.models[0].offer.uses.theme_song_generation, {
+                selectable: false, executable: false, reason: 'duration_unsupported',
+            })
+        }
+        musicReadMock.mockResolvedValue(list)
+        const { props } = renderPanel(savedCard())
+        expect(await screen.findByText(reason === 'retired' ? /saved model is no longer offered/ : /configured song length/)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /generate theme/i })).toBeDisabled()
+        expect(props.ensureSaved).not.toHaveBeenCalled()
+        expect(themeMock).not.toHaveBeenCalled()
+        expect(musicWriteMock).not.toHaveBeenCalled()
+    })
+
+    it('starts with an unavailable instrumental switch for a model that always sings', async () => {
         listMock.mockResolvedValue({ items: [] })
         musicReadMock.mockResolvedValue(withMusicChoice(choirModel.alias))
         themeMock.mockResolvedValue(themeJob('t2', 'pending', { model_alias: choirModel.alias }))
@@ -655,7 +1080,7 @@ describe('MediaStudioSection theme generation', () => {
         background.set([taskFromThemeSongJob(themeJob('t7', 'in_progress', { target: { type: 'character', id: 'card-2' } }))])
         renderPanel(savedCard())
 
-        expect(screen.getByRole('button', { name: 'Generate theme' })).toBeEnabled()
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Generate theme' })).toBeEnabled())
         expect(screen.queryByText('Theme is composing in Tasks.')).not.toBeInTheDocument()
     })
 

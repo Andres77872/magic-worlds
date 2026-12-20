@@ -33,10 +33,13 @@ export interface AppToolCapabilities {
 }
 export interface AppToolPreferences { version: number; toolsets: AssistantToolsets }
 
-/** MCP groups with no Assistant switch: only a connected app organizes collections, at once and without review. */
-export const MCP_ONLY_GROUPS = ['collections_read', 'collections_edit', 'collection_members_edit'] as const
+/** MCP groups with no Assistant switch. Each stays off until the author shares it. */
+export const MCP_ONLY_GROUPS = ['collections_read', 'collections_edit', 'collection_members_edit', 'changes_accept'] as const
 export type McpOnlyGroup = typeof MCP_ONLY_GROUPS[number]
 export type McpGroup = keyof AssistantToolsets | McpOnlyGroup
+/** Every MCP write stages a change that waits for the author's acceptance. */
+export const MCP_EDIT_GROUPS = ['cards_edit', 'lorebooks_edit', 'collections_edit', 'collection_members_edit'] as const
+export type McpEditGroup = typeof MCP_EDIT_GROUPS[number]
 export interface McpAccess {
     workspace_id: string
     version: number
@@ -47,11 +50,15 @@ export interface McpAccess {
 export interface McpOperation {
     preparation_id: string
     title?: string
-    group: 'cards_edit' | 'lorebooks_edit'
+    group: McpEditGroup
     state: 'pending' | 'approved'
-    target: AssistantEditTarget
+    target: AssistantEditTarget | { kind: 'collection'; id: string | null }
     review_hash: string
     changes: Array<{ field?: string; op?: string; id?: string; before: unknown; after: unknown }>
+    /** After this time the change can no longer be accepted or applied. */
+    expires_at?: string
+    /** Who accepted (or rejected) it: the author here, or the connected app when allowed to. */
+    decided_by?: 'author' | 'app'
 }
 export interface McpOperationPage {
     operations: McpOperation[]

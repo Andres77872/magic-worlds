@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import wire from '@/test/fixtures/builtinMedia.json'
+import type { ImageProfileList } from '@/shared/types/imageProfile.types'
 import { i18n } from '@/app/i18n'
 import { imageCatalog, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { imageModels } from '@/shared/ai/imageModels'
 import { ImagesTab } from './ImagesTab'
 
 vi.mock('@/app/hooks', () => ({ useAuth: () => ({ isAuthenticated: true, user: { user_type: 'consumer' } }) }))
@@ -58,6 +61,76 @@ describe('the Images tab of AI settings', () => {
         preference.mockResolvedValue(userList)
         fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
         await waitFor(() => expect(preference).toHaveBeenLastCalledWith(personalProfile.profile_id))
+    })
+
+    it('can clear an unavailable builtin default without offering to restore it', async () => {
+        const base = wire.images as ImageProfileList
+        const active = base.items[0]
+        const old = { ...active, profile_id: kreaProfile.profile_id, name: 'Unplugged', available: false,
+            offer: { ...active.offer!, uses: { ...active.offer!.uses, card_image_generation: {
+                selectable: false, executable: false, reason: 'provider_unavailable' as const,
+            } } } }
+        const stored: ImageProfileList = { ...base, items: [old, active], user_default_profile_id: old.profile_id,
+            selection: { ...base.selection!, pick: { kind: 'profile', profile_id: old.profile_id } },
+            default_problem: { code: 'IMAGE_PROVIDER_UNAVAILABLE', source: 'user_default', profile_id: old.profile_id } }
+        vi.mocked(apiService.getImageProfiles).mockResolvedValueOnce(stored).mockResolvedValue(base)
+        const save = vi.spyOn(apiService, 'setImagePreference').mockResolvedValue(base)
+        render(<ImagesTab />)
+        fireEvent.click(await screen.findByRole('button', { name: /Image model: Unplugged/ }))
+        expect(screen.getByText(/Your saved model is unavailable/)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('option', { name: /The app's choice/ }))
+        expect(await screen.findByText("Images went back to the app's choice.")).toBeInTheDocument()
+        await act(async () => { await imageModels.refresh() })
+        fireEvent.click(screen.getByRole('button', { name: /^Image model: Demo image/ }))
+        expect(screen.getByRole('option', { name: /The app's choice/ })).toHaveAttribute('aria-selected', 'true')
+        expect(screen.queryByText(/Your saved model is unavailable/)).toBeNull()
+        expect(save).toHaveBeenCalledExactlyOnceWith(null, base.selection?.preference_version)
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    it('can forget an omitted exception even when the visible fallback is already Krea', async () => {
+        const followed = { ...passedOverList, user_default_profile_id: null, default_problem: null }
+        vi.mocked(apiService.getImageProfiles).mockResolvedValueOnce(passedOverList).mockResolvedValue(followed)
+        const save = vi.spyOn(apiService, 'setImagePreference').mockResolvedValue(followed)
+        render(<ImagesTab />)
+        fireEvent.click(await screen.findByRole('button', { name: /^Image model: Krea 2 Turbo/ }))
+        fireEvent.click(screen.getByRole('option', { name: /The app's choice/ }))
+        await screen.findByText("Images went back to the app's choice.")
+        await act(async () => { await imageModels.refresh() })
+        expect(imageModels.getSnapshot().confirmed?.user_default_profile_id).toBeNull()
+        expect(save).toHaveBeenCalledExactlyOnceWith(null)
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    it('orders a card action and a builtin pick together and emits a single undo', async () => {
+        const catalog = wire.images as ImageProfileList
+        const base = { ...catalog, items: [...catalog.items, personalProfile] }
+        const builtin = catalog.items[0]
+        const saved = (id: string, version: string): ImageProfileList => ({
+            ...base, user_default_profile_id: id, effective_default_profile_id: id,
+            selection: { origin: 'user_default', pick: { kind: 'profile', profile_id: id }, preference_version: version },
+        })
+        vi.mocked(apiService.getImageProfiles).mockResolvedValue(base)
+        let confirmCard!: (list: ImageProfileList) => void
+        const save = vi.spyOn(apiService, 'setImagePreference')
+            .mockImplementationOnce(() => new Promise(resolve => { confirmCard = resolve }))
+            .mockResolvedValueOnce(saved(builtin.profile_id, 'c'.repeat(64)))
+            .mockResolvedValueOnce(base)
+        render(<ImagesTab />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Use by default' }))
+        const selector = screen.getByRole('button', { name: /^Image model: My Sana/ })
+        fireEvent.click(selector)
+        fireEvent.click(screen.getByRole('option', { name: /^Demo image/ }))
+        expect(save).toHaveBeenCalledOnce()
+        expect(screen.queryByText(/Images now use/)).toBeNull()
+        await act(async () => confirmCard(saved(personalProfile.profile_id, 'b'.repeat(64))))
+        expect(await screen.findByText('Images now use "Demo image".')).toBeInTheDocument()
+        expect(screen.queryByText('Images now use "My Sana".')).toBeNull()
+        expect(selector).toHaveFocus()
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+        await waitFor(() => expect(imageModels.getSnapshot().confirmed).toEqual(base))
+        expect(save.mock.calls).toEqual([[personalProfile.profile_id, base.selection?.preference_version],
+            [builtin.profile_id, 'b'.repeat(64)], [null, 'c'.repeat(64)]])
     })
 
     it('says so when the change could not be saved', async () => {

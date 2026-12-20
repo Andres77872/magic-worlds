@@ -108,6 +108,16 @@ export type ChatImageCredentialMode = 'platform' | 'user_byok'
  * Image frames carry provenance in `generation`, never prompt text.
  */
 export interface ChatImageGenerationSummary extends SceneProvenance {
+    /** Captured on the original job, absent from legacy or partial projections. */
+    terms?: {
+        effective_model: string
+        provider_name: string
+        profile_version: number
+        offering_revision: string
+        reference_count: number
+        visual_revision: number | null
+    }
+    credit?: import('./credits.types').TaskCredit
     image_profile_id?: string | null
     profile_name?: string | null
     model?: string | null
@@ -154,6 +164,7 @@ export interface ChatImageRequest {
     generate: boolean
     max_credits?: number
     profile_version?: number
+    offering_revision?: string
     image_profile_id?: string
     credentials?: { api_key: string }
 }
@@ -165,6 +176,8 @@ export interface ChatImageRegenerateOptions {
     subjects?: SceneSubject[]
     maxCredits?: number
     profileVersion?: number
+    offeringRevision?: string
+    referenceCount?: number
     /** An explicit edit overrides the selected variant, then the turn's own scene. */
     prompt?: string
     imageProfileId?: string
@@ -185,6 +198,7 @@ export interface ChatImageGenerateBody {
 export interface ChatSocketCapabilities {
     /** Scene images can be generated at all (an image engine is configured). */
     chat_images: boolean
+    image_selection_version?: 2
 }
 
 /**

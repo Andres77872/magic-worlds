@@ -6,6 +6,7 @@
  * authority: eligibility (`voice_not_eligible`) is only known on write.
  */
 import type { AdminCatalogVoice, AdminGlobalPresetInput, VoiceEmotion, VoicePreset, VoiceSettingsV2 } from '@/shared'
+import { isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
 import { SETTING_RANGES, type LabSettingKey } from './constants'
 
 export const GLOBAL_PRESET_NAME_MAX = 255
@@ -16,7 +17,7 @@ const LANGUAGE_CODE = /^[a-z]{2,3}$/
 
 /** The editor's working copy; empty strings mean "not set". */
 export interface GlobalPresetDraft {
-    provider?: 'elevenlabs' | 'fish_audio'
+    provider?: import('@/shared').VoiceProvider
     model_id?: import('@/shared').FishSpeechModel
     direction?: string
     name: string
@@ -69,6 +70,9 @@ export function globalPresetIssues(draft: GlobalPresetDraft, voice?: AdminCatalo
     else if (name.length > GLOBAL_PRESET_NAME_MAX) issues.push({ field: 'name', key: 'nameTooLong', values: { max: GLOBAL_PRESET_NAME_MAX } })
 
     if (!draft.voice_key.trim()) issues.push({ field: 'voice_key', key: 'voiceRequired' })
+    else if (voice && (!isSpeechProvider(voice.provider) || voice.provider !== (draft.provider ?? 'elevenlabs'))) {
+        issues.push({ field: 'voice_key', key: 'unknownProvider' })
+    }
 
     for (const setting of NUMERIC_SETTINGS) {
         const value = draft.settings?.[setting]
@@ -102,15 +106,18 @@ export function compactSettings(settings: VoiceSettingsV2 | null | undefined): V
 
 /** The EP-5 body for a valid draft. */
 export function toGlobalPresetInput(draft: GlobalPresetDraft): AdminGlobalPresetInput {
-    return {
-        provider: draft.provider ?? 'elevenlabs', schema_version: draft.provider === 'fish_audio' ? 3 : 2,
-        ...(draft.provider === 'fish_audio' ? { model_id: draft.model_id ?? 'drama-3', performance: draft.direction?.trim() ? { version: 1, direction: draft.direction.trim(), dictionary_refs: [] } : null } : {}),
+    const identity = speechAdapters[draft.provider ?? 'elevenlabs'].identity
+    const shared = {
         name: draft.name.trim(),
         description: draft.description.trim() || null,
         voice_key: draft.voice_key.trim(),
-        settings: draft.provider === 'fish_audio' ? null : compactSettings(draft.settings),
         emotion: draft.emotion,
         language_code: draft.language_code.trim() || null,
+    }
+    if (identity.schema_version === 2) return { ...shared, ...identity, settings: compactSettings(draft.settings) }
+    return {
+        ...shared, ...identity, model_id: draft.model_id ?? 'drama-3', settings: null,
+        performance: draft.direction?.trim() ? { version: 1 as const, direction: draft.direction.trim(), dictionary_refs: [] } : null,
     }
 }
 

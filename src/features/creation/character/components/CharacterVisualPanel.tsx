@@ -33,14 +33,14 @@ export function CharacterVisualPanel({ visual, workspaceId, readOnly, onOpenStud
 
     return (
         <section aria-label={t('chatImages.visual.title')} className="space-y-3 rounded-lg border border-parchment-50/10 bg-ink-800/70 p-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
                 <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-ink-700 text-parchment-400">
                     {asset && !previewFailed
                         ? <AuthenticatedImage src={ownedImageUrl(asset)} alt={t('chatImages.visual.alt')}
                             onError={() => setFailedId(asset)} className="size-full object-cover" />
                         : <Icon icon={previewFailed ? ImageOff : Images} size={24} />}
                 </div>
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 flex-1 basis-40 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-ui text-body font-semibold text-parchment-50">{t('chatImages.visual.title')}</h3>
                         {saved && !pending && <Badge tone="ember">{t('chatImages.visual.active')}</Badge>}

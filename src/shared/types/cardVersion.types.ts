@@ -1,5 +1,5 @@
 /**
- * Card draft/publish versioning + usage metadata (character / world / item only).
+ * Card draft/publish versioning + usage metadata (character / world / item / adventure template).
  *
  * The editor saves changes to a private draft; publishing updates the live card
  * and creates an immutable version. Historical restores enter the draft for review.
@@ -7,8 +7,8 @@
  * "newer version available" notice without changing the saved copy.
  */
 
-/** Card types that carry version history + usage. Adventures are never versioned. */
-export type VersionableCardType = 'character' | 'world' | 'item'
+/** Card types that carry a private draft, version history and usage. */
+export type VersionableCardType = 'character' | 'world' | 'item' | 'adventure_template'
 
 /** One immutable saved version of a card body. */
 export interface CardVersion {

@@ -1,12 +1,18 @@
 export type LlmCredentialMode = 'platform' | 'user_byok'
 
-export type LlmFeature =
-    | 'card_generation' | 'card_assistant' | 'novel'
-    | 'chat_adventure' | 'chat_character' | 'chat_group'
-    | 'lorebook_assistant' | 'lorebook_extraction'
-    | 'image_prompt' | 'theme_song_writer' | 'callbot'
-    | 'app_assistant' | 'novel_assistant'
-    | 'moderation'
+/** Shared by context, compatibility and assignment responses. */
+export const LLM_FEATURES = [
+    'card_generation', 'card_assistant', 'novel',
+    'chat_adventure', 'chat_character', 'chat_group',
+    'lorebook_assistant', 'lorebook_extraction',
+    'image_prompt', 'theme_song_writer', 'callbot',
+    'app_assistant', 'novel_assistant', 'moderation',
+] as const
+export type LlmFeature = typeof LLM_FEATURES[number]
+
+export function isLlmFeature(value: unknown): value is LlmFeature {
+    return typeof value === 'string' && (LLM_FEATURES as readonly string[]).includes(value)
+}
 
 export type LlmSelection =
     | { mode: 'inherit' }

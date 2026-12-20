@@ -15,7 +15,7 @@ import { IconButton } from '@/ui/primitives'
 export interface ChatImageControlProps {
     enabled: boolean
     forCharacterScene?: boolean
-    /** The chosen profile; null runs on the default. A chosen id that is no longer offered reads as the default. */
+    /** A fixed chat profile remains distinct from following the current scene default (null). */
     profileId: string | null
     /** The profiles chat images can run on (`chatPickableProfiles`). */
     profiles: readonly ImageProfile[]
@@ -53,7 +53,7 @@ export function ChatImageControl({ enabled, forCharacterScene, profileId, profil
         >
             <Images size={17} strokeWidth={1.75} />
         </IconButton>
-        {enabled && <ImageModelPickerView variant="chip" label={t('aiModels.image.sceneLabel')} forCharacterScene={forCharacterScene}
+        {enabled && <ImageModelPickerView variant="chip" label={t('aiModels.image.sceneLabel')} scene={forCharacterScene ? 'character' : 'adventure'}
             status={failed ? 'failed' : loading && profiles.length === 0 ? 'loading' : 'ready'}
             models={profiles} known={known} value={profileId} defaultId={defaultId} follows={follows} problem={problem} keys={keys}
             saving={saving} disabled={disabled} note={t('aiModels.image.sessionNote')} onChange={onSelectProfile} onRetry={onRetry} defaultOpen={defaultOpen} />}

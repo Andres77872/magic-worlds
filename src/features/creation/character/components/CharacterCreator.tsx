@@ -71,6 +71,7 @@ import {
     workspaceSaveErrorKey,
     type CardTemplate,
 } from '../../common/engine'
+import { useEditorImageChoice } from '@/features/imageProfiles/useImageGenerationProfile'
 import { voiceSaveErrorKey } from '../../common/engine/useCreatorWorkspace'
 import { buildCardEditHash, charaStudioHash, isPersonaCreatorHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
@@ -149,8 +150,6 @@ function CharacterCreatorForm() {
     const { goBack, cardEdit, replaceHash, currentPage, currentHash, setPage } = useNavigation()
     const inStudio = currentPage === 'chara-studio'
     const byChat = inStudio && new URLSearchParams(currentHash?.split('?')[1]).get('view') === 'chat'
-    const [imageChoice, setImageChoice] = useState<string | null>(null)
-    const studioModel = { value: imageChoice, onChange: setImageChoice }
     const [studioHost, setStudioHost] = useState<HTMLDivElement | null>(null)
     const [suggestion, setSuggestion] = useState<VisualSuggestion>()
     const [studioDirty, setStudioDirty] = useState(false)
@@ -160,6 +159,7 @@ function CharacterCreatorForm() {
     const { isAuthenticated, openLoginModal } = useAuth()
     // Workspace R1: new cards save to the captured origin; existing ones stay in their own workspace.
     const creator = useCreatorWorkspace(editingCharacter)
+    const studioModel = useEditorImageChoice(creator.cardWorkspaceId)
     const routeHasId = cardEdit?.cardType === 'character' && Boolean(cardEdit.cardId)
 
     // One minimal default category; users add attributes here or create more groups.

@@ -12,30 +12,21 @@
  * voices) and the music models from their shared list. The music model saves
  * as it is picked, with a way back, like the other tabs.
  */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, AudioLines, Music2 } from 'lucide-react'
 import { pageHash } from '@/features/gallery/galleryLinks'
 import { MusicModelPicker } from '@/features/musicModels/MusicModelPicker'
-import { musicModels, useMusicModels } from '@/shared/ai/musicModels'
 import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useVoiceContext } from '@/shared/voice/voiceStore'
-import { Button, ButtonLink, Icon, SectionHeader, Toast } from '@/ui/primitives'
-
-/** How long a saved change can be undone: the same as the other tabs. */
-const UNDO_MS = 4_000
+import { Button, ButtonLink, Icon, SectionHeader } from '@/ui/primitives'
 
 export function VoiceTab() {
     const { t } = useTranslation()
     const voicesEnabled = isVoicesFeatureEnabled()
     const voices = useVoiceContext({ enabled: voicesEnabled })
-    const music = useMusicModels()
-    const [saved, setSaved] = useState<{ key: number; text: string; undo: (() => Promise<void>) | null } | null>(null)
-    const [failed, setFailed] = useState(false)
     // The caller's own saved voices; the ones the app recommends to everyone are not theirs to count.
     const own = voices.saved.filter(voice => !voice.is_global)
     const loading = voicesEnabled && voices.context === null && !voices.failed
-    const musicName = (alias: string) => music.list?.models.find(model => model.alias === alias)?.name ?? alias
 
     return <div className="flex flex-col gap-10">
         <section className="flex flex-col gap-4">
@@ -86,20 +77,8 @@ export function VoiceTab() {
                     <span className="font-ui text-body font-semibold text-parchment-50">{t('aiModels.music.label')}</span>
                     <span className="font-ui text-caption text-parchment-400">{t('aiSettings.voice.music.rowHint')}</span>
                 </div>
-                <MusicModelPicker variant="field" className="min-w-0 flex-1"
-                    onSaved={(alias, previous) => {
-                        setFailed(false)
-                        setSaved({ key: Date.now(), text: t('aiSettings.voice.music.saved', { name: musicName(alias) }),
-                            undo: previous && previous !== alias ? () => musicModels.choose(previous) : null })
-                    }}
-                    onNotSaved={() => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.voice.music.notSaved'), undo: null }) }} />
+                <MusicModelPicker variant="field" className="min-w-0 sm:flex-1" savedNotice />
             </div>
         </section>
-
-        <Toast key={saved?.key} open={saved !== null} tone={failed ? 'error' : 'success'} title={saved?.text ?? ''} autoCloseMs={UNDO_MS}
-            onClose={() => setSaved(null)}
-            action={saved?.undo ? { label: t('aiSettings.rows.undo'), onClick: () => {
-                void saved.undo!().then(() => setSaved(null), () => { setFailed(true); setSaved({ key: Date.now(), text: t('aiSettings.rows.undoFailed'), undo: null }) })
-            } } : undefined} />
     </div>
 }

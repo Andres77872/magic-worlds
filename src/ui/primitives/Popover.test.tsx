@@ -103,6 +103,22 @@ describe('Popover', () => {
         expect(screen.queryByRole('dialog')).toBeNull()
     })
 
+    it('keeps a model panel within the viewport when the portal content is enlarged', () => {
+        vi.stubGlobal('innerHeight', 960)
+        vi.stubGlobal('innerWidth', 1200)
+        render(<Demo />)
+        const trigger = screen.getByRole('button', { name: 'Model' })
+        trigger.getBoundingClientRect = () => new DOMRect(920, 100, 212, 64)
+        fireEvent.click(trigger)
+        const panel = screen.getByRole('dialog')
+        Object.defineProperty(panel, 'currentCSSZoom', { value: 2, configurable: true })
+        act(() => { window.dispatchEvent(new Event('resize')) })
+        expect(panel.style.left).toBe('232px')
+        expect(panel.style.top).toBe('86px')
+        expect(panel.style.maxHeight).toContain('386px')
+        expect(2 * (parseFloat(panel.style.left) + parseFloat(panel.style.width))).toBeLessThan(window.innerWidth)
+    })
+
     it('keeps the side it opened on when its content grows', () => {
         // A trigger near the bottom: a short panel fits below, a tall one would flip above without the lock.
         const rect = { top: 560, bottom: 592, left: 40, right: 184, width: 144, height: 32, x: 40, y: 560, toJSON: () => ({}) }

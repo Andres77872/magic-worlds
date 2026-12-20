@@ -13,7 +13,7 @@ import { ActivityRows } from '@/features/aiSettings/ActivityRows'
 import { modelContext, type ModelContextStore } from '@/shared/ai/modelContext'
 import { isLlmFeatureEnabled } from '@/shared/featureFlags'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
+import { OperatorCatalogButton, PublicationDialog } from '@/features/admin/builtin/BuiltinAdmin'
 import { EmptyState } from '@/ui/components/common/EmptyState'
 import { Button, Callout, Icon, IconTile, PageHeader, SectionHeader, Toast } from '@/ui/primitives'
 import { CatalogActivity } from './CatalogActivity'
@@ -57,6 +57,7 @@ export function LlmProfilesConsoleView({ list, editor, test, activity, store = m
         <PageHeader eyebrow={t('llmProfiles.page.rootEyebrow')} eyebrowTone="arcane" size="lg" divider
             title={t('llmProfiles.rootTitle')} subtitle={t('llmProfiles.rootSubtitle')} icon={<IconTile icon={Crown} tone="arcane" />}
             actions={<>
+                <OperatorCatalogButton />
                 <Button variant="secondary" size="sm" disabled={loading} onClick={() => { void list.reload(); void store.refresh() }}
                     iconLeft={<Icon icon={RefreshCw} size={15} className={loading ? 'animate-spin' : undefined} />}>{t('llmProfiles.refresh')}</Button>
                 {createButton}
@@ -108,11 +109,7 @@ export function LlmProfilesConsoleView({ list, editor, test, activity, store = m
 
         <ProfileEditor key={editor.editing?.profile_id ?? 'new'} state={editor} test={test} activities={activities} />
 
-        <ConfirmDialog visible={editor.confirm !== null} isProcessing={editor.busy}
-            title={t(editor.confirm?.kind === 'archive' ? 'llmProfiles.archive' : 'llmProfiles.publish')}
-            message={editor.confirm?.message ?? ''} variant={editor.confirm?.kind === 'archive' ? 'danger' : 'primary'}
-            confirmLabel={t(editor.confirm?.kind === 'archive' ? 'llmProfiles.archive' : 'llmProfiles.publish')}
-            onCancel={editor.actions.cancelConfirm} onConfirm={editor.actions.confirm} />
+        {editor.review && <PublicationDialog review={editor.review} />}
 
         {notice && <Toast open tone="success" title={notice} onClose={activity.clearNotice} autoCloseMs={4000} />}
     </div>

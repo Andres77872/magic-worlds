@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/app/hooks'
 import { ApiError, apiService } from '@/infrastructure/api'
+import { useBuiltinReview, type ReviewState } from '@/features/admin/builtin/useBuiltinAdmin'
 import type {
     ImageCatalog,
     ImageCatalogModel,
@@ -20,6 +21,7 @@ import type {
     ImageProfileMutation,
     ImageProvider,
 } from '@/shared/types/imageProfile.types'
+import type { PlatformConnections } from '@/shared/types/builtinSelection.types'
 import { imageProfilesEn } from '@/app/i18n/locales/imageProfiles'
 import { formatProviderOptions } from '@/features/llmProfiles/llmProfileModel'
 import { providerKeyVault } from '@/infrastructure/api/providerKeyVault'
@@ -45,9 +47,11 @@ export interface ImageProfilesConsole {
     error: string | null
     notice: string | null
     catalog: ImageCatalog | null
+    connections?: PlatformConnections | null
     list: ImageProfileList | null
     editor: ImageProfileEditorState | null
     confirm: ImageProfile | null
+    review?: ReviewState | null
     /** Providers with a key entered in this tab. */
     heldKeys: ImageProvider[]
     actions: {
@@ -76,9 +80,11 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
     const authorized = isAuthenticated && (!systemAdmin || user?.user_type === 'root')
     const [rootLoading, setRootLoading] = useState(authorized && systemAdmin)
     const [busy, setBusy] = useState(false)
+    const { propose, review, cancel } = useBuiltinReview()
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [catalog, setCatalog] = useState<ImageCatalog | null>(null)
+    const [connections, setConnections] = useState<PlatformConnections | null>()
     const [rootList, setRootList] = useState<ImageProfileList | null>(null)
     const [editor, setEditor] = useState<ImageProfileEditorState | null>(null)
     const [confirm, setConfirm] = useState<ImageProfile | null>(null)
@@ -96,13 +102,24 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         return failure.code === 'IMAGE_PROFILE_SETTINGS_INVALID' && failure.message !== failure.code ? `${text} ${failure.message}` : text
     }, [t])
 
-    /** Root: the catalog (which platform keys are missing) and every app model. */
-    const loadRoot = useCallback((isLive: () => boolean = () => true) => Promise.all([
-        apiService.getImageCatalog(), apiService.getSystemImageProfiles(),
-    ]).then(
-        ([nextCatalog, nextList]) => { if (isLive()) { setCatalog(nextCatalog); setRootList(nextList); setError(null) } },
-        failure => { if (isLive()) setError(errorText(failure)) },
-    ).finally(() => { if (isLive()) setRootLoading(false) }), [errorText])
+    /** Independent reads let root diagnose an offline image engine and
+     * keep the existing catalog usable with a previous API release. */
+    const reads = useRef(0)
+    const loadRoot = useCallback(async (isLive: () => boolean = () => true) => {
+        const ticket = ++reads.current
+        const current = () => isLive() && ticket === reads.current
+        await Promise.all([
+            Promise.all([apiService.getImageCatalog('system'), apiService.getSystemImageProfiles()]).then(
+                ([nextCatalog, nextList]) => { if (current()) { setCatalog(nextCatalog); setRootList(nextList); setError(null) } },
+                failure => { if (current()) setError(errorText(failure)) },
+            ),
+            apiService.getBuiltinConnections().then(
+                data => { if (current()) setConnections(data) },
+                () => { if (current()) setConnections(null) },
+            ),
+        ])
+        if (current()) setRootLoading(false)
+    }, [errorText])
 
     useEffect(() => {
         if (!authorized || !systemAdmin) return
@@ -115,10 +132,10 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
     const catalogRead = useRef<Promise<ImageCatalog> | null>(null)
     const needCatalog = useCallback((): Promise<ImageCatalog> => {
         if (catalog) return Promise.resolve(catalog)
-        catalogRead.current ??= apiService.getImageCatalog().then(next => { setCatalog(next); return next },
+        catalogRead.current ??= apiService.getImageCatalog(systemAdmin ? 'system' : 'user').then(next => { setCatalog(next); return next },
             failure => { catalogRead.current = null; throw failure })
         return catalogRead.current
-    }, [catalog])
+    }, [catalog, systemAdmin])
 
     /** After a write: root reads its list again and tells every picker; the caller's list is the store's. */
     const listChanged = useCallback(async () => {
@@ -149,37 +166,41 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         }, failure => setError(errorText(failure))).finally(() => setBusy(false))
     }, [needCatalog, errorText])
 
-    const save = useCallback(() => {
-        if (!editor || !editor.propsValid) return
-        const system = systemAdmin
+    const save = () => {
+        if (!editor || !editor.propsValid || busy) return
+        const profile = editor.mode === 'edit' ? editor.profile : null
         const draft = trimmedDraft(editor.draft)
-        void run(async () => {
-            if (editor.mode === 'create' || !editor.profile) await apiService.createImageProfile(draft, system)
-            else await apiService.updateImageProfile(editor.profile.profile_id, draft, editor.profile.row_version, system)
+        const commit = (reviewId?: string) => void run(async () => {
+            const approval: [boolean, string?] = reviewId ? [systemAdmin, reviewId] : [systemAdmin]
+            if (profile) await apiService.updateImageProfile(profile.profile_id, draft, profile.row_version, ...approval)
+            else await apiService.createImageProfile(draft, ...approval)
             setEditor(null)
             await listChanged()
         }, t('imageProfiles.saved'))
-    }, [editor, systemAdmin, run, t, listChanged])
+        if (!systemAdmin) return commit()
+        propose({
+            name: draft.name, commit, request: { domain: 'image', version: profile?.row_version ?? 0,
+                payload: profile ? { action: 'update', profile_id: profile.profile_id, profile: draft } : { action: 'create', profile: draft } },
+        })
+    }
 
-    const confirmArchive = useCallback(() => {
-        const profile = confirm
-        if (!profile) return
+    const archive = (profile: ImageProfile, reviewId?: string) => {
         void run(async () => {
-            await apiService.archiveImageProfile(profile.profile_id, profile.row_version, profile.scope === 'system')
+            if (systemAdmin) await apiService.archiveImageProfile(profile.profile_id, profile.row_version, true, reviewId)
+            else await apiService.archiveImageProfile(profile.profile_id, profile.row_version, false)
             setConfirm(null)
             setEditor(null)
-            // Archiving drops a default that pointed at it: the list is read again.
             await listChanged()
         }, t('imageProfiles.archivedNotice'))
-    }, [confirm, run, t, listChanged])
+    }
 
     return {
-        authorized, systemAdmin, loading, busy, error, notice, catalog, list, editor, confirm, heldKeys,
+        authorized, systemAdmin, loading, busy, error, review, notice: !systemAdmin && shared.notice ? null : notice, catalog, connections, list, editor, confirm, heldKeys,
         actions: {
             refresh: () => { setError(null); if (systemAdmin) { setRootLoading(true); void loadRoot() } else shared.reload() },
             openCreate: () => openEditor(null),
             openEdit: openEditor,
-            closeEditor: () => { setEditor(null); setError(null) },
+            closeEditor: () => { cancel(); setEditor(null); setError(null) },
             updateDraft: patch => setEditor(current => current && { ...current, draft: { ...current.draft, ...patch } }),
             chooseModel: model => setEditor(current => {
                 if (!current) return current
@@ -192,12 +213,27 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
             }),
             setPropsValid: valid => setEditor(current => current && { ...current, propsValid: valid }),
             save,
-            requestArchive: profile => setConfirm(profile),
+            requestArchive: profile => {
+                if (!systemAdmin) return setConfirm(profile)
+                propose({
+                    name: profile.name, commit: id => archive(profile, id),
+                    request: { domain: 'image', version: profile.row_version, payload: { action: 'archive', profile_id: profile.profile_id } },
+                })
+            },
             cancelArchive: () => setConfirm(null),
-            confirmArchive,
-            setUserDefault: profileId => void run(() => imageModels.setDefault(profileId), t('imageProfiles.defaultSaved')),
+            confirmArchive: () => { if (confirm && !systemAdmin) archive(confirm) },
+            setUserDefault: profileId => { setError(null); setNotice(null); void imageModels.pick(profileId) },
             setGlobalDefault: profileId => void run(async () => { setRootList(await apiService.setGlobalImageDefault(profileId)); imageModels.invalidate() }, t('imageProfiles.defaultSaved')),
-            seedStarter: () => void run(async () => { setRootList(await apiService.seedStarterImageProfiles()); imageModels.invalidate() }, t('imageProfiles.starterDone')),
+            seedStarter: () => {
+                if (!systemAdmin) return
+                propose({
+                    name: t('imageProfiles.page.profiles'), request: { domain: 'image', version: 0, payload: { action: 'starter' } },
+                    commit: id => void run(async () => {
+                        setRootList(await apiService.seedStarterImageProfiles(id))
+                        imageModels.invalidate()
+                    }, t('imageProfiles.starterDone')),
+                })
+            },
             forgetKeys: () => { for (const endpoint of providerKeyVault.held()) if (endpoint.kind === 'image') providerKeyVault.forget(endpoint) },
             clearNotice: () => setNotice(null),
         },

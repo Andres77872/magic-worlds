@@ -125,6 +125,7 @@ function toAdventurePreview(card: Adventure, target: CardPreviewTarget): CardPre
         categories: card.category,
         createdAt: card.createdAt,
         updatedAt: card.updatedAt,
+        versionNumber: card.latest_version_number,
     }
 }
 

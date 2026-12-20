@@ -87,6 +87,7 @@ export function LorebookCard({ lorebook, options, onClick, onTagClick, deleting 
                                 {lorebook.enabled ? t('lorebookGallery.card.enabled') : t('lorebookGallery.card.disabled')}
                             </Badge>
                         </span>
+                        {lorebook.hasDraft && <Badge tone="ember" className="shrink-0">{t('cardVersions.gallery.draftPending')}</Badge>}
                     </div>
                     <p className="m-0 truncate font-narrative text-label leading-snug text-parchment-300">
                         {lorebook.description || t('lorebookGallery.card.noDescription')}
@@ -170,6 +171,7 @@ export function LorebookCard({ lorebook, options, onClick, onTagClick, deleting 
                 <div>
                     <div className="flex flex-wrap gap-2">
                         <Badge tone={lorebook.enabled ? 'live' : 'neutral'}>{lorebook.enabled ? t('lorebookGallery.card.enabled') : t('lorebookGallery.card.disabled')}</Badge>
+                        {lorebook.hasDraft && <Badge tone="ember">{t('cardVersions.gallery.draftPending')}</Badge>}
                     </div>
                 </div>
             </div>

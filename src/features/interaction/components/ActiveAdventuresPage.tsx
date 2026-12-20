@@ -8,7 +8,7 @@ import { CirclePlay, Search, Swords, X } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { isPageFocused, usePageFocus } from '@/app/hooks/usePageFocus'
 import type { Adventure } from '@/shared'
-import { ConfirmDialog, EmptyState } from '@/ui/components'
+import { ConfirmDialog, EmptyState, LoadingSpinner } from '@/ui/components'
 import { Button, Icon, IconButton, IconTile, PageHeader, Toast, controlClass } from '@/ui/primitives'
 import { ResumeCard } from '@/features/landing/components/ResumeCard'
 import { toResumeSessions, type ResumeSession } from '@/features/landing/components/resumeModel'
@@ -30,6 +30,7 @@ export function ActiveAdventuresPage() {
     const entryRefreshStartedRef = useRef(false)
     const {
         inProgressAdventures,
+        adventuresPending,
         editInProgress,
         deleteInProgress,
         loadData,
@@ -40,8 +41,8 @@ export function ActiveAdventuresPage() {
     const searching = Boolean(query.trim())
     const completeSearch = useEffectEvent(() => loadData({ silent: true, completePage: 'active-adventures' }))
     useEffect(() => {
-        if (searching && hasMoreAdventures) void completeSearch()
-    }, [searching, hasMoreAdventures])
+        if (searching && !adventuresPending && hasMoreAdventures) void completeSearch()
+    }, [searching, adventuresPending, hasMoreAdventures])
 
     const sessionParam = splitAppHash(currentHash).params.get('session')
     const linkedId = sessionParam && /^[1-9]\d*$/.test(sessionParam) && Number.isSafeInteger(Number(sessionParam)) ? sessionParam : null
@@ -49,17 +50,18 @@ export function ActiveAdventuresPage() {
     const openedLink = useRef<string | null>(null)
     const openLinkedAdventure = useEffectEvent((adventure: Adventure) => {
         editInProgress(adventure)
-        setPage('interaction', { replace: true })
+        // The link is also the restore path. A bare interaction URL loses the session on reload.
+        setPage('interaction', { hash: currentHash, replace: true })
     })
     useEffect(() => {
-        if (!isAuthenticated || !pageFocused || !linkedId || openedLink.current === linkedId) return
+        if (!isAuthenticated || adventuresPending || !pageFocused || !linkedId || openedLink.current === linkedId) return
         if (linkedAdventure) {
             openedLink.current = linkedId
             openLinkedAdventure(linkedAdventure)
         } else if (hasMoreAdventures) {
             void completeSearch()
         }
-    }, [isAuthenticated, pageFocused, linkedId, linkedAdventure, hasMoreAdventures])
+    }, [isAuthenticated, adventuresPending, pageFocused, linkedId, linkedAdventure, hasMoreAdventures])
 
     const [pendingDelete, setPendingDelete] = useState<ResumeSession | null>(null)
     // An archived workspace's adventures stay readable; deleting one is new work there.
@@ -201,7 +203,7 @@ export function ActiveAdventuresPage() {
                 onClose={() => setActionNotice(null)}
             />
 
-            {filteredSessions.length > 0 ? (
+            {adventuresPending ? <LoadingSpinner /> : filteredSessions.length > 0 ? (
                 <div className="grid gap-4 md:grid-cols-2" data-testid="active-adventures-gallery">
                     {filteredSessions.map((session) => (
                         <ResumeCard
@@ -231,7 +233,7 @@ export function ActiveAdventuresPage() {
                 </EmptyState>
             )}
 
-            {hasMoreAdventures && <Button variant="secondary" onClick={() => void loadData({ silent: true, nextPage: 'active-adventures' })}>{t('playPage.loadMore')}</Button>}
+            {!adventuresPending && hasMoreAdventures && <Button variant="secondary" onClick={() => void loadData({ silent: true, nextPage: 'active-adventures' })}>{t('playPage.loadMore')}</Button>}
             <ConfirmDialog
                 visible={pendingDelete !== null}
                 title={t('interaction.adventures.deleteTitle')}

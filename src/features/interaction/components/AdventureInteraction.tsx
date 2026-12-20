@@ -194,6 +194,7 @@ function AdventureInteractionView() {
                         sessionId={Number(currentAdventure.id)}
                         ensureSession={currentAdventure.draft ? () => ensureAdventureSession(currentAdventure) : undefined}
                         turns={turns} setTurns={setTurns} config={chatConfig}
+                        initialHistoryLoaded={!currentAdventure.draft && !initialDraftId}
                         onEditNarratorVoice={sessionReadOnly ? undefined : openNarratorPicker}
                     />
                 </div>

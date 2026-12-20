@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatImageGeneration, ChatImageRegenerateOptions, TurnEntry } from '../../../shared'
 import { ApiError, type ApiService, type ChatImageBasePath } from '../../../infrastructure/api'
 import { isPageVisible, usePageVisible } from '@/app/hooks/usePageFocus'
 import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
+import { sameScene } from '../utils/manualScene'
 import { generateUUID, makeRequestId } from '@/utils/uuid'
 import {
   applyFrame as applyFrameToMap,
@@ -10,7 +11,9 @@ import {
   clearStartFailure,
   EMPTY_CHAT_IMAGES,
   hydratedGenerationsFromTurns,
+  isTerminalImageStatus,
   LOCAL_JOB_PREFIX,
+  RECEIPT_JOB_PREFIX,
   markScheduled as markScheduledInMap,
   markStartFailure,
   mergeHydrated,
@@ -52,9 +55,10 @@ export type { ChatImageRegenerateOptions } from '../../../shared'
 export type ChatImageRegenerateOutcome = 'started' | 'failed' | 'skipped'
 
 export interface UseChatImagesOptions {
-  api: Pick<ApiService, 'getImageJob' | 'generateChatMessageImage' | 'listChatMessageImages'>
+  api: Pick<ApiService, 'getCreditReceipt' | 'getImageJob' | 'generateChatMessageImage' | 'listChatMessageImages'>
   basePath: string
   sessionId: number
+  workspaceId?: string
   /** The session's workspace is the committed one; polls pause otherwise. */
   active: boolean
   /** Scene images are shown for this chat. */
@@ -68,6 +72,7 @@ export interface ChatImagesApi {
   markScheduled: (assistantMessageId: number, scheduled: boolean) => void
   /** Adopts the `imageGenerations` each server projection put on its turns. */
   adoptHydrated: (turns: readonly TurnEntry[]) => void
+  recover: (assistantMessageId: number) => Promise<ChatImageRegenerateOutcome>
   regenerate: (assistantMessageId: number, options?: ChatImageRegenerateOptions) => Promise<ChatImageRegenerateOutcome>
   select: (assistantMessageId: number, jobId: string) => void
 }
@@ -88,6 +93,16 @@ interface PollState {
 
 const INITIAL_STATE: ImagesState = { map: EMPTY_CHAT_IMAGES, selection: new Map(), stalled: new Set(), views: new Map() }
 
+/** Authoritative recovery requires the receipt and access to this exact
+ * message. Another tab may submit a different job on the same turn. */
+async function receiptedGeneration(client: UseChatImagesOptions['api'], path: ChatImageBasePath, session: number,
+                                   messageId: number, key: string, current: () => boolean) {
+  const receipt = await client.getCreditReceipt(key)
+  if (!current() || receipt.request_id !== key || receipt.operation !== 'image_generation' || !receipt.job_id || receipt.erased) return
+  const rows = parseGenerations(await client.listChatMessageImages(path, session, messageId), messageId)
+  return rows?.find(job => job.job_id === receipt.job_id && job.assistant_message_id === messageId)
+}
+
 /**
  * Owns the chat's scene images: the per-message map, which image each turn
  * shows, polling of every unfinished job, and the "starting" watchdog.
@@ -96,17 +111,29 @@ const INITIAL_STATE: ImagesState = { map: EMPTY_CHAT_IMAGES, selection: new Map(
  * 10 s per job. A turn told an image is coming (`done.image_scheduled`) that
  * sees no job asks the server after 10 s and offers Retry after 30 s.
  */
-export function useChatImages({ api, basePath, sessionId, active, enabled = true }: UseChatImagesOptions): ChatImagesApi {
-  const [state, setState] = useState<ImagesState>(INITIAL_STATE)
+export function useChatImages({ api, basePath, sessionId, workspaceId, active, enabled = true }: UseChatImagesOptions): ChatImagesApi {
+  const owner = useMemo(() => ({ basePath, sessionId, workspaceId }), [basePath, sessionId, workspaceId])
+  const [snapshot, setSnapshot] = useState<{ owner: typeof owner; state: ImagesState } | null>(null)
+  const state = snapshot?.owner === owner ? snapshot.state : INITIAL_STATE
   const stateRef = useRef(state)
   const activeRef = useRef(active)
   const mountedRef = useRef(true)
   const adoptedRef = useRef(new WeakSet<object>())
-  const latest = useRef({ api, basePath, sessionId })
+  const checkedRef = useRef(new Set<number>())
+  const recoveredRef = useRef(new Set<number>())
+  const recoveryAtRef = useRef(new Map<number, number>())
+  const latest = useRef({ api, owner })
   useEffect(() => {
     activeRef.current = active
-    latest.current = { api, basePath, sessionId }
-  })
+    if (latest.current.owner !== owner) {
+      stateRef.current = INITIAL_STATE
+      adoptedRef.current = new WeakSet()
+      checkedRef.current.clear()
+      recoveredRef.current.clear()
+      recoveryAtRef.current.clear()
+    }
+    latest.current = { api, owner }
+  }, [api, active, owner])
   const slowTimers = useRef(new Set<number>())
   useEffect(() => {
     mountedRef.current = true
@@ -124,7 +151,7 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     if (next.map === previous.map && next.selection === previous.selection && next.stalled === previous.stalled) return
     next.views = deriveViews(previous.views, next)
     stateRef.current = next
-    setState(next)
+    setSnapshot({ owner: latest.current.owner, state: next })
   }, [])
 
   const applyFrame = useCallback((frame: ChatImageFrame) => {
@@ -153,11 +180,12 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
    * (a union: nothing already shown is dropped). Resolves whether the read succeeded.
    */
   const lookUpImages = useCallback(async (assistantMessageId: number): Promise<boolean> => {
-    const { api: client, basePath: path, sessionId: session } = latest.current
+    const { api: client, owner: scope } = latest.current
+    const { basePath: path, sessionId: session } = scope
     if (!activeRef.current || !isChatImageBasePath(path)) return false
     try {
       const generations = parseGenerations(await client.listChatMessageImages(path, session, assistantMessageId), assistantMessageId) ?? []
-      if (!mountedRef.current || !activeRef.current) return false
+      if (!mountedRef.current || !activeRef.current || latest.current.owner !== scope) return false
       if (generations.length) commit({ map: mergeHydrated(stateRef.current.map, new Map([[assistantMessageId, generations]])) })
       return true
     } catch (error) {
@@ -169,14 +197,24 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
   // HTTP 202 can arrive before the job id exists. Give the listing and live
   // frames time to converge. Only a player action may retry the original id.
   const recoverSlowStart = useCallback((messageId: number, placeholderId: string, requestId: string, retry: ChatImageRegenerateOptions) => {
-    const { sessionId: session, basePath: path } = latest.current
+    const { api: client, owner: scope } = latest.current
+    const { sessionId: session, basePath: path } = scope
     const deadline = Date.now() + IMAGE_START_STALL_MS
-    const pending = () => mountedRef.current && latest.current.sessionId === session && latest.current.basePath === path &&
-      stateRef.current.map.get(messageId)?.generations.some(job => job.job_id === placeholderId)
+    const pending = () => mountedRef.current && latest.current.owner === scope &&
+      !!stateRef.current.map.get(messageId)?.generations.some(job => job.job_id === placeholderId)
+    const visible = () => pending() && activeRef.current && isPageVisible()
     const check = async () => {
       if (!pending()) return
-      if (activeRef.current && isPageVisible()) {
-        await lookUpImages(messageId)
+      if (visible()) {
+        if (retry.offeringRevision && isChatImageBasePath(path)) {
+          const job = await receiptedGeneration(client, path, session, messageId, requestId, visible).catch(() => undefined)
+          if (job && visible()) {
+            commit({ map: putGeneration(stateRef.current.map, messageId, job, placeholderId) })
+            return
+          }
+        } else {
+          await lookUpImages(messageId)
+        }
         if (!pending()) return
         if (Date.now() >= deadline) {
           const map = removeGeneration(stateRef.current.map, messageId, placeholderId)
@@ -199,9 +237,6 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
   // chat keeps what it shows and reads that message's own list instead: once per
   // failed projection, and again (at most every IMAGE_RECOVERY_INTERVAL_MS) when
   // a later projection is adopted while the read keeps failing.
-  const recoveredRef = useRef(new Set<number>())
-  const recoveryAtRef = useRef(new Map<number, number>())
-
   const adoptHydrated = useCallback((turns: readonly TurnEntry[]) => {
     const now = Date.now()
     const unknown = new Set(unavailableImageMessageIds(turns))
@@ -241,11 +276,51 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     commit({ selection })
   }, [commit])
 
+  // A retry can be a lost response. Consult the owner's receipt before a
+  // new order, even when the active model or the account balance changed.
+  const recovering = useRef(new Set<string>())
+  const recover = useCallback(async (messageId: number): Promise<ChatImageRegenerateOutcome> => {
+    const { api: client, owner: scope } = latest.current
+    const { basePath: path, sessionId: session } = scope
+    const failure = stateRef.current.map.get(messageId)?.startFailure
+    const key = failure?.requestId
+    if (!key || !enabled || !activeRef.current || !isChatImageBasePath(path) || recovering.current.has(key)) return 'skipped'
+    const current = () => mountedRef.current && activeRef.current && latest.current.owner === scope
+      && stateRef.current.map.get(messageId)?.startFailure?.requestId === key
+    recovering.current.add(key)
+    try {
+      const job = await receiptedGeneration(client, path, session, messageId, key, current)
+      if (!current()) return 'skipped'
+      if (!job) return 'failed'
+      const state = stateRef.current
+      commit({ map: putGeneration(clearStartFailure(state.map, messageId), messageId, job),
+        selection: new Map(state.selection).set(messageId, job.job_id) })
+      return 'started'
+    } catch (error) {
+      // A positive "not found" allows a subsequent explicit retry of the
+      // same id. A timeout, expired permission or unreadable receipt never does.
+      if (current() && error instanceof ApiError && error.status === 404 && error.code === 'CREDIT_RECEIPT_NOT_FOUND') {
+        commit({ map: markStartFailure(stateRef.current.map, messageId, {
+          ...failure, requestId: undefined, retryId: key, error: { category: 'request', detail: '' },
+        }) })
+      }
+      return 'failed'
+    } finally {
+      recovering.current.delete(key)
+    }
+  }, [commit, enabled])
+
   const regenerate = useCallback(async (assistantMessageId: number, options: ChatImageRegenerateOptions = {}): Promise<ChatImageRegenerateOutcome> => {
-    const { api: client, basePath: path, sessionId: session } = latest.current
+    const { api: client, owner: scope } = latest.current
+    const { basePath: path, sessionId: session } = scope
     if (!enabled || !activeRef.current || !isChatImageBasePath(path) || !Number.isSafeInteger(session) || session < 1 || !Number.isSafeInteger(assistantMessageId) || assistantMessageId < 1) return 'skipped'
+    const entry = stateRef.current.map.get(assistantMessageId)
+    if (entry?.generations.some(job => job.job_id.startsWith(RECEIPT_JOB_PREFIX))) return 'skipped'
+    if (entry?.startFailure?.requestId) return recover(assistantMessageId)
+    if (!options.imageProfileId && !options.prompt?.trim()) return 'skipped'
+    if (options.offeringRevision && (!options.imageProfileId || !options.profileVersion || options.maxCredits == null || options.provider)) return 'skipped'
     if ((options.subject || options.subjects) && (path !== 'character-chats' || !options.imageProfileId || options.maxCredits == null || !options.profileVersion)) return 'skipped'
-    const placeholderId = `${LOCAL_JOB_PREFIX}${generateUUID()}`
+    const placeholderId = (options.offeringRevision ? RECEIPT_JOB_PREFIX : LOCAL_JOB_PREFIX) + generateUUID()
     const prompt = options.prompt?.trim()
     const placeholder: ChatImageGeneration = {
       job_id: placeholderId,
@@ -259,8 +334,8 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     }
     const current = stateRef.current
     const last = current.map.get(assistantMessageId)?.startFailure
-    const recover = last?.requestId && last.retry && sameScene(last.retry, options) ? last.requestId : undefined
-    const requestId = path === 'character-chats' && options.maxCredits != null ? recover ?? makeRequestId('mw-scene') : undefined
+    const previous = last?.retryId && last.retry && sameScene(last.retry, options) ? last.retryId : undefined
+    const requestId = options.maxCredits != null ? previous ?? makeRequestId('mw-scene') : undefined
     commit({
       map: putGeneration(clearStartFailure(current.map, assistantMessageId), assistantMessageId, placeholder),
       selection: without(current.selection, assistantMessageId),
@@ -280,9 +355,12 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       const generation = options.maxCredits === undefined
         ? await client.generateChatMessageImage(path, session, assistantMessageId, body)
         : await client.generateChatMessageImage(path, session, assistantMessageId, body, {
-            maxCredits: options.maxCredits, profileVersion: options.profileVersion, ...(requestId ? { requestId } : {}),
+            maxCredits: options.maxCredits, profileVersion: options.profileVersion,
+            ...(options.offeringRevision && { offeringRevision: options.offeringRevision }),
+            ...(options.referenceCount !== undefined && { referenceCount: options.referenceCount }),
+            ...(requestId ? { requestId } : {}),
           })
-      if (!mountedRef.current) return 'started'
+      if (!mountedRef.current || latest.current.owner !== scope) return 'started'
       if (generation) {
         commit({ map: putGeneration(stateRef.current.map, assistantMessageId, { ...generation, assistant_message_id: assistantMessageId }, placeholderId) })
       } else if (requestId) {
@@ -293,12 +371,12 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
       }
       return 'started'
     } catch (error) {
-      if (!mountedRef.current) return 'failed'
+      if (!mountedRef.current || latest.current.owner !== scope) return 'failed'
       const latestMap = stateRef.current.map
       const withoutPlaceholder = removeGeneration(latestMap, assistantMessageId, placeholderId)
       const uncertain = error instanceof TypeError || error instanceof ApiError && (error.status === 0 || error.isTransient)
       // A socket frame may have confirmed the job while its POST response was lost.
-      if (uncertain && withoutPlaceholder === latestMap) return 'started'
+      if (uncertain && !options.offeringRevision && withoutPlaceholder === latestMap) return 'started'
       const failure = startFailureFromError(error, options)
       if (uncertain && requestId) failure.requestId = requestId
       commit({ map: markStartFailure(withoutPlaceholder, assistantMessageId, failure) })
@@ -306,10 +384,29 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     } finally {
       delete (body as { credentials?: unknown }).credentials
     }
-  }, [commit, enabled, lookUpImages, recoverSlowStart])
+  }, [commit, enabled, lookUpImages, recover, recoverSlowStart])
 
   // --- polling -------------------------------------------------------------
   const visible = usePageVisible()
+  // Job status and socket frames can finish before the scene receipt arrives.
+  // Reuse the authorized message listing once on that transition. Opening a
+  // historical scene or receiving a final receipt needs no extra request.
+  const lastJobs = useRef<ChatImageMap>(EMPTY_CHAT_IMAGES)
+  useEffect(() => {
+    if (!enabled || !active || !visible) return
+    const previous = lastJobs.current
+    lastJobs.current = state.map
+    for (const [messageId, entry] of state.map) {
+      const prior = previous.get(messageId)
+      if (!prior || entry === prior) continue
+      if (entry.generations.some(job => job.terms && isTerminalImageStatus(job.status)
+        && job.credit?.status !== 'released' && job.credit?.status !== 'settled'
+        && prior.generations.some(old => old.job_id === job.job_id && !isTerminalImageStatus(old.status)))) {
+        void lookUpImages(messageId)
+      }
+    }
+  }, [enabled, active, visible, state.map, lookUpImages])
+
   const pendingKey = enabled ? nonTerminalJobIds(state.map).sort().join(',') : ''
   const pollsRef = useRef(new Map<string, PollState>())
   const pollTimerRef = useRef<number | null>(null)
@@ -332,7 +429,7 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
         poll.inFlight = true
         try {
           const result = await latest.current.api.getImageJob(jobId)
-          if (mountedRef.current && activeRef.current && result.operation !== 'image_edit') {
+          if (running && mountedRef.current && activeRef.current && result.operation !== 'image_edit') {
             commit({ map: applyJobResult(stateRef.current.map, { ...result, operation: result.operation }) })
           }
         } catch (error) {
@@ -375,7 +472,6 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
   // --- "starting" watchdog -------------------------------------------------
   const waiting = enabled ? scheduledWithoutJob(state.map) : []
   const waitingKey = waiting.map(({ messageId, scheduledAt }) => `${messageId}:${scheduledAt}`).join(',')
-  const checkedRef = useRef(new Set<number>())
 
   useEffect(() => {
     if (!waitingKey) return
@@ -400,17 +496,11 @@ export function useChatImages({ api, basePath, sessionId, active, enabled = true
     return () => { for (const timer of timers) window.clearTimeout(timer) }
   }, [commit, lookUpImages, waitingKey])
 
-  return { views: state.views, applyFrame, markScheduled, adoptHydrated, regenerate, select }
+  return { views: state.views, applyFrame, markScheduled, adoptHydrated, recover, regenerate, select }
 }
 
 export function isChatImageBasePath(value: string): value is ChatImageBasePath {
   return value === 'adventure-sessions' || value === 'character-chats'
-}
-
-function sameScene(left: ChatImageRegenerateOptions, right: ChatImageRegenerateOptions): boolean {
-  return left.sourceJobId === right.sourceJobId && left.prompt?.trim() === right.prompt?.trim() &&
-    left.imageProfileId === right.imageProfileId && left.profileVersion === right.profileVersion &&
-    left.maxCredits === right.maxCredits && JSON.stringify(left.subject ?? left.subjects) === JSON.stringify(right.subject ?? right.subjects)
 }
 
 /** Reads a refused request into the failure the turn shows; error text is filtered by the store. */

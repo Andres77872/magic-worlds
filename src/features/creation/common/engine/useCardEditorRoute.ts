@@ -9,7 +9,9 @@
  * pass into {@link useCardDraft}, which resolves draft / latest / a specific version.
  *
  * Normal in-app navigation (gallery click) already sets the editing entity before the creator
- * mounts, so this hook no-ops there — it's purely the refresh/deep-link safety net.
+ * mounts, so this hook no-ops there — it's purely the refresh/deep-link safety net. An adventure
+ * link is opened by `LinkedEditorGate` instead (before its editor mounts, and only once), so the
+ * adventure editor reads its version selector straight from the route.
  *
  * Workspace R1: the card is read in the committed workspace (the URL's workspace was validated
  * and committed before the route rendered); a result that lands after a switch is ignored.
@@ -38,8 +40,11 @@ export interface UseCardEditorRouteResult {
     routeCardId: string | null
 }
 
+/** The card editors this hook restores from a link (an adventure link goes through `LinkedEditorGate`). */
+export type RoutedCardEditType = Exclude<CardEditType, 'adventure'>
+
 export function useCardEditorRoute(
-    cardType: CardEditType,
+    cardType: RoutedCardEditType,
     { onCardLoaded }: UseCardEditorRouteOptions = {},
 ): UseCardEditorRouteResult {
     const { cardEdit, setPage } = useNavigation()

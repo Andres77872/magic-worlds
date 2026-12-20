@@ -146,7 +146,7 @@ describe('DocsPage', () => {
         expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.revoke'))
         expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.refresh'))
         for (const tool of ['mw_guide_read', 'mw_cards_read', 'mw_cards_edit', 'mw_lorebooks_read', 'mw_lorebooks_edit', 'mw_resources_read', 'mw_novels_read', 'mw_conversations_read',
-            'mw_collections_read', 'mw_collections_edit', 'mw_collection_members_edit']) {
+            'mw_collections_read', 'mw_collections_edit', 'mw_collection_members_edit', 'mw_changes_accept']) {
             expect(mcpPanel).toHaveTextContent(tool)
         }
 

@@ -1,4 +1,4 @@
-import type { PageType } from '@/shared'
+import type { PageType, VersionableCardType } from '@/shared'
 import type { ContentResolveQuery, WorkspaceCardType } from '@/shared/types'
 import { readAuthDeepLinkToken, type AuthDeepLinkKind } from '@/app/bootstrap/authDeepLink'
 import { isWorkspaceUuid } from '@/infrastructure/api/workspaceContract'
@@ -175,13 +175,25 @@ export function legacyGalleryRoute(hash: string): { page: PageType; hash: string
     return { page: 'library', hash: buildOwnedCardsHash(target.type, { cardId: target.cardId, workspaceId }) }
 }
 
-// --- Card editor deep-links (character / world / item) -----------------------------
+// --- Card editor deep-links (character / world / item / adventure) ------------------
 // The editor for a versionable card lives at `#/<type>?card=<id>[&version=<v>]`, reusing the
 // same query convention as the gallery `?card=` links. The bare `#/<type>` (no `card`) stays the
 // "create" route, so `pageFromHash` needs no change — only param extraction is new.
 
 /** Versionable card types that have a deep-linkable editor (persona edits via `character`). */
-export type CardEditType = 'character' | 'world' | 'item'
+export type CardEditType = 'character' | 'world' | 'item' | 'adventure'
+
+const CARD_EDIT_TYPE: Record<VersionableCardType, CardEditType> = {
+    character: 'character',
+    world: 'world',
+    item: 'item',
+    adventure_template: 'adventure',
+}
+
+/** The editor route of a versioned card type (an adventure template edits at `#/adventure`). */
+export function cardEditTypeFor(cardType: VersionableCardType): CardEditType {
+    return CARD_EDIT_TYPE[cardType]
+}
 
 /** Version selector in the URL: the private draft, the latest published, or a specific version. */
 export type CardEditVersion = 'draft' | 'latest' | number
@@ -224,7 +236,7 @@ export function parseCardEditHash(
 ): CardEditHashTarget | null {
     const withoutHash = hash.startsWith('#') ? hash.slice(1) : hash
     const [path, query = ''] = withoutHash.split('?')
-    const match = path.match(/^\/(character|chara-studio|world|item)$/)
+    const match = path.match(/^\/(character|chara-studio|world|item|adventure)$/)
     if (!match) return null
     const studio = match[1] === 'chara-studio'
     const cardType = studio ? 'character' : match[1] as CardEditType
@@ -240,9 +252,9 @@ export function parseCardEditHash(
 
 // --- Adventure / lorebook / story editor deep-links ---------------------------------
 // `#/adventure?card=<id>`, `#/lorebook?lorebook=<id>` and `#/story?story=<id>` open those
-// editors on a library record (e.g. in a new browser tab). Unlike the versionable cards
-// above, these editors take the record from the library DataProvider already holds
-// (`LinkedEditorGate`).
+// editors on a library record (e.g. in a new browser tab). These editors take the record
+// from the library DataProvider already holds (`LinkedEditorGate`). The adventure link is
+// also a card-edit hash above: its `version=` picks the draft, latest or a past version.
 
 export type LinkedEditorPage = 'adventure' | 'lorebook' | 'story'
 

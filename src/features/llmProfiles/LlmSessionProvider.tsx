@@ -52,13 +52,13 @@ export function LlmSessionProvider({ children }: { children: ReactNode }) {
                 signal?.throwIfAborted()
                 if (!sameSession()) throw new Error('LLM_SESSION_CHANGED')
                 if (!model || model.credential_mode !== 'user_byok') {
-                    // An app model needs no key and no revision: a refusal of this request is not about a key.
+                    // Freeze a known publication without a resolve call. The selection keeps its own origin.
+                    const revision = model?.scope === 'system' ? model.revision_id : undefined
                     providerKeyVault.forgetUse(feature)
                     return () => {
                         signal?.throwIfAborted()
-                        const latest = authSession.getSnapshot()
-                        if (latest.accountKey !== owner.accountKey || latest.sessionPhase !== 'authenticated') throw new Error('LLM_SESSION_CHANGED')
-                        return { selection: { ...intent } }
+                        if (!sameSession()) throw new Error('LLM_SESSION_CHANGED')
+                        return { selection: { ...intent }, ...(revision ? { expected_revision_id: revision } : {}) }
                     }
                 }
                 profile = await resolvedProfile(feature, intent, model.revision_id)

@@ -1,4 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
+import { apiService } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
+import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { pretendModelApi } from '@/shared/ai/pretendModelServer'
+import { builtinText } from '@/test/fixtures/builtinText'
 import { describe, expect, it, vi } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
 import { i18n } from '@/app/i18n'
@@ -416,4 +422,30 @@ describe('AppAssistantView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
         expect(view.onRetry).toHaveBeenCalled()
     })
+})
+
+it('changes the app assistant model without changing sources, focused cards or the question', async () => {
+    authSession.authenticate('writer', 'FAKE_TOKEN')
+    setAllTestFeatureFlags(true)
+    const server = pretendModelApi(builtinText())
+    const read = vi.spyOn(apiService, 'getAiContext').mockImplementation(server.api.getAiContext)
+    const write = vi.spyOn(apiService, 'pickAiModel').mockImplementation(server.api.pickAiModel)
+    try {
+        const view = props({ modelControl: <ModelPicker feature="app_assistant" /> })
+        render(<AppAssistantView {...view} />)
+        const prompt = 'Find this scene without modifying the sources'
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: prompt } })
+        fireEvent.click(await screen.findByRole('button', { name: /^Model for .*Lyra/ }))
+        fireEvent.click(screen.getByRole('option', { name: /Atlas.*Northern Star/ }))
+        expect(await screen.findByRole('button', { name: /^Model for .*Atlas.*Northern Star/ })).toBeInTheDocument()
+        expect(write).toHaveBeenCalledExactlyOnceWith('app_assistant', server.document().models[1].profile_id)
+        expect(view.knowledge?.onToggle).not.toHaveBeenCalled()
+        expect(view.knowledge?.onRemoveFocus).not.toHaveBeenCalled()
+        expect(screen.getByRole('textbox')).toHaveValue(prompt)
+        expect(view.onSend).not.toHaveBeenCalled()
+    } finally {
+        read.mockRestore()
+        write.mockRestore()
+        act(() => authSession.continueSignedOut())
+    }
 })

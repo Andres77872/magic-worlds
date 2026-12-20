@@ -45,18 +45,20 @@ describe('stored API request contracts', () => {
         localStorage.clear()
     })
 
-    it('keeps lorebook identity in the update URL while retaining saved entry identities', async () => {
+    it('saves the lorebook draft by URL identity while retaining saved entry identities', async () => {
         fetchMock.mockResolvedValueOnce(json({}))
 
-        await apiService.updateLorebook('book-1', {
+        await apiService.saveLorebookDraft('book-1', {
             id: 'book-1',
             name: 'Mirror lore',
             entries: [{ id: 'entry-1', lorebookId: 'book-1', title: 'Mirror oath', content: 'Names bind.' }],
         }, 'a'.repeat(64))
 
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-        expect(url).toMatch(/\/lorebooks\/book-1$/)
+        expect(url).toMatch(/\/lorebooks\/book-1\/draft$/)
+        expect(init.method).toBe('PUT')
         expect(new Headers(init.headers).get('If-Match')).toBe(`"${'a'.repeat(64)}"`)
+        expect(new Headers(init.headers).has('X-Lorebook-Base')).toBe(false)
         const body = JSON.parse(String(init.body))
         expect(body).toMatchObject({ name: 'Mirror lore', entries: [{ id: 'entry-1', title: 'Mirror oath', content: 'Names bind.' }] })
         expect(body.entries[0]).not.toHaveProperty('lorebookId')
@@ -67,15 +69,28 @@ describe('stored API request contracts', () => {
 
     it('does not turn a partial book update into a replacement of entries, resources or settings', async () => {
         fetchMock.mockResolvedValueOnce(json({}))
-        await apiService.updateLorebook('book-1', { name: 'Renamed', settings: { scanDepth: 4 } }, 'a'.repeat(64))
+        await apiService.saveLorebookDraft('book-1', { name: 'Renamed', settings: { scanDepth: 4 } }, 'a'.repeat(64))
         expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Renamed', settings: { scanDepth: 4 } })
     })
 
     it('sends a new editor UUID as an insertion, not as an update to an existing entry', async () => {
         const newEntryId = '7c4b079f-24d2-44a3-bb00-19ac1ad4960c'
         fetchMock.mockResolvedValueOnce(json({}))
-        await apiService.updateLorebook('book-1', {entries:[{newEntryId,title:'Harbor',content:'Ships arrive.'}]}, 'a'.repeat(64))
+        await apiService.saveLorebookDraft('book-1', {entries:[{newEntryId,title:'Harbor',content:'Ships arrive.'}]}, 'a'.repeat(64))
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).entries).toEqual([{newEntryId,title:'Harbor',content:'Ships arrive.'}])
+    })
+
+    it('rebases, discards and publishes only the draft the editor opened', async () => {
+        const stamp = 'a'.repeat(64), published = 'b'.repeat(64)
+        fetchMock.mockImplementation(async () => json({}))
+        await apiService.saveLorebookDraft('book-1', { name: 'Merged' }, stamp, published)
+        await apiService.discardLorebookDraft('book-1', stamp)
+        await apiService.publishLorebookDraft('book-1', stamp)
+        const calls = fetchMock.mock.calls as [string, RequestInit][]
+        expect(calls.map(([url, init]) => [new URL(url).pathname.replace(/^.*\/lorebooks/, '/lorebooks'), init.method]))
+            .toEqual([['/lorebooks/book-1/draft', 'PUT'], ['/lorebooks/book-1/draft', 'DELETE'], ['/lorebooks/book-1/publish', 'POST']])
+        expect(new Headers(calls[0][1].headers).get('X-Lorebook-Base')).toBe(`"${published}"`)
+        for (const [, init] of calls) expect(new Headers(init.headers).get('If-Match')).toBe(`"${stamp}"`)
     })
 
     it.each([

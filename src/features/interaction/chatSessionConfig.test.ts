@@ -195,8 +195,8 @@ describe('the models a chat keeps for itself', () => {
     const TEXT = '11111111-1111-4111-8111-111111111111'
     const IMAGE = '22222222-2222-4222-8222-222222222222'
     const WORKSPACE = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
-    const adventure = { basePath: 'adventure-sessions' as const, sessionId: 7 }
-    const character = { basePath: 'character-chats' as const, sessionId: 7 }
+    const adventure = { basePath: 'adventure-sessions' as const, sessionId: 7, workspaceId: WORKSPACE }
+    const character = { basePath: 'character-chats' as const, sessionId: 7, workspaceId: WORKSPACE }
     /** A client that answers every write and serves `history` for the chat's messages. */
     function client(history: () => Promise<Record<string, unknown>>) {
         const read = vi.fn(history)
@@ -224,6 +224,7 @@ describe('the models a chat keeps for itself', () => {
         const config = adventureChatConfig({ workspaceId: WORKSPACE, api })
         await config.loadTurns(7)
         expect(chatModels.read(adventure)).toMatchObject({ status: 'known', llmProfileId: TEXT, imageProfileId: IMAGE })
+        expect(chatModels.read({ ...adventure, workspaceId: null }).status).toBe('unknown')
         // The same id in the other kind of chat is another chat.
         expect(chatModels.read(character).status).toBe('unknown')
     })

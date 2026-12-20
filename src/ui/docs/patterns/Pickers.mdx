@@ -13,20 +13,49 @@ changes it. There is one pattern for all four, so a person learns it once.
 A picker is a **trigger** that names the current value and a **panel** with the
 choices.
 
-- The trigger is one of three shapes: `chip` in a composer toolbar, `row` in a settings list, `field` under a form label. All three open the same panel and keep the same size while they load, save or fail.
+- Use a `chip` in a composer toolbar, a `row` in a settings list and a `field` under a form label. All three open the same panel. Built-in text and music fields allow the model, price and state to wrap on narrow screens.
 - The panel is a **`Popover`** holding a **`Combobox`**: grouped rows, a filter when the list is long, and a foot with the way to the settings. Under 640px it is a bottom sheet.
 - A row is a name, one line of facts (provider, context size, who pays), and an end slot for *Recommended* and the check.
 
 Arcane marks the model, because it is the AI side. Ember marks what the person
 does: the pressed chip, the focus ring, the check on their pick.
 
-## What the rows say
+## Choosing a built-in text model
 
-- **The first row gives up the pick.** It names the model the control would then follow: *The app's choice for this*, *Same as your default*, or in a chat *Same as all character chats*.
-- **With a default set, there are two such rows.** *Recommended* stores "follow the app here": the activity runs on the app's choice whatever the default is, and moves when the app's choice does. *Your default* gives up the pick, and the activity follows the default again. A model either row leads to is not listed a second time.
-- **Groups come in one order:** Recommended, Your default, App models, Your models. A group with no rows is not drawn.
-- **A model that cannot run the activity is not a row.** It is listed under *Not available here (n)* at the end of the list, with the reason the server gave (*Needs JSON output*, *Context too small for this activity*). A voice that cannot be used stays in its list, switched off, and says why.
-- **Nothing is switched for the person.** A pick that can no longer run turns the trigger amber and says so, with one action to use the model it would otherwise follow.
+- **Recommended** follows the app even if you have a default. **Your default** clears this activity’s choice. **Always use this model** pins the profile. These actions can point to the same name today and behave differently after a change.
+- **App models** show the provider, vendor and activity cost when available. The server checks every role. Open **Not available here** to identify a missing capability, a missing tariff or a helper that cannot run. A stopped choice requires an explicit change.
+- **Everything** can cover some activities. Check the listed exceptions before choosing. A group requires a model that works for every member. **Undo** restores each member’s prior choice and identifies any that could not be restored.
+- A saved change is announced only after confirmation. While saving, the trigger names the applied model and the open panel names the proposed model. Changing accounts closes the list and clears pending feedback.
+- A model picked at call setup applies to that call. AI settings control the usual call model. Prompt writing for images, song writing and moderation are assigned by the app.
+- Open the picker with Enter or Space. Move through options with the arrow keys, confirm with Enter and close with Escape. Tab reaches the other controls in the panel.
+
+Try `SharedProviderName` with a screen reader. A provider that also appears as the model vendor is announced once. A different vendor stays visible. In `ConcurrentTask`, set the viewport to 320 px and double the default text size. Open the picker, press Escape and dismiss the image task notice.
+
+See also `MatchingLabels`, `PendingPublication`, `MissingHelperPrice`, `PreflightBlocked` and `BuiltinMixed` in the model and activity stories.
+
+## Elegir un modelo de texto integrado
+
+En `SharedProviderName`, el lector de pantalla anuncia una sola vez el nombre del proveedor cuando coincide con el fabricante del modelo. Si son distintos, se muestran ambos. En `ConcurrentTask`, usa 320 px de ancho y duplica la letra. Abre el selector, pulsa Escape y cierra el aviso de la imagen terminada.
+
+- **Recomendado** sigue a la aplicación aunque tengas un modelo predeterminado. **Tu predeterminado** quita la elección de la actividad. **Usar siempre este modelo** fija el perfil. Hoy pueden llevar al mismo modelo. Si cambia la recomendación, el perfil fijo se conserva.
+- **Modelos de la aplicación** muestra el proveedor, el fabricante y el coste de la actividad cuando se conoce. El servidor comprueba todos los roles. Abre **No disponibles aquí** para identificar si falta una capacidad, una tarifa o un modelo auxiliar. Una elección bloqueada exige una decisión explícita.
+- La elección general puede cubrir solo parte de las actividades. Comprueba las excepciones antes de elegir. El modelo de un grupo debe servir para todos sus miembros. **Deshacer** restaura la elección de cada actividad e indica cuáles no se pudieron recuperar.
+- El cambio se anuncia al confirmarse. Mientras se guarda, el botón muestra el modelo aplicado y el panel identifica la propuesta. Cambiar de cuenta cierra el panel y descarta los avisos pendientes.
+- En un chat, el panel abre en **Este chat**. El alcance de todos los chats modifica la preferencia de esa actividad. Si el chat conserva una elección propia, esta sigue teniendo prioridad.
+- La elección que haces al preparar una llamada solo se aplica a esa llamada. Ajustes de IA controla el modelo habitual. La aplicación asigna los modelos de instrucciones de imagen, letras de canciones y moderación.
+- Abre el selector con Intro o Espacio. Usa las flechas para recorrer opciones, Intro para confirmar, Tab para los demás controles y Escape para cerrar.
+
+## Builtin offers and receipts
+
+- Show the published provider once, including in the accessible name. Include the vendor if it has a distinct name. Keep separate options for separate profile IDs.
+- A song selection in a card editor applies to the account. Following the app and pinning the current model remain distinct. Read `duration_mode` from the offer. For a maximum, explain the fixed price and use the actual recording length in history.
+- Review changes to the destination, price or files before spending. Show the net amount and released credits from the receipt separately from a fresh quote. Keep historical results readable when a model is withdrawn.
+
+## Ofertas de sistema y recibos
+
+- Muestra una sola vez el nombre del proveedor, también en el nombre accesible. Añade el fabricante si tiene otro nombre. Conserva las opciones con identificadores distintos.
+- La música elegida en una ficha se aplica a la cuenta. Seguir a la aplicación y fijar el modelo actual son decisiones distintas. Lee `duration_mode` de la oferta. Si es un máximo, explica la tarifa fija y muestra la duración real en el historial.
+- Vuelve a pedir confirmación si cambian el destino, el precio o los archivos. Separa el cargo neto y los créditos liberados del precio de la siguiente orden. Mantén legibles los resultados de modelos retirados.
 
 ## A chat keeps its own model
 

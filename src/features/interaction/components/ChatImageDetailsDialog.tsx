@@ -5,15 +5,18 @@
  * the one shown here stays. Prompt text belongs to the player who owns the
  * chat and is shown only here, never in socket frames.
  */
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { CreditLine } from '@/features/credits/CreditActivity'
+import { validCompactCredit } from '@/infrastructure/api/creditsContract'
 import { useCredits } from '@/features/credits/context'
-import { MAX_REFERENCE_IMAGES } from '@/features/credits/imagePrice'
+import { imageInputLimit, imageQuoteMatches, imageTariff } from '@/features/credits/imagePrice'
 import { useMediaQuote } from '@/features/credits/useMediaQuote'
 import { MediaCreditHint } from '@/features/credits/MediaCreditHint'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
 import { ReferenceList, RefreshReferences, SceneReferences } from './SceneReferences'
-import { inputCount, sceneOptions, subjectsFromReferences } from '../utils/manualScene'
+import type { ChatImageStartFailure } from '../utils/chatImageStore'
+import { inputCount, prepareScene, sceneProfile, sceneQuote, subjectsFromReferences } from '../utils/manualScene'
 import { supportsReference } from '@/features/imageProfiles/imageProfileModel'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy, Images, RefreshCw, RotateCcw } from 'lucide-react'
@@ -35,7 +38,13 @@ export interface ChatImageDetailsDialogProps {
     group?: boolean
     onRefreshImages?: () => Promise<void>
     error?: ChatImageError
-    /** Current chat pick. Undefined for adventure dialogs. */
+    allowReferences?: boolean
+    stale?: boolean
+    onReloadModels?: () => void
+    failure?: ChatImageStartFailure
+    retry?: ChatImageRegenerateOptions
+    onRecover?: () => Promise<ChatImageRegenerateOutcome>
+    /** Current chat pick. Null follows the account default, including in adventures. */
     chatProfileId?: string | null
     generation: ChatImageGeneration | null
     /** The profiles chat images can run on (`chatPickableProfiles`). */
@@ -52,12 +61,14 @@ export function ChatImageDetailsDialog(props: ChatImageDetailsDialogProps) {
     return <SceneEditor key={props.generation?.job_id ?? `new-${props.scene?.messageId}`} {...props} />
 }
 
-function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, visual, group, error, canGenerate, initialSubjects,
-    onClose, onRegenerate, onRefreshImages }: ChatImageDetailsDialogProps) {
+function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, visual, group, error: reported, canGenerate, initialSubjects,
+    onClose, onRegenerate, onRefreshImages, allowReferences, onReloadModels, stale, failure, retry, onRecover }: ChatImageDetailsDialogProps) {
+    const approvalId = useId()
+    const error = failure?.error ?? reported
     const { t } = useTranslation()
     const { balance, failed, reload } = useCredits()
     const original = (generation?.prompt ?? scene?.prompt ?? '').trim()
-    const [prompt, setPrompt] = useState(original)
+    const [prompt, setPrompt] = useState(retry?.prompt ?? original)
     const [profileOverride, setProfileOverride] = useState<string | null | undefined>()
     const [subjectOverride, setSubjectOverride] = useState<SceneSubject[] | undefined>(initialSubjects)
     const [refreshing, setRefreshing] = useState(false)
@@ -78,45 +89,63 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
         }
     }, [])
 
-    const character = chatProfileId !== undefined
-    const initialId = character ? chatProfileId : generation?.image_profile_id
-    const picked = profileOverride === undefined ? initialId : profileOverride
-    // Never change the payer when the room's selection or a one-off choice disappears.
-    const profileId = character || profiles.some(profile => profile.profile_id === picked) ? picked ?? null : null
-    const runsOn = profiles.find(profile => profile.profile_id === (profileId ?? defaultId))
+    const character = allowReferences ?? chatProfileId !== undefined
+    const initialId = chatProfileId !== undefined ? chatProfileId : generation?.image_profile_id
+    const profileId = (profileOverride === undefined ? initialId : profileOverride) ?? null
+    const runsOn = sceneProfile(profiles, profileId, defaultId)
     const compatible = character && supportsReference(runsOn)
     const used = generation?.references_used
-    const defaults = group ? [] : visual?.references.filter(ref => ref.role === 'character') ?? []
+    const defaults = group || !character ? [] : visual?.references.filter(ref => ref.role === 'character') ?? []
     const selected = subjectOverride ?? subjectsFromReferences(used ?? defaults, visual)
     const count = compatible ? inputCount(visual, selected) : 0
     const missingSubject = count === null
-    const tooMany = count !== null && count > MAX_REFERENCE_IMAGES
-    const options = runsOn && !failed && !missingSubject ? sceneOptions(runsOn, balance, character ? generation?.job_id : undefined,
-        visual, compatible ? selected : []) : null
+    const tooMany = count !== null && count > imageInputLimit(runsOn)
+    const edited = prompt.trim()
+    const next = prepareScene({
+        profile: runsOn, balance, source: generation, selection: visual, chosen: selected,
+        failure: failure?.requestId ? failure : retry ? { retry, error: failure?.error ?? { category: 'request', detail: '' } } : undefined,
+        allowed: canGenerate, failed, stale, allowReferences: character,
+        prompt: edited && (!generation || edited !== original) ? edited : '',
+    })
+    const review = next.action === 'review' ? next.reason : null
+    const removed = review === 'removed' && !!(generation || retry)
+    const options = next.options
     const usingImages = !!(options?.subject || options?.subjects)
-    const preview = useMediaQuote(canGenerate && usingImages && runsOn ? {
-        activity: 'image_generation', profile_id: runsOn.profile_id, expected_row_version: runsOn.row_version,
-        with_character_reference: true, ...(count && count > 1 ? { reference_count: count } : {}),
-    } : null, options?.maxCredits)
-    const estimate = preview.quote && preview.quote.payer !== runsOn?.credential_mode ? { changed: true } : preview
+    const request = options && sceneQuote(options, count ?? 0)
+    const mustQuote = !!request
+    const [refresh, setRefresh] = useState(0)
+    const preview = useMediaQuote(request, options?.maxCredits, refresh)
+    const estimate = preview.quote && !imageQuoteMatches(runsOn, count ?? 0, preview.quote) ? { changed: true } : preview
     const priceMissing = !!count && runsOn?.reference_scene_credits == null
     const priceMismatch = !!count && !tooMany && !priceMissing && !failed && balance?.mode === 'active' && !options
     const promptIssue = REFUSED_PROMPT.test(prompt) ? t('chatImages.details.promptLinks') : null
-    const blocked = !canGenerate || !!promptIssue || (!generation && !prompt.trim()) || !options || submitting ||
-        refreshing || !!estimate.refusal || estimate.changed ||
-        (usingImages && !estimate.quote)
+    const blocked = !canGenerate || !!promptIssue || (!generation && !edited) || !options || submitting ||
+        refreshing || !!estimate.refusal || estimate.changed || (mustQuote && !estimate.quote)
+    const retryRead = () => {
+        reload()
+        onReloadModels?.()
+        setRefresh(value => value + 1)
+    }
     const asset = generation?.assets[0]
-    const providerName = generation?.provider ? t(`imageProfiles.providers.${generation.provider}`) : null
+    const providerName = generation?.terms?.provider_name ?? (generation?.provider
+        ? t(`imageProfiles.providers.${generation.provider}`, { defaultValue: generation.provider }) : null)
     const sceneCost = options?.maxCredits
+    const approval = options && runsOn?.offer
+        ? t('chatImages.visual.proposed', { name: runsOn.name, provider: runsOn.offer.provider_name, amount: options.maxCredits })
+        : null
+    const change = review && review !== 'new' && review !== 'removed' ? t(`chatImages.visual.review.${review}`) : null
     const regenerateLabel = sceneCost
         ? t(generation ? 'chatImages.details.regenerateCost' : 'chatImages.visual.sceneCost', { count: sceneCost })
         : t(generation ? 'chatImages.details.regenerate' : 'chatImages.visual.sceneAction')
     const howMade = generation?.trigger === 'regenerate'
         ? t(generation.prompt_edited ? 'chatImages.details.triggers.edited' : 'chatImages.details.triggers.regenerate')
         : t('chatImages.details.triggers.auto')
-    const cost = generation?.credential_mode === 'user_byok' ? t('chatImages.details.costYourKey')
+    const ownKey = generation?.credential_mode === 'user_byok'
+    const receipt = validCompactCredit(generation?.credit) ? generation.credit : null
+    const cost = ownKey ? t('chatImages.details.costYourKey')
+        : receipt ? <CreditLine credit={receipt} showNetOnRelease />
         : typeof generation?.credit_cost === 'number' ? t('chatImages.control.credits', { count: generation.credit_cost }) : null
-    const metadata: Array<[string, string | null | undefined]> = !generation ? [] : [
+    const metadata: Array<[string, ReactNode]> = !generation ? [] : [
         [t('chatImages.details.fields.model'), generation.model_display_name ?? generation.model],
         [t('chatImages.details.fields.profile'), generation.profile_name],
         [t('chatImages.details.fields.provider'), providerName],
@@ -124,7 +153,7 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
         [t('chatImages.details.fields.seed'), typeof asset?.seed === 'number' ? String(asset.seed) : null],
         [t('chatImages.details.fields.created'), formatApiDateTime(generation.created_at)],
         [t('chatImages.details.fields.status'), t(`chatImages.details.status.${generation.status}`)],
-        [t('chatImages.details.fields.cost'), cost],
+        [t(ownKey || receipt ? 'chatImages.details.fields.cost' : 'chatImages.details.fields.originalPrice'), cost],
         [t('chatImages.details.fields.trigger'), howMade],
     ]
 
@@ -142,12 +171,20 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
     const run = async () => {
         if (blocked || !options) return
         setSubmitting(true)
-        const edited = prompt.trim()
-        const result = await onRegenerate({ ...options, ...(edited && (!generation || edited !== original) ? { prompt: edited } : {}) })
+        const result = await onRegenerate(options)
         if (!mounted.current) return
         setSubmitting(false)
         if (result === 'failed') setRefused(true)
         else if (result !== 'skipped') onClose()
+    }
+
+    const recover = async () => {
+        if (!onRecover || submitting) return
+        setSubmitting(true)
+        const outcome = await onRecover()
+        if (!mounted.current) return
+        setSubmitting(false)
+        if (outcome === 'started') onClose()
     }
 
     const regenerate = () => {
@@ -170,12 +207,21 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
     return <>
         <Modal open={keyNeeded === null} onClose={onClose} size="lg" icon={<Icon icon={Images} size={18} />}
             title={t('chatImages.details.title')}
-            footer={<>
-                <Button variant="ghost" onClick={onClose}>{t('chatImages.details.close')}</Button>
-                {canGenerate && <Button iconLeft={<Icon icon={RefreshCw} size={15} />} disabled={Boolean(blocked)} onClick={regenerate}>
-                    {regenerateLabel}
-                </Button>}
-            </>}>
+            footer={<div className="flex min-w-0 flex-1 flex-col gap-2">
+                {(removed || change || approval) && <div id={approvalId} role="status"
+                    className="max-h-[30dvh] space-y-1.5 overflow-y-auto text-caption [overflow-wrap:anywhere]">
+                    {removed && <Callout tone="warning">{t('chatImages.visual.removed')}</Callout>}
+                    {change && <p className="text-parchment-200">{change}</p>}
+                    {approval && <p className="font-semibold text-parchment-50">{approval}</p>}
+                </div>}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                    <Button variant="ghost" onClick={onClose}>{t('chatImages.details.close')}</Button>
+                    {canGenerate && <Button iconLeft={<Icon icon={RefreshCw} size={15} />} disabled={Boolean(blocked)}
+                        aria-describedby={removed || change || approval ? approvalId : undefined} onClick={regenerate}>
+                        {regenerateLabel}
+                    </Button>}
+                </div>
+            </div>}>
             <div className="flex flex-col gap-4">
                 {generation && (asset && failedUrl !== asset.url
                     ? <AuthenticatedImage src={asset.url} alt={t('chatImages.details.imageAlt')} onError={() => setFailedUrl(asset.url)}
@@ -190,7 +236,7 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                     {generation.references_used?.length ? <ReferenceList references={generation.references_used} />
                         : <p className="text-label text-parchment-300">{t(generation.references_used ? 'chatImages.visual.fromText' : 'chatImages.visual.noData')}</p>}
                 </section>}
-                {character && canGenerate && <Eyebrow tone="ember">{t('chatImages.visual.next')}</Eyebrow>}
+                {canGenerate && <Eyebrow tone="ember">{t('chatImages.visual.next')}</Eyebrow>}
 
                 <Field label={t('chatImages.details.prompt')} error={promptIssue ?? undefined}
                     helper={promptIssue ? undefined : !generation ? t('chatImages.visual.sceneHelp') : t(original ? 'chatImages.details.promptHelper' : 'chatImages.details.promptMissing')}>
@@ -208,11 +254,14 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                     </Button>}
                 </div>
 
-                {canGenerate && profiles.length > 0 && <ImageModelPicker label={t('chatImages.details.model')} forCharacterScene={character}
+                {canGenerate && profiles.length > 0 && <ImageModelPicker label={t('chatImages.details.model')} scene={character ? 'character' : 'adventure'}
                     offered={{ models: profiles, defaultId }} value={profileId} onChange={setProfileOverride} disabled={submitting} />}
-                {canGenerate && character && <>
-                    {!runsOn && <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.modelMissing')}</p>}
-                    {runsOn && !compatible && <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.textOnly')}</p>}
+                {canGenerate && <>
+                    {!runsOn && <Callout role="status" tone="warning" action={onReloadModels &&
+                        <Button size="sm" variant="secondary" onClick={onReloadModels}>{t('common.tryAgain')}</Button>}>
+                        {t('chatImages.visual.modelMissing')}
+                    </Callout>}
+                    {character && runsOn && !compatible && !removed && <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.textOnly')}</p>}
                     {missingSubject && <Callout role="status" tone="warning">{t('chatImages.visual.missing')}</Callout>}
                     {compatible && visual && <SceneReferences selection={visual} selected={selected} onSelect={setSubjectOverride}
                         confirmText={missingSubject} disabled={submitting || refreshing} />}
@@ -220,34 +269,44 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                         {t('chatImages.visual.none')}
                     </Button>}
                     {tooMany && <Callout role="status" tone="warning">
-                        {t('charaStudio.refLimit', { count, max: MAX_REFERENCE_IMAGES })}
+                        {t('charaStudio.refLimit', { count, max: imageInputLimit(runsOn) })}
                     </Callout>}
                     {priceMissing && <Callout role="status" tone="warning">{t('chatImages.visual.unpriced')}</Callout>}
-                    {priceMismatch && <Callout role="status" tone="warning">{t('accountCredits.quoteChanged')}</Callout>}
-                    {!balance && !failed && !options && <p role="status" className="text-caption text-parchment-300">{t('accountCredits.loading')}</p>}
-                    {failed && <Callout role="alert" tone="warning"
-                        action={<Button size="sm" variant="secondary" onClick={reload}>{t('common.tryAgain')}</Button>}>
-                        {t('accountCredits.failed')}
-                    </Callout>}
+                    {(priceMismatch || stale || failed || estimate.changed || estimate.refusal ||
+                        (next.action === 'block' && next.reason === 'tariff' && !priceMissing)) &&
+                        <Callout role="status" tone="warning" action={
+                            <Button size="sm" variant="secondary" onClick={retryRead}>{t('common.tryAgain')}</Button>}>
+                            {failed ? t('accountCredits.failed') : stale ? t('aiModels.selection.stale')
+                                : estimate.changed || estimate.refusal ? <MediaCreditHint estimate={estimate} />
+                                    : t('accountCredits.quoteChanged')}
+                        </Callout>}
                     {balance?.mode === 'paused' && <Callout role="status" tone="warning">{t('accountCredits.paused')}</Callout>}
                     {usingImages && <div className="space-y-1 text-caption text-parchment-200">
-                        {count && count > 1 ? <p>{t('charaStudio.multiSend', { n: count })} {options?.provider && t('chatImages.visual.keyCost')}</p>
+                        {runsOn?.offer
+                            ? <p>{t('chatImages.visual.providerShare', { provider: runsOn.offer.provider_name })}</p>
+                            : count && count > 1 ? <p>{t('charaStudio.multiSend', { n: count })} {options?.provider && t('chatImages.visual.keyCost')}</p>
                             : <p>{options?.provider ? <>{t('chatImages.visual.send')} {t('chatImages.visual.keyCost')}</>
                             : t('chatImages.visual.platformSend')}</p>}
-                        {runsOn?.credential_mode === 'platform' && balance && <p className="font-semibold text-parchment-50">
-                            {t('chatImages.visual.platformCost', { amount: sceneCost, text: balance.prices.images[runsOn.model_id].scene })}
-                        </p>}
-                        {!estimate.quote && !estimate.changed && !estimate.refusal && <p role="status">{t('accountCredits.loading')}</p>}
-                        <MediaCreditHint estimate={estimate} />
+                        {runsOn?.credential_mode === 'platform' && balance && imageTariff(balance, runsOn) &&
+                            <p className="font-semibold text-parchment-50">
+                                {t('chatImages.visual.platformCost', { amount: sceneCost, text: imageTariff(balance, runsOn)?.scene })}
+                            </p>}
                     </div>}
-                    {onRefreshImages && <RefreshReferences onRefresh={onRefreshImages} onBusy={setRefreshing} disabled={submitting} />}
+                    {!failed && (!balance || mustQuote && !estimate.quote && !estimate.changed && !estimate.refusal)
+                        && <p role="status" className="text-caption text-parchment-300">{t('accountCredits.loading')}</p>}
+                    {estimate.quote && <MediaCreditHint estimate={estimate} />}
+                    {character && onRefreshImages && <RefreshReferences onRefresh={onRefreshImages} onBusy={setRefreshing} disabled={submitting} />}
                 </>}
+                {next.action === 'recover' && <Callout role="status" tone="warning" action={onRecover &&
+                    <Button size="sm" variant="secondary" onClick={() => void recover()} disabled={submitting}>{t('chatImages.visual.recover')}</Button>}>
+                    {t('chatImages.visual.unconfirmed')}
+                </Callout>}
                 {refused && error && <Callout role="alert" tone="warning">
                     {llmRecoveryMessage({ code: error.code?.toUpperCase() }, t) ?? error.detail}
                 </Callout>}
 
-                {generation && character && canGenerate && <Eyebrow tone="muted">{t('chatImages.visual.metadata')}</Eyebrow>}
-                {generation && <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-caption">
+                {generation && canGenerate && <Eyebrow tone="muted">{t('chatImages.visual.metadata')}</Eyebrow>}
+                {generation && <dl className="grid grid-cols-[fit-content(45%)_1fr] gap-x-4 gap-y-1.5 text-caption">
                     {metadata.filter(([, value]) => value).map(([label, value]) => <div key={label} className="contents">
                         <dt className="text-parchment-400">{label}</dt>
                         <dd className="min-w-0 break-words text-parchment-100">{value}</dd>

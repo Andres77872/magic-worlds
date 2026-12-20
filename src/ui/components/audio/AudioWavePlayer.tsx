@@ -128,8 +128,8 @@ export function AudioWavePlayer({
     }
 
     return (
-        <div className={cx('flex min-w-0 flex-col gap-1', className)} data-testid="audio-wave-player">
-            <div className="flex items-center gap-2.5">
+        <div className={cx('@container/player flex min-w-0 flex-col gap-1', className)} data-testid="audio-wave-player">
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
                 <button
                     type="button"
                     aria-label={
@@ -164,7 +164,8 @@ export function AudioWavePlayer({
                     )}
                 </button>
 
-                <div className="relative min-w-0 flex-1">
+                {/* Keep play and seek together when the two touch targets need their own row. */}
+                <div className="relative min-w-0 flex-1 @max-[13rem]/player:basis-[calc(100%-3rem)]">
                     <WaveformSeekBar
                         peaks={peaks}
                         progress={progress}
@@ -229,7 +230,7 @@ export function AudioWavePlayer({
 
             <div
                 className={cx(
-                    'flex items-center justify-between pl-[46px] font-mono text-micro',
+                    'flex items-center justify-between pl-[46px] font-mono text-micro @max-[13rem]/player:px-0',
                     showEnqueue && showDownload ? 'pr-[74px]' : (showEnqueue || showDownload) && 'pr-[38px]',
                 )}
             >

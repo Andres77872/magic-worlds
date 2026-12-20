@@ -1,4 +1,6 @@
 import { createContext, useContext } from 'react'
+import type { ChatImageStartFailure } from '../utils/chatImageStore'
+import type { SceneDecision } from '../utils/manualScene'
 import type { ChatImageGeneration, ImageProvider } from '../../../shared'
 import type { ChatImageRegenerateOptions } from '../hooks/useChatImages'
 
@@ -17,16 +19,18 @@ export interface ChatImageKeyRequest {
 export interface ChatImageActions {
     /** New images can be requested: the server supports it and the session is writable. */
     canGenerate: boolean
+    /** Character chats also accept a new user-written scene without a turn prompt. */
+    canCompose?: boolean
     regenerate: (assistantMessageId: number, options?: ChatImageRegenerateOptions) => void
     select: (assistantMessageId: number, jobId: string) => void
     /** Asks for the provider key when none is held, then generates on that profile. */
     addKeyAndGenerate?: (assistantMessageId: number, request: ChatImageKeyRequest) => void
     /** Opens one image's prompt, model and metadata. */
     openDetails?: (assistantMessageId: number, jobId: string) => void
-    /** Character chats can compose a manual image before the first job exists. */
-    openScene?: (assistantMessageId: number) => void
-    /** Null means the player needs to review the next scene before dispatch. */
-    quickOptions?: (source: ChatImageGeneration) => ChatImageRegenerateOptions | null
+    /** Also handles a refused request without discarding its prompt or subjects. */
+    openScene?: (assistantMessageId: number, retry?: ChatImageRegenerateOptions) => void
+    recover?: (assistantMessageId: number) => void
+    prepare?: (source?: ChatImageGeneration, failure?: ChatImageStartFailure) => SceneDecision
 }
 
 export const ChatImageActionsContext = createContext<ChatImageActions | null>(null)

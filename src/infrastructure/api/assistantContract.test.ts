@@ -62,11 +62,13 @@ describe('app tool transport', () => {
             target: { kind: 'world', id: 'world1' }, changes: [{ field: 'name', before: 'Sea', after: 'Ocean' }],
         }
         fetchMock.mockResolvedValueOnce(json(settings)).mockResolvedValueOnce(json({ operations: [change] }))
-            .mockResolvedValueOnce(json({ preparation_id: 'prep', state: 'approved' }))
+            .mockResolvedValueOnce(json({ ...change, state: 'approved', decided_by: 'author', expires_at: '2026-12-20T10:00:00+00:00' }))
             .mockResolvedValueOnce(json({ ...settings, groups: [], version: 2 }))
         const access = await api.getMcpAccess()
         const { operations: [operation] } = await api.listMcpOperations()
-        await api.decideMcpOperation(operation, true, false)
+        // The accepted change comes back as the server keeps it, with its new window.
+        expect(await api.decideMcpOperation(operation, true, false)).toMatchObject(
+            { state: 'approved', decided_by: 'author', expires_at: '2026-12-20T10:00:00+00:00' })
         expect(await api.saveMcpAccess({ ...access, groups: [] })).toEqual({ ...settings, groups: [], version: 2 })
         expect(fetchMock.mock.calls.map(([url, init]) => {
             expect(init.headers['X-Workspace-Id']).toBe(workspace)
@@ -99,10 +101,30 @@ describe('app tool transport', () => {
         expect(fetchMock).toHaveBeenCalledOnce()
     })
 
-    it('accepts the MCP-only collection groups and nothing outside the known set', async () => {
+    it('reviews collection changes and rejects a decision that drops the reviewed change', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const move = {
+            preparation_id: 'move', group: 'collection_members_edit', review_hash: 'a'.repeat(64), state: 'approved',
+            decided_by: 'app', expires_at: '2026-12-20T10:00:00+00:00', title: 'Heroes',
+            target: { kind: 'collection', id: '00000000-0000-4000-8000-0000000000c1' },
+            changes: [{ op: 'move', id: 'mara', field: 'character', before: { card: 'Mara', collection: 'A' }, after: { card: 'Mara', collection: 'B' } }],
+        }
+        const create = { ...move, preparation_id: 'make', group: 'collections_edit', state: 'pending', decided_by: undefined,
+            target: { kind: 'collection', id: null }, changes: [{ field: 'name', before: null, after: 'Heroes' }] }
+        fetchMock.mockResolvedValueOnce(json({ operations: [move, create] }))
+            .mockResolvedValueOnce(json({ operations: [{ ...move, target: { kind: 'collection', id: null } }] }))
+            .mockResolvedValueOnce(json({ operations: [{ ...move, decided_by: 'someone' }] }))
+            .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'approved' }))
+        expect((await api.listMcpOperations()).operations).toHaveLength(2)
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
+    })
+
+    it('accepts the MCP-only groups and nothing outside the known set', async () => {
         const workspace = '11111111-1111-4111-8111-111111111111'
         const api = apiService.withWorkspace(workspace)
-        const groups = ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit']
+        const groups = ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit', 'changes_accept']
         const settings = { workspace_id: workspace, groups, version: 3, novel_scope: null, mixed: false }
         fetchMock.mockResolvedValueOnce(json(settings))
             .mockResolvedValueOnce(json({ ...settings, groups: [...groups, 'collections_admin'] }))

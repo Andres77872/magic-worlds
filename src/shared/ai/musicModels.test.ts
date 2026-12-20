@@ -144,7 +144,7 @@ describe('choosing a music model', () => {
         await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
     })
 
-    it('keeps the answer to the latest choice when two are on their way', async () => {
+    it('keeps the latest choice visible while committing in order', async () => {
         const first = deferred<ThemeSongModelList>()
         const second = deferred<ThemeSongModelList>()
         const write = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
@@ -153,10 +153,14 @@ describe('choosing a music model', () => {
 
         const one = store.choose(sketchModel.alias)
         const two = store.choose(songModel.alias)
-        second.resolve(withMusicChoice(songModel.alias))
-        await two
+        expect(write).toHaveBeenCalledTimes(1)
+        expect(store.getSnapshot().list?.selected_alias).toBe(songModel.alias)
         first.resolve(withMusicChoice(sketchModel.alias))
         await one
+        expect(write).toHaveBeenCalledTimes(2)
+        expect(store.getSnapshot().list?.selected_alias).toBe(songModel.alias)
+        second.resolve(withMusicChoice(songModel.alias))
+        await two
         expect(store.getSnapshot()).toMatchObject({ saving: false, list: { selected_alias: songModel.alias } })
     })
 

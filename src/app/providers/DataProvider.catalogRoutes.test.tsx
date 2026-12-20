@@ -2,13 +2,14 @@ import { useContext, type ContextType, type ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { PageType as Page } from '@/shared'
-import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { setAllTestFeatureFlags, setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
+import { featureFlagRuntime } from '@/shared/featureFlagRuntime'
 import { TEST_WORKSPACE_ID } from '@/shared/hooks/testing/workspaceTestUtils'
 import { testAuthValue } from '@/test-utils/authSession'
 
 const session = vi.hoisted(() => ({
     userHash: 'catalog-owner', accountKey: 'catalog-owner', authEpoch: 1,
-    workspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b', workspaceEpoch: 1,
+    workspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b', workspaceEpoch: 1, ready: true,
 }))
 const api = vi.hoisted(() => ({
     getPlayCounts: vi.fn(),
@@ -17,7 +18,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => testAuthValue(session) }))
 vi.mock('../hooks/useWorkspace', () => ({
-    useWorkspace: () => ({ status: 'ready', selectedWorkspaceId: session.workspaceId, workspaceEpoch: session.workspaceEpoch, api }),
+    useWorkspace: () => ({ status: session.ready ? 'ready' : 'loading', selectedWorkspaceId: session.ready ? session.workspaceId : null, workspaceEpoch: session.workspaceEpoch, api }),
 }))
 vi.mock('../hooks/usePageFocus', () => ({ usePageFocus: () => true, isPageFocused: () => true }))
 vi.mock('@/infrastructure', async (importOriginal) => ({
@@ -65,7 +66,7 @@ beforeEach(() => {
     vi.resetAllMocks()
     localStorage.clear()
     setAllTestFeatureFlags(true)
-    Object.assign(session, { workspaceId: TEST_WORKSPACE_ID, workspaceEpoch: 1 })
+    Object.assign(session, { workspaceId: TEST_WORKSPACE_ID, workspaceEpoch: 1, ready: true })
     api.getPlayCounts.mockResolvedValue({ worlds: 30, items: 0, chats: 30, adventures: 0, novels: 0, lorebooks: 0 })
     // The landing page reads the first 24 of each list; a full page means more exist.
     api.getCharacters.mockImplementation(async (skip: number, limit: number, _search?: string, role?: string) =>
@@ -75,6 +76,54 @@ beforeEach(() => {
     api.getAdventureSessions.mockResolvedValue([])
     api.getCharacterChats.mockImplementation(async (skip?: number, limit?: number) =>
         limit === undefined ? Array.from({ length: 30 }, (_, index) => chat(index + 1)) : Array.from({ length: limit }, (_, index) => chat((skip ?? 0) + index + 1)))
+})
+
+const sessionRow = (id: number) => ({
+    adventure_id: id, template_snapshot: { schema_version: 2, source: 'resolved_library_clone',
+        template_card_id: 'tmpl', template: { id: 'tmpl', name: 'Gate', description: 'Island', characters: [], world: [] } },
+})
+
+it.each(['permissions', 'workspace'])('opens started adventures once when %s arrive last', async last => {
+    currentPage = 'active-adventures'
+    session.ready = false
+    featureFlagRuntime.invalidate()
+    api.getAdventureSessions.mockResolvedValue([sessionRow(42)])
+    const view = mount()
+    async function commit(part: string) {
+        await act(async () => {
+            if (part === 'permissions') setTestFeatureFlags({ adventures: true })
+            else session.ready = true
+            view.rerender()
+        })
+    }
+    await commit(last === 'permissions' ? 'workspace' : 'permissions')
+    expect(api.getAdventureSessions).not.toHaveBeenCalled()
+    expect(view.result.current.isLoading).toBe(true)
+    await commit(last)
+    await waitFor(() => expect(view.result.current.inProgressAdventures[0]?.id).toBe('42'))
+    await act(async () => { await view.result.current.loadData({ silent: true, entryPage: 'active-adventures' }) })
+    await act(async () => { setTestFeatureFlags({ adventures: true }) })
+    expect(api.getAdventureSessions).toHaveBeenCalledExactlyOnceWith(0, 24)
+})
+
+it('does not treat a denied list as loaded or accept a response from the last workspace', async () => {
+    currentPage = 'active-adventures'
+    setTestFeatureFlags({ adventures: false })
+    let finishEarlier!: (rows: ReturnType<typeof sessionRow>[]) => void
+    const earlier = new Promise<ReturnType<typeof sessionRow>[]>(resolve => { finishEarlier = resolve })
+    api.getAdventureSessions.mockReturnValueOnce(earlier).mockResolvedValue([sessionRow(2)])
+    const view = mount()
+    await act(async () => { await view.result.current.loadData({ silent: true, entryPage: 'active-adventures' }) })
+    expect(api.getAdventureSessions).not.toHaveBeenCalled()
+    await act(async () => { setTestFeatureFlags({ adventures: true }) })
+    expect(api.getAdventureSessions).toHaveBeenCalledTimes(1)
+    session.workspaceId = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0c'
+    session.workspaceEpoch++
+    await act(async () => { view.rerender() })
+    await waitFor(() => expect(view.result.current.inProgressAdventures[0]?.id).toBe('2'))
+    await act(async () => { finishEarlier([sessionRow(1)]) })
+    expect(view.result.current.inProgressAdventures.map(row => row.id)).toEqual(['2'])
+    expect(api.getAdventureSessions).toHaveBeenCalledTimes(2)
 })
 
 it('opens the library with every character and reads no other list', async () => {

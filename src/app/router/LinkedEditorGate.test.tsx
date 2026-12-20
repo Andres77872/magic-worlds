@@ -9,7 +9,7 @@ const openLoginModal = vi.fn()
 let authed = true
 let hash = ''
 let workspaceStatus = 'ready'
-const api = { getAdventureTemplate: vi.fn(), getLorebook: vi.fn() }
+const api = { getAdventureTemplate: vi.fn(), getLorebookDraft: vi.fn() }
 
 interface FakeData {
     templateAdventures: Adventure[]
@@ -95,13 +95,23 @@ describe('LinkedEditorGate', () => {
         workspaceStatus = 'ready'
         loadStory = async (story) => story as Story
         api.getAdventureTemplate.mockReset().mockImplementation(notFound)
-        api.getLorebook.mockReset().mockImplementation(notFound)
+        api.getLorebookDraft.mockReset().mockImplementation(notFound)
     })
 
     it('hands the linked adventure to the editor before it mounts', () => {
         hash = '#/adventure?card=a-conclave'
         render(<Harness page="adventure" />)
         expect(screen.getByText('mounted with a-conclave')).toBeInTheDocument()
+        expect(setPage).not.toHaveBeenCalled()
+    })
+
+    it('opens a link to a past adventure version on its template (the editor picks the version)', async () => {
+        hash = '#/adventure?card=a-archive&version=2'
+        api.getAdventureTemplate.mockResolvedValue({ ...SAVED_ADVENTURE, latest_version_id: 'v-3', latest_version_number: 3, has_draft: true })
+        render(<Harness page="adventure" />)
+        await act(async () => {})
+        expect(api.getAdventureTemplate).toHaveBeenCalledExactlyOnceWith('a-archive')
+        expect(screen.getByText('mounted with a-archive')).toBeInTheDocument()
         expect(setPage).not.toHaveBeenCalled()
     })
 
@@ -139,10 +149,10 @@ describe('LinkedEditorGate', () => {
 
     it('reads a linked lorebook beyond the loaded page by its id', async () => {
         hash = '#/lorebook?lorebook=l-archive'
-        api.getLorebook.mockResolvedValue(SAVED_LOREBOOK)
+        api.getLorebookDraft.mockResolvedValue(SAVED_LOREBOOK)
         render(<Harness page="lorebook" />)
         await act(async () => {})
-        expect(api.getLorebook).toHaveBeenCalledExactlyOnceWith('l-archive')
+        expect(api.getLorebookDraft).toHaveBeenCalledExactlyOnceWith('l-archive')
         expect(screen.getByText('mounted with l-archive')).toBeInTheDocument()
         expect(setPage).not.toHaveBeenCalled()
     })
@@ -150,10 +160,10 @@ describe('LinkedEditorGate', () => {
     it('waits for the workspace before reading a linked record', async () => {
         hash = '#/lorebook?lorebook=l-archive'
         workspaceStatus = 'loading'
-        api.getLorebook.mockResolvedValue(SAVED_LOREBOOK)
+        api.getLorebookDraft.mockResolvedValue(SAVED_LOREBOOK)
         const { rerender } = render(<Harness page="lorebook" />)
         await act(async () => {})
-        expect(api.getLorebook).not.toHaveBeenCalled()
+        expect(api.getLorebookDraft).not.toHaveBeenCalled()
         expect(setPage).not.toHaveBeenCalled()
         workspaceStatus = 'ready'
         rerender(<Harness page="lorebook" />)
@@ -165,7 +175,7 @@ describe('LinkedEditorGate', () => {
         hash = '#/lorebook?lorebook=l-gone'
         render(<Harness page="lorebook" />)
         await act(async () => {})
-        expect(api.getLorebook).toHaveBeenCalledExactlyOnceWith('l-gone')
+        expect(api.getLorebookDraft).toHaveBeenCalledExactlyOnceWith('l-gone')
         expect(setPage).toHaveBeenCalledWith('gallery-lorebooks')
     })
 

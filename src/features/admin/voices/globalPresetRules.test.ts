@@ -109,3 +109,17 @@ describe('globalPresetRules (EP-5)', () => {
         expect(globalPresetWarnings(undefined, null)).toEqual([])
     })
 })
+
+it('does not relabel unknown or music-only providers as a supported voice', () => {
+    for (const provider of ['openrouter', 'unknown', 'fish_audio']) {
+        expect(globalPresetIssues(draft(), makeCatalogVoice({ provider }))).toContainEqual({
+            field: 'voice_key', key: 'unknownProvider',
+        })
+    }
+    const directed = draft({ provider: 'fish_audio', model_id: 's2.1-pro', direction: '  Soft  ',
+        settings: { stability: 0.5 } })
+    expect(toGlobalPresetInput(directed)).toMatchObject({
+        schema_version: 3, provider: 'fish_audio', model_id: 's2.1-pro', settings: null,
+        performance: { version: 1, dictionary_refs: [], direction: 'Soft' },
+    })
+})

@@ -7,7 +7,7 @@ import { isLlmFeatureEnabled } from '@/shared/featureFlags'
 import { isCustomProviderBaseUrl } from '@/shared/llmCustomProvider'
 import type { TFunction } from 'i18next'
 import { ApiError } from '@/infrastructure/api'
-import type { LlmFeature } from '@/shared/types/llm.types'
+import { isLlmFeature, type LlmFeature } from '@/shared/types/llm.types'
 import type { SelectOption } from '@/ui/primitives'
 import type {
     LlmCatalogModel,
@@ -33,7 +33,7 @@ export const BASE_URL_MAX = 2048
 /** The room the server keeps free between a role's budgets and the model's context window (its CONTEXT_MARGIN). */
 const CONTEXT_MARGIN = 256
 /** The widest conversation window a profile may request (the server's MAX_MESSAGES). */
-const MAX_MESSAGES = 1000
+export const MAX_MESSAGES = 1000
 
 /**
  * Default role settings for a catalog model. These numbers are the profile's own
@@ -244,7 +244,7 @@ function issueOf(value: unknown): { feature?: LlmFeature; issue: AssignmentIssue
     const record = value as Record<string, unknown>
     if (typeof record.code !== 'string') return null
     const role = record.role === 'primary' || record.role === 'metadata' || record.role === 'preflight' ? record.role : null
-    return { feature: typeof record.feature === 'string' ? record.feature as LlmFeature : undefined, issue: { code: record.code, role } }
+    return { feature: isLlmFeature(record.feature) ? record.feature : undefined, issue: { code: record.code, role } }
 }
 
 /** Maps a failed preference/policy save to the rows it concerns; null for non-API failures. */

@@ -31,6 +31,10 @@ export type SavingKey = LlmFeature | 'default'
 
 export interface ModelContextSnapshot {
     accountKey: string
+    /** Changes on a new login, even when the account is the same. */
+    sessionEpoch?: number
+    /** Last answer, without optimistic picks. */
+    confirmed?: AiContext | null
     /** What controls show: the last confirmed document, with picks still on their way applied. Null until a read lands. */
     context: AiContext | null
     /** `loading`: no document yet. `unavailable`: no document, and the read failed. */
@@ -82,10 +86,12 @@ export class ModelContextUnavailableError extends Error {
     }
 }
 
-/** A refusal is the server's answer (a 4xx with a code). Anything else reached no decision and may be asked again. */
+/** A coded rejection includes a missing price or platform connection, even on a 503. */
 export function isRefusal(error: unknown): error is ApiError {
-    return error instanceof ApiError && !!error.code && error.status >= 400 && error.status < 500
-        && error.status !== 408 && error.status !== 429
+    return error instanceof ApiError && !!error.code && (
+        (error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429)
+        || error.code === 'CREDIT_TARIFF_UNAVAILABLE' || error.code === 'PLATFORM_CONNECTION_UNAVAILABLE'
+    )
 }
 
 /** A pick that could not be saved because the server was not reached. The previous choice is still in force. */
@@ -167,7 +173,7 @@ export function createModelContextStore(deps: ModelContextDeps) {
         const saving = new Set<SavingKey>(pendingPicks.keys())
         if (pendingDefault) saving.add('default')
         return {
-            accountKey,
+            accountKey, sessionEpoch: epoch, confirmed,
             context: confirmed && withPendingPicks(confirmed, picks, pendingDefault ? pendingDefault.profileId : undefined),
             status: confirmed ? 'ready' : readFailed ? 'unavailable' : 'loading',
             offline, saving,
@@ -282,6 +288,8 @@ export function createModelContextStore(deps: ModelContextDeps) {
             settle(mine)
             for (const key of saved) if (settling.get(key) === quiet) settling.delete(key)
             emit()
+            // A new publication or a refusal may have arrived during this write.
+            if (stale && !writing && listeners.size && !reading) void revalidate(true)
         })
         // The queue and the "is it saved yet" promise never reject: the caller of the pick gets the reason.
         const quiet = run.catch(() => undefined)
@@ -295,9 +303,12 @@ export function createModelContextStore(deps: ModelContextDeps) {
         stale = true
         if (listeners.size === 0) return
         // A read already on its way may have started before the change: read once more after it.
+        const started = epoch
         const pending = reading
-        if (pending) void pending.then(() => revalidate(true))
-        else void revalidate(true)
+        if (pending) void pending.then(() => {
+            if (isCurrent(started) && stale && !writing && listeners.size) void revalidate(true)
+        })
+        else if (!writing) void revalidate(true)
     })
 
     return {
@@ -319,6 +330,22 @@ export function createModelContextStore(deps: ModelContextDeps) {
 
         /** Ask the server again now (a retry button, or after a request said the view is old). */
         refresh: () => revalidate(true),
+
+        /** A multi-write undo may outlive the component that started it or even the login. */
+        owns(view: ModelContextSnapshot): boolean {
+            return isCurrent(view.sessionEpoch ?? 0) && view.accountKey === accountKey
+        },
+
+        /** Verify a partial write with a read started after its last answer. A failed read proves nothing. */
+        async reconcile(): Promise<AiContext | null> {
+            const started = epoch
+            await queue
+            if (reading) await reading
+            if (!isCurrent(started) || writing > 0) return null
+            const before = writes
+            await revalidate(true)
+            return isCurrent(started) && !readFailed && !writing && writes === before ? confirmed : null
+        },
 
         /**
          * Store one activity's model, or return it to the default (`null`). Shown at once; rejects with the
@@ -374,9 +401,17 @@ export function createModelContextStore(deps: ModelContextDeps) {
                 done => { if (pendingDefault?.ticket === done) pendingDefault = null }, mine)
         },
 
-        /** Resolves once the pick being saved for this activity has been answered. Never rejects. */
-        settled(key: SavingKey): Promise<void> {
-            return settling.get(key) ?? Promise.resolve()
+        /** Wait for the last relevant write, including a default this activity will actually inherit. */
+        async settled(key: SavingKey): Promise<void> {
+            syncAccount()
+            const started = epoch
+            while (isCurrent(started)) {
+                const activity = snapshot.context?.activities.find(item => item.feature === key)
+                const inherits = activity?.user_choice === 'any' && activity.pick.kind === 'inherit'
+                const pending = settling.get(key) ?? (inherits ? settling.get('default') : undefined)
+                if (!pending) return
+                await pending
+            }
         },
 
         /**
@@ -413,12 +448,17 @@ export function createModelContextStore(deps: ModelContextDeps) {
          * returns an activity to the app default (the default itself cannot be cleared). The latest saved
          * assignment is read first, so a change another root tab saved is kept. Rejects with the server's reason.
          */
-        async setPolicy(target: SavingKey, profileId: string | null): Promise<void> {
+        async setPolicy(target: SavingKey, profileId: string | null, expected?: string | null): Promise<void> {
             syncAccount()
             const started = epoch
             if (!isCurrent(started)) throw new PickNotSavedError()
             const saved = await deps.api.getLlmPreferences()
             if (!isCurrent(started)) return
+            const stored = target === 'default' ? saved.default_profile_id : saved.feature_profiles[target] ?? null
+            if (expected !== undefined && expected !== stored) {
+                await revalidate(true)
+                throw new PickNotSavedError()
+            }
             const feature_profiles = { ...saved.feature_profiles }
             if (target !== 'default') {
                 if (profileId) feature_profiles[target] = profileId

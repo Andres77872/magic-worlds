@@ -211,7 +211,7 @@ function CapabilityCard({
             </div>
             <div className="flex flex-wrap gap-1.5">
                 <Badge tone={isEdit ? 'arcane' : 'live'}>
-                    {item.kind === 'organize' ? labels.directWrite : isEdit ? labels.reviewedWrite : labels.readOnly}
+                    {item.kind === 'accept' ? labels.acceptWrite : isEdit ? labels.reviewedWrite : labels.readOnly}
                 </Badge>
                 <Tag>{item.defaultOn ? labels.defaultOn : labels.optIn}</Tag>
             </div>

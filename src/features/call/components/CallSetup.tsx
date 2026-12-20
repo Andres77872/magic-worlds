@@ -13,7 +13,7 @@
  *
  * Model: the callbot feature control, passed in as `model` (it reads the
  * profile context). The caller can choose a compatible app profile for new
- * calls in this tab. With nothing assigned, root can set the app default.
+ * calls one call at a time. With nothing assigned, root can set the app default.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +33,7 @@ export interface CallSetupProps {
     onChooseVoice: () => void
     /** The voice the call would use cannot start one: the start waits for another voice. */
     voiceUnavailable?: boolean
+    voiceStatus?: 'checkingCall' | 'checkOnUse'
     /** The voice the call starts with instead, when the one above cannot take calls. */
     playsAs?: string | null
     /** The conversation-model control (callbot), as a setting row (`ModelPicker variant="row"`). */
@@ -48,6 +49,7 @@ export function CallSetup({
     onPick,
     onChooseVoice,
     voiceUnavailable = false,
+    voiceStatus,
     playsAs = null,
     model,
     disabled = false,
@@ -77,7 +79,9 @@ export function CallSetup({
                             {t('call.setup.change')}
                         </Button>
                     </div>
-                    {voiceUnavailable ? (
+                    {voiceStatus && (voiceStatus === 'checkingCall' || !voiceUnavailable) ? (
+                        <p role="status" className="mt-1 text-caption text-parchment-300">{t(`voices.picker.${voiceStatus}`)}</p>
+                    ) : voiceUnavailable ? (
                         <p role="status" className="mt-1 flex items-start gap-1.5 text-caption text-amber-500" data-testid="call-setup-voice-unavailable">
                             <Icon icon={AlertTriangle} size={13} className="mt-0.5 shrink-0" />
                             <span>{t('call.setup.voiceUnavailable')}</span>
@@ -97,6 +101,7 @@ export function CallSetup({
                 {model && (
                     <SetupRow icon={Bot} label={t('call.setup.model')}>
                         {model}
+                        <p className="mt-1 text-caption text-fg-subtle">{t('aiModels.callOnly')}</p>
                     </SetupRow>
                 )}
             </div>

@@ -321,6 +321,19 @@ describe('adventureSnapshot stored voices (D11, D32)', () => {
         expect(member.name).toBe('Mira')
     })
 
+    it('keeps standalone template members editable without inventing library links', () => {
+        const member = { name: 'Mira', description: 'A guide.' } as Character
+        const first = libraryCardToSnapshotCard(member, 'character')
+        const second = libraryCardToSnapshotCard(member, 'character')
+        expect(first.id).toBeTruthy()
+        expect(second.id).not.toBe(first.id)
+        const draft = storedSnapshot()
+        draft.template.characters = [first, second]
+        const body = writableAdventureSnapshot(initialSnapshotEdits(draft, storedSnapshot()))
+        expect(body.template.characters?.map(card => card.source_card_id)).toEqual([undefined, undefined])
+        expect(body.template.characters?.map(card => card.id)).toEqual([first.id, second.id])
+    })
+
     it('a snapshot PUT keeps untouched voices byte-identical', () => {
         const snapshot = storedSnapshot()
         const storedCast = JSON.stringify(snapshot.template.characters!.map((card) => card.voice))

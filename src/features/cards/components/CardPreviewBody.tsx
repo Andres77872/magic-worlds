@@ -36,9 +36,8 @@ function CardMetadata({ card, showUsage = false }: { card: CardPreview; showUsag
     const createdAt = formatDateTime(card.createdAt)
     const updatedAt = formatDateTime(card.updatedAt)
     const showVersion = typeof card.versionNumber === 'number' && card.versionNumber > 0
-    const usageType: VersionableCardType | null =
-        card.mediaType === 'adventure_template' ? null : card.mediaType
-    const usage = useCardUsage(usageType, card.id, { enabled: showUsage && usageType !== null })
+    const usageType: VersionableCardType = card.mediaType
+    const usage = useCardUsage(usageType, card.id, { enabled: showUsage })
     const attrs = (card.categories ?? [])
         .flatMap((category) => category.attributes ?? [])
         .flatMap((record) => Object.entries(record))

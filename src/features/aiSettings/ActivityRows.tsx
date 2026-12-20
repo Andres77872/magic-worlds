@@ -15,8 +15,9 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronRight } from 'lucide-react'
-import { modelContext, type ModelContextStore } from '@/shared/ai/modelContext'
-import { useDefaultChoice, useGroupChoice, useModelChoice, usePolicyChoice, type ModelChoice } from '@/shared/ai/useModelChoice'
+import { modelContext, type ModelContextSnapshot, type ModelContextStore } from '@/shared/ai/modelContext'
+import { rememberActivities, type RestoreReport, type UndoPick } from '@/shared/ai/activityUndo'
+import { applyModelPick, modelPanelKey, useDefaultChoice, useGroupChoice, useModelChoice, usePolicyChoice, type ModelChoice } from '@/shared/ai/useModelChoice'
 import { isLlmFeatureEnabled } from '@/shared/featureFlags'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import type { AiActivity, AiActivityGroup, AiPick } from '@/shared/types/aiContext.types'
@@ -32,7 +33,7 @@ const GROUP_ORDER: readonly AiActivityGroup[] = ['roleplay', 'writing', 'creatio
 /** How long a saved change can be undone: long enough to read the notice and reach the button. */
 const UNDO_MS = 4_000
 
-interface Saved { text: string; undo: (() => Promise<void>) | null }
+interface Saved { text: string; undo: (() => Promise<RestoreReport | void>) | null }
 /** Reports a saved change to the list, which offers to undo it. */
 const SavedContext = createContext<(saved: Saved) => void>(() => {})
 const StoreContext = createContext<ModelContextStore>(modelContext)
@@ -43,9 +44,7 @@ interface RowProps {
     choice: ModelChoice
     wording: 'own' | 'app'
     /** What the stored choice is now, as a way to put it back. Null when there is nothing to go back to. */
-    restorePoint: () => (() => Promise<void>) | null
-    /** The model to offer when this line's cannot run it. */
-    wayOut?: { name: string; apply: () => Promise<void> } | null
+    restorePoint: () => UndoPick | null
     indent?: boolean
     /** A control at the end of the line (a group's "show each activity"). */
     trailing?: ReactNode
@@ -53,34 +52,46 @@ interface RowProps {
     children?: ReactNode
 }
 
-function Row({ label, hint, choice, wording, restorePoint, wayOut, indent = false, trailing, isRoot, children }: RowProps) {
+function Row({ label, hint, choice, wording, restorePoint, indent = false, trailing, isRoot, children }: RowProps) {
     const { t } = useTranslation()
     const reason = useRefusalReason()
     const report = useContext(SavedContext)
-    const undo = useRef<(() => Promise<void>) | null>(null)
+    const undo = useRef<UndoPick | null>(null)
     const [refused, setRefused] = useState<string | null>(null)
 
     // The way back is taken before the change goes out: afterwards the document already reads as changed.
     const tracked = useMemo((): ModelChoice => {
         const { followApp } = choice
+        const start = (action: () => Promise<void>) => {
+            undo.current = restorePoint()
+            setRefused(null)
+            return action()
+        }
         return {
             ...choice,
-            select: profileId => { undo.current = restorePoint(); setRefused(null); return choice.select(profileId) },
-            reset: () => { undo.current = restorePoint(); setRefused(null); return choice.reset() },
-            followApp: followApp && (() => { undo.current = restorePoint(); setRefused(null); return followApp() }),
+            select: profileId => start(() => choice.select(profileId)),
+            reset: () => start(choice.reset),
+            followApp: followApp && (() => start(followApp)),
         }
     }, [choice, restorePoint])
 
     const saved = (stored: AiPick) => {
-        if (stored.kind === 'recommended') { report({ text: t('aiSettings.rows.savedApp', { label }), undo: undo.current }); return }
+        const restore = undo.current
+        const revert = restore ? () => restore(stored) : null
+        if (stored.kind === 'recommended') { report({ text: t('aiSettings.rows.savedApp', { label }), undo: revert }); return }
         const model = stored.kind === 'profile' ? [...choice.app, ...choice.own].find(item => item.profile_id === stored.profile_id) : choice.fallback?.model
         report({
             text: model ? t('aiSettings.rows.saved', { label, name: model.name }) : t('aiSettings.rows.savedFollow', { label }),
-            undo: undo.current,
+            undo: revert,
         })
     }
 
     if (choice.status === 'hidden') return null
+    // This shortcut and the corresponding picker rows restore the same intention.
+    const wayOut: AiPick | null = wording !== 'own' ? null : choice.followApp && choice.recommend?.model && !choice.recommend.refusal
+        ? { kind: 'recommended' }
+        : choice.fallback?.origin === 'recommended' && choice.fallback.model && !choice.fallback.refusal
+            ? { kind: 'inherit' } : null
     // The stored choice this line edits stopped: say so here, without opening anything.
     const stopped = choice.problem && !choice.several && (wording === 'app' ? !!choice.problem.profile_id
         : choice.problem.source === 'user_feature' || choice.problem.source === 'user_default') ? choice.problem : null
@@ -93,7 +104,7 @@ function Row({ label, hint, choice, wording, restorePoint, wayOut, indent = fals
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 <ModelPickerView choice={tracked} variant="row" label={label} wording={wording} isRoot={isRoot}
-                    onChanged={saved} onRefused={setRefused} className="min-w-0 flex-1" />
+                    disabled={choice.saving} onChanged={saved} onRefused={setRefused} className="min-w-0 flex-1" />
                 {trailing}
             </div>
         </div>
@@ -105,46 +116,22 @@ function Row({ label, hint, choice, wording, restorePoint, wayOut, indent = fals
                     : t('aiSettings.rows.gone', { label })}
             </span>
             {wayOut && <Button variant="secondary" size="xs" disabled={choice.saving || choice.offline}
-                onClick={() => { undo.current = restorePoint(); setRefused(null); void wayOut.apply().then(() => report({
-                    text: t('aiSettings.rows.saved', { label, name: wayOut.name }), undo: undo.current }), () => setRefused(t('aiModels.refused.notSaved'))) }}>
+                onClick={() => { void applyModelPick(tracked, wayOut).then(() => saved(wayOut),
+                    () => setRefused(t('aiModels.refused.notSaved'))) }}>
                 {t('aiSettings.rows.useRecommended')}</Button>}
         </div>}
         {children}
     </li>
 }
 
-/** What is stored for one activity, read at the moment of asking. */
-function storedPick(store: ModelContextStore, feature: LlmFeature): AiPick {
-    return store.getSnapshot().context?.activities.find(activity => activity.feature === feature)?.pick ?? { kind: 'inherit' }
-}
-
-/** Stores `pick` again for these activities: the way back from a change. */
-function restore(store: ModelContextStore, features: readonly LlmFeature[], pick: AiPick): Promise<void> {
-    return pick.kind === 'recommended' ? store.pickRecommended(features)
-        : store.pickFor(features, pick.kind === 'profile' ? pick.profile_id : null)
-}
-
-/**
- * The way out of a stored choice that stopped: the app's choice. Where the activity follows a default it is stored
- * as the app's choice, so it moves when the app's does; elsewhere the app's model is picked by name.
- */
-function appWayOut(choice: ModelChoice): { name: string; apply: () => Promise<void> } | null {
-    if (choice.followApp && choice.recommend?.model && !choice.recommend.refusal) return { name: choice.recommend.model.name, apply: choice.followApp }
-    const recommended = choice.app.find(model => model.profile_id === choice.recommendedId)
-    return recommended ? { name: recommended.name, apply: () => choice.select(recommended.profile_id) } : null
-}
-
 function ActivityRow({ activity, indent, isRoot }: { activity: AiActivity; indent?: boolean; isRoot: boolean }) {
     const { t } = useTranslation()
     const store = useContext(StoreContext)
     const choice = useModelChoice(activity.feature, store)
-    const restorePoint = useCallback(() => {
-        const before = storedPick(store, activity.feature)
-        return () => restore(store, [activity.feature], before)
-    }, [store, activity.feature])
+    const restorePoint = useCallback(() => rememberActivities(store, [activity.feature]), [store, activity.feature])
     return <Row label={t(`llmProfiles.features.${activity.feature}`, { defaultValue: activity.name })} choice={choice} wording="own"
         hint={activity.user_choice === 'app_models' ? t('aiSettings.rows.appModelsOnly') : undefined}
-        restorePoint={restorePoint} indent={indent} isRoot={isRoot} wayOut={appWayOut(choice)} />
+        restorePoint={restorePoint} indent={indent} isRoot={isRoot} />
 }
 
 function GroupRow({ group, activities, isRoot }: { group: AiActivityGroup; activities: AiActivity[]; isRoot: boolean }) {
@@ -155,21 +142,9 @@ function GroupRow({ group, activities, isRoot }: { group: AiActivityGroup; activ
     // Open by itself while the activities differ: a line that says "Mixed" shows what it is made of.
     const [opened, setOpened] = useState<boolean | null>(null)
     const open = opened ?? choice.several === 'mixed'
-    const restorePoint = useCallback(() => {
-        const before = features.map(feature => [feature, storedPick(store, feature)] as const)
-        return async () => {
-            // One write per choice they were on: the group may have been mixed.
-            const byPick = new Map<string, { pick: AiPick; members: LlmFeature[] }>()
-            for (const [feature, pick] of before) {
-                const key = pick.kind === 'profile' ? pick.profile_id : pick.kind
-                byPick.set(key, { pick, members: [...byPick.get(key)?.members ?? [], feature] })
-            }
-            for (const { pick, members } of byPick.values()) await restore(store, members, pick)
-        }
-    }, [store, features])
+    const restorePoint = useCallback(() => rememberActivities(store, features), [store, features])
     const label = t(`aiSettings.groups.${group}`)
     return <Row label={label} hint={t(`aiSettings.groupHints.${group}`)} choice={choice} wording="own" restorePoint={restorePoint} isRoot={isRoot}
-        wayOut={appWayOut(choice)}
         trailing={<Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpened(!open)}
             iconLeft={<Icon icon={ChevronRight} size={14} className={cx('transition-transform', open && 'rotate-90')} />}>
             {t('aiSettings.rows.each', { count: activities.length })}</Button>}>
@@ -184,8 +159,16 @@ function EverythingRow({ isRoot }: { isRoot: boolean }) {
     const store = useContext(StoreContext)
     const choice = useDefaultChoice(store)
     const restorePoint = useCallback(() => {
-        const before = store.getSnapshot().context?.preferences.default_profile_id ?? null
-        return () => store.pickDefault(before)
+        const view = store.getSnapshot()
+        const before = view.confirmed?.preferences.default_profile_id ?? null
+        return async (saved: AiPick) => {
+            if (!store.owns(view)) return
+            const current = store.getSnapshot()
+            if (current.saving.has('default') || current.confirmed?.preferences.default_profile_id !== (saved.kind === 'profile' ? saved.profile_id : null)) {
+                throw new Error('Default changed')
+            }
+            await store.pickDefault(before)
+        }
     }, [store])
     return <Row label={t('aiSettings.rows.everything')} hint={t('aiSettings.rows.everythingHint')} choice={choice} wording="own"
         restorePoint={restorePoint} isRoot={isRoot} />
@@ -195,10 +178,13 @@ function PolicyRow({ target, label, hint, indent }: { target: LlmFeature | 'defa
     const store = useContext(StoreContext)
     const choice = usePolicyChoice(target, store)
     const restorePoint = useCallback(() => {
-        const policy = store.getSnapshot().context?.policy
+        const view = store.getSnapshot()
+        const policy = view.confirmed?.policy
         const before = target === 'default' ? policy?.default_profile_id ?? null : policy?.feature_profiles[target] ?? null
         // The app default cannot be cleared, so a first default has nothing to go back to.
-        return target === 'default' && !before ? null : () => store.setPolicy(target, before)
+        return target === 'default' && !before ? null : async (saved: AiPick) => {
+            if (store.owns(view)) await store.setPolicy(target, before, saved.kind === 'profile' ? saved.profile_id : null)
+        }
     }, [store, target])
     return <Row label={label} hint={hint} choice={choice} wording="app" restorePoint={restorePoint} indent={indent} isRoot />
 }
@@ -211,13 +197,37 @@ interface ActivityRowsProps {
     className?: string
 }
 
-export function ActivityRows({ scope, isRoot = false, store = modelContext, className }: ActivityRowsProps) {
-    const { t } = useTranslation()
+export function ActivityRows({ store = modelContext, ...props }: ActivityRowsProps) {
     const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+    return <ActivityList key={modelPanelKey(snapshot, props.scope)} {...props} store={store} snapshot={snapshot} />
+}
+
+function ActivityList({ scope, isRoot = false, store, className, snapshot }: ActivityRowsProps & { store: ModelContextStore; snapshot: ModelContextSnapshot }) {
+    const { t } = useTranslation()
     useFeatureFlags()
     const [saved, setSaved] = useState<(Saved & { key: number }) | null>(null)
-    const [undoFailed, setUndoFailed] = useState(false)
-    const report = useCallback((next: Saved) => { setUndoFailed(false); setSaved({ ...next, key: Date.now() }) }, [])
+    const [failure, setFailure] = useState<string | null>(null)
+    const serial = useRef(0)
+    const report = useCallback((next: Saved) => {
+        setFailure(null)
+        setSaved({ ...next, key: ++serial.current })
+    }, [])
+
+    const undo = async () => {
+        if (!saved?.undo || saved.key !== serial.current) return
+        const request = ++serial.current
+        setSaved(null)
+        try {
+            const result = await saved.undo()
+            if (request !== serial.current || !result) return
+            const names = (list: LlmFeature[]) => list.map(feature => t(`llmProfiles.features.${feature}`)).join(', ')
+            setFailure(result.unverified ? t('aiSettings.rows.undoUnknown', { activities: names(result.remaining) })
+                : [result.restored.length && t('aiSettings.rows.restored', { activities: names(result.restored) }),
+                    t('aiSettings.rows.notRestored', { activities: names(result.remaining) })].filter(Boolean).join(' '))
+        } catch {
+            if (request === serial.current) setFailure(t('aiSettings.rows.undoFailed'))
+        }
+    }
 
     const activities = (snapshot.context?.activities ?? []).filter(activity => isLlmFeatureEnabled(activity.feature)
         && (scope === 'app' || activity.user_choice !== 'none'))
@@ -252,11 +262,9 @@ export function ActivityRows({ scope, isRoot = false, store = modelContext, clas
                 </ul>)}
             {appAssigned && <p className="font-ui text-caption text-parchment-400">{t('aiSettings.rows.appAssigned')}</p>}
         </div>
-        <Toast key={saved?.key} open={saved !== null} tone={undoFailed ? 'error' : 'success'} autoCloseMs={UNDO_MS}
-            title={undoFailed ? t('aiSettings.rows.undoFailed') : saved?.text ?? ''} onClose={() => setSaved(null)}
-            action={saved?.undo && !undoFailed ? { label: t('aiSettings.rows.undo'), onClick: () => {
-                const undo = saved.undo!
-                void undo().then(() => setSaved(null), () => setUndoFailed(true))
-            } } : undefined} />
+        {failure && <p role="alert" className="font-ui text-label text-blood-300">{failure}</p>}
+        <Toast key={saved?.key} open={saved !== null} tone="success" autoCloseMs={UNDO_MS}
+            title={saved?.text ?? ''} onClose={() => setSaved(null)}
+            action={saved?.undo ? { label: t('aiSettings.rows.undo'), onClick: () => { void undo() } } : undefined} />
     </StoreContext.Provider></SavedContext.Provider>
 }

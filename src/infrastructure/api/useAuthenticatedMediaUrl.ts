@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
+import { ImageRequestContext } from './imageRequestPool'
 import { apiService } from './index'
 import { isProtectedMediaUrl, resolveMediaUrl } from './mediaUrl'
 
@@ -10,6 +11,7 @@ interface AuthenticatedMediaUrlState {
 }
 
 export function useAuthenticatedMediaUrl(url?: string | null, accept: string = '*/*'): AuthenticatedMediaUrlState {
+    const images = useContext(ImageRequestContext)
     const resolved = resolveMediaUrl(url)
     const protectedMedia = isProtectedMediaUrl(resolved)
     const [attempt, setAttempt] = useState(0)
@@ -43,7 +45,10 @@ export function useAuthenticatedMediaUrl(url?: string | null, accept: string = '
             return
         }
 
-        fetchProtectedMediaBlob.call(apiService, resolved, accept)
+        const load = () => fetchProtectedMediaBlob.call(apiService, resolved, accept)
+        const shared = accept === 'image/*' ? images?.(resolved, load) : undefined
+        const request = shared?.blob ?? load()
+        request
             .then((blob) => {
                 if (canceled) return
                 objectUrl = URL.createObjectURL(blob)
@@ -56,9 +61,10 @@ export function useAuthenticatedMediaUrl(url?: string | null, accept: string = '
 
         return () => {
             canceled = true
+            shared?.release()
             if (objectUrl) URL.revokeObjectURL(objectUrl)
         }
-    }, [accept, attempt, protectedMedia, resolved])
+    }, [accept, attempt, images, protectedMedia, resolved])
 
     return { ...state, retry }
 }

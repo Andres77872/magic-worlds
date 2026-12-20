@@ -4,11 +4,15 @@
 
 Abre **Recursos → Chara Studio** en la barra lateral. En inglés es **Assets → Chara Studio**. El enlace directo es [`#/chara-studio`](http://localhost:5173/#/chara-studio). Desde **Editar personaje** también puedes pulsar **Chara Studio** sin perder el borrador narrativo.
 
-[**Guía, estado y verificación**](13_chara_studio.md) · [**Plan**](10_plan_implementacion.md) · [**Maquetas**](09_maquetas_ui.md) · [**Diagnóstico inicial**](11_reporte.md) · [**PDF del plan original**](Chara-Studio-plan-y-reporte.pdf)
+[**Auditoría de UX y prueba real con fal**](14_auditoria_ux.md) · [**Guía, estado y verificación**](13_chara_studio.md) · [**Plan**](10_plan_implementacion.md) · [**Maquetas**](09_maquetas_ui.md) · [**Diagnóstico inicial**](11_reporte.md) · [**PDF del plan original**](Chara-Studio-plan-y-reporte.pdf)
+
+**Si ya generaste expresiones**, abre **Expresiones**. Encima de la lámina puedes **Cambiar un gesto**, **Regenerar los 8** o **Cambiar lámina**. Si el resultado todavía no está en la ficha, pulsa **Ver generaciones anteriores**. [Cómo editar y recuperar versiones](13_chara_studio.md#cambiar-expresiones-ya-generadas).
+
+Para crear gestos, abre **Expresiones → Elegir retrato**. También puedes elegir una imagen en **Portada** y pasar a **Expresiones**. Un doble clic o `Enter` abre la miniatura. El estudio conserva el trabajo de cada plantilla mientras la ficha esté abierta. Revisa los ocho rostros y pulsa **Confirmar posiciones y guardar** para conservar los recuadros al recargar.
 
 Para probar una escena, abre la ficha, elige una imagen y pulsa **Usar en chats**. En **Probar en chat** puedes elegir una conversación, un gesto y una postura. Si esa sala ya existía, pulsa **Actualizar imágenes en esta sala**. **Ilustrar la última respuesta** permite revisar el texto, el perfil y el importe antes de generar. La clave de plataforma de fal se queda en la API.
 
-El envío automático depende de que la versión publicada del chat identifique a los sujetos visibles. Las versiones consultadas en desarrollo aún requieren publicar ese cambio en Magic. La sala informa cuando solo está disponible la ilustración manual con referencias. La evaluación de semejanza y el coste efectivo del proveedor siguen pendientes.
+El envío automático depende de que la versión publicada del chat identifique a los sujetos visibles. Las versiones consultadas en desarrollo aún requieren publicar ese cambio en Magic. La sala informa cuando solo está disponible la ilustración manual con referencias. [La prueba real de Mara](14_auditoria_ux.md) cubrió la creación, la regeneración completa y el cambio de un único gesto con GPT Image 2.6 Sunburst. Siguen pendientes la comparación entre perfiles y la factura del proveedor.
 
 ## Recorrido
 
@@ -46,6 +50,7 @@ El aviso desaparece al volver a un modelo compatible. Cambiar el modelo conserva
 
 | Documento | Decisión que explica |
 |---|---|
+| [14 · Auditoría de UX](14_auditoria_ux.md) | Generación, cambio de versión y de un solo gesto, recibos y comparación de píxeles repetible en Chromium |
 | [13 · Chara Studio](13_chara_studio.md) | Accesos, edición, créditos, pruebas y dependencias de publicación de MW-32 |
 | [12 · MVP de referencia visual](12_mvp_referencia_visual.md) | Primer recorrido con una referencia manual de MW-29 y MW-31 |
 | [10 · Plan de implementación](10_plan_implementacion.md) | Dependencias, contratos propuestos, pruebas de aceptación y orden de publicación |

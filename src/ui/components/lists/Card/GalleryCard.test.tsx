@@ -128,8 +128,11 @@ describe('GalleryCard', () => {
         expect(screen.queryByText('Draft')).not.toBeInTheDocument()
     })
 
-    it('lazily fetches and shows the usage line once the card is in view', async () => {
-        vi.spyOn(apiService, 'getCardUsage').mockResolvedValue({ sessions: 5, stories: 2 })
+    it.each([
+        ['character', 'gc-usage-1'],
+        ['adventure_template', 'gc-usage-adventure'],
+    ] as const)('lazily fetches and shows the %s usage line once the card is in view', async (cardType, cardId) => {
+        const spy = vi.spyOn(apiService, 'getCardUsage').mockResolvedValue({ sessions: 5, stories: 2 })
         // Real observers fire asynchronously; mimic that (a synchronous fire would trip
         // observers that disconnect via closure, e.g. Portrait's lazy loader).
         vi.stubGlobal(
@@ -148,10 +151,11 @@ describe('GalleryCard', () => {
         // Usage is a private read of the committed workspace (Workspace R1).
         renderWithPlaylist(
             <WorkspaceTestProvider state={createWorkspaceTestState({ api: apiService })}>
-                <GalleryCard title="Lyra" usageEnabled usageCardType="character" cardId="gc-usage-1" />
+                <GalleryCard title="Lyra" usageEnabled usageCardType={cardType} cardId={cardId} />
             </WorkspaceTestProvider>,
         )
         expect(await screen.findByText('Used in 5 sessions · 2 stories')).toBeInTheDocument()
+        expect(spy).toHaveBeenCalledWith(cardType, cardId)
     })
 
     it('does not fetch usage when usageEnabled is off', () => {

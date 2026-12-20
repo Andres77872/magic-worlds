@@ -4,7 +4,7 @@ import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import type { CardUsage, VersionableCardType } from '../types/cardVersion.types'
 
 /**
- * Shared usage fetcher for versionable cards (character / world / item).
+ * Shared usage fetcher for versionable cards (character / world / item / adventure template).
  *
  * `GET /{type}/{id}/usage` returns `{ sessions, stories }` — owner-scoped counts of
  * how many of the requester's sessions/stories reference the card. The numbers rarely

@@ -7,7 +7,9 @@
  * cost no credits.
  */
 
-export type ImageProvider = 'fal' | 'openrouter'
+/** Builtin ids come from the catalog. Personal providers remain explicitly approved. */
+export type ImageProvider = string
+export type PersonalImageProvider = 'fal' | 'openrouter'
 export type ImageProfileScope = 'system' | 'user'
 export type ImageCredentialMode = 'platform' | 'user_byok'
 
@@ -38,12 +40,15 @@ export interface ImageCatalogModel {
 }
 
 export interface ImageCatalogProvider {
+    provider_name?: string
+    personal_allowed?: boolean
     provider: ImageProvider
     /** Whether system profiles on this provider can run (a platform key exists). */
     platform_available: boolean
 }
 
 export interface ImageCatalog {
+    selection_version?: 2
     models: ImageCatalogModel[]
     providers: ImageCatalogProvider[]
 }
@@ -64,6 +69,7 @@ export interface ImageDefaultProblem {
 }
 
 export interface ImageProfile {
+    offer?: import('./builtinSelection.types').ImageOffer
     profile_id: string
     scope: ImageProfileScope
     name: string
@@ -92,6 +98,13 @@ export interface ImageProfile {
 }
 
 export interface ImageProfileList {
+    selection_version?: 2
+    selection?: import('./builtinSelection.types').ImagePreference
+    scene_default?: {
+        effective_profile_id: string | null
+        origin: 'system_default' | 'user_default' | 'unavailable'
+        skipped_profile_id: string | null
+    }
     /** Changes exactly when the list does. Sent back to ask "has it changed?" without reading it again. */
     version: string
     items: ImageProfile[]

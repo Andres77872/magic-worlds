@@ -12,6 +12,7 @@ import { Badge, Button, Card, Icon, IconTile, cx } from '@/ui/primitives'
 
 interface ImageProfileCardProps {
     profile: ImageProfile
+    providerLabel?: string
     /** The global default (root page) or the user's own default (user page). */
     isDefault?: boolean
     defaultLabel?: string
@@ -23,7 +24,7 @@ interface ImageProfileCardProps {
     disabled?: boolean
 }
 
-export function ImageProfileCard({ profile, isDefault = false, defaultLabel, onMakeDefault, makeDefaultLabel, onEdit, onArchive, disabled = false }: ImageProfileCardProps) {
+export function ImageProfileCard({ profile, providerLabel, isDefault = false, defaultLabel, onMakeDefault, makeDefaultLabel, onEdit, onArchive, disabled = false }: ImageProfileCardProps) {
     const { t } = useTranslation()
     const { balance } = useCredits()
     const personal = profile.scope === 'user'
@@ -39,7 +40,7 @@ export function ImageProfileCard({ profile, isDefault = false, defaultLabel, onM
                 <h3 className="break-words font-display text-h3 font-semibold leading-tight text-parchment-50">{profile.name}</h3>
                 <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-ui text-caption text-parchment-300">
                     {modelName !== profile.name && <span>{modelName}</span>}
-                    <span className="text-parchment-400">{t(`imageProfiles.providers.${profile.provider}`)}</span>
+                    <span className="text-parchment-400">{profile.offer?.provider_name ?? providerLabel ?? t(`imageProfiles.providers.${profile.provider}`, { defaultValue: profile.provider })}</span>
                 </p>
             </div>
         </div>

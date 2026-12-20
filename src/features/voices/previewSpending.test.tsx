@@ -268,3 +268,28 @@ it('reconciles invalidation via storage when BroadcastChannel is unavailable', a
     await waitFor(() => expect(result.current.previewsLeft).toBe(7))
     expect(result.current.nextCostsCredit).toBe(true)
 })
+
+it('a published preset never spends above this click’s price even after a session confirmation', async () => {
+    used = 3
+    const { result } = renderHook(() => useVoicePreview(), { wrapper })
+    await waitFor(() => expect(result.current.nextCostsCredit).toBe(true))
+    const paid = { ...input, displayedMaximum: 1 as const }
+    await act(() => result.current.run(paid))
+    expect(result.current.credit.open).toBe(true)
+    act(() => result.current.credit.confirm())
+    await waitFor(() => expect(result.current.clip).not.toBeNull())
+    expect(credits).toBe(1)
+    // A replay is free. Neither the limit nor the confirmation changes its identity.
+    await act(() => result.current.run({ ...paid, displayedMaximum: 0 }))
+    expect(result.current.clip?.cached).toBe(true)
+    expect(result.current.credit.open).toBe(false)
+    await act(() => result.current.run({ ...input, displayedMaximum: 0, textId: 'dialogue' }))
+    expect(result.current.credit.open).toBe(true)
+    expect(credits).toBe(1)
+    act(() => result.current.credit.cancel())
+    expect(api.previewVoice.mock.calls.map(([body]) => body.max_credit_cost)).toEqual([0, 1, 0, 0])
+    await act(() => result.current.run({ ...paid, textId: 'dialogue' }))
+    expect(result.current.credit.open).toBe(false)
+    expect(credits).toBe(2)
+    expect(api.previewVoice.mock.lastCall?.[0]).not.toHaveProperty('displayedMaximum')
+})

@@ -13,6 +13,7 @@ import { useId, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { VoiceAgeBucket, VoiceGender } from '@/shared'
+import { speechAdapters } from '@/shared/voice/speechAdapters'
 import { Badge, Button, Chip, Icon, Input, SwitchRow } from '@/ui/primitives'
 import { VOICE_CATALOG_MAX_TAGS } from '../hooks/useVoiceCatalog'
 import type { VoiceListFilters as CatalogFilterValues } from '../voiceListMemory'
@@ -124,10 +125,10 @@ export function CatalogFilters({ filters, onChange, languages, tags, catalogOnly
                 <Chip active={!filters.provider} aria-pressed={!filters.provider} onClick={() => onChange({ provider: undefined })}>
                     {t('voices.providers.all')}
                 </Chip>
-                {(['elevenlabs', 'fish_audio'] as const).map((provider) => (
+                {Object.values(speechAdapters).map(({ identity: { provider }, label }) => (
                     <Chip key={provider} active={filters.provider === provider} aria-pressed={filters.provider === provider}
                         onClick={() => onChange({ provider: filters.provider === provider ? undefined : provider })}>
-                        {provider === 'fish_audio' ? 'Fish Audio' : 'ElevenLabs'}
+                        {label}
                     </Chip>
                 ))}
             </FilterRow>

@@ -24,8 +24,9 @@ import { catalogBadges } from '../catalogBadges'
 import { catalogStateBadges } from '../presetRows'
 import { voiceSample, type VoiceSampleChoice } from '../previewPlan'
 import type { SamplePlayer } from '../useSamplePlayer'
-import { voiceReasonText, voiceRowState, type VoiceRowState } from '../voiceUsable'
+import { resourceVoiceState, voiceReasonText, type VoiceRowState } from '../voiceUsable'
 import { VoiceBadges, languageLabel } from './VoiceBadges'
+import { VoiceUseSummary } from './VoiceUseSummary'
 import { VoiceProviderTag } from './VoiceProviderTag'
 
 interface RowFrameProps {
@@ -58,6 +59,7 @@ function RowFrame({ testId, rowKey, name, current, state, requiredGroup, sample,
     const loading = Boolean(sample && player.loadingKey === sampleKey)
     const failed = Boolean(sample && player.error && player.errorKey === sampleKey)
     const reason = voiceReasonText(state, t, requiredGroup)
+    const notice = state.notice ? t(`voices.picker.${state.notice}`) : null
     const sampleName = sample
         ? t('voices.catalog.playSampleIn', { name, language: languageLabel(sample.language, i18n.language) })
         : t('voices.catalog.playSample', { name })
@@ -94,10 +96,10 @@ function RowFrame({ testId, rowKey, name, current, state, requiredGroup, sample,
                         {marks}
                     </div>
                     {children}
-                    {reason && (
+                    {(reason || notice) && (
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <p id={reasonId} className="font-ui text-caption text-parchment-300" data-testid="voice-row-reason">
-                                {reason}
+                            <p id={reasonId} className="font-ui text-caption text-parchment-300" data-testid={reason ? 'voice-row-reason' : 'voice-row-notice'}>
+                                {[reason, notice].filter(Boolean).join(' ')}
                                 {/* The separator is the paragraph's own text: a space inside the span is dropped from the button's description. */}
                                 {state.playsAs && <>{' · '}<span className="text-fg-muted">{t('voices.notice.substituted', { name: state.playsAs })}</span></>}
                             </p>
@@ -113,7 +115,7 @@ function RowFrame({ testId, rowKey, name, current, state, requiredGroup, sample,
                         size="sm"
                         aria-label={current ? t('voices.picker.selectedNamed', { name }) : t('voices.picker.useNamed', { name })}
                         aria-disabled={!state.pickable || undefined}
-                        aria-describedby={reason ? reasonId : undefined}
+                        aria-describedby={reason || notice ? reasonId : undefined}
                         // As variants, so they win over the button's own `cursor-pointer` (cx is a plain join).
                         className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                         iconLeft={current ? <Icon icon={Check} size={14} /> : undefined}
@@ -154,7 +156,8 @@ interface VoiceRowProps extends VoiceRowCommonProps {
 /** A voice from the catalog. */
 export function VoiceRow({ voice, surface, language, current = false, player, pickLabel, onPick, onManage }: VoiceRowProps) {
     const { t, i18n } = useTranslation()
-    const state = voiceRowState(voice.usable, surface)
+    const state = resourceVoiceState(voice, surface)
+    const sample = voiceSample(voice, language)
     // The lock is said once, as the row's reason; the badge would repeat it.
     const badges = catalogBadges(voice, { language, isCurrent: current }).filter(badge => badge !== 'locked' || state.reason !== 'needsGroup')
     const languages = spokenLanguages(voice, i18n.language)
@@ -166,12 +169,12 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
             current={current}
             state={state}
             requiredGroup={voice.required_group}
-            sample={voiceSample(voice, language)}
+            sample={sample}
             sampleTitle={voice.display_name}
             player={player}
             pickLabel={pickLabel}
             onPick={() => onPick(voice)}
-            marks={<VoiceProviderTag provider={voice.provider} />}
+            marks={<VoiceProviderTag provider={voice.provider} name={voice.usable?.[surface].offer?.provider_name} />}
             actions={onManage && (
                 <IconButton label={t('voices.studio.v2.manageVoice', { name: voice.display_name })} size="sm" onClick={onManage}>
                     <Icon icon={Settings2} size={15} />
@@ -179,8 +182,8 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
             )}
         >
             {voice.description && <p className="break-words font-ui text-sm text-parchment-300">{voice.description}</p>}
+            <VoiceUseSummary voice={voice} preview={sample ? 'freeSample' : 'noSample'} />
             <div className="flex flex-wrap items-center gap-1.5">
-                <Tag>{t(voice.call_eligible ? 'voices.catalog.forCalls' : 'voices.catalog.forNarration')}</Tag>
                 {voice.gender && <Tag data-gender={voice.gender}>{t(`voices.catalog.gender.${voice.gender}`, { defaultValue: voice.gender })}</Tag>}
                 {voice.age && <Tag data-age={voice.age}>{t(`voices.catalog.age.${voice.age}`, { defaultValue: voice.age })}</Tag>}
                 {languages && <span className="font-ui text-caption text-fg-muted" data-testid="voice-row-languages">{languages}</span>}
@@ -199,7 +202,8 @@ interface SavedVoiceRowProps extends VoiceRowCommonProps {
 export function SavedVoiceRow({ saved, surface, language, current = false, player, pickLabel, onPick }: SavedVoiceRowProps) {
     const { t, i18n } = useTranslation()
     const voice = saved.voice
-    const state = voiceRowState(saved.usable, surface)
+    const state = resourceVoiceState(saved, surface)
+    const sample = voiceSample(voice, language ?? saved.language_code)
     const voiceName = voice?.display_name || saved.voice_name || t('voices.display.fallbackName')
     const languages = voice ? spokenLanguages(voice, i18n.language) : ''
     // What the catalog says of the voice (leaving, retired, …); the lock is the row's reason when it disables it.
@@ -212,16 +216,20 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
             current={current}
             state={state}
             requiredGroup={voice?.required_group}
-            sample={voiceSample(voice, language ?? saved.language_code)}
+            sample={sample}
             sampleTitle={saved.name}
             player={player}
             pickLabel={pickLabel}
             onPick={() => onPick(saved)}
-            marks={saved.is_global && <Badge tone="arcane">{t('voices.picker.recommended')}</Badge>}
+            marks={saved.is_global === true && <>
+                <Badge tone="arcane">{t('voices.picker.recommended')}</Badge>
+                <VoiceProviderTag provider={saved.provider} name={saved.usable?.[surface].offer?.provider_name} />
+            </>}
         >
             <p className="break-words font-ui text-sm text-parchment-300" data-testid="saved-voice-row-voice">
                 {[t('voices.picker.savedVoice'), voiceName, languages].filter(Boolean).join(' · ')}
             </p>
+            {saved.is_global === true && <VoiceUseSummary voice={saved} preview={sample ? 'baseSample' : 'noSample'} />}
             {badges.length > 0 && <VoiceBadges badges={badges} context={{ date: voice?.disable_at ?? null, requiredGroup: voice?.required_group ?? null }} />}
         </RowFrame>
     )

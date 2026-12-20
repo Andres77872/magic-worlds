@@ -13,6 +13,7 @@ const text = (v: unknown, max: number): v is string => typeof v === 'string'
 const prose = (v: unknown): v is string => typeof v === 'string'
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v)
+const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 const kinds = ['character','persona','world','item','adventure_template','lorebook','novel','resource']
 const sources = ['guide','library','lorebooks','resources','novels','conversations']
 const conversationKinds = ['assistant_chat', 'character_chat', 'group_chat', 'adventure_session']
@@ -33,14 +34,18 @@ export function isMcpAccess(v: unknown): v is McpAccess {
 export function isMcpOperation(v: unknown): v is McpOperation {
     return object(v) && id(v.preparation_id) && hash(v.review_hash)
         && (v.title === undefined || prose(v.title)) && (v.state === 'pending' || v.state === 'approved')
+        && (v.expires_at === undefined || typeof v.expires_at === 'string' && !Number.isNaN(Date.parse(v.expires_at)))
+        && (v.decided_by === undefined || v.decided_by === 'author' || v.decided_by === 'app')
         && object(v.target) && (v.target.id === null || id(v.target.id))
         && (v.group === 'cards_edit' && typeof v.target.kind === 'string'
             && ['character','persona','world','item','adventure_template'].includes(v.target.kind)
-            || v.group === 'lorebooks_edit' && v.target.kind === 'lorebook')
+            || v.group === 'lorebooks_edit' && v.target.kind === 'lorebook'
+            || (v.group === 'collections_edit' || v.group === 'collection_members_edit') && v.target.kind === 'collection'
+                && (v.target.id === null ? v.group === 'collections_edit' : uuid(v.target.id)))
         && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every(change =>
             object(change) && 'before' in change && 'after' in change
             && (change.field === undefined || prose(change.field)) && (change.id === undefined || id(change.id))
-            && (change.op === undefined || ['add', 'update', 'delete'].includes(String(change.op))))
+            && (change.op === undefined || ['add', 'update', 'delete', 'remove', 'move'].includes(String(change.op))))
 }
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {
     return object(v) && keys(v,['version','toolsets']) && count(v.version) && object(v.toolsets)

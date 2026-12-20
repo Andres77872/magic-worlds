@@ -1,6 +1,8 @@
+import { narrationCost } from '@/shared/ai/narrationCost'
+import { cardRatio } from '@/shared/ai/mediaOffers'
 import {
     CREDIT_POLICY, type CreditBalance, type CreditPage, type CreditReceipt,
-    type CreditSnapshot, type AdminCredits, type TaskCredit, type MediaQuote, type MediaQuoteRequest,
+    type CreditSnapshot, type NarrationEstimate, type AdminCredits, type TaskCredit, type MediaQuote, type MediaQuoteRequest,
 } from '@/shared/types/credits.types'
 
 const operations = [
@@ -22,6 +24,20 @@ const exact = (value: object, keys: string[]) => object(value) && Object.keys(va
 
 function check(ok: unknown): asserts ok {
     if (!ok) throw new Error('CREDIT_POLICY_UNAVAILABLE')
+}
+
+export function validNarrationEstimate(value: unknown): value is NarrationEstimate {
+    const data = value as NarrationEstimate
+    if (!exact(data, ['payer', 'micros_per_credit', 'parts']) || data.payer !== 'platform' || !positive(data.micros_per_credit)
+        || !Array.isArray(data.parts) || !data.parts.length) return false
+    return data.parts.every((row, i) => exact(row, ['index', 'provider_name', 'model_id', 'model_name', 'unit', 'units', 'micros_per_unit'])
+        && amounts(row.index) && (i === 0 || row.index > data.parts[i - 1].index)
+        && typeof row.provider_name === 'string' && !!row.provider_name.trim()
+        && typeof row.model_id === 'string' && !!row.model_id.trim()
+        && typeof row.model_name === 'string' && !!row.model_name.trim()
+        && (row.unit === 'characters' || row.unit === 'utf8_bytes')
+        && positive(row.units) && positive(row.micros_per_unit))
+        && positive(narrationCost(data).micros)
 }
 
 function validateSnapshot(data: CreditSnapshot) {
@@ -137,20 +153,31 @@ export function readMediaQuote(value: unknown, id: string, request: MediaQuoteRe
     const q = value as MediaQuote & { basis?: Record<string, unknown> }
     check(q?.request_id === id && q.operation === request.activity && q.preview_only === true
         && (q.mode === 'active' || q.mode === 'paused') && q.policy_revision === CREDIT_POLICY
+        && (q.as_of === undefined || timestamp(q.as_of))
         && amounts(q.max_credits, q.activation_revision, q.account_sequence) && positive(q.expires_at)
         && (q.payer === 'platform' || q.payer === 'user_byok' && !q.max_credits)
         && typeof q.requires_confirmation === 'boolean' && Array.isArray(q.funding_options)
         && q.eligible === (q.funding_options.length > 0) && (q.eligible ? q.reason_code === null : typeof q.reason_code === 'string'))
-    if (request.activity === 'image_generation' && request.with_character_reference) {
+    if (request.expected_offering_revision) {
+        check(q.basis?.offering_revision === request.expected_offering_revision && q.payer === 'platform'
+            && typeof q.basis.effective_model === 'string' && !!q.basis.effective_model.trim() && positive(q.max_credits))
+        if (request.activity === 'theme_song_generation') {
+            check(q.basis.model_alias === request.model_alias && q.basis.writer_included === true)
+        } else {
+            check(q.basis.profile_id === request.profile_id && q.basis.row_version === request.expected_row_version)
+        }
+    }
+    if (request.activity === 'image_generation') {
+        const count = request.with_character_reference ? request.reference_count ?? 1 : undefined
         // A text-only quote must never authorize sharing or paying for an image input.
         check(q.basis?.profile_id === request.profile_id && q.basis.row_version === request.expected_row_version
-            && q.basis.aspect_ratio === '16:9' && q.basis.with_character_reference === true
-            && q.basis.reference_count === (request.reference_count ?? 1) && q.basis.writer_included === false
+            && q.basis.aspect_ratio === '16:9' && q.basis.with_character_reference === request.with_character_reference
+            && q.basis.reference_count === count && q.basis.writer_included === false
             && (q.payer === 'user_byok' || positive(q.max_credits)))
     }
-    if (request.activity === 'card_image_generation' && request.studio_mode) {
+    if (request.activity === 'card_image_generation' && (request.studio_mode || request.expected_offering_revision)) {
         check(q.basis?.profile_id === request.profile_id && q.basis.row_version === request.expected_row_version
-            && q.basis.aspect_ratio === request.aspect_ratio && q.basis.studio_mode === request.studio_mode
+            && q.basis.aspect_ratio === (request.aspect_ratio ?? cardRatio(request.card_type)) && q.basis.studio_mode === request.studio_mode
             && q.basis.writer_included === true && q.basis.reference_count === request.reference_count
             && q.basis.with_character_reference === request.with_character_reference
             && (q.payer === 'user_byok' || positive(q.max_credits)))

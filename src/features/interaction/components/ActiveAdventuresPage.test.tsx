@@ -9,6 +9,7 @@ const openLoginModal = vi.fn()
 const editInProgress = vi.fn()
 const deleteInProgress = vi.fn().mockResolvedValue(undefined)
 const loadData = vi.fn().mockResolvedValue(undefined)
+let adventuresPending = false
 let authed = true
 let currentHash = '#/active-adventures'
 let inProgressAdventures: Adventure[] = []
@@ -45,6 +46,7 @@ vi.mock('@/app/hooks', () => ({
     useNavigation: () => ({ currentHash, setPage }),
     useData: () => ({
         inProgressAdventures,
+        adventuresPending,
         editInProgress,
         deleteInProgress,
         ensurePlayCatalog: vi.fn().mockResolvedValue(undefined),
@@ -55,6 +57,7 @@ vi.mock('@/app/hooks', () => ({
 
 beforeEach(() => {
     authed = true
+    adventuresPending = false
     currentHash = '#/active-adventures'
     inProgressAdventures = ADVENTURES
 })
@@ -78,13 +81,27 @@ describe('ActiveAdventuresPage', () => {
         expect(setPage).toHaveBeenCalledWith('interaction')
     })
 
+    it('waits for the current workspace before showing a list or opening a linked adventure', () => {
+        currentHash = `#/active-adventures?workspace=${TEST_WORKSPACE_ID}&session=42`
+        adventuresPending = true
+        inProgressAdventures = [{ ...ADVENTURES[0], id: '42' }]
+        const { rerender } = render(<ActiveAdventuresPage />)
+        expect(screen.queryByTestId('active-adventures-gallery')).not.toBeInTheDocument()
+        expect(screen.queryByText('No active adventures yet')).not.toBeInTheDocument()
+        expect(editInProgress).not.toHaveBeenCalled()
+        inProgressAdventures = [{ ...ADVENTURES[1], id: '42' }]
+        adventuresPending = false
+        rerender(<ActiveAdventuresPage />)
+        expect(editInProgress).toHaveBeenCalledExactlyOnceWith(inProgressAdventures[0])
+    })
+
     it('opens the exact saved adventure linked in an assistant citation', () => {
         const linkedAdventure = { ...ADVENTURES[1], id: '42' }
         inProgressAdventures = [ADVENTURES[0], linkedAdventure]
         currentHash = `#/active-adventures?workspace=${TEST_WORKSPACE_ID}&session=42`
         render(<ActiveAdventuresPage />)
         expect(editInProgress).toHaveBeenCalledExactlyOnceWith(linkedAdventure)
-        expect(setPage).toHaveBeenCalledWith('interaction', { replace: true })
+        expect(setPage).toHaveBeenCalledWith('interaction', { hash: currentHash, replace: true })
     })
 
     it('filters adventures by query and clears the search', () => {

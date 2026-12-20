@@ -3,12 +3,14 @@
  * (`#/docs?view=mcp`) and the compact teaser inside the Guide (`#/docs?section=mcp`).
  *
  * Mirrors the real backend catalog (`magic-worlds-api/src/services/assistant_mcp/tools.py`):
- * 11 tool groups (7 read-only, 2 human-approved write groups, 2 direct collection groups), explicit limits,
+ * 12 tool groups (7 read-only, 4 write groups whose changes wait for the author, 1 opt-in group that accepts
+ * the app's own changes), explicit limits,
  * client connection walkthroughs (Claude, Codex/ChatGPT, Gemini) and example workflows.
  */
 import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
 import {
+    BadgeCheck,
     BookOpen,
     BookOpenText,
     Bot,
@@ -43,8 +45,8 @@ export const MCP_ANCHORS = {
     safety: 'mcp-safety',
 } as const
 
-/** `organize` writes apply at once: they group cards and never change one. */
-export type McpCapabilityKind = 'read' | 'edit' | 'organize'
+/** `edit` stages changes the author accepts; `accept` lets the app accept its own, and is off until shared. */
+export type McpCapabilityKind = 'read' | 'edit' | 'accept'
 
 export interface McpClientGuide {
     id: string
@@ -112,7 +114,7 @@ export interface DocsMcpGuide {
         optIn: string
         readOnly: string
         reviewedWrite: string
-        directWrite: string
+        acceptWrite: string
         copyCommand: string
         copyPrompt: string
         copied: string
@@ -160,8 +162,9 @@ const CAPABILITY_SOURCES: readonly { id: string; kind: McpCapabilityKind; defaul
     { id: 'cardsEdit', kind: 'edit', defaultOn: false, icon: Pencil },
     { id: 'lorebooksEdit', kind: 'edit', defaultOn: false, icon: Sparkles },
     { id: 'collectionsRead', kind: 'read', defaultOn: false, icon: FolderOpen },
-    { id: 'collectionsEdit', kind: 'organize', defaultOn: false, icon: FolderPlus },
-    { id: 'collectionMembersEdit', kind: 'organize', defaultOn: false, icon: FolderInput },
+    { id: 'collectionsEdit', kind: 'edit', defaultOn: false, icon: FolderPlus },
+    { id: 'collectionMembersEdit', kind: 'edit', defaultOn: false, icon: FolderInput },
+    { id: 'changesAccept', kind: 'accept', defaultOn: false, icon: BadgeCheck },
 ]
 
 const LIMIT_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
@@ -224,7 +227,7 @@ export function getMcpContent(t: TFunction, accountAccess: DocsAccess = 'known')
             optIn: t(`${p}.labels.optIn`),
             readOnly: t(`${p}.labels.readOnly`),
             reviewedWrite: t(`${p}.labels.reviewedWrite`),
-            directWrite: t(`${p}.labels.directWrite`),
+            acceptWrite: t(`${p}.labels.acceptWrite`),
             copyCommand: t(`${p}.labels.copyCommand`),
             copyPrompt: t(`${p}.labels.copyPrompt`),
             copied: t(`${p}.labels.copied`),

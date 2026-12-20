@@ -272,7 +272,7 @@ export type VoiceSocketServerFrame =
         kept_chars?: number
         played_ms?: number | null
     }
-    | { type: 'voice_error'; credit_usage?: CallCreditUsage; category: VoiceErrorCategory; code?: string; message: string; retry_after_seconds?: number; fatal?: boolean }
+    | { type: 'voice_error'; voice_session_id?: string; credit_usage?: CallCreditUsage; category: VoiceErrorCategory; code?: string; message: string; retry_after_seconds?: number; fatal?: boolean }
     | { type: 'voice_ended'; voice_session_id: string; reason: VoiceEndReason; credit_usage?: CallCreditUsage }
     | { type: 'voice_pong'; voice_session_id?: string }
 

@@ -57,3 +57,28 @@ it('rejects a foreign page and ignores an old upload result after changing accou
     expect(screen.getByRole('button',{name:'Use image'})).toBeDisabled();expect(choose).not.toHaveBeenCalled()
     expect(next.uploadCardImage).not.toHaveBeenCalled()
 })
+it.each(['double click', 'Enter'])('opens the exact studio thumbnail with %s and never opens on a single click', async method => {
+    api.listWorkspaceMedia.mockResolvedValue(page(['portrait', 'expressions']))
+    const choose = vi.fn(), close = vi.fn()
+    render(<OwnedImagePickerDrawer open api={api} workspaceId={workspace} sessionKey="mara" purpose="studio"
+        onChoose={choose} onClose={close} />)
+    const first = await screen.findByRole('button', { name: 'Image 1' })
+    const second = screen.getByRole('button', { name: 'Image 2' })
+    fireEvent.click(first)
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(choose).not.toHaveBeenCalled()
+    if (method === 'Enter') fireEvent.keyDown(second, { key: 'Enter' })
+    else fireEvent.doubleClick(second.querySelector('img')!)
+    expect(choose).toHaveBeenCalledExactlyOnceWith('expressions')
+    expect(close).toHaveBeenCalledOnce()
+})
+it.each(['chatReference', 'cover'] as const)('never commits a %s on double click', async purpose => {
+    const choose = vi.fn(), close = vi.fn()
+    render(<OwnedImagePickerDrawer open api={api} workspaceId={workspace} sessionKey="mara" purpose={purpose}
+        onChoose={choose} onClose={close} />)
+    const first = await screen.findByRole('button', { name: 'Image 1' })
+    fireEvent.click(first)
+    fireEvent.doubleClick(first)
+    expect(choose).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+})

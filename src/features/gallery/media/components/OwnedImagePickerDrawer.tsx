@@ -1,11 +1,11 @@
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImageOff,Upload } from 'lucide-react'
+import { Check, ImageOff, Upload } from 'lucide-react'
 import type { ApiService } from '@/infrastructure/api'
 import { verifyWorkspaceMediaPage } from '@/infrastructure/api/workspaceContract'
 import type { WorkspaceMediaPage } from '@/shared'
 import { IMAGE_UPLOAD_TYPES,IMAGE_UPLOAD_MAX_BYTES,ownedImageUrl } from '@/shared/imageAssets'
-import { Button,Callout,Drawer,Icon,AuthenticatedImage } from '@/ui/primitives'
+import { AuthenticatedImage, Button, Callout, Drawer, Icon, cx } from '@/ui/primitives'
 import { CardGrid } from '@/ui/components'
 import { SELECTED_CARD_CLASS } from '@/ui/components/lists/Card'
 import { useCardGallery } from '@/features/gallery/hooks/useCardGallery'
@@ -14,14 +14,39 @@ export type OwnedImagePickerApi=Pick<ApiService,'listWorkspaceMedia'|'uploadCard
 interface Props {open:boolean;api:OwnedImagePickerApi;workspaceId:string;sessionKey:string;initialAssetId?:string|null;readOnly?:boolean;onClose:()=>void;onChoose:(id:string)=>void;purpose?:'cover'|'chatReference'|'studio'}
 interface Choice {id:string;url:string}
 export function OwnedImagePickerDrawer(props:Props){return props.open?<PickerSession key={props.sessionKey+':'+props.workspaceId} {...props}/>:null}
-function ImageChoice({item,selected,label,onChoose,disabled,reference}:{item:Choice;selected:boolean;label:string;onChoose:()=>void;disabled:boolean;reference:boolean}){
-    const {t}=useTranslation(),[failed,setFailed]=useState(false)
-    return <Button variant="secondary" disabled={disabled} aria-pressed={selected} aria-label={label} onClick={onChoose} className={`h-auto w-full flex-col gap-2 whitespace-normal p-3 ${selected?SELECTED_CARD_CLASS:''}`}>
-        {failed?<div className="flex h-32 w-full items-center justify-center rounded-md bg-ink-700"><Icon icon={ImageOff} size={24}/></div>:<AuthenticatedImage src={item.url} alt="" loading="lazy"
-            className={reference?'h-52 w-full rounded-md bg-ink-900 object-contain':'h-32 w-full rounded-md object-cover'} onError={()=>setFailed(true)}/>}
-        <span>{label}</span>{failed&&<span className="text-caption text-parchment-300">{t('novelEditor.covers.unavailable')}</span>}
+function ImageChoice({ item, selected, label, onChoose, onOpen, disabled, reference }: {
+    item: Choice
+    selected: boolean
+    label: string
+    onChoose: () => void
+    onOpen?: () => void
+    disabled: boolean
+    reference: boolean
+}) {
+    const { t } = useTranslation()
+    const [failed, setFailed] = useState(false)
+    return <Button variant="secondary" disabled={disabled} aria-pressed={selected} aria-label={label}
+        onClick={onChoose} onDoubleClick={onOpen} aria-keyshortcuts={onOpen ? 'Enter' : undefined}
+        onKeyDown={event => {
+            if (onOpen && event.key === 'Enter' && !event.repeat) {
+                event.preventDefault()
+                onOpen()
+            }
+        }}
+        className={cx('h-auto w-full min-w-0 flex-col gap-2 whitespace-normal', onOpen ? 'p-2' : 'p-3', selected && SELECTED_CARD_CLASS)}>
+        {failed ? <span className="flex h-32 w-full items-center justify-center rounded-md bg-ink-700">
+            <Icon icon={ImageOff} size={24} />
+        </span> : <AuthenticatedImage src={item.url} alt="" loading="lazy" draggable={false}
+            className={cx('w-full rounded-md bg-ink-900', onOpen ? 'aspect-square object-contain'
+                : reference ? 'h-52 object-contain' : 'h-32 object-cover')} onError={() => setFailed(true)} />}
+        <span className="flex items-center gap-1">
+            {selected && <Icon icon={Check} className="text-ember-400" size={16} />}
+            {label}
+        </span>
+        {failed && <span className="text-caption text-parchment-300">{t('novelEditor.covers.unavailable')}</span>}
     </Button>
 }
+
 function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false,onClose,onChoose,purpose}:Props){
     const {t}=useTranslation(),copy=(key:string,options?:Record<string,unknown>)=>t('novelEditor.covers.'+key,options)
     const pickerCopy=(key:'pickerTitle'|'pickerHelp'|'useImage'|'emptyHelp')=>
@@ -51,10 +76,16 @@ function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false
         }catch{if(current())setUploadError('uploadFailed')}
         finally{uploadFlight.current=false;if(mounted.current)setUploading(false);controller.current=null}
     }
-    const canChoose=selected&&(selected===initialAssetId||gallery.items.some((item)=>item.id===selected))
+    const available = (id: string) => id === initialAssetId || gallery.items.some(item => item.id === id)
+    const canChoose = selected && available(selected)
+    const open = (id: string) => {
+        if (readOnly || uploading || uploadFlight.current || !available(id)) return
+        onChoose(id)
+        onClose()
+    }
     return <Drawer open onClose={onClose} title={pickerCopy('pickerTitle')} size="lg" footer={<>
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button disabled={readOnly||uploading||!canChoose} onClick={()=>{if(selected){onChoose(selected);onClose()}}}>{pickerCopy('useImage')}</Button>
+        <Button disabled={readOnly||uploading||!canChoose} onClick={() => { if (selected) open(selected) }}>{pickerCopy('useImage')}</Button>
     </>}>
         <div className="space-y-4">
             <p className="text-body text-parchment-200">{pickerCopy('pickerHelp')}</p>
@@ -65,8 +96,12 @@ function PickerSession({api,workspaceId,sessionKey,initialAssetId,readOnly=false
             {gallery.error&&<Callout tone="warning" role="alert">{copy('loadFailed')}</Callout>}
             <CardGrid items={gallery.items} getItemKey={(item)=>item.id} loading={gallery.loading} hasMore={gallery.hasMore} loadingMore={gallery.loadingMore} onLoadMore={gallery.loadMore}
                 emptyStateTitle={copy('empty')} emptyStateDescription={pickerCopy('emptyHelp')}
+                className={purpose === 'studio' ? 'grid-cols-2! gap-3!' : undefined}
                 density={purpose==='chatReference'||purpose==='studio'?'compact':'comfortable'}
-                renderCard={(item,index)=><ImageChoice key={item.id+':'+reload} reference={purpose==='chatReference'||purpose==='studio'} item={item} selected={selected===item.id} disabled={readOnly||uploading} label={copy('imageLabel',{number:index+1})} onChoose={()=>setSelected(item.id)}/>}/>
+                renderCard={(item, index) => <ImageChoice key={item.id + ':' + reload} reference={purpose === 'chatReference'}
+                    item={item} selected={selected === item.id} disabled={readOnly || uploading}
+                    label={copy('imageLabel', { number: index + 1 })} onChoose={() => setSelected(item.id)}
+                    onOpen={purpose === 'studio' ? () => open(item.id) : undefined} />} />
         </div>
     </Drawer>
 }

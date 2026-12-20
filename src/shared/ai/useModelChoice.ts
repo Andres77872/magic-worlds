@@ -9,8 +9,8 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { isLlmFeatureEnabled } from '@/shared/featureFlags'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import type { LlmFeature, LlmSelection } from '@/shared/types/llm.types'
-import type { AiActivity, AiContext, AiModel, AiProblem, AiRefusal } from '@/shared/types/aiContext.types'
-import { chatModels, useChatModels, type ChatModels, type ChatModelsStore, type ChatRef } from './chatModels'
+import type { AiActivity, AiContext, AiModel, AiPick, AiProblem, AiRefusal } from '@/shared/types/aiContext.types'
+import { chatModelKey, chatModels, chatSelection, useChatModels, type ChatModels, type ChatModelsStore, type ChatRef } from './chatModels'
 import { modelContext, type ModelContextSnapshot, type ModelContextStore } from './modelContext'
 
 /** Where the model in use comes from, in the user's terms: their pick here, their default, or the app's choice. */
@@ -18,6 +18,16 @@ export type ModelOrigin = 'pick' | 'default' | 'recommended'
 
 export interface ModelChoice {
     feature: LlmFeature
+    /** An open panel and its filter belong to this login and target. */
+    panelKey?: string
+    /** This host keeps a selection for this use alone. */
+    held?: boolean
+    /** The previous confirmed model while the proposed choice is being saved. */
+    applied?: AiModel | null
+    appliedSeveral?: 'mixed' | 'recommended'
+    /** Activities affected by a group or a default. A default can have partial coverage. */
+    activities?: readonly LlmFeature[]
+    coverage?: AiContext['unfit']
     /**
      * `loading`: nothing known yet. `unavailable`: the read failed and nothing is held.
      * `hidden`: this account has no such activity. `ready`: everything below is meaningful.
@@ -59,7 +69,7 @@ export interface ModelChoice {
     app: AiModel[]
     own: AiModel[]
     /** Models that cannot, each with the server's reason. */
-    unavailable: { model: AiModel; refusal: AiRefusal }[]
+    unavailable: { model: AiModel; refusal: AiRefusal; feature?: LlmFeature }[]
     /** A pick for this activity is on its way to the server. */
     saving: boolean
     /** Store this model for the activity. Rejects with the server's refusal, or `PickNotSavedError`. */
@@ -70,6 +80,32 @@ export interface ModelChoice {
     followApp?: () => Promise<void>
     /** Ask the server again. */
     retry: () => void
+}
+
+/** Every surface writes the same three intents. A recommendation never pins today's profile. */
+export async function applyModelPick(choice: ModelChoice, pick: AiPick): Promise<void> {
+    if (pick.kind === 'profile') return choice.select(pick.profile_id)
+    if (pick.kind === 'inherit') return choice.reset()
+    if (!choice.followApp) throw new Error('Recommendation is not available here')
+    return choice.followApp()
+}
+
+export function modelPanelKey(snapshot: ModelContextSnapshot, target: string) {
+    return JSON.stringify([snapshot.accountKey, snapshot.sessionEpoch, target])
+}
+
+function isSaving(snapshot: ModelContextSnapshot, feature: LlmFeature) {
+    if (snapshot.saving.has(feature)) return true
+    if (!snapshot.saving.has('default')) return false
+    const activity = snapshot.context?.activities.find(item => item.feature === feature)
+    return activity?.user_choice === 'any' && activity.pick.kind === 'inherit'
+}
+
+function appliedModel(snapshot: ModelContextSnapshot, feature: LlmFeature, held?: string | null) {
+    const context = snapshot.confirmed ?? snapshot.context
+    const activity = context?.activities.find(item => item.feature === feature)
+    const id = held ?? activity?.effective?.profile_id ?? activity?.problem?.profile_id
+    return context?.models.find(model => model.profile_id === id) ?? null
 }
 
 function originOf(activity: AiActivity): ModelOrigin | null {
@@ -103,7 +139,10 @@ export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeat
     const problem = activity.problem ?? (effective && refusal ? { ...refusal, profile_id: effective.profile_id, source: effective.source } : null)
     const problemId = problem?.profile_id
     const appId = activity.recommended_profile_id
+    const saving = isSaving(snapshot, feature)
     return {
+        panelKey: modelPanelKey(snapshot, feature),
+        ...(saving ? { applied: appliedModel(snapshot, feature) } : {}),
         feature, status: 'ready', offline: snapshot.offline, name: activity.name,
         canChoose: activity.user_choice !== 'none',
         current: effective && !problem ? models.get(effective.profile_id) ?? null : null,
@@ -115,8 +154,8 @@ export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeat
             model: fallbackId ? models.get(fallbackId) ?? null : null,
             refusal: fallbackId ? refusalOf(fallbackId) : null,
         },
-        // Without a default to follow, giving up the pick already leads to the app's choice: one row says it.
-        recommend: followsDefault ? {
+        // A stored recommendation remains distinct from inheriting a future account default.
+        recommend: followsDefault || activity.pick.kind === 'recommended' ? {
             model: appId ? models.get(appId) ?? null : null,
             refusal: appId ? refusalOf(appId) : null,
             chosen: activity.pick.kind === 'recommended',
@@ -128,7 +167,7 @@ export function readModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeat
             const refusal = refusalOf(model.profile_id)
             return refusal ? [{ model, refusal }] : []
         }),
-        saving: snapshot.saving.has(feature),
+        saving,
     }
 }
 
@@ -148,7 +187,7 @@ export function readHeldModelChoice(snapshot: ModelContextSnapshot, feature: Llm
         refusal: base.problem ? { code: base.problem.code, role: base.problem.role, missing: base.problem.missing } : null,
     }
     // A held choice is a model or nothing: the app's choice is reached by giving it up, when the activity follows it.
-    if (held.mode !== 'profile') return { ...base, pickedId: null, fallback, recommend: null, saving: false }
+    if (held.mode !== 'profile') return { ...base, pickedId: null, fallback, recommend: null }
     const model = context.models.find(item => item.profile_id === held.profile_id) ?? null
     const refusal = context.unfit[held.profile_id]?.[feature] ?? (model ? null : { code: 'PROFILE_UNAVAILABLE' })
     return {
@@ -171,7 +210,7 @@ export function useHeldModelChoice(feature: LlmFeature, held: LlmSelection, onCh
     const select = useCallback(async (profileId: string) => { onChange({ mode: 'profile', profile_id: profileId }) }, [onChange])
     const reset = useCallback(async () => { onChange({ mode: 'inherit' }) }, [onChange])
     const retry = useCallback(() => { void store.refresh() }, [store])
-    return useMemo(() => ({ ...reading, select, reset, retry }), [reading, select, reset, retry])
+    return useMemo(() => ({ ...reading, held: true, select, reset, retry }), [reading, select, reset, retry])
 }
 
 /**
@@ -181,12 +220,13 @@ export function useHeldModelChoice(feature: LlmFeature, held: LlmSelection, onCh
  */
 export function readChatModelChoice(snapshot: ModelContextSnapshot, feature: LlmFeature, chat: ChatModels, enabled = true):
     Omit<ModelChoice, 'select' | 'reset' | 'retry'> {
+    const { profileId, loading, saving } = chatSelection(chat, 'llm', isSaving(snapshot, feature))
     const reading = readHeldModelChoice(snapshot, feature,
-        chat.llmProfileId ? { mode: 'profile', profile_id: chat.llmProfileId } : { mode: 'inherit' }, enabled)
+        profileId ? { mode: 'profile', profile_id: profileId } : { mode: 'inherit' }, enabled)
     if (reading.status !== 'ready') return reading
-    if (chat.status === 'loading') return { ...reading, status: 'loading' }
-    // A chat that follows the activity changes with it: a pick being saved for the activity is this chat's too.
-    return { ...reading, saving: chat.savingLlm || (!chat.llmProfileId && snapshot.saving.has(feature)) }
+    return loading ? { ...reading, status: 'loading' } : {
+        ...reading, saving, ...(saving ? { applied: appliedModel(snapshot, feature, chat.appliedLlmProfileId) } : {}),
+    }
 }
 
 /**
@@ -201,7 +241,10 @@ export function useChatModelChoice(feature: LlmFeature, chat: ChatRef, store: Mo
     const { basePath, sessionId, draftKey, workspaceId } = chat
     const ref = useMemo((): ChatRef => ({ basePath, sessionId, draftKey, workspaceId }), [basePath, sessionId, draftKey, workspaceId])
     const kept = useChatModels(ref, chats)
-    const reading = useMemo(() => readChatModelChoice(snapshot, feature, kept, enabled), [snapshot, feature, kept, enabled])
+    const reading = useMemo(() => ({
+        ...readChatModelChoice(snapshot, feature, kept, enabled),
+        panelKey: modelPanelKey(snapshot, feature + '|' + chatModelKey(ref)),
+    }), [snapshot, feature, kept, enabled, ref])
     const select = useCallback((profileId: string) => chats.pick(ref, 'llm', profileId), [chats, ref])
     const reset = useCallback(() => chats.pick(ref, 'llm', null), [chats, ref])
     const retry = useCallback(() => { void store.refresh() }, [store])
@@ -251,6 +294,13 @@ export function readDefaultChoice(snapshot: ModelContextSnapshot, enabled: Enabl
     const recommended = recommendedIds.size === 1 && onlyId ? models.get(onlyId) ?? null : null
     const runsSomething = (model: AiModel) => following.some(activity => !refusalOf(model.profile_id, activity.feature))
     return {
+        panelKey: modelPanelKey(snapshot, 'default'),
+        activities: following.filter(item => item.pick.kind === 'inherit').map(item => item.feature),
+        coverage: context.unfit,
+        ...(snapshot.saving.has('default') ? {
+            applied: snapshot.confirmed?.preferences.default_profile_id ? models.get(snapshot.confirmed.preferences.default_profile_id) ?? null : recommended,
+            appliedSeveral: !snapshot.confirmed?.preferences.default_profile_id && recommendedIds.size > 1 ? 'recommended' as const : undefined,
+        } : {}),
         feature: following[0].feature, status: 'ready', offline: snapshot.offline, name: '', canChoose: true,
         current: defaultId ? stored : recommended,
         origin: defaultId ? stored ? 'pick' : null : 'recommended',
@@ -285,15 +335,21 @@ export function readGroupChoice(snapshot: ModelContextSnapshot, features: readon
         && same(reading => reading.recommend?.chosen ?? false)
         && same(reading => reading.problem?.profile_id ?? null) && same(reading => reading.problem?.code ?? null)
     const inAll = (list: 'app' | 'own') => first[list].filter(model => present.every(reading => reading[list].some(item => item.profile_id === model.profile_id)))
-    const offered = new Set([...inAll('app'), ...inAll('own')].map(model => model.profile_id))
     const fallbackAgrees = same(reading => reading.fallback?.model?.profile_id ?? null) && same(reading => reading.fallback?.origin)
     const refused = present.map(reading => reading.fallback?.refusal).find(Boolean) ?? null
     // The app's choice for each member: the row that stores it, or (a member that follows no default) what giving up its pick leads to.
     const appRows = present.map(reading => reading.recommend ?? (reading.fallback?.origin === 'recommended' ? reading.fallback : null))
     const appAgrees = appRows.every(row => (row?.model?.profile_id ?? null) === (appRows[0]?.model?.profile_id ?? null))
     const seen = new Set<string>()
+    const members = present.map(item => item.feature)
+    const prior = members.map(feature => appliedModel(snapshot, feature))
+    const mixedBefore = prior.some(item => item?.profile_id !== prior[0]?.profile_id)
     return {
         ...first,
+        panelKey: modelPanelKey(snapshot, members.join('|')),
+        activities: members,
+        applied: mixedBefore ? null : prior[0],
+        appliedSeveral: mixedBefore ? 'mixed' : undefined,
         canChoose: present.every(reading => reading.canChoose),
         current: agree ? first.current : null,
         origin: agree ? first.origin : null,
@@ -312,12 +368,8 @@ export function readGroupChoice(snapshot: ModelContextSnapshot, features: readon
         recommendedId: same(reading => reading.recommendedId) ? first.recommendedId : null,
         app: inAll('app'), own: inAll('own'),
         // A model that cannot run one of them cannot be picked for all of them: the first reason found says why.
-        unavailable: present.flatMap(reading => [
-            ...reading.unavailable,
-            ...[...reading.app, ...reading.own].filter(model => !offered.has(model.profile_id))
-                .map(model => ({ model, refusal: present.flatMap(other => other.unavailable).find(item => item.model.profile_id === model.profile_id)?.refusal
-                    ?? { code: 'PROFILE_INCOMPATIBLE' } })),
-        ]).filter(item => !seen.has(item.model.profile_id) && !!seen.add(item.model.profile_id)),
+        unavailable: present.flatMap(reading => reading.unavailable.map(item => ({ ...item, feature: reading.feature })))
+            .filter(item => !seen.has(item.model.profile_id) && !!seen.add(item.model.profile_id)),
         saving: present.some(reading => reading.saving),
     }
 }
@@ -336,10 +388,13 @@ export function readPolicyChoice(snapshot: ModelContextSnapshot, target: LlmFeat
     if (!policy || !activity || (target !== 'default' && !enabled(target))) return { feature, status: 'hidden', offline: snapshot.offline, ...NOTHING }
     const models = new Map(context.models.map(model => [model.profile_id, model]))
     const app = context.models.filter(model => model.scope === 'system')
+    const panelKey = modelPanelKey(snapshot, 'policy|' + target)
     const defaultModel = policy.default_profile_id ? models.get(policy.default_profile_id) ?? null : null
     if (target === 'default') {
         return {
-            feature, status: 'ready', offline: snapshot.offline, name: '', canChoose: true,
+            panelKey, feature, status: 'ready', offline: snapshot.offline, name: '', canChoose: true,
+            activities: context.activities.filter(item => enabled(item.feature) && !policy.feature_profiles[item.feature]).map(item => item.feature),
+            coverage: context.unfit,
             current: defaultModel, origin: defaultModel ? 'pick' : null, pickedId: policy.default_profile_id,
             problem: policy.default_profile_id && !defaultModel
                 ? { code: 'PROFILE_UNAVAILABLE', profile_id: policy.default_profile_id, source: 'system_default', model: null }
@@ -354,7 +409,7 @@ export function readPolicyChoice(snapshot: ModelContextSnapshot, target: LlmFeat
     const used = usedId ? models.get(usedId) ?? null : null
     const refusal = usedId ? used ? refusalOf(usedId) : { code: 'PROFILE_UNAVAILABLE' } : { code: 'SYSTEM_PROFILE_NOT_CONFIGURED' }
     return {
-        feature, status: 'ready', offline: snapshot.offline, name: activity.name, canChoose: true,
+        panelKey, feature, status: 'ready', offline: snapshot.offline, name: activity.name, canChoose: true,
         current: refusal ? null : used,
         origin: refusal ? null : storedId ? 'pick' : 'default',
         pickedId: storedId,
@@ -402,16 +457,22 @@ export function useGroupChoice(features: readonly LlmFeature[], store: ModelCont
 export function usePolicyChoice(target: LlmFeature | 'default', store: ModelContextStore = modelContext): ModelChoice {
     const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
     const flags = useFeatureFlags().generation
-    // The assignment has no prediction: it is shown as saved once the server has it.
-    const [saving, setSaving] = useState(0)
+    const [proposal, setProposal] = useState<{ panelKey?: string; id: string | null } | null>(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `flags` changes when a permission does
     const reading = useMemo(() => readPolicyChoice(snapshot, target, isLlmFeatureEnabled), [snapshot, target, flags])
     const write = useCallback((profileId: string | null) => {
-        setSaving(count => count + 1)
-        return store.setPolicy(target, profileId).finally(() => setSaving(count => count - 1))
-    }, [store, target])
+        const pending = { panelKey: reading.panelKey, id: profileId }
+        setProposal(pending)
+        return store.setPolicy(target, profileId).finally(() => setProposal(held => held === pending ? null : held))
+    }, [store, target, reading.panelKey])
     const select = useCallback((profileId: string) => write(profileId), [write])
     const reset = useCallback(() => write(null), [write])
     const retry = useCallback(() => { void store.refresh() }, [store])
-    return useMemo(() => ({ ...reading, saving: saving > 0, select, reset, retry }), [reading, saving, select, reset, retry])
+    return useMemo(() => {
+        const choice = { ...reading, select, reset, retry }
+        if (!proposal || proposal.panelKey !== reading.panelKey) return choice
+        const proposed = proposal.id ? reading.app.find(model => model.profile_id === proposal.id) : reading.fallback?.model
+        return { ...choice, saving: true, applied: reading.current ?? reading.problem?.model ?? null,
+            current: proposed ?? null, pickedId: proposal.id, problem: null }
+    }, [reading, proposal, select, reset, retry])
 }

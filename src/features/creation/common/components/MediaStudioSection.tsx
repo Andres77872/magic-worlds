@@ -22,7 +22,9 @@ import { IMAGE_UPLOAD_TYPES,IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
 import { useCredits } from '@/features/credits/context'
 import { useMediaQuote } from '@/features/credits/useMediaQuote'
 import { MediaCreditHint } from '@/features/credits/MediaCreditHint'
-import { cardPrice } from '@/features/credits/imagePrice'
+import { usePortraitOrder } from '@/features/imageProfiles/usePortraitOrder'
+import { PortraitReview } from '@/features/imageProfiles/PortraitReview'
+import { builtinPortraitMessage, waitingForPortrait } from '@/features/imageProfiles/portraitSubmission'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { useBackgroundTasks } from '@/app/hooks'
 import { resolveMediaUrl, type ImageJobPublicResponse } from '@/infrastructure/api'
@@ -38,7 +40,8 @@ import { useImageModelKeys } from '@/features/imageProfiles/ImageModelPicker'
 import { ImageModelPickerView } from '@/features/imageProfiles/ImageModelPickerView'
 import { AuthContext } from '@/app/providers/AuthProvider'
 import { MusicModelPicker } from '@/features/musicModels/MusicModelPicker'
-import { selectedMusicModel, useMusicModels } from '@/shared/ai/musicModels'
+import { musicTariff } from '@/shared/ai/mediaOffers'
+import { builtinMusicChoice, matchesReviewedSong, musicModels, selectedMusicModel, useMusicModels } from '@/shared/ai/musicModels'
 import { useImageGenerationProfile, type ImageChoice, type ImageGenerationSelection } from '@/features/imageProfiles/useImageGenerationProfile'
 import type { ImageProvider } from '@/shared/types/imageProfile.types'
 import { ReadOnlyFieldset } from './ReadOnlyFieldset'
@@ -66,7 +69,7 @@ function PortraitActions({
 }) {
     const { t } = useTranslation()
     return (
-        <div className="absolute inset-0 flex items-start justify-end gap-1 rounded-xl bg-gradient-to-b from-ink-900/60 via-transparent to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+        <div className="absolute inset-0 flex items-start justify-end gap-1 rounded-xl [&>button]:shrink bg-gradient-to-b from-ink-900/60 via-transparent to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
             <IconButton label={t('creation.common.media.viewImage')} size="sm" onClick={onView} disabled={disabled}>
                 <Eye size={16} strokeWidth={1.75} />
             </IconButton>
@@ -212,17 +215,19 @@ export function MediaStudioSection({
     const [imgNotice, setImgNotice] = useState<string | null>(null)
     const [viewerOpen, setViewerOpen] = useState(false)
     const imgAbortRef = useRef<AbortController | null>(null)
-    const imageProfile = useImageGenerationProfile(isAuthenticated, imageChoice)
-    const { balance, failed: creditFailure } = useCredits()
+    const imageProfile = useImageGenerationProfile(isAuthenticated, imageChoice, workspaceId)
+    const { balance, failed: creditFailure, reload: reloadBalance } = useCredits()
+    const [songRefresh, setSongRefresh] = useState(0)
     const shown = imageProfile.selected
-    const portraitPrice = balance && shown ? cardPrice(balance, shown, cardType) : undefined
     const blocked = creditFailure || balance?.mode === 'paused'
-    const portrait = useMediaQuote(shown ? {
-        activity: 'card_image_generation', profile_id: shown.profile_id,
-        expected_row_version: shown.row_version, card_type: cardType,
-    } : null, portraitPrice)
-    const portraitBlocked = blocked || !!(imageChoice?.value && !shown) || !!portrait.refusal || !!(balance && shown && portraitPrice === undefined)
-    const portraitSuffix = portraitPrice !== undefined ? ' · ' + t('accountCredits.price', { amount: portraitPrice }) : ''
+    const order = usePortraitOrder({ api, workspaceId, profile: imageProfile, body: {
+        card_type: cardType,
+        card_id: themeTargetId || undefined,
+        name: template.name, description: template.description, subtype: template.subtype,
+        category: template.category, extra_direction: direction,
+    } })
+    const { amount: portraitPrice, estimate: portrait, blocked: portraitBlocked } = order
+    const portraitSuffix = !imageProfile.blocked && !order.recovering && portraitPrice !== undefined ? ' · ' + t('accountCredits.price', { amount: portraitPrice }) : ''
     // Busy from the click on: an unloaded image model list loads before the job starts.
     const imgBusy = imgJobBusy || imageProfile.preparing
     const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -293,13 +298,14 @@ export function MediaStudioSection({
         }
         setImgBusyKind('generate')
         // A personal profile may first ask for the user's provider key.
-        imageProfile.request((selection, byokProvider) => { void generateImage(selection, byokProvider) })
+        order.begin(generateImage)
     }
 
     const generateImage = async (selection: ImageGenerationSelection, byokProvider?: ImageProvider) => {
         // A wrong personal key is dropped so the next attempt asks for it again; a
         // gone profile or a missing key refreshes the picker (see `recover`).
         const failureCopy = (error: unknown) => {
+            if (shown?.offer) return builtinPortraitMessage(error, t)
             const code = (error as { code?: string | null }).code
             if (code === 'provider_credentials_rejected' && byokProvider) {
                 imageProfile.forgetKey(byokProvider)
@@ -308,7 +314,7 @@ export function MediaStudioSection({
             imageProfile.recover(code, (next, provider) => { void generateImage(next, provider) })
             return mediaErrorCopy(error, 'portrait', t)
         }
-        if (!api) return
+        if (!api || imgAbortRef.current) return
         const controller = new AbortController()
         imgAbortRef.current = controller
         setImgBusyKind('generate')
@@ -317,37 +323,17 @@ export function MediaStudioSection({
         setImgError(null)
         setImgNotice(null)
         try {
-            const body: CardPortraitRequest = {
-                card_type: cardType,
-                // Tags the job with the saved card so the media gallery can filter
-                // by card; unsaved cards generate untagged (gallery-wide) images.
-                card_id: themeTargetId || undefined,
-                name: template.name.trim(),
-                description: template.description?.trim() || undefined,
-                subtype: template.subtype?.trim() || undefined,
-                category: template.category,
-                extra_direction: direction.trim() || undefined,
-                ...selection,
+            const job = await order.submit(selection, controller, setImgStage)
+            if (!mountedRef.current || !order.current()) return
+            if (controller.signal.aborted) {
+                setImgNotice(t('creation.common.media.notices.imageCanceled'))
+                return
             }
-            const priced = shown && selection.image_profile_id === shown.profile_id && portraitPrice !== undefined
-            let job: ImageJobPublicResponse = await api.generateCardPortrait(body, {
-                signal: controller.signal,
-                ...(priced ? { maxCredits: portraitPrice, imageProfileVersion: shown.row_version } : {}),
-            })
-            if (job.status !== 'completed') {
-                setImgStage(job.status)
-                job = await api.waitForImageJob(job.job_id, {
-                    signal: controller.signal,
-                    onUpdate: (update) => {
-                        if (mountedRef.current) setImgStage(update.status)
-                    },
-                })
-            }
-            if (!mountedRef.current) return
+            if (!job) return
             const url = job.assets?.[0]?.url
             if (job.status === 'completed' && url) {
                 onImageUrl(url)
-            } else if (job.status === 'pending' || job.status === 'in_progress' || job.status === 'mirroring') {
+            } else if (waitingForPortrait(job)) {
                 // The local wait deadline passed but the job is still running server-side —
                 // this is "slow", not "failed".
                 setImgNotice(t('creation.common.media.errors.timeout'))
@@ -385,14 +371,26 @@ export function MediaStudioSection({
     // leave out the vocals. A visitor reads none; generating asks them to sign in first.
     const music = useMusicModels(isAuthenticated)
     const musicModel = selectedMusicModel(music.list)
-    const songPrice = musicModel && balance?.prices.songs[musicModel.alias]?.credits
-    const songUnavailable = blocked || !!musicModel?.unavailable_reason || !!(balance && musicModel && !songPrice)
-    const song = useMediaQuote(musicModel ? {
-        activity: 'theme_song_generation', model_alias: musicModel.alias,
-    } : null, songPrice)
-    const songBlocked = songUnavailable || !!song.refusal
+    const songChoice = builtinMusicChoice(music)
+    const tariff = !music.list?.selection?.problem ? musicTariff(musicModel, balance) : undefined
+    const songPrice = tariff?.credits
+    const listedPrice = musicModel && balance?.prices.songs[musicModel.alias]
+    const lengthMismatch = !!(musicModel?.offer && listedPrice && listedPrice.seconds !== musicModel.offer.duration_seconds)
     const instrumentalOffered = musicModel?.supports_instrumental ?? true
-    const instrumental = themeInstrumental && instrumentalOffered
+    const instrumentalConflict = themeInstrumental && !instrumentalOffered
+    const songUnavailable = blocked || !!songChoice?.problem || !!(balance && musicModel && !tariff)
+    const songReason = songChoice?.problem === 'duration_unsupported' ? t('aiModels.music.duration_unsupported')
+        : songChoice?.problem === 'model_retired' ? t('aiModels.selection.retired')
+            : t('aiModels.music.chooseAnother')
+    const songPending = isAuthenticated && !songChoice?.executable
+    const song = useMediaQuote(musicModel && !songUnavailable && !instrumentalConflict && !songPending ? {
+        activity: 'theme_song_generation', model_alias: musicModel.alias,
+        ...(musicModel.offer && { expected_offering_revision: musicModel.offer.offering_revision }),
+    } : null, songPrice, songRefresh, musicModel?.offer)
+    const songBlocked = songUnavailable || instrumentalConflict || songPending || !!song.refusal
+        || !!(musicModel?.offer && !song.quote)
+    const currentQuote = useRef(song.quote)
+    useEffect(() => { currentQuote.current = song.quote }, [song.quote])
 
     // A song for this card still composing, as the app's task list tracks it: the job started here, or one started
     // before this creator was opened (left and came back, another tab). Generate stays busy until it ends, so a
@@ -483,11 +481,17 @@ export function MediaStudioSection({
             }
             const themeFor = template.name.trim() || t('creation.common.media.notices.defaultThemeTarget', { noun })
             const description = songDirection.trim() || t('creation.common.media.notices.defaultThemeDescription', { name: themeFor })
-            // The model shown in the picker. Before the list is in, none is named and the server uses the caller's
-            // remembered model, else its default.
+            // A card save can outlive the quote, the selection or the login.
+            const current = await musicModels.current(music)
+            if (!mountedRef.current || controller.signal.aborted) return
+            if (!matchesReviewedSong(music.confirmed, current) || currentQuote.current !== song.quote) {
+                setThemeError(t('aiModels.music.reviewBeforeComposing'))
+                return
+            }
             const job = await api.generateThemeSong(
-                { target_type: cardType, target_id: targetId, description, ...(musicModel ? { model_alias: musicModel.alias } : {}), instrumental },
-                { signal: controller.signal, ...(songPrice ? { maxCredits: songPrice } : {}) },
+                { target_type: cardType, target_id: targetId, description, ...(musicModel ? { model_alias: musicModel.alias } : {}), instrumental: themeInstrumental },
+                { signal: controller.signal, ...(songPrice ? { maxCredits: songPrice } : {}),
+                    ...(musicModel?.offer && { offeringRevision: musicModel.offer.offering_revision }) },
             )
             if (!mountedRef.current) return
             registerThemeSongJob(job)
@@ -533,11 +537,12 @@ export function MediaStudioSection({
                 <ImageModelPickerView variant="field" status={imageProfile.failed ? 'failed' : imageProfile.loaded ? 'ready' : 'loading'}
                     models={imageProfile.profiles} known={imageProfile.known} value={imageProfile.chosen} defaultId={imageProfile.defaultId}
                     follows={imageProfile.follows} problem={imageProfile.problem} keys={imageKeys} disabled={imgBusy} isRoot={isRoot}
+                    refreshFailed={imageProfile.blocked && imageProfile.refreshFailed}
                     onChange={imageProfile.select} onRetry={imageProfile.reload} />
-                {imageChoice?.value && imageProfile.loaded && !shown &&
-                    <p role="status" className="text-label text-amber-500">{t('imageProfiles.errors.IMAGE_PROFILE_UNAVAILABLE')}</p>}
+                {order.reason && (imageProfile.blocked || !!imageChoice?.value || !!shown?.offer) && !order.recovering &&
+                    <p role="status" className="text-label text-amber-500">{t(order.reason)}</p>}
             </Field>
-            <MediaCreditHint estimate={portrait} />
+            {!order.recovering && <MediaCreditHint estimate={portrait} onRetry={shown?.offer && order.refreshPrice} />}
             {cardType === 'character' && shown && shown.supports_character_reference === false &&
                 <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.textOnly')}</p>}
             {writerRow('image_prompt', t('aiModels.image.writer'), imgBusy)}
@@ -550,8 +555,9 @@ export function MediaStudioSection({
         <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-end gap-3">
                 {isAuthenticated && (
-                    <div className="min-w-[14rem] flex-1">
-                        <Field label={t('aiModels.music.label')}>
+                    <div className="min-w-[min(14rem,100%)] flex-1">
+                        <Field label={t('aiModels.music.label')} helper={musicModel?.offer?.duration_mode === 'maximum'
+                            && !songUnavailable && songPrice && t('aiModels.music.fixedPrice')}>
                             <MusicModelPicker variant="field" disabled={themeBusy} />
                         </Field>
                     </div>
@@ -560,19 +566,27 @@ export function MediaStudioSection({
                     <span>{t('creation.common.media.instrumentalLabel')}</span>
                     <Switch
                         size="sm"
-                        checked={instrumental}
+                        checked={themeInstrumental}
                         onChange={setThemeInstrumental}
-                        disabled={themeBusy || !instrumentalOffered}
+                        disabled={themeBusy || (!instrumentalOffered && !themeInstrumental)}
                         aria-label={t('creation.common.media.instrumentalLabel')}
                     />
                 </div>
             </div>
-            {songUnavailable
-                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.chooseAnother')}</p>
+            {lengthMismatch
+                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.lengthMismatch', { seconds: musicModel?.offer?.duration_seconds })}</p>
+                : songUnavailable
+                ? <p role="status" className="font-ui text-caption text-amber-500">{songReason}</p>
+                : instrumentalConflict
+                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.keepInstrumental', { name: musicModel?.name })}</p>
                 : !instrumentalOffered && musicModel
                 ? <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalUnsupported', { name: musicModel.name })}</p>
-                : instrumental && <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
-            <MediaCreditHint estimate={song} />
+                : themeInstrumental && <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
+            <MediaCreditHint estimate={lengthMismatch ? { changed: true } : song} onRetry={musicModel?.offer && (() => {
+                reloadBalance()
+                music.reload()
+                setSongRefresh(n => n + 1)
+            })} />
             {writerRow('theme_song_writer', t('aiModels.music.writer'), themeBusy)}
         </div>
     )
@@ -662,6 +676,7 @@ export function MediaStudioSection({
                 onChange={handleFileChange}
             />
             <ImageLightbox open={viewerOpen} src={resolvedImage} alt={template.name} onClose={() => setViewerOpen(false)} />
+            <PortraitReview review={order.review} run={generateImage} disabled={readOnly || imgBusy || !isAuthenticated} />
             <ImageKeyDialog provider={imageProfile.keyPrompt} onSubmit={imageProfile.submitKey} onCancel={imageProfile.cancelKey} />
         </>
     )
@@ -716,7 +731,7 @@ export function MediaStudioSection({
                     ) : (
                         <>
                             <Button variant="arcane" size="sm" full disabled={portraitBlocked} onClick={handleGenerateImage} iconLeft={<Icon icon={Sparkles} size={15} />}>
-                                {resolvedImage
+                                {order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage
                                     ? t('creation.common.media.regenerateImage', { label: imageLabel.toLowerCase() })
                                     : t('creation.common.media.generateImage', { label: imageLabel.toLowerCase() })}{portraitSuffix}
                             </Button>
@@ -866,7 +881,7 @@ export function MediaStudioSection({
                                     disabled={imgBusy || portraitBlocked}
                                     iconLeft={<Icon icon={Sparkles} size={16} />}
                                 >
-                                    {imgBusy ? imgBusyLabel : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}{!imgBusy && portraitSuffix}
+                                    {imgBusy ? imgBusyLabel : order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}{!imgBusy && portraitSuffix}
                                 </Button>
                             </div>
                         </div>

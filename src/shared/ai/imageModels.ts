@@ -16,187 +16,71 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import type { ImageProfile, ImageProfileList } from '@/shared/types/imageProfile.types'
+import { builtinImageChoice, canUseImage } from './mediaOffers'
+import { mediaSelectionSync, type SelectionSync } from './mediaSelectionSync'
+import { createMediaSelectionStore, MEDIA_FRESH_MS, type MediaSnapshot, type SelectionSession } from './mediaSelectionStore'
 
-/**
- * How long a list is used without asking the server whether it changed. The same window as the model context:
- * long enough that opening two screens in a row costs one read, short enough that another tab's change shows soon.
- */
-export const IMAGE_MODELS_FRESH_MS = 30_000
-
-/** `unavailable`: image generation is switched off on this server. */
-export type ImageModelsStatus = 'idle' | 'loading' | 'ready' | 'failed' | 'unavailable'
-
-export interface ImageModelsSnapshot {
-    accountKey: string | null
-    /** Null until the first read lands. With a default being saved, it already reads as it will. */
-    list: ImageProfileList | null
-    status: ImageModelsStatus
-    /** A change of default is on its way to the server. */
-    saving: boolean
-}
+export const IMAGE_MODELS_FRESH_MS = MEDIA_FRESH_MS
+export type ImageModelsSnapshot = MediaSnapshot<ImageProfileList>
+export type ImageModelsStatus = ImageModelsSnapshot['status']
 
 export interface ImageModelsDeps {
     api: Pick<typeof apiService, 'getImageProfiles' | 'setImagePreference'>
-    session: { getSnapshot(): { accountKey: string | null; sessionPhase: string }; subscribe(listener: () => void): () => void }
+    session: SelectionSession
+    sync?: SelectionSync
     now: () => number
 }
 
 /** Profiles that can run now. */
 export function runnableImageModels(list: ImageProfileList | null): ImageProfile[] {
-    return (list?.items ?? []).filter(profile => profile.status === 'active' && profile.available)
+    return (list?.items ?? []).filter(profile => canUseImage(profile, 'card_image_generation'))
+}
+
+/** A pending account preference is displayable but cannot authorize an inherited scene. */
+export function sceneDefaultChoice(snapshot: ImageModelsSnapshot) {
+    const { list, saving, refreshFailed } = snapshot
+    if (!list?.scene_default) return null
+    const scene = list.scene_default
+    const model = list.items.find(row => row.profile_id === scene.effective_profile_id)
+    return model ? builtinImageChoice(model, 'image_generation', {
+        pick: list.user_default_profile_id, origin: scene.origin, saving, stale: refreshFailed,
+    }) : null
 }
 
 export function createImageModelsStore(deps: ImageModelsDeps) {
-    const listeners = new Set<() => void>()
-    /** The account the list belongs to; null while signed out. */
-    let accountKey = owner()
-    /** Bumped when the account changes: every answer that started before it is dropped. */
-    let epoch = 0
-    let confirmed: ImageProfileList | null = null
-    let fetchedAt = 0
-    let stale = false
-    let reading: Promise<void> | null = null
-    let failure: 'failed' | 'unavailable' | null = null
-    /** The default being saved: `undefined` when none is. */
-    let pendingDefault: string | null | undefined
-    /** Bumped by every confirmed write: a read that started before one must not put older state back. */
-    let writes = 0
-    let snapshot = build()
-    // Followed for the life of the store, not only while a control is mounted: a list read for one account is
-    // dropped the moment that account signs out, whether or not anything is showing it.
-    deps.session.subscribe(syncAccount)
-
-    function signedIn(): boolean { return deps.session.getSnapshot().sessionPhase === 'authenticated' }
-    function owner(): string | null { return signedIn() ? deps.session.getSnapshot().accountKey : null }
-
-    function build(): ImageModelsSnapshot {
-        let list = confirmed
-        if (list && pendingDefault !== undefined) {
-            // What the list will read once the default is saved: the server's own order, on what is listed.
+    const store = createMediaSelectionStore<ImageProfileList>({
+        session: deps.session, now: deps.now, sync: deps.sync,
+        intent: list => list.user_default_profile_id,
+        destination(list, value) {
+            const model = runnableImageModels(list).find(row => row.profile_id === value)
+            return model && JSON.stringify([model.row_version, model.offer?.offering_revision])
+        },
+        read: held => deps.api.getImageProfiles(held),
+        write: (value, version) => version
+            ? deps.api.setImagePreference(value, version)
+            : deps.api.setImagePreference(value),
+        preview(list, value) {
             const runnable = new Set(runnableImageModels(list).map(profile => profile.profile_id))
-            const effective = [pendingDefault, list.system_default_profile_id].find(id => id && runnable.has(id)) ?? null
-            list = { ...list, user_default_profile_id: pendingDefault, effective_default_profile_id: effective, default_problem: null }
-        }
-        return {
-            accountKey, list, saving: pendingDefault !== undefined,
-            status: list ? 'ready' : failure ?? (reading ? 'loading' : 'idle'),
-        }
-    }
-
-    function emit(): void {
-        snapshot = build()
-        for (const listener of listeners) listener()
-    }
-
-    function syncAccount(): void {
-        const current = owner()
-        if (current === accountKey) return
-        accountKey = current
-        epoch += 1
-        confirmed = null
-        fetchedAt = 0
-        stale = false
-        reading = null
-        failure = null
-        pendingDefault = undefined
-        emit()
-        if (listeners.size > 0) void revalidate()
-    }
-
-    /** Reads the list unless a read is under way or the one held is still fresh. */
-    function revalidate(force = false): Promise<void> {
-        syncAccount()
-        if (!signedIn()) return Promise.resolve()
-        if (reading) return reading
-        if (!force && !stale && confirmed && deps.now() - fetchedAt < IMAGE_MODELS_FRESH_MS) return Promise.resolve()
-        const started = epoch
-        const writesBefore = writes
-        stale = false
-        const run = deps.api.getImageProfiles(confirmed ?? undefined).then(list => {
-            if (epoch !== started) return
-            // A default was confirmed, or is being saved, since this read began: its answer is the newer list.
-            if (writes === writesBefore && pendingDefault === undefined) confirmed = list
-            fetchedAt = deps.now()
-            failure = null
-        }, (error: unknown) => {
-            if (epoch !== started) return
-            // 503: image generation is off here. Anything else is a read that can be tried again.
-            failure = (error as { status?: unknown } | null)?.status === 503 ? 'unavailable' : 'failed'
-        }).finally(() => {
-            if (epoch !== started) return
-            reading = null
-            emit()
-        })
-        reading = run
-        if (!confirmed) emit()
-        return run
-    }
-
-    return {
-        subscribe(listener: () => void): () => void {
-            listeners.add(listener)
-            return () => { listeners.delete(listener) }
+            const effective = [value, list.system_default_profile_id].find(id => id && runnable.has(id)) ?? null
+            const scene = [value, list.system_default_profile_id].find(id => id && list.items.some(row =>
+                row.profile_id === id && row.scope === 'system' && canUseImage(row, 'image_generation'))) ?? null
+            return { ...list, user_default_profile_id: value, effective_default_profile_id: effective, default_problem: null,
+                ...(list.scene_default && { scene_default: {
+                    effective_profile_id: scene, origin: !scene ? 'unavailable' : scene === value ? 'user_default' : 'system_default',
+                    skipped_profile_id: scene === value ? null : value,
+                } }),
+                ...(list.selection && { selection: { ...list.selection,
+                    origin: !effective ? 'unavailable' : effective === value ? 'user_default' : 'system_default',
+                    pick: value ? { kind: 'profile', profile_id: value } : { kind: 'inherit' },
+                } }) }
         },
-        getSnapshot(): ImageModelsSnapshot { return snapshot },
-
-        /** Reads the list if none is held or the one held is no longer fresh. Never rejects: the snapshot says how it went. */
-        load(): Promise<void> { return revalidate() },
-
-        /** Asks the server again now (a retry, or after something changed the list). */
-        refresh(): Promise<void> { return revalidate(true) },
-
-        /** Something changed the image models (one was saved or archived): the next reader asks the server. */
-        invalidate(): void {
-            stale = true
-            if (listeners.size > 0) void revalidate()
-        },
-
-        /** The list, for code that is about to generate: the one held, or the first read. Null when it cannot be read. */
-        async current(): Promise<ImageProfileList | null> {
-            syncAccount()
-            if (!confirmed) await revalidate()
-            return snapshot.list
-        },
-
-        /** A list the server just answered with (the answer to a write made elsewhere, such as root's console). */
-        accept(list: ImageProfileList): void {
-            syncAccount()
-            confirmed = list
-            fetchedAt = deps.now()
-            failure = null
-            writes += 1
-            emit()
-        },
-
-        /**
-         * Makes `profileId` the caller's default image model (`null`: follow the app's). Shown at once; the server's
-         * answer replaces it. Rejects with the server's reason, and the previous default is shown again.
-         */
-        async setDefault(profileId: string | null): Promise<void> {
-            syncAccount()
-            const started = epoch
-            pendingDefault = profileId
-            emit()
-            try {
-                const list = await deps.api.setImagePreference(profileId)
-                if (epoch !== started) return
-                confirmed = list
-                fetchedAt = deps.now()
-                failure = null
-                writes += 1
-            } finally {
-                if (epoch === started) {
-                    if (pendingDefault === profileId) pendingDefault = undefined
-                    emit()
-                }
-            }
-        },
-    }
+    })
+    return { ...store, setDefault: store.choose }
 }
 
 export type ImageModelsStore = ReturnType<typeof createImageModelsStore>
 
-export const imageModels = createImageModelsStore({ api: apiService, session: authSession, now: () => Date.now() })
+export const imageModels = createImageModelsStore({ api: apiService, session: authSession, now: () => Date.now(), sync: mediaSelectionSync('image') })
 
 /**
  * The shared image model list. `enabled: false` reads nothing (a control that is not shown yet). Any number of

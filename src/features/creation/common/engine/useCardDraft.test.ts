@@ -7,6 +7,7 @@ import {
     TEST_WORKSPACE_ID,
     type WorkspaceTestState,
 } from '@/shared/hooks/testing/workspaceTestUtils'
+import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { useCardDraft } from './useCardDraft'
 
 // Workspace R1: the committed workspace's scoped client inherits the singleton spies below.
@@ -86,6 +87,25 @@ describe('useCardDraft', () => {
         expect(ok).toBe(true)
         expect(save).toHaveBeenCalledWith('item', 'c3', { name: 'Edited' }, undefined)
         await waitFor(() => expect(result.current.hasDraft).toBe(true))
+    })
+
+    it('shows an adventure template’s published body for `latest`, never its pending draft', async () => {
+        setTestFeatureFlags({ adventures: true })
+        vi.spyOn(apiService, 'getCardDraft').mockResolvedValue({
+            id: 't1', description: 'Draft premise', is_draft: true, based_on_version_number: 2, latest_version_number: 2,
+        })
+        const read = vi.spyOn(apiService, 'getAdventureTemplate').mockResolvedValue({ id: 't1', description: 'Published premise', latest_version_number: 2 })
+        const onDraftLoaded = vi.fn()
+        const { result } = renderHook(() =>
+            useCardDraft({ cardType: 'adventure_template', cardId: 't1', version: 'latest', onDraftLoaded }),
+        )
+
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ description: 'Published premise' })))
+        expect(read).toHaveBeenCalledWith('t1')
+        expect(calledInWorkspace(read)).toBe(TEST_WORKSPACE_ID)
+        // The pending draft still drives the draft badge.
+        expect(result.current.hasDraft).toBe(true)
+        expect(result.current.isHistorical).toBe(false)
     })
 
     it('publish promotes the draft and clears hasDraft', async () => {

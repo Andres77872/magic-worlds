@@ -10,8 +10,8 @@
  *
  * A pure view: the host says what is picked and receives the change.
  */
-import { useMemo, type ReactNode } from 'react'
-import { imagePriceText, imageTariff } from '@/features/credits/imagePrice'
+import { useMemo, type ReactNode, type RefObject } from 'react'
+import { cardPriceRange, imagePriceText, imageTariff, type SceneSurface } from '@/features/credits/imagePrice'
 import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ImageIcon, KeyRound } from 'lucide-react'
@@ -36,8 +36,10 @@ export interface ImageModelKeys {
 
 export interface ImageModelPickerViewProps {
     variant?: 'chip' | 'field'
-    /** Show text and reference prices only where a character scene can use both. */
-    forCharacterScene?: boolean
+    /** Both chat surfaces use scene eligibility. Only character chats accept references. */
+    scene?: SceneSurface
+    /** Use the host's pricing guidance when the tariff depends on the selected operation and inputs. */
+    priceNote?: string
     /** The control's name. Defaults to "Image model". */
     label?: string
     status: 'loading' | 'ready' | 'failed'
@@ -55,75 +57,101 @@ export interface ImageModelPickerViewProps {
     problem?: ImageDefaultProblem | null
     keys: ImageModelKeys
     saving?: boolean
+    refreshFailed?: boolean
     disabled?: boolean
     isRoot?: boolean
+    /** The app default itself cannot inherit or use personal destinations. */
+    systemDefault?: boolean
     /** Said under the rows: what the pick applies to. */
     note?: string
     /** More detail under the rows (root: the model that writes the prompt). */
     extra?: ReactNode
-    onChange: (profileId: string | null) => void
+    onChange: (profileId: string | null) => void | Promise<boolean | undefined>
+    triggerRef?: RefObject<HTMLButtonElement | null>
     onRetry?: () => void
     onManage?: () => void
     defaultOpen?: boolean
     className?: string
 }
 
-export function ImageModelPickerView({ variant = 'field', forCharacterScene, label, status, models, known, value, defaultId, follows, problem = null, keys,
-    saving = false, disabled = false, isRoot = false, note, extra, onChange, onRetry, onManage, defaultOpen = false, className }: ImageModelPickerViewProps) {
+export function ImageModelPickerView({ variant = 'field', scene, priceNote, label, status, models, known, value, defaultId, follows, problem = null, keys,
+    saving = false, refreshFailed = false, disabled = false, isRoot = false, systemDefault = false, note, extra, triggerRef, onChange, onRetry, onManage, defaultOpen = false, className }: ImageModelPickerViewProps) {
     const { t } = useTranslation()
     const title = label ?? t('aiModels.image.label')
-    const chosen = value ? models.find(profile => profile.profile_id === value) : undefined
+    const missing = value && !models.some(row => row.profile_id === value)
+        ? known?.find(row => row.profile_id === value && row.offer) : undefined
+    const chosen = value ? models.find(profile => profile.profile_id === value) ?? missing : undefined
     const fallback = defaultId ? models.find(profile => profile.profile_id === defaultId) : undefined
-    const active = chosen ?? fallback
-    const providerName = (profile: ImageProfile) => profile.key_endpoint?.label ?? t(`imageProfiles.providers.${profile.provider}`)
+    // A removed pick must not look like an accepted recommendation.
+    // Keeping its id also lets the user explicitly select the Follow row.
+    const retired = value && !chosen && (known ?? models).some(row => row.offer)
+    const active = retired ? undefined : chosen ?? fallback
+    const providerName = (profile: ImageProfile) => profile.offer?.provider_name ?? profile.key_endpoint?.label ?? t(`imageProfiles.providers.${profile.provider}`)
     const { balance } = useCredits()
     const price = (profile: ImageProfile) => {
         if (profile.credential_mode === 'user_byok') return t('aiModels.image.byok')
-        return imagePriceText(balance, profile, t, forCharacterScene)
+        return priceNote ?? imagePriceText(balance, profile, t, scene)
     }
     const needsKey = (profile: ImageProfile | undefined) => profile?.credential_mode === 'user_byok' && !keys.held.includes(profile.provider)
 
     const groups = useMemo((): ComboboxGroup[] => {
+        const reason = (profile: ImageProfile) => (scene
+            ? profile.offer?.uses.image_generation : profile.offer?.uses.card_image_generation)?.reason
+        const detail = (profile: ImageProfile) => {
+            const code = reason(profile)
+            return [profile.offer?.provider_name, profile.model_display_name ?? profile.model_id,
+                code ? t(`aiModels.selection.${code}`) : !profile.available ? t('imageProfiles.card.unavailable') : price(profile)].filter(Boolean).join(' · ')
+        }
         const option = (profile: ImageProfile): ComboboxOption => ({
             value: profile.profile_id, label: profile.name,
-            disabled: !!balance && profile.credential_mode === 'platform' && !imageTariff(balance, profile),
-            description: `${profile.model_display_name ?? profile.model_id} · ${price(profile)}`,
+            disabled: !profile.available || !!reason(profile) || (!!balance && profile.credential_mode === 'platform' && !imageTariff(balance, profile)),
+            description: detail(profile),
             keywords: [profile.model_display_name ?? '', profile.model_id, profile.provider],
             trailing: profile.credential_mode === 'user_byok' && !keys.held.includes(profile.provider)
                 ? <Badge tone="neutral" icon={<Icon icon={KeyRound} size={11} />}>{t('aiModels.image.state.needsKey')}</Badge> : undefined,
         })
-        // The model the first row leads to is not listed a second time, unless it is also the pick.
-        const listed = (profile: ImageProfile) => profile.profile_id !== fallback?.profile_id || profile.profile_id === value
+        if (systemDefault) return [{ id: 'app', options: models.filter(row => row.scope === 'system').map(option) }]
+        // With v2, fixing the recommended model and following future changes are different choices.
+        const listed = (profile: ImageProfile) => !!profile.offer || profile.profile_id !== fallback?.profile_id || profile.profile_id === value
+        const unavailable = known?.filter(profile => profile.offer && profile.status === 'active' && reason(profile)
+            && !models.some(model => model.profile_id === profile.profile_id)) ?? []
         return [
             { id: 'follow', label: t(`aiModels.image.groups.${follows}`), options: [{
                 value: FOLLOW,
-                label: fallback?.name ?? t(`aiModels.origin.${follows}`),
-                description: fallback ? `${t(`aiModels.image.follow.${follows}`)} · ${fallback.model_display_name ?? fallback.model_id} · ${price(fallback)}`
+                label: fallback?.offer ? t(`aiModels.image.follow.${follows}`) : fallback?.name ?? t(`aiModels.origin.${follows}`),
+                description: fallback?.offer ? `${fallback.name} · ${detail(fallback)}` : fallback ? `${t(`aiModels.image.follow.${follows}`)} · ${fallback.model_display_name ?? fallback.model_id} · ${price(fallback)}`
                     : t('aiModels.image.follow.none'),
                 keywords: [fallback?.model_display_name ?? '', t(`aiModels.origin.${follows}`)],
-                disabled: !fallback || (!!balance && fallback.credential_mode === 'platform' && !imageTariff(balance, fallback)),
+                disabled: !fallback || !!reason(fallback) || (!!balance && fallback.credential_mode === 'platform' && !imageTariff(balance, fallback)),
             }] },
-            { id: 'app', label: t('aiModels.image.groups.app'), options: models.filter(profile => profile.scope === 'system' && listed(profile)).map(option) },
+            { id: 'app', label: t('aiModels.image.groups.app'), options: [...models, ...unavailable].filter(profile => profile.scope === 'system' && listed(profile)).map(option) },
             { id: 'own', label: t('aiModels.image.groups.own'), options: models.filter(profile => profile.scope === 'user' && listed(profile)).map(option) },
         ]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- price reads the current balance and translator
-    }, [models, fallback, value, follows, keys.held, t, balance, forCharacterScene])
+    }, [models, known, fallback, value, follows, keys.held, t, balance, scene, priceNote, systemDefault])
 
-    const shown: { name: string; state?: string; tone?: PickerTone } = status === 'failed'
+    const amount = active?.offer && balance && !priceNote && !scene && !missing ? cardPriceRange(balance, active) : undefined
+    const shown: { name: string; price?: string; state?: string; tone?: PickerTone } = status === 'failed'
         ? { name: t('aiModels.trigger.fallback'), state: t('aiModels.image.state.failed'), tone: 'muted' }
+        : retired ? { name: t('aiModels.selection.retiredLabel'), state: t('aiModels.selection.blocked'), tone: 'amber' }
         : !active ? { name: t('aiModels.image.notSet'), state: t('aiModels.image.state.notSet'), tone: 'red' }
             // Character scenes show both prices in the menu and at confirmation.
             // Keep the closed control readable on small screens.
-            : { name: balance && (!forCharacterScene || active.credential_mode === 'user_byok')
+            : { name: !priceNote && !active.offer && balance && (scene !== 'character' || active.credential_mode === 'user_byok')
                     ? active.name + ' · ' + price(active) : active.name,
-                state: saving ? t('aiModels.image.state.saving') : needsKey(active) ? t('aiModels.image.state.needsKey')
+                price: amount != null ? t('accountCredits.price', { amount }) : undefined,
+                state: saving ? t('aiModels.image.state.saving') : refreshFailed || missing ? t('aiModels.selection.blocked') : needsKey(active) ? t('aiModels.image.state.needsKey')
                     : chosen ? undefined : t(`aiModels.image.state.${follows}`),
-                tone: needsKey(active) ? 'amber' : 'model' }
+                tone: refreshFailed || missing || needsKey(active) ? 'amber' : 'model' }
 
     const reason = (code: string) => t(`aiModels.image.reason.${code}`, { defaultValue: t('aiModels.image.reason.other') })
     // A default that was passed over matters while it is what would run: when a model is picked here, it is not.
     const passed = problem?.profile_id ? (known ?? models).find(profile => profile.profile_id === problem.profile_id) : undefined
-    const problemText = !problem || chosen ? null
+    const problemText = !problem || (chosen && !missing) ? null
+        : scene && passed?.offer?.uses.image_generation.reason === 'unsupported_use' && fallback
+            ? t('aiModels.selection.sceneFallback', { saved: passed.name, used: fallback.name, price: price(fallback) })
+        : problem.source === 'user_default' && fallback?.offer
+            ? t('aiModels.selection.review', { name: fallback.name, price: price(fallback) })
         : problem.source === 'user_default' && fallback
             ? passed ? t('aiModels.image.problem.passed', { name: passed.name, reason: reason(problem.code), used: fallback.name, price: price(fallback) })
                 : t('aiModels.image.problem.passedUnknown', { used: fallback.name, price: price(fallback) })
@@ -131,7 +159,10 @@ export function ImageModelPickerView({ variant = 'field', forCharacterScene, lab
                 : problem.profile_id ? t('aiModels.image.problem.app', { reason: reason(problem.code) })
                     : t(isRoot ? 'aiModels.image.problem.notSetRoot' : 'aiModels.image.problem.notSet')
 
-    const notes = problemText && <Callout tone={fallback ? 'warning' : 'danger'} role="status" className="mx-3 mb-2 shrink-0"
+    const notes = refreshFailed ? <div className="flex items-center gap-2 px-3 pb-2">
+        <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.selection.stale')}</p>
+        {onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{t('aiModels.retry')}</Button>}
+    </div> : problemText && <Callout tone={fallback ? 'warning' : 'danger'} role="status" className="mx-3 mb-2 shrink-0"
         icon={<Icon icon={AlertTriangle} size={14} />}>{problemText}</Callout>
 
     const ownKey = active?.credential_mode === 'user_byok' ? active : undefined
@@ -153,8 +184,8 @@ export function ImageModelPickerView({ variant = 'field', forCharacterScene, lab
         {extra}
     </div>
 
-    return <PickerView variant={variant} label={title} status={status} icon={ImageIcon} groups={groups}
-        value={chosen ? chosen.profile_id : FOLLOW} shown={shown} saving={saving} disabled={disabled}
+    return <PickerView triggerRef={triggerRef} variant={variant} label={title} status={status} icon={ImageIcon} groups={groups}
+        value={value ?? FOLLOW} shown={shown} saving={saving} disabled={disabled}
         notes={notes || undefined} detail={detail || undefined}
         onChange={next => onChange(next === FOLLOW ? null : next)}
         // A model that still needs its key keeps the panel open: the key is entered right there.

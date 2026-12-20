@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { builtinText } from '@/test/fixtures/builtinText'
+import { CreditsContext } from '@/features/credits/context'
+import { fixtureContext } from '@/features/credits/credit.fixtures'
 import { ActivityRows } from './ActivityRows'
 import { grantStoryFeatures, memberStoryContext, rootStoryContext, storyModelStore } from './aiSettingsStoryKit'
 
 /** The rows over a model context kept in the story: a change is saved there and can be undone. */
-function RowsDemo({ scope }: { scope: 'personal' | 'app' }) {
-    const [store] = useState(() => storyModelStore(scope === 'app' ? rootStoryContext() : memberStoryContext()))
+function RowsDemo({ scope, builtin = false }: { scope: 'personal' | 'app'; builtin?: boolean }) {
+    const [store] = useState(() => storyModelStore(builtin ? builtinText() : scope === 'app' ? rootStoryContext() : memberStoryContext()))
     return <div className="mx-auto w-full max-w-3xl"><ActivityRows scope={scope} isRoot={scope === 'app'} store={store} /></div>
 }
 
@@ -29,3 +32,9 @@ type Story = StoryObj<typeof meta>
 export const Personal: Story = {}
 /** Root’s list of what the app assigns: every activity on its own row, by group. */
 export const AppPolicy: Story = { args: { scope: 'app' } }
+
+/** Different intentions within roleplay. Pick once for the group, then undo all three intentions. */
+export const BuiltinMixed: Story = {
+    args: { builtin: true },
+    decorators: [Story => <CreditsContext.Provider value={fixtureContext}><Story /></CreditsContext.Provider>],
+}

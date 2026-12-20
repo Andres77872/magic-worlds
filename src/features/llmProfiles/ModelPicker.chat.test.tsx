@@ -8,6 +8,7 @@ import { parseAiContext } from '@/infrastructure/api/aiContext'
 import { authSession } from '@/infrastructure/api/authSession'
 import { chatModels, type ChatRef } from '@/shared/ai/chatModels'
 import memberWire from '@/test/fixtures/aiContext.member.json'
+import { builtinText } from '@/test/fixtures/builtinText'
 import { ModelPicker } from './ModelPicker'
 
 const member = parseAiContext(JSON.parse(JSON.stringify(memberWire)))
@@ -107,4 +108,32 @@ describe('the model picker of a chat', () => {
         fireEvent.click(await trigger(/^Model for Adventure chat: My writer$/))
         expect(within(panel()).queryByRole('group', { name: 'Use for' })).toBeNull()
     })
+})
+
+it.each(['chat_adventure', 'chat_character', 'chat_group'] as const)('keeps a delayed builtin pick in its original %s chat', async feature => {
+    const document = builtinText()
+    vi.mocked(apiService.getAiContext).mockResolvedValue(document)
+    const current = { ...chat, basePath: feature === 'chat_adventure' ? 'adventure-sessions' as const : 'character-chats' as const }
+    const next = { ...current, sessionId: 42 }
+    const [left, right] = document.models
+    let release!: () => void
+    vi.mocked(apiService.setChatLlmSelection).mockImplementationOnce(() => new Promise(resolve => {
+        release = () => resolve({ llm_profile_id: right.profile_id, image_profile_id: null })
+    }))
+    chatModels.reading(current)({ llm_profile_id: left.profile_id, image_profile_id: null })
+    chatModels.reading(next)({ llm_profile_id: left.profile_id, image_profile_id: null })
+    const { rerender } = render(<ModelPicker feature={feature} chat={current} />)
+    fireEvent.click(await trigger(/^Model for .*Atlas.*OpenRouter/))
+    const fixed = within(screen.getByRole('group', { name: 'App models' }))
+    fireEvent.click(fixed.getByRole('option', { name: /Atlas.*Northern Star/ }))
+    await waitFor(() => expect(apiService.setChatLlmSelection).toHaveBeenCalledExactlyOnceWith(current.basePath, 7, right.profile_id))
+    fireEvent.click(await trigger(/^Model for .*OpenRouter.*Saving.*Northern Star/))
+    rerender(<ModelPicker feature={feature} chat={next} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => release())
+    expect(await trigger(/^Model for .*Atlas.*OpenRouter/)).toBeInTheDocument()
+    expect(chatModels.read(current).llmProfileId).toBe(right.profile_id)
+    expect(chatModels.read(next).llmProfileId).toBe(left.profile_id)
+    expect(apiService.pickAiModel).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Model changed to/)).toBeNull()
 })

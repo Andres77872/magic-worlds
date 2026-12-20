@@ -55,6 +55,7 @@ import { llmProfilesEn } from './llmProfiles'
 import { aiModelsEn } from './aiModels'
 import { aiSettingsEn } from './aiSettings'
 import { imageProfilesEn } from './imageProfiles'
+import { builtinAdminEn } from './builtinAdmin'
 import { adminVoicesEn } from './adminVoices'
 import { workspacesEn } from './workspaces'
 import { libraryEn, workspaceUiEn } from './library'
@@ -89,6 +90,7 @@ export const en = {
     aiModels: aiModelsEn,
     aiSettings: aiSettingsEn,
     imageProfiles: imageProfilesEn,
+    builtinAdmin: builtinAdminEn,
     workspaces: workspacesEn,
     library: libraryEn,
     workspaceUi: workspaceUiEn,
@@ -266,12 +268,12 @@ export const en = {
                 emptyTitle: 'No lorebooks attached',
                 emptyDescription: 'Attach lorebooks to make their linked entries available in future replies.',
                 linked: 'Linked',
-                linkedDescription: 'Follows saved lorebook edits',
+                linkedDescription: 'Follows the lorebook each time you publish it',
                 unknownLorebook: 'Unavailable lorebook',
                 removeAria: 'Remove {{name}}',
                 drawerEyebrow: 'Lorebooks',
                 drawerTitle: 'Add lorebooks',
-                drawerHint: 'Linked lorebooks follow future edits in your library.',
+                drawerHint: 'Linked lorebooks follow each version you publish in your library.',
                 searchPlaceholder: 'Search lorebooks…',
                 inSession: 'Attached',
                 noLorebooks: 'No saved lorebooks yet',
@@ -371,7 +373,6 @@ export const en = {
                         draft: 'draft',
                     },
                     notices: {
-                        updated: 'Lorebook updated.',
                         created: 'Lorebook created.',
                         updatedByAssistant: 'Lorebook updated by assistant.',
                         createdByAssistant: 'Lorebook created by assistant.',
@@ -641,7 +642,7 @@ export const en = {
                 },
                 attachPanel: {
                     title: 'Attachments',
-                    description: 'Attachments decide where this lorebook is active. Linked attachments follow future edits; snapshots stay frozen.',
+                    description: 'Attachments decide where this lorebook is active. Linked attachments follow each version you publish; snapshots stay frozen.',
                     emptyTitle: 'No targets attached yet.',
                     emptyDescription: 'Attach this lorebook globally or to a specific target id.',
                     globalDefault: 'Global default',
@@ -653,7 +654,7 @@ export const en = {
                     attach: 'Attach target',
                     saveFirst: 'Save before attaching',
                     snapshotMode: 'Frozen at attach time',
-                    linkedMode: 'Follows saved lorebook edits',
+                    linkedMode: 'Follows the lorebook each time you publish it',
                     snapshotBadge: 'Snapshot',
                     linkedBadge: 'Linked',
                     targets: {
@@ -678,6 +679,29 @@ export const en = {
                     emptyTitle: 'Shape this lorebook with words',
                     emptyDescription: 'Ask about this book, or request changes to review before saving.',
                     composerPlaceholder: 'Write a message…',
+                },
+                drafts: {
+                    save: 'Save draft',
+                    publish: 'Publish',
+                    publishing: 'Publishing…',
+                    discard: 'Discard draft',
+                    pending: 'You are editing a draft. Chats and new snapshots use the published lorebook until you publish.',
+                    saved: 'Draft saved. Publish it when chats should use it.',
+                    published: 'Lorebook published. Chats and new snapshots use it now.',
+                    discarded: 'Draft discarded. The editor shows the published lorebook.',
+                    publishFailed: 'Could not publish the lorebook.',
+                    discardFailed: 'Could not discard the draft.',
+                    saveFirst: 'Save the draft before publishing.',
+                    stale: 'The published lorebook changed after this draft started, for example when a story added a fact. Bring the draft up to date before publishing.',
+                    update: 'Update draft',
+                    updated: 'Draft brought up to date with the published lorebook.',
+                    conflictTitle: 'The draft and the published lorebook both changed',
+                    conflictHelp: 'Some changes in your draft and in the published lorebook touch the same fields. Keep your draft over the published lorebook, or discard the draft and continue from the published one.',
+                    yours: 'Your draft',
+                    publishedVersion: 'Published lorebook',
+                    keepMine: 'Keep my draft',
+                    discardTitle: 'Discard this draft?',
+                    discardBody: 'Your saved draft and any unsaved edits are removed. The published lorebook stays as it is.',
                 },
                 review: {
                     propose: 'Propose changes', modeHelp: 'Off: ask without editing. On: review each proposal before applying it.',
@@ -1644,7 +1668,7 @@ export const en = {
                     items: {
                         core: {
                             title: 'Cards and one-on-one chat',
-                            current: 'Character, world and item creators with guided fields, drafts and version history, writing tips and a built-in card assistant, private libraries, card image downloads and one-on-one chat are implemented.',
+                            current: 'Character, world, item and adventure creators with guided fields, drafts and version history, writing tips and a built-in card assistant, private libraries, card image downloads and one-on-one chat are implemented.',
                             next: 'Finish testing one-on-one chat, make downloaded card images reliably include private portraits, and show which cards shaped a reply.',
                             decision: 'Whether item state and director settings become their own card fields.',
                         },
@@ -1990,7 +2014,7 @@ export const en = {
                         },
                         save: {
                             title: 'Save a draft, then publish',
-                            body: 'The live preview updates while you edit. A new card is saved when you create it. After that, edits to a character, world or item stay in a private draft: choose Save draft, then Publish to make it the live card and add a version. Version history lets you restore an earlier version. Adventures save when you update them.',
+                            body: 'The live preview updates while you edit. A new card is saved when you create it. After that, edits to a character, world, item or adventure stay in a private draft: choose Save draft, then Publish to make it the live card and add a version. New adventures start from the published version. Version history lets you restore an earlier version.',
                         },
                     },
                     play: {
@@ -2172,7 +2196,7 @@ export const en = {
                     writing: {
                         lorebooks: {
                             title: 'Lorebooks are reusable memory',
-                            body: 'Create entries with activation keys, attach the book where it belongs, and use activation preview to check matches and token budgets. Review assistant proposals before applying them.',
+                            body: 'Create entries with activation keys, attach the book where it belongs, and use activation preview to check matches and token budgets. Review assistant proposals before applying them. Once a lorebook is saved, edits wait in a private draft: chats and new snapshots use the published lorebook until you choose Publish.',
                         },
                         novels: {
                             title: 'Write scenes in Story Studio',
@@ -3903,7 +3927,6 @@ export const en = {
                     back: 'Back',
                     creationEyebrow: 'Creation',
                     studio: {
-                        update: 'Update',
                         sectionsNav: 'Sections',
                     },
                     formActions: {
@@ -4560,7 +4583,6 @@ export const en = {
                     },
                     actions: {
                         createAdventure: 'Create Adventure',
-                        updateAdventure: 'Update Adventure',
                     },
                     groups: {
                         opening: 'How the adventure begins.',

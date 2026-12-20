@@ -20,6 +20,7 @@ function view(generations: ChatImageGeneration[], extra: Partial<ChatTurnImagesV
 let actions: {
     canGenerate: boolean
     regenerate: Mock<ChatImageActions['regenerate']>
+    openScene: Mock<NonNullable<ChatImageActions['openScene']>>
     select: Mock<ChatImageActions['select']>
     addKeyAndGenerate: Mock<NonNullable<ChatImageActions['addKeyAndGenerate']>>
 }
@@ -33,6 +34,7 @@ beforeEach(() => {
     actions = {
         canGenerate: true,
         regenerate: vi.fn<ChatImageActions['regenerate']>(),
+        openScene: vi.fn(),
         select: vi.fn<ChatImageActions['select']>(),
         addKeyAndGenerate: vi.fn<NonNullable<ChatImageActions['addKeyAndGenerate']>>(),
     }
@@ -109,22 +111,27 @@ describe('ChatTurnImages', () => {
         renderImages(<ChatTurnImages messageId={101} images={view([], { scheduled: true, stalled: true })} />)
         expect(screen.getByText("The scene image didn't start.")).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, {})
+        expect(actions.regenerate).not.toHaveBeenCalled()
+        expect(actions.openScene).toHaveBeenCalledWith(101)
     })
 
     it('paints a completed image with its overlay actions, the regenerate cost and details', () => {
         const openDetails = vi.fn()
         renderImages(
             <ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')], credit_cost: 2, image_profile_id: 'prof-1' }])} />,
-            { ...actions, openDetails },
+            { ...actions, openDetails, prepare: () => ({ action: 'execute', options: {
+                imageProfileId: 'prof-1', maxCredits: 3, profileVersion: 4, sourceJobId: 'img-1',
+            } }) },
         )
         expect(screen.getByRole('status')).toHaveTextContent('Loading image…')
         fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
         expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
         const toolbar = screen.getByRole('toolbar', { name: 'Scene image actions' })
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, { imageProfileId: 'prof-1' })
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (3 credits)' }))
+        expect(actions.regenerate).toHaveBeenCalledWith(101, {
+            imageProfileId: 'prof-1', maxCredits: 3, profileVersion: 4, sourceJobId: 'img-1',
+        })
         fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
         expect(openDetails).toHaveBeenCalledWith(101, 'img-1')
         fireEvent.click(screen.getByRole('button', { name: 'Full size' }))
@@ -149,11 +156,12 @@ describe('ChatTurnImages', () => {
         expect(screen.getByRole('button', { name: 'Previous image' })).toBeDisabled()
     })
 
-    it('explains a failed image and retries it on the same profile', () => {
+    it('opens a review when a failed image has no verified retry', () => {
         renderImages(<ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'failed', assets: [], image_profile_id: 'prof-1', error: { category: 'provider', detail: 'The provider could not draw this scene.' } }])} />)
         expect(screen.getByRole('alert')).toHaveTextContent('The provider could not draw this scene.')
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, { imageProfileId: 'prof-1' })
+        expect(actions.regenerate).not.toHaveBeenCalled()
+        expect(actions.openScene).toHaveBeenCalledWith(101)
     })
 
     it('says when the image limit is reached, without a retry', () => {
@@ -177,19 +185,21 @@ describe('ChatTurnImages', () => {
         expect(actions.regenerate).toHaveBeenCalledWith(101, { imageProfileId: 'prof-byok', provider: 'fal' })
     })
 
-    it('retries a refused profile on the default one', () => {
+    it('reviews a refused profile before using another', () => {
         renderImages(<ChatTurnImages messageId={101} images={view([], { startFailure: { status: 'failed', image_profile_id: 'prof-router', provider: 'openrouter',
             error: { category: 'request', detail: 'This profile cannot draw chat scenes.', code: 'chat_image_provider_unsupported' } } })} />)
         expect(screen.getByRole('alert')).toHaveTextContent('This profile cannot draw chat scenes.')
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, {})
+        expect(actions.regenerate).not.toHaveBeenCalled()
+        expect(actions.openScene).toHaveBeenCalledWith(101)
     })
 
     it('says a removed image is gone and offers a new one', () => {
         renderImages(<ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [] }])} />)
         expect(screen.getByRole('status')).toHaveTextContent('This image is no longer available.')
         fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, {})
+        expect(actions.regenerate).not.toHaveBeenCalled()
+        expect(actions.openScene).toHaveBeenCalledWith(101)
     })
 
     it('keeps the shown image and explains a refused regenerate under it', () => {
@@ -202,7 +212,8 @@ describe('ChatTurnImages', () => {
     it('offers a quiet Generate image for a turn with a prompt and no images', () => {
         const { rerender } = renderImages(<ChatTurnImages messageId={101} hasPrompt />)
         fireEvent.click(screen.getByRole('button', { name: 'Generate image' }))
-        expect(actions.regenerate).toHaveBeenCalledWith(101, {})
+        expect(actions.regenerate).not.toHaveBeenCalled()
+        expect(actions.openScene).toHaveBeenCalledWith(101)
 
         rerender(<ChatImageActionsContext.Provider value={{ ...actions, canGenerate: false }}><ChatTurnImages messageId={101} hasPrompt /></ChatImageActionsContext.Provider>)
         expect(screen.queryByRole('button', { name: 'Generate image' })).not.toBeInTheDocument()

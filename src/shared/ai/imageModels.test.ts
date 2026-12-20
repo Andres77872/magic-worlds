@@ -191,13 +191,14 @@ describe('image model default', () => {
         expect(store.getSnapshot().list).toBe(saved)
     })
 
-    it('takes a list the server answered a write elsewhere with', async () => {
+    it('validates another change against the API before giving the list to generation', async () => {
         const { store, read } = setup()
         await store.load()
-        store.accept(saved)
-        expect(store.getSnapshot().list).toBe(saved)
-        await store.load()
-        expect(read).toHaveBeenCalledTimes(1)
+        read.mockResolvedValueOnce(saved)
+        store.invalidate()
+        expect(await store.current()).toBe(saved)
+        expect(read).toHaveBeenCalledTimes(2)
+        expect(read).toHaveBeenLastCalledWith(userList)
     })
 
     it('drops the answer to a save when the account changed meanwhile', async () => {

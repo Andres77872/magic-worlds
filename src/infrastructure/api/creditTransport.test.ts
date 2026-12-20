@@ -94,6 +94,30 @@ const mediaReceipt = {
     sources: ['included'], held_credits: 4, net_credits: 0, released_credits: 0, refunded_credits: 0,
     settled_credits: 0, max_credits: 4, quantity: 0, unit: null, as_of: '2026-12-16T23:56:23Z',
 }
+it('submits a reviewed builtin portrait in its workspace with one id, no provider key and no implicit profile', async () => {
+    const workspace = 'cb474887-7410-4cd1-81b7-0e5f7ab5853b'
+    const client = apiService.withWorkspace(workspace)
+    const options = { requestId: id, idempotencyKey: id, maxCredits: 4, imageProfileVersion: 3,
+        offeringRevision: 'a'.repeat(64), referenceCount: 0 }
+    const body = { card_type: 'world', name: 'Forest', aspect_ratio: '16:9', image_profile_id: 'app-model' } as const
+    await expect(client.generateCardPortrait({ ...body, credentials: { api_key: 'FAKE_INVALID_KEY' } }, options)).rejects.toThrow()
+    await expect(client.generateCardPortrait({ ...body, image_profile_id: null }, options)).rejects.toThrow()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockRejectedValueOnce(new TypeError('lost response')).mockResolvedValueOnce(Response.json(mediaReceipt))
+        .mockResolvedValueOnce(Response.json({ job_id: 'saved-job', status: 'in_progress' }))
+    expect((await client.generateCardPortrait(body, options)).job_id).toBe('saved-job')
+    expect(fetchMock.mock.calls.filter(([, opts]) => opts.method === 'POST')).toHaveLength(1)
+    const request = fetchMock.mock.calls[0][1]
+    expect(JSON.parse(request.body)).toEqual({ ...body, selection_version: 2 })
+    const headers = new Headers(request.headers)
+    for (const name of ['X-Request-Id', 'X-Credit-Request', 'Idempotency-Key']) expect(headers.get(name)).toBe(id)
+    expect(headers.get('X-Offering-Revision')).toBe(options.offeringRevision)
+    expect(headers.get('X-Image-Reference-Count')).toBe('0')
+    expect(headers.get('X-Workspace-Id')).toBe(workspace)
+    expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-Workspace-Id')).toBe(workspace)
+})
+
 it('recovers a lost portrait response through its owned receipt and never resubmits the POST', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('disconnected after admission'))
         .mockResolvedValueOnce(Response.json(mediaReceipt))

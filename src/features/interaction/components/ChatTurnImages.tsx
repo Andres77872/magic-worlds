@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { ImagePlus, Info, KeyRound, RefreshCw, RotateCcw } from 'lucide-react'
 import type { ChatImageError, ChatImageGeneration } from '../../../shared'
 import { Button, Icon, IconButton } from '@/ui/primitives'
-import type { ChatImageRegenerateOptions, ChatTurnImagesView } from '../hooks/useChatImages'
+import { acceptsPersonalImageKey } from '@/shared/ai/mediaOffers'
+import type { ChatTurnImagesView } from '../hooks/useChatImages'
 import { isSafeAssetUrl, type ChatImageStartFailure } from '../utils/chatImageStore'
 import { useChatImageActions, type ChatImageActions } from './chatImageActions'
 import { DEFAULT_SCENE_ASPECT, SCENE_OVERLAY_BUTTON, SceneImage, SceneImageNotice, SceneImagePlaceholder } from './GeneratedImage'
@@ -36,24 +37,35 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     const found = generations.findIndex((generation) => generation.job_id === images?.selectedJobId)
     const index = found >= 0 ? found : generations.length - 1
     const selected = generations[index]
-    const next = selected && actions?.quickOptions ? actions.quickOptions(selected) : undefined
-    const regenerate = (generation?: ChatImageGeneration) => {
-        if (!generation && actions?.openScene) return actions.openScene(messageId)
-        if (generation && next === null) return actions?.openDetails?.(messageId, generation.job_id)
-        actions?.regenerate(messageId, next ?? regenerateOptions(generation))
-    }
     const startFailure = images?.startFailure
+    const next = actions?.prepare?.(selected, startFailure?.requestId ? startFailure : undefined)
+    const recover = () => actions?.recover?.(messageId)
+    const regenerate = (generation?: ChatImageGeneration) => {
+        if (next?.action === 'recover' || startFailure?.requestId) return recover()
+        // Preserve the existing personal text-only flow. Never infer a key
+        // destination from an unknown provider, or drop a visual input.
+        if (generation?.credential_mode === 'user_byok' && generation.image_profile_id && generation.provider
+            && acceptsPersonalImageKey(generation.provider) && !generation.references_used?.length
+            && generation.operation !== 'reference_to_image' && !generation.terms && !generation.prompt_edited) {
+            return actions?.regenerate(messageId, { provider: generation.provider, imageProfileId: generation.image_profile_id })
+        }
+        if (generation && next?.action === 'execute') return actions?.regenerate(messageId, next.options)
+        if (generation && actions?.openDetails) return actions.openDetails(messageId, generation.job_id)
+        return actions?.openScene?.(messageId)
+    }
     const retryStart = () => {
         if (!startFailure) return
-        if (startFailure.retry) actions?.regenerate(messageId, startFailure.retry)
-        else if (actions?.openScene) actions.openScene(messageId)
-        else actions?.regenerate(messageId, retryOptions(startFailure))
+        const proposal = actions?.prepare?.(undefined, startFailure)
+        if (proposal?.action === 'recover' || startFailure.requestId) return recover()
+        if (proposal?.action === 'execute') return actions?.regenerate(messageId, proposal.options)
+        if (startFailure.retry) return actions?.openScene?.(messageId, startFailure.retry)
+        return actions?.openScene?.(messageId)
     }
 
     let body: ReactNode = null
     if (selected) {
         body = <GenerationBody messageId={messageId} generation={selected} actions={actions} onRegenerate={() => regenerate(selected)}
-            nextCost={next === undefined ? selected.credit_cost : next?.maxCredits} />
+            nextCost={selected.credential_mode === 'user_byok' && !selected.references_used?.length ? undefined : next?.options?.maxCredits} recover={!!startFailure?.requestId} />
     } else if (startFailure) {
         body = <FailureNotice messageId={messageId} failure={startFailure} actions={actions} onRetry={retryStart} />
     } else if (images?.scheduled && images.stalled) {
@@ -64,7 +76,7 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
         )
     } else if (images?.scheduled) {
         body = <SceneImagePlaceholder stage="starting" />
-    } else if ((hasPrompt || actions?.openScene) && canGenerate) {
+    } else if ((hasPrompt || actions?.canCompose) && canGenerate) {
         body = (
             <Button variant="ghost" size="sm" className="self-start" iconLeft={<Icon icon={ImagePlus} size={16} />} onClick={() => regenerate()}>
                 {t('interaction.image.generate')}
@@ -100,17 +112,21 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     )
 }
 
-function GenerationBody({ messageId, generation, actions, onRegenerate, nextCost }: {
+function GenerationBody({ messageId, generation, actions, onRegenerate, nextCost, recover }: {
     messageId: number
     generation: ChatImageGeneration
     actions: ChatImageActions | null
     onRegenerate: () => void
     nextCost?: number | null
+    recover: boolean
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
     // The store already filters assets; a view built elsewhere is filtered here too.
     const asset = generation.assets.find((candidate) => isSafeAssetUrl(candidate.url))
+    const regenerateLabel = recover ? t('chatImages.visual.recover')
+        : nextCost != null && nextCost > 0 ? t('interaction.image.regenerateCost', { count: nextCost })
+            : t('interaction.image.regenerate')
     const aspectRatio = asset?.width && asset.height ? asset.width / asset.height : parseAspectRatio(generation.aspect_ratio)
 
     switch (generation.status) {
@@ -121,13 +137,11 @@ function GenerationBody({ messageId, generation, actions, onRegenerate, nextCost
         case 'completed': {
             if (!asset) {
                 return (
-                    <SceneImageNotice tone="quiet" action={canGenerate && <NoticeButton icon={RefreshCw} onClick={onRegenerate}>{t('interaction.image.regenerate')}</NoticeButton>}>
+                    <SceneImageNotice tone="quiet" action={canGenerate && <NoticeButton icon={RefreshCw} onClick={onRegenerate}>{regenerateLabel}</NoticeButton>}>
                         {t('interaction.image.deleted')}
                     </SceneImageNotice>
                 )
             }
-            const cost = nextCost ?? 0
-            const regenerateLabel = cost > 0 ? t('interaction.image.regenerateCost', { count: cost }) : t('interaction.image.regenerate')
             const overlay = (
                 <>
                     {actions?.openDetails && (
@@ -166,19 +180,24 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
+    if (failure.requestId) return <SceneImageNotice action={canGenerate && actions?.recover &&
+        <NoticeButton icon={RotateCcw} onClick={onRetry}>{t('chatImages.visual.recover')}</NoticeButton>}>
+        {t('chatImages.visual.unconfirmed')}
+    </SceneImageNotice>
     const creditMessage = llmRecoveryMessage({ code: failure.error.code?.toUpperCase() }, t)
     if (creditMessage) return <SceneImageNotice action={canGenerate && actions?.openScene &&
-        <NoticeButton icon={ImagePlus} onClick={() => actions.openScene?.(messageId)}>{t('chatImages.details.title')}</NoticeButton>}>
+        <NoticeButton icon={ImagePlus} onClick={onRetry}>{t('chatImages.details.title')}</NoticeButton>}>
         {creditMessage}
     </SceneImageNotice>
-    if (isKeyNeeded(failure.error)) {
+    if (isKeyNeeded(failure.error) && failure.image_profile_id && failure.provider && acceptsPersonalImageKey(failure.provider)) {
+        const provider = failure.provider
         const addKey = actions?.addKeyAndGenerate
         return (
             <SceneImageNotice
                 tone="quiet"
                 action={canGenerate && addKey && (
                     <NoticeButton icon={KeyRound} onClick={() => addKey(messageId, {
-                        provider: failure.provider ?? 'fal', imageProfileId: failure.image_profile_id,
+                        provider, imageProfileId: failure.image_profile_id,
                         ...(failure.retry ? { options: failure.retry } : {}),
                     })}>
                         {t('interaction.image.addKeyAndGenerate')}
@@ -195,7 +214,7 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
     }
     return (
         <SceneImageNotice action={canGenerate && <NoticeButton icon={RotateCcw} onClick={onRetry}>{t('interaction.image.retry')}</NoticeButton>}>
-            {failure.requestId ? t('chatImages.visual.unconfirmed') : failure.error.detail || t('interaction.image.failed')}
+            {failure.retryId ? t('chatImages.visual.notFound') : failure.error.detail || t('interaction.image.failed')}
         </SceneImageNotice>
     )
 }
@@ -206,23 +225,6 @@ function NoticeButton({ icon, onClick, children }: { icon: typeof RotateCcw; onC
             {children}
         </Button>
     )
-}
-
-/** Another image on the same profile; a personal (BYOK) profile also names its provider so the held key rides along. */
-function regenerateOptions(generation?: ChatImageGeneration): ChatImageRegenerateOptions {
-    if (!generation?.image_profile_id) return {}
-    return {
-        imageProfileId: generation.image_profile_id,
-        ...(generation.credential_mode === 'user_byok' && generation.provider ? { provider: generation.provider } : {}),
-    }
-}
-
-/** Codes that refuse the profile itself: retrying it would fail the same way, so Retry uses the default one. */
-const PROFILE_REFUSED_CODES = new Set(['chat_image_provider_unsupported', 'image_profile_requires_platform', 'image_profile_unavailable'])
-
-function retryOptions(failure: ChatImageStartFailure): ChatImageRegenerateOptions {
-    if (!failure.image_profile_id || PROFILE_REFUSED_CODES.has((failure.error.code ?? '').toLowerCase())) return {}
-    return { imageProfileId: failure.image_profile_id, ...(failure.provider ? { provider: failure.provider } : {}) }
 }
 
 function isKeyNeeded(error: ChatImageError | null | undefined): boolean {

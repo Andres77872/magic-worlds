@@ -153,6 +153,19 @@ describe('cardTransforms', () => {
         expect(item.limitations).toEqual(['Fails underground'])
         expect(item.triggers).toEqual(['compass'])
     })
+
+    it('keeps the version pointer and the owner draft marker of worlds, items and adventure templates', () => {
+        const revision = { latest_version_id: 'v-3', latest_version_number: 3, has_draft: true, draft_updated_at: '2026-12-01T10:00:00Z' }
+        const [world] = transformWorlds([{ id: 'w1', name: 'Glass', ...revision }])
+        const [item] = transformItems([{ id: 'i1', name: 'Compass', ...revision }])
+        const [template] = transformTemplates([{ id: 't1', name: 'Quest', description: 'Destroy the ring', ...revision }])
+        for (const card of [world, item, template]) expect(card).toMatchObject(revision)
+    })
+
+    it('reads a never-published template as version 0 with no draft', () => {
+        const [template] = transformTemplates([{ id: 't1', name: 'Quest', latest_version_id: null, latest_version_number: 0, has_draft: false }])
+        expect(template).toMatchObject({ latest_version_id: null, latest_version_number: 0, has_draft: false })
+    })
 })
 
 describe('cardTransforms effective voice pass-through (R1-FE-03, D35)', () => {

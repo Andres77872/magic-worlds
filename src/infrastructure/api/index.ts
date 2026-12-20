@@ -83,6 +83,10 @@ import type {
     EffectiveLlmProfile, LlmAuditEvent, LlmProfileTestResult, LlmProfileTestTarget, LlmCapacityUsage, LlmProfileCompatibility,
     LlmProviderUsage, LlmExecutionState,
 } from '@/shared/types/llmProfile.types'
+import type { PlatformConnections } from '@/shared/types/builtinSelection.types'
+import type { OperatorCatalog, PublicationReview, ReviewRequest } from '@/shared/types/builtinAdmin.types'
+import { verifyOperatorCatalog, verifyPublicationReview } from './builtinAdminContract'
+import { verifyImageCatalog, verifyImageProfileList, verifyPlatformConnections, verifyVoiceSelections } from './builtinSelectionContract'
 import { verifyThemeSongJob, verifyThemeSongList, verifyThemeSongModelList, verifyUserThemeSongList } from './themeSongContract'
 import { verifyCardGeneration } from './cardContract'
 import {
@@ -771,12 +775,16 @@ class ApiService {
             : new ApiError(status, parsed.message, parsed)
     }
 
-    private async profileRequest<T>(path: string, method = 'GET', payload?: unknown, version?: number): Promise<T> {
+    private async profileRequest<T>(path: string, method = 'GET', payload?: unknown, version?: number, reviewId?: string): Promise<T> {
         if (payload !== undefined) assertPublicLlmData(payload)
         if (version !== undefined && (!Number.isSafeInteger(version) || version < 0)) throw new Error('Invalid profile version.')
-        const result = await this.authenticatedRequest<T>(path, this.getStoredToken(), {
+        const review = reviewId !== undefined && path.startsWith('/admin/')
+        const result = await this.authenticatedRequest<T>(review ? `${path}?selection_version=2` : path, this.getStoredToken(), {
             method, cache: 'no-store',
-            headers: version === undefined ? {} : { 'If-Match': `"${version}"` },
+            headers: {
+                ...(version === undefined ? {} : { 'If-Match': `"${version}"` }),
+                ...(review ? { 'X-Builtin-Review': reviewId } : {}),
+            },
             ...(payload === undefined ? {} : { body: payload as BodyInit }),
         })
         assertPublicLlmData(result)
@@ -791,7 +799,7 @@ class ApiService {
     }
 
     /** `q`: words that must all appear in a model's name, id or vendor (the server searches the whole catalog). */
-    getLlmModels(params: { feature?: LlmFeature; provider_target?: string; role?: string; credential_mode?: string; q?: string; limit?: number; offset?: number } = {}): Promise<LlmModelPage> {
+    getLlmModels(params: { feature?: LlmFeature; catalog_model_key?: string; provider_target?: string; role?: string; credential_mode?: string; q?: string; limit?: number; offset?: number } = {}): Promise<LlmModelPage> {
         if (params.feature) assertLlmFeatureEnabled(params.feature)
         const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]))
         return this.profileRequest(`/llm/models?${query}`)
@@ -811,8 +819,8 @@ class ApiService {
             existing ? 'PATCH' : 'POST', payload, existing?.version))
     }
 
-    archiveLlmProfile(id: string, version: number, systemAdmin = false): Promise<{ profile_id: string; status: 'archived'; row_version: number }> {
-        return this.changesModels(this.profileRequest(`${systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'}/${encodeURIComponent(id)}/archive`, 'POST', {}, version))
+    archiveLlmProfile(id: string, version: number, systemAdmin = false, reviewId?: string): Promise<{ profile_id: string; status: 'archived'; row_version: number }> {
+        return this.changesModels(this.profileRequest(`${systemAdmin ? '/admin/llm/profiles' : '/user/llm/profiles'}/${encodeURIComponent(id)}/archive`, 'POST', {}, version, reviewId))
     }
 
     /** The app's own assignment, for everyone (root). A person's picks go through `pickAiModel*`. */
@@ -830,7 +838,7 @@ class ApiService {
      * the server answers 304 while it is unchanged and `held` comes back as is.
      */
     async getAiContext(held?: AiContext, signal?: AbortSignal): Promise<AiContext> {
-        const result = await this.authenticatedRequest<unknown>('/llm/context', this.getStoredToken(), {
+        const result = await this.authenticatedRequest<unknown>('/llm/context?selection_version=2', this.getStoredToken(), {
             method: 'GET', cache: 'no-store', signal, notModified: held !== undefined,
             headers: held ? { 'If-None-Match': `"${held.version}"` } : {},
         })
@@ -840,7 +848,7 @@ class ApiService {
     /** Store one activity's model, or return it to the caller's default (`null`). Answers with the new context. */
     async pickAiModel(feature: LlmFeature, profileId: string | null): Promise<AiContext> {
         assertLlmFeatureEnabled(feature)
-        const path = `/user/llm/preferences/features/${encodeURIComponent(feature)}`
+        const path = `/user/llm/preferences/features/${encodeURIComponent(feature)}?selection_version=2`
         return parseAiContext(await this.authenticatedRequest<unknown>(path, this.getStoredToken(), profileId === null
             ? { method: 'DELETE', cache: 'no-store' }
             : { method: 'PUT', cache: 'no-store', body: { profile_id: profileId } as unknown as BodyInit }))
@@ -849,7 +857,7 @@ class ApiService {
     /** The same model for several activities in one write: all of them are stored, or none. */
     async pickAiModelFor(features: readonly LlmFeature[], profileId: string | null): Promise<AiContext> {
         features.forEach(assertLlmFeatureEnabled)
-        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/features', this.getStoredToken(), {
+        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/features?selection_version=2', this.getStoredToken(), {
             method: 'PUT', cache: 'no-store', body: { features: [...features], profile_id: profileId } as unknown as BodyInit,
         }))
     }
@@ -862,7 +870,7 @@ class ApiService {
         features.forEach(assertLlmFeatureEnabled)
         const one = features.length === 1
         return parseAiContext(await this.authenticatedRequest<unknown>(one
-            ? `/user/llm/preferences/features/${encodeURIComponent(features[0])}` : '/user/llm/preferences/features', this.getStoredToken(), {
+            ? `/user/llm/preferences/features/${encodeURIComponent(features[0])}?selection_version=2` : '/user/llm/preferences/features?selection_version=2', this.getStoredToken(), {
             method: 'PUT', cache: 'no-store',
             body: (one ? { choice: 'recommended' } : { features: [...features], choice: 'recommended' }) as unknown as BodyInit,
         }))
@@ -870,7 +878,7 @@ class ApiService {
 
     /** The model every activity follows unless it has its own; `null` clears it. */
     async pickAiDefault(profileId: string | null): Promise<AiContext> {
-        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/default', this.getStoredToken(), {
+        return parseAiContext(await this.authenticatedRequest<unknown>('/user/llm/preferences/default?selection_version=2', this.getStoredToken(), {
             method: 'PUT', cache: 'no-store', body: { profile_id: profileId } as unknown as BodyInit,
         }))
     }
@@ -901,12 +909,12 @@ class ApiService {
         return this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/validate`, 'POST', {})
     }
 
-    publishLlmProfile(id: string, version: number): Promise<LlmProfileDetail> {
-        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/publish`, 'POST', {}, version))
+    publishLlmProfile(id: string, version: number, reviewId?: string): Promise<LlmProfileDetail> {
+        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/publish`, 'POST', {}, version, reviewId))
     }
 
-    rollbackLlmProfile(id: string, revisionId: string, version: number): Promise<LlmProfileDetail> {
-        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/rollback`, 'POST', { revision_id: revisionId }, version))
+    rollbackLlmProfile(id: string, revisionId: string, version: number, reviewId?: string): Promise<LlmProfileDetail> {
+        return this.changesModels(this.profileRequest(`/admin/llm/profiles/${encodeURIComponent(id)}/rollback`, 'POST', { revision_id: revisionId }, version, reviewId))
     }
 
     getLlmConnections(): Promise<{ connections: LlmConnection[] }> {
@@ -1728,8 +1736,15 @@ class ApiService {
             'X-Request-Id': options.requestId || this.createClientId('mw-ai-card-req'),
             'Idempotency-Key': options.idempotencyKey || this.createClientId('mw-ai-card-idem'),
             ...(options.maxCredits !== undefined ? { 'X-Credit-Max': String(options.maxCredits) } : {}),
+            ...(options.offeringRevision !== undefined ? { 'X-Offering-Revision': options.offeringRevision } : {}),
+            ...(options.referenceCount !== undefined ? { 'X-Image-Reference-Count': String(options.referenceCount) } : {}),
             ...(options.imageProfileVersion !== undefined ? { 'X-Image-Profile-Version': String(options.imageProfileVersion) } : {}),
         }
+    }
+
+    /** Older replicas reject the extra field instead of ignoring an unfamiliar spending header. */
+    private mediaBody(body: object, revision?: string): BodyInit {
+        return (revision === undefined ? body : { ...body, selection_version: 2 }) as BodyInit
     }
 
     /** Recover an acknowledged job after a lost reply. Never submit a second generation. */
@@ -2349,6 +2364,10 @@ class ApiService {
         return state.context.capabilities
     }
 
+    private speechQuery(query: string): string {
+        return `${query}${query ? '&' : '?'}selection_version=2`
+    }
+
     /**
      * What the voice picker and Voice Studio need, in one read (`GET /voices/context`): capabilities, every saved
      * voice with its catalog entry and whether it can be used, the voices named in `keys`, the preview lines and
@@ -2359,7 +2378,7 @@ class ApiService {
      */
     async getVoiceContext(held?: VoiceContext, query: VoiceContextQuery = {}, options: { signal?: AbortSignal } = {}): Promise<VoiceContext> {
         this.assertVoicesEnabled()
-        const raw = await this.authenticatedRequest<unknown>(`/voices/context${voiceContextQueryString(query)}`, this.getStoredToken(), {
+        const raw = await this.authenticatedRequest<unknown>(`/voices/context${this.speechQuery(voiceContextQueryString(query))}`, this.getStoredToken(), {
             method: 'GET',
             cache: 'no-store',
             notModified: held !== undefined,
@@ -2368,7 +2387,7 @@ class ApiService {
             ...(options.signal ? { signal: options.signal } : {}),
         })
         if (raw === undefined && held) return held
-        const context = toVoiceContext(raw)
+        const context = verifyVoiceSelections(raw, 'context') ? toVoiceContext(raw) : null
         if (!context) throw new ApiError(502, 'The voice context response was not recognised.')
         return context
     }
@@ -2387,7 +2406,7 @@ class ApiService {
         this.assertVoicesEnabled()
         const token = this.getStoredToken()
         const held = options.held?.version ? options.held : undefined
-        const raw = await this.authenticatedRequest<unknown>(`/voices/catalog${catalogQueryString(filters, cursor, options.callSessionId)}`, token, {
+        const raw = await this.authenticatedRequest<unknown>(`/voices/catalog${this.speechQuery(catalogQueryString(filters, cursor, options.callSessionId))}`, token, {
             method: 'GET',
             cache: 'no-store',
             notModified: held !== undefined,
@@ -2396,6 +2415,7 @@ class ApiService {
             ...(options.signal ? { signal: options.signal } : {}),
         })
         if (raw === undefined && held) return held
+        if (!verifyVoiceSelections(raw, 'catalog')) throw new ApiError(502, 'The voice catalog response was not recognised.')
         return toCatalogPage(raw)
     }
 
@@ -3256,14 +3276,21 @@ class ApiService {
         )
     }
 
-    // --- Explicit card versioning + usage (character / world / item only) --------------
+    // --- Explicit card versioning + usage (character / world / item / adventure template) ---
 
-    /** Route prefix for the versionable card type (characters/worlds/items). */
+    /** Route prefix for the versionable card type. */
     private versionBasePath(cardType: VersionableCardType): string {
-        if (cardType) assertContentTypeFeatureEnabled(cardType)
-        if (cardType === 'world') return '/worlds'
-        if (cardType === 'item') return '/items'
-        return '/characters'
+        assertContentTypeFeatureEnabled(cardType)
+        switch (cardType) {
+            case 'character': return '/characters'
+            case 'world': return '/worlds'
+            case 'item': return '/items'
+            case 'adventure_template': return '/adventure-templates'
+            default: {
+                const unknown: never = cardType
+                throw new Error(`Unsupported versioned card type: ${String(unknown)}`)
+            }
+        }
     }
 
     /** List a card's saved versions (newest first) plus its current latest pointer. */
@@ -3288,7 +3315,7 @@ class ApiService {
         )
     }
 
-    // --- Draft buffer + publish (character / world / item only) -------------------------
+    // --- Draft buffer + publish (character / world / item / adventure template) ------------
     // Editing writes to a PRIVATE draft; Publish promotes it to the live card + a new version.
     // Sessions/clones/public viewers always see the published body, never the draft.
 
@@ -3391,6 +3418,7 @@ class ApiService {
         if (cardType) assertContentTypeFeatureEnabled(cardType)
         if (cardType === 'world') return (await this.getWorld(cardId)) as CardDraftDocument
         if (cardType === 'item') return (await this.getItem(cardId)) as CardDraftDocument
+        if (cardType === 'adventure_template') return (await this.getAdventureTemplate(cardId)) as CardDraftDocument
         return (await this.getCharacter(cardId)) as CardDraftDocument
     }
 
@@ -3622,14 +3650,54 @@ class ApiService {
         })
     }
 
-    async updateLorebook(lorebookId: string, lorebook: Partial<LorebookDraft> | Record<string, unknown>, writeStamp?: string): Promise<unknown> {
+    /**
+     * What the lorebook editor opens: the owner's private draft over the published lorebook, or the published
+     * lorebook when there is no draft. Its `writeStamp` is what the next draft save, discard or publish sends.
+     */
+    async getLorebookDraft(lorebookId: string): Promise<unknown> {
+        this.assertLorebooksEnabled()
+        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/draft`, this.getStoredToken(), {
+            method: 'GET',
+        })
+    }
+
+    /**
+     * Save the editor's changes into the lorebook's private draft; chats keep the published lorebook until Publish.
+     * `rebaseStamp` (the draft's `publishedStamp`) brings a draft whose published lorebook changed up to date.
+     */
+    async saveLorebookDraft(lorebookId: string, lorebook: Partial<LorebookDraft> | Record<string, unknown>,
+                            writeStamp?: string, rebaseStamp?: string): Promise<unknown> {
         this.assertLorebooksEnabled()
         if (!writeStamp) throw new ApiError(428, 'Reload the lorebook before saving.', { code: 'LOREBOOK_WRITE_STAMP_REQUIRED' })
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}`, token, {
+        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/draft`, this.getStoredToken(), {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'If-Match': `"${writeStamp}"` },
+            headers: {
+                'Content-Type': 'application/json',
+                'If-Match': `"${writeStamp}"`,
+                ...(rebaseStamp ? { 'X-Lorebook-Base': `"${rebaseStamp}"` } : {}),
+            },
             body: JSON.stringify(serializeLorebookUpdate(lorebook as LorebookDraft & Record<string, unknown>)),
+        })
+    }
+
+    /** Drop the draft the editor opened (`writeStamp`); the published lorebook is unchanged. */
+    async discardLorebookDraft(lorebookId: string, writeStamp: string): Promise<unknown> {
+        this.assertLorebooksEnabled()
+        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/draft`, this.getStoredToken(), {
+            method: 'DELETE',
+            headers: { 'If-Match': `"${writeStamp}"` },
+        })
+    }
+
+    /**
+     * Publish the draft the editor opened (`writeStamp`): chats and new snapshots use it from now on. Refused with
+     * LOREBOOK_DRAFT_STALE when the published lorebook changed since the draft started.
+     */
+    async publishLorebookDraft(lorebookId: string, writeStamp: string): Promise<unknown> {
+        this.assertLorebooksEnabled()
+        return this.authenticatedRequest(`/lorebooks/${encodeURIComponent(lorebookId)}/publish`, this.getStoredToken(), {
+            method: 'POST',
+            headers: { 'If-Match': `"${writeStamp}"` },
         })
     }
 
@@ -4880,13 +4948,16 @@ class ApiService {
         return { operations: data.operations, next_cursor: next }
     }
 
-    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean) {
+    /** The accepted change as the server keeps it (its new window included), or null once rejected. */
+    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean): Promise<McpOperation | null> {
         const data = await this.authenticatedRequest<{ preparation_id: string; state: string }>(
             '/assistant/mcp/operations/' + encodeURIComponent(operation.preparation_id) + '/decision', this.getStoredToken(),
             { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
                 approve, confirm_deletions: confirmDeletions } as unknown as BodyInit })
-        if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'approved' : 'cancelled'))
+        if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'approved' : 'cancelled')
+            || approve && !isMcpOperation(data))
             throw new ApiError(502, 'Invalid MCP review decision.')
+        return approve ? data as unknown as McpOperation : null
     }
 
     async getAppToolPreferences(signal?: AbortSignal): Promise<AppToolPreferences> {
@@ -5158,21 +5229,6 @@ class ApiService {
     }
 
     /**
-     * Update an existing adventure template
-     */
-    async updateAdventureTemplate(templateId: string, templateData: any): Promise<any> {
-        assertFeatureEnabled('adventures')
-        const token = this.getStoredToken()
-        return this.authenticatedRequest(`/adventure-templates/${templateId}`, token, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: stripCardBodyOrganization(stripVoiceProjections(templateData))
-        })
-    }
-
-    /**
      * Delete an adventure template
      */
     async deleteAdventureTemplate(templateId: string): Promise<any> {
@@ -5412,7 +5468,7 @@ class ApiService {
      * `credentials` (a personal profile's key) only ever travels over HTTPS.
      */
     async generateChatMessageImage(basePath: ChatImageBasePath, sessionId: number, messageId: number, body: ChatImageGenerateBody = {},
-        approval?: { maxCredits: number; profileVersion?: number; requestId?: string }): Promise<ChatImageGeneration | null> {
+        approval?: { maxCredits: number; profileVersion?: number; offeringRevision?: string; referenceCount?: number; requestId?: string }): Promise<ChatImageGeneration | null> {
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
         const key = approval?.requestId ?? this.createClientId('mw-scene')
         const value = await trackResourceTaskRequest(() => this.createMediaJob('image_generation', key, undefined,
@@ -5422,8 +5478,10 @@ class ApiService {
                         'X-Request-Id': key,
                         ...(approval ? { 'X-Credit-Max': String(approval.maxCredits) } : {}),
                         ...(approval?.profileVersion !== undefined ? { 'X-Image-Profile-Version': String(approval.profileVersion) } : {}),
+                        ...(approval?.referenceCount !== undefined && { 'X-Image-Reference-Count': String(approval.referenceCount) }),
+                        ...(approval?.offeringRevision && { 'X-Offering-Revision': approval.offeringRevision }),
                     },
-                    body: body as unknown as BodyInit,
+                    body: this.mediaBody(body, approval?.offeringRevision),
                 }), async jobId => {
                 const jobs = await this.listChatMessageImages(basePath, sessionId, messageId)
                 return { generation: jobs.find(job => job.job_id === jobId) ?? null }
@@ -5740,13 +5798,14 @@ class ApiService {
      * `credentials` (a personal profile's key) only ever travels over HTTPS.
      */
     async generateCardPortrait(body: CardPortraitRequest, options: AiCardRequestOptions = {}): Promise<ImageJobPublicResponse> {
+        if (options.offeringRevision && (!body.image_profile_id || body.credentials)) throw new Error('IMAGE_PROFILE_UNAVAILABLE')
         if (body.credentials && !API_BASE_URL.startsWith('https://')) throw new Error('IMAGE_CREDENTIAL_HTTPS_REQUIRED')
         const token = this.getStoredToken()
         const headers = this.aiHeaders(options)
         return trackResourceTaskRequest(() => this.createMediaJob('card_image_generation', headers['X-Request-Id'], options.signal,
             () => this.authenticatedRequest<ImageJobPublicResponse>('/images/card-portrait', token, {
                 method: 'POST', cache: 'no-store', headers,
-                body: body as unknown as BodyInit, signal: options.signal, timeoutMs: options.timeoutMs,
+                body: this.mediaBody(body, options.offeringRevision), signal: options.signal, timeoutMs: options.timeoutMs,
             }), async jobId => {
                 const job = await this.getImageJob(jobId)
                 if (job.job_id !== jobId) throw new ApiError(502, 'Unexpected image job.')
@@ -5758,8 +5817,29 @@ class ApiService {
     // Root owns the system profiles and the global default; every user picks a
     // profile and may keep personal BYOK profiles. No call here carries a key.
 
-    getImageCatalog(): Promise<ImageCatalog> {
-        return this.profileRequest('/images/catalog')
+    async getBuiltinCatalog(): Promise<OperatorCatalog> {
+        // The inventory can exceed a single profile's node budget. Validate its closed schema row by row.
+        const value = await this.authenticatedRequest<unknown>('/admin/builtin/catalog', this.getStoredToken(), {
+            method: 'GET', cache: 'no-store',
+        })
+        return this.workflowResult(value, verifyOperatorCatalog)
+    }
+
+    async reviewBuiltinChange(request: ReviewRequest): Promise<PublicationReview> {
+        const path = request.domain === 'image' ? '/admin/images/profiles/review'
+            : `/admin/llm/profiles/${encodeURIComponent(request.id)}/review`
+        const value = await this.profileRequest<unknown>(path, 'POST', request.payload, request.version)
+        return this.workflowResult(value, (v): v is PublicationReview => verifyPublicationReview(v, request))
+    }
+
+    getBuiltinConnections(): Promise<PlatformConnections> {
+        return this.profileRequest<unknown>('/admin/builtin/connections').then(value =>
+            this.workflowResult(value, verifyPlatformConnections))
+    }
+
+    getImageCatalog(scope: 'user' | 'system' = 'user'): Promise<ImageCatalog> {
+        return this.profileRequest<ImageCatalog>(`/images/catalog?selection_version=2&scope=${scope}`).then(catalog =>
+            this.workflowResult(catalog, verifyImageCatalog))
     }
 
     /**
@@ -5767,7 +5847,7 @@ class ApiService {
      * that version is still current and `held` is returned as it is when so (a 304 with no body).
      */
     async getImageProfiles(held?: ImageProfileList): Promise<ImageProfileList> {
-        const result = await this.authenticatedRequest<ImageProfileList | undefined>('/images/profiles', this.getStoredToken(), {
+        const result = await this.authenticatedRequest<unknown>('/images/profiles?selection_version=2', this.getStoredToken(), {
             method: 'GET', cache: 'no-store', notModified: held !== undefined,
             headers: held?.version ? { 'If-None-Match': `"${held.version}"` } : {},
         })
@@ -5776,41 +5856,45 @@ class ApiService {
             throw new Error('The image profile list came back empty.')
         }
         assertPublicLlmData(result)
-        return result
+        return this.workflowResult(result, verifyImageProfileList)
     }
 
     /** Pick a personal default image profile; null falls back to the app default. */
-    setImagePreference(profileId: string | null): Promise<ImageProfileList> {
-        return this.profileRequest('/images/preferences', 'PUT', { profile_id: profileId })
+    async setImagePreference(profileId: string | null, expected?: string): Promise<ImageProfileList> {
+        const value = await this.profileRequest<unknown>(expected ? '/images/preferences?selection_version=2' : '/images/preferences', 'PUT', {
+            profile_id: profileId, ...(expected ? { expected_preference_version: expected } : {}),
+        })
+        return this.workflowResult(value, (v): v is ImageProfileList => verifyImageProfileList(v)
+            && (!expected || v.selection_version === 2) && v.user_default_profile_id === profileId)
     }
 
-    createImageProfile(payload: ImageProfileMutation, system = false): Promise<ImageProfile> {
-        return this.profileRequest(system ? '/admin/images/profiles' : '/user/images/profiles', 'POST', payload)
+    createImageProfile(payload: ImageProfileMutation, system = false, reviewId?: string): Promise<ImageProfile> {
+        return this.profileRequest(system ? '/admin/images/profiles' : '/user/images/profiles', 'POST', payload, undefined, reviewId)
     }
 
-    updateImageProfile(profileId: string, payload: ImageProfileMutation, version: number, system = false): Promise<ImageProfile> {
+    updateImageProfile(profileId: string, payload: ImageProfileMutation, version: number, system = false, reviewId?: string): Promise<ImageProfile> {
         const base = system ? '/admin/images/profiles' : '/user/images/profiles'
-        return this.profileRequest(`${base}/${encodeURIComponent(profileId)}`, 'PATCH', payload, version)
+        return this.profileRequest(`${base}/${encodeURIComponent(profileId)}`, 'PATCH', payload, version, reviewId)
     }
 
-    archiveImageProfile(profileId: string, version: number, system = false): Promise<ImageProfile> {
+    archiveImageProfile(profileId: string, version: number, system = false, reviewId?: string): Promise<ImageProfile> {
         const base = system ? '/admin/images/profiles' : '/user/images/profiles'
-        return this.profileRequest(`${base}/${encodeURIComponent(profileId)}/archive`, 'POST', undefined, version)
+        return this.profileRequest(`${base}/${encodeURIComponent(profileId)}/archive`, 'POST', undefined, version, reviewId)
     }
 
     /** Root: every system profile, archived ones included. */
     getSystemImageProfiles(): Promise<ImageProfileList> {
-        return this.profileRequest('/admin/images/profiles')
+        return this.profileRequest('/admin/images/profiles?selection_version=2')
     }
 
-    /** Root: add a 1-credit profile for each starter model that has no active one. */
-    seedStarterImageProfiles(): Promise<ImageProfileList> {
-        return this.profileRequest('/admin/images/profiles/starter', 'POST')
+    /** Add only the reviewed missing starter profiles. Each uses its own platform tariff. */
+    seedStarterImageProfiles(reviewId: string): Promise<ImageProfileList> {
+        return this.profileRequest('/admin/images/profiles/starter', 'POST', undefined, 0, reviewId)
     }
 
     /** Root: the profile every generation uses when the user has not picked one. */
     setGlobalImageDefault(profileId: string): Promise<ImageProfileList> {
-        return this.profileRequest('/admin/images/default', 'PUT', { profile_id: profileId })
+        return this.profileRequest('/admin/images/default?selection_version=2', 'PUT', { profile_id: profileId })
     }
 
     /**
@@ -5857,6 +5941,8 @@ class ApiService {
             /** Narrow to jobs tagged with a card at creation (legacy jobs are untagged). */
             cardType?: CardMediaTargetType
             cardId?: string
+            /** Original job for an owned image, even if created before its card. */
+            assetId?: string
         } = {},
     ): Promise<ImageJobListResponse> {
         const token = this.getStoredToken()
@@ -5868,6 +5954,7 @@ class ApiService {
         let query = `${filter}limit=${limit}&offset=${offset}`
         if (opts.cardType) query += `&card_type=${encodeURIComponent(opts.cardType)}`
         if (opts.cardId) query += `&card_id=${encodeURIComponent(opts.cardId)}`
+        if (opts.assetId) query += `&asset_id=${encodeURIComponent(opts.assetId)}`
         const page = await this.authenticatedRequest<unknown>(`/images/jobs?${query}`, token, { method: 'GET' })
         return this.workflowResult(page, (result): result is ImageJobListResponse => {
             const items = (result as ImageJobListResponse | null)?.items
@@ -5894,7 +5981,7 @@ class ApiService {
         const headers = this.aiHeaders(options)
         return this.createMediaJob('theme_song_generation', headers['X-Request-Id'], options.signal,
             () => this.authenticatedRequest<unknown>('/theme-songs', token, {
-                method: 'POST', headers, body: body as unknown as BodyInit,
+                method: 'POST', headers, body: this.mediaBody(body, options.offeringRevision),
                 signal: options.signal, timeoutMs: options.timeoutMs,
             }), async jobId => {
                 const job = await this.authenticatedRequest<unknown>('/theme-songs/jobs/' + encodeURIComponent(jobId),
@@ -5910,18 +5997,21 @@ class ApiService {
     /** The music models this server offers, its default, and the caller's remembered choice (account-level). */
     async getThemeSongModels(): Promise<ThemeSongModelList> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>('/theme-songs/models', token, { method: 'GET', cache: 'no-store' })
+        return this.authenticatedRequest<unknown>('/theme-songs/models?selection_version=2', token, { method: 'GET', cache: 'no-store' })
             .then((value) => this.workflowResult(value, verifyThemeSongModelList))
     }
 
     /** Remembers the caller's music model; null follows the default again. The answer is the new list. */
-    async setThemeSongPreference(modelAlias: string | null): Promise<ThemeSongModelList> {
+    async setThemeSongPreference(modelAlias: string | null, expected?: string): Promise<ThemeSongModelList> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>('/theme-songs/preferences', token, {
+        return this.authenticatedRequest<unknown>(expected ? '/theme-songs/preferences?selection_version=2' : '/theme-songs/preferences', token, {
             method: 'PUT',
             cache: 'no-store',
-            body: { model_alias: modelAlias } as unknown as BodyInit,
+            body: { model_alias: modelAlias, ...(expected ? { expected_preference_version: expected } : {}) } as unknown as BodyInit,
         }).then((value) => this.workflowResult(value, (value): value is ThemeSongModelList => verifyThemeSongModelList(value)
+            && (!expected || value.selection_version === 2)
+            && (!value.selection || (modelAlias === null ? value.selection.pick.kind === 'inherit'
+                : value.selection.pick.kind === 'model' && value.selection.pick.alias === modelAlias && !value.selection.problem))
             && (modelAlias === null ? value.selected_alias === value.default_alias : value.selected_alias === modelAlias)))
     }
 

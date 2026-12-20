@@ -11,6 +11,8 @@ import {
     SAVED_HARBOUR,
     SAVED_STORM_FISH,
     TOBIAS_RESTRICTED,
+    PROVISIONAL_LANGUAGE,
+    STORED_ONLY,
     listVoice,
     refusedOn,
     sampleUrl,
@@ -123,6 +125,29 @@ describe('VoiceRow', () => {
         expect(within(row).queryByText(/^artists$/)).not.toBeInTheDocument()
         fireEvent.click(within(row).getByRole('button', { name: 'Use Tobias' }))
         expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it('keeps a provisional language pickable and describes the replacement to the keyboard', () => {
+        const { onPick, row } = renderRow(PROVISIONAL_LANGUAGE, { surface: 'narration' })
+        const use = within(row).getByRole('button', { name: 'Use Eldrin' })
+        expect(use).toHaveAccessibleDescription(/The language may differ.*Plays as Maren/)
+        fireEvent.click(use)
+        expect(onPick).toHaveBeenCalledWith(PROVISIONAL_LANGUAGE)
+    })
+
+    it('distinguishes continued playback from a new pick, and keeps the catalog sample free', () => {
+        const { onPick, player, row } = renderRow(STORED_ONLY, { surface: 'narration' })
+        const use = within(row).getByRole('button', { name: 'Use Tobias' })
+        expect(use).toHaveAccessibleDescription(/Only for group artists.*still play/)
+        fireEvent.click(use)
+        fireEvent.click(within(row).getByRole('button', { name: /Play sample of Tobias/ }))
+        expect(player.play).toHaveBeenCalledOnce()
+        expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it('announces an absent verdict as pending without claiming execution', () => {
+        const { row } = renderRow(listVoice({ usable: undefined }))
+        expect(within(row).getByRole('button', { name: 'Use Eldrin' })).toHaveAccessibleDescription(/Availability will be checked/)
     })
 
     it('offers on narration what is refused only for calls', () => {

@@ -147,7 +147,7 @@ export class ChatSocket {
 
         this.setStatus('connecting')
         this.readyReceived = false
-        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws?workspace_id=${encodeURIComponent(this.workspaceId)}&credits=${CREDIT_POLICY}`
+        const url = `${toWsUrl(API_BASE_URL)}/${this.basePath}/${this.sessionId}/ws?workspace_id=${encodeURIComponent(this.workspaceId)}&credits=${CREDIT_POLICY}&selection_version=2`
         let ws: WebSocket
         try {
             ws = new WebSocket(url, [WS_BEARER_SUBPROTOCOL, token])
@@ -384,9 +384,11 @@ export class ChatSocket {
         try {
             llm = materialize()
             if (llm.credentials) assertLlmCredentialTransport()
-            image = materializeImage?.()
+            // An omitted field used to ask the server for its current default.
+            // A reply with no approved image must also be safe on older replicas.
+            image = materializeImage?.() ?? { generate: false }
             if (image?.credentials && !API_BASE_URL.startsWith('https://')) delete image.credentials
-            ws.send(JSON.stringify({ ...request, llm, ...(image ? { image } : {}),
+            ws.send(JSON.stringify({ ...request, llm, image,
                 ...(authorization ? { credit_authorization: authorization } : {}) }))
             // Keep only the command and factories. Credentials are materialized afresh for the accepted offer.
             this.fundingRetry = authorization ? null : quote => this.sendChatFrame(ws, frame, materialize, materializeImage, quote)

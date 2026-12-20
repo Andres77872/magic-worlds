@@ -287,6 +287,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
                 state.fetchedAt = deps.now()
                 state.stale = state.dirty !== dirtyBefore
                 state.failed = false
+                for (const key of reading.keys ?? []) state.items.delete(key)
                 remember(state, context.saved.flatMap(saved => (saved.voice ? [saved.voice] : [])))
                 remember(state, context.voices)
                 for (const key of reading.keys ?? []) if (!state.items.has(key)) state.absent.add(key)
@@ -476,6 +477,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
                 if (released) return
                 released = true
                 state.watchers = Math.max(0, state.watchers - 1)
+                // A new turn can change the language before the next call. Keep
+                // one read across steps in this dialog, never a previous call’s
+                // verdict. Effects switching keys resubscribe in the same commit.
+                const key = voiceScopeKey(scope)
+                if (key && state.watchers === 0) queueMicrotask(() => {
+                    if (state.watchers === 0 && scopes.get(key) === state) scopes.delete(key)
+                })
             }
         },
 

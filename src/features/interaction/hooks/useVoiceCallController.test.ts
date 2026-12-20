@@ -351,9 +351,40 @@ describe('useVoiceCallController', () => {
         const cleanup = configureLlmPreparation(prepare)
         try {
             const { result } = renderController()
-            await act(async () => { expect(await result.current.startCall()).toBe(true) })
-            expect(prepare).toHaveBeenCalledWith('callbot', expect.any(AbortSignal), undefined, undefined)
+            await act(async () => { expect(await result.current.startCall(undefined, selection)).toBe(true) })
+            expect(prepare).toHaveBeenCalledWith('callbot', expect.any(AbortSignal), selection, undefined)
             expect(mocks.socketApi!.start).toHaveBeenCalledWith(expect.objectContaining({ llm: { selection, expected_revision_id } }))
+        } finally { cleanup() }
+    })
+
+    it('does not send the selected voice or callbot model on microphone permission alone', async () => {
+        const selection = { mode: 'profile' as const, profile_id: '11111111-1111-4111-8111-111111111111' }
+        const voice = { schema_version: 2 as const, provider: 'elevenlabs' as const, voice_key: 'vk_' + '2'.repeat(32),
+            voice_name: 'Luz', preset_id: 'public-es', language_code: 'es' }
+        const prepare = vi.fn(async () => () => ({ selection, expected_revision_id: '22222222-2222-4222-8222-222222222222' }))
+        const cleanup = configureLlmPreparation(prepare)
+        try {
+            const { result } = renderController({ callVoice: voice })
+            expect(mocks.microphoneApi!.start).not.toHaveBeenCalled()
+            let accept!: () => void
+            const pending = new Promise<void>(resolve => { accept = resolve })
+            mocks.apiService.saveVoiceConsent.mockImplementationOnce(async () => {
+                await pending
+                return { status: 'accepted', limits: readyFrame().limits }
+            })
+            let start!: Promise<boolean>
+            await act(async () => { start = result.current.startCall(undefined, selection) })
+            expect(mocks.microphoneApi!.start).toHaveBeenCalledOnce()
+            expect(mocks.apiService.saveVoiceConsent).toHaveBeenCalledOnce()
+            expect(prepare).not.toHaveBeenCalled()
+            expect(mocks.socketApi!.start).not.toHaveBeenCalled()
+            await act(async () => { accept(); expect(await start).toBe(true) })
+            const request = vi.mocked(mocks.socketApi!.start).mock.lastCall![0]
+            expect(request).toMatchObject({ type: 'voice_start', voice, llm: { selection } })
+            expect(request).not.toHaveProperty('credit_budget')
+            expect(result.current.voiceSessionId).toBeNull()
+            act(() => mocks.socketHandlers?.onReady?.(readyFrame()))
+            expect(result.current.voiceSessionId).toBe('voice-1')
         } finally { cleanup() }
     })
 
@@ -700,6 +731,34 @@ describe('useVoiceCallController', () => {
         expect(result.current.endReason).toBe('idle_timeout')
         expect(mocks.microphoneApi!.stop).toHaveBeenCalled()
         expect(mocks.socketApi!.close).toHaveBeenCalled()
+    })
+
+    it('keeps the confirmed ceiling and usage of this session through duplicate, stale and unrelated frames', async () => {
+        const { result } = await renderLiveCall()
+        const confirmed = { credits: 2, billable_ms: 15000, max_credits: 4, held_credits: 1 }
+        const turn = { type: 'voice_turn_end' as const, status: 'completed' as const, voice_session_id: 'voice-1',
+            turn_id: 'turn-1', partial: false, duration_ms: 1200 }
+        const other = { ...confirmed, credits: 3, billable_ms: 30000 }
+        const error = { type: 'voice_error' as const, category: 'tts_timeout' as const, message: 'Unavailable', credit_usage: other }
+        act(() => mocks.socketHandlers?.onTurnEnd?.({ ...turn, credit_usage: confirmed }))
+        act(() => {
+            mocks.socketHandlers?.onReady?.(readyFrame())
+            mocks.socketHandlers?.onTurnEnd?.({ ...turn, credit_usage: { ...confirmed, credits: 1 } })
+            mocks.socketHandlers?.onTurnEnd?.({ ...turn, credit_usage: { ...other, max_credits: 6 } })
+            mocks.socketHandlers?.onTurnEnd?.({ ...turn, credit_usage: { ...other, held_credits: 2 } })
+            mocks.socketHandlers?.onTurnEnd?.({ ...turn, credit_usage: { ...other, billable_ms: 1000 } })
+            mocks.socketHandlers?.onError?.(error)
+            mocks.socketHandlers?.onError?.({ ...error, fatal: true, voice_session_id: 'another' })
+            mocks.socketHandlers?.onEnded?.({ type: 'voice_ended', voice_session_id: 'another', reason: 'quota', credit_usage: other })
+        })
+        expect(result.current.limits?.credit_usage).toEqual(confirmed)
+        expect(result.current.voiceSessionId).toBe('voice-1')
+        act(() => mocks.socketHandlers?.onError?.({ ...error, voice_session_id: 'voice-1' }))
+        expect(result.current.limits?.credit_usage).toEqual(other)
+        act(() => mocks.socketHandlers?.onEnded?.({ type: 'voice_ended', voice_session_id: 'voice-1',
+            reason: 'quota', credit_usage: { ...other, held_credits: 0 } }))
+        expect(result.current.limits?.credit_usage).toEqual({ ...other, held_credits: 0 })
+        expect(result.current.state).toBe('ended')
     })
 
     it('shows reconnecting while the socket resumes and drops a half-played turn afterwards', async () => {

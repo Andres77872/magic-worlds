@@ -44,9 +44,15 @@ export function useAnchoredPopup(
     const updatePosition = useCallback(() => {
         const trigger = triggerRef.current
         if (!trigger) return
-        const rect = trigger.getBoundingClientRect()
+        // The anchor rect and viewport are in screen CSS pixels. A body portal's offsets, gap and
+        // size are local to its effective CSS zoom, which can differ from the trigger's.
+        const zoom = popupRef.current?.currentCSSZoom || 1
+        const viewportWidth = window.innerWidth / zoom
+        const viewportHeight = window.innerHeight / zoom
+        const box = trigger.getBoundingClientRect()
+        const rect = { top: box.top / zoom, bottom: box.bottom / zoom, left: box.left / zoom, width: box.width / zoom }
         const height = popupRef.current?.offsetHeight ?? 0
-        const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN
+        const spaceBelow = viewportHeight - rect.bottom - VIEWPORT_MARGIN
         let openAbove = height > 0 && spaceBelow < height && rect.top - VIEWPORT_MARGIN > spaceBelow
         if (lockSide) {
             if (lockedSide.current === null && height > 0) lockedSide.current = openAbove ? 'above' : 'below'
@@ -54,13 +60,13 @@ export function useAnchoredPopup(
         }
         // A locked popup never leaves the viewport or covers its trigger: it is as tall as its side allows.
         const maxHeight = lockSide
-            ? Math.max(0, (openAbove ? rect.top : window.innerHeight - rect.bottom) - POPUP_GAP - VIEWPORT_MARGIN)
+            ? Math.max(0, (openAbove ? rect.top : viewportHeight - rect.bottom) - POPUP_GAP - VIEWPORT_MARGIN)
             : undefined
         const top = openAbove
             ? Math.max(VIEWPORT_MARGIN, rect.top - POPUP_GAP - Math.min(height, maxHeight ?? height))
             : rect.bottom + POPUP_GAP
-        const width = Math.min(fixedWidth ?? Math.max(rect.width, minimumWidth), Math.max(0, window.innerWidth - VIEWPORT_MARGIN * 2))
-        const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN))
+        const width = Math.min(fixedWidth ?? Math.max(rect.width, minimumWidth), Math.max(0, viewportWidth - VIEWPORT_MARGIN * 2))
+        const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, viewportWidth - width - VIEWPORT_MARGIN))
         setPosition(maxHeight === undefined ? { top, left, width } : { top, left, width, maxHeight })
     }, [popupRef, triggerRef, minimumWidth, lockSide, fixedWidth])
 

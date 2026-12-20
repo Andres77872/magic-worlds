@@ -12,7 +12,7 @@ import {isPageFocused, usePageFocus} from '@/app/hooks/usePageFocus'
 import {Archive, ArrowDown, Eraser, Loader2, PauseCircle, RotateCcw, Sparkles, VolumeX, X} from 'lucide-react'
 import {Button, Callout, Field, Input, Icon, IconButton, cx} from '../../../ui/primitives'
 import { useCredits } from '@/features/credits/context'
-import { imageTariff, referenceScenePrice, MAX_REFERENCE_IMAGES } from '@/features/credits/imagePrice'
+import { imageInputLimit } from '@/features/credits/imagePrice'
 import {ConfirmDialog} from '@/ui/components'
 import {ChatComposer} from './ChatComposer'
 import {ChatTurn} from './ChatTurn'
@@ -23,12 +23,13 @@ import {useSessionLorebookEntries} from '@/features/lorebook'
 import {generateUUID} from '../../../utils/uuid'
 import type {ChatSessionConfig} from '../chatSessionConfig'
 import {useAdventureChatSocket, type AdventureChatSocketErrorDetail, type ChatImageChoice} from '../hooks/useAdventureChatSocket'
-import {isChatImageBasePath, useChatImages} from '../hooks/useChatImages'
+import {isChatImageBasePath, useChatImages, type ChatImageRegenerateOptions} from '../hooks/useChatImages'
 import {ChatImageActionsContext, type ChatImageActions, type ChatImageKeyRequest} from './chatImageActions'
+import { useQuickScene } from '../hooks/useQuickScene'
 import {ChatImageControl} from './ChatImageControl'
 import {ChatImageDetailsDialog} from './ChatImageDetailsDialog'
 import { NextScene } from './NextScene'
-import { inputCount, quickSceneOptions, sceneProfile, subjectsFromReferences } from '../utils/manualScene'
+import { inputCount, prepareScene, quickSceneOptions, sceneProfile, sceneSubjects, subjectsFromReferences } from '../utils/manualScene'
 import { chatReferenceHint, supportsReference } from '@/features/imageProfiles/imageProfileModel'
 import {chatImageChoice, useChatImageSettings} from '../hooks/useChatImageSettings'
 import {useChatImageProfiles} from '../hooks/useChatImageProfiles'
@@ -77,6 +78,8 @@ interface InteractionCenterPanelProps {
     ensureSession?: () => Promise<number>
     turns: TurnEntry[]
     setTurns: (turns: TurnEntry[]) => void
+    /** The parent loaded this session's turns and model choices before mounting the panel. */
+    initialHistoryLoaded?: boolean
     /** Mode-specific wiring (stored history endpoints, copy, forward options, basePath). */
     config: ChatSessionConfig
     llmFeature?: LlmFeature
@@ -121,6 +124,7 @@ interface ChatAttempt {
     /** Set once the hook confirmed the request is spent: a retry starts a fresh reply. */
     llmRetry?: AdventureChatSocketErrorDetail['llmRetry']
     image?: ChatImageChoice
+    narration?: { maximum: number; scope: string }
 }
 
 // Cleared TTS lifecycle fields, applied whenever an AI turn is (re)generated or
@@ -207,14 +211,14 @@ function storedMessageId(turn?: TurnEntry | null): number | undefined {
     return undefined
 }
 
-export function InteractionCenterPanel({sessionId: initialSessionId, ensureSession, turns, setTurns, config, speakerRoster, persona, llmFeature, onEditNarratorVoice, isGroupChat = false, imageRequest: imageRequestOverride, visual, initialScene, onRefreshImages}: InteractionCenterPanelProps) {
+export function InteractionCenterPanel({sessionId: initialSessionId, ensureSession, turns, setTurns, config, initialHistoryLoaded = false, speakerRoster, persona, llmFeature, onEditNarratorVoice, isGroupChat = false, imageRequest: imageRequestOverride, visual, initialScene, onRefreshImages}: InteractionCenterPanelProps) {
     // Render on permission changes. Long-lived socket handlers read the current grant at invocation.
     useFeatureFlags()
     const { t } = useTranslation()
     const voicesEnabled = isVoicesFeatureEnabled()
     const [createdSessionId, setCreatedSessionId] = useState<number | null>(null)
     const sessionId = createdSessionId ?? initialSessionId
-    const firstMessageRef = useRef<string | null>(null)
+    const firstMessageRef = useRef<{ content: string; image?: ChatImageChoice } | null>(null)
     const creatingSessionRef = useRef<{ stopped: boolean } | null>(null)
     // Session-attached lorebook triggers: underline matching words in the composer and
     // transcript, Ctrl/Cmd-click to open the entry's floating card.
@@ -271,8 +275,9 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     }, [readOnly])
     // Scene images live beside the turns, keyed by assistant message: frames,
     // job polls and every server projection fold in there (see useChatImages).
-    const chatImages = useChatImages({ api: config.api, basePath: config.basePath, sessionId, active: sessionActive, enabled: config.showImages })
-    const { adoptHydrated: adoptHydratedImages, applyFrame: applyImageFrame, markScheduled: markImageScheduled, regenerate: regenerateImage, select: selectImage } = chatImages
+    const chatImages = useChatImages({ api: config.api, basePath: config.basePath, sessionId, workspaceId: config.workspaceId,
+        active: sessionActive, enabled: config.showImages })
+    const { adoptHydrated: adoptHydratedImages, applyFrame: applyImageFrame, markScheduled: markImageScheduled, regenerate: regenerateImage, recover: recoverImage, select: selectImage } = chatImages
     // The composer's image choice for this chat (kept in this browser) and the profiles it can pick.
     const imageSettings = useChatImageSettings(config.kind, hasSession ? String(sessionId) : null, chatRef)
     const imageProfiles = useChatImageProfiles(config.showImages && isAuthenticated && !readOnly)
@@ -284,27 +289,39 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const roomImages = visual ?? draftVisual ?? prepared?.selection
     const requestedImage = imageRequestOverride ?? (prepared && composerImageChoice?.generate
         ? { generate: true, image_profile_id: prepared.profileId } : composerImageChoice)
-    const autoProfile = imageProfiles.profiles.find(p => p.profile_id === (requestedImage?.image_profile_id ?? imageProfiles.defaultId))
+    const imageSaving = imageSettings.saving || (!imageSettings.profileId && !!imageProfiles.saving)
+    const chosenProfileId = imageRequestOverride?.image_profile_id ?? prepared?.profileId ?? imageSettings.profileId
+    const autoProfile = sceneProfile(imageProfiles.profiles, chosenProfileId, imageProfiles.defaultId)
     const manualOnly = roomImages?.automatic_references === false && supportsReference(autoProfile)
     const visualMode = config.kind === 'character' && supportsReference(autoProfile) && !!roomImages && !manualOnly
-    const subjects = visualMode ? oneOff ?? prepared?.subjects ?? subjectsFromReferences(roomImages.references, roomImages) : []
-    const numberOfImages = inputCount(roomImages, subjects)
-    const quoted = requestedImage?.generate && autoProfile && creditBalance && !creditUnavailable && creditBalance.mode === 'active'
-        ? numberOfImages === null ? undefined : numberOfImages > 0 ? referenceScenePrice(creditBalance, autoProfile, numberOfImages)
-            : autoProfile.credential_mode === 'user_byok' ? 0 : imageTariff(creditBalance, autoProfile)?.scene
-        : undefined
-    // An old studio handoff never approves a higher price or a replacement file.
-    const stalePrepared = !!prepared && (autoProfile?.row_version !== prepared.profileVersion ||
-        (!oneOff && (quoted !== undefined && quoted > prepared.maximum || prepared.subjects.some(s =>
+    // Streaming text changes on every frame. Revisit the visual plan only when its inputs change.
+    const { subjects, numberOfImages, automatic } = useMemo(() => {
+        const subjects = visualMode ? oneOff ?? prepared?.subjects ?? subjectsFromReferences(roomImages.references, roomImages) : []
+        const automatic = prepareScene({
+            profile: autoProfile, balance: creditBalance, selection: roomImages, chosen: subjects,
+            allowed: requestedImage?.generate === true && !readOnly, allowReferences: config.kind === 'character',
+            saving: imageSaving || chatKept.status === 'loading', failed: creditUnavailable, stale: imageProfiles.stale,
+        })
+        return { subjects, numberOfImages: inputCount(roomImages, subjects), automatic }
+    }, [visualMode, oneOff, prepared, roomImages, autoProfile, creditBalance, requestedImage?.generate,
+        readOnly, config.kind, imageSaving, chatKept.status, creditUnavailable, imageProfiles.stale])
+    const approved = automatic.options
+    // A studio handoff belongs to that profile, route and set of private files.
+    const stalePrepared = !!prepared && (autoProfile?.profile_id !== prepared.profileId ||
+        autoProfile.row_version !== prepared.profileVersion || autoProfile.offer?.offering_revision !== prepared.offeringRevision ||
+        (!oneOff && (approved && approved.maxCredits > prepared.maximum || prepared.subjects.some(s =>
+            s.revision !== roomImages?.revision ||
             prepared.selection.references.find(r => r.card_id === s.card_id)?.asset_id !== roomImages?.references.find(r => r.card_id === s.card_id)?.asset_id))))
-    const scenePrice = stalePrepared ? undefined : quoted
-    const imageRequest: ChatImageChoice | undefined = creditBalance || creditUnavailable || prepared || subjects.length
-        ? requestedImage?.generate && autoProfile && scenePrice !== undefined
-            ? { ...requestedImage, image_profile_id: autoProfile.profile_id, profile_version: autoProfile.row_version,
-                max_credits: scenePrice, ...(autoProfile.credential_mode === 'user_byok' ? { byok_provider: autoProfile.provider } : {}),
-                ...(subjects.length ? { subjects } : {}) }
-            : { generate: false }
-        : imageRequestOverride ?? (composerImageChoice?.generate && !composerImageChoice.image_profile_id ? undefined : composerImageChoice)
+    const scenePrice = stalePrepared || (automatic.action === 'review' && automatic.reason === 'funding')
+        ? undefined : approved?.maxCredits
+    const imageRequest: ChatImageChoice | undefined = approved && scenePrice !== undefined
+        ? { generate: true, image_profile_id: approved.imageProfileId, profile_version: approved.profileVersion,
+            ...(approved.offeringRevision && { offering_revision: approved.offeringRevision }),
+            max_credits: scenePrice, ...(approved.provider && { byok_provider: approved.provider }),
+            ...(subjects.length ? { subjects } : {}) }
+        // Omission asks older servers for their own default. Explicitly skip any
+        // requested scene we could not price, including while the balance loads.
+        : requestedImage ? { generate: false } : undefined
     // `generation` errors belong to the reply at the tail and render inline in its
     // notice; `retryable` ones offer a one-tap retry there. Everything else
     // (edit, delete, clear, narration) uses the banner.
@@ -392,9 +409,14 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // not a render) so it always sees the latest toggle value.
     // This approval is local to this visit. A persisted switch from an old
     // session never authorizes any amount in a later session.
-    const [autoMaximum, setAutoMaximum] = useState('')
+    const narrationScope = JSON.stringify([authSession.getSnapshot().accountKey, config.workspaceId, autoNarrateKey,
+        creditBalance?.policy_revision, creditBalance?.policy_hash, creditBalance?.activation_revision,
+        creditBalance?.day.id, creditBalance?.cycle.id])
+    const [limit, setLimit] = useState<{ scope: string; value: string }>()
+    if (limit && limit.scope !== narrationScope) setLimit(undefined)
+    const autoMaximum = limit?.scope === narrationScope ? limit.value : ''
     const autoCost = Number(autoMaximum)
-    const approvedAuto = !!creditBalance && !creditUnavailable && Number.isSafeInteger(autoCost)
+    const approvedAuto = creditBalance?.mode === 'active' && !creditUnavailable && Number.isSafeInteger(autoCost)
         && autoCost > 0 && autoCost <= creditBalance.day.allocation
     const autoNarrateRef = useRef(autoNarrate)
     useEffect(() => {
@@ -409,7 +431,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // Stable composer-toolbar callbacks (memoized ChatComposer props).
     const handleToggleAutoNarrate = useCallback(() => {
         if (isVoicesFeatureEnabled()) {
-            setAutoMaximum('')
+            setLimit(undefined)
             setAutoNarrate((on) => !on)
         }
     }, [])
@@ -772,6 +794,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 deltaBatchRef.current?.flush()
                 if (!streamingIdRef.current) return
                 clearGenerationWatchdog()
+                const narration = attemptRef.current?.narration
                 if (!interrupted) {
                     if (attemptRef.current?.image?.generate && imageScheduled !== false) {
                         setPrepared(undefined)
@@ -831,13 +854,17 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 // streams back over the same socket; playback still needs a tap (see
                 // TurnNarration) because WS callbacks have no user-gesture context.
                 if (isVoicesFeatureEnabled() && !interrupted && autoNarrateRef.current && !autoPausedRef.current && !readOnlyRef.current && assistantMessageId && turnId) {
-                    if (approvedAuto) sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId), 'auto', autoCost)
-                    else if (!creditBalance && !creditUnavailable) sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId), 'auto')
+                    // A later balance read or a changed setting cannot approve this turn retroactively.
+                    if (approvedAuto && narration?.scope === narrationScope && creditBalance.included_available > 0) {
+                        sendTts(assistantMessageId, turnId, ttsRequestId(assistantMessageId, turnId), 'auto',
+                            Math.min(narration.maximum, autoCost))
+                    } else setNarrationError(assistantMessageId, t('accountCredits.narrationSkipped'))
                 }
             },
             onImageJob: applyImageFrame,
             onImageComplete: applyImageFrame,
             onImageFailed: applyImageFrame,
+            onImageOmitted: () => setError(t('accountCredits.sceneOmitted')),
             onTtsDismissed: dismissNarration,
             onTtsJob: applyTtsFrame,
             onTtsComplete: applyTtsFrame,
@@ -981,16 +1008,16 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         const resumed = pageFocused && !previous.pageFocused
         const connected = pageFocused && socketStatus === 'open' && previous.socketStatus !== 'open'
         if (resumed && recoveryRef.current) recoveryRef.current.until = Date.now() + 30_000
-        if (resumed || connected) void hydrateTurnsFromApi()
+        if (resumed || (connected && (!initialHistoryLoaded || hasEverConnected))) void hydrateTurnsFromApi()
         if (resumed && hasPendingTtsJob) void pollNonTerminalTtsJobs()
-    }, [hasPendingTtsJob, hydrateTurnsFromApi, pageFocused, pollNonTerminalTtsJobs, socketStatus])
+    }, [hasPendingTtsJob, hydrateTurnsFromApi, pageFocused, pollNonTerminalTtsJobs, socketStatus, initialHistoryLoaded, hasEverConnected])
 
     // Hydrate once on mount over REST (e.g. right after leaving a voice call) so
     // saved call turns and audio appear immediately without waiting for WS open.
     useEffect(() => {
-        if (!isAuthenticated || Number.isNaN(sessionId) || !sessionActive) return
+        if (initialHistoryLoaded || !isAuthenticated || Number.isNaN(sessionId) || !sessionActive) return
         void hydrateTurnsFromApi()
-    }, [hydrateTurnsFromApi, isAuthenticated, sessionActive, sessionId])
+    }, [hydrateTurnsFromApi, initialHistoryLoaded, isAuthenticated, sessionActive, sessionId])
 
     // When a turn is still streaming from a foreign source (such as a voice call
     // that is finishing its post-end truncation), poll briefly until it settles.
@@ -1174,7 +1201,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // generation over the socket. `history` is everything before that AI turn.
     // `resume` resends an unsettled request under its own ID and frame.
     const startGeneration = (history: TurnEntry[], aiTurn: ExtendedTurnEntry,
-        resume?: ChatAttempt, target?: AdventureChatSocketErrorDetail['llmRetry']) => {
+        resume?: ChatAttempt, target?: AdventureChatSocketErrorDetail['llmRetry'], draftImage?: ChatImageChoice) => {
         if (Number.isNaN(sessionId)) {
             setError(t('interaction.center.invalidSession'))
             setIsLoading(false)
@@ -1220,8 +1247,11 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         }
         const existingUserMessageId = resume ? resume.existingUserMessageId : storedMessageId(precedingUser)
         // A resumed request keeps the image choice it was first sent with.
-        const image = resume ? resume.image : imageRequest
-        attemptRef.current = { requestId, content, existingUserMessageId, aiTurnId: aiTurn.id,
+        const image = resume ? resume.image : draftImage ?? imageRequest
+        const narration = resume ? resume.narration
+            : autoNarrate && approvedAuto && creditBalance.included_available > 0
+                ? { maximum: autoCost, scope: narrationScope } : undefined
+        attemptRef.current = { requestId, content, existingUserMessageId, aiTurnId: aiTurn.id, narration,
             accountKey: authSession.getSnapshot().accountKey, sessionKey: JSON.stringify([config.basePath, sessionId]),
             ...(target ? { target } : {}), ...(image ? { image } : {}) }
         if (resume && target) {
@@ -1400,15 +1430,29 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     // (BYOK) profile asks for the provider key once per tab, then generates.
     const [imageKeyPrompt, setImageKeyPrompt] = useState<(ChatImageKeyRequest & { messageId: number }) | null>(null)
     // The image whose prompt, model and metadata are open; it follows the live job (status, assets).
-    const [imageDetails, setImageDetails] = useState<{ messageId: number; jobId?: string; prompt?: string } | null>(null)
+    const [imageDetails, setImageDetails] = useState<{ messageId: number; jobId?: string; prompt?: string; retry?: ChatImageRegenerateOptions } | null>(null)
     const detailsGeneration = imageDetails
         ? chatImages.views.get(imageDetails.messageId)?.generations.find(generation => generation.job_id === imageDetails.jobId) ?? null
         : null
     const canGenerateImages = config.showImages && !readOnly && isAuthenticated && sessionActive && socketCapabilities?.chat_images !== false
-    const manualProfile = sceneProfile(imageProfiles.profiles, imageSettings.profileId, imageProfiles.defaultId)
+    const manualProfile = sceneProfile(imageProfiles.profiles, prepared?.profileId ?? imageSettings.profileId, imageProfiles.defaultId)
+    const reviewScene = useCallback((messageId: number, retry?: ChatImageRegenerateOptions) => {
+        const turn = turnsRef.current.find(turn => turn.assistantMessageId === messageId)
+        setImageDetails({ messageId, prompt: retry?.prompt ?? turn?.imagePrompt, jobId: retry?.sourceJobId, retry })
+    }, [setImageDetails])
+    const runQuickScene = useQuickScene({
+        api: config.api, profile: manualProfile, balance: creditBalance, sessionId, workspaceId: config.workspaceId,
+        enabled: canGenerateImages && !imageSaving && !creditUnavailable && !imageProfiles.stale,
+        visualRevision: roomImages?.revision, generate: regenerateImage, review: reviewScene,
+    })
     const imageActions = useMemo<ChatImageActions>(() => ({
         canGenerate: canGenerateImages,
+        canCompose: config.kind === 'character',
         regenerate: (messageId, options) => {
+            if (options?.offeringRevision) {
+                void runQuickScene(messageId, options)
+                return
+            }
             if (options?.provider && !providerKeyVault.has(imageKeyEndpoint(options.provider))) {
                 setImageKeyPrompt({ messageId, provider: options.provider, imageProfileId: options.imageProfileId, options })
                 return
@@ -1424,14 +1468,15 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             setImageKeyPrompt({ messageId, ...request })
         },
         openDetails: (messageId, jobId) => setImageDetails({ messageId, jobId }),
-        openScene: config.kind === 'character' ? messageId => {
-            const turn = turnsRef.current.find(turn => turn.assistantMessageId === messageId)
-            setImageDetails({ messageId, prompt: turn?.imagePrompt })
-        } : undefined,
-        quickOptions: config.kind === 'character' ? source => creditUnavailable || imageSettings.saving
-            ? null : quickSceneOptions(manualProfile, creditBalance, visual, source) : undefined,
-    }), [canGenerateImages, regenerateImage, selectImage, config.kind, manualProfile, creditBalance, creditUnavailable,
-        imageSettings.saving, visual, setImageDetails, setImageKeyPrompt])
+        recover: messageId => { void recoverImage(messageId) },
+        openScene: reviewScene,
+        prepare: (source, failure) => quickSceneOptions({
+            profile: manualProfile, balance: creditBalance, source, failure, selection: roomImages,
+            allowed: canGenerateImages, allowReferences: config.kind === 'character',
+            saving: imageSaving, stale: imageProfiles.stale, failed: creditUnavailable,
+        }),
+    }), [canGenerateImages, regenerateImage, recoverImage, selectImage, config.kind, manualProfile, creditBalance,
+        creditUnavailable, imageSaving, imageProfiles.stale, roomImages, reviewScene, runQuickScene, setImageDetails, setImageKeyPrompt])
     // The composer's toggle and model chip: hidden where new turns cannot carry an image choice.
     const showImageControl = config.showImages && isAuthenticated && !readOnly && !imageProfiles.unavailable
         && socketCapabilities?.chat_images !== false
@@ -1623,7 +1668,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         else if (last.type === 'ai') void replaceLatestReply(last.id)
     }
 
-    const submitMessage = (userInput: string) => {
+    const submitMessage = (userInput: string, draftImage?: ChatImageChoice) => {
         const userTurn: TurnEntry = {
             id: generateUUID(),
             type: 'user',
@@ -1642,7 +1687,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
         setInput('')
         setIsLoading(true)
         setError(null)
-        startGeneration(newTurns.slice(0, -1), aiTurn)
+        startGeneration(newTurns.slice(0, -1), aiTurn, undefined, undefined, draftImage)
     }
 
     // The socket hook's effect runs first, so the first message can queue on the
@@ -1650,10 +1695,10 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
     const submitMessageRef = useRef(submitMessage)
     useEffect(() => { submitMessageRef.current = submitMessage })
     useEffect(() => {
-        const content = firstMessageRef.current
-        if (content === null || Number.isNaN(sessionId)) return
+        const first = firstMessageRef.current
+        if (!first || Number.isNaN(sessionId)) return
         firstMessageRef.current = null
-        submitMessageRef.current(content)
+        submitMessageRef.current(first.content, first.image)
     }, [createdSessionId, sessionId])
 
     const sendTyped = () => {
@@ -1673,7 +1718,11 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                 if (!mountedRef.current || fence.stopped) return
                 setDraftVisual(verified)
             }
-            firstMessageRef.current = content
+            // The draft's local pick was confirmed before creating the chat.
+            // Carry those terms through its initial save. Visual inputs must
+            // still be approved against the actual room on the next render.
+            firstMessageRef.current = { content, image: !prepared && imageSettings.profileId && !imageRequest?.subjects
+                ? imageRequest : undefined }
             // Before the chat's first render: the first turn then already runs on the model picked for the draft.
             if (chatRef && chatRef.sessionId === null) adoptDraftModels(chatRef, id)
             setCreatedSessionId(id)
@@ -1991,15 +2040,15 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                         once={!!oneOff || !!prepared} disabled={isLoading || isMutatingTurns}
                                         onChoose={value => { setOneOff(value); if (!value) setPrepared(undefined) }} />
                                     : <p role="status">{t(chatReferenceHint(autoProfile), { count: autoProfile.reference_scene_credits ?? 0 })}</p>}
-                                {numberOfImages != null && numberOfImages > MAX_REFERENCE_IMAGES && <p role="alert">
-                                    {t('charaStudio.refLimit', { count: numberOfImages, max: MAX_REFERENCE_IMAGES })}
+                                {numberOfImages != null && numberOfImages > imageInputLimit(autoProfile) && <p role="alert">
+                                    {t('charaStudio.refLimit', { count: numberOfImages, max: imageInputLimit(autoProfile) })}
                                 </p>}
                                 {stalePrepared && <p role="alert">{t('charaStudio.stale')}</p>}
                                 {prepared && !visualMode && <Button size="sm" variant="ghost" onClick={() => setPrepared(undefined)}>{t('charaStudio.resetScene')}</Button>}
                             </div>}
-                        {creditBalance && showImageControl && requestedImage?.generate &&
-                            <p className="mb-1 text-caption text-parchment-300">
-                                {scenePrice === undefined ? t('accountCredits.noAutoImage') : subjects.length
+                        {showImageControl && requestedImage?.generate &&
+                            <p role="status" className="mb-1 text-caption text-parchment-300">
+                                {scenePrice === undefined ? t('chatImages.visual.autoOmitted') : subjects.length
                                     ? t('charaStudio.visibleMax', { n: scenePrice }) : t('accountCredits.autoImage', { amount: scenePrice })}
                             </p>}
                         {creditBalance && autoNarrate && voicesEnabled &&
@@ -2008,7 +2057,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                     helper={approvedAuto ? undefined : t('accountCredits.setLimit', { max: creditBalance.day.allocation })}>
                                     <Input type="number" min={1} max={creditBalance.day.allocation} step={1}
                                         value={autoMaximum} disabled={isLoading || creditUnavailable}
-                                        onChange={event => setAutoMaximum(event.target.value)} />
+                                        onChange={event => setLimit({ scope: narrationScope, value: event.target.value })} />
                                 </Field>
                             </div>}
                     </>}
@@ -2093,15 +2142,21 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
             <ImageKeyDialog provider={imageKeyPrompt?.provider ?? null} onSubmit={submitImageKey} onCancel={() => setImageKeyPrompt(null)} />
             <ChatImageDetailsDialog
                 generation={detailsGeneration}
-                scene={imageDetails && !imageDetails.jobId ? { messageId: imageDetails.messageId, prompt: imageDetails.prompt ?? '' } : undefined}
-                error={imageDetails ? chatImages.views.get(imageDetails.messageId)?.startFailure?.error : undefined}
-                visual={visual}
+                scene={imageDetails && !detailsGeneration ? { messageId: imageDetails.messageId, prompt: imageDetails.prompt ?? '' } : undefined}
+                retry={imageDetails?.retry}
+                initialSubjects={imageDetails?.retry && sceneSubjects(imageDetails.retry)}
+                failure={imageDetails ? chatImages.views.get(imageDetails.messageId)?.startFailure : undefined}
+                onRecover={imageDetails ? () => recoverImage(imageDetails.messageId) : undefined}
+                allowReferences={config.kind === 'character'}
+                stale={imageProfiles.stale}
+                onReloadModels={imageProfiles.reload}
+                visual={roomImages}
                 group={isGroupChat}
                 onRefreshImages={onRefreshImages}
-                chatProfileId={config.kind === 'character' ? imageProfileId : undefined}
+                chatProfileId={imageProfileId}
                 profiles={imageProfiles.profiles}
                 defaultId={imageProfiles.defaultId}
-                canGenerate={canGenerateImages && !imageModelSaving}
+                canGenerate={canGenerateImages && !imageSaving}
                 onClose={() => setImageDetails(null)}
                 onRegenerate={options => imageDetails ? regenerateImage(imageDetails.messageId, options) : undefined}
             />

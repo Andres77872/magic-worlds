@@ -26,6 +26,7 @@ import { HelperModels } from './HelperModels'
 import { LlmProfileCompatibilityPanel } from './LlmProfileCompatibilityPanel'
 import { ModelFacts } from './ModelFacts'
 import { ProviderPropsField } from './ProviderPropsField'
+import { checkBuiltin } from './builtinParameters'
 import { RoleSettingsFields } from './RoleSettingsFields'
 import { HELPER_ROLES, PROFILE_DESCRIPTION_MAX, PROFILE_NAME_MAX, ROLE_ORDER, customProfileReady, providerOptionCount, withProviderOptions } from './llmProfileModel'
 import type { ProfileEditorState } from './useProfileEditor'
@@ -63,6 +64,8 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
     const [testFeature, setTestFeature] = useState<LlmFeature | ''>('')
     const [rollback, setRollback] = useState('')
     const config = draft?.config
+    const check = config && checkBuiltin(config, state.modelOf)
+    const readOnly = !!check?.unknown.length
     const current = editing?.current ?? null
     const archived = editing?.status === 'archived'
     const feature = activities.some(item => item.feature === testFeature) ? testFeature as LlmFeature : activities[0]?.feature
@@ -76,7 +79,7 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
                 : draftAhead ? t('llmProfiles.editor.status.draftAhead', { n: current.revision_number })
                     : t('llmProfiles.editor.status.published', { n: current.revision_number })
     const statusTone = !editing || unsaved ? 'text-ember-300' : current && !draftAhead ? 'text-verdant-500' : 'text-parchment-200'
-    const canSave = Boolean(draft && !busy && draft.name.trim() && !state.propsInvalid && customProfileReady(draft.config))
+    const canSave = Boolean(draft && !check?.blocked && !busy && draft.name.trim() && !state.propsInvalid && customProfileReady(draft.config))
     const saveButton = <Button variant="primary" disabled={!canSave} onClick={actions.save}
         iconLeft={<Icon icon={busy ? Loader2 : Save} size={15} className={busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.editor.saveDraft')}</Button>
     // One primary action per step: what moves the model forward from here.
@@ -84,7 +87,7 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
         : <Button variant="primary" onClick={() => setStep('check')}>{t('llmProfiles.editor.steps.toCheck')}</Button>
         : step === 'check' ? <Button variant="primary" disabled={unsaved} onClick={() => setStep('publish')}>{t('llmProfiles.editor.steps.toPublish')}</Button>
             // Nothing to publish while the live version is the saved draft.
-            : <Button variant="primary" disabled={busy || unsaved || !editing || archived || Boolean(current && !draftAhead)} onClick={actions.requestPublish}
+            : <Button variant="primary" disabled={busy || unsaved || check?.blocked || !editing || archived || Boolean(current && !draftAhead)} onClick={actions.requestPublish}
                 iconLeft={<Icon icon={Send} size={15} />}>{t('llmProfiles.publish')}</Button>
     const footer = <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p role="status" className={cx('font-ui text-label font-semibold', statusTone)}>{draft ? status : ''}</p>
@@ -107,14 +110,24 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
         eyebrow={<Eyebrow tone="arcane">{t('llmProfiles.editor.eyebrowApp')}</Eyebrow>}
         icon={<Icon icon={Bot} size={18} className="text-arcane-300" />}>
         <div className="flex flex-col gap-6">
-            <Tabs idBase={TABS} aria-label={t('llmProfiles.editor.steps.label')} variant="pill" value={step} onChange={setStep}
+            <Tabs idBase={TABS} className="flex-wrap max-sm:*:grow max-sm:*:px-1! max-sm:*:text-caption!" aria-label={t('llmProfiles.editor.steps.label')} variant="pill" value={step} onChange={setStep}
                 options={STEPS.map((value, index) => ({ value, label: `${index + 1}. ${t(`llmProfiles.editor.steps.${value}`)}` }))} />
             {state.error && <Callout tone="danger" role="alert">{state.error}</Callout>}
+            {check && readOnly && <Callout tone="warning" role="alert">
+                {t('llmProfiles.parameters.unknown', { fields: check.unknown.join(', ') })}
+                <pre className="mt-2 whitespace-pre-wrap break-all text-caption">{JSON.stringify(config?.roles, null, 2)}</pre>
+            </Callout>}
+            {check && !readOnly && check.missing.length > 0 && <Callout tone="warning" role="status">
+                {t('llmProfiles.parameters.missing', { models: check.missing.join(', ') })}
+            </Callout>}
+            {check && !readOnly && check.invalid.length > 0 && <Callout tone="warning" role="alert">
+                {t('llmProfiles.parameters.check', { roles: check.invalid.map(role => t(`llmProfiles.roles.${role}`)).join(', ') })}
+            </Callout>}
             {state.notice && <Callout tone="success" role="status">{state.notice}</Callout>}
             {!draft && !state.error && <p role="status" className="flex items-center gap-2 font-ui text-label text-parchment-300">
                 <Icon icon={Loader2} size={15} className="animate-spin" />{t('llmProfiles.loading')}</p>}
 
-            {draft && config && <TabPanel idBase={TABS} value="configure" active={step} className="flex flex-col gap-6">
+            {draft && config && !readOnly && <TabPanel idBase={TABS} value="configure" active={step} className="flex flex-col gap-6">
                 <Section title={t('llmProfiles.editor.basics')}>
                     <Field label={t('llmProfiles.name')} helper={t('llmProfiles.editor.nameHint')}>
                         <Input value={draft.name} maxLength={PROFILE_NAME_MAX} disabled={busy} placeholder={t('llmProfiles.editor.namePlaceholder')}
@@ -148,11 +161,11 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
                         onChange={next => actions.update({ ...draft, config: next })} />
                 </Disclosure>
 
-                <Disclosure title={t('llmProfiles.editor.advanced')} hint={t('llmProfiles.editor.advancedHint')}>
+                <Disclosure title={t('llmProfiles.editor.advanced')} hint={t('llmProfiles.editor.advancedHint')} defaultOpen={!!check?.invalid.length}>
                     {ROLE_ORDER.filter(role => config.roles[role]).map((role: LlmRole, _, roles) => <div key={role} className="flex flex-col gap-3">
                         {roles.length > 1 && <h4 className="font-ui text-label font-semibold text-parchment-100">
                             {t('llmProfiles.editor.roleSettings', { role: t(`llmProfiles.roles.${role}`) })}</h4>}
-                        <RoleSettingsFields value={config.roles[role]!} model={state.modelOf(config.roles[role]!.catalog_model_key)} disabled={busy}
+                        <RoleSettingsFields builtin value={config.roles[role]!} model={state.modelOf(config.roles[role]!.catalog_model_key)} disabled={busy}
                             onChange={(value: LlmProfileRole) => actions.update({ ...draft, config: { ...config, roles: { ...config.roles, [role]: value } } })} />
                     </div>)}
                 </Disclosure>
@@ -174,11 +187,11 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
                             options={activities.map(item => ({ value: item.feature, label: t(`llmProfiles.features.${item.feature}`, { defaultValue: item.name }) }))} />
                     </Field>
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" disabled={test.busy || probesBlocked || unsaved || !feature} onClick={() => feature && test.run(editing, 'draft', feature)}
+                        <Button variant="secondary" disabled={test.busy || probesBlocked || check?.blocked || unsaved || !feature} onClick={() => feature && test.run(editing, 'draft', feature)}
                             iconLeft={<Icon icon={test.busy ? Loader2 : Play} size={15} className={test.busy ? 'animate-spin' : undefined} />}>{t('llmProfiles.testDraft')}</Button>
                         <Button variant="secondary" disabled={test.busy || probesBlocked || !current || !feature} onClick={() => feature && test.run(editing, 'published', feature)}
                             iconLeft={<Icon icon={Play} size={15} />}>{t('llmProfiles.test')}</Button>
-                        <Button variant="ghost" disabled={busy || unsaved} onClick={actions.validate}
+                        <Button variant="ghost" disabled={busy || unsaved || readOnly} onClick={actions.validate}
                             iconLeft={<Icon icon={ShieldCheck} size={15} />}>{t('llmProfiles.validate')}</Button>
                     </div>
                     {test.error && <Callout tone="danger" role="alert">{test.error}</Callout>}
@@ -216,7 +229,7 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
                                 options={editing.revisions.filter(revision => revision.revision_id !== current?.revision_id)
                                     .map(revision => ({ value: revision.revision_id, label: `v${revision.revision_number}` }))} />
                         </Field>
-                        <Button variant="secondary" disabled={busy || !rollback} onClick={() => actions.rollback(rollback)}>{t('llmProfiles.rollback')}</Button>
+                        <Button variant="secondary" disabled={busy || !rollback || readOnly} onClick={() => actions.rollback(rollback)}>{t('llmProfiles.rollback')}</Button>
                     </div>
                 </Section>}
 

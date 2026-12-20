@@ -6,17 +6,12 @@
  * an activity this build does not know (a server newer than the open tab) is
  * left out, because the tab has no screen that could use it.
  */
-import type { LlmFeature } from '@/shared/types/llm.types'
+import { validTextOffer } from './builtinSelectionContract'
+import { isLlmFeature, type LlmFeature } from '@/shared/types/llm.types'
 import type {
     AiActivity, AiCapability, AiChoiceSource, AiContext, AiEffective, AiKeyEndpoint, AiModel, AiPick, AiPolicy,
     AiProblem, AiRefusal, AiRole, AiUnserved,
 } from '@/shared/types/aiContext.types'
-
-const KNOWN_FEATURES = {
-    card_generation: true, card_assistant: true, novel: true, chat_adventure: true, chat_character: true,
-    chat_group: true, lorebook_assistant: true, lorebook_extraction: true, image_prompt: true,
-    theme_song_writer: true, callbot: true, app_assistant: true, novel_assistant: true, moderation: true,
-} satisfies Record<LlmFeature, true>
 
 const GROUPS = ['roleplay', 'writing', 'creation', 'assistant', 'voice', 'media', 'internal'] as const
 const CHOICES = ['none', 'app_models', 'any'] as const
@@ -76,10 +71,6 @@ function nullable<T>(value: unknown, parse: (value: unknown) => T): T | null {
     return value === null ? null : parse(value)
 }
 
-function known(feature: string): feature is LlmFeature {
-    return Object.prototype.hasOwnProperty.call(KNOWN_FEATURES, feature)
-}
-
 function refusal(value: unknown, where: string, extra: readonly string[] = []): AiRefusal {
     const data = record(value, where, ['code'], ['role', 'missing', ...extra])
     const parsed: AiRefusal = { code: identifier(data.code, `${where}.code`) }
@@ -113,7 +104,7 @@ function effective(value: unknown, where: string): AiEffective {
 function activity(value: unknown, where: string): AiActivity | null {
     const data = record(value, where, ['feature', 'name', 'group', 'user_choice', 'pick', 'recommended_profile_id', 'effective', 'problem'])
     const feature = identifier(data.feature, `${where}.feature`)
-    if (!known(feature)) return null
+    if (!isLlmFeature(feature)) return null
     const parsed: AiActivity = {
         feature, name: text(data.name, `${where}.name`),
         group: oneOf(data.group, GROUPS, `${where}.group`),
@@ -141,9 +132,9 @@ function keyEndpoint(value: unknown, where: string): AiKeyEndpoint {
     }
 }
 
-function model(value: unknown, where: string): AiModel {
+function model(value: unknown, where: string, expanded: boolean): AiModel {
     const data = record(value, where, ['profile_id', 'revision_id', 'scope', 'name', 'description', 'vendor', 'main_model',
-        'context_tokens', 'credential_mode', 'key_endpoint'])
+        'context_tokens', 'credential_mode', 'key_endpoint'], expanded ? ['offer'] : [])
     const parsed: AiModel = {
         profile_id: uuid(data.profile_id, `${where}.profile_id`), revision_id: uuid(data.revision_id, `${where}.revision_id`),
         scope: oneOf(data.scope, ['system', 'user'] as const, `${where}.scope`),
@@ -157,6 +148,10 @@ function model(value: unknown, where: string): AiModel {
     // The app pays for its own models; the caller's key pays for theirs. Nothing else is a valid pairing.
     if ((parsed.scope === 'system') !== (parsed.credential_mode === 'platform')) fail(`${where}.credential_mode`)
     if (parsed.scope === 'system' && parsed.key_endpoint !== null) fail(`${where}.key_endpoint`)
+    if ('offer' in data) {
+        if (parsed.scope !== 'system' || !validTextOffer(data.offer, parsed.main_model)) fail(`${where}.offer`)
+        parsed.offer = data.offer
+    }
     return parsed
 }
 
@@ -167,7 +162,7 @@ function unfit(value: unknown, models: ReadonlySet<string>): AiContext['unfit'] 
         if (!models.has(uuid(profileId, 'unfit'))) fail('unfit')
         const refusals: Partial<Record<LlmFeature, AiRefusal>> = {}
         for (const [feature, item] of Object.entries(dictionary(byFeature, 'unfit'))) {
-            if (known(identifier(feature, 'unfit'))) refusals[feature as LlmFeature] = refusal(item, `unfit.${feature}`)
+            if (isLlmFeature(identifier(feature, 'unfit'))) refusals[feature as LlmFeature] = refusal(item, `unfit.${feature}`)
         }
         parsed[profileId] = refusals
     }
@@ -179,7 +174,7 @@ function policy(value: unknown): AiPolicy {
     const assigned: Partial<Record<LlmFeature, string>> = {}
     for (const [feature, profileId] of Object.entries(dictionary(data.feature_profiles, 'policy.feature_profiles'))) {
         const id = uuid(profileId, 'policy.feature_profiles')
-        if (known(identifier(feature, 'policy.feature_profiles'))) assigned[feature as LlmFeature] = id
+        if (isLlmFeature(identifier(feature, 'policy.feature_profiles'))) assigned[feature as LlmFeature] = id
     }
     const unserved: AiUnserved[] = []
     for (const item of list(data.unserved, 'policy.unserved')) {
@@ -187,7 +182,7 @@ function policy(value: unknown): AiPolicy {
         const feature = identifier(row.feature, 'policy.unserved')
         const parsed: AiUnserved = { feature: feature as LlmFeature, code: identifier(row.code, 'policy.unserved') }
         if ('role' in row) parsed.role = oneOf<AiRole>(row.role, ROLES, 'policy.unserved')
-        if (known(feature)) unserved.push(parsed)
+        if (isLlmFeature(feature)) unserved.push(parsed)
     }
     return {
         default_profile_id: nullable(data.default_profile_id, item => uuid(item, 'policy.default_profile_id')),
@@ -210,6 +205,8 @@ export function announceModelContextChange(): void {
 /** Refusals that say the model this client believed in is not what the server would run. */
 const STALE_VIEW_CODES = new Set([
     'PROFILE_REVISION_CHANGED', 'PROFILE_UNAVAILABLE', 'PROVIDER_MODEL_UNAVAILABLE', 'PROFILE_INCOMPATIBLE',
+    'CREDIT_TARIFF_UNAVAILABLE', 'PLATFORM_CONNECTION_UNAVAILABLE', 'PROFILE_CONFIGURATION_INVALID',
+    'PROFILE_ENDPOINT_UNSUPPORTED', 'PROFILE_PARAMETER_UNSUPPORTED',
     'MODEL_CONTEXT_INSUFFICIENT', 'SYSTEM_PROFILE_NOT_CONFIGURED', 'SYSTEM_DEFAULT_REQUIRED', 'BYOK_CREDENTIAL_REQUIRED',
     'FEATURE_BYOK_DISABLED', 'FEATURE_SELECTION_DISABLED', 'PROFILE_CREDENTIAL_MODE_INVALID',
 ])
@@ -220,9 +217,10 @@ export function noteModelRefusal(code: unknown): void {
 }
 
 export function parseAiContext(value: unknown): AiContext {
-    const data = record(value, 'document', ['version', 'activities', 'models', 'unfit', 'preferences'], ['policy'])
+    const data = record(value, 'document', ['version', 'activities', 'models', 'unfit', 'preferences'], ['policy', 'selection_version'])
+    if ('selection_version' in data && data.selection_version !== 2) fail('selection_version')
     if (typeof data.version !== 'string' || !VERSION.test(data.version)) fail('version')
-    const models = list(data.models, 'models').map((item, index) => model(item, `models.${index}`))
+    const models = list(data.models, 'models').map((item, index) => model(item, `models.${index}`, data.selection_version === 2))
     const ids = new Set(models.map(item => item.profile_id))
     if (ids.size !== models.length) fail('models')
     const activities = list(data.activities, 'activities')
@@ -235,6 +233,7 @@ export function parseAiContext(value: unknown): AiContext {
     }
     const preferences = record(data.preferences, 'preferences', ['default_profile_id', 'row_version'])
     const parsed: AiContext = {
+        ...(data.selection_version === 2 && { selection_version: 2 }),
         version: data.version, activities, models, unfit: unfit(data.unfit, ids),
         preferences: {
             default_profile_id: nullable(preferences.default_profile_id, item => uuid(item, 'preferences.default_profile_id')),

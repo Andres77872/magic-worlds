@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, Headphones, Loader2, MessageSquareText, Mic, MicOff, Phone, PhoneOff, ScrollText, Settings2, Volume2, Waves, X } from 'lucide-react'
 import { useAuth, useData } from '@/app/hooks'
 import { apiService } from '@/infrastructure/api'
+import type { LlmSelection } from '@/shared/types/llm.types'
 import type { Character, StoredCharacterVoice } from '@/shared'
 import { parseStoredVoice } from '@/shared/voice'
 import type { VoiceCallLimits, VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
@@ -32,7 +33,7 @@ import { readSafeguards } from '@/shared/voice/voiceCapabilities'
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
 import { VoiceConsentModal, type VoiceConsentStep } from '@/features/interaction/components/VoiceConsentModal'
 import { VoicePickerBody } from '@/features/voices/components/VoicePicker'
-import { callStartBlocked } from '@/features/voices/voiceUsable'
+import { callStartBlocked, callVoiceVerdict } from '@/features/voices/voiceUsable'
 import { useVoiceContext, type VoiceScope } from '@/shared/voice/voiceStore'
 import { useSessionWorkspace } from '@/features/interaction/hooks/useSessionWorkspace'
 import { useVoiceRefresh } from '@/features/interaction/hooks/useVoiceRefresh'
@@ -71,11 +72,10 @@ interface CallScreenProps {
 export function CallScreen({ character, sessionId, workspaceId, ensureSession, onSwitchToText }: CallScreenProps) {
     useFeatureFlags()
     const { t } = useTranslation()
-    const { isAuthenticated, token, userHash } = useAuth()
+    const { isAuthenticated, token, userHash, authEpoch } = useAuth()
     const voiceEnabled = isCallsFeatureEnabled()
     const [consentOpen, setConsentOpen] = useState(true)
     const [isAccepting, setIsAccepting] = useState(false)
-    const credits = useCallCredits(isAccepting)
 
     // Call setup: the voice picked for calls with this character (remembered per character),
     // else the chat's own voice. Re-read when the character or the account changes.
@@ -89,9 +89,15 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
         setPickState({ key: pickKey, voice })
         saveCallVoicePick(userHash, characterId, voice)
     }
-    // The start is held while nothing can run the conversation: no model set, or the one chosen stopped working.
+    // A one-call override never changes the account's callbot preference or follows the voice to another chat.
     const callModel = useModelChoice('callbot')
-    const modelUnassigned = callModel.status === 'ready' && !callModel.current
+    const modelKey = JSON.stringify([pickKey, authEpoch, workspaceId, sessionId])
+    const credits = useCallCredits(isAccepting, modelKey)
+    const [override, setOverride] = useState<{ key: string; selection: LlmSelection } | null>(null)
+    if (override && override.key !== modelKey) setOverride(null)
+    const selection: LlmSelection = override?.key === modelKey ? override.selection : { mode: 'inherit' }
+    const modelUnassigned = callModel.status === 'ready' && (selection.mode === 'profile'
+        ? !callModel.app.some(model => model.profile_id === selection.profile_id) : !callModel.current || callModel.saving)
     // The start dialog reopened from the end panel ("Call settings"): "Not now" closes it
     // and stays on the call screen instead of leaving for the text chat.
     const [setupReopened, setSetupReopened] = useState(false)
@@ -110,7 +116,8 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const chatId = Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null
     const callScope = useMemo<VoiceScope>(() => ({ callSessionId: chatId, workspaceId: workspaceId ?? null }), [chatId, workspaceId])
     const voiceContext = useVoiceContext({ enabled: voiceActive && consentOpen, scope: callScope, keys: [usedVoice?.voice_key] })
-    const usable = voiceContext.voice(usedVoice?.voice_key)?.usable
+    const usable = callVoiceVerdict(usedVoice, voiceContext.saved, voiceContext.voice(usedVoice?.voice_key))
+    const checkingVoice = !!(usedVoice && chatId && consentOpen && (voiceContext.reading || voiceContext.status === 'idle'))
     const callUsable = usable?.call
     const voiceUnavailable = callStartBlocked(usable, callVoice !== null)
         ?? (fishCall && generalAvailability.calls_available && !fishAvailability.calls_available)
@@ -182,13 +189,14 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     // Runs from the click itself: startCall unlocks audio playback synchronously
     // before its first await (iOS only allows that inside a user gesture).
     const acceptConsent = async () => {
-        if (isAccepting || startBlocked || voiceUnavailable || modelUnassigned) return
+        if (isAccepting || startBlocked || checkingVoice || voiceUnavailable || modelUnassigned) return
         setIsAccepting(true)
         try {
             const budget = consentOpen && credits.budget
             credits.clear()
-            const started = await (budget ? controller.startCall(budget) : controller.startCall())
+            const started = await controller.startCall(budget || undefined, selection.mode === 'profile' ? selection : undefined)
             if (started) {
+                setOverride(null)
                 setConsentOpen(false)
                 setSetupReopened(false)
             }
@@ -240,9 +248,11 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             onPick={pickCallVoice}
             onChooseVoice={() => setChoosingVoice(true)}
             voiceUnavailable={voiceUnavailable}
+            voiceStatus={checkingVoice ? 'checkingCall' : usedVoice && !callUsable ? 'checkOnUse' : undefined}
             playsAs={playsAs}
             disabled={isAccepting}
-            model={<ModelPicker feature="callbot" variant="row" disabled={isAccepting || !idle} />}
+            model={<ModelPicker key={modelKey} feature="callbot" variant="row" disabled={isAccepting || !idle}
+                selection={selection} onSelectionChange={selection => setOverride({ key: modelKey, selection })} />}
         />
     )
 
@@ -276,7 +286,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             consentVersion={availability.consentVersion}
             setup={<>{setup}{credits.field}</>}
             setupStep={voiceStep}
-            setupBlocked={voiceUnavailable || modelUnassigned}
+            setupBlocked={checkingVoice || voiceUnavailable || modelUnassigned}
             onOpenSetup={() => {
                 setSetupReopened(true)
                 // "Call settings" opens on the setup, never on a voice step left open when the dialog last closed.

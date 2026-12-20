@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
@@ -49,8 +49,33 @@ describe('MusicModelPicker', () => {
 
         expect(writeMock).toHaveBeenCalledWith(sketchModel.alias)
         expect(await trigger(sketchModel.name)).toBeInTheDocument()
-        await waitFor(() => expect(onSaved).toHaveBeenCalledWith(sketchModel.alias, songModel.alias))
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith(sketchModel.alias, undefined))
         expect(screen.getByText(`Music model changed to ${sketchModel.name}`)).toBeInTheDocument()
+    })
+
+    it('announces only the final intent across two independent controls', async () => {
+        readMock.mockResolvedValue(musicModelList)
+        let done!: (list: typeof musicModelList) => void
+        writeMock.mockImplementationOnce(() => new Promise(resolve => { done = resolve }))
+            .mockResolvedValueOnce(withMusicChoice(choirModel.alias))
+        const first = vi.fn()
+        const second = vi.fn()
+        render(<><MusicModelPicker onSaved={first} /><MusicModelPicker label="Card song" onSaved={second} /></>)
+        fireEvent.click(await trigger(songModel.name))
+        fireEvent.click(screen.getByRole('option', { name: /ACE-Step/ }))
+        const latest = screen.getByRole('button', { name: /^Card song: ACE-Step/ })
+        fireEvent.click(latest)
+        fireEvent.click(screen.getByRole('option', { name: /Choir 1/ }))
+        expect(writeMock).toHaveBeenCalledOnce()
+        expect(screen.queryByText(/Music model changed/)).toBeNull()
+        await act(async () => done(withMusicChoice(sketchModel.alias)))
+        expect(writeMock.mock.calls).toEqual([[sketchModel.alias], [choirModel.alias]])
+        expect(first).not.toHaveBeenCalled()
+        expect(second).toHaveBeenCalledOnce()
+        expect(screen.getAllByText('Music model changed to Choir 1')).toHaveLength(1)
+        expect(screen.queryByText('Your choice could not be saved. Check the current selection.')).toBeNull()
+        expect(await trigger(choirModel.name)).toBeInTheDocument()
+        expect(latest).toHaveFocus()
     })
 
     it('says a pick was not saved, and shows the server’s choice again', async () => {

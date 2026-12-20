@@ -6,7 +6,12 @@ import { validTaskCredit } from '@/infrastructure/api/creditsContract'
 import type { CreditPage, TaskCredit } from '@/shared/types/credits.types'
 import { Button, Callout } from '@/ui/primitives'
 
-export function CreditLine({ credit, narration = false, compact = false }: { credit: TaskCredit; narration?: boolean; compact?: boolean }) {
+export function CreditLine({ credit, narration = false, compact = false, showNetOnRelease = false }: {
+    credit: TaskCredit
+    narration?: boolean
+    compact?: boolean
+    showNetOnRelease?: boolean
+}) {
     const { t } = useTranslation()
     if (!validTaskCredit(credit)) return null
     const held = ['held', 'running', 'reconciling'].includes(credit.status)
@@ -14,6 +19,7 @@ export function CreditLine({ credit, narration = false, compact = false }: { cre
     const state = credit.status === 'running' ? 'held' : credit.status
     const parts = [
         narration ? t('accountCredits.turnTotal') : null,
+        showNetOnRelease && state === 'released' ? t('accountCredits.receipt.settled', { count: credit.net_credits }) : null,
         t(`accountCredits.receipt.${state}`, { count: amount }),
         t(`accountCredits.${credit.source}`),
         credit.released_credits && state !== 'released' ? t('accountCredits.receipt.released', { count: credit.released_credits }) : null,

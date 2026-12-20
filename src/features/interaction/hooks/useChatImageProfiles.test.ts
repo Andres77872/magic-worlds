@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { publishedCardOnly, publishedScene } from '@/test/fixtures/builtinScene'
 import { createImageModelsStore } from '@/shared/ai/imageModels'
 import { useChatImageProfiles } from './useChatImageProfiles'
 
@@ -25,6 +26,23 @@ describe('useChatImageProfiles', () => {
         expect(result.current.defaultId).toBe(kreaProfile.profile_id)
         expect(result.current.follows).toBe('recommended')
         expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it('explains the skipped builtin card model without rewriting that preference', async () => {
+        const card = publishedCardOnly()
+        const scene = publishedScene()
+        const read = vi.fn().mockResolvedValue({
+            ...userList, items: [card, scene], user_default_profile_id: card.profile_id,
+            effective_default_profile_id: card.profile_id, default_problem: null,
+            scene_default: { effective_profile_id: scene.profile_id, origin: 'system_default', skipped_profile_id: card.profile_id },
+        })
+        const store = storeOn(read)
+        const { result } = renderHook(() => useChatImageProfiles(true, store))
+        await waitFor(() => expect(result.current.defaultId).toBe(scene.profile_id))
+        expect(result.current.profiles).toEqual([scene])
+        expect(result.current.problem).toEqual({ source: 'user_default', profile_id: card.profile_id, code: 'unsupported_use' })
+        expect(store.getSnapshot().list?.user_default_profile_id).toBe(card.profile_id)
+        expect(read).toHaveBeenCalledOnce()
     })
 
     it('waits until images are available', () => {

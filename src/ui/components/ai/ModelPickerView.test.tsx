@@ -52,8 +52,10 @@ describe('the trigger', () => {
     })
 
     it('says in its name when a pick is being saved or the server was not reached', () => {
-        const saving = renderPicker(choiceFor('novel', member, { saving: new Set(['novel' as const]) }))
-        expect(saving.trigger()).toHaveAccessibleName('Model for Novel writing: App plain, saving')
+        const predicted = withPendingPicks(member, new Map([['novel', { kind: 'profile', profile_id: named('App writer').profile_id }]]))
+        const saving = renderPicker(choiceFor('novel', predicted, { confirmed: member, saving: new Set(['novel' as const]) }))
+        expect(saving.trigger()).toHaveAccessibleName('Model for Novel writing: App plain, Saving App writer')
+        expect(within(saving.open()).getByText('App plain is still applied. Saving App writer.')).toBeInTheDocument()
         saving.unmount()
         const offline = renderPicker(choiceFor('novel', member, { offline: true }))
         expect(offline.trigger()).toHaveAccessibleName('Model for Novel writing: App plain, showing the last known model')
@@ -106,13 +108,13 @@ describe('the panel', () => {
         expect(panel.querySelector('[role="listbox"]')!.contains(list)).toBe(false)
     })
 
-    it('stores a pick at once, closes, and announces it', async () => {
+    it('closes at once and announces the pick only after it is confirmed', async () => {
         const { open, choice } = renderPicker(choiceFor('novel'))
         fireEvent.click(within(open()).getByRole('option', { name: /App writer/ }))
         expect(choice.select).toHaveBeenCalledWith(named('App writer').profile_id)
         expect(screen.queryByRole('dialog')).toBeNull()
-        expect(screen.getByText('Model changed to App writer')).toHaveAttribute('aria-live', 'polite')
-        await act(async () => {})
+        expect(screen.queryByText('Model changed to App writer')).toBeNull()
+        expect(await screen.findByText('Model changed to App writer')).toHaveAttribute('aria-live', 'polite')
         expect(screen.queryByRole('alert')).toBeNull()
     })
 
@@ -149,8 +151,8 @@ describe('the panel', () => {
         expect(first.choice.followApp).toHaveBeenCalledTimes(1)
         expect(first.choice.select).not.toHaveBeenCalled()
         expect(first.choice.reset).not.toHaveBeenCalled()
-        expect(screen.getByText('Model changed to App novelist')).toHaveAttribute('aria-live', 'polite')
-        await act(async () => {})
+        expect(screen.queryByText('Model changed to App novelist')).toBeNull()
+        expect(await screen.findByText('Model changed to App novelist')).toHaveAttribute('aria-live', 'polite')
         expect(onChanged).toHaveBeenCalledWith({ kind: 'recommended' })
         first.unmount()
 
@@ -450,8 +452,8 @@ describe('in a chat', () => {
         fireEvent.click(within(open()).getByRole('option', { name: /App writer/ }))
         expect(choice.select).toHaveBeenCalledWith(named('App writer').profile_id)
         expect(all.select).not.toHaveBeenCalled()
-        expect(screen.getByText('Model changed to App writer')).toHaveAttribute('aria-live', 'polite')
-        await act(async () => {})
+        expect(screen.queryByText('Model changed to App writer')).toBeNull()
+        expect(await screen.findByText('Model changed to App writer')).toHaveAttribute('aria-live', 'polite')
     })
 
     it('names the chat\'s own model, and gives it up through the first row', async () => {
@@ -483,8 +485,8 @@ describe('in a chat', () => {
         fireEvent.click(within(panel).getByRole('option', { name: /My endpoint/ }))
         expect(all.select).toHaveBeenCalledWith(named('My endpoint').profile_id)
         expect(choice.select).not.toHaveBeenCalled()
-        expect(screen.getByText('Model for all adventure chats changed to My endpoint')).toHaveAttribute('aria-live', 'polite')
-        await act(async () => {})
+        expect(screen.queryByText('Model for all adventure chats changed to My endpoint')).toBeNull()
+        expect(await screen.findByText('Model for all adventure chats changed to My endpoint')).toHaveAttribute('aria-live', 'polite')
     })
 
     it('says nothing about a model of its own when the chat follows the others', () => {

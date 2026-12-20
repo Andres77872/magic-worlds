@@ -28,24 +28,23 @@ function normalizedCurrentCard(
         result.characters ??= []
         result.world ??= null
         result.category ??= null
-    } else {
-        // Form payloads contain authored fields only. Revision markers must come from
-        // the server's editable snapshot, never invented defaults or old form data.
-        const revisionKeys = [
-            'latest_version_id', 'latest_version_number', 'has_draft',
-            'draft_updated_at', 'draft_based_on_version_number',
-        ]
-        if (!savedCard || savedCard.id !== cardId || revisionKeys.some((key) => savedCard[key] === undefined)) {
-            throw new Error('Missing card assistant revision metadata')
-        }
-        for (const key of revisionKeys) result[key] = savedCard[key]
-        // The strict DTO forbids even is_draft:false on the published fallback.
-        delete result.is_draft
-        delete result.based_on_version_number
-        if (savedCard.has_draft === true) {
-            result.is_draft = savedCard.is_draft
-            result.based_on_version_number = savedCard.based_on_version_number
-        }
+    }
+    // Form payloads contain authored fields only. Revision markers must come from
+    // the server's editable snapshot, never invented defaults or old form data.
+    const revisionKeys = [
+        'latest_version_id', 'latest_version_number', 'has_draft',
+        'draft_updated_at', 'draft_based_on_version_number',
+    ]
+    if (!savedCard || savedCard.id !== cardId || revisionKeys.some((key) => savedCard[key] === undefined)) {
+        throw new Error('Missing card assistant revision metadata')
+    }
+    for (const key of revisionKeys) result[key] = savedCard[key]
+    // The strict DTO forbids even is_draft:false on the published fallback.
+    delete result.is_draft
+    delete result.based_on_version_number
+    if (savedCard.has_draft === true) {
+        result.is_draft = savedCard.is_draft
+        result.based_on_version_number = savedCard.based_on_version_number
     }
     return result
 }

@@ -126,10 +126,14 @@ export function StudioHistory({ studio, onOpen, onClose }: {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             {items.map(job => {
                 const name = t('charaStudio.' + job.studio?.kind) + (job.studio?.position ? ' ' + job.studio.position : '')
-                return job.status === 'completed' ? <Button key={job.job_id} variant="secondary" className="h-auto flex-col p-2"
+                const version = studio.visual.library.resources?.find(item => item.asset_id === job.assets?.[0]?.asset_id)
+                const statusLabel = version ? version.label || t('charaStudio.savedSet') : t('charaStudio.proposal')
+                return job.status === 'completed' ? <Button key={job.job_id} variant="secondary"
+                    aria-label={name} aria-description={statusLabel} className="h-auto min-w-0 flex-col p-2"
                     onClick={() => onOpen(job)}>
                     <AuthenticatedImage src={resourceUrl(job.assets[0])} alt="" className="h-40 w-full rounded-md object-contain" />
                     {name}
+                    <span className="block max-w-full truncate text-caption text-parchment-200">{statusLabel}</span>
                 </Button> : <div key={job.job_id}
                     className="flex flex-col items-center justify-center gap-2 rounded-lg border border-line bg-ink-900 p-4 text-center text-label">
                     <span>{name}</span>

@@ -73,6 +73,8 @@ export interface LlmPreferencesView extends LlmPreferences { row_version: number
 /** What the app knows about a catalog model beyond its listing: the settings it takes and the activities it was checked for. */
 export interface LlmCatalogMetadata {
     parameters: Partial<Record<'temperature' | 'top_p' | 'reasoning_effort', {
+        /** Older catalogs have optional sampling controls only. */
+        required?: boolean
         minimum: number | null
         maximum: number | null
         allowed_values: string[]

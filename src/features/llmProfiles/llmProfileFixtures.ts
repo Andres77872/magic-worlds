@@ -124,7 +124,7 @@ export function fixtureSearch(items: LlmCatalogModel[] = catalogModels, total = 
 
 const noEditorActions: ProfileEditorState['actions'] = {
     create: noop, open: noop, close: noop, update: noop, chooseModel: noop, setPropsValidity: noop, showHelpers: noop, save: noop, validate: noop,
-    rollback: noop, requestPublish: noop, requestArchive: noop, cancelConfirm: noop, confirm: noop, clearNotice: noop,
+    rollback: noop, requestPublish: noop, requestArchive: noop, clearNotice: noop,
 }
 
 /** The editor as it opens on a saved app model (`null`: a new one, started from the first catalog model). */
@@ -138,7 +138,7 @@ export function editorState(detail: LlmProfileDetail | null, overrides: Partial<
         compatibility: { status: 'ready', report: mixedCompatibility }, propsKey: 0, propsInvalid: false,
         mainSearch: fixtureSearch(), helperSearch: fixtureSearch(), connections: fixtureConnections,
         modelOf: key => catalogModels.find(model => model.catalog_model_key === key),
-        confirm: null, actions: noEditorActions, ...overrides,
+        review: null, actions: noEditorActions, ...overrides,
     }
 }
 export const closedEditor: ProfileEditorState = editorState(null, { open: false, draft: null })

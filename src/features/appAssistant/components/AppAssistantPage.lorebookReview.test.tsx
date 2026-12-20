@@ -14,7 +14,7 @@ import { AppAssistantPage } from './AppAssistantPage'
 
 const api = vi.hoisted(() => Object.fromEntries(['getCharacters','getWorlds','getItems','getAdventureTemplates','getAdventureSessions',
     'getCharacterChats','getPlayCounts','getLorebooks','getStories','getAppAssistantTools','getAppToolPreferences','listLorebookProposals',
-    'applyLorebookProposal','getLorebook'].map(key => [key, vi.fn()])))
+    'applyLorebookProposal','getLorebookDraft'].map(key => [key, vi.fn()])))
 vi.mock('@/infrastructure/api', async original => ({
     ...await original<typeof import('@/infrastructure/api')>(), apiService: { ...api, withWorkspace: () => api },
 }))
@@ -95,7 +95,7 @@ it('keeps an unsent question through review and refresh without binding the next
         changes:[{field:'name',before:'Untitled',after:'Harbor'}],receipt:null}
     api.listLorebookProposals.mockResolvedValue([proposal])
     api.applyLorebookProposal.mockResolvedValue({book_id:'book-1',review_hash:proposal.review_hash,write_stamp:'a'.repeat(64)})
-    api.getLorebook.mockResolvedValue({id:'book-1',writeStamp:'a'.repeat(64),name:'Harbor',description:null,tags:[],enabled:true,
+    api.getLorebookDraft.mockResolvedValue({id:'book-1',writeStamp:'a'.repeat(64),name:'Harbor',description:null,tags:[],enabled:true,
         entries:[],attachments:[],metadata:{resources:[]},settings:DEFAULT_LOREBOOK_SETTINGS})
     render(<WorkspaceTestProvider state={createWorkspaceTestState({api})}><DataProvider><PageGate/></DataProvider></WorkspaceTestProvider>)
     await screen.findByRole('button',{name:/Review name/})

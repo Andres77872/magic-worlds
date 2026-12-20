@@ -14,11 +14,11 @@ import {
 } from '@/shared/hooks/testing/workspaceTestUtils'
 
 const mocks = vi.hoisted(() => {
-    const mocks = { create: vi.fn(), update: vi.fn(), extract: vi.fn(), reconcile: vi.fn(), setEditing: vi.fn(), setBooks: vi.fn(), panelProps: vi.fn(), readOnly: vi.fn() }
+    const mocks = { create: vi.fn(), update: vi.fn(), head: vi.fn(), extract: vi.fn(), reconcile: vi.fn(), setEditing: vi.fn(), setBooks: vi.fn(), panelProps: vi.fn(), readOnly: vi.fn() }
     // One scoped client per workspace, like `apiService.withWorkspace`; the mocks record it as `this`.
     const client = (workspaceId: string) => ({
         workspaceScope: { workspaceId, initialCollectionIds: [] },
-        createLorebook: mocks.create, updateLorebook: mocks.update, extractLorebookResource: mocks.extract, getLorebookResourceExtraction: mocks.reconcile,
+        createLorebook: mocks.create, saveLorebookDraft: mocks.update, getLorebookDraft: mocks.head, extractLorebookResource: mocks.extract, getLorebookResourceExtraction: mocks.reconcile,
     })
     return { ...mocks, client }
 })
@@ -50,6 +50,9 @@ vi.mock('./LorebookResourcePanel', () => ({ LorebookResourcePanel: ({ resources,
 import { ApiError } from '@/infrastructure/api'
 import { LorebookStudio } from './LorebookStudio'
 
+// A new book saves; a saved book saves its draft.
+const SAVE = /^(common\.save|lorebookStudio\.drafts\.save)$/
+
 /** The workspace (`X-Workspace-Id`) of each call a client mock received. */
 const workspacesOf = (mock: Mock) => mock.mock.contexts.map((client) => (client as { workspaceScope: { workspaceId: string } }).workspaceScope.workspaceId)
 let workspace: WorkspaceTestState
@@ -59,7 +62,7 @@ function source(id: string): LorebookResource {
     return { id, title: 'Archive', description: null, triggers: [], fileName: 'archive.md', fileType: 'md', content: 'Court facts.', evaluationHash: HASH, extractionStatus: 'pending', extraction: null }
 }
 function book(id = ''): Lorebook {
-    return { id, ...(id ? { writeStamp: 'a'.repeat(64) } : {}), name: 'Court book', description: null, tags: [], enabled: true, settings: { scanDepth: 8, tokenBudget: 1200, recursiveScanning: false, matchWholeWords: true, caseSensitive: false }, entries: [], attachments: [], metadata: { resources: [source('resource-1'), source('resource-2')], sharedResources: [source('shared-1')] } }
+    return { id, ...(id ? { writeStamp: 'a'.repeat(64), isDraft: false } : {}), name: 'Court book', description: null, tags: [], enabled: true, settings: { scanDepth: 8, tokenBudget: 1200, recursiveScanning: false, matchWholeWords: true, caseSensitive: false }, entries: [], attachments: [], metadata: { resources: [source('resource-1'), source('resource-2')], sharedResources: [source('shared-1')] } }
 }
 
 describe('LorebookStudio source save and explicit extraction', () => {
@@ -75,7 +78,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
 
     it('saves source without invoking inference when the checkbox is off', async () => {
         render(studio())
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(mocks.setEditing).toHaveBeenCalledWith(expect.objectContaining({ id: 'book-1' })))
         expect(mocks.create.mock.calls[0][1]).toMatch(/^[a-f0-9-]{36}$/)
         expect(mocks.extract).not.toHaveBeenCalled()
@@ -84,7 +87,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
     it('waits for resource file conversion before allowing a source save', () => {
         render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'Start importing' }))
-        const save = screen.getByRole('button', { name: 'common.save' })
+        const save = screen.getByRole('button', { name: SAVE })
         expect(save).toBeDisabled()
         fireEvent.click(save)
         expect(mocks.create).not.toHaveBeenCalled()
@@ -96,7 +99,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         mocks.extract.mockRejectedValueOnce(new ApiError(422, 'private detail', { code: 'PROVIDER_MODEL_UNAVAILABLE' }))
         render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         const alert = await screen.findByRole('alert')
         expect(alert).toHaveTextContent('lorebookStudio.resources.errors.savedSource')
         expect(alert).toHaveTextContent('llmProfiles.recovery.PROVIDER_MODEL_UNAVAILABLE')
@@ -107,7 +110,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         mocks.update.mockResolvedValueOnce(book('book-1'))
         mocks.extract.mockResolvedValueOnce(extractionResult({ lorebook_id: 'book-1' }))
             .mockResolvedValueOnce(extractionResult({ resource_id: 'resource-2', lorebook_id: 'book-1' }))
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(screen.getByText('resource-2:completed')).toBeInTheDocument())
         expect(mocks.create).toHaveBeenCalledTimes(1)
         expect(mocks.reconcile).not.toHaveBeenCalled()
@@ -120,7 +123,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         }).mockRejectedValueOnce(new ApiError(0, 'Unknown'))
         render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         expect(await screen.findByRole('alert')).toHaveTextContent('lorebookStudio.resources.errors.extractionAfterSave')
         expect(screen.getByText('resource-1:completed')).toBeInTheDocument()
         expect(screen.getByText('resource-2:pending')).toBeInTheDocument()
@@ -128,7 +131,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         const requestId = mocks.extract.mock.calls[1][2].requestId
         mocks.update.mockResolvedValueOnce({ ...book('book-1'), metadata: { resources: [{ ...source('resource-1'), extractionStatus: 'completed', extraction: extractionResult().extraction }, source('resource-2')] } })
         mocks.reconcile.mockResolvedValueOnce({ status: 'completed', request_id: requestId, result: extractionResult({ resource_id: 'resource-2', lorebook_id: 'book-1' }) })
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(screen.getByText('resource-2:completed')).toBeInTheDocument())
         expect(mocks.create).toHaveBeenCalledTimes(1)
         expect(mocks.update.mock.calls[0][0]).toBe('book-1')
@@ -139,8 +142,8 @@ describe('LorebookStudio source save and explicit extraction', () => {
     it('ignores a late save response after account ownership changes', async () => {
         mocks.create.mockImplementationOnce(async () => { authSession.authenticate('bob', 'bob-token'); return book('book-1') })
         render(studio())
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
-        await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled())
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
+        await waitFor(() => expect(screen.getByRole('button', { name: SAVE })).toBeEnabled())
         expect(mocks.setEditing).not.toHaveBeenCalled()
         expect(mocks.extract).not.toHaveBeenCalled()
     })
@@ -150,7 +153,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
             .mockResolvedValueOnce(extractionResult({ resource_id: 'resource-2', lorebook_id: 'book-1' }))
         render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(screen.getByText('resource-2:completed')).toBeInTheDocument())
         expect(workspacesOf(mocks.create)).toEqual([TEST_WORKSPACE_ID])
         expect(workspacesOf(mocks.extract)).toEqual([TEST_WORKSPACE_ID, TEST_WORKSPACE_ID])
@@ -166,7 +169,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         initial = { ...book('book-1'), organization: { workspace_id: OTHER_WORKSPACE_ID } }
         render(studio())
         expect(mocks.panelProps).toHaveBeenCalledWith('assistant', OTHER_WORKSPACE_ID)
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce())
         expect(mocks.update.mock.calls[0][0]).toBe('book-1')
         expect(workspacesOf(mocks.update)).toEqual([OTHER_WORKSPACE_ID])
@@ -181,12 +184,12 @@ describe('LorebookStudio source save and explicit extraction', () => {
         mocks.create.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
         const { rerender } = render(studio())
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce())
         act(() => workspace.switchTo(OTHER_WORKSPACE_ID))
         rerender(studio())
         await act(async () => finish(book('book-1')))
-        await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled())
+        await waitFor(() => expect(screen.getByRole('button', { name: SAVE })).toBeEnabled())
         expect(workspacesOf(mocks.create)).toEqual([TEST_WORKSPACE_ID])
         expect(mocks.setEditing).not.toHaveBeenCalled()
         expect(mocks.setBooks).not.toHaveBeenCalled()
@@ -218,7 +221,7 @@ describe('LorebookStudio in an archived workspace', () => {
         expect(screen.getByLabelText('lorebookStudio.shell.fields.scanDepth.label')).toBeDisabled()
         expect(screen.getByLabelText('Entry title')).toBeDisabled()
 
-        const save = screen.getByRole('button', { name: 'common.save' })
+        const save = screen.getByRole('button', { name: SAVE })
         expect(save).toBeDisabled()
         fireEvent.click(save)
         expect(mocks.update).not.toHaveBeenCalled()
@@ -241,7 +244,7 @@ describe('LorebookStudio in an archived workspace', () => {
         expect(screen.getByLabelText('Entry title')).toBeEnabled()
         expect(screen.queryByTestId('lorebook-archived-notice')).not.toBeInTheDocument()
         for (const panel of ['assistant', 'table', 'attach']) expect(mocks.readOnly).toHaveBeenCalledWith(panel, false)
-        fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+        fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce())
         expect(workspacesOf(mocks.update)).toEqual([TEST_WORKSPACE_ID])
     })

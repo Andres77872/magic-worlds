@@ -1,6 +1,7 @@
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -469,9 +470,12 @@ describe('CharacterCreator navigation', () => {
 })
 
 describe('CharacterCreator portrait persistence', () => {
+    afterEach(resetTestSession)
+
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isAuthenticated = true
+        signInTestUser()
         mocks.editingCharacter = { id: 'char-1', name: 'Nyra', race: 'moon elf', description: '', triggers: [] }
         mocks.cardEdit = null
         mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 0 })

@@ -68,6 +68,11 @@ const initialTurns: TurnEntry[] = [
     { id: '101', type: 'ai', content: 'The door opens.', timestamp: '2026-06-04T00:00:01', assistantMessageId: 101, turnId: 'turn-1' },
 ]
 
+// With no approved image price the client explicitly opts out of a paid default.
+function textOnlyTurn(content: string, existing?: number) {
+    return [content, expect.any(String), existing, undefined, false, { generate: false }] as const
+}
+
 function makeConfig(overrides: Partial<ChatSessionConfig> = {}): ChatSessionConfig {
     return {
         kind: 'adventure',
@@ -154,6 +159,34 @@ describe('InteractionCenterPanel message deletion', () => {
         vi.unstubAllEnvs()
     })
 
+    it('uses the adventure history already loaded on entry and refreshes it on reconnect', async () => {
+        const loadTurns = vi.fn(async () => [...initialTurns, {
+            id: '102', type: 'user' as const, content: 'Step outside', timestamp: '2026-06-04T00:00:02',
+        }])
+        const config = makeConfig({ loadTurns })
+        function Adventure() {
+            const [turns, setTurns] = useState(initialTurns)
+            return <WorkspaceTestProvider state={workspace}>
+                <InteractionCenterPanel sessionId={7} initialHistoryLoaded turns={turns} setTurns={setTurns} config={config} />
+            </WorkspaceTestProvider>
+        }
+        const socket = { status: 'connecting', sendChat: vi.fn(), sendTts: vi.fn(), cancel: vi.fn() }
+        hookMocks.useAdventureChatSocket.mockReturnValue(socket)
+        const panel = render(<Adventure />)
+        const connection = (status: string) => {
+            hookMocks.useAdventureChatSocket.mockReturnValue({ ...socket, status })
+            panel.rerender(<Adventure />)
+        }
+        connection('open')
+        expect(screen.getByText('Open the door')).toBeVisible()
+        expect(loadTurns).not.toHaveBeenCalled()
+        connection('closed')
+        connection('open')
+        expect(await screen.findByText('Step outside')).toBeVisible()
+        expect(loadTurns).toHaveBeenCalledExactlyOnceWith(7)
+        expect(socket.sendChat).not.toHaveBeenCalled()
+    })
+
     it('keeps a draft disconnected and ignores whitespace without creating a session', () => {
         const ensureSession = vi.fn(async () => 19)
         const config = makeConfig()
@@ -195,7 +228,7 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(sendChat).not.toHaveBeenCalled()
         await act(async () => { finish(19) })
         expect(hookMocks.useAdventureChatSocket).toHaveBeenLastCalledWith(19, expect.any(Object), 'token', 'adventure-sessions', undefined, TEST_WORKSPACE_ID, undefined)
-        expect(sendChat).toHaveBeenCalledExactlyOnceWith('Hello Lyra', expect.any(String))
+        expect(sendChat).toHaveBeenCalledExactlyOnceWith(...textOnlyTurn('Hello Lyra'))
         expect(screen.getByText('Hello Lyra')).toBeInTheDocument()
     })
 
@@ -209,7 +242,7 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.getByPlaceholderText('What next?')).toHaveValue('Hello Lyra')
         expect(sendChat).not.toHaveBeenCalled()
         await act(async () => { fireEvent.click(screen.getByLabelText('Send message')) })
-        expect(sendChat).toHaveBeenCalledExactlyOnceWith('Hello Lyra', expect.any(String))
+        expect(sendChat).toHaveBeenCalledExactlyOnceWith(...textOnlyTurn('Hello Lyra'))
         expect(ensureSession).toHaveBeenCalledTimes(2)
     })
 
@@ -576,7 +609,7 @@ describe('InteractionCenterPanel message deletion', () => {
         renderPanel(config, initialTurns, 7, undefined, observe)
         fireEvent.click(screen.getByLabelText('Regenerate'))
 
-        await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Open the door', expect.any(String), 100))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Open the door', 100)))
         expect(config.deleteMessage).not.toHaveBeenCalled()
         // The new version is written in the reply's slot, as the second of two.
         expect(screen.queryByText('The door opens.')).toBeNull()
@@ -679,7 +712,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
         fireEvent.click(screen.getByLabelText('Regenerate'))
         // The server answers the stored player message again; nothing is deleted.
-        await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Open the door', expect.any(String), 100))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Open the door', 100)))
         expect(config.deleteMessage).not.toHaveBeenCalled()
     })
 
@@ -728,7 +761,7 @@ describe('InteractionCenterPanel message deletion', () => {
         await waitFor(() => expect(sendChat).toHaveBeenCalledTimes(2))
         // The failed attempt stays stored, outside the context, and is not shown.
         expect(config.deleteMessage).not.toHaveBeenCalled()
-        expect(sendChat).toHaveBeenLastCalledWith('Open the door', expect.any(String), 100)
+        expect(sendChat).toHaveBeenLastCalledWith(...textOnlyTurn('Open the door', 100))
         act(() => {
             const assistant = stored[stored.length - 1]
             assistant.content = 'The door opens.'
@@ -787,7 +820,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
         await waitFor(() => expect(sendChat).toHaveBeenCalledTimes(2))
         expect(config.deleteMessage).not.toHaveBeenCalled()
-        expect(sendChat).toHaveBeenLastCalledWith('Open the door', expect.any(String), 100)
+        expect(sendChat).toHaveBeenLastCalledWith(...textOnlyTurn('Open the door', 100))
         expect(sendChat.mock.calls[1][1]).not.toBe(sendChat.mock.calls[0][1])
     })
 
@@ -796,7 +829,7 @@ describe('InteractionCenterPanel message deletion', () => {
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig(), [initialTurns[0]])
         fireEvent.click(screen.getByRole('button', { name: 'Generate Response' }))
-        await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Open the door', expect.any(String), 100))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Open the door', 100)))
     })
 
     it('treats an intentionally repeated user message as new input', async () => {
@@ -805,7 +838,7 @@ describe('InteractionCenterPanel message deletion', () => {
         renderPanel(makeConfig())
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Open the door' } })
         fireEvent.click(screen.getByLabelText('Send message'))
-        await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Open the door', expect.any(String)))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Open the door')))
     })
 
     it('keeps speaker portraits when post-done hydration returns segments without image_url', async () => {
@@ -919,7 +952,7 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(socketResult.value.sendChat).not.toHaveBeenCalled()
     })
 
-    it('keeps the suggested-actions toggle removed and sends stored chat content with the default image choice', async () => {
+    it('keeps the suggested-actions toggle removed and sends stored chat content without an unpriced image', async () => {
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockReturnValue({
             status: 'open',
@@ -936,7 +969,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByLabelText('Send message'))
 
         await waitFor(() => expect(sendChat).toHaveBeenCalled())
-        expect(sendChat).toHaveBeenCalledWith('Look around', expect.any(String))
+        expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Look around'))
     })
     it('keeps polling scene images while visible but unfocused, and pauses them while hidden', async () => {
         hookMocks.pageFocused = false
@@ -1057,6 +1090,7 @@ describe('InteractionCenterPanel message deletion', () => {
     })
 
     it('carries a scene image from "starting" to painted, regenerates it and pages between both', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         type Handler = (...args: unknown[]) => void
         let handlers: { onTurnStarted: Handler; onDelta: Handler; onDone: Handler; onImageJob: Handler; onImageComplete: Handler } | undefined
         const sendChat = vi.fn()
@@ -1098,8 +1132,13 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.getAllByRole('img', { name: 'Generated scene' })).toHaveLength(1)
         fireEvent.load(first)
 
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
-        await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 103, {}))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        expect(generate).not.toHaveBeenCalled()
+        const review = screen.getByRole('dialog', { name: 'Scene image' })
+        fireEvent.click(within(review).getByRole('button', { name: 'Regenerate · 2 credits' }))
+        await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 103,
+            { image_profile_id: kreaProfile.profile_id, source_job_id: 'img-1' },
+            { profileVersion: 3, maxCredits: 2, requestId: expect.any(String) }))
         expect(await screen.findByText('Image 2 of 2')).toBeInTheDocument()
         expect(screen.getByText('Image queued…')).toBeInTheDocument()
 
@@ -1158,33 +1197,36 @@ describe('InteractionCenterPanel message deletion', () => {
     })
 
     it('sends turns with the scene image model picked in the composer', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         renderPanel(makeConfig())
 
         fireEvent.click(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ }))
         fireEvent.click(await within(screen.getByRole('dialog', { name: 'Scene image model' })).findByRole('option', { name: /GPT Image 2.5 Flare/ }))
+        await waitFor(() => expect(screen.getByText(/Scene if generated · up to 1 cr/)).toBeVisible())
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
 
         await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Look around', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id }))
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 }))
         // The model is this chat's own: stored with the chat on the server, not in this browser.
         expect(apiService.setChatImageSelection).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 7, gptProfile.profile_id)
         expect(localStorage.getItem('mw:chat-image:adventure:7')).toBeNull()
     })
 
     it('draws scenes with the image model the chat\'s messages named', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
-        chatModels.reading({ basePath: 'adventure-sessions', sessionId: 7 })({ llm_profile_id: null, image_profile_id: gptProfile.profile_id })
+        chatModels.reading({ basePath: 'adventure-sessions', sessionId: 7, workspaceId: TEST_WORKSPACE_ID })({ llm_profile_id: null, image_profile_id: gptProfile.profile_id })
         renderPanel(makeConfig())
 
         expect(await screen.findByRole('button', { name: /^Scene image model: GPT Image 2.5 Flare/ })).toBeInTheDocument()
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Look around', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id }))
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 }))
         expect(apiService.setChatImageSelection).not.toHaveBeenCalled()
     })
 
@@ -1201,6 +1243,7 @@ describe('InteractionCenterPanel message deletion', () => {
     })
 
     it('holds a draft\'s image model until the chat exists, then stores it and draws the first scene with it', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         let finish!: (id: number) => void
         const ensureSession = vi.fn(() => new Promise<number>((resolve) => { finish = resolve }))
         const sendChat = vi.fn()
@@ -1219,7 +1262,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
         expect(apiService.setChatImageSelection).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 19, gptProfile.profile_id)
         expect(sendChat).toHaveBeenCalledExactlyOnceWith('Hello Lyra', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id })
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 })
         expect(screen.getByRole('button', { name: /^Scene image model: GPT Image 2.5 Flare/ })).toBeInTheDocument()
     })
 
@@ -1279,7 +1322,7 @@ describe('InteractionCenterPanel message deletion', () => {
             expect(apiService.setChatLlmSelection).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 19, writer.profile_id)
             expect(await screen.findByText('The model picked for this chat wasn\'t saved: Not set up for this activity. The chat follows the model for all chats of its kind.')).toBeInTheDocument()
             // Nothing is shown as kept that the server does not hold.
-            expect(chatModels.read({ basePath: 'adventure-sessions', sessionId: 19 }).llmProfileId).toBeNull()
+            expect(chatModels.read({ basePath: 'adventure-sessions', sessionId: 19, workspaceId: TEST_WORKSPACE_ID }).llmProfileId).toBeNull()
             expect(screen.getByRole('button', { name: /^Model for Adventure chat: My writer$/ })).toBeInTheDocument()
         })
     })
@@ -1290,13 +1333,27 @@ describe('InteractionCenterPanel message deletion', () => {
         // A chat that keeps none: turns follow the activity's model.
         expect(hookMocks.useAdventureChatSocket.mock.lastCall?.[6]).toBeUndefined()
 
-        act(() => chatModels.reading({ basePath: 'adventure-sessions', sessionId: 7 })({ llm_profile_id: OWN, image_profile_id: null }))
+        act(() => chatModels.reading({ basePath: 'adventure-sessions', sessionId: 7, workspaceId: TEST_WORKSPACE_ID })({ llm_profile_id: OWN, image_profile_id: null }))
         expect(hookMocks.useAdventureChatSocket.mock.lastCall?.[6]).toEqual({ mode: 'profile', profile_id: OWN })
 
         // Another chat of the same kind is untouched by it.
         view.unmount()
         renderPanel(makeConfig(), initialTurns, 8)
         expect(hookMocks.useAdventureChatSocket.mock.lastCall?.[6]).toBeUndefined()
+    })
+
+    it.each([false, true])('sends the turn without an implicit paid scene when balance is missing (failed %s)', async failed => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: null, failed, reload: vi.fn() })
+        const sendChat = vi.fn()
+        hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', capabilities: { chat_images: true }, sendChat, sendTts: vi.fn(), cancel: vi.fn() })
+        renderPanel(makeConfig())
+        expect(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ })).toBeVisible()
+        expect(screen.getByText(/The reply will continue without an image/)).toBeVisible()
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Continue' } })
+        fireEvent.click(screen.getByLabelText('Send message'))
+        await waitFor(() => expect(sendChat).toHaveBeenCalledExactlyOnceWith(
+            'Continue', expect.any(String), undefined, undefined, false, { generate: false },
+        ))
     })
 
     it('turns scene images off for this chat from the composer', async () => {
@@ -1373,7 +1430,7 @@ describe('InteractionCenterPanel message deletion', () => {
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Use chat defaults' })).not.toBeInTheDocument())
     })
 
-    it('quickly regenerates a visual variant on the current text-only room profile without sending subject ids', async () => {
+    it('reviews GPT Image to Krea, cancels without sharing, then confirms text only', async () => {
         vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const generate = vi.spyOn(apiService, 'generateChatMessageImage').mockResolvedValue({
             job_id: 'img-2', status: 'pending', assets: [], trigger: 'regenerate', image_profile_id: kreaProfile.profile_id,
@@ -1381,13 +1438,21 @@ describe('InteractionCenterPanel message deletion', () => {
         const seed: TurnEntry[] = [initialTurns[0], { ...initialTurns[1], imageGenerations: [{
             job_id: 'blue', status: 'completed', trigger: 'regenerate', prompt: 'The blue coat.',
             operation: 'reference_to_image', references_used: [{ card_id: 'mara', asset_id: 'face', name: 'Mara', role: 'character' }],
-            image_profile_id: gptProfile.profile_id, credit_cost: 0, credential_mode: 'user_byok',
+            image_profile_id: gptProfile.profile_id, credit_cost: 3, credential_mode: 'platform', provider: 'fal', model: gptProfile.model_id,
             assets: [{ asset_id: 'a1', url: '/generated-images/a1.png', content_type: 'image/png' }],
         }] }]
         renderPanel(makeConfig({ kind: 'character', basePath: 'character-chats', loadTurns: async () => seed }), seed)
         await screen.findByText('This model won’t use character references.')
         fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        const open = () => fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        open()
+        const dialog = screen.getByRole('dialog', { name: 'Scene image' })
+        expect(within(dialog).getByText(/No previous reference will be shared/)).toBeVisible()
+        expect(within(dialog).getByRole('textbox', { name: 'Scene prompt' })).toHaveValue('The blue coat.')
+        fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0])
+        expect(generate).not.toHaveBeenCalled()
+        open()
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 2 credits' }))
         expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
             { source_job_id: 'blue', image_profile_id: kreaProfile.profile_id },
             { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) })
@@ -1437,7 +1502,8 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate · 1 credit' }))
 
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 101,
-            { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id }, { maxCredits: 1, profileVersion: 1 }))
+            { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id, source_job_id: 'img-1' },
+            { maxCredits: 1, profileVersion: 1, requestId: expect.any(String) }))
         expect(screen.queryByRole('dialog', { name: 'Scene image' })).toBeNull()
         expect(await screen.findByText('Image 2 of 2')).toBeInTheDocument()
     })
@@ -1490,7 +1556,7 @@ describe('InteractionCenterPanel message deletion', () => {
             expect(screen.queryByLabelText('Regenerate')).toBeNull()
             fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
             await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
-            expect(sendChat).toHaveBeenCalledWith('Open the door', expect.any(String), 100)
+            expect(sendChat).toHaveBeenCalledWith(...textOnlyTurn('Open the door', 100))
             expect(sendChat.mock.calls[0][1]).not.toBe('original')
             expect(config.deleteMessage).not.toHaveBeenCalled()
             const latest = observe.mock.calls[observe.mock.calls.length - 1][0] as TurnEntry[]
@@ -1586,7 +1652,7 @@ describe('InteractionCenterPanel message deletion', () => {
             await waitFor(() => expect(sendChat).toHaveBeenCalledTimes(2))
             expect(apiService.reconcileChatTurn).toHaveBeenCalledOnce()
             expect(config.deleteMessage).not.toHaveBeenCalled()
-            expect(sendChat.mock.calls[1]).toEqual(['Open the door', expect.any(String), 100])
+            expect(sendChat.mock.calls[1]).toEqual(textOnlyTurn('Open the door', 100))
             expect(sendChat.mock.calls[1][1]).not.toBe(requestId)
         })
 
@@ -1825,7 +1891,18 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
         expect(localStorage.getItem('test:autonarrate:7')).toBe('1')
     })
 
+    it('omits automatic narration visibly if no per-turn budget was confirmed', async () => {
+        vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(capabilities())
+        const socket = captureSocket()
+        renderPanel(makeConfig())
+        await finishTurn(socket)
+        expect(socket.sendTts).not.toHaveBeenCalled()
+        expect(await screen.findByText(/Automatic narration skipped/)).toBeInTheDocument()
+        expect(screen.getByText('The gate creaks.', { selector: 'p' })).toBeVisible()
+    })
+
     it('auto-narrates with calls off when the parent voices flag is on', async () => {
+        vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         setTestFeatureFlags({ voices: true })
         setTestFeatureFlags({ calls: false })
         const getCapabilities = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(capabilities())
@@ -1833,9 +1910,10 @@ describe('InteractionCenterPanel auto-narration pause (D37)', () => {
         renderPanel(makeConfig())
         await waitFor(() => expect(getCapabilities).toHaveBeenCalled())
 
+        fireEvent.change(screen.getByRole('spinbutton', { name: /Automatic narration/ }), { target: { value: '3' } })
         await finishTurn(socket)
 
-        expect(socket.sendTts).toHaveBeenCalledWith(201, 'turn-2', expect.any(String), 'auto')
+        expect(socket.sendTts).toHaveBeenCalledWith(201, 'turn-2', expect.any(String), 'auto', 3)
         expect(screen.queryByTestId('auto-narration-paused')).toBeNull()
     })
 
