@@ -10,7 +10,9 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { apiService } from '@/infrastructure/api'
 import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
-import type { AdminGlobalPresetRow, VoiceEmotion } from '@/shared'
+import { VoiceUseLabels } from '@/features/voices/components/VoiceUseSummary'
+import { isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
+import type { AdminGlobalPresetRow, VoiceEmotion, VoiceSurface } from '@/shared'
 import { Button, Callout, Drawer, Field, Icon, Input, Select, Textarea } from '@/ui/primitives'
 import {
     draftFromPreset,
@@ -39,17 +41,26 @@ interface GlobalPresetEditorDrawerProps {
 export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: GlobalPresetEditorDrawerProps) {
     const { t } = useTranslation()
     const { catalog, languageName, locale, notify, reportError } = useVoiceConsole()
-    const { capabilities } = useVoiceCapabilities()
+    const { capabilities, loading } = useVoiceCapabilities()
     const [draft, setDraft] = useState<GlobalPresetDraft>(() => (preset ? draftFromPreset(preset) : emptyGlobalPresetDraft()))
     const [submitted, setSubmitted] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
     const voice = draft.voice_key ? catalog.byKey.get(draft.voice_key) : undefined
-    const fishModels = (capabilities?.providers?.find(entry => entry.provider === 'fish_audio')?.models ?? [])
-        .filter(model => voice?.acceptance.some(entry => entry.model_id === model.model_id && entry.verdict === 'pass'))
-    const selectedModel = fishModels.find(model => model.model_id === (draft.model_id ?? 'drama-3'))
-    const modelAvailable = draft.provider !== 'fish_audio' || Boolean(selectedModel)
+    const adapter = isSpeechProvider(voice?.provider) ? speechAdapters[voice.provider] : null
+    const provider = capabilities?.providers.find(entry => entry.provider === adapter?.identity.provider)
+    const directed = adapter?.identity.schema_version === 3
+    const accepted = (provider?.models ?? []).filter(model => voice?.acceptance.some(entry =>
+        entry.model_id === model.model_id && entry.verdict === 'pass'
+        && (!draft.language_code || entry.language === draft.language_code)))
+    const selectedModel = accepted.find(model => model.model_id === (draft.model_id ?? 'drama-3'))
+    const modelAvailable = !directed || Boolean(selectedModel)
+    const supports = (surface: VoiceSurface) => Boolean(
+        provider?.surfaces.some(entry => entry.surface === surface && entry.healthy)
+        && (directed ? selectedModel?.surfaces.includes(surface) : accepted.some(model => model.surfaces.includes(surface)))
+        && (surface !== 'call' || voice?.call_eligible),
+    )
     const issues = globalPresetIssues(draft, voice)
     const shown = submitted ? issues : []
     const fieldError = (field: GlobalPresetField) => {
@@ -67,7 +78,8 @@ export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: Gl
         })),
     ]
     const voiceOptions = voiceSelectOptions(
-        catalog.voices.filter((entry) => entry.status !== 'removed' || entry.voice_key === draft.voice_key),
+        catalog.voices.filter(entry => entry.voice_key === draft.voice_key
+            || (entry.status !== 'removed' && isSpeechProvider(entry.provider))),
         t,
     )
 
@@ -81,13 +93,18 @@ export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: Gl
     const pickVoice = (voiceKey: string) => {
         const next = catalog.byKey.get(voiceKey)
         const nextLanguages = voiceLanguages(next)
+        const provider = isSpeechProvider(next?.provider) ? next.provider : undefined
+        const models = provider === 'fish_audio' ? speechAdapters[provider].models.filter(id =>
+            next?.acceptance.some(entry => entry.model_id === id && entry.verdict === 'pass')) : []
         setDraft((previous) => ({
             ...previous,
             voice_key: voiceKey,
-            provider: next?.provider === 'fish_audio' ? 'fish_audio' : 'elevenlabs',
-            model_id: next?.acceptance.some(entry => entry.model_id === (previous.model_id ?? 'drama-3') && entry.verdict === 'pass') ? previous.model_id ?? 'drama-3' : next?.acceptance.some(entry => entry.model_id === 's2.1-pro' && entry.verdict === 'pass') ? 's2.1-pro' : 'drama-3',
-            // A new preset starts from the voice's own defaults; an edit keeps its settings.
-            settings: preset ? previous.settings : next?.default_settings ? { ...next.default_settings } : null,
+            provider,
+            model_id: models.find(id => id === previous.model_id) ?? models[0],
+            direction: previous.provider === provider ? previous.direction : undefined,
+            // Numeric settings cannot be carried into a directed recipe.
+            settings: provider !== 'elevenlabs' ? null : preset && previous.provider === provider
+                ? previous.settings : next?.default_settings ? { ...next.default_settings } : null,
             language_code: previous.language_code && nextLanguages.length > 0 && !nextLanguages.includes(previous.language_code) ? '' : previous.language_code,
         }))
     }
@@ -175,11 +192,18 @@ export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: Gl
                     </Field>
                 </div>
 
-                {draft.provider === 'fish_audio' && <>
-                    <Field label={t('voices.recipe.model')}><Select value={draft.model_id ?? 'drama-3'} options={fishModels.map(model => ({ value: model.model_id, label: model.label }))} onChange={value => update({ model_id: value as 'drama-3' | 's2.1-pro' })} /></Field>
+                {provider && voice && <VoiceUseLabels preview={supports('preview') ? 'render' : 'noPreview'}
+                    narration={supports('narration')} call={supports('call')} />}
+                {directed && <>
+                    <Field label={t('voices.recipe.model')}
+                        error={!loading && !modelAvailable ? t('admin.voices.globalPresets.rules.modelUnavailable') : undefined}>
+                        <Select value={draft.model_id ?? 'drama-3'}
+                            options={accepted.map(model => ({ value: model.model_id, label: model.label }))}
+                            onChange={value => { if (isSpeechModel('fish_audio', value)) update({ model_id: value }) }} />
+                    </Field>
                     {selectedModel?.supports_direction && <Field label={t('voices.performance.direction')}><Textarea maxLength={300} value={draft.direction ?? ''} onChange={event => update({ direction: event.target.value })} /></Field>}
                 </>}
-                {draft.provider !== 'fish_audio' && <fieldset className="flex flex-col gap-2">
+                {(!voice || adapter?.identity.schema_version === 2) && <fieldset className="flex flex-col gap-2">
                     <legend className="mb-1 font-ui text-label font-semibold text-fg">{t('admin.voices.globalPresets.editor.settings')}</legend>
                     <VoiceSettingsEditor keys={GLOBAL_PRESET_SETTING_KEYS} value={draft.settings ?? {}} onChange={(settings) => update({ settings })} locale={locale} />
                     {voice && (

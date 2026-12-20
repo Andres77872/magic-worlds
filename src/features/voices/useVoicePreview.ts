@@ -62,6 +62,8 @@ export interface VoicePreviewInput {
     authoredText?: string
     provider?: VoiceProvider
     voiceKey: string
+    /** Amount shown on a published preset's play button, never part of the audio identity. */
+    displayedMaximum?: 0 | 1
     settings: VoiceSettingsV2 | null
     emotion: VoiceEmotion | null
     textId: PreviewTextId
@@ -307,7 +309,9 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
         const mine = ++seq.current
         const allowanceRequest = beginRequest()
         // A hint (including an unknown or stale free count) never authorizes a debit.
-        const maxCreditCost = approved || previewCreditConfirmed(account) ? 1 : 0
+        // The session notice is not consent to exceed this play button's price.
+        // A cache hit is always allowed, even when the daily quota is empty.
+        const maxCreditCost = approved || (input.displayedMaximum !== 0 && previewCreditConfirmed(account)) ? 1 : 0
         setState((current) => ({ ...current, status: 'loading', problem: null, creditCode: undefined }))
 
         const once = () => input.authoredText !== undefined
@@ -370,7 +374,7 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
                 setState(current => ({ ...current, status: current.clip ? 'ready' : 'idle', problem: null }))
                 guardCredit(true, () => {
                     if (mine === seq.current && !abort.signal.aborted) void executePreview(input, true)
-                })
+                }, input.displayedMaximum === 0)
                 return
             }
             const problem = classifyPreviewError(error)

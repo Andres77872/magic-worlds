@@ -13,6 +13,7 @@ import type {
     VoiceUsable,
     VoiceUsableBySurface,
 } from '@/shared/types'
+import { isSpeechModel, isSpeechProvider } from './speechAdapters'
 
 /** 08 §5.1: `limit ≤ 50` per page and `≤ 100` keys per batch lookup. */
 export const CATALOG_PAGE_LIMIT_MAX = 50
@@ -38,7 +39,7 @@ function tiers(value: unknown): NarrationTier[] {
     return Array.isArray(value) ? value.filter((entry): entry is NarrationTier => entry === 'standard' || entry === 'expressive') : []
 }
 
-function language(value: unknown): CatalogVoiceLanguage | null {
+function language(value: unknown, provider: import('@/shared/types').VoiceProvider): CatalogVoiceLanguage | null {
     const wire = record(value)
     const code = text(wire?.language)
     if (!wire || !code) return null
@@ -47,7 +48,7 @@ function language(value: unknown): CatalogVoiceLanguage | null {
         native: wire.native === true,
         accent: text(wire.accent),
         accepted_models: tiers(wire.accepted_models),
-        model_ids: strings(wire.model_ids).filter(id => ['eleven_v4', 'eleven_v4_turbo', 'drama-3', 's2.1-pro'].includes(id)),
+        model_ids: strings(wire.model_ids).filter(id => isSpeechModel(provider, id)),
         sample_url: typeof wire.sample_url === 'string' ? wire.sample_url : '',
     }
 }
@@ -66,6 +67,8 @@ function usableOn(value: unknown): VoiceUsable | null {
     const playsAsKey = text(playsAs?.voice_key)
     return {
         ok: wire.ok,
+        // apiService validates the complete offer before this projection enters the store.
+        ...(wire.offer ? { offer: wire.offer as VoiceUsable['offer'] } : {}),
         ...(code ? { code } : {}),
         ...(playsAsKey ? { plays_as: { voice_key: playsAsKey, display_name: text(playsAs?.display_name) ?? '' } } : {}),
     }
@@ -85,12 +88,13 @@ export function toVoiceUsable(raw: unknown): VoiceUsableBySurface | undefined {
 /** One catalog item, or null when it has no voice key or display name. */
 export function toCatalogVoice(raw: unknown): CatalogVoice | null {
     const wire = record(raw)
-    if (wire?.provider != null && wire.provider !== 'elevenlabs' && wire.provider !== 'fish_audio') return null
+    if (wire?.provider != null && !isSpeechProvider(wire.provider)) return null
     const voiceKey = text(wire?.voice_key)
     const displayName = text(wire?.display_name)
     if (!wire || !voiceKey || !displayName) return null
+    const provider = wire.provider ?? 'elevenlabs'
     const languages = Array.isArray(wire.languages)
-        ? wire.languages.map(language).filter((entry): entry is CatalogVoiceLanguage => entry !== null)
+        ? wire.languages.map(item => language(item, provider)).filter((entry): entry is CatalogVoiceLanguage => entry !== null)
         : []
     const status = STATUSES.find((value) => value === wire.status) ?? 'active'
     const usable = toVoiceUsable(wire.usable)

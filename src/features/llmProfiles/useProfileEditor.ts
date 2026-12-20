@@ -9,11 +9,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiService } from '@/infrastructure/api'
+import { useBuiltinReview, type ReviewState } from '@/features/admin/builtin/useBuiltinAdmin'
 import type {
     LlmCatalogModel, LlmConnection, LlmProfileDetail, LlmProfileMutation, LlmProfileRole, LlmProfileSummary,
 } from '@/shared/types/llmProfile.types'
 import { useCatalogSearch, type CatalogSearch } from './catalogSearch'
 import type { LlmCompatibilityState } from './LlmProfileCompatibilityPanel'
+import { useAssignmentRefusal } from '@/ui/components/ai/refusalReason'
+import { checkBuiltin } from './builtinParameters'
 import { configKey, customProfileReady, roleFor, usableModels } from './llmProfileModel'
 import { errorCode, useProfileError } from './profileErrors'
 import { useCompatibility } from './useCompatibility'
@@ -39,7 +42,7 @@ export interface ProfileEditorState {
     helperSearch: CatalogSearch
     connections: LlmConnection[]
     modelOf: (key: string | undefined) => LlmCatalogModel | undefined
-    confirm: { kind: 'publish' | 'archive'; message: string } | null
+    review: ReviewState | null
     actions: {
         create: () => void
         open: (profile: LlmProfileSummary) => void
@@ -56,8 +59,6 @@ export interface ProfileEditorState {
         rollback: (revisionId: string) => void
         requestPublish: () => void
         requestArchive: () => void
-        cancelConfirm: () => void
-        confirm: () => void
         clearNotice: () => void
     }
 }
@@ -66,6 +67,7 @@ export interface ProfileEditorState {
 export function useProfileEditor(onChanged: () => void): ProfileEditorState {
     const { t } = useTranslation()
     const message = useProfileError()
+    const assignmentRefusal = useAssignmentRefusal()
     const [open, setOpen] = useState(false)
     const [mode, setMode] = useState<'create' | 'edit'>('create')
     const [draft, setDraft] = useState<LlmProfileMutation | null>(null)
@@ -76,7 +78,7 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
     const [notice, setNotice] = useState('')
     const [propsKey, setPropsKey] = useState(0)
     const [propsInvalid, setPropsInvalid] = useState(false)
-    const [confirming, setConfirming] = useState<'publish' | 'archive' | null>(null)
+    const { review, propose, cancel } = useBuiltinReview()
     const [connections, setConnections] = useState<LlmConnection[] | null>(null)
     const [helpersWanted, setHelpersWanted] = useState(false)
     const running = useRef(false)
@@ -88,7 +90,28 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
     const helperSearch = useCatalogSearch('platform', provider, open && Boolean(provider)
         && (helpersWanted || Boolean(draft?.config.roles.metadata || draft?.config.roles.preflight)))
     const mainSeen = mainSearch.seen, helperSeen = helperSearch.seen
-    const modelOf = useCallback((key: string | undefined) => key ? mainSeen.get(key) ?? helperSeen.get(key) : undefined, [mainSeen, helperSeen])
+    const [outside, setOutside] = useState<ReadonlyMap<string, LlmCatalogModel>>(() => new Map())
+    const modelOf = useCallback((key: string | undefined) => key ? mainSeen.get(key) ?? helperSeen.get(key) ?? outside.get(key)
+        : undefined, [mainSeen, helperSeen, outside])
+
+    // Look up saved roles beyond the search page once per distinct key. A search cannot retarget a saved role.
+    const missing = !open || !editing || mainSearch.status !== 'ready' || helperSearch.status === 'loading' ? ''
+        : [...new Set(Object.values(editing.draft_config?.roles ?? {}).map(role => role?.catalog_model_key)
+            .filter(key => key && !mainSeen.has(key) && !helperSeen.has(key)))].join('|')
+    useEffect(() => {
+        if (!missing) return
+        let live = true
+        const started = session.current
+        for (const key of missing.split('|')) {
+            void apiService.getLlmModels({ credential_mode: 'platform', provider_target: provider, catalog_model_key: key }).then(page => {
+                const match = page.items.find(model => model.catalog_model_key === key && model.provider_target_key === provider)
+                if (live && started === session.current && match) setOutside(before => new Map(before).set(key, match))
+            }, () => { /* The saved role stays visible. A catalog search can supply its facts later. */ })
+        }
+        return () => { live = false }
+    }, [missing, provider])
+
+    const check = draft ? checkBuiltin(draft.config, modelOf) : null
 
     useEffect(() => {
         if (!open || connections) return
@@ -116,26 +139,28 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
         const started = session.current
         setBusy(true); setError(''); setCode(''); setNotice('')
         void action().catch((failure: unknown) => {
-            if (started === session.current) { setError(message(failure)); setCode(errorCode(failure)) }
+            if (started === session.current) { setError(assignmentRefusal(failure) ?? message(failure)); setCode(errorCode(failure)) }
         }).finally(() => { running.current = false; setBusy(false) })
     }
 
     const start = (next: LlmProfileMutation | null, detail: LlmProfileDetail | null) => {
+        if (!detail) setOutside(new Map())
         setEditing(detail); setDraft(next); setOpen(true)
-        setPropsInvalid(false); setPropsKey(key => key + 1); setConfirming(null); setHelpersWanted(false)
+        setPropsInvalid(false); setPropsKey(key => key + 1); cancel(); setHelpersWanted(false)
     }
 
     const close = () => {
         if (busy) return
         session.current++
-        setOpen(false); setDraft(null); setEditing(null); setConfirming(null); setError(''); setCode(''); setNotice(''); setPropsInvalid(false)
+        setOpen(false); setDraft(null); setEditing(null); cancel(); setError(''); setCode(''); setNotice(''); setPropsInvalid(false)
     }
 
     const chooseModel = (model: LlmCatalogModel | null) => {
-        if (!draft || !model) return
+        if (!draft || !model || check?.unknown.length) return
         const before = draft.config
         // Helper models and custom fields only carry over while the provider and its catalog stay the same.
         const sameTarget = before.provider_target_key === model.provider_target_key && before.routing_revision === model.routing_revision
+        if (sameTarget && before.roles.primary.catalog_model_key === model.catalog_model_key) return
         const roles: LlmProfileMutation['config']['roles'] = { primary: roleFor(model) }
         if (sameTarget) for (const helper of ['metadata', 'preflight'] as const) if (before.roles[helper]) roles[helper] = before.roles[helper] as LlmProfileRole
         const config: LlmProfileMutation['config'] = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision,
@@ -147,22 +172,47 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
 
     const unsaved = Boolean(draft && (!editing || propsInvalid || draft.name !== editing.name || draft.description !== editing.description
         || configKey(draft.config) !== configKey(editing.draft_config)))
-    const compatibility = useCompatibility(open ? draft?.config : null, true)
+    const compatibility = useCompatibility(open && !check?.unknown.length ? draft?.config : null, true)
     const blocked = useMemo(() => !unsaved && compatibility?.status === 'ready' && editing?.impact
         ? compatibility.report.features.filter(row => !row.compatible && editing.impact!.affected_features.includes(row.feature)).map(row => row.feature) : [],
     [unsaved, compatibility, editing])
-    const impactCount = editing?.impact ? editing.impact.system_defaults + editing.impact.system_features + editing.impact.user_defaults + editing.impact.user_features : 0
-    const confirmMessage = confirming === 'publish'
-        ? [t('llmProfiles.publishImpact', { count: impactCount }),
-            ...(blocked.length ? [t('llmProfiles.compatibility.publishBlocked', { features: blocked.map(item => t(`llmProfiles.features.${item}`)).join(', ') })] : [])].join(' ')
-        : confirming === 'archive' ? t('llmProfiles.editor.archiveConfirm', { name: editing?.name ?? draft?.name ?? '' }) : ''
+    const proposeChange = (action: 'publish' | 'rollback' | 'archive', revisionId?: string) => {
+        if (!editing || busy || (action === 'publish' && (unsaved || check?.blocked))) return
+        if (action === 'rollback' && !revisionId) return
+        const id = editing.profile_id, version = editing.row_version
+        const payload = action === 'rollback' ? { action, revision_id: revisionId! } : { action }
+        const warning = action === 'publish' && blocked.length
+            ? t('llmProfiles.compatibility.publishBlocked', { features: blocked.map(item => t(`llmProfiles.features.${item}`)).join(', ') })
+            : undefined
+        const started = session.current
+        propose({
+            name: editing.name, warning, request: { domain: 'text', id, version, payload },
+            commit: reviewId => act(async () => {
+                if (started !== session.current) return
+                if (payload.action === 'archive') {
+                    await apiService.archiveLlmProfile(id, version, true, reviewId)
+                    onChanged()
+                    if (started === session.current) { session.current++; setOpen(false); setDraft(null); setEditing(null) }
+                    return
+                }
+                const next = payload.action === 'rollback'
+                    ? await apiService.rollbackLlmProfile(id, payload.revision_id, version, reviewId)
+                    : await apiService.publishLlmProfile(id, version, reviewId)
+                onChanged()
+                if (started === session.current) {
+                    setEditing(next)
+                    setNotice(t('llmProfiles.editor.published', { n: next.current?.revision_number ?? '' }))
+                }
+            }),
+        })
+    }
 
     return {
         open, draft, editing, busy, error, notice, unsaved, compatibility, propsKey, propsInvalid,
         propsServerError: draft && code === 'PROFILE_REQUEST_INVALID' && Object.keys(draft.config.provider_options ?? {}).length > 0
             ? t('llmProfiles.editor.propsServer') : undefined,
         mainSearch, helperSearch, connections: connections ?? [], modelOf,
-        confirm: confirming ? { kind: confirming, message: confirmMessage } : null,
+        review,
         actions: {
             create: () => { session.current++; setError(''); setCode(''); setNotice(''); setMode('create'); start(null, null) },
             open: profile => {
@@ -182,7 +232,7 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
             setPropsValidity: valid => setPropsInvalid(!valid),
             showHelpers: () => setHelpersWanted(true),
             save: () => act(async () => {
-                if (!draft || propsInvalid || !customProfileReady(draft.config)) return
+                if (!draft || propsInvalid || check?.blocked || !customProfileReady(draft.config)) return
                 const started = session.current
                 const detail = await apiService.saveLlmProfile(draft, true, editing ? { id: editing.profile_id, version: editing.row_version } : undefined)
                 onChanged()
@@ -197,34 +247,9 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
                     ? t('llmProfiles.editor.validAssigned', { features: result.affected_features.map(item => t(`llmProfiles.features.${item}`)).join(', ') })
                     : t('llmProfiles.editor.validUnassigned'))
             }),
-            rollback: revisionId => act(async () => {
-                if (!editing || !revisionId) return
-                const started = session.current
-                const next = await apiService.rollbackLlmProfile(editing.profile_id, revisionId, editing.row_version)
-                onChanged()
-                if (started === session.current) setEditing(next)
-            }),
-            requestPublish: () => setConfirming('publish'),
-            requestArchive: () => setConfirming('archive'),
-            cancelConfirm: () => setConfirming(null),
-            confirm: () => {
-                const kind = confirming
-                act(async () => {
-                    if (!editing) return
-                    const started = session.current
-                    try {
-                        if (kind === 'publish') {
-                            const next = await apiService.publishLlmProfile(editing.profile_id, editing.row_version)
-                            onChanged()
-                            if (started === session.current) { setEditing(next); setNotice(t('llmProfiles.editor.published', { n: next.current?.revision_number ?? '' })) }
-                        } else if (kind === 'archive') {
-                            await apiService.archiveLlmProfile(editing.profile_id, editing.row_version, true)
-                            onChanged()
-                            if (started === session.current) { session.current++; setOpen(false); setDraft(null); setEditing(null) }
-                        }
-                    } finally { setConfirming(null) }
-                })
-            },
+            rollback: revisionId => proposeChange('rollback', revisionId),
+            requestPublish: () => proposeChange('publish'),
+            requestArchive: () => proposeChange('archive'),
             clearNotice: () => setNotice(''),
         },
     }

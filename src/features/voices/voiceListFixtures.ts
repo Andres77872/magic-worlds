@@ -93,6 +93,27 @@ export const IDRIS_SPANISH = listVoice({
     languages: [{ language: 'es', native: true, accent: 'castilian', accepted_models: ['standard'], sample_url: sampleUrl(LIST_KEYS.idris, 'es') }],
 })
 
+/** A fresh pick is blocked by the account's group even though the stored voice
+ * still speaks. A different language alone stays provisional for narration. */
+const published = {
+    provider_id: 'elevenlabs', provider_name: 'ElevenLabs', credential_mode: 'platform', payer: 'platform',
+    result: 'speech', language: 'es', model_id: 'eleven_v4', offering_id: '1'.repeat(64), offering_revision: '2'.repeat(64),
+} as const
+export const STORED_ONLY = listVoice({ ...TOBIAS_RESTRICTED, usable: {
+    narration: { ok: false, code: 'voice_group_locked', offer: { ...published, surface: 'narration',
+        selectable: false, executable: true, write_allowed: false, reason: 'voice_group_locked', pending: false } },
+    call: { ok: false, code: 'voice_group_locked', offer: { ...published, surface: 'call', model_id: 'eleven_v4_turbo',
+        offering_id: '3'.repeat(64), selectable: false, executable: true,
+        write_allowed: false, reason: 'voice_group_locked', pending: false } },
+} })
+export const PROVISIONAL_LANGUAGE = listVoice({ ...ELDRIN, usable: {
+    narration: { ...refusedOn('language_unsupported', { surface: 'narration', playsAs: 'Maren' }).narration, offer: {
+        ...published, surface: 'narration', offering_id: '4'.repeat(64), selectable: true,
+        executable: false, write_allowed: true, reason: 'language_unsupported', pending: true,
+    } },
+    call: { ok: true, offer: { ...published, surface: 'call', model_id: 'eleven_v4_turbo', offering_id: '5'.repeat(64),
+        selectable: true, executable: true, write_allowed: true, reason: null, pending: false } },
+} })
 export const LIST_CATALOG: CatalogVoice[] = [ELDRIN, MAREN, TOBIAS_RESTRICTED, SELA_LEAVING, ORRIN_NARRATION_ONLY, IDRIS_SPANISH]
 
 export function savedVoice(overrides: Partial<SavedVoice> & { voice?: CatalogVoice | null } = {}): SavedVoice {

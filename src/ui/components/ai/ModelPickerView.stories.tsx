@@ -1,9 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { userEvent, within } from 'storybook/test'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { builtinText } from '@/test/fixtures/builtinText'
+import { CreditsContext } from '@/features/credits/context'
+import { fixtureContext } from '@/features/credits/credit.fixtures'
+import { expect, userEvent, within } from 'storybook/test'
 import { withPendingPicks } from '@/shared/ai/modelContext'
 import type { AiPick } from '@/shared/types/aiContext.types'
 import type { LlmFeature } from '@/shared/types/llm.types'
-import { Field } from '@/ui/primitives'
+import { Field, Toast } from '@/ui/primitives'
 import { StoryModelPicker as Live } from './StoryModelPicker'
 import { largeContext, mix, narrator, scribe, storyContext } from './modelPickerFixtures'
 
@@ -15,7 +20,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The one control that shows which model an activity uses and changes it. `chip` sits in composer toolbars, `row` in settings lists, `field` under a form label; all three open the same panel. Arcane marks the model (the AI side); ember marks the pick. The trigger keeps the same box from first paint, and a pick is shown at once and confirmed by the server.',
+                    'Choose the model for an activity. Use `chip` in composer toolbars, `row` in settings lists and `field` under a form label. All three open the same panel. A built-in model field wraps its name and price on narrow screens. Pending picks show the applied model until the server confirms the change.',
             },
         },
     },
@@ -183,4 +188,71 @@ export const ChatModelStopped: Story = {
     args: { chat: { kind: 'character', keeps: scribe.profile_id }, defaultOpen: true },
     parameters: { layout: 'padded' },
     decorators: [Story => <div className="min-h-[36rem]"><Story /></div>],
+}
+
+const builtin = builtinText()
+
+/** Same label, different identities and routes. The app recommendation can move independently. */
+export const MatchingLabels: Story = {
+    args: { context: builtin, feature: 'novel', defaultOpen: true },
+    parameters: { layout: 'padded' },
+    decorators: [Story => <CreditsContext.Provider value={fixtureContext}>
+        <div className="min-h-[36rem]"><Story /></div>
+    </CreditsContext.Provider>],
+}
+
+/** The provider is also the reported vendor. Keep both when they represent different names. */
+export const SharedProviderName: Story = {
+    ...MatchingLabels,
+    args: {
+        ...MatchingLabels.args,
+        context: { ...builtin, models: builtin.models.map((model, index) => index === 0 ? { ...model, vendor: 'openrouter' } : model) },
+    },
+    play: async () => {
+        const dialog = within(await within(document.body).findByRole('dialog'))
+        for (const option of dialog.getAllByRole('option', { name: /Atlas.*OpenRouter/ })) {
+            await expect(option).toHaveAccessibleName(/OpenRouter/)
+            await expect(option).not.toHaveAccessibleName(/OpenRouter.*openrouter/i)
+        }
+        await expect(dialog.getByRole('option', { name: /Atlas.*Northern Star.*Aurora/ })).toBeVisible()
+    },
+}
+
+/** Check a compact screen with larger browser text while a background image finishes. */
+export const ConcurrentTask: Story = {
+    ...MatchingLabels,
+    args: { ...MatchingLabels.args, defaultOpen: false, variant: 'field' },
+    render: function TaskDemo(args) {
+        const { t } = useTranslation()
+        const [open, setOpen] = useState(true)
+        const dismiss = () => setOpen(false)
+        return <div className="grid min-h-[60dvh] grid-cols-1 items-center">
+            <Live {...args} />
+            <Toast background open={open} tone="success" title={t('tasksDrawer.toast.completedTitle')}
+                message={t('tasksDrawer.fallback.image')} autoCloseMs={false}
+                onClose={dismiss} action={{ label: t('tasksDrawer.toast.open'), onClick: dismiss }} />
+        </div>
+    },
+}
+
+export const PendingPublication: Story = {
+    ...MatchingLabels,
+    args: { ...MatchingLabels.args, variant: 'row', state: { confirmed: builtin, saving: new Set(['novel' as const]) },
+        context: withPendingPicks(builtin, new Map([['novel', { kind: 'profile', profile_id: builtin.models[1].profile_id }]])) },
+}
+
+const interrupted = (feature: LlmFeature) => withPendingPicks(builtin, new Map([[feature, {
+    kind: 'profile', profile_id: builtin.models[3].profile_id,
+}]]))
+
+/** The metadata helper has no tariff. Recovery keeps the activity’s inheritance. */
+export const MissingHelperPrice: Story = {
+    ...MatchingLabels,
+    args: { context: interrupted('chat_adventure'), feature: 'chat_adventure', defaultOpen: true },
+}
+
+/** The primary model alone cannot tell us that the helper lacks structured output. */
+export const PreflightBlocked: Story = {
+    ...MatchingLabels,
+    args: { context: interrupted('chat_character'), feature: 'chat_character', defaultOpen: true },
 }

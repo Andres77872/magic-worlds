@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/app/hooks'
 import { apiService } from '@/infrastructure/api'
-import { CREDIT_POLICY, type CreditBalance, type CreditPrompt, type NarrationPrompt, type TaskCredit } from '@/shared/types/credits.types'
+import { narrationCost } from '@/shared/ai/narrationCost'
+import { CREDIT_POLICY, type NarrationEstimate, type CreditBalance, type CreditPrompt, type NarrationPrompt, type TaskCredit } from '@/shared/types/credits.types'
 import { Button, Chip, Modal } from '@/ui/primitives'
 import { validCompactCredit } from '@/infrastructure/api/creditsContract'
 import { CreditLine } from './CreditActivity'
@@ -149,7 +150,7 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
                 <p className="text-body text-parchment-200">{t(included ? 'accountCredits.includedHint' : 'accountCredits.confirmHint', {
                     name: t(`accountCredits.operations.${prompt.operation}`),
                 })}</p>
-                {prompt.unit === 'characters' && !!prompt.quantity &&
+                {prompt.narration ? <NarrationPrice estimate={prompt.narration} /> : prompt.unit === 'characters' && !!prompt.quantity &&
                     <p className="text-label text-parchment-300">{t('accountCredits.narrationQuantity', { count: prompt.quantity })}</p>}
                 {prompt.options.map(option => <div key={option.source} className="flex flex-col gap-1 text-center">
                     <Button onClick={() => prompt.resolve(option.quote_id)}>
@@ -162,6 +163,20 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
             </div>
         </Modal>}
     </CreditsContext.Provider>
+}
+
+function NarrationPrice({ estimate, chosen }: { estimate: NarrationEstimate; chosen?: number[] }) {
+    const { t } = useTranslation()
+    const cost = narrationCost(estimate, chosen)
+    if (!cost.lines.length) return null
+    return <div className="flex flex-col gap-1 font-ui text-label text-parchment-200" aria-live="polite" aria-atomic>
+        <p>{t('accountCredits.narrationEstimate', { amount: cost.credits })}</p>
+        {cost.lines.map(line => <p key={JSON.stringify([line.provider_name, line.model_id, line.unit])}
+            className="break-words text-caption text-parchment-300">
+            {line.provider_name} · {line.model_name} · {t(line.unit === 'utf8_bytes'
+                ? 'accountCredits.narrationBytes' : 'accountCredits.narrationQuantity', { count: line.units })}
+        </p>)}
+    </div>
 }
 
 function NarrationChoice({ prompt }: { prompt: NarrationPrompt }) {
@@ -188,6 +203,7 @@ function NarrationChoice({ prompt }: { prompt: NarrationPrompt }) {
                     </Chip>
                 })}
             </div>
+            {prompt.narration && <NarrationPrice estimate={prompt.narration} chosen={chosen} />}
             <p aria-live="polite" className="text-label text-parchment-200">
                 {t('accountCredits.chars', { used, max: prompt.available })}
             </p>

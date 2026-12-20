@@ -59,6 +59,9 @@ describe.each(endpoints)('$name accepts only current theme song responses', (end
     it.each([
         ['malformed model', (value: Job) => { value.model_alias = canary }],
         ['empty model', (value: Job) => { value.model_alias = '' }],
+        ['alias beyond the preference column', (value: Job) => { value.model_alias = 'a'.repeat(33) }],
+        ['reserved object key', (value: Job) => { value.model_alias = 'constructor' }],
+        ['numeric alias prefix', (value: Job) => { value.model_alias = '1_song' }],
         ['model that is not text', (value: Job) => { Object.assign(value, { model_alias: 3 }) }],
         ['removed source', (value: Job) => { value.lyrics.source = 'optimizer' }],
         ['unknown source', (value: Job) => { value.lyrics.source = canary }],
@@ -112,7 +115,7 @@ describe('music models', () => {
     it('reads the list, and saves a choice with the answer as the new list', async () => {
         respond(models)
         expect(await apiService.getThemeSongModels()).toEqual(models)
-        expect(fetchMock.mock.calls[0][0]).toMatch(/\/theme-songs\/models$/)
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/theme-songs\/models\?selection_version=2$/)
 
         respond(models)
         expect(await apiService.setThemeSongPreference('ace_step')).toEqual(models)

@@ -40,6 +40,8 @@ export interface SceneView {
 export interface VisualResource extends SceneView {
     template_id?: string
     parent_asset_id?: string
+    /** Private set instructions, never included in scene views. */
+    expression_names?: string[]
     markers?: SheetMarker[]
 }
 
@@ -93,6 +95,7 @@ export interface StudioScene {
     subjects: SceneSubject[]
     profileId: string
     profileVersion: number
+    offeringRevision?: string
     maximum: number
 }
 

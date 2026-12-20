@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CatalogPage, CatalogVoice, SavedVoice, VoiceContext } from '@/shared/types'
+import { builtinVoiceChoice } from '@/shared/ai/builtinSelection'
 import { CATALOG_LISTS_KEPT, VOICE_DATA_FRESH_MS, catalogListKey, createVoiceStore, voiceScopeKey } from './voiceStore'
 
 vi.mock('@/infrastructure/api', () => ({ apiService: {} }))
@@ -171,6 +172,45 @@ describe('voice context', () => {
         expect(store.context(null).context?.version).toBe('v2')
     })
 
+    it('checks a new call’s language again and isolates the same chat number across two workspaces', async () => {
+        const { store, scoped, withWorkspace } = setup()
+        const first = { callSessionId: 7, workspaceId: 'ws-1' }
+        const second = { callSessionId: 7, workspaceId: 'ws-2' }
+        const release = store.watch(first)
+        const answer = (language: string, ok: boolean) => context(language, { voices: [voice(3, {
+            usable: { narration: { ok: true }, call: ok ? { ok } : { ok, code: 'language_unsupported' } },
+        })] })
+        scoped.getVoiceContext.mockResolvedValueOnce(answer('en', true)).mockResolvedValueOnce(answer('es', false))
+            .mockResolvedValueOnce(answer('es', false))
+        await store.load(first, [key(3)])
+        await store.load(second, [key(3)])
+        expect(store.context(first).voice(key(3))?.usable?.call.ok).toBe(true)
+        expect(store.context(second).voice(key(3))?.usable?.call.ok).toBe(false)
+        expect(withWorkspace).toHaveBeenCalledWith('ws-2')
+        const releaseStep = store.watch(first)
+        release()
+        await store.load(first, [key(3)])
+        expect(scoped.getVoiceContext).toHaveBeenCalledTimes(2)
+        releaseStep()
+        await Promise.resolve()
+        const close = store.watch(first)
+        await store.load(first, [key(3)])
+        expect(scoped.getVoiceContext).toHaveBeenCalledTimes(3)
+        expect(store.context(first).voice(key(3))?.usable?.call.code).toBe('language_unsupported')
+        close()
+    })
+
+    it('drops an old verdict when an explicit refresh no longer returns that catalog voice', async () => {
+        const { store, scoped } = setup()
+        const scope = { callSessionId: 7, workspaceId: 'ws-1' }
+        scoped.getVoiceContext.mockResolvedValueOnce(context('before', { voices: [voice(3)] }))
+            .mockResolvedValueOnce(context('after'))
+        await store.load(scope, [key(3)])
+        expect(store.context(scope).voice(key(3))).not.toBeNull()
+        await store.refresh(scope, [key(3)])
+        expect(store.context(scope).voice(key(3))).toBeNull()
+    })
+
     it('a call is read in the scope of its chat, through the chat\'s workspace', async () => {
         const { store, getVoiceContext, withWorkspace, scoped } = setup()
         const scope = { callSessionId: 7, workspaceId: 'ws-1' }
@@ -332,5 +372,20 @@ describe('catalog lists', () => {
         await store.loadList(null, list)
         store.load()
         expect(store.context(null).voice(key(2))?.display_name).toBe('Voice 2')
+    })
+})
+
+describe('platform voices by surface', () => {
+    it('keeps unresolved playback pending and separates global presets from personal ones', () => {
+        const item = voice(1, { usable: { narration: { ok: false, code: 'language_unsupported' },
+            call: { ok: false, code: 'not_call_eligible' } } })
+        expect(builtinVoiceChoice(item, 'call')).toMatchObject({ selectable: false, executable: false, problem: 'not_call_eligible' })
+        expect(builtinVoiceChoice(item, 'narration')).toMatchObject({ pending: true, selectable: true, executable: false })
+        expect(builtinVoiceChoice(voice(3), 'call')).toMatchObject({ pending: true, executable: false })
+        expect(builtinVoiceChoice(saved(2), 'call')).toBeNull()
+        expect(builtinVoiceChoice({ ...saved(2), is_global: true }, 'call')).toMatchObject({
+            reference: { kind: 'voice', globalPresetId: 'p2', voiceKey: key(2) }, provider: 'elevenlabs',
+            executable: true, payer: 'platform',
+        })
     })
 })

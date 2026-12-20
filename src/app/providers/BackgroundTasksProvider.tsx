@@ -451,6 +451,7 @@ export function BackgroundTasksProvider({ children }: { children: ReactNode }) {
         <BackgroundTasksContext.Provider value={value}>
             {children}
             <Toast
+                background
                 open={taskNotice !== null}
                 tone={taskNotice?.tone ?? 'success'}
                 title={taskNotice?.title ?? ''}

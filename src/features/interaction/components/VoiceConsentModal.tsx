@@ -72,6 +72,7 @@ export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleCons
             title={step ? step.title : staleConsent ? t('interaction.voiceConsent.titleReview') : t('interaction.voiceConsent.titleStart')}
             icon={<Icon icon={Mic} size={22} className="text-ember-400" />}
             size="lg"
+            className="max-h-full!"
             footer={step ? (
                 <Button variant="ghost" onClick={step.onBack} iconLeft={<Icon icon={ArrowLeft} size={16} />}>
                     {t('interaction.voiceConsent.backToSetup')}

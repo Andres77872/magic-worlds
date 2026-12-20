@@ -761,18 +761,17 @@ export interface AdminLabModel {
 // ---- Global voice presets (`/admin/voice-presets/global`, EP-5) ----
 
 /** `POST /admin/voice-presets/global` body; `PUT /{preset_id}` takes any subset. */
-export interface AdminGlobalPresetInput {
-    schema_version?: 2 | 3
-    provider?: 'elevenlabs' | 'fish_audio'
-    model_id?: import('./voicePreset.types').FishSpeechModel
-    performance?: import('./voicePerformance.types').VoicePerformance | null
+export type AdminGlobalPresetInput = {
     name: string
     description: string | null
     voice_key: string
-    settings: VoiceSettingsV2 | null
     emotion: VoiceEmotion | null
     language_code: string | null
-}
+} & (
+    | { schema_version?: 2; provider?: 'elevenlabs'; settings: VoiceSettingsV2 | null; model_id?: never; performance?: never }
+    | { schema_version: 3; provider: 'fish_audio'; settings: null; model_id: import('./voicePreset.types').FishSpeechModel
+        performance?: import('./voicePerformance.types').VoicePerformance | null }
+)
 
 /**
  * One admin global-preset row: the preset DTO plus the admin fields.

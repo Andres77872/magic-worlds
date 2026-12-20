@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { apiService } from '@/infrastructure/api'
 import {
     createWorkspaceTestState,
@@ -10,9 +10,11 @@ import {
 import type { CardDraftConflict, UseCardDraftApi } from '../engine'
 import { CardDraftControls } from './CardDraftControls'
 
+const nav = vi.hoisted(() => ({ replaceHash: vi.fn() }))
+
 vi.mock('@/app/hooks', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/app/hooks')>()),
-    useNavigation: () => ({ replaceHash: vi.fn() }),
+    useNavigation: () => ({ replaceHash: nav.replaceHash }),
 }))
 
 afterEach(() => {
@@ -25,7 +27,7 @@ function wrapper({ children }: { children: ReactNode }) {
     return <WorkspaceTestProvider state={workspace}>{children}</WorkspaceTestProvider>
 }
 
-function draftWith(conflict: CardDraftConflict, patch: Partial<UseCardDraftApi> = {}): UseCardDraftApi {
+function draftWith(conflict: CardDraftConflict | null, patch: Partial<UseCardDraftApi> = {}): UseCardDraftApi {
     return {
         draftState: { hasDraft: true, basedOnVersionNumber: 2, latestVersionNumber: 2 },
         hasDraft: true, isHistorical: false, viewingVersionNumber: null,
@@ -80,4 +82,33 @@ it('restores a version over the newer draft only when asked', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load version 1 anyway' }))
     await waitFor(() => expect(draft.restoreIntoDraft).toHaveBeenCalledWith(1, expect.anything()))
     expect(onHydrate).toHaveBeenCalledWith({ id: 'card-1', is_draft: true })
+})
+
+it('views and restores an adventure template’s versions on the adventure editor link', async () => {
+    vi.spyOn(apiService, 'listCardVersions').mockResolvedValue({
+        card_id: 'tpl-1', latest_version_id: 'v-2', latest_version_number: 2,
+        versions: [
+            { version_id: 'v-2', version_number: 2, label: 'Darker ending', created_at: '2026-12-01T10:00:00Z' },
+            { version_id: 'v-1', version_number: 1, label: 'First cut', created_at: '2026-11-01T10:00:00Z' },
+        ],
+    })
+    vi.spyOn(apiService, 'getCardUsage').mockResolvedValue({ sessions: 1, stories: 0 })
+    const restored = { id: 'tpl-1', description: 'The beacons are lit.', is_draft: true }
+    const draft = draftWith(null, { restoreIntoDraft: vi.fn().mockResolvedValue(restored) })
+    const onHydrate = vi.fn()
+    render(<CardDraftControls cardType="adventure_template" cardId="tpl-1" cardName="The beacons" draft={draft} onHydrate={onHydrate} />, { wrapper })
+    const versionRow = async (label: string) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Version history' }))
+        return within((await screen.findByText(label)).closest('li')!)
+    }
+
+    fireEvent.click((await versionRow('First cut')).getByRole('button', { name: 'View' }))
+    expect(nav.replaceHash).toHaveBeenLastCalledWith('#/adventure?card=tpl-1&version=1')
+    expect(draft.restoreIntoDraft).not.toHaveBeenCalled()
+
+    fireEvent.click((await versionRow('First cut')).getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(onHydrate).toHaveBeenCalledWith(restored))
+    expect(draft.restoreIntoDraft).toHaveBeenCalledWith(1, expect.anything())
+    // The restored version is now the draft: the link drops its version.
+    expect(nav.replaceHash).toHaveBeenLastCalledWith('#/adventure?card=tpl-1')
 })

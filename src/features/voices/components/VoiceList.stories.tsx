@@ -17,6 +17,8 @@ import {
     SAVED_HARBOUR,
     SELA_LEAVING,
     TOBIAS_RESTRICTED,
+    PROVISIONAL_LANGUAGE,
+    STORED_ONLY,
     listVoice,
     refusedEverywhere,
 } from '../voiceListFixtures'
@@ -140,6 +142,13 @@ export const SpanishCard: Story = {
     name: 'For a Spanish card',
     args: { language: 'es', initialSide: 'all' },
     parameters: { voiceApi: { presets: [SAVED_HARBOUR], catalog: [ELDRIN, IDRIS_SPANISH, MAREN, SELA_LEAVING] } satisfies VoiceStoryApiOptions },
+}
+
+export const PublishedNarration: Story = {
+    name: 'Narration · saved access, provisional language and pending check',
+    args: { initialSide: 'all', surface: 'narration', currentVoice: voiceFromCatalog(STORED_ONLY) },
+    parameters: { voiceApi: { presets: [SAVED_FIRESIDE],
+        catalog: [STORED_ONLY, PROVISIONAL_LANGUAGE, { ...MAREN, usable: undefined }] } satisfies VoiceStoryApiOptions },
 }
 
 export const NoSavedVoices: Story = {

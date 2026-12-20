@@ -44,11 +44,17 @@ export interface GalleryActionNotice {
     action?: { label: string; onClick: () => void }
 }
 
+/** Every owned card type keeps a draft and version history; personas are characters. */
+const VERSIONED_TYPE: Record<GalleryType, VersionableCardType> = {
+    character: 'character',
+    persona: 'character',
+    world: 'world',
+    item: 'item',
+    adventure: 'adventure_template',
+}
+
 export function versionableCardTypeFor(type: GalleryType): VersionableCardType | null {
-    if (type === 'character' || type === 'persona') return 'character'
-    if (type === 'world') return 'world'
-    if (type === 'item') return 'item'
-    return null
+    return VERSIONED_TYPE[type] ?? null
 }
 
 export interface GalleryCardActionsOptions {
@@ -172,7 +178,7 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
             setPage('item', { hash: buildCardEditHash('item', item.id) })
         } else {
             editTemplate(item.source as Adventure)
-            setPage('adventure')
+            setPage('adventure', { hash: buildCardEditHash('adventure', item.id) })
         }
     }
 

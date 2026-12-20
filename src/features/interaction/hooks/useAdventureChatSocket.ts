@@ -45,6 +45,7 @@ export interface AdventureChatHandlers {
      * `imageScheduled` (newer servers) says a scene image is on its way.
      */
     onDone?: (done: { interrupted: boolean; partial?: boolean; userMessageId?: number; assistantMessageId?: number; turnId?: string; imageScheduled?: boolean }) => void
+    onImageOmitted?: () => void
     onImageJob?: (frame: Extract<ChatSocketServerMessage, { type: 'image_job' }>) => void
     onImageComplete?: (frame: Extract<ChatSocketServerMessage, { type: 'image_complete' }>) => void
     onImageFailed?: (frame: Extract<ChatSocketServerMessage, { type: 'image_failed' }>) => void
@@ -82,6 +83,7 @@ export interface ChatImageChoice {
     subjects?: ChatImageRequest['subjects']
     max_credits?: number
     profile_version?: number
+    offering_revision?: string
     image_profile_id?: string
     byok_provider?: ImageProvider
 }
@@ -161,7 +163,13 @@ export function useAdventureChatSocket(
             return value
         }
         const choice = turn.image
-        if (choice) socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm, () => imageRequest(choice))
+        if (choice) socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm, () => {
+            if (choice.generate && choice.offering_revision && (!capabilitiesRef.current?.chat_images || capabilitiesRef.current.image_selection_version !== 2)) {
+                handlersRef.current.onImageOmitted?.()
+                return { generate: false }
+            }
+            return imageRequest(choice)
+        })
         else socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm)
     }
 
@@ -399,7 +407,8 @@ export function useAdventureChatSocket(
         }
         requestRef.current = id
         // A resend of the same request keeps its first image choice.
-        const choice = image ? imageChoiceSnapshot(image) : previous?.requestId === id ? previous.image : undefined
+        const previousChoice = previous?.requestId === id ? previous.image : undefined
+        const choice = previousChoice?.offering_revision || !image ? previousChoice : imageChoiceSnapshot(image)
         const turn = { requestId: id, content, existingUserMessageId, keyed: false, ...(choice ? { image: choice } : {}) }
         turnRef.current = turn
         // Reconnect/recovery keeps the frozen target and supplies BYOK credentials again.
@@ -432,7 +441,7 @@ export function useAdventureChatSocket(
 function readCapabilities(value: unknown): ChatSocketCapabilities | null {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
-    return { chat_images: raw.chat_images === true }
+    return { chat_images: raw.chat_images === true, ...(raw.image_selection_version === 2 && { image_selection_version: 2 }) }
 }
 
 /** The stored copy of a choice: only the known fields, never a key. */
@@ -447,6 +456,7 @@ function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
+        ...(choice.offering_revision && { offering_revision: choice.offering_revision }),
         ...(choice.byok_provider ? { byok_provider: choice.byok_provider } : {}),
     }
 }
@@ -462,6 +472,7 @@ function imageRequest(choice: ChatImageChoice | undefined): ChatImageRequest | u
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
+        ...(choice.offering_revision && { offering_revision: choice.offering_revision }),
         ...(credentials ? { credentials } : {}),
     }
 }

@@ -93,6 +93,16 @@ describe('what a chat keeps', () => {
 })
 
 describe('picking', () => {
+    it('keeps a late response in its own workspace, including when the session number is reused', () => {
+        const { store } = harness()
+        const other = { ...chat, workspaceId: 'ws-2' }
+        const finish = store.reading(chat)
+        store.reading(other)({ llm_profile_id: null, image_profile_id: A })
+        finish({ llm_profile_id: A, image_profile_id: null })
+        expect(store.read(other)).toMatchObject({ llmProfileId: null, imageProfileId: A })
+        expect(store.read(chat)).toMatchObject({ llmProfileId: A, imageProfileId: null })
+    })
+
     it('shows a pick at once and confirms it with the server\'s answer', async () => {
         const { store, setChatModel, settle } = harness()
         store.reading(chat)(none)
@@ -168,6 +178,28 @@ describe('picking', () => {
         await Promise.all([one, two])
         expect(setChatModel).toHaveBeenCalledTimes(2)
         expect(store.read(chat)).toMatchObject({ llmProfileId: B, savingLlm: false })
+    })
+
+    it('serializes text and scene on the same document while an unrelated workspace advances', async () => {
+        const { store, setChatModel, settle } = harness()
+        const other = { ...chat, workspaceId: 'another-space' }
+        store.reading(chat)(none)
+        store.reading(other)(none)
+        const first = held<ChatModelChoices>()
+        setChatModel.mockReturnValueOnce(first.promise)
+            .mockResolvedValueOnce({ llm_profile_id: B, image_profile_id: null })
+            .mockResolvedValueOnce({ llm_profile_id: A, image_profile_id: IMAGE })
+        const text = store.pick(chat, 'llm', A)
+        const image = store.pick(chat, 'image', IMAGE)
+        await store.pick(other, 'llm', B)
+        await settle()
+        expect(setChatModel.mock.calls.map(([, kind]) => kind)).toEqual(['llm', 'llm'])
+        expect(store.read(chat)).toMatchObject({ llmProfileId: A, imageProfileId: IMAGE, savingImage: true })
+        first.resolve({ llm_profile_id: A, image_profile_id: null })
+        await Promise.all([text, image])
+        expect(setChatModel).toHaveBeenLastCalledWith(expect.anything(), 'image', IMAGE)
+        expect(store.read(chat)).toMatchObject({ llmProfileId: A, imageProfileId: IMAGE, savingImage: false })
+        expect(store.read(other)).toMatchObject({ llmProfileId: B, imageProfileId: null })
     })
 
     it('holds the text and the image model apart', async () => {

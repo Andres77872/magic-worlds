@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next'
 import { History, Images, Plus } from 'lucide-react'
 import { Eyebrow, Icon, cx } from '@/ui/primitives'
 import { resourceUrl, resourcesOf, belongsTo, type StudioProps, type Template } from './studioModel'
+import { previewId, slotKey, type Drafts } from './editorDraft'
 import { TemplateImage } from './VisualSheet'
 
 export interface NavigationProps {
     studio: StudioProps
+    drafts: Drafts
     templates: Template[]
     slot: Template
     onTemplate: (template: Template) => void
@@ -14,7 +16,7 @@ export interface NavigationProps {
     onHistory: () => void
 }
 
-export function EditorNavigation({ studio, templates, slot, onTemplate, onAdd, onGallery, onHistory, disabled }:
+export function EditorNavigation({ studio, templates, drafts, slot, onTemplate, onAdd, onGallery, onHistory, disabled }:
     NavigationProps & { disabled: boolean }) {
     const { t } = useTranslation()
     const images = resourcesOf(studio.visual.library)
@@ -25,8 +27,9 @@ export function EditorNavigation({ studio, templates, slot, onTemplate, onAdd, o
         <Eyebrow tone="muted" className="hidden lg:block">{t('charaStudio.templates')}</Eyebrow>
         {templates.map(item => {
             const selected = item.id === slot.id && item.kind === slot.kind
-            const src = (item.kind === 'portrait' && !item.id && studio.cover) || resourceUrl(images.find(image => belongsTo(image, item)))
-            return <button type="button" key={item.id ?? item.kind} className="group flex w-20 shrink-0 flex-col items-center gap-1"
+            const id = previewId(drafts.get(slotKey(item)))
+            const src = (id && resourceUrl({ asset_id: id })) || (item.kind === 'portrait' && !item.id && studio.cover) || resourceUrl(images.find(image => belongsTo(image, item)))
+            return <button type="button" key={slotKey(item)} className="group flex w-20 shrink-0 flex-col items-center gap-1"
                 disabled={disabled} aria-pressed={selected} onClick={() => onTemplate(item)}>
                 <span className={cx('relative block w-16 overflow-hidden rounded-md border bg-ink-900 lg:w-20',
                     item.rows * item.columns > 1 ? 'h-12 lg:h-14' : 'h-12 lg:h-20',

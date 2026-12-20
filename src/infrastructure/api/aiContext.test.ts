@@ -27,6 +27,23 @@ describe('the recorded documents', () => {
         expect(parseAiContext(copy(rootWire))).toEqual(rootWire)
     })
 
+    it('binds public provider details to the registered primary model of a system profile only', () => {
+        const doc = copy(memberWire)
+        const platform = doc.models.find(model => model.scope === 'system' && model.main_model)!
+        const offer = { provider_id: 'openrouter', provider_name: 'OpenRouter', model_id: platform.main_model,
+            offering_id: 'a'.repeat(64), offering_revision: 'b'.repeat(64), payer: 'platform', credential_mode: 'platform', result: 'text' }
+        const withOffer = (model: typeof platform, data: object) => ({ ...doc, selection_version: 2,
+            models: doc.models.map(row => row === model ? { ...row, offer: data } : row) })
+        const verified = withOffer(platform, offer)
+        expect(parseAiContext(verified)).toEqual(verified)
+        expect(() => parseAiContext({ ...verified, selection_version: 1 })).toThrow()
+        for (const patch of [{ base_url: 'private' }, { model_id: 'other' }, { result: 'image' }, { payer: 'user' }]) {
+            expect(() => parseAiContext(withOffer(platform, { ...offer, ...patch }))).toThrow()
+        }
+        const personal = doc.models.find(model => model.scope === 'user')!
+        expect(() => parseAiContext(withOffer(personal, { ...offer, model_id: personal.main_model }))).toThrow()
+    })
+
     it('carry what a picker needs without a second request', () => {
         const context = parseAiContext(copy(memberWire))
         expect(context.activities).toHaveLength(14)
@@ -137,7 +154,7 @@ describe('the requests', () => {
         fetchMock.mockResolvedValueOnce(ok(memberWire))
         const first = await apiService.getAiContext()
         expect(first).toEqual(memberWire)
-        expect(sent()).toMatchObject({ url: 'https://api.test.invalid/llm/context', method: 'GET', cache: 'no-store' })
+        expect(sent()).toMatchObject({ url: 'https://api.test.invalid/llm/context?selection_version=2', method: 'GET', cache: 'no-store' })
         expect(sent().headers.get('If-None-Match')).toBeNull()
         expect(sent().headers.get('Authorization')).toBe('Bearer FAKE_APP_TOKEN')
 
@@ -164,22 +181,22 @@ describe('the requests', () => {
         fetchMock.mockImplementation(async () => ok(memberWire))
 
         expect(await apiService.pickAiModel('novel', model)).toEqual(memberWire)
-        expect(sent(0)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel', method: 'PUT', cache: 'no-store', body: { profile_id: model } })
+        expect(sent(0)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel?selection_version=2', method: 'PUT', cache: 'no-store', body: { profile_id: model } })
         // No document version: a choice is one row.
         expect(sent(0).headers.get('If-Match')).toBeNull()
 
         await apiService.pickAiModel('novel', null)
-        expect(sent(1)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel', method: 'DELETE' })
+        expect(sent(1)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel?selection_version=2', method: 'DELETE' })
         expect(sent(1).body).toBeUndefined(); expect(sent(1).headers.get('If-Match')).toBeNull()
 
         await apiService.pickAiModelFor(['chat_adventure', 'chat_character', 'chat_group'], model)
-        expect(sent(2)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features', method: 'PUT',
+        expect(sent(2)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features?selection_version=2', method: 'PUT',
             body: { features: ['chat_adventure', 'chat_character', 'chat_group'], profile_id: model } })
         await apiService.pickAiModelFor(['novel'], null)
         expect(sent(3).body).toEqual({ features: ['novel'], profile_id: null })
 
         await apiService.pickAiDefault(model)
-        expect(sent(4)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/default', method: 'PUT', body: { profile_id: model } })
+        expect(sent(4)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/default?selection_version=2', method: 'PUT', body: { profile_id: model } })
         await apiService.pickAiDefault(null)
         expect(sent(5).body).toEqual({ profile_id: null })
     })
@@ -188,12 +205,12 @@ describe('the requests', () => {
         fetchMock.mockImplementation(async () => ok(memberWire))
 
         expect(await apiService.pickAiRecommended(['novel'])).toEqual(memberWire)
-        expect(sent(0)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel', method: 'PUT', cache: 'no-store' })
+        expect(sent(0)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features/novel?selection_version=2', method: 'PUT', cache: 'no-store' })
         expect(sent(0).body).toEqual({ choice: 'recommended' })
         expect(sent(0).headers.get('If-Match')).toBeNull()
 
         await apiService.pickAiRecommended(['chat_adventure', 'chat_character'])
-        expect(sent(1)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features', method: 'PUT' })
+        expect(sent(1)).toMatchObject({ url: 'https://api.test.invalid/user/llm/preferences/features?selection_version=2', method: 'PUT' })
         expect(sent(1).body).toEqual({ features: ['chat_adventure', 'chat_character'], choice: 'recommended' })
         expect(fetchMock).toHaveBeenCalledTimes(2)
 

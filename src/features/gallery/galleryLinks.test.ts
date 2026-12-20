@@ -3,6 +3,8 @@ import type { PageType } from '@/shared'
 import {
     buildCardEditHash,
     buildGroupChatHash,
+    buildLinkedEditorHash,
+    cardEditTypeFor,
     buildOwnedCardsHash,
     buildResourceHash,
     buildSharedCardHash,
@@ -13,6 +15,7 @@ import {
     pageHash,
     parseCardEditHash,
     parseGalleryHash,
+    parseLinkedEditorId,
     parseResourceEditHash,
     parseSharedCardToken,
 } from './galleryLinks'
@@ -182,6 +185,17 @@ describe('galleryLinks card-editor routes', () => {
         // `#/character-chat` must not be mistaken for the character editor.
         expect(parseCardEditHash('#/character-chat?card=x')).toBeNull()
         expect(parseCardEditHash('#/gallery/characters?card=c1')).toBeNull()
+    })
+
+    it('addresses an adventure template’s versions on the adventure editor link', () => {
+        const hash = buildCardEditHash(cardEditTypeFor('adventure_template'), 'tpl-1', 3)
+        expect(hash).toBe('#/adventure?card=tpl-1&version=3')
+        expect(parseCardEditHash(hash)).toEqual({ page: 'adventure', cardType: 'adventure', cardId: 'tpl-1', version: 3 })
+        // The same link still opens the template through the adventure editor's gate.
+        expect(parseLinkedEditorId('adventure', hash)).toBe('tpl-1')
+        expect(buildCardEditHash('adventure', 'tpl-1')).toBe(buildLinkedEditorHash('adventure', 'tpl-1'))
+        expect(pageFromHash(hash)).toBe('adventure')
+        expect(parseCardEditHash('#/adventure')).toBeNull()
     })
 
     it('keeps the bare creator page resolving to "character" (create mode)', () => {

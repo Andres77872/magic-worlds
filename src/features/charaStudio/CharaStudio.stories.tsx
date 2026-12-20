@@ -38,7 +38,7 @@ const api: StudioApi = {
         assets: [{ asset_id: 'blue', url: ownedImageUrl('blue'), content_type: 'image/webp' }],
     }),
     uploadCardImage: async () => ({ asset_id: 'cover', url: ownedImageUrl('cover'), content_type: 'image/webp' }),
-    getImageJob: unavailable, waitForImageJob: unavailable, getCharacterChatMessages: unavailable,
+    getImageJob: unavailable, getCreditReceipt: unavailable, waitForImageJob: unavailable, getCharacterChatMessages: unavailable,
     refreshCharacterChatImages: unavailable, generateChatMessageImage: unavailable, listChatMessageImages: unavailable,
 }
 

@@ -95,7 +95,7 @@ export function LinkedEditorGate({ page, children }: LinkedEditorGateProps) {
                     if (!template || template.id !== id) throw new Error('Linked adventure not found')
                     if (settled()) editTemplate(template)
                 })
-                : api.getLorebook(id).then((raw) => {
+                : api.getLorebookDraft(id).then((raw) => {
                     const lorebook = readSavedLorebook(raw, id)
                     if (settled()) editLorebook(lorebook)
                 })

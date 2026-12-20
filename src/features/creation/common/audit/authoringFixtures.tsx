@@ -35,14 +35,25 @@ export const auditStory: Story = decorateStory(novel({id:'story-fixture',title:'
         return storyChapter({id,storyId:'story-fixture',title:['The gate held','A memory for the keeper','The vanished stars','Under the silver branches','The road home'][index],order:index,wordGoal:1200,scenes:[scene],generationHistory:scene.generationHistory})
     }),createdAt:'2026-09-19T12:00:00Z',updatedAt:'2026-09-19T12:00:00Z'}))
 
+/** The stored body of the card each editor route opens (adventure templates keep their scene as raw rows). */
+function fixtureCardBody(cardType: unknown): Record<string, unknown> {
+    if (cardType === 'world') return { ...worlds[0] }
+    if (cardType === 'item') return { ...auditItem }
+    if (cardType === 'adventure_template') {
+        const template = templates[0]
+        return { id: template.id, name: template.scenario, description: template.scenario, characters: template.characters, world: template.world ? [template.world] : [], triggers: [] }
+    }
+    return { ...characters[0] }
+}
+
 /** Storybook beforeEach installs mocks before child effects run; cleanup restores every method. */
 export function installAuthoringApi(state: AuditState = 'populated') {
     const service = apiService as unknown as Record<string, unknown>
     const originals = new Map<string, { value: unknown; own: boolean }>()
     const replacements: Record<string, (...args: unknown[]) => Promise<unknown>> = {
-        getCardDraft: async () => ({ ...characters[0], role: state === 'persona' ? 'persona' : 'character', is_draft: state === 'draft', latest_version_number: 3, based_on_version_number: 3 }),
-        getCardVersion: async () => ({ ...characters[0], is_historical: true, viewing_version_number: 2 }),
-        getPublishedBody: async () => characters[0],
+        getCardDraft: async (cardType) => ({ ...fixtureCardBody(cardType), ...(cardType === 'character' ? { role: state === 'persona' ? 'persona' : 'character' } : {}), is_draft: state === 'draft', latest_version_number: 3, based_on_version_number: 3 }),
+        getCardVersion: async (cardType) => ({ ...fixtureCardBody(cardType), is_historical: true, viewing_version_number: 2 }),
+        getPublishedBody: async (cardType) => fixtureCardBody(cardType),
         getCardUsage: async () => ({ sessions: 2, stories: 1 }),
         listCardVersions: async () => ({ latest_version_number: 3, versions: state === 'empty' ? [] : [3, 2, 1].map(number => ({ version_id: `v${number}`, version_number: number, label: number === 3 ? 'Ready for the next chapter' : 'A first glimpse of the traveler', created_at: '2026-09-19T12:00:00Z' })) }),
         getCharacters: async () => state === 'empty' ? [] : characters,
@@ -50,6 +61,7 @@ export function installAuthoringApi(state: AuditState = 'populated') {
         getItems: async () => state === 'empty' ? [] : [auditItem],
         getAdventureTemplates: async () => state === 'empty' ? [] : templates,
         getCharacter: async () => characters[0], getWorld: async () => worlds[0], getItem: async () => auditItem,
+        getAdventureTemplate: async () => fixtureCardBody('adventure_template'),
         getLorebooks: async (_skip, _limit, query) => state === 'empty' || query ? [] : [auditLorebook],
         getLorebookResources: async (_skip, _limit, query) => state === 'empty' || query ? [] : [auditResource],
         getLorebookResource: async () => auditResource,
@@ -97,6 +109,7 @@ export function AuthoringProviders({ children, route = 'character', state = 'pop
     // Workspace R1: private content renders inside a committed workspace; its scoped
     // client inherits the in-memory replacements installed on the singleton.
     const workspace = useMemo(() => createWorkspaceTestState({ api: apiService.withWorkspace(TEST_WORKSPACE_ID) }), [])
-    const navigation = useMemo(() => ({ currentPage: route, currentHash: '', cardEdit: state === 'historical' ? { cardType: route, cardId: characters[0].id, version: 2 } : null, resourceEdit: null, setPage: noop, goBack: noop, replaceHash: noop, registerNavigationInterceptor: () => noop }) as unknown as NavigationValue, [route, state])
+    const historicalCardId = route === 'world' ? worlds[0].id : route === 'item' ? auditItem.id : route === 'adventure' ? templates[0].id : characters[0].id
+    const navigation = useMemo(() => ({ currentPage: route, currentHash: '', cardEdit: state === 'historical' ? { cardType: route, cardId: historicalCardId, version: 2 } : null, resourceEdit: null, setPage: noop, goBack: noop, replaceHash: noop, registerNavigationInterceptor: () => noop }) as unknown as NavigationValue, [route, state, historicalCardId])
     return <AuthContext.Provider value={auth}><WorkspaceTestProvider state={workspace}><ApiStatusContext.Provider value={{ status: 'online' }}><NavigationContext.Provider value={navigation}><DataContext.Provider value={values}><BackgroundTasksContext.Provider value={{ tasks: [], taskBuckets: { active: [], completed: [], failed: [] }, activeTasks: [], activeCount: 0, drawerOpen: false, openDrawer: noop, closeDrawer: noop, refreshTasks: done, registerTask: noop, registerThemeSongJob: noop, cancelTask: done, clearTerminalTasks: done, terminalHasMore: { completed: false, failed: false }, loadMoreTerminalTasks: done }}><FloatingWindowsProvider>{children}</FloatingWindowsProvider></BackgroundTasksContext.Provider></DataContext.Provider></NavigationContext.Provider></ApiStatusContext.Provider></WorkspaceTestProvider></AuthContext.Provider>
 }

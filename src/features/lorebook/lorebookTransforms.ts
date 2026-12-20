@@ -190,7 +190,27 @@ export function normalizeLorebook(raw: unknown): Lorebook {
         updatedAt: stringValue(item.updatedAt, undefined as never),
         // Workspace R1 server-owned metadata: kept when valid; serializers never send it.
         ...(organization ? { organization } : {}),
+        ...draftState(item),
     }
+}
+
+const STAMP = /^[a-f0-9]{64}$/
+
+/** Server-owned draft state of an owner read; serializers never send it. */
+function draftState(item: Record<string, unknown>): Partial<Lorebook> {
+    const state: Partial<Lorebook> = {}
+    if (typeof item.hasDraft === 'boolean') state.hasDraft = item.hasDraft
+    if (typeof item.draftUpdatedAt === 'string' || item.draftUpdatedAt === null) state.draftUpdatedAt = item.draftUpdatedAt
+    if (typeof item.isDraft === 'boolean') state.isDraft = item.isDraft
+    if (typeof item.baseStamp === 'string' && STAMP.test(item.baseStamp)) state.baseStamp = item.baseStamp
+    if (typeof item.publishedStamp === 'string' && STAMP.test(item.publishedStamp)) state.publishedStamp = item.publishedStamp
+    if (isRecord(item.draftBase)) state.draftBase = readSavedLorebook(item.draftBase, typeof item.id === 'string' ? item.id : undefined)
+    return state
+}
+
+/** The published lorebook changed after this draft started: publishing needs the draft brought up to date first. */
+export function isStaleLorebookDraft(book: Lorebook): boolean {
+    return Boolean(book.isDraft && book.baseStamp && book.publishedStamp && book.baseStamp !== book.publishedStamp)
 }
 
 export function normalizeLorebookList(raw: unknown): Lorebook[] {

@@ -6,11 +6,25 @@
  * rules the call start and the narration resolver run. The client never works
  * it out from catalog flags.
  */
+import type { Offer } from './builtinSelection.types'
 import type { CatalogVoice, VoiceCapabilities } from './voiceCatalog.types'
 import type { PreviewTextItem, VoicePreset } from './voicePreset.types'
 
 /** The surfaces a voice can be picked for. */
 export type VoiceUsableSurface = 'narration' | 'call'
+
+/** Published only for catalog entries and global presets. A saved voice may
+ * execute through a replacement even after it stops accepting new picks. */
+export interface SpeechOffer extends Offer {
+    result: 'speech'
+    surface: VoiceUsableSurface
+    selectable: boolean
+    executable: boolean
+    write_allowed: boolean
+    pending: boolean
+    reason: string | null
+    language: string | null
+}
 
 /**
  * One surface's answer. `code` is the server's reason when `ok` is false
@@ -19,6 +33,7 @@ export type VoiceUsableSurface = 'narration' | 'call'
  */
 export interface VoiceUsable {
     ok: boolean
+    offer?: SpeechOffer
     code?: string
     plays_as?: { voice_key: string; display_name: string }
 }

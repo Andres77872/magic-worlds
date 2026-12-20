@@ -1,36 +1,46 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Flame, MessageCircle, Moon, Redo2, Undo2 } from 'lucide-react'
+import { createImageRequestPool, ImageRequestContext } from '@/infrastructure/api/imageRequestPool'
 import { ConfirmDialog } from '@/ui/components'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
 import { ImageKeyDialog } from '@/features/imageProfiles/ImageKeyDialog'
 import { useImageGenerationProfile } from '@/features/imageProfiles/useImageGenerationProfile'
 import { OwnedImagePickerDrawer } from '@/features/gallery/media/components/OwnedImagePickerDrawer'
 import { Button, Callout, Icon, IconButton, cx } from '@/ui/primitives'
-import type { ImageJobPublic, StudioCandidate, VisualResource } from '@/shared'
+import type { ImageJobPublic, VisualResource } from '@/shared'
 import { BASICS, assetFromUrl, belongsTo, preset, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
 import { StudioFooter, VisualSheet } from './VisualSheet'
 import { IdentityDialog, ReferenceDialog, StudioHistory, TemplateDialog } from './StudioDialogs'
 import { ImageEditor } from './ImageEditor'
 import { ScenePreview } from './ScenePreview'
+import { defaultIdentity, newDraft, nextSheetLabel, previewId, slotKey, unfinished, type Drafts,
+    type EditorTarget as Target, type PatchDraft } from './editorDraft'
 import './studio.css'
 
-type Dialog = 'identity' | 'required' | 'gallery' | 'template' | 'reference' | 'history'
-interface Target {
-    slot: Template
-    source?: VisualResource
-    recovered?: { id: string; candidate: StudioCandidate }
-}
+type Dialog = 'identity' | 'required' | 'gallery' | 'pickIdentity' | 'template' | 'reference' | 'history'
 
 export default function CharaStudio(studio: StudioProps) {
+    // Retain the local session when the new character receives its first ID.
+    // Switching existing characters or workspaces must release all previews.
+    const [owner, setOwner] = useState({ id: studio.cardId, workspace: studio.visual.workspaceId, session: 0 })
+    if (owner.id !== studio.cardId || owner.workspace !== studio.visual.workspaceId) {
+        const created = !owner.id && !!studio.cardId && owner.workspace === studio.visual.workspaceId
+        setOwner({ id: studio.cardId, workspace: studio.visual.workspaceId, session: owner.session + (created ? 0 : 1) })
+    }
+    return <StudioSession key={owner.session} {...studio} />
+}
+
+function StudioSession(studio: StudioProps) {
     const { t } = useTranslation()
     const { visual, guided, suggestion, onGuided, onSuggestion, readOnly, onDirty } = studio
-    const profile = useImageGenerationProfile(!!visual.api, studio.imageChoice)
+    const profile = useImageGenerationProfile(!!visual.api, studio.imageChoice, visual.workspaceId)
     const [target, setTarget] = useState<Target>()
     const [scene, setScene] = useState(false)
     const [dialog, setDialog] = useState<Dialog>()
     const [busy, setBusy] = useState(false)
-    const [unfinished, setUnfinished] = useState(false)
+    const [imagePool] = useState(createImageRequestPool)
+    const [drafts, setDrafts] = useState<Drafts>(() => new Map())
     const [exitAction, setExitAction] = useState<() => void>()
     const [visit, setVisit] = useState(0)
     const [notice, setNotice] = useState<string>()
@@ -46,9 +56,35 @@ export default function CharaStudio(studio: StudioProps) {
     }
     const active = target ?? (suggestion ? findTarget(preset(suggestion.kind, t)) : undefined)
     const editing = !!active && !guided && !scene
+    const key = active && slotKey(active.slot)
+    const kept = key ? drafts.get(key) : undefined
+    const editor = !active ? undefined : kept && suggestion && kept.suggestion !== suggestion && !kept.proposal
+        ? { ...kept, text: suggestion.instruction, selected: suggestion.position, suggestion }
+        : kept ?? newDraft(active, suggestion)
+    const patch: PatchDraft = change => {
+        if (!editor || !key) return
+        setDrafts(current => {
+            const latest = current.get(key)
+            const base = !latest || latest === kept ? editor : latest
+            return new Map(current).set(key, { ...base, ...change })
+        })
+    }
+    const clear = (id: string | undefined) => setDrafts(current => {
+        if (!id || !current.has(id)) return current
+        const copy = new Map(current)
+        copy.delete(id)
+        return copy
+    })
+    const coverId = assetFromUrl(studio.cover)
+    const hasLocalChanges = [...drafts.values()].some(draft => unfinished(draft) || draft.proposal || draft.retry ||
+        draft.source && draft.source.asset_id !== coverId && !images.some(image => image.asset_id === draft.source?.asset_id))
+    useEffect(() => {
+        onDirty(hasLocalChanges)
+        return () => onDirty(false)
+    }, [hasLocalChanges, onDirty])
     const locked = busy || studio.submitting || visual.saving
     const leaveEditor = (next: () => void) => {
-        if (editing && unfinished) setExitAction(() => next)
+        if (editing && editor && unfinished(editor)) setExitAction(() => next)
         else next()
     }
     const back = () => {
@@ -56,9 +92,9 @@ export default function CharaStudio(studio: StudioProps) {
         setScene(false)
         onSuggestion(undefined)
         if (guided) onGuided(false)
-        onDirty(false)
     }
-    const open = (next: Target) => {
+    const open = (next: Target, replace = false) => {
+        if (replace) setDrafts(current => new Map(current).set(slotKey(next.slot), newDraft(next)))
         setDialog(undefined)
         setNotice(undefined)
         setVisit(v => v + 1)
@@ -70,10 +106,32 @@ export default function CharaStudio(studio: StudioProps) {
     const recover = (job: ImageJobPublic) => {
         const candidate = job.studio
         if (!candidate || !job.assets[0]) return
+        // A saved result has its own current cells and notes. The job's original
+        // revision only applies while reviewing an uncommitted proposal.
+        const linked = images.find(image => image.asset_id === job.assets[0].asset_id)
+        if (linked) {
+            const slot = templateFor(linked, library, t)
+            open({ slot, source: linked }, true)
+            return
+        }
         const slot = slots.find(item => item.id === candidate.template_id && item.kind === candidate.kind) ?? preset(candidate.kind, t)
         const source = candidate.source_asset_id ? images.find(r => r.asset_id === candidate.source_asset_id)
             ?? resource(candidate.source_asset_id, slot) : undefined
-        open({ slot, source, recovered: { id: job.assets[0].asset_id, candidate } })
+        const result = { id: job.assets[0].asset_id, candidate }
+        const versions = images.filter(r => belongsTo(r, slot))
+        const base = source ?? versions[0]
+        if (base && slot.columns * slot.rows > 1 && candidate.expected_visual_revision === visual.saved?.revision) {
+            const draft = newDraft({ slot, source: base, recovered: result })
+            draft.label = nextSheetLabel(slot, versions, t)
+            if (!candidate.position) {
+                draft.mode = 'proposal'
+                draft.previous = newDraft({ slot, source: base })
+            }
+            setDrafts(current => new Map(current).set(slotKey(slot), draft))
+            open({ slot, source: base })
+            return
+        }
+        open({ slot, source, recovered: result }, true)
     }
     const showChat = () => {
         setTarget(undefined)
@@ -95,9 +153,9 @@ export default function CharaStudio(studio: StudioProps) {
     const root = !editing && !guided && !scene
     const undo = async (redo: boolean) => {
         const success = await (redo ? visual.redoChange() : visual.undoChange())
-        if (success) { back(); setNotice(t(redo ? 'charaStudio.redone' : 'charaStudio.undone')) }
+        if (success) { clear(key); back(); setNotice(t(redo ? 'charaStudio.redone' : 'charaStudio.undone')) }
     }
-    return <section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50',
+    return <ImageRequestContext.Provider value={imagePool}><section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50',
         !root && 'lg:min-h-0')} aria-label={t('charaStudio.title')}>
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-line px-2 py-2 sm:gap-2 sm:px-6 sm:py-3 lg:px-8 lg:py-4">
             <div className="flex min-w-0 items-center gap-1 sm:gap-3">
@@ -105,7 +163,7 @@ export default function CharaStudio(studio: StudioProps) {
                     <span className="relative grid size-9 place-items-center text-arcane-300">
                         <Icon icon={Moon} size={32} strokeWidth={1.25} /><Icon icon={Flame} size={15} className="absolute text-ember-400" />
                     </span></IconButton>
-                    : <IconButton label={t('charaStudio.sheet')} disabled={locked} onClick={() => leaveEditor(back)}><Icon icon={ArrowLeft} /></IconButton>}
+                    : <IconButton label={t('charaStudio.sheet')} disabled={locked} onClick={() => leaveEditor(() => { if (editor && unfinished(editor)) clear(key); back() })}><Icon icon={ArrowLeft} /></IconButton>}
                 <h1 tabIndex={-1} ref={header} className="shrink-0 font-display text-h3 font-semibold outline-none sm:text-h2">
                     {t('charaStudio.title')}
                 </h1>
@@ -124,7 +182,7 @@ export default function CharaStudio(studio: StudioProps) {
                     className="min-h-11 max-sm:px-2!" iconLeft={<Icon icon={MessageCircle} />} onClick={() => leaveEditor(showChat)}>
                     <span className="hidden sm:inline">{t('charaStudio.guided')}</span>
                 </Button>}
-                {!scene && <ImageModelPicker variant="chip" disabled={locked || readOnly} value={profile.chosen}
+                {!scene && <ImageModelPicker variant="chip" priceNote={t('charaStudio.priceAtAction')} disabled={locked || readOnly} value={profile.chosen}
                     onChange={profile.select} className="min-h-10 max-w-36 min-[480px]:max-w-52 sm:max-w-64" />}
             </div>
         </header>
@@ -143,17 +201,22 @@ export default function CharaStudio(studio: StudioProps) {
                 {pending && <Button variant="ghost" size="sm" onClick={visual.discard}>{t('chatImages.visual.discard')}</Button>}
             </div>
         </Callout>}
-        {editing && active ? <ImageEditor key={visit} studio={studio} profile={profile} {...active} templates={slots}
-            onBusy={setBusy} onUnfinished={setUnfinished} onLeave={leaveEditor}
-            onTemplate={slot => leaveEditor(() => open(findTarget(slot)))} onAdd={() => leaveEditor(() => setDialog('template'))}
+        {editing && active && editor ? <ImageEditor key={visit} studio={studio} profile={profile} slot={active.slot} templates={slots}
+            drafts={drafts} editor={editor} patch={patch} onPickIdentity={() => setDialog('pickIdentity')}
+            onBusy={setBusy} onLeave={leaveEditor}
+            onTemplate={slot => {
+                if (slotKey(slot) === key) return
+                if (suggestion && editor.suggestion !== kept?.suggestion) patch({})
+                open(findTarget(slot))
+            }} onAdd={() => setDialog('template')}
             onIdentity={() => setDialog('identity')} onGallery={() => leaveEditor(() => setDialog('gallery'))}
             onHistory={() => leaveEditor(() => setDialog('history'))}
-            onSource={image => leaveEditor(() => open({ slot: templateFor(image, library, t), source: image }))}
-            onReference={() => setDialog('reference')} onSaved={message => { back(); setNotice(message) }} />
+            onSource={image => leaveEditor(() => open({ slot: templateFor(image, library, t), source: image }, true))}
+            onReference={() => setDialog('reference')} onSaved={message => { clear(key); back(); setNotice(message) }} />
             : scene ? <ScenePreview studio={studio} profile={profile} onReference={() => setDialog('reference')} onBack={back} />
                 : <>
-                    <VisualSheet studio={studio} templates={slots} onIdentity={() => setDialog('identity')}
-                        onOpen={(slot, image) => open(findTarget(slot, image))} onGallery={() => setDialog('gallery')}
+                    <VisualSheet studio={studio} drafts={drafts} templates={slots} onIdentity={() => setDialog('identity')}
+                        onOpen={(slot, image) => open(findTarget(slot, image), !!image)} onGallery={() => setDialog('gallery')}
                         onHistory={() => setDialog('history')} onAdd={() => setDialog('template')} />
                     <StudioFooter studio={studio} onReference={() => setDialog('reference')}
                         onTest={() => { if (guided) onGuided(false); setNotice(undefined); setScene(true) }}
@@ -168,12 +231,18 @@ export default function CharaStudio(studio: StudioProps) {
         {(dialog === 'identity' || dialog === 'required') && <IdentityDialog studio={studio} onClose={onClose} save={dialog === 'required'} />}
         {dialog === 'template' && <TemplateDialog studio={studio} onAdd={slot => open({ slot })} onClose={onClose} />}
         {dialog === 'history' && <StudioHistory studio={studio} onOpen={recover} onClose={onClose} />}
-        {workspaceId && visual.api && <OwnedImagePickerDrawer open={dialog === 'gallery'} api={visual.api} workspaceId={workspaceId}
-            sessionKey={studio.cardId ?? 'new'} purpose="studio" initialAssetId={active?.source?.asset_id}
+        {workspaceId && visual.api && <OwnedImagePickerDrawer open={dialog === 'gallery' || dialog === 'pickIdentity'} api={visual.api} workspaceId={workspaceId}
+            sessionKey={studio.cardId ?? 'new'} purpose="studio" initialAssetId={dialog === 'pickIdentity'
+                ? editor?.support ?? defaultIdentity(drafts, images, library.primary_asset_id, coverId) : previewId(editor)}
             readOnly={readOnly} onClose={onClose} onChoose={id => {
+                if (dialog === 'pickIdentity') {
+                    patch({ support: id })
+                    return
+                }
+                if (id === previewId(editor)) return
                 const slot = active?.slot ?? preset('portrait', t)
                 const existing = images.find(item => item.asset_id === id)
-                open(existing ? { slot: templateFor(existing, library, t), source: existing } : { slot, source: resource(id, slot) })
+                open(existing ? { slot: templateFor(existing, library, t), source: existing } : { slot, source: resource(id, slot) }, true)
             }} />}
-    </section>
+    </section></ImageRequestContext.Provider>
 }

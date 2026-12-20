@@ -36,7 +36,8 @@ export function AiSettingsPage() {
         <PageHeader size="lg" title={t('aiSettings.title')} subtitle={t('aiSettings.subtitle')} icon={<IconTile icon={Sparkles} tone="arcane" />}
             actions={isRoot ? <Button variant="arcane" size="sm" onClick={() => setPage(tab === 'images' ? 'admin-image-profiles' : 'admin-llm-profiles')}
                 iconLeft={<Icon icon={Crown} size={15} />} iconRight={<Icon icon={ArrowRight} size={15} />}>{t('aiSettings.manageApp')}</Button> : undefined} />
-        <Tabs idBase={TABS} aria-label={t('aiSettings.title')} value={tab} onChange={(next: AiSettingsTab) => replaceHash(aiSettingsHash(next))}
+        <Tabs idBase={TABS} aria-label={t('aiSettings.title')} value={tab} className="min-w-0 max-w-full shrink-0 overflow-x-auto"
+            onChange={(next: AiSettingsTab) => replaceHash(aiSettingsHash(next))}
             options={AI_SETTINGS_TABS.map(value => ({ value, label: t(`aiSettings.tabs.${value}`) }))} />
         <TabPanel idBase={TABS} value="text" active={tab}><TextTab isRoot={isRoot} /></TabPanel>
         <TabPanel idBase={TABS} value="images" active={tab} mountOnEnter><ImagesTab /></TabPanel>

@@ -1,21 +1,15 @@
 import type { ThemeSongJobPublic, ThemeSongListResponse, ThemeSongModelList, UserThemeSongListResponse } from '@/shared'
+import { fields, identity, prose, record, validMusicOffer, validMusicSelection } from './builtinSelectionContract'
 import { validCompactCredit } from './creditsContract'
 import { hasValidOptionalOrganization } from './workspaceContract'
 
 type RecordValue = Record<string, unknown>
-const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown, max = 255): value is string => typeof value === 'string' && value.length > 0
     && value.length <= max && value === value.trim()
 const id = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(value)
 const integer = (value: unknown, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): value is number =>
     Number.isSafeInteger(value) && !Object.is(value, -0) && (value as number) >= minimum && (value as number) <= maximum
 const nullable = (value: unknown, verify: (value: unknown) => boolean): boolean => value === null || value === undefined || verify(value)
-const fields = (value: RecordValue, required: string[], optional: string[] = []): boolean =>
-    required.every((key) => Object.prototype.hasOwnProperty.call(value, key)) && Object.keys(value).every((key) => required.includes(key) || optional.includes(key))
-/** A music model alias: the server names the models, so any well-formed one is accepted (retired ones are the server's to refuse). */
-const alias = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9][a-z0-9_]*$/.test(value)
-/** Server-written copy (a model's name or description): present and trimmed, with no size of its own. */
-const prose = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value === value.trim()
 const targets = ['character', 'world', 'adventure_template', 'item']
 const statuses = ['pending', 'in_progress', 'synthesizing', 'mirroring', 'completed', 'failed', 'canceled']
 const errors = ['validation', 'unavailable', 'quota_exceeded', 'prompt_writer', 'provider_submission', 'provider_completion',
@@ -59,7 +53,7 @@ export function verifyThemeSongJob(value: unknown): value is ThemeSongJobPublic 
         && (value.credit === undefined || validCompactCredit(value.credit))
         && hasValidOptionalOrganization(value, 'root')
         && id(value.job_id) && target(value.target) && value.operation === 'theme_song'
-        && statuses.includes(value.status as string) && alias(value.model_alias)
+        && statuses.includes(value.status as string) && identity(value.model_alias)
         && (value.instrumental === undefined || typeof value.instrumental === 'boolean')
         && value.status_url === `/theme-songs/jobs/${value.job_id}` && value.result_url === `/theme-songs/jobs/${value.job_id}/result`
         && nullable(value.lyrics, (lyricsValue) => lyrics(lyricsValue, value.instrumental === true))
@@ -77,19 +71,23 @@ export function verifyUserThemeSongList(value: unknown): value is UserThemeSongL
     return record(value) && fields(value, ['items', 'limit', 'offset'], ['next_offset']) && list(value)
 }
 
-function musicModel(value: unknown): boolean {
-    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental'], ['unavailable_reason'])
+function musicModel(value: unknown, v2: boolean): boolean {
+    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental',
+        ...(v2 ? ['offer'] : [])], ['unavailable_reason'])
+        && (!v2 || validMusicOffer(value.offer, value.unavailable_reason))
         && (value.unavailable_reason === undefined || value.unavailable_reason === 'provider_unavailable'
             || value.unavailable_reason === 'duration_unsupported')
-        && alias(value.alias) && prose(value.name) && prose(value.description) && typeof value.supports_instrumental === 'boolean'
+        && identity(value.alias) && prose(value.name) && prose(value.description) && typeof value.supports_instrumental === 'boolean'
 }
 
 /** `GET /theme-songs/models`: at least one model, each alias once, and the default and the choice among them. */
 export function verifyThemeSongModelList(value: unknown): value is ThemeSongModelList {
-    if (!record(value) || !fields(value, ['models', 'default_alias', 'selected_alias'])) return false
-    if (!Array.isArray(value.models) || value.models.length === 0 || !value.models.every(musicModel)) return false
+    if (!record(value)) return false
+    const v2 = value.selection_version === 2
+    if (!fields(value, ['models', 'default_alias', 'selected_alias', ...(v2 ? ['selection_version', 'selection'] : [])])) return false
+    if (!Array.isArray(value.models) || !value.models.length || !value.models.every(model => musicModel(model, v2))) return false
     const aliases = (value.models as { alias: string }[]).map((model) => model.alias)
-    return new Set(aliases).size === aliases.length
+    return new Set(aliases).size === aliases.length && (!v2 || validMusicSelection(value, aliases))
         && aliases.includes(value.default_alias as string) && aliases.includes(value.selected_alias as string)
 }
 

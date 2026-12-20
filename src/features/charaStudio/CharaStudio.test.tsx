@@ -7,6 +7,7 @@ import { useCharacterVisual } from '@/features/creation/character/useCharacterVi
 import { cardAssistantAdapter } from '@/features/creation/common/components/assistant/cardAssistantAdapter'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture } from '@/features/credits/credit.fixtures'
+import { publishedScene } from '@/test/fixtures/builtinScene'
 import { referenceQuote } from '@/test/fixtures/characterVisual'
 import { gptProfile, rootList } from '@/features/imageProfiles/imageProfileFixtures'
 import { imageModels } from '@/shared/ai/imageModels'
@@ -37,16 +38,20 @@ const text = (name: string) => screen.getByRole('textbox', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 const noop = () => {}
 
-function mount(saved = initial(), readOnly = false) {
+function mount(saved = initial(), readOnly = false, offer?: typeof gptProfile.offer) {
     const balance = creditFixture()
     const prices = balance.prices.images[gptProfile.model_id]
     prices.reference_prices = { scene: [2, 3, 4], '3:4': [4, 5, 6], '16:9': [4, 5, 6], '1:1': [4, 5, 6] }
-    const model = { ...gptProfile, supports_image_edit: true }
+    const model = { ...gptProfile, supports_image_edit: true, offer }
     const snapshot = { ...imageModels.getSnapshot(), status: 'ready' as const,
         list: { ...rootList, items: [model], effective_default_profile_id: model.profile_id } }
     vi.spyOn(imageModels, 'getSnapshot').mockReturnValue(snapshot)
     const quote = vi.spyOn(apiService, 'quoteMedia').mockImplementation(async request => ({
         ...referenceQuote(request.activity === 'card_image_generation' && request.reference_count ? 4 : 3), operation: request.activity,
+        ...(offer && { basis: {
+            offering_revision: offer.offering_revision,
+            effective_model: request.activity === 'card_image_generation' && request.reference_count ? offer.inputs?.model_id : offer.model_id,
+        } }),
     }))
     const renderImage = vi.spyOn(apiService, 'generateCardPortrait').mockResolvedValue(completed)
     const load = vi.spyOn(apiService, 'getCharacter').mockResolvedValue({ id: 'mara', visual: saved })
@@ -95,6 +100,54 @@ describe('Chara Studio', () => {
             current: { name: 'Private idea', image_url: '/images/assets/cover' } }, instruction, null)).toEqual({
             kind: 'card', message: instruction, card_type: 'character', current: null, visual_studio: true,
         })
+    })
+
+    it('blocks an edit whose quote names the text model even at the approved price', async () => {
+        const offer = publishedScene(gptProfile).offer!
+        const { quote, renderImage } = mount(initial(), false, offer)
+        quote.mockResolvedValue({
+            ...referenceQuote(4), operation: 'card_image_generation',
+            basis: { offering_revision: offer.offering_revision, effective_model: offer.model_id },
+        })
+        await waitFor(() => expect(button('Open Poses')).toBeEnabled())
+        click('Open Poses')
+        fireEvent.keyDown(screen.getByRole('group', { name: 'Numbered sheet' }), { key: '2' })
+        fireEvent.change(text('What would you like to change?'), { target: { value: 'Change pose 3 to standing' } })
+        click('Use 3')
+        expect(await screen.findByText(/The estimate has changed/)).toBeVisible()
+        expect(button(/Try change/)).toBeDisabled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('reviews the exact crop and the input model again after a canceled pose edit', async () => {
+        const offer = publishedScene(gptProfile).offer!
+        const { renderImage, patch } = mount(initial(), false, offer)
+        await waitFor(() => expect(button('Open Poses')).toBeEnabled())
+        click('Open Poses')
+        const board = screen.getByRole('group', { name: 'Numbered sheet' })
+        const prompt = text('What would you like to change?')
+        fireEvent.change(prompt, { target: { value: 'Keep the compass' } })
+        for (const position of [2, 3]) {
+            fireEvent.keyDown(board, { key: String(position) })
+            await waitFor(() => expect(button(/Try change/)).toBeEnabled())
+            click(/Try change/)
+            const review = within(await screen.findByRole('dialog', { name: 'Review image' }))
+            expect(review.getByText('Pose ' + position)).toBeVisible()
+            expect(review.getByText(offer.inputs!.model_id)).toBeVisible()
+            expect(review.getByText('Keep the compass')).toBeVisible()
+            expect(renderImage).not.toHaveBeenCalled()
+            if (position === 2) {
+                fireEvent.click(review.getByRole('button', { name: 'Cancel' }))
+                expect(prompt).toHaveValue('Keep the compass')
+            } else {
+                fireEvent.click(review.getByRole('button', { name: 'Generate · 4 cr' }))
+            }
+        }
+        await screen.findByRole('slider', { name: 'Compare' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            studio: expect.objectContaining({ position: 3, source_asset_id: 'sheet', cell: grid(3, 1)[2] }),
+        }), expect.objectContaining({ offeringRevision: offer.offering_revision, referenceCount: 1, maxCredits: 4 }))
+        expect(patch).not.toHaveBeenCalled()
     })
 
     it('requires explicit consent after a conflict, applies only the selected pose and restores its note with undo', async () => {
@@ -157,6 +210,9 @@ describe('Chara Studio', () => {
         await screen.findByText(/The original or price changed/)
         expect(button('Save to sheet')).toBeDisabled()
         expect(screen.getByRole('slider')).toBeVisible()
+        click('Open this image separately')
+        expect(screen.getByRole('img', { name: 'Cover' })).toHaveAttribute('src', '/images/assets/new-art')
+        expect(button('Save to sheet')).toBeEnabled()
         expect(patch).toHaveBeenCalledOnce()
         expect(renderImage).toHaveBeenCalledOnce()
     })
@@ -180,6 +236,336 @@ describe('Chara Studio', () => {
         expect(patch).not.toHaveBeenCalled()
     })
 
+    it('opens the current saved positions and markers from an older history entry', async () => {
+        const saved = initial()
+        saved.resources![2].markers = [{ position: 5, note: 'Keep the earring', intent: 'keep', x: .5, y: .5 }]
+        const { patch, renderImage } = mount(saved)
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({
+            limit: 24, offset: 0, items: [{ ...completed, card_id: 'mara', created_at: '', updated_at: '',
+                assets: [{ ...completed.assets[0], asset_id: 'faces', url: '/images/assets/faces' }],
+                studio: { kind: 'expressions', destination: 'candidate', expected_visual_revision: 0 } }],
+        })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Image history')
+        const drawer = screen.getByRole('dialog', { name: 'Image history' })
+        fireEvent.click(await within(drawer).findByRole('button', { name: 'Expressions' }))
+        const sheet = screen.getByRole('group', { name: 'Numbered sheet' })
+        expect(within(sheet).queryByRole('button', { name: /Edit marker A/ })).toBeNull()
+        expect(button('Expression 5')).toHaveAccessibleDescription('Has notes')
+        click('Expression 5')
+        expect(within(sheet).getByRole('button', { name: /Edit marker A/ })).toBeEnabled()
+        expect(screen.getByText('Keep the earring')).toBeVisible()
+        expect(screen.queryByText(/The original or price changed/)).toBeNull()
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('reuses the selected original as identity, keeps the proposal and never spends on template switches', async () => {
+        const revision = 'a'.repeat(64)
+        const { quote, patch, renderImage } = mount({ revision: 8, primary_asset_id: null }, false, {
+            ...publishedScene(gptProfile).offer!, offering_revision: revision,
+        })
+        vi.spyOn(apiService, 'listWorkspaceMedia').mockResolvedValue({
+            items: [{ media_kind: 'image', asset_id: 'working', job_id: null, organization: { workspace_id: TEST_WORKSPACE_ID },
+                asset: { asset_id: 'working', url: '/images/assets/working' } }], total: 1, limit: 24, offset: 0,
+        })
+        await waitFor(() => expect(button('Open Cover')).toBeEnabled())
+        click('Open Cover')
+        click('Gallery')
+        fireEvent.doubleClick(await screen.findByRole('button', { name: 'Image 1' }))
+        fireEvent.change(text('What would you like to change?'), { target: { value: 'Save the crescent' } })
+        click('Expressions')
+        expect(screen.getByRole('img', { name: 'Face reference' })).toHaveAttribute('src', '/images/assets/working')
+        await waitFor(() => expect(button(/Create image/)).toBeEnabled())
+        expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({
+            aspect_ratio: '16:9', studio_mode: 'create', reference_count: 1, expected_offering_revision: revision,
+        }), expect.anything())
+        click(/Create image/)
+        const review = within(await screen.findByRole('dialog', { name: 'Review image' }))
+        expect(review.getByRole('img', { name: 'Input image 1' })).toHaveAttribute('src', '/images/assets/working')
+        expect(review.getByText(/16:9/)).toBeVisible()
+        expect(renderImage).not.toHaveBeenCalled()
+        fireEvent.click(review.getByRole('button', { name: 'Generate · 4 cr' }))
+        await screen.findByRole('button', { name: 'Review positions' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            studio: expect.objectContaining({ kind: 'expressions', mode: 'create', columns: 4, rows: 2,
+                references: [{ asset_id: 'working', usage: 'identity' }] }),
+        }), expect.objectContaining({ maxCredits: 4, offeringRevision: revision, referenceCount: 1 }))
+        click('Body')
+        click('Cover')
+        expect(text('What would you like to change?')).toHaveValue('Save the crescent')
+        click('Expressions')
+        expect(screen.getByRole('img', { name: 'Expressions' })).toHaveAttribute('src', '/images/assets/new-art')
+        click('Review positions')
+        click('Expression 5')
+        click('Poses')
+        click('Expressions')
+        expect(button('Expression 5')).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('img', { name: 'Expressions' })).toHaveAttribute('src', '/images/assets/new-art')
+        expect(patch).not.toHaveBeenCalled()
+        expect(renderImage).toHaveBeenCalledOnce()
+    })
+
+    it('never reapplies a stale panel edit as a new original after the source changed', async () => {
+        const { patch, renderImage } = mount()
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({
+            limit: 24, offset: 0, items: [{ ...completed, card_id: 'mara', created_at: '', updated_at: '',
+                studio: { kind: 'expressions', destination: 'candidate', expected_visual_revision: 7,
+                    position: 5, cell: grid(4, 2)[4], source_asset_id: 'faces' } }],
+        })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Image history')
+        const drawer = screen.getByRole('dialog', { name: 'Image history' })
+        fireEvent.click(await within(drawer).findByRole('button', { name: 'Expressions 5' }))
+        expect(await screen.findByText(/The original or price changed/)).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'Open this image separately' })).toBeNull()
+        expect(button(/Apply only to/)).toBeDisabled()
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('keeps different instructions on custom templates sharing the same kind', async () => {
+        const { renderImage, patch } = mount({ ...initial(), templates: ['Travel', 'Evening'].map(label => ({
+            id: label.toLowerCase(), label, kind: 'custom', direction: '', columns: 1, rows: 1,
+        })) })
+        await waitFor(() => expect(button('Open Travel')).toBeEnabled())
+        click('Open Travel')
+        fireEvent.change(text('Art direction'), { target: { value: 'Forest' } })
+        click('Evening')
+        expect(text('Art direction')).toHaveValue('')
+        fireEvent.change(text('Art direction'), { target: { value: 'Campfire' } })
+        click('Travel')
+        expect(text('Art direction')).toHaveValue('Forest')
+        click('Evening')
+        expect(text('Art direction')).toHaveValue('Campfire')
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('changes only the selected face, quotes the crop and keeps the original available after applying', async () => {
+        const { renderImage, patch, quote } = mount()
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 1, offset: 0, items: [] })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Open Expressions')
+        click('Expression 5')
+        click('Edit expression 5')
+        const field = text('New expression for face 5')
+        await waitFor(() => expect(field).toHaveFocus())
+        expect(button(/Regenerate expression 5/)).toBeEnabled()
+        fireEvent.keyDown(field, { key: 'Enter' })
+        expect(renderImage).not.toHaveBeenCalled()
+        click('Smile')
+        expect(quote).toHaveBeenCalledWith(expect.objectContaining({
+            aspect_ratio: '1:1', reference_count: 1, studio_mode: 'edit',
+        }), expect.anything())
+        click(/Change expression 5/)
+        await screen.findByRole('slider', { name: 'Compare' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            extra_direction: expect.stringContaining('confident smile'),
+            studio: expect.objectContaining({ source_asset_id: 'faces', position: 5, cell: grid(4, 2)[4], references: [] }),
+        }), expect.objectContaining({ maxCredits: 4 }))
+        expect(patch).not.toHaveBeenCalled()
+        const name = text('Expression 5 for the next sheet (optional)')
+        expect(name).toHaveValue('Smile')
+        fireEvent.change(name, { target: { value: 'Subtle smile' } })
+        click('Apply only to expression 5')
+        await waitFor(() => expect(button('Expression 5')).toHaveAttribute('aria-pressed', 'true'))
+        expect(patch.mock.calls[0][2]).toMatchObject({ visual: { primary_asset_id: 'cover', resources: [
+            expect.objectContaining({ asset_id: 'new-art', cells: grid(4, 2), parent_asset_id: 'faces' }),
+            expect.anything(), expect.anything(), expect.objectContaining({ asset_id: 'faces' }),
+        ] } })
+        click('Regenerate all 8')
+        expect(text('Expression 5')).toHaveValue('Subtle smile')
+        expect(text('Expression 1')).toHaveValue('Calm')
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Regenerate 8 expressions' })).getByRole('button', { name: 'Cancel' }))
+        click('Switch sheet')
+        const modal = screen.getByRole('dialog', { name: 'Sheet versions' })
+        fireEvent.click(within(modal).getByText('Previous sheet'))
+        expect(button('Make this the current sheet')).toBeEnabled()
+        expect(patch).toHaveBeenCalledOnce()
+        click('Make this the current sheet')
+        await screen.findByText('Image saved to the visual sheet.')
+        expect(patch.mock.calls[1][2]).toMatchObject({ visual: {
+            resources: [expect.objectContaining({ asset_id: 'faces' }), expect.objectContaining({ asset_id: 'new-art' }),
+                expect.anything(), expect.anything()],
+        } })
+        expect(renderImage).toHaveBeenCalledOnce()
+    })
+
+    it('quotes a new sheet separately when the selected offer allows references but not local edits', async () => {
+        const allowed = { selectable: true, executable: true }
+        const denied = { selectable: false, executable: false, reason: 'unsupported_use' as const }
+        const { quote, renderImage, patch } = mount(initial(), false, {
+            provider_id: 'fal', provider_name: 'fal', model_id: gptProfile.model_id, result: 'image',
+            credential_mode: 'platform', payer: 'platform', offering_id: 'studio', offering_revision: 'b'.repeat(64),
+            price_key: gptProfile.model_id, uses: { image_generation: allowed, card_image_generation: allowed },
+            inputs: { model_id: 'reference', price_key: 'reference', max_inputs: 1, scene_reference: allowed,
+                card_reference: allowed, image_edit: denied, markup: denied },
+        })
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 1, offset: 0, items: [] })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Open Expressions')
+        click('Expression 5')
+        expect(button('Regenerate expression 5')).toBeDisabled()
+        expect(screen.getByText(/can’t edit an existing image/)).toBeVisible()
+        expect(quote).not.toHaveBeenCalled()
+        click('Regenerate all 8')
+        await waitFor(() => expect(button(/Generate 8 expressions/)).toBeEnabled())
+        expect(quote).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            studio_mode: 'create', reference_count: 1, aspect_ratio: '16:9',
+        }), expect.anything())
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('recovers the actual identity, edits the set without touching the active face and saves a separate version', async () => {
+        const { renderImage, patch, quote } = mount()
+        const lookup = vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 1, offset: 0, items: [{
+            ...completed, created_at: '', updated_at: '', assets: [{ ...completed.assets[0], asset_id: 'faces' }],
+            studio: { kind: 'expressions', destination: 'candidate', references: [{ asset_id: 'original-face', usage: 'identity' }] },
+        }] })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Open Expressions')
+        click('Expression 5')
+        fireEvent.change(text('New expression for face 5'), { target: { value: 'Keep her scar' } })
+        click('Regenerate all 8')
+        const dialog = () => screen.getByRole('dialog', { name: 'Regenerate 8 expressions' })
+        const submit = () => within(dialog()).getByRole('button', { name: /Generate 8 expressions/ })
+        await waitFor(() => expect(submit()).toBeEnabled())
+        expect(lookup).toHaveBeenCalledWith({ assetId: 'faces', limit: 1 })
+        expect(within(dialog()).getByRole('img', { name: 'Identity reference' })).toHaveAttribute('src', '/images/assets/original-face')
+        const title = text('Expression 8')
+        fireEvent.change(title, { target: { value: '' } })
+        expect(submit()).toBeDisabled()
+        fireEvent.change(title, { target: { value: 'Playful wink' } })
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+        expect(text('New expression for face 5')).toHaveValue('Keep her scar')
+        expect(button('Expression 5')).toHaveAttribute('aria-pressed', 'true')
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+        click('Regenerate all 8')
+        await waitFor(() => expect(submit()).toBeEnabled())
+        expect(text('Expression 8')).toHaveValue('Playful wink')
+        expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({
+            aspect_ratio: '16:9', studio_mode: 'create', reference_count: 1,
+        }), expect.anything())
+        fireEvent.click(submit())
+        await screen.findByRole('button', { name: 'Review positions' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            extra_direction: expect.stringContaining('Playful wink'),
+            studio: expect.objectContaining({ mode: 'create', references: [{ usage: 'identity', asset_id: 'original-face' }],
+                columns: 4, rows: 2, expected_visual_revision: 8 }),
+        }), expect.objectContaining({ maxCredits: 4 }))
+        expect(renderImage.mock.calls[0][0].studio).not.toHaveProperty('position')
+        expect(renderImage.mock.calls[0][0].studio).not.toHaveProperty('source_asset_id')
+        expect(patch).not.toHaveBeenCalled()
+        click('Compare')
+        expect(screen.getByRole('slider', { name: 'Compare' })).toBeInTheDocument()
+        click('Body')
+        click('Expressions')
+        click('Regenerate all 8')
+        fireEvent.change(text('Expression 8'), { target: { value: 'Not accepted' } })
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+        click('Save without positions')
+        await screen.findByText('Image saved to the visual sheet.')
+        expect(patch.mock.calls[0][2]).toMatchObject({ visual: {
+            primary_asset_id: 'cover', resources: [expect.objectContaining({ asset_id: 'new-art', parent_asset_id: 'faces',
+                expression_names: expect.arrayContaining(['Playful wink']) }), expect.anything(), expect.anything(),
+                expect.objectContaining({ asset_id: 'faces' })],
+        } })
+        expect(renderImage).toHaveBeenCalledOnce()
+    })
+
+    it('lets a failed preview retry without another generation, and returns to the unsaved sheet', async () => {
+        const { renderImage, patch } = mount({ revision: 8, primary_asset_id: null })
+        const result = { ...completed, created_at: '', updated_at: '', card_id: 'mara',
+            assets: [{ ...completed.assets[0], asset_id: 'unlinked' }],
+            studio: { kind: 'expressions' as const, destination: 'candidate' as const, expected_visual_revision: 8,
+                references: [{ usage: 'identity' as const, asset_id: 'portrait' }] } }
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 24, offset: 0, items: [result] })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Open Expressions')
+        click('Open previous generations')
+        const history = screen.getByRole('dialog', { name: 'Image history' })
+        fireEvent.click(await within(history).findByRole('button', { name: 'Expressions' }))
+        click('Regenerate all 8')
+        const submit = await screen.findByRole('button', { name: /Generate 8 expressions/ })
+        await waitFor(() => expect(submit).toBeEnabled())
+        fireEvent.click(submit)
+        await screen.findByRole('button', { name: 'Back to the previous sheet' })
+        const preview = () => screen.getByRole('img', { name: 'Expressions' })
+        fireEvent.error(preview())
+        expect(button('Review positions')).toBeDisabled()
+        click('Reload preview · Free')
+        Object.defineProperties(preview(), { naturalWidth: { value: 1344 }, naturalHeight: { value: 768 } })
+        fireEvent.load(preview())
+        expect(button('Review positions')).toBeEnabled()
+        expect(screen.queryByRole('button', { name: 'Reload preview · Free' })).toBeNull()
+        click('Back to the previous sheet')
+        expect(preview()).toHaveAttribute('src', '/images/assets/unlinked')
+        expect(renderImage).toHaveBeenCalledOnce()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('can regenerate or review an older unlinked sheet without accepting its stale revision', async () => {
+        const { renderImage, patch } = mount()
+        const job = { ...completed, card_id: 'mara', created_at: '', updated_at: '',
+            studio: { kind: 'expressions' as const, destination: 'candidate' as const, expected_visual_revision: 1,
+                references: [{ usage: 'identity' as const, asset_id: 'original' }] } }
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 24, offset: 0, items: [job] })
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        click('Image history')
+        const history = screen.getByRole('dialog', { name: 'Image history' })
+        fireEvent.click(await within(history).findByRole('button', { name: 'Expressions' }))
+        expect(button('Save without positions')).toBeDisabled()
+        click('Regenerate all 8')
+        const dialog = screen.getByRole('dialog', { name: 'Regenerate 8 expressions' })
+        expect(within(dialog).getByRole('img', { name: 'Identity reference' })).toHaveAttribute('src', '/images/assets/original')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+        click('Edit one expression')
+        expect(button('Confirm positions and save')).toBeInTheDocument()
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('recovers the saved sheet, selected face, instruction and quote after a lost connection', async () => {
+        const { renderImage, patch, quote } = mount()
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        quote.mockRejectedValueOnce(new Error('offline'))
+        click('Open Expressions')
+        click('Expression 5')
+        fireEvent.change(text('New expression for face 5'), { target: { value: 'Keep the golden crescent' } })
+        const board = screen.getByRole('group', { name: 'Numbered sheet' })
+        const image = () => within(board).getByRole('img', { name: 'Expressions' })
+        fireEvent.error(image())
+        await screen.findByRole('button', { name: 'Refresh price' })
+        expect(button(/Change expression 5/)).toBeDisabled()
+        const attempts = quote.mock.calls.length
+        click('Reload preview · Free')
+        Object.defineProperties(image(), { naturalWidth: { value: 1344 }, naturalHeight: { value: 768 } })
+        fireEvent.load(image())
+        await waitFor(() => expect(button(/Change expression 5/)).toBeEnabled())
+        expect(quote).toHaveBeenCalledTimes(attempts + 1)
+        expect(text('New expression for face 5')).toHaveValue('Keep the golden crescent')
+        expect(button('Expression 5')).toHaveAttribute('aria-pressed', 'true')
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('retries a failed quote without changing the balance, model, or face', async () => {
+        const { renderImage, patch, quote } = mount()
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        quote.mockRejectedValueOnce(new Error('offline'))
+        click('Open Expressions')
+        click('Expression 5')
+        fireEvent.click(await screen.findByRole('button', { name: 'Refresh price' }))
+        await waitFor(() => expect(button(/Regenerate expression 5/)).toBeEnabled())
+        expect(quote).toHaveBeenCalledTimes(2)
+        expect(quote.mock.calls[1][0]).toEqual(quote.mock.calls[0][0])
+        expect(renderImage).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
     it('keeps a draft marker and the selected cell when leaving the editor is cancelled', async () => {
         const { renderImage, patch } = mount()
         await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
@@ -187,6 +573,10 @@ describe('Chara Studio', () => {
         click('Expression 5')
         click('Add marker')
         fireEvent.change(text('Note'), { target: { value: 'Keep the crescent' } })
+        click('Poses')
+        expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull()
+        click('Expressions')
+        expect(text('Note')).toHaveValue('Keep the crescent')
         click('Visual sheet')
         click('Keep editing')
         expect(text('Note')).toHaveValue('Keep the crescent')
@@ -213,6 +603,11 @@ describe('Chara Studio', () => {
         const { renderImage, patch } = mount(initial(), true)
         await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
         click('Open Expressions')
+        click('Expression 5')
+        const board = screen.getByRole('group', { name: 'Numbered sheet' })
+        fireEvent.keyDown(board, { key: 'm' })
+        expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull()
+        expect(button('Expression 5')).toHaveAttribute('aria-pressed', 'true')
         expect(button('Add marker')).toBeDisabled()
         expect(button(/Try change/)).toBeDisabled()
         expect(screen.queryByRole('button', { name: 'Save to sheet' })).toBeNull()

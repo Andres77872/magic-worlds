@@ -142,6 +142,16 @@ export interface Lorebook {
     organization?: RootOrganization
     createdAt?: string
     updatedAt?: string
+    /** Owner reads: edits wait in a private draft. Chats and snapshots keep the published lorebook until Publish. */
+    hasDraft?: boolean
+    draftUpdatedAt?: string | null
+    /** Editor reads (`/draft`): this document is the owner's draft, not the published lorebook. */
+    isDraft?: boolean
+    /** Editor reads: the published lorebook the draft started from, and the published lorebook now. */
+    baseStamp?: string
+    publishedStamp?: string
+    /** Editor reads of a draft whose published lorebook changed since: what the draft started from (three-way merge). */
+    draftBase?: Lorebook
 }
 
 export interface LorebookSelection {

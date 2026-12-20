@@ -9,7 +9,7 @@ export const docsMcp = {
     en: {
         eyebrow: 'Connected apps',
         title: 'MCP connector',
-        intro: 'Connect your Reverie workspace to Claude, Codex, ChatGPT, or Gemini using the Model Context Protocol. Sign in with your Reverie account over OAuth — no API keys required — and approve every card or lorebook edit before it saves. Organizing collections applies at once and never changes a card.',
+        intro: 'Connect your Reverie workspace to Claude, Codex, ChatGPT, or Gemini using the Model Context Protocol. Sign in with your Reverie account over OAuth — no API keys required — and accept every card, lorebook, or collection change before it saves. Edits to existing cards and lorebooks stay in a draft until you publish them.',
         addressNote: 'The server identifies itself as Magic Worlds and scopes every content request to one authorized workspace.',
         jump: 'On this page',
         openGuide: 'Open full MCP guide',
@@ -22,7 +22,7 @@ export const docsMcp = {
             optIn: 'Enable when needed',
             readOnly: 'Read only',
             reviewedWrite: 'Requires approval',
-            directWrite: 'Applies at once',
+            acceptWrite: 'Accepts for you',
             copyCommand: 'Copy command',
             copyPrompt: 'Copy prompt',
             copied: 'Copied',
@@ -35,10 +35,10 @@ export const docsMcp = {
             limitsGroup: 'What MCP does not do',
         },
         teaser: {
-            summary: 'Delegate research, continuity checks, reviewed card or lorebook edits, and collection organization to Claude, Codex, ChatGPT, or Gemini.',
+            summary: 'Delegate research, continuity checks, and reviewed card, lorebook, or collection changes to Claude, Codex, ChatGPT, or Gemini.',
             clientsBadge: 'Claude · Codex / ChatGPT · Gemini',
             readBadge: '7 read tool groups',
-            editBadge: '2 reviewed edit groups · 2 to organize',
+            editBadge: '4 reviewed edit groups · 1 to accept',
         },
         sections: {
             clients: {
@@ -51,7 +51,7 @@ export const docsMcp = {
                 jump: 'What you can delegate',
                 eyebrow: 'Capabilities',
                 title: 'Everything you can delegate through MCP',
-                intro: 'Each switch in General assistant maps to one MCP tool group. Read groups inspect saved content and relationships; edit groups prepare proposals that wait for your approval in Reverie. Collection tools exist only for connected apps: share them in MCP connections.',
+                intro: 'Each switch in General assistant maps to one MCP tool group. Read groups inspect saved content and relationships; edit groups prepare proposals that wait for your approval in Reverie. Collection tools and accepting changes exist only for connected apps: share them in MCP connections.',
             },
             workflows: {
                 jump: 'Example workflows',
@@ -124,12 +124,12 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Create and edit cards',
                 tool: 'mw_cards_edit',
-                body: 'Prepare a single target to create a new card, replace all fields, or patch specific fields. Edits to characters, personas, worlds, and items save as a private draft so the published card stays untouched; edits to an existing adventure template update it directly once approved and applied.',
+                body: 'Prepare a single target to create a new card, replace all fields, or patch specific fields. Edits to an existing character, persona, world, item, or adventure template save as a private draft so the published card stays untouched until you publish it; a new card has nothing to publish yet, so it saves as approved when applied.',
             },
             lorebooksEdit: {
                 title: 'Create and edit lorebooks',
                 tool: 'mw_lorebooks_edit',
-                body: 'Prepare a new or existing lorebook and propose metadata updates or entry additions, edits, and deletions. Applying a change requires your approval in Reverie, plus an extra confirmation toggle whenever entries are deleted.',
+                body: 'Prepare a new or existing lorebook and propose metadata updates or entry additions, edits, and deletions. Applying a change requires your approval in Reverie, plus an extra confirmation toggle whenever entries are deleted. Changes to an existing lorebook save as a private draft; chats keep the published lorebook until you publish it.',
             },
             collectionsRead: {
                 title: 'Read collections',
@@ -139,12 +139,17 @@ export const docsMcp = {
             collectionsEdit: {
                 title: 'Create and edit collections',
                 tool: 'mw_collections_edit',
-                body: 'Create a collection, change its name, description, or position, or delete it. Updates and deletions name the version the app last read, so a change you made in Reverie is never overwritten. Deleting a collection keeps every card.',
+                body: 'Create a collection, change its name, description, or position, or delete it. Updates and deletions name the version the app last read, so a change you made in Reverie is never overwritten. Each change waits for your approval, and a deletion needs an extra confirmation. Deleting a collection keeps every card.',
             },
             collectionMembersEdit: {
                 title: 'Organize cards in collections',
                 tool: 'mw_collection_members_edit',
-                body: 'Add cards to a collection, remove them, or move them from one collection to another, up to 200 cards per request. Organizing never edits, deletes, or publishes a card.',
+                body: 'Add cards to a collection, remove them, or move them from one collection to another, up to 200 cards per request. The diff lists every card that moves, and it waits for your approval. Organizing never edits, deletes, or publishes a card.',
+            },
+            changesAccept: {
+                title: 'Accept its own changes',
+                tool: 'mw_changes_accept',
+                body: 'Off until you share it. The app can then accept the changes it staged itself instead of waiting for you, and apply them. You still see each one in MCP connections and can reject it until it is applied. It never publishes a card or a lorebook: edits to existing ones stay in the draft. Each app can accept 10 changes per minute.',
             },
         },
         limits: {
@@ -161,8 +166,8 @@ export const docsMcp = {
                 body: 'Connected apps cannot switch your AI models, read provider keys, generate portraits, voice, or theme songs, or spend media credits.',
             },
             humanApproval: {
-                title: 'Only you can approve card and lorebook edits',
-                body: 'External apps prepare proposals and show diffs, but cannot approve their own edits. A card or lorebook edit saves only after you approve it in Reverie and ask the chat to apply it, and only you publish a card. Collection changes apply at once and are limited to 30 per minute for each app.',
+                title: 'Every change waits for you',
+                body: 'External apps stage changes and show diffs. Nothing in your library changes until you approve it in Reverie and ask the chat to apply it, unless you let the app accept its own changes. Edits to existing cards and lorebooks save as a draft, and only you publish them. Each app can open 30 changes per minute and keep 20 waiting per workspace. A change waiting 7 days, or approved and not applied within 24 hours, expires.',
             },
         },
         workflows: {
@@ -190,7 +195,7 @@ export const docsMcp = {
                 step1: 'Enable reading and editing for lorebooks (and card reading if cross-referencing cards) and share them in MCP connections.',
                 step2: 'The client inspects existing entries and proposes targeted additions, updates, or removals.',
                 step3: 'Review each entry diff in MCP connections. If any entry is marked for deletion, turn on the confirmation switch before approving.',
-                step4: 'Ask your chat to apply the approved proposal to update the lorebook.',
+                step4: 'Ask your chat to apply the approved proposal. The changes land in the lorebook’s draft; publish it in Lorebook Studio when chats should use them.',
             },
             novelContinuity: {
                 title: 'Check continuity across a novel, chats, and lore',
@@ -205,7 +210,7 @@ export const docsMcp = {
                 summary: 'Turn existing characters and worlds in your workspace into a structured adventure template, or adjust an existing template’s premise and cast.',
                 prompt: 'In "My library", list my characters and worlds, then prepare a new adventure template set in Port Ashfall featuring Mara Vance with clear starting objectives.',
                 step1: 'The client lists authorized cards in the workspace and prepares the adventure template with your chosen cast.',
-                step2: 'Review the proposal in MCP connections. Note: applying edits to an existing adventure template updates that template directly.',
+                step2: 'Review the proposal in MCP connections. Edits to an existing adventure template save as its draft; new sessions start from the published template until you publish.',
                 step3: 'Approve in Reverie and apply from the chat, then start a session anytime from Library or Explore.',
             },
             mapLibrary: {
@@ -221,8 +226,8 @@ export const docsMcp = {
                 summary: 'Let a connected app group your cards by faction, arc, or setting without touching the cards themselves.',
                 prompt: 'In "My library", create the collections "Villains" and "Port Ashfall", then move every antagonist from "Unsorted" to "Villains" and add every card set in Port Ashfall to "Port Ashfall".',
                 step1: 'Share Read and search cards plus the three collection tools in MCP connections.',
-                step2: 'The client reads your cards and collections, then creates collections and adds, removes, or moves cards. Each change applies at once and returns a receipt.',
-                step3: 'Open your Library to see the result. Retrying the same request never duplicates a collection.',
+                step2: 'The client reads your cards and collections, then stages new collections and the cards to add, remove, or move. Each change waits in MCP connections with the full list of cards.',
+                step3: 'Approve the changes and ask the chat to apply them. Retrying the same request never duplicates a change.',
             },
         },
         safety: {
@@ -240,14 +245,14 @@ export const docsMcp = {
             },
             conflicts: {
                 title: 'Safe against stale edits',
-                body: 'Changing MCP permissions discards pending proposals, including approved ones not yet applied. If a card or lorebook was edited in Reverie while a proposal waited, applying is refused so nothing is overwritten — simply ask the connected app to re-read and prepare a fresh update.',
+                body: 'Changing MCP permissions discards pending proposals, including approved ones not yet applied. If a card or lorebook was edited in Reverie while a proposal waited, applying is refused so nothing is overwritten — simply ask the connected app to re-read and prepare a fresh update. A change that waits 7 days, or is approved and not applied within 24 hours, expires.',
             },
         },
     },
     es: {
         eyebrow: 'Apps conectadas',
         title: 'Conector MCP',
-        intro: 'Conecta tu espacio de trabajo de Reverie con Claude, Codex, ChatGPT o Gemini mediante el protocolo MCP. Inicia sesión con tu cuenta de Reverie por OAuth — sin claves de API — y aprueba cada cambio en cartas o lorebooks antes de guardarlo. Organizar colecciones se aplica al momento y nunca modifica una carta.',
+        intro: 'Conecta tu espacio de trabajo de Reverie con Claude, Codex, ChatGPT o Gemini mediante el protocolo MCP. Inicia sesión con tu cuenta de Reverie por OAuth — sin claves de API — y acepta cada cambio en cartas, lorebooks o colecciones antes de guardarlo. Las ediciones de cartas y lorebooks existentes quedan en un borrador hasta que tú las publiques.',
         addressNote: 'El servidor se identifica como Magic Worlds y limita cada consulta o edición a un único espacio de trabajo autorizado.',
         jump: 'En esta página',
         openGuide: 'Abrir la guía completa de MCP',
@@ -260,7 +265,7 @@ export const docsMcp = {
             optIn: 'Actívala al necesitarla',
             readOnly: 'Solo lectura',
             reviewedWrite: 'Requiere aprobación',
-            directWrite: 'Se aplica al momento',
+            acceptWrite: 'Acepta por ti',
             copyCommand: 'Copiar comando',
             copyPrompt: 'Copiar prompt',
             copied: 'Copiado',
@@ -273,10 +278,10 @@ export const docsMcp = {
             limitsGroup: 'Qué no hace MCP',
         },
         teaser: {
-            summary: 'Delega búsquedas, comprobaciones de continuidad, edición revisada de cartas o lorebooks y la organización de colecciones a Claude, Codex, ChatGPT o Gemini.',
+            summary: 'Delega búsquedas, comprobaciones de continuidad y cambios revisados en cartas, lorebooks o colecciones a Claude, Codex, ChatGPT o Gemini.',
             clientsBadge: 'Claude · Codex / ChatGPT · Gemini',
             readBadge: '7 grupos de lectura',
-            editBadge: '2 grupos de edición revisada · 2 para organizar',
+            editBadge: '4 grupos de edición revisada · 1 para aceptar',
         },
         sections: {
             clients: {
@@ -289,7 +294,7 @@ export const docsMcp = {
                 jump: 'Qué puedes delegar',
                 eyebrow: 'Capacidades',
                 title: 'Todo lo que puedes delegar por MCP',
-                intro: 'Cada interruptor del Asistente general corresponde a un grupo de herramientas MCP. Los grupos de lectura inspeccionan contenido guardado y relaciones; los de edición preparan propuestas que esperan tu aprobación en Reverie. Las herramientas de colecciones solo existen para apps conectadas: compártelas en Conexiones MCP.',
+                intro: 'Cada interruptor del Asistente general corresponde a un grupo de herramientas MCP. Los grupos de lectura inspeccionan contenido guardado y relaciones; los de edición preparan propuestas que esperan tu aprobación en Reverie. Las herramientas de colecciones y la de aceptar cambios solo existen para apps conectadas: compártelas en Conexiones MCP.',
             },
             workflows: {
                 jump: 'Flujos de ejemplo',
@@ -362,12 +367,12 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Crear y editar cartas',
                 tool: 'mw_cards_edit',
-                body: 'Prepara un destino para crear una carta nueva, reemplazarla o aplicar un parche parcial. Al editar un personaje, persona, mundo u objeto se guarda un borrador privado sin alterar la carta publicada; al editar una plantilla de aventura existente, se actualiza directamente al aplicarla.',
+                body: 'Prepara un destino para crear una carta nueva, reemplazarla o aplicar un parche parcial. Al editar un personaje, persona, mundo, objeto o plantilla de aventura existente se guarda un borrador privado sin alterar la carta publicada hasta que la publiques; una carta nueva aún no tiene nada que publicar, así que se guarda tal como se aprobó al aplicarla.',
             },
             lorebooksEdit: {
                 title: 'Crear y editar lorebooks',
                 tool: 'mw_lorebooks_edit',
-                body: 'Prepara un lorebook nuevo o guardado y propone cambios de metadatos o altas, ediciones y borrados de entradas. Aplicar requiere tu aprobación en Reverie y una confirmación adicional cuando se eliminan entradas.',
+                body: 'Prepara un lorebook nuevo o guardado y propone cambios de metadatos o altas, ediciones y borrados de entradas. Aplicar requiere tu aprobación en Reverie y una confirmación adicional cuando se eliminan entradas. Los cambios en un lorebook existente se guardan como borrador privado; los chats siguen usando el lorebook publicado hasta que lo publiques.',
             },
             collectionsRead: {
                 title: 'Leer colecciones',
@@ -377,12 +382,17 @@ export const docsMcp = {
             collectionsEdit: {
                 title: 'Crear y editar colecciones',
                 tool: 'mw_collections_edit',
-                body: 'Crea una colección, cambia su nombre, descripción o posición, o elimínala. Las ediciones y eliminaciones indican la versión que la app leyó por última vez, así que nunca se sobrescribe un cambio que hiciste en Reverie. Eliminar una colección conserva todas las cartas.',
+                body: 'Crea una colección, cambia su nombre, descripción o posición, o elimínala. Las ediciones y eliminaciones indican la versión que la app leyó por última vez, así que nunca se sobrescribe un cambio que hiciste en Reverie. Cada cambio espera tu aprobación, y eliminar pide una confirmación adicional. Eliminar una colección conserva todas las cartas.',
             },
             collectionMembersEdit: {
                 title: 'Organizar cartas en colecciones',
                 tool: 'mw_collection_members_edit',
-                body: 'Añade cartas a una colección, quítalas o muévelas de una colección a otra, hasta 200 cartas por solicitud. Organizar nunca edita, elimina ni publica una carta.',
+                body: 'Añade cartas a una colección, quítalas o muévelas de una colección a otra, hasta 200 cartas por solicitud. El cambio lista cada carta afectada y espera tu aprobación. Organizar nunca edita, elimina ni publica una carta.',
+            },
+            changesAccept: {
+                title: 'Aceptar sus propios cambios',
+                tool: 'mw_changes_accept',
+                body: 'Desactivada hasta que la compartas. Entonces la app puede aceptar los cambios que ella misma preparó, sin esperarte, y aplicarlos. Sigues viendo cada uno en Conexiones MCP y puedes rechazarlo mientras no se aplique. Nunca publica una carta ni un lorebook: las ediciones de los existentes quedan en el borrador. Cada app puede aceptar 10 cambios por minuto.',
             },
         },
         limits: {
@@ -399,8 +409,8 @@ export const docsMcp = {
                 body: 'Las apps conectadas no pueden cambiar tus modelos de IA, leer claves de proveedor, generar retratos, voz o temas musicales ni consumir créditos de medios.',
             },
             humanApproval: {
-                title: 'Solo tú apruebas cambios en cartas y lorebooks',
-                body: 'Las apps externas preparan propuestas y muestran diferencias, pero nunca aprueban sus propios cambios. Un cambio en una carta o un lorebook solo se guarda cuando lo apruebas en Reverie y pides aplicarlo, y solo tú publicas una carta. Los cambios de colecciones se aplican al momento, con un límite de 30 por minuto para cada app.',
+                title: 'Cada cambio te espera',
+                body: 'Las apps externas preparan cambios y muestran diferencias. Nada cambia en tu biblioteca hasta que lo apruebas en Reverie y pides aplicarlo, salvo que permitas a la app aceptar sus propios cambios. Las ediciones de cartas y lorebooks existentes se guardan como borrador y solo tú los publicas. Cada app puede abrir 30 cambios por minuto y tener 20 en espera por espacio. Un cambio que espera 7 días, o que se aprueba y no se aplica en 24 horas, caduca.',
             },
         },
         workflows: {
@@ -428,7 +438,7 @@ export const docsMcp = {
                 step1: 'Activa lectura y edición de lorebooks (y lectura de cartas si cruzas referencias) y compártelas en Conexiones MCP.',
                 step2: 'El cliente inspecciona las entradas actuales y propone altas, ajustes o eliminaciones concretas.',
                 step3: 'Revisa las diferencias por entrada en Conexiones MCP. Si hay eliminaciones, activa el interruptor de confirmación antes de aprobar.',
-                step4: 'Pide en tu chat que aplique la propuesta aprobada para actualizar el lorebook.',
+                step4: 'Pide en tu chat que aplique la propuesta aprobada. Los cambios quedan en el borrador del lorebook; publícalo en Lorebook Studio cuando quieras que los chats los usen.',
             },
             novelContinuity: {
                 title: 'Comprobar continuidad entre novela, chats y lore',
@@ -443,7 +453,7 @@ export const docsMcp = {
                 summary: 'Combina personajes y mundos de tu espacio en una nueva plantilla de aventura, o ajusta la premisa y el elenco de una existente.',
                 prompt: 'En «Mi biblioteca», lista mis personajes y mundos y prepara una nueva plantilla de aventura ambientada en Puerto Ceniza con Mara Vance y objetivos iniciales claros.',
                 step1: 'El cliente consulta las cartas autorizadas del espacio y prepara la plantilla con el elenco elegido.',
-                step2: 'Revisa la propuesta en Conexiones MCP. Recuerda: al aplicar cambios sobre una plantilla de aventura existente, esta se actualiza directamente.',
+                step2: 'Revisa la propuesta en Conexiones MCP. Los cambios sobre una plantilla de aventura existente se guardan en su borrador; las nuevas sesiones parten de la plantilla publicada hasta que la publiques.',
                 step3: 'Aprueba en Reverie, aplica desde el chat e inicia una sesión cuando quieras desde Biblioteca o Explorar.',
             },
             mapLibrary: {
@@ -459,8 +469,8 @@ export const docsMcp = {
                 summary: 'Deja que una app conectada agrupe tus cartas por facción, arco o escenario sin tocar las cartas.',
                 prompt: 'En «Mi biblioteca», crea las colecciones «Villanos» y «Puerto Ceniza», mueve todos los antagonistas de «Sin ordenar» a «Villanos» y añade a «Puerto Ceniza» todas las cartas ambientadas allí.',
                 step1: 'Comparte Leer y buscar cartas y las tres herramientas de colecciones en Conexiones MCP.',
-                step2: 'El cliente lee tus cartas y colecciones, crea colecciones y añade, quita o mueve cartas. Cada cambio se aplica al momento y devuelve un recibo.',
-                step3: 'Abre tu Biblioteca para ver el resultado. Repetir la misma solicitud nunca duplica una colección.',
+                step2: 'El cliente lee tus cartas y colecciones y prepara las colecciones nuevas y las cartas que añadir, quitar o mover. Cada cambio espera en Conexiones MCP con la lista completa de cartas.',
+                step3: 'Aprueba los cambios y pide al chat que los aplique. Repetir la misma solicitud nunca duplica un cambio.',
             },
         },
         safety: {
@@ -478,7 +488,7 @@ export const docsMcp = {
             },
             conflicts: {
                 title: 'Protección frente a cambios desactualizados',
-                body: 'Cambiar los permisos MCP descarta las propuestas pendientes, incluidas las aprobadas sin aplicar. Si una carta o un lorebook cambió en Reverie mientras esperaba revisión, la aplicación se rechaza para no sobrescribir nada: pide a la app conectada que vuelva a leer y prepare una nueva propuesta.',
+                body: 'Cambiar los permisos MCP descarta las propuestas pendientes, incluidas las aprobadas sin aplicar. Si una carta o un lorebook cambió en Reverie mientras esperaba revisión, la aplicación se rechaza para no sobrescribir nada: pide a la app conectada que vuelva a leer y prepare una nueva propuesta. Un cambio que espera 7 días, o que se aprueba y no se aplica en 24 horas, caduca.',
             },
         },
     },

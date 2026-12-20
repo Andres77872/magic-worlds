@@ -552,6 +552,28 @@ describe('a change made somewhere else', () => {
         expect(api.getAiContext).toHaveBeenCalledTimes(2)
     })
 
+    it('reads a new publication announced during a pick after its older answer', async () => {
+        const { api, store, mount, settle, changedElsewhere } = harness()
+        mount()
+        await settle()
+        const pending = held<AiContext>()
+        api.pickAiModel.mockReturnValueOnce(pending.promise)
+        const writer = named('App writer')
+        const pick = store.pick('novel', writer.profile_id)
+        const saved = withPendingPicks(member, new Map([['novel', toPick(writer.profile_id)]]))
+        const fresh = { ...saved, version: version('b'), models: saved.models.map(model => model === writer
+            ? { ...model, revision_id: '22222222-2222-4222-8222-222222222222' } : model) }
+        api.getAiContext.mockResolvedValueOnce(fresh)
+        changedElsewhere()
+        await settle()
+        expect(api.getAiContext).toHaveBeenCalledOnce()
+        pending.resolve(saved)
+        await pick
+        await settle()
+        expect(store.getSnapshot().confirmed).toBe(fresh)
+        expect(readModelChoice(store.getSnapshot(), 'novel').current?.revision_id).toBe('22222222-2222-4222-8222-222222222222')
+    })
+
     it('reads once more after a read that was already on its way', async () => {
         const { api, store, mount, settle, changedElsewhere } = harness()
         const first = held<AiContext>()
@@ -711,4 +733,44 @@ it('drops a queued preference before dispatch after the owner changes without su
     firstAnswer.resolve(member)
     await Promise.all([first, second])
     expect(api.pickAiModel).not.toHaveBeenCalled()
+})
+
+describe('pending builtin preferences', () => {
+    it('waits through superseded defaults for inherited activities and leaves explicit picks alone', async () => {
+        const { store, mount, api, settle } = harness()
+        mount()
+        await settle()
+        const first = held<AiContext>()
+        const second = held<AiContext>()
+        api.pickAiDefault.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        const writing = store.pickDefault(named('App writer').profile_id)
+        const pending = readModelChoice(store.getSnapshot(), 'novel')
+        expect(pending.saving).toBe(true)
+        expect(pending.applied?.name).toBe('App plain')
+        expect(pending.current?.name).toBe('App writer')
+        expect(readModelChoice(store.getSnapshot(), 'callbot').saving).toBe(false)
+        const sent = vi.fn()
+        const ready = store.settled('novel').then(sent)
+        await store.settled('callbot')
+        const newer = store.pickDefault(null)
+        first.resolve(withPendingPicks(member, new Map(), named('App writer').profile_id))
+        await writing
+        await settle()
+        expect(sent).not.toHaveBeenCalled()
+        second.resolve(withPendingPicks(member, new Map(), null))
+        await Promise.all([newer, ready])
+        expect(sent).toHaveBeenCalledOnce()
+        expect(readModelChoice(store.getSnapshot(), 'novel').origin).toBe('recommended')
+    })
+
+    it.each(['CREDIT_TARIFF_UNAVAILABLE', 'PLATFORM_CONNECTION_UNAVAILABLE'])('does not retry %s like a transport failure', async code => {
+        const { store, mount, api, settle, waits } = harness()
+        mount()
+        await settle()
+        api.pickAiModel.mockRejectedValue(new ApiError(503, code, { code }))
+        await expect(store.pick('novel', named('App writer').profile_id)).rejects.toMatchObject({ code })
+        expect(waits).toEqual([])
+        expect(store.getSnapshot().offline).toBe(false)
+        expect(readModelChoice(store.getSnapshot(), 'novel').current?.name).toBe('App plain')
+    })
 })

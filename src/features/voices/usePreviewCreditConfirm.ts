@@ -61,7 +61,7 @@ export interface PreviewCreditConfirm {
     /** The confirmation dialog is open (for the current account). */
     open: boolean
     /** Run `action` now, or once the user confirms when it costs a credit and this account confirmed nothing yet. */
-    guard: (costsCredit: boolean, action: () => void) => void
+    guard: (costsCredit: boolean, action: () => void, priceChanged?: boolean) => void
     confirm: () => void
     cancel: () => void
 }
@@ -78,8 +78,8 @@ export function usePreviewCreditConfirm(userHash: string | null | undefined): Pr
     const [openFor, setOpenFor] = useState<string | null>(null)
     const pending = useRef<Pending | null>(null)
 
-    const guard = useCallback((costsCredit: boolean, action: () => void) => {
-        if (!costsCredit || previewCreditConfirmed(scope)) {
+    const guard = useCallback((costsCredit: boolean, action: () => void, priceChanged = false) => {
+        if (!costsCredit || (!priceChanged && previewCreditConfirmed(scope))) {
             action()
             return
         }

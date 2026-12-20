@@ -20,7 +20,7 @@ export function pretendModelApi(initial: AiContext) {
         pickAiModel: async (feature: LlmFeature, profileId: string | null) => pick([feature], toPick(profileId)),
         pickAiModelFor: async (features: readonly LlmFeature[], profileId: string | null) => pick(features, toPick(profileId)),
         pickAiRecommended: async (features: readonly LlmFeature[]) => pick(features, { kind: 'recommended' }),
-        pickAiDefault: async (profileId: string | null) => put({ ...document, preferences: { ...document.preferences, default_profile_id: profileId } }),
+        pickAiDefault: async (profileId: string | null) => put(withPendingPicks(document, new Map(), profileId)),
         getLlmPreferences: async () => ({ default_profile_id: document.policy?.default_profile_id ?? null,
             feature_profiles: { ...document.policy?.feature_profiles }, row_version: document.policy?.row_version ?? 1 }),
         saveLlmPreferences: async (payload, version) => {

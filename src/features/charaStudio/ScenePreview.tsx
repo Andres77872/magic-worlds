@@ -4,7 +4,8 @@ import { ArrowLeft, MessageCircle, Sparkles } from 'lucide-react'
 import { useData, useNavigation } from '@/app/hooks'
 import { characterChatParticipantIds } from '@/features/characterChat/codexParticipants'
 import { characterChatHash } from '@/features/gallery/galleryLinks'
-import { MAX_REFERENCE_IMAGES } from '@/features/credits/imagePrice'
+import { canUseImage } from '@/shared/ai/mediaOffers'
+import { imageInputLimit } from '@/features/credits/imagePrice'
 import { useCredits } from '@/features/credits/context'
 import { ImageModelPicker } from '@/features/imageProfiles/ImageModelPicker'
 import { useChatImageProfiles } from '@/features/interaction/hooks/useChatImageProfiles'
@@ -87,15 +88,16 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
     }] : [] }
     const chatId = Number(room?.id)
     const chatModels = useChatImageProfiles(true)
-    const roomChoice = useChatModels(room ? { basePath: 'character-chats', sessionId: chatId } : null)
+    const roomChoice = useChatModels(room ? { basePath: 'character-chats', sessionId: chatId, workspaceId: studio.visual.workspaceId } : null)
     const [chosen, setChosen] = useState<string | null | undefined>()
     const activeProfile = chosen === undefined ? roomChoice.imageProfileId : chosen
     const imagesEnabled = readChatImagesEnabled('character', room?.id ?? null)
-    const jobs = useChatImages({ api, basePath: 'character-chats', sessionId: chatId, active: !!room, enabled: !!room })
+    const jobs = useChatImages({ api, basePath: 'character-chats', sessionId: chatId, workspaceId: studio.visual.workspaceId ?? undefined,
+        active: !!room, enabled: !!room })
     useEffect(() => {
         if (!chatId) return
         let current = true
-        void readHistory({ basePath: 'character-chats', sessionId: chatId }, () => api.getCharacterChatMessages(chatId)).then(history => {
+        void readHistory({ basePath: 'character-chats', sessionId: chatId, workspaceId: studio.visual.workspaceId }, () => api.getCharacterChatMessages(chatId)).then(history => {
             if (!current) return
             if (history.chat_id !== chatId || !history.visual_selection) throw new Error('Invalid room')
             setRoomImages(history.visual_selection)
@@ -106,7 +108,7 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
             setFailure(undefined)
         }).catch(() => { if (current) setFailure('charaStudio.roomFailed') })
         return () => { current = false }
-    }, [api, chatId, version])
+    }, [api, chatId, studio.visual.workspaceId, version])
     const refresh = async () => {
         if (!roomImages || !room) return
         setUpdating(true)
@@ -125,14 +127,15 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
     const pinned = selection?.references.find(r => r.card_id === cardId)
     const subjects = custom ?? subjectsFromReferences(pinned ? [pinned] : [], selection)
     const count = visual ? inputCount(selection, subjects) : 0
-    const opts = picked?.provider === 'fal' && !failed && selection
+    const opts = picked && canUseImage(picked, 'image_generation') && !failed && selection
         ? sceneOptions(picked, balance, undefined, selection, visual ? subjects : []) : null
     const automatic = manualOnly && picked ? sceneOptions(picked, balance) : opts
     const blocked = studio.readOnly || !selection || updating || !picked || failed || !studio.visual.workspaceId
     const handoff = (session: CharacterChatSession) => {
         if (blocked || !automatic || !picked || !selection || !studio.visual.workspaceId) return
         resumeCharacterChat({ ...session, studioScene: { selection, subjects: visual && !manualOnly ? subjects : [], profileId: picked.profile_id,
-            profileVersion: picked.row_version, maximum: automatic.maxCredits ?? 0 } })
+            profileVersion: picked.row_version, maximum: automatic.maxCredits ?? 0,
+            ...(automatic.offeringRevision && { offeringRevision: automatic.offeringRevision }) } })
         setPage('character-chat', session.isDraft ? undefined : { hash: characterChatHash(studio.visual.workspaceId, session.id) })
     }
     const start = async (persona: Character) => {
@@ -165,7 +168,7 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
         </div>
         <div className="min-w-0 space-y-3 rounded-xl border border-line bg-ink-700 p-4">
             <h3 className="font-display text-h2 font-semibold">{t('charaStudio.nextScene')}</h3>
-            <ImageModelPicker value={activeProfile} onChange={setChosen} forCharacterScene
+            <ImageModelPicker value={activeProfile} onChange={setChosen} scene="character"
                 offered={{ models: chatModels.profiles, defaultId: chatModels.defaultId }} disabled={updating || !selection} />
             <p className="text-label text-parchment-200">{t(manualOnly ? 'charaStudio.manualOnlyStudio' : 'charaStudio.autoHelp')}</p>
             {!imagesEnabled && <Callout>{t('charaStudio.autoOff')}</Callout>}
@@ -179,8 +182,8 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
                 onClick={() => setVersion(v => v + 1)}>{t('common.tryAgain')}</Button>}>{t(failure)}</Callout>}
             <p role="status" className="text-label text-ember-300">
                 {opts ? t(manualOnly ? 'charaStudio.manualCost' : 'charaStudio.max', { n: opts.maxCredits }) : !selection ? t('common.loading')
-                    : count == null ? t('chatImages.visual.missing') : count > MAX_REFERENCE_IMAGES ? t('charaStudio.refLimit', { count, max: MAX_REFERENCE_IMAGES })
-                    : t(picked?.provider !== 'fal' ? 'chatImages.visual.modelMissing' : 'accountCredits.unavailable')}
+                    : count == null ? t('chatImages.visual.missing') : count > imageInputLimit(picked) ? t('charaStudio.refLimit', { count, max: imageInputLimit(picked) })
+                    : t(!picked || !canUseImage(picked, 'image_generation') ? 'chatImages.visual.modelMissing' : 'accountCredits.unavailable')}
             </p>
             {opts?.provider && <p className="text-caption text-parchment-200">{t('chatImages.visual.keyCost')}</p>}
             <Button full disabled={blocked || !automatic} iconLeft={<Icon icon={MessageCircle} />}
@@ -189,7 +192,8 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
         {review && last && <ChatImageDetailsDialog scene={{ messageId: last.message_id, prompt: typeof prompt === 'string' ? prompt : '' }}
             generation={null} visual={selection} initialSubjects={subjects} group={room?.kind === 'character_group'}
             profiles={chatModels.profiles} defaultId={chatModels.defaultId} chatProfileId={picked?.profile_id ?? null}
-            canGenerate={!studio.readOnly} error={job?.startFailure?.error} onClose={() => setReview(false)}
+            canGenerate={!studio.readOnly && !chatModels.saving} failure={job?.startFailure} onClose={() => setReview(false)}
+            stale={chatModels.stale} onReloadModels={chatModels.reload} onRecover={() => jobs.recover(last.message_id)}
             onRegenerate={options => jobs.regenerate(last.message_id, options)} />}
         <PersonaPickerDialog open={picker} title={t('landing.persona.chatTitle')} actionLabel={t('landing.persona.startChat')}
             description={t('landing.persona.chatDescription')} error={failure && t(failure)} isConfirming={confirming}

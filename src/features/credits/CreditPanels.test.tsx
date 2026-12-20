@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiService } from '@/infrastructure/api'
-import { authorizeAdditional, chooseNarration } from '@/infrastructure/api/creditTransport'
+import { authorizeAdditional, chooseFunding, chooseNarration } from '@/infrastructure/api/creditTransport'
 import { CREDIT_POLICY, type CreditBalance } from '@/shared/types/credits.types'
 import { CreditsProvider } from './CreditsProvider'
 import { CreditPanel } from './CreditPanels'
@@ -170,4 +170,38 @@ it('retains a newer pause when a stale active snapshot arrives with a later time
     fireEvent(window, new Event('online'))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
     expect(screen.getByText(/New spending is paused/)).toBeInTheDocument()
+})
+
+it('prices mixed models in one turn and never treats a byte count as a character quota', async () => {
+    vi.spyOn(apiService, 'getCredits').mockResolvedValue(balance)
+    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
+    await screen.findByText('60 cr')
+    const controller = new AbortController()
+    const narration = { payer: 'platform', micros_per_credit: 7500, parts: [
+        { index: 1, provider_name: 'Fish Audio', model_id: 'drama-3', model_name: 'Drama 3', unit: 'utf8_bytes', units: 208, micros_per_unit: 10 },
+        { index: 4, provider_name: 'ElevenLabs', model_id: 'eleven_v4', model_name: 'v4', unit: 'characters', units: 60, micros_per_unit: 80 },
+    ] }
+    const offer = {
+        operation: 'tts_generation', code: 'CREDIT_QUANTITY_LIMIT', policy_revision: CREDIT_POLICY,
+        available: 140, max_segments: 12, segments: [{ index: 1, characters: 52 }, { index: 4, characters: 60 }], narration,
+    }
+    expect(chooseNarration({ ...offer, narration: { ...narration, parts: narration.parts.slice(1) } }, controller.signal)).toBeNull()
+    const choice = chooseNarration(offer, controller.signal)
+    fireEvent.click(await screen.findByRole('button', { name: 'Part 2 · 52 characters' }))
+    expect(screen.getByText('Fish Audio · Drama 3 · 208 UTF-8 bytes')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Part 5 · 60 characters' }))
+    expect(screen.getByText('ElevenLabs · v4 · 60 new characters')).toBeInTheDocument()
+    expect(screen.getByText('112 of 140 characters')).toBeInTheDocument()
+    expect(screen.getByText('Estimated for new audio · 1 cr')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check price' }))
+    expect(await choice).toEqual([1, 4])
+    const price = { ...offer, code: 'CREDIT_AUTH_REQUIRED', funding_options: [{
+        source: 'included' as const, max_credits: 1, quote_id: 'one', expires_at: Math.ceil(Date.now() / 1000) + 60,
+    }] }
+    expect(chooseFunding({ ...price, narration: { ...narration, payer: 'user_byok' } })).toBeNull()
+    expect(chooseFunding({ ...price, narration: { ...narration, micros_per_credit: 500 } })).toBeNull()
+    const authorization = chooseFunding(price, controller.signal)
+    expect(await screen.findByText('Estimated for new audio · 1 cr')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Use 1 · Included credits' }))
+    expect(await authorization).toBe('one')
 })

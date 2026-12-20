@@ -7,7 +7,7 @@ import type { useCharacterVisual } from '@/features/creation/character/useCharac
 
 type CharacterMedia = ReturnType<typeof useCharacterVisual>
 export type StudioApi = Pick<NonNullable<CharacterMedia['api']>,
-    'generateCardPortrait' | 'getImageJob' | 'waitForImageJob' | 'listImageJobs' | 'listWorkspaceMedia' |
+    'generateCardPortrait' | 'getImageJob' | 'getCreditReceipt' | 'waitForImageJob' | 'listImageJobs' | 'listWorkspaceMedia' |
     'uploadCardImage' | 'getCharacterChatMessages' | 'refreshCharacterChatImages' | 'generateChatMessageImage' | 'listChatMessageImages'>
 export type VisualState = Omit<CharacterMedia, 'api'> & { api: StudioApi | null }
 export type Library = Omit<CharacterVisual, 'revision'>
@@ -95,13 +95,13 @@ export const sameCell = (a?: SheetCell, b?: SheetCell) => a && b
         && Math.abs(a.width - b.width) <= CELL_EPSILON && Math.abs(a.height - b.height) <= CELL_EPSILON
     : a === b
 
-export function imageCount(spec: StudioRequest) {
-    const images: Pick<StudioInput, 'asset_id' | 'cell'>[] = spec.source_asset_id
-        ? [{ asset_id: spec.source_asset_id, cell: spec.cell }] : []
+export function studioImages(spec: StudioRequest) {
+    const images: (Omit<StudioInput, 'usage'> & { usage?: StudioInput['usage'] })[] = spec.source_asset_id
+        ? [{ asset_id: spec.source_asset_id, cell: spec.cell, position: spec.position }] : []
     for (const ref of spec.references ?? []) {
         if (!images.some(r => r.asset_id === ref.asset_id && sameCell(r.cell, ref.cell))) images.push(ref)
     }
-    return images.length
+    return images
 }
 
 /** A local, editable shortcut for the person's own explicit request. Never dispatches a model. */
@@ -139,6 +139,10 @@ export function readSuggestion(calls: unknown): VisualSuggestion | undefined {
         } catch { /* A partial streamed tool call has no action. */ }
     }
 }
+export function figureNumberKey(kind: VisualKind) {
+    return kind === 'poses' ? 'poseNumber' : kind === 'expressions' ? 'expressionNumber' : 'figureNumber'
+}
+
 export function markerName(index: number): string {
     let result = ''
     for (let n = index + 1; n; n = Math.floor((n - 1) / 26)) result = String.fromCharCode(65 + (n - 1) % 26) + result

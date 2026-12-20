@@ -73,7 +73,7 @@ describe('effective voice API (R1-FE-03)', () => {
         register('createCharacter', card, (body) => apiService.withWorkspace(WS_A).createCharacter(body))
         register('saveCardDraft', card, (body) => apiService.withWorkspace(WS_A).saveCardDraft('character', 'card-1', body))
         register('createAdventureTemplate', template, (body) => apiService.withWorkspace(WS_A).createAdventureTemplate(body))
-        register('updateAdventureTemplate', template, (body) => apiService.withWorkspace(WS_A).updateAdventureTemplate('tpl-1', body))
+        register('saveCardDraft (adventure template)', template, (body) => apiService.withWorkspace(WS_A).saveCardDraft('adventure_template', 'tpl-1', body))
         register('createVoicePreset', preset, (body) => apiService.createVoicePreset(body))
         register('updateVoicePreset', preset, (body) => apiService.updateVoicePreset('p1', body))
         register(

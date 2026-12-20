@@ -352,9 +352,10 @@ export function VoiceList({
                 )}
             </div>
 
-            {/* The player's place: always here and always as tall, so a sample that starts moves nothing. */}
+            {/* Keep the player in flow on short screens. In landscape the sheet
+                header, footer and a pinned player can cover the entire list. */}
             <div
-                className={cx('sticky z-[2] -mx-1 flex flex-col gap-1 border-t border-line-faint px-1 pb-1 pt-3',
+                className={cx('[@media(min-height:34rem)]:sticky z-[2] -mx-1 flex flex-col gap-1 border-t border-line-faint px-1 pb-1 pt-3',
                     slotInset ? SLOT_INSET[slotInset] : 'bottom-0', slotClassName ?? 'bg-ink-800')}
                 data-testid="voice-list-player"
             >

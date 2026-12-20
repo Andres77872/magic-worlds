@@ -1,6 +1,8 @@
 import type { ChatImageGeneration, ChatImageRegenerateOptions, ImageProfile, SceneReference, SceneSubject, VisualSelection } from '@/shared'
-import type { CreditBalance } from '@/shared/types/credits.types'
-import { imageTariff, referenceScenePrice } from '@/features/credits/imagePrice'
+import type { CreditBalance, MediaQuoteRequest } from '@/shared/types/credits.types'
+import type { ChatImageStartFailure } from './chatImageStore'
+import { canUseImage } from '@/shared/ai/mediaOffers'
+import { imageInputLimit, imageTariff, referenceScenePrice } from '@/features/credits/imagePrice'
 import { supportsReference } from '@/features/imageProfiles/imageProfileModel'
 
 /** Manual scenes use the current profile even when automatic illustrations are off. */
@@ -43,36 +45,133 @@ export function inputCount(selection: VisualSelection | undefined, subjects: Sce
     return unique.size
 }
 
-export function sceneOptions(profile: ImageProfile, balance: CreditBalance | null, sourceJobId?: string,
-                             selection?: VisualSelection, chosen?: string | SceneSubject[] | null): ChatImageRegenerateOptions | null {
-    const personal = profile.credential_mode === 'user_byok'
-    const subjects = Array.isArray(chosen) ? chosen : chosen && selection ? [{ card_id: chosen, revision: selection.revision }] : []
+export type SceneBlock = 'permission' | 'profile' | 'balance' | 'saving' | 'stale' | 'references' | 'limit' | 'tariff'
+export type SceneReview = 'new' | 'removed' | 'files' | 'selection' | 'price' | 'funding' | 'unknown' | 'retry'
+type Prepared = ChatImageRegenerateOptions & { imageProfileId: string; profileVersion: number; maxCredits: number }
+
+export type SceneDecision =
+    | { action: 'execute'; options: Prepared }
+    | { action: 'review'; reason: SceneReview; options: Prepared }
+    | { action: 'recover'; requestId: string; options: null }
+    | { action: 'block'; reason: SceneBlock; options: null }
+
+interface Preparation {
+    profile?: ImageProfile
+    balance: CreditBalance | null
+    selection?: VisualSelection
+    /** Omitted in adventures. A room may still be loading in a character chat. */
+    allowReferences?: boolean
+    source?: ChatImageGeneration | null
+    failure?: Pick<ChatImageStartFailure, 'requestId' | 'retry' | 'error'>
+    chosen?: SceneSubject[]
+    prompt?: string
+    allowed?: boolean
+    saving?: boolean
+    stale?: boolean
+    failed?: boolean
+}
+
+export const sceneSubjects = (options?: ChatImageRegenerateOptions) =>
+    options?.subjects ?? (options?.subject ? [options.subject] : [])
+
+function priceScene(profile: ImageProfile, balance: CreditBalance | null, count: number) {
+    if (!balance || balance.mode !== 'active') return
+    if (count) return referenceScenePrice(balance, profile, count)
+    return imageTariff(balance, profile)?.scene
+}
+
+/** One preparation for the shortcut, the editor, recovery and the optional
+ * scene. A review carries the new terms for display, never implicit consent. */
+export function prepareScene(input: Preparation): SceneDecision {
+    const { profile, balance, source, selection, failure } = input
+    if (failure?.requestId) return { action: 'recover', requestId: failure.requestId, options: null }
+    const block = (reason: SceneBlock): SceneDecision => ({ action: 'block', reason, options: null })
+    if (input.allowed === false) return block('permission')
+    if (input.saving) return block('saving')
+    if (input.stale) return block('stale')
+    if (!profile || !canUseImage(profile, 'image_generation')) return block('profile')
+    if (input.failed || !balance || balance.mode !== 'active') return block('balance')
+
+    const retry = failure?.retry
+    const used = source?.references_used
+    const previous = retry ? sceneSubjects(retry) : subjectsFromReferences(used ?? [], selection)
+    const selected = input.chosen ?? previous
+    const compatible = input.allowReferences !== false && supportsReference(profile)
+    const subjects = compatible ? selected : []
     const count = inputCount(selection, subjects)
-    if (count == null || count && !supportsReference(profile)) return null
-    const price = count ? referenceScenePrice(balance, profile, count)
-        : personal ? 0 : balance ? imageTariff(balance, profile)?.scene : undefined
-    if (balance?.mode === 'paused' || price == null || !Number.isSafeInteger(price) || price < 0) return null
-    return {
+    if (count == null) return block('references')
+    if (count > imageInputLimit(profile)) return block('limit')
+    const personal = profile.credential_mode === 'user_byok'
+    const price = priceScene(profile, balance, count)
+    if (price == null || !Number.isSafeInteger(price) || (personal ? price !== 0 : price <= 0)) return block('tariff')
+    const sourceJobId = retry?.sourceJobId ?? source?.job_id
+    const prompt = input.prompt ?? retry?.prompt
+    const options: Prepared = {
         imageProfileId: profile.profile_id, profileVersion: profile.row_version, maxCredits: price,
         ...(personal ? { provider: profile.provider } : {}),
+        ...(profile.offer && { offeringRevision: profile.offer.offering_revision, referenceCount: count }),
         ...(sourceJobId ? { sourceJobId } : {}),
+        ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
         ...(subjects.length > 1 ? { subjects } : subjects.length ? { subject: subjects[0] } : {}),
+    }
+    const review = (reason: SceneReview): SceneDecision => ({ action: 'review', reason, options })
+    if (!count && (previous.length || selected.length || source?.operation === 'reference_to_image')) return review('removed')
+    if (!personal && price > balance.included_available) return review('funding')
+    if (failure) {
+        // A known refusal is not a receipt. Keep the text and valid inputs,
+        // but re-evaluate the current profile before any further dispatch.
+        if (!retry || !sameScene(retry, options) || failure.error.code) return review('retry')
+        return { action: 'execute', options }
+    }
+    if (!source) return review('new')
+    if (source.credential_mode !== profile.credential_mode || source.provider !== profile.provider
+        || source.image_profile_id !== profile.profile_id || source.model !== profile.model_id) return review('selection')
+    if (source.credit_cost == null) return review('unknown')
+    if (source.credit_cost !== price) return review('price')
+    if (!used || !source.operation || !source.prompt) return review('unknown')
+    if (JSON.stringify(previous) !== JSON.stringify(subjects)
+        || (!used.length && compatible && selection?.references.length)) return review('files')
+    if (!personal) {
+        const { terms, credit } = source
+        if (!terms || !credit || !profile.offer) return review('unknown')
+        if (credit.source !== 'included') return review('funding')
+        if (terms.profile_version !== options.profileVersion || terms.offering_revision !== options.offeringRevision
+            || terms.effective_model !== (count ? profile.offer.inputs?.model_id : profile.model_id)) return review('selection')
+        if (terms.reference_count !== count || terms.visual_revision !== (count ? selection?.revision : null)) return review('files')
+        // The original estimate is not evidence that a previous attempt cost this much.
+        if (source.status !== 'completed' || credit.status !== 'settled' || credit.refunded_credits
+            || credit.net_credits !== price) return review('retry')
+    }
+    return { action: 'execute', options }
+}
+
+/** Only the explicit choice is priced. Never drop input files on a request to prepare them. */
+export function sceneOptions(profile: ImageProfile, balance: CreditBalance | null, sourceJobId?: string,
+                             selection?: VisualSelection, chosen?: string | SceneSubject[] | null): ChatImageRegenerateOptions | null {
+    const subjects = Array.isArray(chosen) ? chosen : chosen && selection ? [{ card_id: chosen, revision: selection.revision }] : []
+    if (chosen && !Array.isArray(chosen) && !selection || subjects.length && !supportsReference(profile)) return null
+    const { options } = prepareScene({ profile, balance, selection, chosen: subjects })
+    return options && sourceJobId ? { ...options, sourceJobId } : options
+}
+
+export function quickSceneOptions(input: Omit<Preparation, 'chosen' | 'prompt'>) {
+    return prepareScene(input)
+}
+
+export function sceneQuote(options: ChatImageRegenerateOptions, count = options.referenceCount ?? 0): MediaQuoteRequest | null {
+    if (!options.imageProfileId || !options.profileVersion || !(count || options.offeringRevision)) return null
+    return {
+        activity: 'image_generation', profile_id: options.imageProfileId, expected_row_version: options.profileVersion,
+        ...(options.offeringRevision && { expected_offering_revision: options.offeringRevision }),
+        ...(count && { with_character_reference: true as const }),
+        ...(count && (count > 1 || options.offeringRevision) ? { reference_count: count } : {}),
     }
 }
 
-/** A new image or a changed reference deserves a preview before sharing a file with fal. */
-export function quickSceneOptions(profile: ImageProfile | undefined, balance: CreditBalance | null,
-                                  selection: VisualSelection | undefined, source: ChatImageGeneration) {
-    if (!profile || !balance) return null
-    const used = source.references_used ?? []
-    if (!supportsReference(profile)) return sceneOptions(profile, balance, source.job_id)
-    if (supportsReference(profile) && !used.length && selection?.references.length) return null
-    const options = sceneOptions(profile, balance, source.job_id, selection, subjectsFromReferences(used, selection))
-    // Review a switch of payer, profile or tariff before sending the original
-    // again. Extra balances also require the normal explicit consent flow.
-    if ((options?.subject || options?.subjects) && (
-        source.credential_mode !== profile.credential_mode || source.image_profile_id !== profile.profile_id ||
-        source.credit_cost !== options.maxCredits || (options.maxCredits ?? 0) > balance.included_available
-    )) return null
-    return options
+export function sameScene(left: ChatImageRegenerateOptions, right: ChatImageRegenerateOptions): boolean {
+    return left.sourceJobId === right.sourceJobId && left.prompt?.trim() === right.prompt?.trim()
+        && left.imageProfileId === right.imageProfileId && left.profileVersion === right.profileVersion
+        && left.offeringRevision === right.offeringRevision && left.referenceCount === right.referenceCount
+        && left.provider === right.provider && left.maxCredits === right.maxCredits
+        && JSON.stringify(sceneSubjects(left)) === JSON.stringify(sceneSubjects(right))
 }

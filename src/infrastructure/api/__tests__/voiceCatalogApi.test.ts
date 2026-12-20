@@ -1,6 +1,9 @@
 import { setTestAccessToken } from '@/test-utils/authSession'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
+import { builtinVoiceChoice } from '@/shared/ai/builtinSelection'
+import { callStartBlocked, callVoiceVerdict } from '@/features/voices/voiceUsable'
 import { apiService } from '../index'
 
 const WS_A = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
@@ -69,6 +72,7 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(urlAt(0).pathname).toMatch(/\/voices\/context$/)
+        expect(urlAt(0).searchParams.get('selection_version')).toBe('2')
         expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
         const narration = capabilities.providers[0].surfaces[0]
         expect(narration.surface).toBe('narration')
@@ -89,6 +93,56 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
+    it('validates both published surfaces before using an offer, including the exact origin and scope', async () => {
+        const offer = { provider_id: 'elevenlabs', provider_name: 'ElevenLabs', result: 'speech', model_id: 'eleven_v4',
+            offering_id: 'c'.repeat(64), offering_revision: 'd'.repeat(64), payer: 'platform', credential_mode: 'platform',
+            selectable: false, executable: true, write_allowed: false, pending: false, reason: 'voice_group_locked', language: 'es' }
+        const narration = { ok: false, code: 'language_unsupported', offer: { ...offer, surface: 'narration' } }
+        const call = { ok: false, code: 'voice_group_locked', offer: { ...offer, surface: 'call', model_id: 'eleven_v4_turbo' } }
+        const voice = { voice_key: 'vk_' + '2'.repeat(32), display_name: 'Luz', usable: { narration, call } }
+        const global = { ...voice, voice, name: 'Luz', is_global: true, preset_id: 'light', schema_version: 2, provider: 'elevenlabs' }
+        const context = { version: 'vctx-speech', selection_version: 2, voices: [voice], saved: [global] }
+        fetchMock.mockResolvedValueOnce(jsonResponse(context))
+        const loaded = await apiService.withWorkspace(WS_A).getVoiceContext(undefined, { callSessionId: 7 })
+        expect(urlAt(0).searchParams.get('call_session_id')).toBe('7')
+        expect(headersAt(0)['X-Workspace-Id']).toBe(WS_A)
+        expect(builtinVoiceChoice(loaded.voices[0], 'narration')).toMatchObject({
+            origin: 'catalog', providerName: 'ElevenLabs', selectable: false, executable: true, problem: 'voice_group_locked',
+        })
+        expect(builtinVoiceChoice(loaded.saved[0], 'call')).toMatchObject({
+            origin: 'global', model: 'eleven_v4_turbo', reference: { globalPresetId: 'light' },
+        })
+        expect(callStartBlocked(loaded.saved[0].usable, true)).toBe(true)
+        expect(callStartBlocked(loaded.saved[0].usable, false)).toBe(false)
+        for (const mismatch of [{ payer: 'user_byok' }, { provider_id: 'openrouter' }, { surface: 'call' },
+            { offering_revision: undefined }, { selectable: true }, { pending: true }, { api_key: 'invalid' }]) {
+            fetchMock.mockResolvedValueOnce(jsonResponse({ selection_version: 2, items: [{ ...voice,
+                usable: { call, narration: { ...narration, offer: { ...narration.offer, ...mismatch } } } }] }))
+            await expect(apiService.listVoiceCatalog()).rejects.toMatchObject({ status: 502 })
+        }
+        for (const bad of [{ ...context, selection_version: undefined }, { ...context, selection_version: 3 },
+            { ...context, saved: [{ ...global, is_global: false }] }, { ...context, saved: [{ ...global, schema_version: 3 }] }]) {
+            fetchMock.mockResolvedValueOnce(jsonResponse(bad))
+            await expect(apiService.getVoiceContext()).rejects.toMatchObject({ status: 502 })
+        }
+        fetchMock.mockResolvedValueOnce(jsonResponse({ ...context, voices: [{ ...voice, usable: undefined }] }))
+        const pending = await apiService.getVoiceContext()
+        expect(builtinVoiceChoice(pending.voices[0], 'call')).toMatchObject({ pending: true, executable: false })
+        const speech = { ...offer, provider_id: 'fish_audio', provider_name: 'Fish Audio', model_id: 's2.1-pro',
+            selectable: true, write_allowed: true, reason: null }
+        const fish = { ...voice, provider: 'fish_audio', usable: {
+            narration: { ok: true, offer: { ...speech, surface: 'narration' } },
+            call: { ok: true, offer: { ...speech, surface: 'call' } },
+        } }
+        fetchMock.mockResolvedValueOnce(jsonResponse({ selection_version: 2, items: [fish] }))
+        const page = await apiService.listVoiceCatalog()
+        const selected = voiceFromCatalog(page.items[0])
+        expect(selected).toMatchObject({ provider: 'fish_audio', schema_version: 3, model_id: 's2.1-pro' })
+        expect(callVoiceVerdict(selected, [], page.items[0])?.call.offer?.executable).toBe(true)
+        if (selected.provider !== 'fish_audio') throw new Error('Expected the published Fish voice')
+        expect(callVoiceVerdict({ ...selected, model_id: 'drama-3' }, [], page.items[0])).toBeUndefined()
+    })
+
     it('lists a catalog page with filters and the cursor, unscoped', async () => {
         fetchMock.mockImplementation(async () => jsonResponse({
             items: [{ voice_key: 'vk_a', display_name: 'Ana', status: 'active' }, { display_name: 'broken' }],
@@ -99,7 +153,7 @@ describe('voice catalog and capabilities API (08 §5.1)', () => {
 
         const url = urlAt(0)
         expect(url.pathname).toMatch(/\/voices\/catalog$/)
-        expect(Object.fromEntries(url.searchParams)).toEqual({ language: 'es', works_in_calls: 'true', after: 'c1', limit: '20' })
+        expect(Object.fromEntries(url.searchParams)).toEqual({ language: 'es', works_in_calls: 'true', after: 'c1', limit: '20', selection_version: '2' })
         expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
         expect(page.items.map((voice) => voice.voice_key)).toEqual(['vk_a'])
         expect(page.next_cursor).toBe('c2')

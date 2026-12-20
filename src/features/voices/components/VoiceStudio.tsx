@@ -40,6 +40,7 @@ import { usePreview, usePreviewPage } from '../usePreview'
 import type { VoicePreviewInput } from '../useVoicePreview'
 import { useSamplePlayer } from '../useSamplePlayer'
 import { voiceWriteErrorMessage } from '../voiceWriteError'
+import { VoiceUseSummary } from './VoiceUseSummary'
 import { PresetCard } from './PresetCard'
 import { PresetEditor, type PresetEditorToast } from './PresetEditor'
 import { PreviewAllowanceHint, PreviewProblemNotice } from './PreviewAllowanceHint'
@@ -396,8 +397,10 @@ function SavedVoiceCard({ row, context, appLanguage, switching, deleting, onSwit
     const plan = previewPlan({ voice: row.voice, recipe: savedVoicePreview(row), wanted: [row.language_code], preferred, fallback: appLanguage })
     const texts = previewTextSet(context?.previewTexts, plan.language)
     const fish = row.provider === 'fish_audio'
+    const costsCredit = !plan.free && preview.nextCostsCredit
     const input: Omit<VoicePreviewInput, 'key'> = {
         provider: row.provider,
+        ...(row.is_global === true ? { displayedMaximum: costsCredit ? 1 : 0 } : {}),
         ...(fish ? { modelId: row.model_id ?? 'drama-3' } : {}),
         ...(fish && row.performance ? { performance: row.performance } : {}),
         voiceKey: row.voice_key,
@@ -427,7 +430,7 @@ function SavedVoiceCard({ row, context, appLanguage, switching, deleting, onSwit
             onChooseVoice={onChooseVoice}
             previewing={preview.loading}
             // A render past the free ones costs 1 credit; the voice's own sample never does (AC-P5).
-            previewCostsCredit={!plan.free && preview.nextCostsCredit}
+            previewCostsCredit={costsCredit}
             // Before it plays: once played, the sample's player says it.
             previewFree={!clip && plan.free}
             deleting={deleting}
@@ -436,6 +439,7 @@ function SavedVoiceCard({ row, context, appLanguage, switching, deleting, onSwit
             onDuplicate={onDuplicate}
             onDelete={onDelete}
         >
+            {row.is_global === true && <VoiceUseSummary voice={row} preview={plan.free ? 'freeSample' : 'render'} />}
             {clip && (
                 <PreviewPlayer
                     className="mt-3"

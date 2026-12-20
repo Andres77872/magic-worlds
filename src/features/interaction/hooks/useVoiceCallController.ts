@@ -1,4 +1,5 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
+import type { LlmSelection } from '@/shared/types/llm.types'
 import { prepareLlmDispatch } from '@/infrastructure/api/llmPreparation'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { makeRequestId } from '@/utils/uuid'
@@ -126,7 +127,7 @@ export interface VoiceCallControllerApi {
     replacedVoiceName: string | null
     /** The current reply's audio could not be played (unsupported format): it shows as text. */
     audioUnsupported: boolean
-    startCall: (budget?: VoiceStartFrame['credit_budget']) => Promise<boolean>
+    startCall: (budget?: VoiceStartFrame['credit_budget'], selection?: LlmSelection) => Promise<boolean>
     endCall: () => Promise<void>
     bargeIn: () => boolean
     mute: () => void
@@ -685,11 +686,19 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     useEffect(() => playbackRef.current?.addStateListener(handlePlaybackState), [handlePlaybackState])
 
     const handleReady = useCallback((frame: VoiceReadyFrame) => {
-        if (lifecycleRef.current !== 'connecting' && voiceSessionIdRef.current !== frame.voice_session_id) return
+        // Resume uses a snapshot. A second ready must never restart uploads
+        // or reset the confirmed total or the ceiling of a running call.
+        if (ownsCall(frame.voice_session_id)) {
+            applySegmentLimit(frame.limits)
+            if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
+            return
+        }
+        if (lifecycleRef.current !== 'connecting' || voiceSessionIdRef.current !== null
+            || typeof frame.voice_session_id !== 'string' || !frame.voice_session_id.trim()) return
         clearReadyTimeout()
         voiceSessionIdRef.current = frame.voice_session_id
         setVoiceSessionId(frame.voice_session_id)
-        setLimits(withCallUsage(frame.limits, frame.credit_usage))
+        setLimits(withCallUsage({ ...frame.limits, credit_usage: undefined }, frame.credit_usage))
         applySegmentLimit(frame.limits)
         // WS-S1: every call announces its audio; a frame without it (an older BFF build)
         // plays the default mp3 44.1 kHz format.
@@ -708,7 +717,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         setLifecycle('live')
         void acquireWakeLock()
         startUploads(frame.voice_session_id)
-    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, startUploads, setLifecycle, startCallTimer])
+    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, ownsCall, startUploads, setLifecycle, startCallTimer])
 
     const recoverTranscript = useCallback(async (voiceId: string, turn: string | null, finished: boolean) => {
         const api = apiRef.current
@@ -933,7 +942,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [clearBargeIn, ownsCall, recompute, settleTurnPhase, truncateCaption])
 
     const handleSocketError = useCallback((frame: VoiceErrorFrame) => {
-        if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
+        if (frame.voice_session_id !== undefined && !ownsCall(frame.voice_session_id)) return
+        if (frame.voice_session_id && frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
         const nextError: VoiceCallControllerError = {
             category: frame.category,
             code: frame.code || voiceErrorCode(frame.category),
@@ -954,10 +964,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         serverTurnIdRef.current = null
         clearBargeIn()
         settleTurnPhase()
-    }, [clearBargeIn, setControllerError, setLifecycle, settleTurnPhase, stopLocalResources])
+    }, [clearBargeIn, ownsCall, setControllerError, setLifecycle, settleTurnPhase, stopLocalResources])
 
     const handleEnded = useCallback((frame: VoiceEndedFrame) => {
-        if (frame.credit_usage && ownsCall(frame.voice_session_id)) setLimits(current => withCallUsage(current, frame.credit_usage))
+        if (!ownsCall(frame.voice_session_id)) return
+        if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
         stopLocalResources({ closeSocket: true })
         if (mountedRef.current) setEndReason(frame.reason)
         setLifecycle('ended')
@@ -1067,7 +1078,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         else if (lifecycleRef.current === 'disabled') setLifecycle('idle')
     }, [featureEnabled, setLifecycle])
 
-    const startCall = useCallback(async (budget?: VoiceStartFrame['credit_budget']): Promise<boolean> => {
+    const startCall = useCallback(async (budget?: VoiceStartFrame['credit_budget'], selection?: LlmSelection): Promise<boolean> => {
         // Still inside the click: let the audio element play later (iOS autoplay).
         playbackRef.current?.unlock()
         firstPlaybackAtRef.current = null
@@ -1097,6 +1108,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // getUserMedia; backend consent is still saved before voice_start/segments.
         // A new call supersedes any earlier one server-side.
         pendingEndRef.current = null
+        setLimits(null)
         const { authEpoch, accountKey, userHash } = authSession.getSnapshot()
         const owner = { authEpoch, accountKey, userHash, workspace: workspaceIdRef.current, chat: sessionId }
         callOwnerRef.current = owner
@@ -1150,7 +1162,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
                 : api.saveVoiceConsent(consentSessionId)
             const consent = await (attestationRef.current?.withAttestation(saveConsent) ?? saveConsent())
             if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission' || callOwnerRef.current !== owner) return false
-            setLimits(consent.limits)
+            setLimits({ ...consent.limits, credit_usage: undefined })
             applySegmentLimit(consent.limits)
         } catch (consentError) {
             if (callOwnerRef.current !== owner) return false
@@ -1170,7 +1182,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         profilePreparationRef.current = preparation
         let llm: VoiceStartFrame['llm']
         try {
-            const materialize = await prepareLlmDispatch('callbot', preparation.signal)
+            const materialize = await prepareLlmDispatch('callbot', preparation.signal, selection)
             if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission' || callOwnerRef.current !== owner) return false
             const prepared = materialize()
             if (prepared.credentials) throw new Error('FEATURE_BYOK_DISABLED')

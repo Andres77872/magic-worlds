@@ -5,6 +5,7 @@ import { ImageProfilesView } from './ImageProfilesView'
 import { emptyRootConsole, rootConsole } from './imageProfileFixtures'
 import { draftFrom, emptyDraft, withModel } from './imageProfileModel'
 import type { ImageProfilesConsole } from './useImageProfilesConsole'
+import { cardOffer, publication } from '@/features/admin/builtin/builtinAdminFixtures'
 
 /** Just enough local state to open the editor, confirm an archive and move the defaults. */
 function PageDemo({ state: initial }: { state: ImageProfilesConsole }) {
@@ -13,6 +14,13 @@ function PageDemo({ state: initial }: { state: ImageProfilesConsole }) {
     const [list, setList] = useState<ImageProfileList | null>(initial.list)
     const state: ImageProfilesConsole = {
         ...initial, editor, confirm, list,
+        review: confirm ? {
+            action: 'archive', name: confirm.name, cancel: () => setConfirm(null), failed: false,
+            retry: () => setConfirm(confirm), approve: () => setConfirm(null),
+            result: { ...publication, action: 'archive', changes: ['removed'], affected_features: [],
+                before: [{ ...cardOffer, name: confirm.name, model_id: confirm.model_id, model_key: confirm.model_id,
+                    provider_id: confirm.provider, provider_name: confirm.provider }], after: [] },
+        } : null,
         actions: {
             ...initial.actions,
             openCreate: () => setEditor({ mode: 'create', profile: null, draft: emptyDraft(initial.catalog), propsKey: 1, propsValid: true }),

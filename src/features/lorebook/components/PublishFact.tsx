@@ -28,7 +28,7 @@ export function PublishFact({ fact, workspaceId }: { fact: LocalFact; workspaceI
         setBusy(true)
         setError('')
         try {
-            const head = readSavedLorebook(await api.getLorebook(target), target)
+            const head = readSavedLorebook(await api.getLorebookDraft(target), target)
             if (!authSession.isCurrent(owner) || !isCurrent(workspace)) return
             const scope = draftStorageScope(userHash ?? owner.userHash, workspaceId ?? selectedWorkspaceId)
             const checkpoint = openLorebookDraft(scope, '', head, () => head)

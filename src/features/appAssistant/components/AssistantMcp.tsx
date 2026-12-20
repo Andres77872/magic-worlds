@@ -6,7 +6,7 @@ import type { ApiService } from '@/infrastructure/api'
 import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpGroup, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { MCP_ONLY_GROUPS, TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
 import { useAssistantPages } from '../hooks/useAssistantPages'
-import { MCP_REQUIRES, withoutMcpGroup } from '../toolCatalog'
+import { isMcpEditGroup, mcpDependencyMet, withoutMcpGroup } from '../toolCatalog'
 import { AssistantPageControls } from './AssistantPageControls'
 import { AssistantToolGroup } from './AssistantToolGroup'
 
@@ -15,6 +15,7 @@ type Group = keyof AssistantToolsets
 type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean }
 
 const groups = Object.keys(TOOLSET_SOURCES) as Group[]
+const collectionGroups = ['collections_read', 'collections_edit', 'collection_members_edit'] as const
 const isMcpOnly = (group: McpGroup): group is typeof MCP_ONLY_GROUPS[number] => (MCP_ONLY_GROUPS as readonly string[]).includes(group)
 
 function useCopy() {
@@ -69,19 +70,19 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
             : key === 'novels_read' ? scope : access.novel_scope })
     }
     // Collection groups have no Assistant switch, but listing a collection names its cards.
-    const offered = (key: McpGroup) => isMcpOnly(key)
+    // Accepting follows the edit groups it is shared with.
+    const offered = (key: McpGroup) => key === 'changes_accept' || (isMcpOnly(key)
         ? policy.toolsets.cards_read && capabilities.sources.includes('library')
         : policy.toolsets[key] && capabilities.sources.includes(TOOLSET_SOURCES[key])
-            && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit)
+            && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit))
     const switchFor = (key: McpGroup) => {
         const checked = access?.groups.includes(key) ?? false
-        const requires = MCP_REQUIRES[key]
         const available = offered(key)
-        const needsRead = requires && !access?.groups.includes(requires)
+        const needs = !mcpDependencyMet(key, access?.groups ?? [])
         const unavailable = isMcpOnly(key) ? copy('needsCards') : copy('disabled')
         return <AssistantToolGroup key={key} mcp group={key} checked={checked}
-            disabled={busy || disabled || !checked && (!available || needsRead)}
-            description={!available ? unavailable : needsRead ? copy('needsRead') : undefined}
+            disabled={busy || disabled || !checked && (!available || needs)}
+            description={!available ? unavailable : needs ? copy(key === 'changes_accept' ? 'needsEdit' : 'needsRead') : undefined}
             onChange={value => toggle(key, value)} />
     }
     return <div className="space-y-4 font-ui text-label text-parchment-200">
@@ -104,7 +105,14 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
                 <h4 id="mcp-collections" className="font-semibold text-parchment-50">{copy('collections')}</h4>
                 <p>{copy('collectionsHint')}</p>
                 <div className="grid items-start gap-2 sm:grid-cols-2">
-                    {MCP_ONLY_GROUPS.map(switchFor)}
+                    {collectionGroups.map(switchFor)}
+                </div>
+            </section>
+            <section aria-labelledby="mcp-accept" className="space-y-2">
+                <h4 id="mcp-accept" className="font-semibold text-parchment-50">{copy('accepting')}</h4>
+                <p>{copy('acceptingHint')}</p>
+                <div className="grid items-start gap-2 sm:grid-cols-2">
+                    {switchFor('changes_accept')}
                 </div>
             </section>
             {access.groups.includes('novels_read') && <div className="space-y-2">
@@ -123,7 +131,7 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
                 <Button variant="secondary" disabled={busy || disabled || (current.version > 0 && !current.groups.length)}
                     onClick={() => void save({ ...current, groups: [], novel_scope: null })}>{copy('revoke')}</Button>
             </div>
-            {(current.mixed || current.groups.some(g => (g === 'cards_edit' || g === 'lorebooks_edit') && policy.toolsets[g])) &&
+            {(current.mixed || current.groups.some(g => isMcpEditGroup(g) && (isMcpOnly(g) || policy.toolsets[g]))) &&
                 <Reviews key={current.version + ':' + revision} api={api} disabled={busy || !!draft || !!disabled} />}
         </>}
     </div>
@@ -131,6 +139,7 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
 
 function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
     const copy = useCopy()
+    const { t, i18n } = useTranslation()
     const load = useCallback((signal: AbortSignal, cursor?: string) => api.listMcpOperations(signal, cursor), [api])
     const page = useAssistantPages(load, { immediate: true })
     const rows = page.value?.operations
@@ -140,9 +149,9 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
     const decide = async (item: McpOperation, approve: boolean) => {
         setBusy(true); setError(false)
         try {
-            await api.decideMcpOperation(item, approve, approve && confirmed.includes(item.review_hash))
+            const decided = await api.decideMcpOperation(item, approve, approve && confirmed.includes(item.review_hash))
             page.update(before => ({ ...before, operations: before.operations.flatMap(row =>
-                row !== item ? [row] : approve ? [{ ...row, state: 'approved' as const }] : []) }))
+                row !== item ? [row] : decided ? [decided] : []) }))
         } catch { setError(true) } finally { setBusy(false) }
     }
     return <section className="space-y-3">
@@ -156,8 +165,11 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
             return <article key={row.review_hash} className="space-y-3 rounded-lg bg-ink-700 p-4">
                 <h4 className="break-words font-semibold">{row.title ?? row.target.kind}</h4>
                 <p className="break-all font-mono text-caption">{row.target.kind} · {row.target.id ?? copy('create')}</p>
-                {row.group === 'cards_edit' && row.target.id && <p>
-                    {copy(row.target.kind === 'adventure_template' ? 'direct' : 'draft')}
+                {row.group === 'cards_edit' && <p>{copy(row.target.id ? 'draft' : 'created')}</p>}
+                {row.group === 'lorebooks_edit' && row.target.id && <p>{copy('lorebookDraft')}</p>}
+                {(row.group === 'collections_edit' || row.group === 'collection_members_edit') && <p>{copy('organizes')}</p>}
+                {row.expires_at && <p className="text-caption text-parchment-300">
+                    {t('appAssistantTools.mcp.expires', { date: new Date(row.expires_at).toLocaleString(i18n.language) })}
                 </p>}
                 {row.changes.map((change, index) => <div key={index} className="space-y-1">
                     <p className="break-all font-mono">{[change.op, change.id, change.field].filter(Boolean).join(' · ')}</p>
@@ -166,7 +178,7 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
                         <pre dir="auto" className="whitespace-pre-wrap break-words rounded-md bg-ink-900 p-3 font-ui">{JSON.stringify(change[key], null, 2)}</pre>
                     </div>)}
                 </div>)}
-                {row.state === 'approved' ? <p role="status">{copy('approved')}</p> : deletes &&
+                {row.state === 'approved' ? <p role="status">{copy(row.decided_by === 'app' ? 'acceptedByApp' : 'approved')}</p> : deletes &&
                     <SwitchRow checked={checked} label={copy('confirm')} disabled={disabled || busy || page.loading}
                         onChange={value => setConfirmed(values => value ? [...values, row.review_hash] : values.filter(v => v !== row.review_hash))} />}
                 <div className="flex flex-wrap gap-2">

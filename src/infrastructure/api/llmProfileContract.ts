@@ -1,6 +1,6 @@
 /** Reject private configuration before any profile response reaches application state. */
 import { isCustomProvider } from '@/shared/llmCustomProvider'
-import { isLlmResolutionSource } from '@/shared/types/llm.types'
+import { isLlmFeature, isLlmResolutionSource } from '@/shared/types/llm.types'
 const PRIVATE_FIELDS = new Set([
     'credentials', 'api_key', 'provider_key', 'secret', 'secret_ref', 'secret_alias',
     'base_url', 'url', 'headers', 'authorization', 'api_info', 'env', 'graph', 'agt',
@@ -91,8 +91,6 @@ export function assertEffectiveLlmProfile(value: unknown): void {
     }
 }
 
-const LLM_FEATURES = new Set(['card_generation', 'card_assistant', 'novel', 'novel_assistant', 'chat_adventure', 'chat_character', 'chat_group',
-    'lorebook_assistant', 'lorebook_extraction', 'image_prompt', 'theme_song_writer', 'callbot', 'app_assistant', 'moderation'])
 const PAYER_COUNT_KEYS = ['platform', 'user_byok', 'unattributed']
 
 function hasExactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -114,7 +112,7 @@ export function assertLlmCapacityUsage(value: unknown): void {
         if (!hasExactKeys(item, ['operation', 'features', 'byok_enabled', 'app_credit_billed', 'today', 'month'])
             || typeof item.operation !== 'string' || !/^[a-z0-9_]{1,64}$/.test(item.operation) || seen.has(item.operation)
             || !Array.isArray(item.features) || item.features.length === 0
-            || item.features.some(feature => typeof feature !== 'string' || !LLM_FEATURES.has(feature))
+            || item.features.some(feature => typeof feature !== 'string' || !isLlmFeature(feature))
             || typeof item.byok_enabled !== 'boolean' || typeof item.app_credit_billed !== 'boolean') throw invalid()
         seen.add(item.operation)
         for (const period of [item.today, item.month]) {
@@ -145,7 +143,7 @@ export function assertLlmProfileCompatibility(value: unknown): void {
     const seen = new Set<string>()
     for (const row of value.features) {
         if (!hasExactKeys(row, ['feature', 'roles', 'compatible', 'issue']) || typeof row.feature !== 'string'
-            || !LLM_FEATURES.has(row.feature) || seen.has(row.feature) || typeof row.compatible !== 'boolean'
+            || !isLlmFeature(row.feature) || seen.has(row.feature) || typeof row.compatible !== 'boolean'
             || !Array.isArray(row.roles) || row.roles[0] !== 'primary' || new Set(row.roles).size !== row.roles.length
             || row.roles.some(role => typeof role !== 'string' || !LLM_ROLES.has(role))
             || (row.compatible ? row.issue !== null : !isIssue(row.issue))) throw invalid()

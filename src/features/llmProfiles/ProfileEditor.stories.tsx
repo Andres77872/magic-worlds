@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ProfileEditor } from './ProfileEditor'
-import { appStorytellerDetail, appWriterDraftDetail, editorState, idleTest } from './llmProfileFixtures'
+import { appStorytellerDetail, appWriterDraftDetail, catalogModels, editorState, idleTest } from './llmProfileFixtures'
 
 const activities = [
     { feature: 'chat_adventure' as const, name: 'Adventure chat' }, { feature: 'chat_character' as const, name: 'Character chat' },
@@ -41,3 +41,15 @@ export const NewModel: Story = { args: { state: editorState(null) } }
 export const NeverPublished: Story = { args: { state: editorState(appWriterDraftDetail), defaultStep: 'publish' } }
 /** The server refused the save. */
 export const SaveRefused: Story = { args: { state: editorState(appStorytellerDetail, { unsaved: true, error: 'The model was changed elsewhere. Reload it and try again.' }) } }
+
+/** A previous publication contains a field that this version cannot edit. */
+const newer = structuredClone(appStorytellerDetail)
+Object.assign(newer.draft_config!.roles.primary.settings, { future_control: 'preserved' })
+export const NewerProfile: Story = { args: { state: editorState(newer) } }
+
+/** The active catalog has narrower sampling limits than the published draft. */
+const changed = structuredClone(catalogModels)
+changed[0].metadata.parameters.temperature = { minimum: 0, maximum: 0.8, allowed_values: [], exclusive_with: ['top_p'] }
+export const ChangedParameterRange: Story = {
+    args: { state: editorState(appStorytellerDetail, { modelOf: key => changed.find(item => item.catalog_model_key === key) }) },
+}

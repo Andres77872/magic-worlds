@@ -65,6 +65,7 @@ import { llmProfilesEs } from './llmProfiles'
 import { aiModelsEs } from './aiModels'
 import { aiSettingsEs } from './aiSettings'
 import { imageProfilesEs } from './imageProfiles'
+import { builtinAdminEs } from './builtinAdmin'
 import { adminVoicesEs } from './adminVoices'
 import { workspacesEs } from './workspaces'
 import { libraryEs, workspaceUiEs } from './library'
@@ -99,6 +100,7 @@ export const es = {
     aiModels: aiModelsEs,
     aiSettings: aiSettingsEs,
     imageProfiles: imageProfilesEs,
+    builtinAdmin: builtinAdminEs,
     workspaces: workspacesEs,
     library: libraryEs,
     workspaceUi: workspaceUiEs,
@@ -276,12 +278,12 @@ export const es = {
                 emptyTitle: 'No hay lorebooks adjuntos',
                 emptyDescription: 'Adjunta lorebooks para que sus entradas enlazadas estén disponibles en futuras respuestas.',
                 linked: 'Enlazado',
-                linkedDescription: 'Sigue las ediciones del lorebook guardado',
+                linkedDescription: 'Sigue el lorebook cada vez que lo publicas',
                 unknownLorebook: 'Lorebook no disponible',
                 removeAria: 'Quitar {{name}}',
                 drawerEyebrow: 'Lorebooks',
                 drawerTitle: 'Agregar lorebooks',
-                drawerHint: 'Los lorebooks enlazados siguen futuras ediciones en tu biblioteca.',
+                drawerHint: 'Los lorebooks enlazados siguen cada versión que publicas en tu biblioteca.',
                 searchPlaceholder: 'Buscar lorebooks…',
                 inSession: 'Adjunto',
                 noLorebooks: 'Aún no hay lorebooks guardados',
@@ -381,7 +383,6 @@ export const es = {
                         draft: 'borrador',
                     },
                     notices: {
-                        updated: 'Lorebook actualizado.',
                         created: 'Lorebook creado.',
                         updatedByAssistant: 'Lorebook actualizado por el asistente.',
                         createdByAssistant: 'Lorebook creado por el asistente.',
@@ -651,7 +652,7 @@ export const es = {
                 },
                 attachPanel: {
                     title: 'Adjuntos',
-                    description: 'Los adjuntos deciden dónde está activo este compendio. Los adjuntos vinculados siguen las ediciones futuras; las instantáneas permanecen congeladas.',
+                    description: 'Los adjuntos deciden dónde está activo este compendio. Los adjuntos vinculados siguen cada versión que publicas; las instantáneas permanecen congeladas.',
                     emptyTitle: 'Aún no hay destinos adjuntos.',
                     emptyDescription: 'Adjunta este lorebook globalmente o a un id de destino específico.',
                     globalDefault: 'Predeterminado global',
@@ -663,7 +664,7 @@ export const es = {
                     attach: 'Adjuntar destino',
                     saveFirst: 'Guarda antes de adjuntar',
                     snapshotMode: 'Congelado al momento de adjuntar',
-                    linkedMode: 'Sigue las ediciones guardadas del compendio',
+                    linkedMode: 'Sigue el compendio cada vez que lo publicas',
                     snapshotBadge: 'Instantánea',
                     linkedBadge: 'Vinculado',
                     targets: {
@@ -688,6 +689,29 @@ export const es = {
                     emptyTitle: 'Da forma a este lorebook con palabras',
                     emptyDescription: 'Pregunta sobre este lorebook o pide cambios para revisarlos antes de guardar.',
                     composerPlaceholder: 'Escribe un mensaje…',
+                },
+                drafts: {
+                    save: 'Guardar borrador',
+                    publish: 'Publicar',
+                    publishing: 'Publicando…',
+                    discard: 'Descartar borrador',
+                    pending: 'Estás editando un borrador. Los chats y las nuevas instantáneas usan el lorebook publicado hasta que publiques.',
+                    saved: 'Borrador guardado. Publícalo cuando quieras que los chats lo usen.',
+                    published: 'Lorebook publicado. Los chats y las nuevas instantáneas ya lo usan.',
+                    discarded: 'Borrador descartado. El editor muestra el lorebook publicado.',
+                    publishFailed: 'No se pudo publicar el lorebook.',
+                    discardFailed: 'No se pudo descartar el borrador.',
+                    saveFirst: 'Guarda el borrador antes de publicar.',
+                    stale: 'El lorebook publicado cambió después de empezar este borrador, por ejemplo porque una historia añadió un hecho. Actualiza el borrador antes de publicar.',
+                    update: 'Actualizar borrador',
+                    updated: 'El borrador se actualizó con el lorebook publicado.',
+                    conflictTitle: 'Cambiaron tanto el borrador como el lorebook publicado',
+                    conflictHelp: 'Algunos cambios de tu borrador y del lorebook publicado afectan a los mismos campos. Conserva tu borrador sobre el lorebook publicado, o descarta el borrador y continúa desde el publicado.',
+                    yours: 'Tu borrador',
+                    publishedVersion: 'Lorebook publicado',
+                    keepMine: 'Conservar mi borrador',
+                    discardTitle: '¿Descartar este borrador?',
+                    discardBody: 'Se eliminan el borrador guardado y los cambios sin guardar. El lorebook publicado no cambia.',
                 },
                 review: {
                     propose: 'Proponer cambios', modeHelp: 'Desactivado: preguntar sin editar. Activado: revisar cada propuesta antes de aplicarla.',
@@ -1654,7 +1678,7 @@ export const es = {
                     items: {
                         core: {
                             title: 'Cartas y chat uno a uno',
-                            current: 'Están implementados los creadores de personajes, mundos y objetos con campos guiados, borradores e historial de versiones, consejos de escritura y un asistente de cartas integrado, las bibliotecas privadas, la descarga de imágenes de cartas y el chat uno a uno.',
+                            current: 'Están implementados los creadores de personajes, mundos, objetos y aventuras con campos guiados, borradores e historial de versiones, consejos de escritura y un asistente de cartas integrado, las bibliotecas privadas, la descarga de imágenes de cartas y el chat uno a uno.',
                             next: 'Terminar las pruebas del chat uno a uno, lograr que las imágenes descargadas de cartas incluyan siempre los retratos privados y mostrar qué cartas influyeron en una respuesta.',
                             decision: 'Si el estado de los objetos y los ajustes de director pasarán a ser campos propios de las cartas.',
                         },
@@ -2000,7 +2024,7 @@ export const es = {
                         },
                         save: {
                             title: 'Guarda un borrador y publícalo',
-                            body: 'La vista previa se actualiza mientras editas. Una carta nueva se guarda al crearla. Después, los cambios en un personaje, mundo u objeto quedan en un borrador privado: elige Guardar borrador y luego Publicar para convertirlo en la carta activa y añadir una versión. Con Historial de versiones puedes restaurar una versión anterior. Las aventuras se guardan al actualizarlas.',
+                            body: 'La vista previa se actualiza mientras editas. Una carta nueva se guarda al crearla. Después, los cambios en un personaje, mundo, objeto o aventura quedan en un borrador privado: elige Guardar borrador y luego Publicar para convertirlo en la carta activa y añadir una versión. Las aventuras nuevas parten de la versión publicada. Con Historial de versiones puedes restaurar una versión anterior.',
                         },
                     },
                     play: {
@@ -2182,7 +2206,7 @@ export const es = {
                     writing: {
                         lorebooks: {
                             title: 'Los lorebooks son memoria reutilizable',
-                            body: 'Crea entradas con claves de activación, adjunta el libro donde corresponda y usa la vista previa para comprobar coincidencias y presupuestos de tokens. Revisa las propuestas del asistente antes de aplicarlas.',
+                            body: 'Crea entradas con claves de activación, adjunta el libro donde corresponda y usa la vista previa para comprobar coincidencias y presupuestos de tokens. Revisa las propuestas del asistente antes de aplicarlas. Una vez guardado, los cambios del lorebook esperan en un borrador privado: los chats y las nuevas instantáneas usan el lorebook publicado hasta que eliges Publicar.',
                         },
                         novels: {
                             title: 'Escribe escenas en Story Studio',
@@ -3913,7 +3937,6 @@ export const es = {
                     back: 'Atrás',
                     creationEyebrow: 'Creación',
                     studio: {
-                        update: 'Actualizar',
                         sectionsNav: 'Secciones',
                     },
                     formActions: {
@@ -4570,7 +4593,6 @@ export const es = {
                     },
                     actions: {
                         createAdventure: 'Crear aventura',
-                        updateAdventure: 'Actualizar aventura',
                     },
                     groups: {
                         opening: 'Cómo comienza la aventura.',

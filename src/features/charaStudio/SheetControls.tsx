@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { Button, Callout, Field, Icon, IconButton, Input, Textarea, cx } from '@/ui/primitives'
 import { CELL_EPSILON, type SheetCell, type VisualResource } from '@/shared/types/characterVisual.types'
-import { grid, markerName, type Template } from './studioModel'
+import { ImageCrop } from './ImageCanvas'
+import { grid, figureNumberKey, markerName, type Template } from './studioModel'
 import type { Sheet } from './useSheet'
 
 interface Props {
@@ -18,7 +19,7 @@ export function SheetControls(props: Props) {
     const { t } = useTranslation()
     const { image, sheet, disabled, onSave } = props
     const { position, markers, cells, draft, adjusting, setAdjusting } = sheet
-    const label = image.kind === 'poses' ? 'poseNumber' : image.kind === 'expressions' ? 'expressionNumber' : 'figureNumber'
+    const label = figureNumberKey(image.kind)
     const updateMarkers = async (remove?: number) => {
         const next = [...markers]
         if (remove !== undefined) next.splice(remove, 1)
@@ -28,10 +29,13 @@ export function SheetControls(props: Props) {
     }
     return <div className="space-y-3">
         <div className="flex items-center gap-2 rounded-lg border border-line bg-ink-900 p-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-ember-500 text-body font-bold text-on-ember">{position}</span>
+            {sheet.cell && image.kind === 'expressions'
+                ? <ImageCrop id={image.asset_id} cell={sheet.cell} className="h-16 w-14 shrink-0 rounded-md" />
+                : <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-ember-500 text-body font-bold text-on-ember">{position}</span>}
             <div className="min-w-0 flex-1">
-                <div className="text-caption text-parchment-300">{t('charaStudio.selection')}</div>
                 <p role="status" className="font-semibold">{t('charaStudio.' + label, { n: position })}</p>
+                <p className="text-caption text-parchment-200">{t(image.kind === 'expressions' && image.cells?.length && !adjusting && !draft
+                    ? 'charaStudio.preserveOthers' : 'charaStudio.selection')}</p>
             </div>
             <IconButton label={t('charaStudio.prev')} disabled={position <= 1 || !!draft} onClick={() => sheet.choose(position - 1)}>
                 <Icon icon={ChevronLeft} />
@@ -41,7 +45,7 @@ export function SheetControls(props: Props) {
             </IconButton>
         </div>
         {(!image.cells?.length || adjusting) ? <GridControls {...props} /> : <>
-            {!draft && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setAdjusting(cells)}>
+            {!draft && image.kind !== 'expressions' && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setAdjusting(cells)}>
                 {t('charaStudio.adjustCells')}
             </Button>}
             {markers.map((marker, index) => marker.position !== position || index === draft?.index ? null
@@ -103,7 +107,7 @@ function GridControls({ sheet, image, slot, disabled, onSave }: Props) {
     const overlap = cells.some((a, index) => cells.some((b, other) => index < other &&
         Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > CELL_EPSILON &&
         Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > CELL_EPSILON))
-    const good = cells.length > 0 && cells.every(valid) && !overlap
+    const good = !sheet.inspect && cells.length > 0 && cells.every(valid) && !overlap
     const change = (key: keyof SheetCell, n: number) => {
         setAdjusting(cells.map((item, i) => i !== position - 1 ? item : { ...item, [key]: n / 100 }))
     }
@@ -111,18 +115,25 @@ function GridControls({ sheet, image, slot, disabled, onSave }: Props) {
         if (good && await onSave({ ...image, cells })) setAdjusting(undefined)
     }
     return <div className="space-y-3">
-        <p className="text-label text-parchment-200">{t('charaStudio.verify')}</p>
+        {image.kind === 'expressions' && !image.cells?.length &&
+            <p className="text-label font-semibold text-ember-300">{t('charaStudio.adjustFacesFirst')}</p>}
+        {sheet.suggested && !sheet.adjusting && sheet.suggested.tightPairs.length > 0
+            ? <Callout tone="warning">{t('charaStudio.tightBounds', { pairs: sheet.suggested.tightPairs.join(', ') })}</Callout>
+            : <p className="text-label text-parchment-200">{t(sheet.suggested && !sheet.adjusting
+                ? 'charaStudio.suggestedBounds' : 'charaStudio.verify')}</p>}
         {cell && <div className="grid grid-cols-2 gap-2">
-            {(['x', 'y', 'width', 'height'] as const).map(key => <Field key={`${position}-${key}-${reset}`} label={t('charaStudio.' + key)}>
-                <Input type="number" min={0} max={100} step="any" defaultValue={Number((cell[key] * 100).toFixed(4))}
+            {(['x', 'y', 'width', 'height'] as const).map(key => <Field key={`${position}-${key}-${reset}-${!!sheet.suggested}`} label={t('charaStudio.' + key)}>
+                <Input type="number" disabled={disabled || sheet.inspect} min={0} max={100} step="any" defaultValue={Number((cell[key] * 100).toFixed(4))}
                     onChange={e => change(key, Number(e.target.value))} />
             </Field>)}
         </div>}
-        {!good && <Callout tone="warning" role="alert">{t(overlap ? 'charaStudio.overlap' : 'llmProfiles.recovery.VISUAL_CELL_INVALID')}</Callout>}
+        {!good && !sheet.inspect && <Callout tone="warning" role="alert">{t(overlap ? 'charaStudio.overlap' : 'llmProfiles.recovery.VISUAL_CELL_INVALID')}</Callout>}
         <Button size="sm" full disabled={!good || disabled} onClick={() => void save()}>{t('charaStudio.confirmGrid')}</Button>
         <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={() => { setAdjusting(grid(slot.columns, slot.rows)); setReset(v => v + 1) }}>{t('charaStudio.resetGrid')}</Button>
-            {image.cells && <Button size="sm" variant="ghost" onClick={() => setAdjusting(undefined)}>{t('charaStudio.cancel')}</Button>}
+            {sheet.suggested && sheet.adjusting && <Button size="sm" variant="secondary" disabled={disabled}
+                onClick={() => { setAdjusting(undefined); setReset(v => v + 1) }}>{t('charaStudio.restoreBounds')}</Button>}
+            <Button size="sm" variant="ghost" disabled={disabled || sheet.inspect} onClick={() => { setAdjusting(grid(slot.columns, slot.rows)); setReset(v => v + 1) }}>{t('charaStudio.resetGrid')}</Button>
+            {!!image.cells?.length && <Button size="sm" variant="ghost" onClick={() => setAdjusting(undefined)}>{t('charaStudio.cancel')}</Button>}
         </div>
     </div>
 }

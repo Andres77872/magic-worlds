@@ -1,4 +1,4 @@
-import { TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets, type McpGroup } from '@/shared/types/appAssistantTools.types'
+import { MCP_EDIT_GROUPS, TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets, type McpGroup } from '@/shared/types/appAssistantTools.types'
 
 export type ToolGroup = keyof AssistantToolsets
 
@@ -58,8 +58,9 @@ export const MCP_ACTIONS = {
     novels_read: contentActions,
     conversations_read: ['context', 'search', 'read'],
     collections_read: ['context', 'search', 'read'],
-    collections_edit: ['context', 'create', 'update', 'delete'],
-    collection_members_edit: ['context', 'add', 'remove', 'move'],
+    collections_edit: ['context', 'create', 'update', 'delete', 'list', 'status', 'apply', 'cancel'],
+    collection_members_edit: ['context', 'add', 'remove', 'move', 'list', 'status', 'apply', 'cancel'],
+    changes_accept: ['context', 'list', 'accept'],
 } satisfies Record<McpGroup, readonly string[]>
 
 /** What each MCP group needs shared first. Removing a group also removes what depends on it. */
@@ -68,8 +69,18 @@ export const MCP_REQUIRES: Partial<Record<McpGroup, McpGroup>> = {
     collections_edit: 'collections_read', collection_members_edit: 'collections_read',
 }
 
+export const isMcpEditGroup = (group: McpGroup): group is typeof MCP_EDIT_GROUPS[number] =>
+    (MCP_EDIT_GROUPS as readonly string[]).includes(group)
+
+/** Whether a group's dependency is shared. Accepting changes needs at least one edit group. */
+export function mcpDependencyMet(group: McpGroup, groups: readonly McpGroup[]): boolean {
+    if (group === 'changes_accept') return groups.some(isMcpEditGroup)
+    const requires = MCP_REQUIRES[group]
+    return !requires || groups.includes(requires)
+}
+
 export function withoutMcpGroup(groups: readonly McpGroup[], removed: McpGroup): McpGroup[] {
     const kept = groups.filter(group => group !== removed)
-    const orphan = kept.find(group => MCP_REQUIRES[group] && !kept.includes(MCP_REQUIRES[group]))
+    const orphan = kept.find(group => !mcpDependencyMet(group, kept))
     return orphan ? withoutMcpGroup(kept, orphan) : kept
 }

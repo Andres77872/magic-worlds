@@ -3,6 +3,7 @@ import { fixtureContext } from '@/features/credits/credit.fixtures'
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { publishedCardOnly, publishedScene } from '@/test/fixtures/builtinScene'
 import { i18n } from '@/app/i18n'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
 import { authSession } from '@/infrastructure/api/authSession'
@@ -41,6 +42,24 @@ describe('ChatImageControl', () => {
         const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
         expect(panel.getByRole('option', { name: /GPT Image 2.5 Flare.*Text 1 · With reference 2 cr/ })).toBeVisible()
         expect(panel.getByRole('option', { name: /Krea 2 Turbo.*2 cr/ })).not.toHaveTextContent('With reference')
+    })
+
+    it('shows the scene rate alone for adventures, even when the model also supports references and cards', () => {
+        const profile = publishedScene(gptProfile)
+        renderControl({ forCharacterScene: false, profileId: profile.profile_id, profiles: [profile, publishedScene()] })
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
+        const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
+        const choice = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai.*1 cr/ })
+        expect(choice).not.toHaveTextContent(/With reference|Card/)
+    })
+
+    it('names the saved card profile and the actual scene model without offering card-only execution', () => {
+        const card = publishedCardOnly()
+        const scene = publishedScene()
+        renderControl({ profiles: [scene], known: [card, scene], defaultOpen: true,
+            problem: { code: 'unsupported_use', profile_id: card.profile_id, source: 'user_default' } })
+        expect(screen.getByText(/Gemini Flash Image.*saved for card images.*Krea 2 Turbo.*2 cr/)).toBeVisible()
+        expect(screen.getByRole('option', { name: /Gemini Flash Image/ })).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('toggles scene images and hides the model chip while they are off', () => {

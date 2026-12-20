@@ -14,7 +14,7 @@
  */
 import { useState } from 'react'
 import type { ImageProfile } from '@/shared'
-import { chatModels, useChatModels, type ChatModelsStore, type ChatRef } from '@/shared/ai/chatModels'
+import { chatModels, chatSelection, useChatModels, type ChatModelsStore, type ChatRef } from '@/shared/ai/chatModels'
 import type { ChatImageChoice } from './useAdventureChatSocket'
 
 export type ChatImageSessionKind = 'adventure' | 'character'
@@ -121,12 +121,12 @@ export function useChatImageSettings(kind: ChatImageSessionKind, sessionId: stri
         current = { key, enabled: readChatImagesEnabled(kind, sessionId) }
         setState(current)
     }
-    const kept = useChatModels(chat, store)
+    const kept = chatSelection(useChatModels(chat, store), 'image')
 
     return {
         enabled: current.enabled,
-        profileId: kept.imageProfileId,
-        saving: kept.savingImage,
+        profileId: kept.profileId,
+        saving: kept.saving,
         setEnabled: enabled => {
             writeChatImagesEnabled(kind, sessionId, enabled)
             setState({ key, enabled })

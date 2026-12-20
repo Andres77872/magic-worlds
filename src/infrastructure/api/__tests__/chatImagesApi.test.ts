@@ -47,6 +47,24 @@ describe('chat message images API', () => {
         expect(JSON.parse(String(init.body))).toEqual({ prompt: 'A lantern-lit bridge.' })
     })
 
+    it('marks an approved image so a legacy worker cannot ignore the revision', async () => {
+        const fetchMock = vi.fn(async () => jsonResponse({ generation }, 202))
+        vi.stubGlobal('fetch', fetchMock)
+        const approval = { profileVersion: 3, maxCredits: 2, requestId: 'scene-2', referenceCount: 0, offeringRevision: 'b'.repeat(64) }
+        const payload = { image_profile_id: 'krea', source_job_id: 'old' }
+        await apiService.withWorkspace(TEST_WORKSPACE_ID).generateChatMessageImage('adventure-sessions', 3, 71, payload, approval)
+        const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+        const headers = new Headers(init.headers)
+        expect(headers.get('X-Offering-Revision')).toBe(approval.offeringRevision)
+        expect(headers.get('X-Image-Reference-Count')).toBe('0')
+        expect(headers.get('X-Credit-Request')).toBe(approval.requestId)
+        expect(headers.get('X-Request-Id')).toBe(approval.requestId)
+        expect(headers.get('X-Image-Profile-Version')).toBe('3')
+        expect(headers.get('X-Credit-Max')).toBe('2')
+        expect(JSON.parse(String(init.body))).toEqual({ ...payload, selection_version: 2 })
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
     it.each([0, 2, 4])('sends a scoped, replayable approval for a reference at %i credits', async maxCredits => {
         const fetchMock = vi.fn(async () => jsonResponse({ generation }, 202))
         vi.stubGlobal('fetch', fetchMock)

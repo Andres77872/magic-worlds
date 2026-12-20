@@ -36,6 +36,12 @@ export interface Adventure {
     theme_song_url?: string
     visibility?: CardVisibility
     original_creator?: CardActor
+    /** Template only: newest published version pointer (read-only; 0/absent when none is published yet). */
+    latest_version_id?: string | null
+    latest_version_number?: number
+    /** Template only, owner reads: true when there are unpublished draft edits. */
+    has_draft?: boolean
+    draft_updated_at?: string | null
     /**
      * The adventure's own cloned cards (persona/cast/world/scenario), captured when
      * the session was started. Editing this copy never affects the original library

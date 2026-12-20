@@ -6,6 +6,7 @@ import { authSession } from '@/infrastructure/api/authSession'
 import { providerKeyVault, textKeyEndpoint } from '@/infrastructure/api/providerKeyVault'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { contextServer, rootContext } from '@/test/aiContextServer'
+import { builtinText } from '@/test/fixtures/builtinText'
 import { ActivityRows } from './ActivityRows'
 
 // A provider key only travels over HTTPS.
@@ -148,5 +149,39 @@ describe('the app’s assignment', () => {
         expect(payload.feature_profiles.app_assistant).toBe(server.named('App plain').profile_id)
         // What was assigned before is kept.
         expect(payload.feature_profiles.novel).toBe(server.named('App novelist').profile_id)
+    })
+})
+
+describe('builtin activity changes', () => {
+    it('restores a mixed group by intention and verifies a partially refused undo', async () => {
+        const initial = builtinText()
+        const { server, pick } = await renderRows(contextServer(initial))
+        const targets = initial.activities.filter(item => item.group === 'roleplay').map(item => item.feature)
+        const lyra = server.named('Lyra')
+        await pick('Roleplay chats', /Always use this model.*Lyra|Lyra.*Always use this model/)
+        await waitFor(() => expect(server.api.pickAiModelFor).toHaveBeenCalledExactlyOnceWith(targets, lyra.profile_id))
+        server.api.pickAiRecommended.mockRejectedValueOnce(new ApiError(422, 'blocked', { code: 'PROFILE_INCOMPATIBLE' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+        const result = await screen.findByRole('alert')
+        expect(result).toHaveTextContent(/Restored .*Adventure chat.*Group chat/)
+        expect(result).toHaveTextContent(/Could not restore Character chat/)
+        expect(server.api.getAiContext).toHaveBeenCalledTimes(2)
+        expect(server.api.pickAiRecommended).toHaveBeenCalledExactlyOnceWith(['chat_character'])
+        expect(server.api.pickAiModel).toHaveBeenCalledWith('chat_adventure', initial.models[1].profile_id)
+        expect(server.api.pickAiModel).toHaveBeenCalledWith('chat_group', null)
+        const after = server.store.getSnapshot().confirmed!
+        expect(after.activities.find(item => item.feature === 'chat_character')?.pick).toEqual({ kind: 'profile', profile_id: lyra.profile_id })
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    it('uses one write per uniform subset and never asserts success if the verification read fails', async () => {
+        const { server, pick } = await renderRows(contextServer(builtinText()))
+        await pick('Roleplay chats', /Lyra.*Always use this model/)
+        const undo = await screen.findByRole('button', { name: 'Undo' })
+        server.api.pickAiModel.mockRejectedValueOnce(new ApiError(422, 'blocked', { code: 'PROFILE_UNAVAILABLE' }))
+        server.api.getAiContext.mockRejectedValue(new TypeError('offline'))
+        fireEvent.click(undo)
+        expect(await screen.findByRole('alert')).toHaveTextContent(/Could not verify .*Adventure chat.*Character chat.*Group chat/)
+        expect(server.store.getSnapshot().offline).toBe(true)
     })
 })

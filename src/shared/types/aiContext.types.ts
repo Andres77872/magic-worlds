@@ -67,6 +67,7 @@ export interface AiKeyEndpoint {
 }
 
 export interface AiModel {
+    offer?: import('./builtinSelection.types').TextOffer
     profile_id: string
     revision_id: string
     scope: 'system' | 'user'
@@ -96,6 +97,7 @@ export interface AiPolicy {
 }
 
 export interface AiContext {
+    selection_version?: 2
     /** Opaque. Sent back as `If-None-Match`; the server answers 304 while the document is unchanged. */
     version: string
     activities: AiActivity[]

@@ -19,6 +19,7 @@ export * from './lists'
 
 // Common components
 export * from './common/EmptyState'
+export { CatalogPicker, type CatalogOption } from './ai/CatalogPicker'
 export * from './common/ModeBadge'
 export * from './common/DialogueBubble'
 export * from './common/CopyTextButton'

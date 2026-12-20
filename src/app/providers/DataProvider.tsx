@@ -126,6 +126,7 @@ interface DataContextValue {
     templateAdventures: Adventure[]
     setTemplateAdventures: (adventures: Adventure[]) => void
     inProgressAdventures: Adventure[]
+    adventuresPending?: boolean
     setInProgressAdventures: (adventures: Adventure[]) => void
     editingTemplate: Adventure | null
     setEditingTemplate: (adventure: Adventure | null) => void
@@ -410,6 +411,9 @@ export function DataProvider({ children }: DataProviderProps) {
     // Adventures state
     const [templateAdventures, setTemplateAdventures] = useState<Adventure[]>([])
     const [inProgressAdventures, setInProgressAdventures] = useState<Adventure[]>([])
+    const [adventureListOwner, setAdventureListOwner] = useState<{
+        authEpoch: number; accountKey: string; workspaceEpoch: number
+    } | null>(null)
     const [editingTemplate, setEditingTemplate] = useState<Adventure | null>(null)
     const [editingInProgress, setEditingInProgress] = useState<Adventure | null>(null)
 
@@ -464,6 +468,9 @@ export function DataProvider({ children }: DataProviderProps) {
     const pageFocused = usePageFocus()
     const navigation = useContext(NavigationContext)
     const currentPage = navigation?.currentPage ?? pageFromHash()
+    // The workspace handshake and the permission snapshot are independent.
+    // Do not consume an entry refresh while the router is still gating this page.
+    const adventureEntryBlocked = currentPage === 'active-adventures' && !isAdventuresFeatureEnabled()
     const currentPageRef = useRef(currentPage)
     useLayoutEffect(() => {
         currentPageRef.current = currentPage
@@ -498,11 +505,12 @@ export function DataProvider({ children }: DataProviderProps) {
     const bootstrapLoadRef = useRef<{
         authEpoch: number
         accountKey: string
+        workspaceEpoch: number
         page: string | null
         promise: Promise<void> | null
         consumed: boolean
     } | null>(null)
-    const skipNextEntryRef = useRef<{ authEpoch: number; accountKey: string; page: string | null } | null>(null)
+    const skipNextEntryRef = useRef<{ authEpoch: number; accountKey: string; workspaceEpoch: number; page: string | null } | null>(null)
 
     // A bootstrap skip belongs only to the page that was already selected when
     // the full library load completed. Navigating elsewhere invalidates it.
@@ -1372,6 +1380,7 @@ export function DataProvider({ children }: DataProviderProps) {
         const loadOwner = { authEpoch, accountKey, workspaceEpoch }
         if (opts?.entryPage) {
             if (!isAuthenticated || !isPageFocused() || !hasLoadedOnceRef.current) return
+            if (opts.entryPage === 'active-adventures' && (!isAdventuresFeatureEnabled() || workspaceStatus !== 'ready' || !workspaceId)) return
             // A child page effect can run before this provider's auth effect. Its
             // entry load then owns the new auth epoch so the parent does not
             // launch a second full sweep in the same commit.
@@ -1383,14 +1392,15 @@ export function DataProvider({ children }: DataProviderProps) {
             const pending = bootstrapLoadRef.current
             const skip = skipNextEntryRef.current
             skipNextEntryRef.current = null
-            if (pending && pending.authEpoch === authEpoch && pending.accountKey === accountKey) {
+            if (pending && pending.authEpoch === authEpoch && pending.accountKey === accountKey && pending.workspaceEpoch === workspaceEpoch) {
                 pending.consumed = true
                 if (pending.page === opts.entryPage && pending.promise) return pending.promise
             }
-            if (skip && skip.authEpoch === authEpoch && skip.accountKey === accountKey
+            if (skip && skip.authEpoch === authEpoch && skip.accountKey === accountKey && skip.workspaceEpoch === workspaceEpoch
                 && skip.page === opts.entryPage && currentPage === opts.entryPage) return
         }
         let sequence: number | undefined
+        let loadAdventures = false
         const ownerIsCurrent = () => authOwnerRef.current.authEpoch === loadOwner.authEpoch
             && authOwnerRef.current.accountKey === loadOwner.accountKey
             && authOwnerRef.current.workspaceEpoch === loadOwner.workspaceEpoch
@@ -1468,7 +1478,7 @@ export function DataProvider({ children }: DataProviderProps) {
             sequence = ++loadSequence.current
             nextPageRead.current = opts?.nextPage ? { page: opts.nextPage, sequence } : null
             const loadCards = catalog ? catalog === 'cards' : !page || page === 'landing'
-            const loadAdventures = !catalog && (!page || page === 'landing' || page === 'active-adventures')
+            loadAdventures = !catalog && (!page || page === 'landing' || page === 'active-adventures') && isAdventuresFeatureEnabled()
             const loadChats = catalog ? catalog === 'chats' : !page || page === 'landing' || page === 'chatroom'
             const more = Boolean(opts?.nextPage)
             const paged = Boolean(page) && !opts?.completePage
@@ -1496,7 +1506,7 @@ export function DataProvider({ children }: DataProviderProps) {
                 libraryRows((skip, limit) => api.getWorlds(skip, limit)),
                 libraryRows((skip, limit) => api.getItems(skip, limit)),
                 isAdventuresFeatureEnabled() ? libraryRows((skip, limit) => api.getAdventureTemplates(skip, limit)) : Promise.resolve([]),
-                loadAdventures && isAdventuresFeatureEnabled() ? (paged ? api.getAdventureSessions(more ? pageOffsets.current.adventures : 0, PLAY_PAGE_SIZE) : api.getAdventureSessions()) : Promise.resolve([]),
+                loadAdventures ? (paged ? api.getAdventureSessions(more ? pageOffsets.current.adventures : 0, PLAY_PAGE_SIZE) : api.getAdventureSessions()) : Promise.resolve([]),
                 loadChats ? (paged ? api.getCharacterChats(more ? pageOffsets.current.chats : 0, PLAY_PAGE_SIZE) : api.getCharacterChats()) : Promise.resolve([]),
                 isLorebooksFeatureEnabled() ? libraryRows((skip, limit) => api.getLorebooks(skip, limit)) : Promise.resolve([]),
                 isNovelsFeatureEnabled() ? libraryRows((skip, limit) => api.getStories(skip, limit)) : Promise.resolve([]),
@@ -1575,7 +1585,9 @@ export function DataProvider({ children }: DataProviderProps) {
             if (loadCards && worldsRes.status === 'fulfilled') setWorlds(transformedWorlds)
             if (loadCards && itemsRes.status === 'fulfilled') setItems(transformedItems)
             if (loadCards && templatesRes.status === 'fulfilled') setTemplateAdventures(transformedTemplates)
-            if (loadAdventures && sessionsRes.status === 'fulfilled') {
+            const mayShowAdventures = loadAdventures && isAdventuresFeatureEnabled()
+            if (mayShowAdventures) setAdventureListOwner(loadOwner)
+            if (mayShowAdventures && sessionsRes.status === 'fulfilled') {
                 setInProgressAdventures(previous => more ? [...previous, ...transformedInProgress.filter(row => !previous.some(held => held.id === row.id))] : transformedInProgress)
                 const received = asArray(loadedSessions).length
                 pageOffsets.current.adventures = (more ? pageOffsets.current.adventures : 0) + received
@@ -1605,10 +1617,12 @@ export function DataProvider({ children }: DataProviderProps) {
             if (opts?.automatic && !silent && failures.length === 0) {
                 const bootstrap = bootstrapLoadRef.current
                 if (bootstrap && !bootstrap.consumed && bootstrap.authEpoch === authEpoch
-                    && bootstrap.accountKey === accountKey && currentPageRef.current === bootstrap.page) {
+                    && bootstrap.accountKey === accountKey && bootstrap.workspaceEpoch === workspaceEpoch
+                    && currentPageRef.current === bootstrap.page && (bootstrap.page !== 'active-adventures' || mayShowAdventures)) {
                     skipNextEntryRef.current = {
                         authEpoch,
                         accountKey,
+                        workspaceEpoch,
                         page: bootstrap.page,
                     }
                 }
@@ -1625,8 +1639,11 @@ export function DataProvider({ children }: DataProviderProps) {
             const isTransient = error instanceof ApiError && error.isTransient
             const log = isTransient ? console.warn : console.error
             log('[DataProvider] Error loading data from API:', error)
-            // A silent refresh keeps the existing view; don't surface a blocking error/spinner.
-            if (!silent) {
+            // Finish the adventure entry even if a malformed response failed during transformation.
+            // Otherwise the page would stay pending and hide the retry action.
+            const failedEntry = loadAdventures && isAdventuresFeatureEnabled()
+            if (failedEntry) setAdventureListOwner(loadOwner)
+            if (!silent || failedEntry) {
                 setLoadingState({
                     isLoading: false,
                     error: error instanceof Error ? error.message : 'Failed to load data'
@@ -1691,6 +1708,7 @@ export function DataProvider({ children }: DataProviderProps) {
             void loadData({ silent: true })
             return
         }
+        if (adventureEntryBlocked) return
         const started = startedAuthLoadRef.current
         if (started?.authEpoch === authEpoch && started.accountKey === accountKey && started.workspaceEpoch === workspaceEpoch) return
         // Keep the initial spinner in place while a background tab waits for focus.
@@ -1709,6 +1727,7 @@ export function DataProvider({ children }: DataProviderProps) {
         const bootstrap = {
             authEpoch,
             accountKey,
+            workspaceEpoch,
             page: currentPage,
             promise: null as Promise<void> | null,
             consumed: false,
@@ -1720,7 +1739,7 @@ export function DataProvider({ children }: DataProviderProps) {
             if (bootstrapLoadRef.current === bootstrap) bootstrapLoadRef.current = null
         })
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [accountKey, authEpoch, isAuthenticated, pageFocused, workspaceStatus, workspaceId, workspaceEpoch])
+    }, [accountKey, authEpoch, isAuthenticated, pageFocused, workspaceStatus, workspaceId, workspaceEpoch, adventureEntryBlocked])
     
     // Search and full-catalog editors need all records. Opening a play page needs only its first page.
     const ensurePlayCatalog = (only?: 'characters' | 'chats') => {
@@ -1804,6 +1823,8 @@ export function DataProvider({ children }: DataProviderProps) {
         templateAdventures,
         setTemplateAdventures,
         inProgressAdventures,
+        adventuresPending: isAuthenticated && (adventureEntryBlocked || adventureListOwner?.accountKey !== accountKey
+            || adventureListOwner.authEpoch !== authEpoch || adventureListOwner.workspaceEpoch !== workspaceEpoch),
         setInProgressAdventures,
         editingTemplate,
         setEditingTemplate,

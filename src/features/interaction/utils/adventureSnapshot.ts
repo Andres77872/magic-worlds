@@ -17,6 +17,7 @@ import type {
     World,
 } from '../../../shared'
 import { keepStoredVoice, readEffectiveVoice, stripVoiceProjections } from '../../../shared/voice'
+import { generateUUID } from '@/utils/uuid'
 
 /** Locates a card inside the snapshot so edits can be written back to it. */
 export type SnapshotCardRef =
@@ -199,14 +200,14 @@ export function applySnapshotScenarioEdit(snapshot: AdventureSnapshot, scenario:
 
 /**
  * Clone a full library Character/World into a snapshot card — the same shape the
- * backend produces when cloning the original at adventure start. Carries the library
- * id as `source_card_id` so the clone stays traceable to (but independent of) the original.
+ * backend produces when cloning the original at adventure start. Template-only
+ * members need a local identity for edits, but have no library origin.
  */
 export function libraryCardToSnapshotCard(card: Character | World, kind: 'character' | 'world'): SnapshotCard {
     const source = card.source_card_id || card.id
     const base: SnapshotCard = {
-        id: source,
-        source_card_id: source,
+        id: source || generateUUID(),
+        source_card_id: source || undefined,
         source_card_version_id: card.source_card_version_id ?? card.latest_version_id,
         source_card_version_number: card.source_card_version_number ?? card.latest_version_number,
         name: card.name,

@@ -5,6 +5,10 @@
  *
  * A selected card is copied into the template. Editing the scene keeps those
  * copies until a selector explicitly changes them, even if the library changes.
+ *
+ * A saved template is versioned like a character, world or item: edits save to a
+ * private draft, Publish makes the draft the live template (the one new sessions
+ * start from) and adds a version. Media is the one exception, set at once on both.
  */
 
 import type { FormEvent, KeyboardEvent } from 'react'
@@ -13,6 +17,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import type { Adventure, Character, World } from '@/shared'
 import { readWorldPlaceType } from '@/shared'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
+import { buildCardEditHash } from '@/features/gallery/galleryLinks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
 import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
@@ -39,6 +44,8 @@ import {
     GeneratedDraftNotice,
     TriggersField,
     FormActions,
+    CardDraftControls,
+    HistoricalVersionBanner,
     QualityHint,
     TriggerHints,
     type StudioNavItem,
@@ -51,6 +58,8 @@ import type { AssistantTargetMeta } from '../../common/components/assistant/useA
 import {
     GuidedSection,
     UseExampleLink,
+    isDraftChanged,
+    useCardDraft,
     useCreatorWorkspace,
     useDirtyPayload,
     useGuidedCard,
@@ -61,6 +70,7 @@ import { voiceSaveErrorKey } from '../../common/engine/useCreatorWorkspace'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import type { CreatedCardRef } from '@/features/library/creationOrigin'
 import { ConfirmDialog } from '@/ui/components'
+import { Toast } from '@/ui/primitives/Toast'
 import { CreatorIntro, TemplateGallery } from '../../common/templates'
 import { getAdventureFields, getAdventureSections } from '../fields'
 import { ADVENTURE_GALLERY_HEADING_KEY, ADVENTURE_GALLERY_SUBHEADING_KEY, ADVENTURE_TEMPLATES } from '../templates'
@@ -139,7 +149,7 @@ export function AdventureCreator() {
 
 function AdventureCreatorForm() {
     const { t } = useTranslation()
-    const { setPage, goBack } = useNavigation()
+    const { setPage, goBack, cardEdit, replaceHash } = useNavigation()
     const {
         characters,
         worlds,
@@ -181,6 +191,32 @@ function AdventureCreatorForm() {
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingTemplate ? null : undefined)
 
     const guided = useGuidedCard({ fields: adventureFields, defaults: defaultCategories, entity: editingTemplate })
+
+    /** Re-seed the form from a template body (published, draft, restored or a past version). */
+    const hydrateFromCardBody = (card: AdventureTemplateCardResponse) => {
+        setScenario(card.description ?? '')
+        setTriggers(card.triggers ?? [])
+        setImageUrl(card.image_url)
+        setThemeSongUrl(card.theme_song_url)
+        setScene(sceneOf(toTemplate(card)))
+        guided.hydrateFrom(card, { preserveActive: true })
+        // The hydrated body is the persisted state — re-baseline dirty tracking.
+        markClean()
+    }
+
+    // LinkedEditorGate opened a linked template before this editor mounted; the link's
+    // `version=` still picks the draft, the latest published body or a past version (read-only).
+    const version = cardEdit?.cardType === 'adventure' && cardEdit.cardId === editingTemplate?.id ? cardEdit.version : undefined
+
+    // Draft/publish lifecycle: edits save to a private draft; Publish makes it live + a version.
+    const draft = useCardDraft({
+        cardType: 'adventure_template',
+        cardId: editingTemplate?.id ?? null,
+        version,
+        onDraftLoaded: (body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse),
+        workspaceId: creator.cardWorkspaceId,
+    })
+    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
 
     const { ids: selectedCharacters, choices: aiCharacters } = useMemo(
         () => sceneChoices(characters.filter(isAiCharacterCard), scene.cast), [characters, scene.cast])
@@ -252,9 +288,8 @@ function AdventureCreatorForm() {
             throw new Error(t('creation.adventure.validation.scenarioForTheme'))
         }
         if (editingTemplate) {
-            const payload = buildPayload()
-            await creator.cardClient().updateAdventureTemplate(editingTemplate.id, payload)
-            markClean(JSON.stringify(payload))
+            // The template already exists — media generation only needs its id. Authored edits stay
+            // in the draft (saved via "Save draft"); we must not publish the body here.
             savedIdRef.current = editingTemplate.id
             return editingTemplate.id
         }
@@ -265,7 +300,11 @@ function AdventureCreatorForm() {
         if (!creator.isCurrent(scope)) throw new DOMException('Workspace changed', 'AbortError')
         const saved = toTemplate(created as AdventureTemplateCardResponse)
         creator.rememberCreated(saved.organization)
-        if (saved.id) setEditingTemplate(saved)
+        if (saved.id) {
+            setEditingTemplate(saved)
+            // Stamp the new id into the URL so a refresh mid-edit restores this template.
+            replaceHash(buildCardEditHash('adventure', saved.id))
+        }
         markClean(JSON.stringify(payload))
         savedIdRef.current = saved.id
         // No loadData() here: a refresh would unmount this creator mid-generation (AppRouter
@@ -286,18 +325,19 @@ function AdventureCreatorForm() {
      * (mirrors `handleThemeSongUrl`). Without this, the image only lives in form
      * state until Save — navigating away left the card unassigned even though the
      * asset shows in the user gallery. Unsaved new cards persist it on Create via
-     * `buildPayload()`; removal stays a Save-time change so Back still backs out.
+     * `buildPayload()`.
      */
     const handleImageUrl = (url: string | undefined) => {
         setImageUrl(url)
         const id = savedIdRef.current ?? editingTemplate?.id
         if (id) {
-            void creator.cardClient()
-                .updateAdventureTemplate(id, { ...buildPayload(), image_url: url ?? null })
-                .catch((error: unknown) => {
-                    if (showVoiceRefusal(error)) return
-                    setSaveError(t(url ? 'creation.common.media.errors.imageSaveFailed' : 'creation.common.media.errors.imageRemoveFailed'))
+            // Media is set on the published template (and any draft) at once; it never writes the rest of the body.
+            void creator.cardClient().setCardMedia('adventure_template', id, { image_url: url ?? null }).catch(() => {
+                setDraftToast({
+                    tone: 'error',
+                    message: t(url ? 'creation.common.media.errors.imageSaveFailed' : 'creation.common.media.errors.imageRemoveFailed'),
                 })
+            })
         }
     }
 
@@ -313,12 +353,9 @@ function AdventureCreatorForm() {
             // Persist the link only — do NOT loadData() here. A refresh flips isLoading,
             // which makes AppRouter unmount the whole creator (discarding in-progress edits)
             // and re-run the theme effect. The gallery refreshes on Save / next navigation.
-            void creator.cardClient()
-                .updateAdventureTemplate(id, { ...buildPayload(), theme_song_url: url ?? null })
-                .catch((error: unknown) => {
-                    if (showVoiceRefusal(error)) return
-                    setSaveError(t('creation.common.media.errors.themeSaveFailed'))
-                })
+            void creator.cardClient().setCardMedia('adventure_template', id, { theme_song_url: url ?? null }).catch(() => {
+                setDraftToast({ tone: 'error', message: t('creation.common.media.errors.themeSaveFailed') })
+            })
         }
     }
 
@@ -349,6 +386,8 @@ function AdventureCreatorForm() {
             setSaveError(t('workspaceContent.saveErrors.archived'))
             return
         }
+        // Read-only historical view: nothing to save until the version is restored into the draft.
+        if (draft.isHistorical) return
         if (!isAuthenticated) {
             openLoginModal()
             return
@@ -360,17 +399,28 @@ function AdventureCreatorForm() {
         setSaveError(null)
         try {
             const payload = buildPayload()
+            if (editingTemplate) {
+                // Edit mode: save to the private draft (in the template's own workspace) and stay.
+                // Publish makes it the live template that new sessions start from, and adds a version.
+                let failure: unknown = null
+                const ok = await draft.saveDraft(payload, { onError: (cause) => { failure = cause } })
+                if (ok) markClean(JSON.stringify(payload))
+                // A refused voice (I-36) says which voice to change.
+                const voiceSave = ok ? null : voiceSaveErrorKey(failure)
+                if (voiceSave) setSaveError(t(voiceSave))
+                // A draft changed elsewhere opens the draft controls' conflict dialog instead.
+                if (ok || !isDraftChanged(failure)) setDraftToast(
+                    ok
+                        ? { tone: 'success', message: t('cardVersions.draft.saved') }
+                        : { tone: 'error', message: voiceSave ? t(voiceSave) : t('cardVersions.errors.draftSave') },
+                )
+                return
+            }
             const scope = creator.capture()
             let created: CreatedCardRef | null = null
-
-            if (editingTemplate) {
-                // An existing template stays in its own workspace (never initial collections).
-                await creator.cardClient().updateAdventureTemplate(editingTemplate.id, payload)
-            } else {
-                const saved = await creator.newCardClient().createAdventureTemplate(payload)
-                const id = (saved as AdventureTemplateCardResponse | undefined)?.id || (saved as AdventureTemplateCardResponse | undefined)?.uuid
-                if (id) created = { cardType: 'adventure_template', cardId: id }
-            }
+            const saved = await creator.newCardClient().createAdventureTemplate(payload)
+            const id = (saved as AdventureTemplateCardResponse | undefined)?.id || (saved as AdventureTemplateCardResponse | undefined)?.uuid
+            if (id) created = { cardType: 'adventure_template', cardId: id }
             // Switched workspace meanwhile: the write kept its destination; ignore the late result.
             if (!creator.isCurrent(scope)) return
 
@@ -414,21 +464,32 @@ function AdventureCreatorForm() {
         // A generated/assistant template created here lives at the origin even if the response omits it.
         if (!editingTemplate) creator.rememberCreated(readCardOrganization(card.organization))
         setOrganizationWarnings(meta?.organizationWarnings ?? [])
-        setScenario(card.description ?? '')
-        setTriggers(card.triggers ?? [])
-        setImageUrl(card.image_url)
-        setThemeSongUrl(card.theme_song_url)
-        guided.hydrateFrom(card, { preserveActive: true })
-        // The assistant card is already persisted server-side — re-baseline.
-        markClean()
-        const updated = toTemplate(card)
-        setScene(sceneOf(updated))
-        setEditingTemplate(updated)
-        savedIdRef.current = card.id || card.uuid || null
+        // The assistant card is already persisted server-side — hydrating re-baselines.
+        hydrateFromCardBody(card)
+        setEditingTemplate(toTemplate(card))
+        const newId = card.id || card.uuid || null
+        savedIdRef.current = newId
+        if (newId) replaceHash(buildCardEditHash('adventure', newId))
+        // An edit of the saved template went into its draft: hold that draft's stamp, or the next
+        // Save or Publish from this editor is refused as if someone else had changed it.
+        if (newId && editingTemplate?.id === newId) void draft.adoptLatest()
         setAssistantApplied(true)
         // AI generation skips the gallery; a picked template's scaffolding survives.
         setTemplate((current) => (current === undefined ? null : current))
         void loadData({ silent: true })
+    }
+
+    /** Leave the read-only historical view by staging that version into the draft for editing. */
+    const handleRestoreHistorical = async () => {
+        if (creator.readOnly) return
+        const number = draft.viewingVersionNumber
+        if (number == null) return
+        const body = await draft.restoreIntoDraft(number)
+        if (body) {
+            hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse)
+            if (editingTemplate?.id) replaceHash(buildCardEditHash('adventure', editingTemplate.id))
+            setDraftToast({ tone: 'success', message: t('cardVersions.history.restored', { number }) })
+        }
     }
 
     const handleBack = () => {
@@ -484,6 +545,7 @@ function AdventureCreatorForm() {
         <AssistantChatbot
             launcherHost={assistantHost}
             dirty={dirty}
+            historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'adventure_template',
@@ -549,9 +611,29 @@ function AdventureCreatorForm() {
             destination={editingTemplate ? undefined : <CreationDestination origin={creator.origin} />}
             nav={<StudioSectionNav items={navItems} />}
             headerActions={
-                <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || creator.readOnly}>
-                    {isSubmitting ? t('common.saving') : editingTemplate ? t('creation.common.studio.update') : t('creation.adventure.create')}
-                </Button>
+                <>
+                    <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
+                        {isSubmitting
+                            ? t('common.saving')
+                            : editingTemplate
+                              ? t('cardVersions.draft.saveButton')
+                              : t('creation.adventure.create')}
+                    </Button>
+                    <CardDraftControls
+                        cardType="adventure_template"
+                        cardId={editingTemplate?.id ?? null}
+                        cardName={derivedTitle}
+                        draft={draft}
+                        onHydrate={(body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse)}
+                        onDraftSaved={(body) => markClean(JSON.stringify(body))}
+                        onPublished={() => {
+                            void loadData({ silent: true })
+                        }}
+                        disabled={isSubmitting}
+                        workspaceId={creator.cardWorkspaceId}
+                        readOnly={creator.readOnly}
+                    />
+                </>
             }
             preview={
                 <StudioPreviewDock
@@ -579,6 +661,13 @@ function AdventureCreatorForm() {
             <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-6" onKeyDown={handleKeyDown}>
                 {/* Archived workspace: every field and in-form action is read-only. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-6">
+                    {draft.isHistorical && draft.viewingVersionNumber != null && (
+                        <HistoricalVersionBanner
+                            versionNumber={draft.viewingVersionNumber}
+                            onRestore={() => void handleRestoreHistorical()}
+                            busy={draft.busy}
+                        />
+                    )}
                     <StudioSection
                         id={sectionById['scenario'].id}
                         icon={sectionById['scenario'].icon}
@@ -728,14 +817,21 @@ function AdventureCreatorForm() {
                 </ReadOnlyFieldset>
                 <FormActions
                     onCancel={handleStudioBack}
-                    submitLabel={editingTemplate ? t('creation.adventure.actions.updateAdventure') : t('creation.adventure.actions.createAdventure')}
+                    submitLabel={editingTemplate ? t('cardVersions.draft.saveButton') : t('creation.adventure.actions.createAdventure')}
                     isSubmitting={isSubmitting}
-                    disabled={creator.readOnly}
+                    disabled={draft.isHistorical || creator.readOnly}
                     error={saveError}
                 />
             </form>
         </CreatorStudio>
         {chatbot}
+        <Toast
+            open={draftToast !== null}
+            tone={draftToast?.tone ?? 'success'}
+            title={draftToast?.message ?? ''}
+            onClose={() => setDraftToast(null)}
+            autoCloseMs={3000}
+        />
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -88,6 +89,7 @@ vi.mock('@/infrastructure/api', () => ({
         listCardVersions: mocks.listCardVersions,
         waitForImageJob: vi.fn(),
         listThemeSongs: vi.fn().mockResolvedValue({ items: [] }),
+        getThemeSongModels: vi.fn(async () => (await import('@/features/musicModels/musicModelFixtures')).musicModelList),
     },
 }))
 
@@ -226,9 +228,12 @@ describe('WorldCreator AI generation', () => {
 })
 
 describe('WorldCreator portrait persistence', () => {
+    afterEach(resetTestSession)
+
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isAuthenticated = true
+        signInTestUser()
         mocks.editingWorld = { id: 'world-1', name: 'Glass', type: 'desert', description: '', triggers: [] }
         mocks.getCardDraft.mockResolvedValue({ id: 'world-1', is_draft: false, latest_version_number: 0 })
         mocks.setCardMedia.mockResolvedValue({})
@@ -382,6 +387,8 @@ describe('WorldCreator place type payloads', () => {
 })
 
 describe('WorldCreator workspace origin', () => {
+    afterEach(resetTestSession)
+
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.isAuthenticated = true
@@ -422,6 +429,7 @@ describe('WorldCreator workspace origin', () => {
     })
 
     it("persists media of an existing world in the world's own workspace", async () => {
+        signInTestUser()
         captureFolderOrigin()
         mocks.editingWorld = {
             id: 'world-1', name: 'Glass', type: 'desert', description: '', triggers: [],

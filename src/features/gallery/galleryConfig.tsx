@@ -161,6 +161,8 @@ const adventureItems = (raw: unknown): GalleryItem[] =>
         themeSongUrl: resolveMediaUrl(template.theme_song_url),
         visibility: template.visibility,
         originalCreatorName: actorName(template.original_creator),
+        versionNumber: template.latest_version_number,
+        hasDraft: template.has_draft,
         backendType: 'adventure_template',
         galleryType: 'adventure',
         source: template,

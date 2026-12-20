@@ -11,7 +11,9 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
     return {
         getMcpAccess: vi.fn().mockResolvedValue(settings),
         saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
-        listMcpOperations: vi.fn().mockResolvedValue({ operations, next_cursor: null }), decideMcpOperation: vi.fn().mockResolvedValue(undefined),
+        listMcpOperations: vi.fn().mockResolvedValue({ operations, next_cursor: null }),
+        decideMcpOperation: vi.fn(async (operation: McpOperation, approve: boolean) =>
+            approve ? { ...operation, state: 'approved' as const, decided_by: 'author' as const } : null),
     }
 }
 
@@ -112,7 +114,7 @@ describe('Assistant MCP connections', () => {
         expect(api.getMcpAccess).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const dialog = within(screen.getByRole('dialog'))
-        expect(await dialog.findAllByRole('switch')).toHaveLength(11)
+        expect(await dialog.findAllByRole('switch')).toHaveLength(12)
         const edit = dialog.getByRole('switch', { name: 'Create and edit cards' })
         expect(edit).toBeDisabled()
         fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
@@ -148,8 +150,60 @@ describe('Assistant MCP connections', () => {
         await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith(
             { ...access, groups: ['cards_read', 'collections_read', 'collection_members_edit'] }))
         await dialog.findByText('Permissions saved.')
-        // Organizing applies at once, so it leaves nothing to review.
-        expect(api.listMcpOperations).not.toHaveBeenCalled()
+        // Organizing waits for review like any other change.
+        await dialog.findByText('No changes to review.')
+        expect(api.listMcpOperations).toHaveBeenCalled()
+    })
+
+    it('keeps accepting off until the owner shares it with an edit permission', async () => {
+        const api = service()
+        render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        const section = within(await dialog.findByRole('region', { name: 'Accept changes' }))
+        const accept = section.getByRole('switch', { name: 'Accept its own changes' })
+        expect(accept).not.toBeChecked()
+        expect(accept).toBeDisabled()
+        expect(section.getByText('Share an edit permission first.')).toBeVisible()
+        expect(section.getByText(/Accepting never publishes a card/)).toBeVisible()
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read collections' }))
+        fireEvent.click(dialog.getByRole('switch', { name: 'Create and edit collections' }))
+        fireEvent.click(accept)
+        // Removing the last edit permission also stops accepting.
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read collections' }))
+        expect(accept).not.toBeChecked()
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read collections' }))
+        fireEvent.click(dialog.getByRole('switch', { name: 'Create and edit collections' }))
+        fireEvent.click(accept)
+        fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+        await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith(
+            { ...access, groups: ['cards_read', 'collections_read', 'collections_edit', 'changes_accept'] }))
+    })
+
+    it('reviews collection changes and shows who accepted them and until when', async () => {
+        const staged: McpOperation = {
+            group: 'collection_members_edit', preparation_id: 'move', state: 'pending', review_hash: 'd'.repeat(64),
+            title: 'Heroes', target: { kind: 'collection', id: '00000000-0000-4000-8000-000000000001' },
+            expires_at: '2026-12-25T18:00:00+00:00',
+            changes: [{ op: 'move', id: 'mara', field: 'character',
+                before: { card: 'Mara', collection: 'Villains' }, after: { card: 'Mara', collection: 'Heroes' } }],
+        }
+        const byApp: McpOperation = { ...staged, preparation_id: 'app', title: 'By app', review_hash: 'e'.repeat(64),
+            state: 'approved', decided_by: 'app' }
+        const api = service({ ...access, groups: ['cards_read', 'collections_read', 'collection_members_edit'] }, [staged, byApp])
+        render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const first = within((await screen.findByRole('heading', { name: 'Heroes' })).closest('article')!)
+        expect(first.getByText(/only reorganizes your collections/)).toBeVisible()
+        expect(first.getByText(/Valid until/)).toBeVisible()
+        expect(first.getByText(/Villains/)).toBeVisible()
+        const second = within(screen.getByRole('heading', { name: 'By app' }).closest('article')!)
+        expect(second.getByText(/Accepted by the connected app/)).toBeVisible()
+        expect(second.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        fireEvent.click(first.getByRole('button', { name: 'Approve changes' }))
+        await screen.findByText(/Approved\./)
+        expect(api.decideMcpOperation).toHaveBeenCalledWith(staged, true, false)
     })
 
     it('explains that collection tools follow card reading in Assistant', async () => {
@@ -172,6 +226,7 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const approve = await screen.findByRole('button', { name: 'Approve changes' })
         expect(approve).toBeDisabled()
+        expect(screen.getByText(/saves a draft and leaves the published lorebook intact/)).toBeVisible()
         expect(screen.getByText(/<b>Old notes<\/b>/)).toBeVisible()
         fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
         fireEvent.click(approve)

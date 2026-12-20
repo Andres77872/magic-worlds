@@ -105,7 +105,8 @@ describe('ChatSocket auth recovery', () => {
         const url = new URL(MockWebSocket.instances[0].url)
         expect(url.pathname).toMatch(/\/adventure-sessions\/3\/ws$/)
         expect(url.searchParams.get('workspace_id')).toBe(WORKSPACE_ID)
-        expect([...url.searchParams.keys()]).toEqual(['workspace_id', 'credits'])
+        expect([...url.searchParams.keys()]).toEqual(['workspace_id', 'credits', 'selection_version'])
+        expect(url.searchParams.get('selection_version')).toBe('2')
         expect(url.searchParams.get('credits')).toBe(CREDIT_POLICY)
         expect(protocolsOf(MockWebSocket.instances[0])).toEqual(['mw.bearer.v1', 'old-token'])
         socket.close()
@@ -510,6 +511,7 @@ describe('ChatSocket auth recovery', () => {
         expect(JSON.parse(String(MockWebSocket.instances[1].send.mock.calls[0][0]))).toEqual({
             type: 'chat',
             llm: { selection: { mode: 'inherit' } },
+            image: { generate: false },
             content: 'hello',
             request_id: expect.any(String),
         })
@@ -534,6 +536,7 @@ describe('ChatSocket auth recovery', () => {
         expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0]))).toEqual({
             type: 'chat',
             llm: { selection: { mode: 'inherit' } },
+            image: { generate: false },
             content: 'hello',
             request_id: expect.any(String),
         })
@@ -600,6 +603,7 @@ describe('ChatSocket auth recovery', () => {
         expect(frames[0]).toEqual({
             type: 'chat',
             llm: { selection: { mode: 'inherit' } },
+            image: { generate: false },
             content: 'hello',
             request_id: expect.any(String),
         })
@@ -715,6 +719,7 @@ describe('ChatSocket auth recovery', () => {
         expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0]))).toEqual({
             type: 'chat',
             llm: { selection: { mode: 'inherit' } },
+            image: { generate: false },
             content: 'hello',
             request_id: 'request-7',
         })
@@ -809,13 +814,13 @@ describe('ChatSocket auth recovery', () => {
         expect(ws.send).toHaveBeenCalledTimes(3)
     })
 
-    it('sends no image field when the choice materializes to nothing', () => {
+    it('opts out of the server default when the choice materializes to nothing', () => {
         const socket = new ChatSocket(7, WORKSPACE_ID, { onMessage: vi.fn() })
         socket.connect()
         MockWebSocket.instances[0].emitOpen()
         MockWebSocket.instances[0].emitMessage({ type: 'ready' })
         socket.sendChat('hello', 'request-9', undefined, undefined, () => undefined)
-        expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0]))).not.toHaveProperty('image')
+        expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0]))).toHaveProperty('image', { generate: false })
     })
 
     it('preserves the stored user message id while a retry waits for connection', () => {
@@ -825,7 +830,7 @@ describe('ChatSocket auth recovery', () => {
         MockWebSocket.instances[0].emitOpen()
 
         expect(JSON.parse(String(MockWebSocket.instances[0].send.mock.calls[0][0]))).toEqual({
-            type: 'chat', content: 'hello', request_id: 'retry-7', existing_user_message_id: 100, llm: { selection: { mode: 'inherit' } },
+            type: 'chat', image: { generate: false }, content: 'hello', request_id: 'retry-7', existing_user_message_id: 100, llm: { selection: { mode: 'inherit' } },
         })
     })
 })

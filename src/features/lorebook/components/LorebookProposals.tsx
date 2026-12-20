@@ -123,7 +123,7 @@ export function LorebookProposals({ conversationId, workspaceId, revision, disab
             setItems(prev => prev.map(p => p.request_id === review.request_id ? completed : p))
             setReview(completed)
             setPendingRead({ requestId: review.request_id, generation })
-            const head = readSavedLorebook(await api.getLorebook(receipt.book_id), receipt.book_id)
+            const head = readSavedLorebook(await api.getLorebookDraft(receipt.book_id), receipt.book_id)
             if (!current()) return
             onApplied?.(head, generation, review)
             setPendingRead(null)

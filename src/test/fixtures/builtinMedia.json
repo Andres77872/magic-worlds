@@ -1,0 +1,222 @@
+{
+  "music": {
+    "models": [
+      {
+        "alias": "lyria_4",
+        "name": "Google Lyria 4",
+        "description": "A full song with expressive vocals or a layered instrumental arrangement.",
+        "supports_instrumental": true,
+        "offer": {
+          "provider_id": "openrouter",
+          "provider_name": "OpenRouter",
+          "model_id": "google/lyria-4",
+          "offering_id": "22919e512b0b58c42486d45bd39ecd1406eb2d79c688c9452025382a883763ff",
+          "offering_revision": "ae025a1634d780aa0451657d0bfd16e43a15507f32233397f0d6e266d12a1c93",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "theme_song",
+          "uses": {
+            "theme_song_generation": {
+              "selectable": true,
+              "executable": true
+            }
+          },
+          "duration_seconds": 60
+        }
+      },
+      {
+        "alias": "ace_step",
+        "name": "ACE-Step",
+        "description": "A quicker, lighter take that suits short motifs and instrumentals.",
+        "supports_instrumental": true,
+        "unavailable_reason": "provider_unavailable",
+        "offer": {
+          "provider_id": "fal",
+          "provider_name": "fal.ai",
+          "model_id": "fal-ai/ace-step",
+          "offering_id": "d1b392080dc36cbca3a6c1a9b8fe951d0e2c11433a45a7e75d9a197e6b990c17",
+          "offering_revision": "a46682fd0ed6ffc3e35377b431018f12ae0a1cb690dd7424f75734983738504c",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "theme_song",
+          "uses": {
+            "theme_song_generation": {
+              "selectable": false,
+              "executable": false,
+              "reason": "provider_unavailable"
+            }
+          },
+          "duration_seconds": 60,
+          "max_lyrics_chars": 3500
+        }
+      },
+      {
+        "alias": "minimax_music_3",
+        "name": "MiniMax Music 3",
+        "description": "A full song with vocals and richer production, slower to compose.",
+        "supports_instrumental": true,
+        "unavailable_reason": "provider_unavailable",
+        "offer": {
+          "provider_id": "fal",
+          "provider_name": "fal.ai",
+          "model_id": "minimax/music-3",
+          "offering_id": "9d565d9a427e8ff518705445d900ce5db8e4fca90c36e38a61a1e43f1b4e15b8",
+          "offering_revision": "ca77300dc146bec77553f521af59e6bf977b078c5596d50c5d9928a6316dabcc",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "theme_song",
+          "uses": {
+            "theme_song_generation": {
+              "selectable": false,
+              "executable": false,
+              "reason": "provider_unavailable"
+            }
+          },
+          "duration_seconds": 60,
+          "max_lyrics_chars": 3500
+        }
+      },
+      {
+        "alias": "song_test_2",
+        "name": "Song Test 2",
+        "description": "A short song with lead vocals.",
+        "supports_instrumental": false,
+        "offer": {
+          "provider_id": "openrouter",
+          "provider_name": "OpenRouter",
+          "model_id": "example/song-test-2",
+          "offering_id": "dea548c93738541c481f3117b15de9cb30129ddb995be78de2b41dfc69a097fd",
+          "offering_revision": "347f89567f13a129932d244fa6702d5fee514dce3f5870f5648d160a4ea3c3f3",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "theme_song",
+          "uses": {
+            "theme_song_generation": {
+              "selectable": true,
+              "executable": true
+            }
+          },
+          "duration_seconds": 60
+        }
+      },
+      {
+        "alias": "demo_song",
+        "name": "Demo Song",
+        "description": "A short song with lead vocals.",
+        "supports_instrumental": false,
+        "offer": {
+          "provider_id": "demo_media",
+          "provider_name": "Demo Media",
+          "model_id": "example/song-test-2",
+          "offering_id": "0915ff1c229779875311d78f23eb78759797db1d13140178a2ba803a15633af8",
+          "offering_revision": "b5749466ed68b4a3d1b6803b1c030d908d202b516c69467130654c686e5ba8bc",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "theme_song",
+          "uses": {
+            "theme_song_generation": {
+              "selectable": true,
+              "executable": true
+            }
+          },
+          "duration_seconds": 60
+        }
+      }
+    ],
+    "default_alias": "lyria_4",
+    "selected_alias": "lyria_4",
+    "selection_version": 2,
+    "selection": {
+      "preference_version": "8afb4615307544e3fd1445b288eb8831d750c6d3611b7e46d933b2803bd668a0",
+      "origin": "system_default",
+      "pick": {
+        "kind": "inherit"
+      }
+    }
+  },
+  "images": {
+    "version": "img-4b813e432fb836b06c25ccde268d70d1",
+    "items": [
+      {
+        "profile_id": "b8ba0521-55d0-4e1e-a71d-b11769700398",
+        "scope": "system",
+        "name": "Demo image",
+        "description": "",
+        "status": "active",
+        "provider": "demo_media",
+        "model_id": "fal-ai/krea-2/turbo",
+        "model_display_name": "Demo Image",
+        "supports_character_reference": false,
+        "supports_image_edit": false,
+        "supports_markup": false,
+        "reference_scene_credits": null,
+        "family": "gpt-image",
+        "settings": {},
+        "provider_options": {},
+        "credential_mode": "platform",
+        "key_endpoint": null,
+        "available": true,
+        "row_version": 1,
+        "created_at": "2026-12-19T00:46:53",
+        "updated_at": "2026-12-19T00:46:53",
+        "offer": {
+          "provider_id": "demo_media",
+          "provider_name": "Demo Media",
+          "model_id": "fal-ai/krea-2/turbo",
+          "offering_id": "57cbd167c3620be069be7d86a51688d4d324dfd61be7ac34d9a79f322a474f63",
+          "offering_revision": "3856d6ad8ef90111df34b044bc15e08ce3c582b94503f5d6eb5c63a9e3ca6dce",
+          "credential_mode": "platform",
+          "payer": "platform",
+          "result": "image",
+          "uses": {
+            "card_image_generation": {
+              "selectable": true,
+              "executable": true,
+              "reason": null
+            },
+            "image_generation": {
+              "selectable": false,
+              "executable": false,
+              "reason": "unsupported_use"
+            }
+          },
+          "inputs": null,
+          "price_key": "demo_media:fal-ai/krea-2/turbo"
+        }
+      }
+    ],
+    "system_default_profile_id": "b8ba0521-55d0-4e1e-a71d-b11769700398",
+    "user_default_profile_id": null,
+    "effective_default_profile_id": "b8ba0521-55d0-4e1e-a71d-b11769700398",
+    "default_problem": null,
+    "selection_version": 2,
+    "selection": {
+      "preference_version": "cc0af7648d400a796492195c3299ce0d7ab2c9af5c14f53e38638755e9ac1dff",
+      "origin": "system_default",
+      "pick": {
+        "kind": "inherit"
+      }
+    },
+    "scene_default": {
+      "effective_profile_id": null,
+      "origin": "unavailable",
+      "skipped_profile_id": null
+    }
+  },
+  "songSaved": {
+    "preference_version": "508b1d1f5a7a7dcf11293f06c2fba44dbe35658d76d068bf305cf97fe9caeed6",
+    "origin": "user_default",
+    "pick": {
+      "kind": "model",
+      "alias": "demo_song"
+    }
+  },
+  "imageSaved": {
+    "preference_version": "a08a44a74c24eff6cf609e6531a40cf484387bd3d30d6e0d5f82919e674ea49c",
+    "origin": "user_default",
+    "pick": {
+      "kind": "profile",
+      "profile_id": "b8ba0521-55d0-4e1e-a71d-b11769700398"
+    }
+  }
+}

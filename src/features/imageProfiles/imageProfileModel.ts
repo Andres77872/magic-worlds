@@ -11,12 +11,8 @@ import type {
     ImageProvider,
     ImageSettingValue,
 } from '@/shared/types/imageProfile.types'
+import { canUseImage, canUseInputs } from '@/shared/ai/mediaOffers'
 import { CLIENT_PRIVATE, parseProviderOptions, type ProviderOptionsResult } from '@/features/llmProfiles/llmProfileModel'
-
-export const IMAGE_PROVIDERS: readonly ImageProvider[] = ['fal', 'openrouter']
-
-/** The magic-worlds-api variable holding each provider's platform key (named in root's warnings). */
-export const PLATFORM_KEY_ENV: Record<ImageProvider, string> = { fal: 'FAL_KEY', openrouter: 'OPENROUTER_API_KEY' }
 
 // Mirrors RESERVED_PROVIDER_FIELDS: fields the adapters own on every request.
 const ADAPTER_FIELDS = ['prompt', 'negative_prompt', 'model', 'n', 'num_images', 'image_size', 'aspect_ratio', 'size',
@@ -54,7 +50,7 @@ export function emptyDraft(catalog: ImageCatalog | null): ImageProfileMutation {
     return {
         name: first?.display_name ?? '',
         description: '',
-        provider: first?.provider ?? 'fal',
+        provider: first?.provider ?? catalog?.providers[0]?.provider ?? '',
         model_id: first?.model_id ?? '',
         settings: {},
         provider_options: {},
@@ -111,27 +107,24 @@ export function settingIssue(model: ImageCatalogModel, key: string, value: Image
     return null
 }
 
-/** The profiles a generation can pick, defaults first. */
-export function pickableProfiles(profiles: ImageProfile[]): ImageProfile[] {
-    return profiles.filter(profile => profile.status === 'active' && profile.available)
+/** Keep builtin profiles before personal ones, then order each group by display name. */
+export function pickableProfiles(profiles: ImageProfile[], use: 'card_image_generation' | 'image_generation' = 'card_image_generation'): ImageProfile[] {
+    return profiles.filter(profile => canUseImage(profile, use))
         .sort((a, b) => Number(a.scope === 'user') - Number(b.scope === 'user') || a.name.localeCompare(b.name))
 }
 
-/**
- * The profiles a chat scene image can run on: the pickable fal ones, app
- * (platform) profiles first, then the player's own (BYOK). OpenRouter results
- * cannot be kept as chat images yet, so the server refuses them in chat.
- */
+/** The server's scene capability is independent of card generation. */
 export function chatPickableProfiles(profiles: ImageProfile[]): ImageProfile[] {
-    return pickableProfiles(profiles).filter(profile => profile.provider === 'fal')
+    return pickableProfiles(profiles, 'image_generation')
 }
 
 export function supportsReference(profile?: ImageProfile): boolean {
-    return profile?.provider === 'fal' && profile.supports_character_reference === true
+    return canUseInputs(profile, 'scene_reference')
 }
 
 /** Model capability and price are both published by the server for this exact profile. */
 export function chatReferenceHint(profile: ImageProfile) {
+    if (profile.offer?.inputs?.scene_reference.reason === 'tariff_unavailable') return 'chatImages.visual.unpriced'
     if (!supportsReference(profile)) return 'chatImages.visual.textOnly'
     if (profile.reference_scene_credits == null) return 'chatImages.visual.unpriced'
     return profile.reference_scene_credits > 0 ? 'chatImages.visual.manualPlatform' : 'chatImages.visual.manual'
@@ -146,6 +139,10 @@ export function chatReferenceHint(profile: ImageProfile) {
 export function chatDefaultProfileId(list: ImageProfileList | null): string | null {
     if (!list) return null
     const platform = chatPickableProfiles(list.items).filter(profile => profile.credential_mode === 'platform')
+    if (list.scene_default) {
+        const id = list.scene_default.effective_profile_id
+        return platform.some(profile => profile.profile_id === id) ? id : null
+    }
     for (const candidate of [list.user_default_profile_id, list.system_default_profile_id]) {
         if (candidate && platform.some(profile => profile.profile_id === candidate)) return candidate
     }

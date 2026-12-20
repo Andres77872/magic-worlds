@@ -43,6 +43,8 @@ export interface ChatModels {
     status: 'known' | 'loading' | 'unknown'
     /** The text model this chat keeps; null when it follows the activity's model. With a pick on its way, it already reads as it will. */
     llmProfileId: string | null
+    /** The last answer, while a replacement for this chat is pending. */
+    appliedLlmProfileId?: string | null
     /** The image model this chat keeps; null when it follows the account's image default. */
     imageProfileId: string | null
     /** A pick of that kind is on its way to the server. */
@@ -70,6 +72,16 @@ const UNKNOWN: ChatModels = { status: 'unknown', llmProfileId: null, imageProfil
 /** A draft nobody picked anything for. */
 const DRAFT: ChatModels = { ...UNKNOWN, status: 'known' }
 
+/** A chat stores just an intent. Resolve its resource in the corresponding
+ * authorized catalog, and inherit a pending account write only when following. */
+export function chatSelection(chat: ChatModels, kind: ChatModelKind, accountSaving = false) {
+    const profileId = kind === 'llm' ? chat.llmProfileId : chat.imageProfileId
+    return {
+        profileId, loading: chat.status === 'loading',
+        saving: (kind === 'llm' ? chat.savingLlm : chat.savingImage) || (!profileId && accountSaving),
+    }
+}
+
 interface Pending { profileId: string | null; ticket: number }
 
 interface Entry {
@@ -91,7 +103,7 @@ interface Entry {
 
 /** The key a chat is held under. A draft and the chat it becomes have different keys. */
 export function chatModelKey(chat: ChatRef): string {
-    return chat.sessionId === null ? `draft:${chat.basePath}:${chat.draftKey ?? ''}` : `${chat.basePath}:${chat.sessionId}`
+    return JSON.stringify([chat.workspaceId ?? null, chat.basePath, chat.sessionId, chat.sessionId === null ? chat.draftKey : null])
 }
 
 /**
@@ -116,6 +128,7 @@ export function createChatModelsStore(deps: ChatModelsDeps) {
         const { confirmed, pending } = entry
         return {
             status: confirmed ? 'known' : entry.reads > 0 && !entry.answered ? 'loading' : 'unknown',
+            ...(pending.llm ? { appliedLlmProfileId: confirmed?.llm_profile_id ?? null } : {}),
             llmProfileId: pending.llm ? pending.llm.profileId : confirmed?.llm_profile_id ?? null,
             imageProfileId: pending.image ? pending.image.profileId : confirmed?.image_profile_id ?? null,
             savingLlm: !!pending.llm, savingImage: !!pending.image,
@@ -127,6 +140,7 @@ export function createChatModelsStore(deps: ChatModelsDeps) {
         const next = viewOf(entry)
         const held = entry.view
         if (next.status === held.status && next.llmProfileId === held.llmProfileId && next.imageProfileId === held.imageProfileId
+            && next.appliedLlmProfileId === held.appliedLlmProfileId
             && next.savingLlm === held.savingLlm && next.savingImage === held.savingImage) return
         entry.view = next
         listeners.forEach(listener => listener())
@@ -138,9 +152,6 @@ export function createChatModelsStore(deps: ChatModelsDeps) {
         if (!entry) {
             entry = { chat, confirmed: null, pending: {}, reads: 0, answered: false, writes: 0, writing: 0, queue: Promise.resolve(), view: UNKNOWN }
             entries.set(key, entry)
-        } else if (chat.workspaceId && entry.chat.workspaceId !== chat.workspaceId) {
-            // The same chat named with its workspace: writes carry it.
-            entry.chat = { ...entry.chat, workspaceId: chat.workspaceId }
         }
         return entry
     }
@@ -321,9 +332,6 @@ export const chatModels = createChatModelsStore({
 
 /** What one chat keeps for itself, for a control of that chat. `null`: there is no chat. */
 export function useChatModels(chat: ChatRef | null, store: ChatModelsStore = chatModels): ChatModels {
-    const basePath = chat?.basePath
-    const sessionId = chat?.sessionId ?? null
-    const draftKey = chat?.draftKey
-    const read = () => store.read(basePath ? { basePath, sessionId, draftKey } : null)
+    const read = () => store.read(chat)
     return useSyncExternalStore(store.subscribe, read, read)
 }

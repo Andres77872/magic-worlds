@@ -14,3 +14,19 @@
     cursor: ew-resize;
     opacity: 0;
 }
+
+/* The sheet's confirmation and version actions occupy the right column.
+   Keep floating notices away from those actions while the editor is open. */
+@media (width >= 64rem) {
+    body:has(.studio-canvas) [data-ui-toast] {
+        right: 50%;
+        translate: 50% 0;
+    }
+}
+@media (width < 64rem) {
+    body:has(.studio-canvas) [data-ui-toast] {
+        top: 1rem;
+        bottom: auto;
+        transform: none !important;
+    }
+}

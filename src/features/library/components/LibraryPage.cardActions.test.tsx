@@ -92,6 +92,8 @@ vi.mock('@/infrastructure/api', async (importOriginal) => {
         getWorld: vi.fn(),
         getItem: vi.fn(),
         getAdventureTemplate: vi.fn(),
+        listCardVersions: vi.fn(),
+        getCardUsage: vi.fn(),
         exportCardImage: vi.fn(),
         createCardShareLink: vi.fn(),
         publishCard: vi.fn(),
@@ -590,6 +592,64 @@ describe('LibraryPage card actions', () => {
 
         expect(data.editItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
         expect(nav.setPage).toHaveBeenCalledWith('item', { hash: '#/item?card=i1' })
+    })
+
+    it('opens the adventure editor on its template from the options menu', async () => {
+        renderLibrary()
+        await screen.findByText('Destroy the ring')
+
+        const menu = openMenu(within(cardNamed('Destroy the ring')).getByTestId('card-options-button'))
+        fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit' }))
+
+        expect(data.editTemplate).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
+        // The template id is in the URL, so a refresh or a version link reopens this template.
+        expect(nav.setPage).toHaveBeenCalledWith('adventure', { hash: '#/adventure?card=t1' })
+    })
+
+    it('shows an adventure’s version history and hands its pending draft to the editor', async () => {
+        library([LYRA, DORN, ARIA], [
+            { card_type: 'adventure_template', card: { ...ADVENTURE, latest_version_id: 'v-2', latest_version_number: 2, has_draft: true } },
+        ])
+        api.listCardVersions.mockResolvedValue({
+            card_id: 't1', latest_version_id: 'v-2', latest_version_number: 2,
+            versions: [
+                { version_id: 'v-2', version_number: 2, label: 'Darker ending', created_at: '2026-12-01T10:00:00Z' },
+                { version_id: 'v-1', version_number: 1, label: null, created_at: '2026-11-01T10:00:00Z' },
+            ],
+        })
+        api.getCardUsage.mockResolvedValue({ sessions: 3, stories: 0 })
+        renderLibrary()
+        await screen.findByText('Destroy the ring')
+
+        const menu = openMenu(within(cardNamed('Destroy the ring')).getByTestId('card-options-button'))
+        fireEvent.click(within(menu).getByRole('menuitem', { name: 'Version history' }))
+
+        const drawer = await screen.findByRole('dialog')
+        expect(await within(drawer).findByText('Darker ending')).toBeInTheDocument()
+        expect(api.listCardVersions).toHaveBeenCalledWith('adventure_template', 't1')
+        expect(within(drawer).getByText('Unpublished changes')).toBeInTheDocument()
+        fireEvent.click(within(drawer).getByRole('button', { name: 'Edit to publish changes' }))
+
+        expect(data.editTemplate).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
+        expect(nav.setPage).toHaveBeenCalledWith('adventure', { hash: '#/adventure?card=t1' })
+    })
+
+    it('marks worlds, items and adventures with unpublished edits as drafts beside their version', async () => {
+        const revision = { latest_version_id: 'v-4', latest_version_number: 4, has_draft: true }
+        library([LYRA], [
+            { card_type: 'world', card: { ...WORLD, ...revision } },
+            { card_type: 'item', card: { ...ITEM, ...revision } },
+            { card_type: 'adventure_template', card: { ...ADVENTURE, ...revision } },
+        ])
+        renderLibrary()
+        await screen.findByText('Destroy the ring')
+
+        for (const title of ['Eldoria', 'Moonlit Compass', 'Destroy the ring']) {
+            const card = within(cardNamed(title))
+            expect(card.getByText('Draft')).toBeInTheDocument()
+            expect(card.getByText('v4')).toBeInTheDocument()
+        }
+        expect(within(cardNamed('Lyra')).queryByText('Draft')).not.toBeInTheDocument()
     })
 
     it('begins an adventure when an adventure card is activated', async () => {
