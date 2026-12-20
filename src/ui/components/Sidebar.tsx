@@ -39,7 +39,8 @@ import type { PageType } from '../../shared'
 import { isPageFeatureEnabled } from '../../shared/featureFlags'
 import { useNavigation, useAuth, useBackgroundTasks, useApiStatus } from '../../app/hooks'
 import { WorkspaceSwitcher } from '../../features/workspaces/components/WorkspaceSwitcher'
-import { Button, Eyebrow, Icon, Tooltip, cx } from '../primitives'
+import { useNotificationBadge } from '@/features/notifications/useNotificationBadge'
+import { Button, Eyebrow, Icon, Tooltip, cx, useIsDesktop } from '../primitives'
 import { ApiStatusMonitor } from './ApiStatusMonitor'
 import { SidebarAccountMenu } from './SidebarAccountMenu'
 
@@ -129,6 +130,7 @@ function zoneAlign(panel: boolean, collapsed: boolean): string {
 
 function RailButton({
     label,
+    visibleLabel = label,
     active = false,
     current = false,
     collapsed = false,
@@ -139,6 +141,7 @@ function RailButton({
     className,
 }: {
     label: string
+    visibleLabel?: string
     active?: boolean
     current?: boolean
     collapsed?: boolean
@@ -168,13 +171,14 @@ function RailButton({
             )}
         >
             {children}
-            <span className={controlLabel(panel, collapsed)}>{label}</span>
+            <span className={controlLabel(panel, collapsed)}>{visibleLabel}</span>
         </button>
     )
 }
 
 function NavItemButton({
     item,
+    unread = 0,
     active,
     collapsed,
     panel,
@@ -182,6 +186,7 @@ function NavItemButton({
     onClick,
 }: {
     item: RailItem
+    unread?: number
     active: boolean
     collapsed: boolean
     panel: boolean
@@ -190,7 +195,7 @@ function NavItemButton({
 }) {
     useFeatureFlags()
     const { t } = useTranslation()
-    const label = t(item.labelKey)
+    const label = unread > 0 ? t(item.labelKey) + ' · ' + t('sidebar.notifications.unreadCount', { count: unread }) : t(item.labelKey)
     return (
         <Tooltip
             label={label}
@@ -199,6 +204,7 @@ function NavItemButton({
         >
             <RailButton
                 label={label}
+                visibleLabel={t(item.labelKey)}
                 active={active}
                 current={active}
                 collapsed={collapsed}
@@ -212,7 +218,12 @@ function NavItemButton({
                         className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-ember-400"
                     />
                 )}
-                <Icon icon={item.icon} size={20} />
+                <span className="relative shrink-0">
+                    <Icon icon={item.icon} size={20} />
+                    {unread > 0 && <span aria-hidden className="absolute -top-2 -right-2 min-w-4 rounded-full bg-ember-400 px-1 text-center text-micro leading-4 font-bold text-ink-900">
+                        {unread > 9 ? '9+' : unread}
+                    </span>}
+                </span>
             </RailButton>
         </Tooltip>
     )
@@ -302,11 +313,13 @@ export function SidebarShell({
     useFeatureFlags()
     const { t } = useTranslation()
     const { currentPage, setPage } = useNavigation()
-    const { isAuthenticated, user } = useAuth()
+    const { isAuthenticated, user, accountKey } = useAuth()
     const { activeCount, openDrawer } = useBackgroundTasks()
     const { status: apiStatus, services, checkedAt } = useApiStatus()
 
     const panel = variant === 'panel'
+    const desktop = useIsDesktop()
+    const unread = useNotificationBadge(isAuthenticated && desktop && !panel && currentPage !== 'notifications' ? accountKey : null)
     // Tooltips only earn their keep on the collapsed rail (icon-only, no labels).
     const tooltipOnDesktop = !panel && collapsed
     const align = zoneAlign(panel, collapsed)
@@ -487,6 +500,7 @@ export function SidebarShell({
                                         <NavItemButton
                                             key={item.page}
                                             item={item}
+                                            unread={item.page === 'notifications' ? unread : 0}
                                             active={currentPage === item.page}
                                             collapsed={collapsed}
                                             panel={panel}

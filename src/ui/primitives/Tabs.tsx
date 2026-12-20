@@ -123,7 +123,10 @@ export function Tabs<T extends string>({
         ? cx('flex flex-col gap-0.5', isPill && 'rounded-lg border border-line-faint bg-surface-raised p-1')
         : isPill
           ? 'flex items-center gap-1 rounded-lg border border-line-faint bg-surface-raised p-1'
-          : 'flex items-center gap-1 border-b border-line-faint'
+          : // The baseline is an inset hairline rather than a border, so the active
+            // underline sits on it without a negative margin. A tab that hangs past
+            // the bar would give a scrollable bar (`overflow-x-auto`) a vertical scrollbar.
+            'flex items-center gap-1 shadow-[inset_0_-1px_0_var(--color-line-faint)]'
 
     return (
         <div
@@ -149,7 +152,7 @@ export function Tabs<T extends string>({
                         ? 'bg-ember-500/15 text-ember-300 ring-1 ring-inset ring-ember-500/35'
                         : 'text-parchment-400 hover:text-parchment-200'
                 } else {
-                    layout = '-mb-px justify-center border-b-2 px-3 py-2.5'
+                    layout = 'justify-center border-b-2 px-3 py-2.5'
                     state = selected
                         ? 'border-ember-500 text-ember-300'
                         : 'border-transparent text-parchment-400 hover:text-parchment-200'

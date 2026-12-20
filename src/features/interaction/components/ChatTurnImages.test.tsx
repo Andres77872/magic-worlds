@@ -41,6 +41,21 @@ beforeEach(() => {
 })
 
 describe('ChatTurnImages', () => {
+    it('offers the visible cast under the image without starting an edit or a paid generation', () => {
+        const openDetails = vi.fn()
+        const images = view([{ job_id: 'dock', status: 'completed', assets: [asset('dock-scene')],
+            operation: 'reference_to_image', references_used: [
+                { card_id: 'mara', name: 'Mara', role: 'character', asset_id: 'face-a' },
+                { card_id: 'bruno', name: 'Bruno', role: 'character', asset_id: 'face-b' },
+            ] }])
+        renderImages(<ChatTurnImages messageId={772} images={images} />, { ...actions, openDetails })
+        const used = screen.getByRole('button', { name: 'References used · Mara, Bruno' })
+        expect(used).toBeVisible()
+        fireEvent.click(used)
+        expect(openDetails).toHaveBeenCalledExactlyOnceWith(772, 'dock', true)
+        expect(actions.regenerate).not.toHaveBeenCalled()
+    })
+
     it('keeps loading feedback until the completed image downloads and paints', () => {
         const images = view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')] }])
         vi.mocked(useAuthenticatedMediaUrl).mockReturnValue({ src: undefined, loading: true, error: null, retry: vi.fn() })

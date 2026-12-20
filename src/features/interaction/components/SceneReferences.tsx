@@ -4,11 +4,20 @@ import { Check, ImageOff, RefreshCw } from 'lucide-react'
 import { useAuthenticatedMediaUrl } from '@/infrastructure/api/useAuthenticatedMediaUrl'
 import type { SceneReference, SceneSubject, SceneView, VisualSelection } from '@/shared'
 import { ownedImageUrl } from '@/shared/imageAssets'
+import { viewLabels } from '@/shared/visualReferences'
 import { AuthenticatedImage, Button, Icon, cx } from '@/ui/primitives'
 
-function ReferenceThumbnail({ reference }: { reference: SceneReference }) {
+function ReferenceThumbnail({ reference, views }: { reference: SceneReference; views?: SceneView[] }) {
     const { t } = useTranslation()
     const [missing, setMissing] = useState(false)
+    const describe = (kind: 'expression' | 'pose') => {
+        const choice = reference[kind]
+        if (!choice) return ''
+        const view = views?.find(item => item.asset_id === choice.asset_id && item.kind === kind + 's')
+        const label = view && viewLabels(view, t)[choice.position - 1]
+        const number = t('charaStudio.' + kind + 'Number', { n: choice.position })
+        return ' · ' + (label ? number + ' (' + label + ')' : number)
+    }
     return <>
         <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-ink-800">
             {missing ? <Icon icon={ImageOff} size={18} /> :
@@ -19,17 +28,16 @@ function ReferenceThumbnail({ reference }: { reference: SceneReference }) {
             <span className="block break-words font-semibold text-parchment-50">{reference.name}</span>
             <span className="block text-caption text-parchment-300">
                 {t(missing ? 'chatImages.visual.previewFailed' : `chatImages.visual.${reference.role}`)}
-                {reference.expression && ' · ' + t('charaStudio.expressionNumber', { n: reference.expression.position })}
-                {reference.pose && ' · ' + t('charaStudio.poseNumber', { n: reference.pose.position })}
+                {describe('expression')}{describe('pose')}
             </span>
         </span>
     </>
 }
 
-export function ReferenceList({ references }: { references: SceneReference[] }) {
+export function ReferenceList({ references, selection }: { references: SceneReference[]; selection?: VisualSelection }) {
     return <ul className="flex flex-wrap gap-3 text-label">
         {references.map(ref => <li key={ref.card_id + ref.asset_id} className="flex min-w-0 items-center gap-2">
-            <ReferenceThumbnail reference={ref} />
+            <ReferenceThumbnail reference={ref} views={selection?.references.find(item => item.card_id === ref.card_id)?.views} />
         </li>)}
     </ul>
 }

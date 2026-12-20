@@ -5,9 +5,10 @@
  * rail) while still surfacing navigation, identity and the background-task count.
  */
 import { useTranslation } from 'react-i18next'
-import { Flame, Menu } from 'lucide-react'
+import { Bell, Flame, Menu } from 'lucide-react'
 import { useAuth, useBackgroundTasks, useNavigation } from '../../app/hooks'
-import { Button, Icon, IconButton } from '../primitives'
+import { useNotificationBadge } from '@/features/notifications/useNotificationBadge'
+import { Button, Icon, IconButton, useIsDesktop } from '../primitives'
 import { SidebarAccountMenu } from './SidebarAccountMenu'
 
 function scrollMainToTop() {
@@ -20,9 +21,12 @@ interface MobileTopBarProps {
 
 export function MobileTopBar({ onOpenNav }: MobileTopBarProps) {
     const { t } = useTranslation()
-    const { setPage } = useNavigation()
+    const { currentPage, setPage } = useNavigation()
     const { activeCount } = useBackgroundTasks()
-    const { isAuthenticated, openLoginModal } = useAuth()
+    const { isAuthenticated, openLoginModal, accountKey } = useAuth()
+    const desktop = useIsDesktop()
+    const inInbox = currentPage === 'notifications'
+    const unread = useNotificationBadge(isAuthenticated && !desktop && !inInbox ? accountKey : null)
 
     return (
         <div className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-parchment-50/[.08] bg-ink-900/80 px-3 backdrop-blur-md lg:hidden">
@@ -52,6 +56,14 @@ export function MobileTopBar({ onOpenNav }: MobileTopBarProps) {
             </button>
 
             <div className="flex shrink-0 items-center gap-1.5">
+                {isAuthenticated && !inInbox && <IconButton
+                    label={t('sidebar.nav.notifications') + (unread ? ' · ' + t('sidebar.notifications.unreadCount', { count: unread }) : '')}
+                    onClick={() => { setPage('notifications'); window.requestAnimationFrame(scrollMainToTop) }}>
+                    <Icon icon={Bell} size={20} />
+                    {unread > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-ember-400 px-1 text-center text-micro leading-4 font-bold text-ink-900">
+                        {unread > 9 ? '9+' : unread}
+                    </span>}
+                </IconButton>}
                 {/* Guests get a visible way in; the account menu keeps language and legal links. */}
                 {!isAuthenticated && (
                     <Button variant="secondary" size="sm" onClick={() => openLoginModal('login')}>

@@ -9,7 +9,12 @@ import { DataContext } from '@/app/providers/DataProvider'
 import { NavigationProvider } from '@/app/providers/NavigationProvider'
 import { BackgroundTasksContext, type BackgroundTasksContextValue } from '@/app/providers/backgroundTasksContext'
 import { apiService } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
 import { NotificationsPage } from '@/features/notifications/components/NotificationsPage'
+import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
+import { featureFlagRuntime } from '@/shared/featureFlagRuntime'
+import type { McpOperation } from '@/shared/types/appAssistantTools.types'
+import { worlds } from './lists/fixtures'
 import { ProfilePage } from '@/features/profile/components/ProfilePage'
 import { ProfileView, type ProfileTab } from '@/features/profile/components/ProfileView'
 import { DeleteDataDialog } from '@/features/profile/components/DeleteDataDialog'
@@ -31,8 +36,57 @@ const notifications: UserNotification[] = ['success', 'warning', 'error', 'info'
     title: ['Your illustration is ready', 'Daily credits are running low', 'A song could not be completed', 'Welcome to Reverie'][index],
     body: ['The sunken library is waiting in your media collection.', 'You have five included credits remaining today.', 'Your credits were returned. You can try again from the creation studio.', 'Create your first character and begin a conversation.'][index],
     action_label: index === 0 ? 'View illustration' : null, action_url: index === 0 ? '#/gallery-media' : null,
-    metadata: null, read_at: index > 1 ? '2026-09-18T18:00:00Z' : null, created_at: '2026-09-18T12:00:00Z', expires_at: null,
+    metadata: index === 0 ? { workspace_id: TEST_WORKSPACE_ID } : null, read_at: index > 1 ? '2026-09-18T18:00:00Z' : null,
+    created_at: '2026-09-18T12:00:00Z', expires_at: null,
 }))
+
+function previewInbox() {
+    const reviews: McpOperation[] = worlds.slice(0, 2).map((world, index) => ({
+        preparation_id: 'ebab0d35-3156-4f23-8122-b0604c1b2e0' + index, group: 'cards_edit', action: 'patch',
+        state: 'pending', title: world.name, target: { kind: 'world', id: world.id }, review_hash: String(index).repeat(64),
+        changes: [{ field: 'description', before: world.description, after: 'The tide changes at midnight.' }],
+        expires_at: '2030-11-12T19:30:00Z',
+    }))
+    const proposals = reviews.map((op, index): UserNotification => ({
+        ...notifications[0], notification_id: 10 + index, type: 'mcp.review_requested', category: 'mcp_review',
+        severity: 'info', title: 'MCP', body: 'Review proposal', action_url: null, action_label: null,
+        metadata: { workspace_id: TEST_WORKSPACE_ID, preparation_id: op.preparation_id, group: op.group,
+            action: op.action, change_count: op.changes.length, target_type: op.target.kind },
+        created_at: new Date().toISOString(), read_at: index ? new Date().toISOString() : null, expires_at: op.expires_at!,
+    }))
+    const rows = [...proposals, ...notifications.map(n => ({ ...n }))]
+    const hidden = new Set<number>()
+    const visible = () => rows.filter(n => !hidden.has(n.notification_id))
+    const mark = (id: number) => {
+        const row = rows.find(n => n.notification_id === id)!
+        row.read_at = new Date().toISOString()
+        return row
+    }
+    const pending = () => visible().filter(n => n.type === 'mcp.review_requested')
+    return {
+        listNotifications: async ({ unreadOnly, category }: { unreadOnly: boolean; category?: string }) => ({
+            items: visible().filter(n => (!category || n.category === category) && (!unreadOnly || !n.read_at)),
+            limit: 20, offset: 0,
+        }),
+        getNotificationUnreadCount: async () => ({ unread_count: visible().filter(n => !n.read_at).length, pending_count: pending().length }),
+        markNotificationRead: async (id: number) => mark(id),
+        markAllNotificationsRead: async () => { visible().forEach(n => mark(n.notification_id)) },
+        dismissNotification: async (id: number) => { hidden.add(id) },
+        restoreNotification: async (id: number) => { hidden.delete(id) },
+        withWorkspace: () => ({
+            getMcpReviewTitles: async (ids: string[]) => Object.fromEntries(reviews.filter(r => ids.includes(r.preparation_id))
+                .map(r => [r.preparation_id, r.title])),
+            listMcpOperations: async (_signal: AbortSignal, _cursor: unknown, filters: { preparationId: string }) => ({
+                operations: reviews.filter(r => r.preparation_id === filters.preparationId), next_cursor: null,
+            }),
+            decideMcpOperation: async (op: McpOperation, approve: boolean) => {
+                const row = proposals.find(n => n.metadata?.preparation_id === op.preparation_id)!
+                hidden.add(row.notification_id)
+                return approve ? { ...op, state: 'approved', decided_by: 'author' } : null
+            },
+        }),
+    }
+}
 const tasks: BackgroundTaskPublic[] = ['synthesizing', 'completed', 'failed'].map((status, index) => ({
     task_id: `preview-${index}`, operation: 'theme_song', status: status as BackgroundTaskPublic['status'],
     target: { type: 'character', id: 'preview', display_name: 'The archive keeper' }, title: 'A lantern in the rain',
@@ -42,7 +96,7 @@ const tasks: BackgroundTaskPublic[] = ['synthesizing', 'completed', 'failed'].ma
     created_at: '2026-09-18T12:00:00Z', updated_at: '2026-09-18T12:02:00Z',
 }))
 
-function installOfflineApi(state: State) {
+function installOfflineApi(state: State, surface: Surface) {
     const target = apiService as unknown as Record<string, unknown>
     const originals = new Map<string, PropertyDescriptor | undefined>()
     for (const key of new Set([...Object.getOwnPropertyNames(Object.getPrototypeOf(apiService)), ...Object.keys(target)])) {
@@ -66,7 +120,20 @@ function installOfflineApi(state: State) {
         listNotifications: () => load({ items: state === 'empty' ? [] : notifications, limit: 20, offset: 0 }),
         getNotificationUnreadCount: () => load({ unread_count: state === 'empty' ? 0 : 2 }),
     })
+    const readSession = authSession.getSnapshot
+    if (surface === 'notifications' && state === 'ready') {
+        // The preview has its own in-memory owner. Never authenticate or write browser storage.
+        const session: ReturnType<typeof readSession> = { accountKey: 'preview', userHash: 'preview', sessionPhase: 'authenticated',
+            authEpoch: 0, user: null, projects: [], token: '' }
+        authSession.getSnapshot = () => session
+        featureFlagRuntime.setOwner('preview', 'preview', true)
+        Object.assign(target, previewInbox())
+    }
     return () => {
+        if (surface === 'notifications' && state === 'ready') {
+            authSession.getSnapshot = readSession
+            featureFlagRuntime.setOwner(null, null)
+        }
         for (const [key, descriptor] of originals) {
             if (descriptor) Object.defineProperty(apiService, key, descriptor)
             else delete target[key]
@@ -99,7 +166,7 @@ function SystemAudit({ surface, state = 'ready', tab, populatedSharing = false }
         {surface === 'profile' && (tab
             ? <ProfileView profile={baseProfile} initialTab={tab} onLogout={noop} onDeleteAllData={blocked} sharing={{ publicCards: populatedSharing ? sharedCards : [], shareLinks: populatedSharing ? sharedCards : [], isLoading: false, error: null, refresh: noop }} />
             : <ProfilePage />)}
-        {surface === 'notifications' && <NotificationsPage />}
+        {surface === 'notifications' && <WorkspaceTestProvider state={createWorkspaceTestState()}><NotificationsPage /></WorkspaceTestProvider>}
         {surface === 'tasks' && <TasksDrawer />}
         {surface === 'data-error' && <DataLoadErrorBanner />}
         {surface === 'delete-data' && <DeleteDataDialog open username="Lyra" onClose={noop} onConfirm={blocked} />}
@@ -110,7 +177,7 @@ function SystemAudit({ surface, state = 'ready', tab, populatedSharing = false }
 const meta = {
     title: 'Audit/System', component: SystemAudit, parameters: { layout: 'fullscreen' },
     args: { surface: 'profile', state: 'ready' },
-    beforeEach: ({ args }) => installOfflineApi(args.state ?? 'ready'),
+    beforeEach: ({ args }) => installOfflineApi(args.state ?? 'ready', args.surface),
 } satisfies Meta<typeof SystemAudit>
 export default meta
 type Story = StoryObj<typeof meta>

@@ -6,6 +6,7 @@ import { AuthenticatedImage, Button, Callout, Eyebrow, Field, Icon, IconButton, 
 import type { StudioRequest, VisualResource } from '@/shared'
 import { canUseInputs } from '@/shared/ai/mediaOffers'
 import { ownedImageUrl } from '@/shared/imageAssets'
+import { visualIdentity } from '@/shared/visualReferences'
 import { EditorNavigation, type NavigationProps } from './EditorNavigation'
 import { ImageCanvas } from './ImageCanvas'
 import { SheetBoard } from './SheetBoard'
@@ -40,7 +41,9 @@ export function ImageEditor(props: Props) {
     const { t } = useTranslation()
     const { library } = visual
     const entries = resourcesOf(library)
-    const primary = entries.find(item => item.asset_id === library.primary_asset_id)
+    const identityId = visualIdentity(library, studio.cover)
+    const primary = entries.find(item => item.asset_id === identityId)
+    const identityName = primary?.label || t('charaStudio.' + (primary?.kind ?? 'portrait'))
     const coverId = assetFromUrl(studio.cover)
     const [expanded, setExpanded] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -202,6 +205,7 @@ export function ImageEditor(props: Props) {
             image.parent_asset_id = saved.asset_id
             if (panel) {
                 image.cells = saved.cells
+                image.reference_labels = saved.reference_labels
                 const name = proposal.expressionName?.trim()
                 image.expression_names = name && previousNames
                     ? previousNames.map((value, i) => i === panel - 1 ? name : value) : saved.expression_names
@@ -257,11 +261,12 @@ export function ImageEditor(props: Props) {
             className="flex w-full items-center gap-3 rounded-md border border-line bg-ink-900 p-3 text-left">
             <Icon icon={MessageSquare} size={17} className="text-ember-400" />
             <span className="min-w-0 flex-1 text-label">{t('charaStudio.reference')}
-                <span className="block truncate text-caption text-parchment-300">{primary ? primary.label || t('charaStudio.' + primary.kind) : t('charaStudio.noReference')}</span>
+                <span className="block truncate text-caption text-parchment-300">{!identityId ? t('charaStudio.noReference')
+                    : identityId === library.primary_asset_id ? identityName : t('charaStudio.labels.auto', { name: identityName })}</span>
             </span><Icon icon={ChevronRight} size={15} />
         </button>
         {current && !studio.readOnly && <div className="space-y-2">
-            {!panel && <div className="flex flex-wrap gap-2">
+            {!panel && !multiple && <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" className="flex-1" disabled={!canSave || library.primary_asset_id === current.asset_id}
                     iconLeft={<Icon icon={Bookmark} size={15} />} onClick={() => void apply('primary')}>
                     {t(library.primary_asset_id === current.asset_id ? 'charaStudio.primary' : 'charaStudio.makePrimary')}

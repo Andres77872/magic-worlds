@@ -13,7 +13,7 @@ import { gptProfile, rootList } from '@/features/imageProfiles/imageProfileFixtu
 import { imageModels } from '@/shared/ai/imageModels'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { charaStudioHash, isCharaStudioIndex, legacyContentRef, pageFromHash, parseCardEditHash } from '@/features/gallery/galleryLinks'
-import type { CharacterVisual, VisualSuggestion } from '@/shared'
+import type { CharacterVisual, VisualResource, VisualSuggestion } from '@/shared'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { grid, readSuggestion, suggestionFromMessage } from './studioModel'
 import CharaStudio from './CharaStudio'
@@ -79,6 +79,158 @@ beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('Chara Studio', () => {
+    it('shows the automatic identity and all named crops and saves the author’s tags without a new job', async () => {
+        const { renderImage, patch } = mount({ ...initial(), primary_asset_id: null })
+        const catalog = await screen.findByRole('region', { name: 'Scene references' })
+        await waitFor(() => expect(within(catalog).getAllByRole('figure')).toHaveLength(12))
+        expect(within(catalog).getByText('Identity')).toBeVisible()
+        expect(within(catalog).getByText('Surprise')).toBeVisible()
+        expect(within(catalog).getByText('Tracking')).toBeVisible()
+        click('Open Poses')
+        fireEvent.click(await screen.findByText('Scene labels'))
+        fireEvent.change(text('Reference label 3'), { target: { value: 'Agachada siguiendo huellas' } })
+        click('Save labels')
+        await waitFor(() => expect(patch).toHaveBeenCalledOnce())
+        const written = patch.mock.calls[0][2]
+        expect(written).toMatchObject({ visual: { primary_asset_id: null,
+            resources: expect.arrayContaining([expect.objectContaining({ asset_id: 'sheet',
+                reference_labels: ['Walking', 'Reading a map', 'Agachada siguiendo huellas'] })]) } })
+        click('Visual sheet')
+        expect(await screen.findByText('Agachada siguiendo huellas')).toBeVisible()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('reopens private sheets on their tiles and reviews the exact draft without fetching or spending', async () => {
+        const drafts: VisualResource[] = [
+            { asset_id: 'eight-faces', kind: 'expressions', label: '', cells: grid(4, 2) },
+            { asset_id: 'walking', kind: 'poses', label: '', cells: grid(3, 1) },
+            { asset_id: 'harbour', kind: 'scene', label: '' },
+        ]
+        const queue = vi.spyOn(apiService, 'listMcpOperations')
+        const { patch, quote, renderImage } = mount({ revision: 2, primary_asset_id: null, drafts })
+        const poses = await screen.findByRole('button', { name: 'Review draft · Poses' })
+        expect(poses.querySelector('img')).toHaveAttribute('src', '/images/assets/walking')
+        expect(button('Review draft · Expressions').querySelector('img')).toHaveAttribute('src', '/images/assets/eight-faces')
+        expect(button('Review draft · Test scene').querySelector('img')).toHaveAttribute('src', '/images/assets/harbour')
+        fireEvent.click(poses)
+        expect(button('Enlarge image').querySelector('img')).toHaveAttribute('src', '/images/assets/walking')
+        expect(screen.getByText('Expected canvas 16:9 · 3 × 1 grid')).toBeVisible()
+        expect(queue).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+        click('Add to visual sheet')
+        await screen.findByText('Image added to the visual sheet.')
+        expect(patch).toHaveBeenCalledExactlyOnceWith('character', 'mara', {
+            expected_visual_revision: 2, visual: { primary_asset_id: null,
+                resources: [{ ...drafts[1], label: expect.any(String) }] },
+        })
+        expect(button('Open Poses').querySelector('img')).toHaveAttribute('src', '/images/assets/walking')
+        expect(quote).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('keeps the chosen cover visible and changes it only on the explicit draft action', async () => {
+        const portrait = { asset_id: 'received', kind: 'portrait' as const, label: '' }
+        const { patch, renderImage } = mount({ ...initial(), drafts: [portrait] })
+        const review = await screen.findByRole('button', { name: 'Review draft · Cover' })
+        expect(button('Open Cover').querySelector('img')).toHaveAttribute('src', '/images/assets/cover')
+        expect(review.querySelector('img')).toHaveAttribute('src', '/images/assets/received')
+        fireEvent.click(review)
+        expect(patch).not.toHaveBeenCalled()
+        click('Use as cover')
+        await screen.findByText('Image added to the sheet and set as the card cover.')
+        expect(patch).toHaveBeenCalledExactlyOnceWith('character', 'mara', {
+            expected_visual_revision: 8, image_url: '/images/assets/received',
+            visual: { primary_asset_id: 'cover', resources: [{ ...portrait, label: expect.any(String) }, ...initial().resources!] },
+        })
+        expect(button('Open Cover').querySelector('img')).toHaveAttribute('src', '/images/assets/received')
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('finds the intended private draft and saved versions in history even if Worlds jobs fail', async () => {
+        vi.spyOn(apiService, 'listImageJobs').mockRejectedValue(new Error('offline'))
+        const { patch, renderImage } = mount({ ...initial(), drafts: ['one', 'two'].map(asset_id => ({
+            asset_id, kind: 'poses' as const, label: '', cells: grid(3, 1),
+        })) })
+        await screen.findByText('Image drafts (2)')
+        click('Image history')
+        const history = screen.getByRole('dialog', { name: 'Image history' })
+        expect(await within(history).findByText(/load the image history/)).toBeVisible()
+        expect(within(history).getByText('Saved versions')).toBeVisible()
+        fireEvent.click(within(history).getByRole('button', { name: 'Review draft · Poses · 2' }))
+        expect(button('Enlarge image').querySelector('img')).toHaveAttribute('src', '/images/assets/two')
+        click('Close')
+        expect(button('Review draft · Poses')).toBeEnabled()
+        expect(patch).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('picks up a draft on return without replacing local text, the chosen cover or a later revision', async () => {
+        const { load, patch, renderImage } = mount()
+        await screen.findByText('Saved versions')
+        click('Open Cover')
+        const field = text('What would you like to change?')
+        fireEvent.change(field, { target: { value: 'Keep this unsaved idea' } })
+        const visual = { ...initial(), revision: 9, drafts: [{ asset_id: 'arrived', kind: 'body', label: '' }] }
+        load.mockResolvedValue({ id: 'mara', image_url: '/images/assets/cover', visual })
+        fireEvent.focus(window)
+        await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+        expect(field).toHaveValue('Keep this unsaved idea')
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ items: [], offset: 0, limit: 1 })
+        fireEvent.change(field, { target: { value: '' } })
+        click('Image history')
+        await screen.findByText('Saved drafts')
+        const history = screen.getByRole('dialog', { name: 'Image history' })
+        expect(within(history).getByRole('button', { name: /Review draft · Full body/ })).toBeVisible()
+        load.mockResolvedValue({ id: 'mara', image_url: '/images/assets/cover', visual: initial() })
+        fireEvent.focus(window)
+        await waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+        expect(within(history).getByText('Saved drafts')).toBeVisible()
+        expect(patch).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('explains private drafts in Spanish and opens only the selected sheet without losing the others', async () => {
+        await i18n.changeLanguage('es')
+        const first = { asset_id: 'first', kind: 'poses' as const, label: '', cells: grid(3, 1) }
+        const second = { ...first, asset_id: 'second' }
+        const other = { asset_id: 'other', kind: 'body' as const, label: '' }
+        const { patch, renderImage } = mount({ revision: 7, primary_asset_id: null, drafts: [first, other, second] })
+        const tile = await screen.findByRole('button', { name: 'Revisar borrador · Posturas' })
+        expect(within(tile).getByText('2 borradores')).toBeVisible()
+        expect(button('Historial de imágenes')).toBeVisible()
+        fireEvent.click(tile)
+        click('Posturas · 2')
+        expect(button('Ampliar imagen').querySelector('img')).toHaveAttribute('src', '/images/assets/second')
+        click('Quitar borrador')
+        await screen.findByText('Borrador quitado. El archivo sigue en la galería.')
+        expect(patch).toHaveBeenCalledExactlyOnceWith('character', 'mara', {
+            expected_visual_revision: 7, visual: { primary_asset_id: null, drafts: [first, other] },
+        })
+        expect(button('Revisar borrador · Posturas').querySelector('img')).toHaveAttribute('src', '/images/assets/first')
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('lets the author open an empty template without applying the image draft', async () => {
+        const { patch, renderImage } = mount({ revision: 3, primary_asset_id: null,
+            drafts: [{ asset_id: 'orig', kind: 'body', label: '' }] })
+        fireEvent.click(await screen.findByRole('button', { name: 'Review draft · Full body' }))
+        click('Open editor without using this draft')
+        await screen.findByRole('heading', { name: 'Create Full body' })
+        expect(patch).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('never exposes private drafts in the read-only editor', async () => {
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ items: [], offset: 0, limit: 1 })
+        mount({ ...initial(), drafts: [{ asset_id: 'private', kind: 'scene', label: '' }] }, true)
+        await screen.findByText('Saved versions')
+        click('Image history')
+        await screen.findByText('No Worlds generations on this page.')
+        expect(screen.queryByText('Saved drafts')).toBeNull()
+        expect(screen.queryByRole('button', { name: /Review draft/ })).toBeNull()
+        expect(document.querySelector('img[src="/images/assets/private"]')).toBeNull()
+    })
+
     it('reviews the exact client file, saves a visual draft, then adds the whole sheet without an image order', async () => {
         const item: McpOperation = {
             group: 'cards_edit', preparation_id: 'pending', state: 'pending', review_hash: 'a'.repeat(64),
@@ -96,12 +248,16 @@ describe('Chara Studio', () => {
         try {
             const { load, patch, renderImage, quote } = mount()
             const draft = { asset_id: 'imported', kind: 'poses' as const, label: '', cells: grid(3, 1) }
-            await waitFor(() => expect(button('MCP image drafts')).toBeEnabled())
+            await waitFor(() => expect(button('Image drafts')).toBeEnabled())
             expect(list).not.toHaveBeenCalled()
-            click('MCP image drafts')
+            click('Image drafts')
             const view = await screen.findByRole('button', { name: 'Enlarge image' })
             expect(view.querySelector('img')).toHaveAttribute('src', 'blob:review')
-            expect(list).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, 'mara')
+            expect(list).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, { studioCardId: 'mara', pendingOnly: false })
+            expect(screen.getByText('mw_cards_edit')).toBeVisible()
+            expect(screen.getByText('stage_image')).toBeVisible()
+            click('Exact changes (JSON)')
+            expect(JSON.parse(screen.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(item.changes)
             expect(preview).toHaveBeenCalledExactlyOnceWith(item)
             expect(approve).not.toHaveBeenCalled()
             expect(patch).not.toHaveBeenCalled()
@@ -128,13 +284,58 @@ describe('Chara Studio', () => {
         } finally { vi.unstubAllGlobals() }
     })
 
+    it('filters incoming images separately from saved visual drafts', async () => {
+        const item: McpOperation = {
+            group: 'cards_edit', action: 'stage_image', preparation_id: 'accepted', state: 'approved',
+            decided_by: 'app', review_hash: 'a'.repeat(64), target: { kind: 'character', id: 'mara' },
+            changes: [{ field: 'chara_studio_draft', before: null,
+                after: { template: 'poses', sha256: 'b'.repeat(64), width: 1600, height: 900 } }],
+        }
+        const list = vi.spyOn(apiService, 'listMcpOperations').mockResolvedValueOnce({ operations: [item], next_cursor: null })
+            .mockResolvedValue({ operations: [], next_cursor: null })
+        vi.spyOn(apiService, 'getMcpStudioPreview').mockRejectedValue(new Error('offline'))
+        mount({ ...initial(), drafts: [{ asset_id: 'external', kind: 'portrait', label: '' }] })
+        await waitFor(() => expect(button('Image drafts (1)')).toBeEnabled())
+        click('Image drafts (1)')
+        await screen.findByText('Approved · Not applied')
+        click('Pending only')
+        await screen.findByText('No changes to review.')
+        expect(list).toHaveBeenLastCalledWith(expect.any(AbortSignal), undefined, { studioCardId: 'mara', pendingOnly: true })
+        expect(screen.queryByText('Approved · Not applied')).toBeNull()
+        expect(screen.getByText('Saved drafts')).toBeVisible()
+    })
+
+    it('rechecks the image queue after a failed decision and hides stale changes if reloading fails', async () => {
+        const item: McpOperation = {
+            group: 'cards_edit', action: 'stage_image', preparation_id: 'pending', state: 'pending',
+            review_hash: 'a'.repeat(64), target: { kind: 'character', id: 'mara' },
+            changes: [{ field: 'chara_studio_draft', before: null,
+                after: { template: 'poses', sha256: 'b'.repeat(64), width: 1600, height: 900 } }],
+        }
+        const list = vi.spyOn(apiService, 'listMcpOperations').mockResolvedValueOnce({ operations: [item], next_cursor: null })
+            .mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ operations: [], next_cursor: null })
+        vi.spyOn(apiService, 'getMcpStudioPreview').mockRejectedValue(new Error('offline'))
+        const save = vi.spyOn(apiService, 'saveMcpStudioDraft').mockRejectedValue(new Error('stale'))
+        mount()
+        await waitFor(() => expect(button('Image drafts')).toBeEnabled())
+        click('Image drafts')
+        fireEvent.click(await screen.findByRole('button', { name: 'Save as draft' }))
+        await screen.findByText(/Pending images could not be loaded/)
+        expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull()
+        expect(save).toHaveBeenCalledExactlyOnceWith(item)
+        click('Refresh image drafts')
+        await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+        await waitFor(() => expect(screen.queryByText(/Pending images could not be loaded/)).toBeNull())
+        expect(screen.queryByText(/The image could not be updated/)).toBeNull()
+    })
+
     it('keeps existing drafts available if the connection queue cannot load and removes only the selected draft', async () => {
         vi.spyOn(apiService, 'listMcpOperations').mockRejectedValue(new Error('offline'))
         const draft = { asset_id: 'external', kind: 'portrait' as const, label: '' }
         const other = { ...draft, asset_id: 'another' }
         const { patch, renderImage } = mount({ ...initial(), drafts: [draft, other] })
-        await waitFor(() => expect(button('MCP image drafts (2)')).toBeEnabled())
-        click('MCP image drafts (2)')
+        await waitFor(() => expect(button('Image drafts (2)')).toBeEnabled())
+        click('Image drafts (2)')
         await screen.findByText(/Pending images could not be loaded/)
         expect(screen.getByText('Expected canvas 3:4 · one image')).toBeVisible()
         click('Remove draft')

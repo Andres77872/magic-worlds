@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ImageOff, Images, Palette, RotateCcw } from 'lucide-react'
 import { OwnedImagePickerDrawer, type OwnedImagePickerApi } from '@/features/gallery/media/components/OwnedImagePickerDrawer'
+import { ReferenceCatalog } from '@/features/charaStudio/ReferenceCatalog'
+import { visualIdentity } from '@/shared/visualReferences'
 import { ownedImageUrl } from '@/shared/imageAssets'
 import { AuthenticatedImage, Badge, Button, Callout, Icon } from '@/ui/primitives'
 import type { useCharacterVisual } from '../useCharacterVisual'
@@ -15,17 +17,20 @@ type VisualState = Pick<VisualHook, 'id' | 'loading' | 'saved' | 'saving' | 'pro
 interface Props {
     visual: VisualState
     workspaceId: string | null
+    cover?: string
     readOnly: boolean
     onOpenStudio?: (node: HTMLButtonElement) => void
 }
 
-export function CharacterVisualPanel({ visual, workspaceId, readOnly, onOpenStudio }: Props) {
+export function CharacterVisualPanel({ visual, workspaceId, cover, readOnly, onOpenStudio }: Props) {
     const { t } = useTranslation()
     const [open, setOpen] = useState(false)
     const [failedId, setFailedId] = useState<string | null>(null)
     const saved = visual.saved?.primary_asset_id
+    const drafts = !readOnly && visual.id && onOpenStudio ? visual.saved?.drafts : undefined
     const pending = visual.pending !== undefined
-    const asset = pending ? visual.pending : saved
+    const automatic = readOnly ? undefined : visualIdentity(visual.saved, cover)
+    const asset = pending ? visual.pending : saved ?? automatic
     const previewFailed = asset && failedId === asset
     const disabled = readOnly || visual.saving || !workspaceId || !visual.api || !visual.saved
     const reload = visual.problem === 'conflict' || visual.problem === 'loadFailed'
@@ -49,6 +54,7 @@ export function CharacterVisualPanel({ visual, workspaceId, readOnly, onOpenStud
                         {visual.loading ? t('chatImages.visual.loading') : visual.saving ? t('common.saving')
                             : !visual.id && pending ? t('chatImages.visual.draft')
                             : showPending ? t('chatImages.visual.pending')
+                            : !saved && automatic ? t('charaStudio.labels.auto', { name: t('charaStudio.labels.identity') })
                             : saved ? t('chatImages.visual.kept') : t(readOnly ? 'chatImages.visual.cleared' : 'chatImages.visual.empty')}
                     </p>
                     {showPending && <p className="text-caption text-parchment-200">
@@ -57,6 +63,16 @@ export function CharacterVisualPanel({ visual, workspaceId, readOnly, onOpenStud
                     {previewFailed && <p className="text-caption text-parchment-300">{t('chatImages.visual.previewFailed')}</p>}
                 </div>
             </div>
+            {!readOnly && visual.saved && <ReferenceCatalog visual={visual.saved} cover={cover} />}
+            {drafts && drafts.length > 0 && <div className="space-y-2 border-t border-line pt-3">
+                <p className="text-label font-semibold text-ember-300">{t('charaStudio.imports.saved')} ({drafts.length})</p>
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                    {drafts.map(draft => <figure key={draft.asset_id} className="w-28 shrink-0 space-y-1">
+                        <AuthenticatedImage src={ownedImageUrl(draft.asset_id)} alt="" className="h-16 w-full rounded-md bg-ink-900 object-contain" />
+                        <figcaption className="text-caption text-parchment-200">{t('charaStudio.' + draft.kind)}</figcaption>
+                    </figure>)}
+                </div>
+            </div>}
             {showPending && !reload && <div className="flex items-center gap-3 border-t border-parchment-50/10 pt-3">
                 {saved && <AuthenticatedImage src={ownedImageUrl(saved)} alt={t('chatImages.visual.current')}
                     className="h-16 w-14 shrink-0 rounded-md bg-ink-700 object-contain" />}
@@ -78,7 +94,7 @@ export function CharacterVisualPanel({ visual, workspaceId, readOnly, onOpenStud
                 </Button>}
                 {showPending
                     ? <Button variant="ghost" size="sm" onClick={visual.discard}>{t('chatImages.visual.discard')}</Button>
-                    : asset && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => visual.choose(null)}>
+                    : saved && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => visual.choose(null)}>
                         {t('chatImages.visual.remove')}
                     </Button>}
                 {visual.undo !== undefined && !showPending &&

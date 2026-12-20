@@ -93,6 +93,14 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     return (
         <div className="mt-4 flex w-full flex-col gap-2" data-testid="chat-turn-images">
             {body}
+            {selected?.status === 'completed' && selected.assets.length > 0 && !!selected.references_used?.length && actions?.openDetails &&
+                <Button size="sm" variant="ghost" className="h-auto max-w-full self-start whitespace-normal text-left"
+                    iconLeft={<Icon icon={Info} size={15} />}
+                    onClick={() => actions.openDetails?.(messageId, selected.job_id, true)}>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {t('chatImages.visual.used')} · {selected.references_used.map(ref => ref.name).join(', ')}
+                    </span>
+                </Button>}
             {refusal}
             {generations.length > 1 && (
                 <ReplyVersionSwitcher

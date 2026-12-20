@@ -1,36 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bell, CheckCheck, CircleAlert, CircleCheck, Info, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
+import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import { useAuth, useBackgroundTasks, useNavigation } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { pageNeedsWorkspace } from '@/app/router/pageAccess'
 import { pageFromHash } from '@/features/gallery/galleryLinks'
 import { useOriginNavigation, type OriginTarget } from '@/features/workspaces/originNavigation'
 import { normalizeRoute } from '@/features/workspaces/workspaceRouting'
-import { ApiError, apiService } from '@/infrastructure/api'
+import { useNotificationInbox } from '../useNotificationInbox'
+import type { McpReviewNotice } from '@/shared/types/appAssistantTools.types'
+import { McpNotificationReview } from './McpNotificationReview'
 import { isWorkspaceUuid } from '@/infrastructure/api/workspaceContract'
-import type { BackgroundTaskPublic, NotificationSeverity, UserNotification } from '@/shared'
-import { formatRelativeTime } from '@/utils/time'
-import { EmptyState, LoadingSpinner } from '@/ui/components'
-import { WorkspaceOriginLabel } from '@/ui/components/WorkspaceOriginLabel'
-import { Badge, Button, Callout, Icon, IconButton, PageHeader } from '@/ui/primitives'
-import { notificationActionAvailable } from '../notificationAvailability'
+import { isMcpReviewNotice } from '@/infrastructure/api/appAssistantToolsContract'
+import type { BackgroundTaskPublic, UserNotification } from '@/shared'
+import { NotificationTimeline } from './NotificationTimeline'
+import { EmptyState } from '@/ui/components'
+import { NotificationRow } from './NotificationRow'
+import { Button, Callout, Icon, IconButton, PageHeader, TabPanel, Tabs, Toast } from '@/ui/primitives'
+import { canReviewMcpNotice, notificationActionAvailable } from '../notificationAvailability'
 
-const severityIcon = {
-    info: Info,
-    success: CircleCheck,
-    warning: TriangleAlert,
-    error: CircleAlert,
-} satisfies Record<NotificationSeverity, typeof Info>
+function Counter({ count }: { count?: number }) {
+    if (!count) return null
+    return <span className="inline-block min-w-4 rounded-xs bg-parchment-50/[.08] px-1.5 text-center text-caption leading-5 tabular-nums">
+        <span className="sr-only"> (</span>{count}<span className="sr-only">)</span>
+    </span>
+}
 
-const severityTone = {
-    info: 'neutral',
-    success: 'live',
-    warning: 'ember',
-    error: 'danger',
-} as const satisfies Record<NotificationSeverity, 'neutral' | 'live' | 'ember' | 'danger'>
-
-const NOTIFICATION_PAGE_SIZE = 20
+function InboxSkeleton() {
+    const { t } = useTranslation()
+    return <div role="status" className="pt-8 motion-safe:animate-pulse">
+        <span className="sr-only">{t('common.loading')}</span>
+        {['w-2/5', 'w-1/3', 'w-1/2', 'w-2/5'].map((width, index) =>
+            <div key={index} className="flex h-14 items-center gap-3 border-b border-line-faint px-4" aria-hidden>
+                <div className="size-5 rounded-full bg-ink-600" />
+                <div className="flex-1 space-y-2"><div className={'h-2 rounded-xs bg-ink-600 ' + width} /><div className="h-2 w-1/4 rounded-xs bg-ink-700" /></div>
+            </div>)}
+    </div>
+}
 
 function metadataString(item: UserNotification, key: string): string | null {
     const value = item.metadata?.[key]
@@ -65,151 +71,34 @@ function isContentNotice(item: UserNotification, isAuthenticated: boolean): bool
 }
 
 export function NotificationsPage() {
+    const { accountKey } = useAuth()
+    return <Inbox key={accountKey} />
+}
+
+function Inbox() {
     const { t } = useTranslation()
     const { setPage } = useNavigation()
     const { isAuthenticated } = useAuth()
     const { openDrawer: openTasks, tasks, trackTask } = useBackgroundTasks()
-    const { selectedWorkspaceId } = useWorkspace()
+    const { selectedWorkspaceId, activeWorkspaces, status } = useWorkspace()
     const { navigateToOrigin } = useOriginNavigation()
     /** Notices whose target is no longer available (missing, hidden or unknown workspace). */
     const [unavailableIds, setUnavailableIds] = useState<Set<number>>(() => new Set())
-    const [items, setItems] = useState<UserNotification[]>([])
-    const [loading, setLoading] = useState(true)
-    const [refreshing, setRefreshing] = useState(false)
-    const [unreadOnly, setUnreadOnly] = useState(false)
-    const [unreadCount, setUnreadCount] = useState(0)
-    const [pendingIds, setPendingIds] = useState<Set<number>>(() => new Set())
-    const [markingAll, setMarkingAll] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [hasMore, setHasMore] = useState(false)
-    const [loadingMore, setLoadingMore] = useState(false)
+    const [review, setReview] = useState<McpReviewNotice>()
+    const reviewWorkspace = activeWorkspaces.find(w => w.id === review?.workspace_id)
+    const openReview = review && reviewWorkspace && status === 'ready' && canReviewMcpNotice(review)
 
-    // Only the newest load may commit. `load` runs from the unreadOnly effect AND
-    // straight from the Refresh button, so toggling the filter while a request is
-    // in flight could let the slower, earlier response repaint the list with the
-    // wrong filter — and leave `hasMore` describing a page nobody is looking at.
-    const loadSeqRef = useRef(0)
-
-    const load = useCallback(async (quiet = false) => {
-        const seq = ++loadSeqRef.current
-        if (quiet) setRefreshing(true)
-        else setLoading(true)
-        setError(null)
-        try {
-            const [response, unread] = await Promise.all([
-                apiService.listNotifications({ unreadOnly, limit: NOTIFICATION_PAGE_SIZE, offset: 0 }),
-                apiService.getNotificationUnreadCount(),
-            ])
-            if (seq !== loadSeqRef.current) return
-            setItems(response.items)
-            setHasMore(response.items.length === response.limit)
-            setUnreadCount(unread.unread_count)
-        } catch (cause) {
-            if (seq !== loadSeqRef.current) return
-            setError(cause instanceof ApiError ? cause.message : t('sidebar.notifications.errors.load'))
-        } finally {
-            if (seq === loadSeqRef.current) {
-                setLoading(false)
-                setRefreshing(false)
-            }
-        }
-    }, [t, unreadOnly])
-
-    const loadMore = async () => {
-        if (!hasMore || loadingMore) return
-        // Take a ticket without incrementing: appending a page must not invalidate
-        // an in-flight refresh, but a refresh started meanwhile must invalidate
-        // this append — otherwise its rows land in a list filtered differently.
-        const seq = loadSeqRef.current
-        setLoadingMore(true)
-        setError(null)
-        try {
-            const response = await apiService.listNotifications({
-                unreadOnly,
-                limit: NOTIFICATION_PAGE_SIZE,
-                offset: items.length,
-            })
-            if (seq !== loadSeqRef.current) return
-            setItems((current) => {
-                const seen = new Set(current.map((item) => item.notification_id))
-                return [...current, ...response.items.filter((item) => !seen.has(item.notification_id))]
-            })
-            setHasMore(response.items.length === response.limit)
-        } catch (cause) {
-            if (seq !== loadSeqRef.current) return
-            setError(cause instanceof ApiError ? cause.message : t('sidebar.notifications.errors.load'))
-        } finally {
-            setLoadingMore(false)
-        }
-    }
-
-    useEffect(() => {
-        void load()
-    }, [load])
-
-    const markRead = async (item: UserNotification): Promise<boolean> => {
-        if (item.read_at) return true
-        setPendingIds((current) => new Set(current).add(item.notification_id))
-        setError(null)
-        try {
-            const updated = await apiService.markNotificationRead(item.notification_id)
-            setItems((current) => unreadOnly
-                ? current.filter((candidate) => candidate.notification_id !== updated.notification_id)
-                : current.map((candidate) => candidate.notification_id === updated.notification_id ? updated : candidate))
-            setUnreadCount((current) => Math.max(0, current - 1))
-            return true
-        } catch (cause) {
-            setError(cause instanceof ApiError ? cause.message : t('sidebar.notifications.errors.update'))
-            return false
-        } finally {
-            setPendingIds((current) => {
-                const next = new Set(current)
-                next.delete(item.notification_id)
-                return next
-            })
-        }
-    }
-
-    const markAllRead = async () => {
-        setMarkingAll(true)
-        setError(null)
-        try {
-            await apiService.markAllNotificationsRead()
-            const now = new Date().toISOString()
-            setItems((current) => unreadOnly ? [] : current.map((item) => item.read_at ? item : { ...item, read_at: now }))
-            setUnreadCount(0)
-        } catch (cause) {
-            setError(cause instanceof ApiError ? cause.message : t('sidebar.notifications.errors.update'))
-        } finally {
-            setMarkingAll(false)
-        }
-    }
-
-    const dismiss = async (notificationId: number) => {
-        const wasUnread = items.some((item) => item.notification_id === notificationId && !item.read_at)
-        setPendingIds((current) => new Set(current).add(notificationId))
-        setError(null)
-        try {
-            await apiService.dismissNotification(notificationId)
-            setItems((current) => current.filter((item) => item.notification_id !== notificationId))
-            if (wasUnread) setUnreadCount((current) => Math.max(0, current - 1))
-        } catch (cause) {
-            setError(cause instanceof ApiError ? cause.message : t('sidebar.notifications.errors.update'))
-        } finally {
-            setPendingIds((current) => {
-                const next = new Set(current)
-                next.delete(notificationId)
-                return next
-            })
-        }
-    }
+    const { items, titles, pendingCount, dismissed, clearDismissed, restore, filter, selectFilter, unreadOnly, reviewsOnly, unreadCount, refreshing, refresh,
+        loading, hasMore, loadingMore, loadMore, markRead, markAllRead, dismiss, markingAll, pendingIds,
+        mutating, updating, error, resolveReview } = useNotificationInbox(!!openReview)
 
     const markUnavailable = (notificationId: number) =>
         setUnavailableIds((current) => new Set(current).add(notificationId))
 
     const followAction = async (item: UserNotification) => {
         if (!notificationActionAvailable(item)) return
-        if (!(await markRead(item))) return
+        // Navigation is independent of the read receipt.
+        void markRead(item)
         const hash = actionHash(item)
         const page = hash ? pageFromHash(hash) : null
         if (!isContentNotice(item, isAuthenticated)) {
@@ -224,11 +113,12 @@ export function NotificationsPage() {
         }
         const jobKind = metadataString(item, 'job_kind')
         const jobId = metadataString(item, 'job_id')
-        if (!(page && hash) && jobKind === 'theme_song') {
+        if (!(page && hash) && (jobKind === 'theme_song' || item.type === 'job_failed' && (jobKind === 'tts' || jobKind === 'image'))) {
             // The tasks drawer is account-wide; another workspace's task is read there and labeled.
-            if (origin !== selectedWorkspaceId && jobId && trackTask) {
+            if ((origin !== selectedWorkspaceId || item.type === 'job_failed') && jobId && trackTask) {
                 try {
-                    await trackTask('theme_song', jobId, origin)
+                    const operation = jobKind === 'tts' ? 'text_to_speech' : jobKind === 'image' ? 'image_generation' : 'theme_song'
+                    await trackTask(operation, jobId, origin)
                 } catch {
                     markUnavailable(item.notification_id)
                     return
@@ -246,105 +136,94 @@ export function NotificationsPage() {
         if (outcome === 'unavailable') markUnavailable(item.notification_id)
     }
 
-    return (
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-10">
-            <PageHeader
-                eyebrow={t('sidebar.notifications.eyebrow')}
-                title={t('sidebar.notifications.title')}
-                subtitle={t('sidebar.notifications.subtitle')}
-                icon={<Icon icon={Bell} size={24} />}
-                actions={(
-                    <div className="flex flex-wrap gap-2">
-                        <Badge tone={unreadCount > 0 ? 'ember' : 'neutral'} aria-live="polite">
-                            {t('sidebar.notifications.unreadCount', { count: unreadCount })}
-                        </Badge>
-                        <Button variant="secondary" size="sm" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((current) => !current)}>
-                            {unreadOnly ? t('sidebar.notifications.showAll') : t('sidebar.notifications.unreadOnly')}
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            iconLeft={<Icon icon={CheckCheck} size={16} />}
-                            disabled={unreadCount === 0 || markingAll}
-                            onClick={() => void markAllRead()}
-                        >
-                            {t('sidebar.notifications.markAllRead')}
-                        </Button>
-                        <IconButton label={t('sidebar.notifications.refresh')} disabled={refreshing} onClick={() => void load(true)}>
-                            <Icon icon={RefreshCw} size={17} className={refreshing ? 'animate-spin' : undefined} />
-                        </IconButton>
-                    </div>
-                )}
-                divider
-            />
+    const id = useId()
+    const filters = useRef<HTMLDivElement>(null)
+    const showReview = (item: UserNotification, notice: McpReviewNotice) => {
+        setReview(notice)
+        void markRead(item)
+    }
+    // Only advance after an explicit click. Each proposal opens a new scoped
+    // review, with fresh server data and no inherited deletion confirmation.
+    const position = items.findIndex(item => item.metadata?.preparation_id === review?.preparation_id)
+    const nextNotice = openReview && [...items.slice(position + 1), ...items.slice(0, Math.max(0, position))].find(item => {
+        const pointer = item.metadata
+        return item.type === 'mcp.review_requested' && isMcpReviewNotice(pointer) &&
+            pointer.preparation_id !== review.preparation_id && canReviewMcpNotice(pointer) &&
+            activeWorkspaces.some(w => w.id === pointer.workspace_id)
+    })
+    const closeReview = (resolved: boolean) => {
+        setReview(undefined)
+        if (resolved && review) resolveReview(review.preparation_id)
+        if (resolved || unreadOnly) filters.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus()
+    }
+    const tabs = [
+        { value: 'all' as const, label: t('sidebar.notifications.all') },
+        { value: 'unread' as const, label: t('sidebar.notifications.unreadOnly'), trailing: <Counter count={unreadCount} /> },
+        { value: 'reviews' as const, label: t('sidebar.notifications.reviews'), trailing: <Counter count={pendingCount} /> },
+    ]
 
-            {error && <p role="alert" className="rounded-lg border border-blood-500/30 bg-blood-500/10 p-4 font-ui text-sm text-parchment-100">{error}</p>}
-
-            {loading ? (
-                <div className="py-12"><LoadingSpinner /></div>
-            ) : items.length === 0 && !error ? (
-                <EmptyState
-                    icon={<Icon icon={Bell} size={28} />}
-                    message={unreadOnly ? t('sidebar.notifications.emptyUnread') : t('sidebar.notifications.empty')}
-                    secondaryText={t('sidebar.notifications.emptyHint')}
-                />
-            ) : (
-                <div className="flex flex-col" aria-busy={loading}>
-                    {items.map((item) => {
-                        const SeverityIcon = severityIcon[item.severity]
-                        const actionable = notificationActionAvailable(item) && Boolean(item.action_url || item.metadata?.job_kind)
-                        const pending = pendingIds.has(item.notification_id)
-                        return (
-                            <article key={item.notification_id} className="flex items-start gap-3 border-b border-line-faint py-5 last:border-b-0 sm:gap-4">
-                                <div className="mt-1 hidden text-parchment-300 sm:block">
-                                    <Icon icon={SeverityIcon} size={18} />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h2 className="font-ui text-body font-semibold text-parchment-50">{item.title}</h2>
-                                        <Badge tone={severityTone[item.severity]}>{t(`sidebar.notifications.severity.${item.severity}`)}</Badge>
-                                        {!item.read_at && <Badge tone="ember">{t('sidebar.notifications.new')}</Badge>}
-                                        <WorkspaceOriginLabel workspaceId={noticeOrigin(item, tasks)} />
-                                    </div>
-                                    <p className="mt-1 break-words font-ui text-body text-parchment-200">{item.body}</p>
-                                    <p className="mt-2 font-mono text-caption text-parchment-400">{formatRelativeTime(item.created_at)}</p>
-                                    {unavailableIds.has(item.notification_id) && (
-                                        <Callout tone="warning" role="status" className="mt-3">
-                                            {t('workspaceActivity.notifications.unavailable')}
-                                        </Callout>
-                                    )}
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        {actionable && (
-                                            <Button variant="secondary" size="sm" disabled={pending} onClick={() => void followAction(item)}>
-                                                {item.action_label || t('sidebar.notifications.open')}
-                                            </Button>
-                                        )}
-                                        {!item.read_at && (
-                                            <Button variant="ghost" size="sm" disabled={pending} onClick={() => void markRead(item)}>
-                                                {t('sidebar.notifications.markRead')}
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-                                <IconButton
-                                    label={t('sidebar.notifications.dismiss')}
-                                    size="sm"
-                                    tone="danger"
-                                    disabled={pending}
-                                    onClick={() => void dismiss(item.notification_id)}
-                                >
-                                    <Icon icon={Trash2} size={16} />
-                                </IconButton>
-                            </article>
-                        )
-                    })}
-                    {hasMore && (
-                        <Button variant="secondary" disabled={loadingMore} onClick={() => void loadMore()}>
-                            {loadingMore ? t('sidebar.notifications.loadingMore') : t('sidebar.notifications.loadMore')}
-                        </Button>
-                    )}
-                </div>
-            )}
+    return <div className="mx-auto w-full max-w-5xl px-3 py-3 sm:px-8 sm:py-7">
+        <div className="flex items-center justify-between gap-1">
+            <PageHeader title={t('sidebar.notifications.title')} className="min-w-0 flex-1" />
+            <div className="flex shrink-0 items-center gap-1">
+                {!reviewsOnly && <Button variant="ghost" size="sm" className="min-h-11 max-sm:w-11 max-sm:px-0!"
+                    aria-label={t('sidebar.notifications.markAllRead')} title={t('sidebar.notifications.markAllRead')}
+                    disabled={unreadCount === 0 || updating} onClick={() => void markAllRead()}>
+                    <Icon icon={CheckCheck} size={18} />
+                    <span className="hidden sm:inline">{t('sidebar.notifications.markAllRead')}</span>
+                </Button>}
+                <IconButton label={t('sidebar.notifications.refresh')} size="lg" disabled={refreshing || mutating} onClick={refresh}>
+                    <Icon icon={RefreshCw} size={17} className={refreshing ? 'animate-spin' : undefined} />
+                </IconButton>
+            </div>
         </div>
-    )
+        <div ref={filters} className="mt-1 sm:mt-3">
+            <Tabs idBase={id} value={filter} aria-label={t('sidebar.notifications.filters')}
+                options={tabs.map(tab => ({ ...tab, disabled: mutating }))} onChange={selectFilter}
+                className="overflow-x-auto [&>button]:min-h-11 [&>button]:gap-1.5 [&>button>span]:pl-0! [&>button]:text-parchment-200 [&>button[aria-selected=true]]:text-ember-300 max-sm:justify-between max-sm:gap-0 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-label" />
+        </div>
+        <span role="status" className="sr-only">
+            {!loading && unreadCount != null && t('sidebar.notifications.unreadCount', { count: unreadCount })}
+        </span>
+        {tabs.map(tab => <TabPanel key={tab.value} value={tab.value} idBase={id} active={filter}>
+            {tab.value === filter && <div aria-busy={loading || refreshing || loadingMore}>
+                {error && <Callout role="alert" tone="danger" className="mt-4"
+                    action={<Button variant="secondary" size="sm" disabled={updating} onClick={refresh}>{t('common.tryAgain')}</Button>}>
+                    {error}
+                </Callout>}
+                {loading ? <InboxSkeleton /> : !items.length && !error && !hasMore ? (
+                    <EmptyState
+                        icon={<Icon icon={reviewsOnly ? CheckCheck : Bell} size={26} />}
+                        message={t('sidebar.notifications.' + (reviewsOnly ? 'noReviews' : unreadOnly ? 'emptyUnread' : 'empty'))}
+                        secondaryText={t('sidebar.notifications.' + (reviewsOnly ? 'reviewHint' : 'emptyHint'))}
+                    />
+                ) : <NotificationTimeline items={items} render={(item, today) => {
+                    const mcp = item.type === 'mcp.review_requested'
+                    const actionable = !mcp && notificationActionAvailable(item) && Boolean(actionHash(item) || item.metadata?.job_kind)
+                    return <NotificationRow key={item.notification_id} item={item} today={today} unreadOnly={unreadOnly}
+                        origin={mcp ? null : noticeOrigin(item, tasks)}
+                        targetName={titles[String(item.metadata?.preparation_id)]}
+                        unavailable={unavailableIds.has(item.notification_id)}
+                        disabled={pendingIds.has(item.notification_id) || markingAll || refreshing || loadingMore}
+                        onRead={() => void markRead(item)} onDismiss={() => void dismiss(item.notification_id)}
+                        onOpen={actionable ? () => void followAction(item) : undefined}
+                        onReview={pointer => showReview(item, pointer)} />
+                }} />}
+                {hasMore && <div className="flex justify-center py-4">
+                    <Button variant="secondary" disabled={updating} onClick={() => void loadMore()}>
+                        {t(loadingMore ? 'sidebar.notifications.loadingMore' : 'sidebar.notifications.loadMore')}
+                    </Button>
+                </div>}
+            </div>}
+        </TabPanel>)}
+        {openReview && <McpNotificationReview key={review.preparation_id} notice={review} workspace={reviewWorkspace.name}
+            onClose={closeReview} onNext={nextNotice ? () => {
+                if (!isMcpReviewNotice(nextNotice.metadata)) return
+                resolveReview(review.preparation_id, false)
+                showReview(nextNotice, nextNotice.metadata)
+            } : undefined} />}
+        {dismissed && !openReview && <Toast key={dismissed.notification_id} open tone="success" onClose={clearDismissed}
+            title={t('sidebar.notifications.dismissed')} autoCloseMs={false}
+            action={{ label: t('sidebar.notifications.undo'), onClick: () => void restore() }} />}
+    </div>
 }

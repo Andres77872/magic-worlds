@@ -160,6 +160,7 @@ export interface ChatImageGeneration extends ChatImageGenerationSummary {
  * being sent and is never stored.
  */
 export interface ChatImageRequest {
+    reference_limit?: number
     subjects?: SceneSubject[]
     generate: boolean
     max_credits?: number
@@ -384,7 +385,7 @@ export type ChatSocketServerMessage = ChatFrameIdentity & (
      * `partial` (with `interrupted`): the server stored the text the reader saw of the stopped turn with it.
      * A completed turn whose follow-up metadata call failed has no `metadata` frame and `image_scheduled` false.
      */
-    | { type: 'done'; credit_receipt?: import('./credits.types').TaskCredit; replayed?: boolean; interrupted?: boolean; partial?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean }
+    | { type: 'done'; credit_receipt?: import('./credits.types').TaskCredit; replayed?: boolean; interrupted?: boolean; partial?: boolean; user_message_id?: number; assistant_message_id?: number; turn_id?: string; image_scheduled?: boolean; reference_unavailable?: boolean }
     /** `partial`: the server stored the text the reader saw of the failed turn with it. */
     | { type: 'error'; message: string; category?: string; code?: string; partial?: boolean }
     | { type: 'pong' }

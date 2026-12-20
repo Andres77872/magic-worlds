@@ -71,7 +71,7 @@ describe('app tool transport', () => {
             .mockResolvedValueOnce(json(saved))
             .mockResolvedValueOnce(json({ operations: [image] }))
             .mockResolvedValueOnce(json({ ...saved, receipt: { ...saved.receipt, template: 'angles' } }))
-        const { operations: [item] } = await api.listMcpOperations(undefined, 'page+2', 'mara')
+        const { operations: [item] } = await api.listMcpOperations(undefined, 'page+2', { studioCardId: 'mara' })
         expect((await api.getMcpStudioPreview(item)).type).toBe('image/png')
         await api.saveMcpStudioDraft(item)
         expect(fetchMock.mock.calls.map(([url, init]) => {
@@ -86,7 +86,7 @@ describe('app tool transport', () => {
         expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
             group: image.group, review_hash: image.review_hash, approve: true, save_studio_draft: true,
         })
-        await expect(api.listMcpOperations(undefined, undefined, 'different')).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations(undefined, undefined, { studioCardId: 'different' })).rejects.toMatchObject({ status: 502 })
         await expect(api.saveMcpStudioDraft(item)).rejects.toMatchObject({ status: 502 })
     })
 
@@ -119,6 +119,63 @@ describe('app tool transport', () => {
         })
         expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ groups: [], novel_scope: null, expected_version: 1 })
     })
+    it('binds a pending filter, a notification and a decision to the exact review', async () => {
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const api = apiService.withWorkspace(workspace)
+        const change = {
+            preparation_id: '523f980e-bc84-4d40-a651-7cc5fc4d80d8', group: 'cards_edit', action: 'patch',
+            target: { kind: 'character', id: 'lyra' }, review_hash: 'c'.repeat(64), state: 'pending',
+            changes: [{ field: 'name', before: 'Lyra', after: 'Lira' }],
+        }
+        const approved = { ...change, state: 'approved' }
+        fetchMock.mockResolvedValueOnce(json({ operations: [change] }))
+            .mockResolvedValueOnce(json({ operations: [approved] }))
+            .mockResolvedValueOnce(json({ operations: [{ ...change, action: 'delete' }] }))
+            .mockResolvedValueOnce(json({ operations: [{ ...change, preparation_id: 'foreign' }] }))
+            .mockResolvedValueOnce(json({ ...approved, review_hash: 'f'.repeat(64) }))
+        const { operations: [row] } = await api.listMcpOperations(undefined, 'a+b', { pendingOnly: true })
+        expect(fetchMock.mock.calls[0][0]).toContain('operations?cursor=a%2Bb&pending_only=true')
+        expect(row.action).toBe('patch')
+        await expect(api.listMcpOperations(undefined, undefined, { pendingOnly: true })).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations(undefined, undefined, { preparationId: change.preparation_id })).rejects.toMatchObject({ status: 502 })
+        expect(fetchMock.mock.calls[3][0]).toContain('operations?preparation_id=' + change.preparation_id)
+        expect(fetchMock.mock.calls[3][1].headers['X-Workspace-Id']).toBe(workspace)
+        await expect(api.decideMcpOperation(row, true, false)).rejects.toMatchObject({ status: 502 })
+    })
+
+    it('refuses contradictory deletion and image summaries before they can offer approval', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const collection = {
+            preparation_id: 'drop', group: 'collections_edit', action: 'delete', state: 'pending',
+            target: { kind: 'collection', id: '12345678-1234-1234-1234-123456789abc' }, review_hash: 'c'.repeat(64),
+            changes: [{ field: 'name', before: 'My cards', after: 'My worlds' }],
+        }
+        const image = { ...collection, group: 'cards_edit', action: 'stage_image', target: { kind: 'character', id: 'lyra' } }
+        fetchMock.mockResolvedValueOnce(json({ operations: [collection] }))
+            .mockResolvedValueOnce(json({ operations: [image] }))
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+    })
+
+    it('requests only names for the visible preparation IDs and rejects unrelated or malformed titles', async () => {
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const api = apiService.withWorkspace(workspace)
+        const ids = ['f0000000-1111-4111-8111-111111111111','a0000000-1111-4111-8111-111111111111']
+        const signal = new AbortController().signal
+        const names = { [ids[0]]: 'The library' }
+        fetchMock.mockResolvedValueOnce(json(names)).mockResolvedValueOnce(json({ [workspace]: 'Unexpected' }))
+            .mockResolvedValueOnce(json({ [ids[0]]: { text: 'Not a name' } }))
+        expect(await api.getMcpReviewTitles(ids, signal)).toEqual(names)
+        const [url, init] = fetchMock.mock.calls[0]
+        expect(new URL(url).searchParams.getAll('preparation_id')).toEqual(ids)
+        expect(init.headers['X-Workspace-Id']).toBe(workspace)
+        await expect(api.getMcpReviewTitles(ids, signal)).rejects.toMatchObject({ status: 502 })
+        await expect(api.getMcpReviewTitles(ids, signal)).rejects.toMatchObject({ status: 502 })
+        await expect(api.getMcpReviewTitles(['../other'], signal)).rejects.toMatchObject({ status: 400 })
+        expect(fetchMock).toHaveBeenCalledTimes(3)
+    })
+
     it('round-trips an opaque MCP review cursor in the same workspace', async () => {
         const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
         fetchMock.mockResolvedValueOnce(json({ operations: [], next_cursor: 'a+/b=' }))

@@ -1,7 +1,8 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppContentPage, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
-import { MCP_ONLY_GROUPS, type McpAccess, type McpOperation } from '@/shared/types/appAssistantTools.types'
+import { MCP_ONLY_GROUPS, MCP_REVIEW_ACTIONS, type McpAccess, type McpEditGroup, type McpOperation, type McpReviewNotice } from '@/shared/types/appAssistantTools.types'
 import { isVisualSuggestion } from './characterVisualContract'
+import { isWorkspaceUuid } from './workspaceContract'
 import { VISUAL_KINDS, type VisualKind } from '@/shared/types/characterVisual.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -44,21 +45,45 @@ export function studioReview(row: McpOperation) {
     return { kind: value.template as VisualKind, width: Number(value.width), height: Number(value.height) }
 }
 
-export function isMcpOperation(v: unknown): v is McpOperation {
+function validReviewTarget(group: unknown, kind: unknown, action: unknown): group is McpEditGroup {
+    if (typeof group !== 'string' || !Object.prototype.hasOwnProperty.call(MCP_REVIEW_ACTIONS, group)) return false
+    const actions: readonly string[] = MCP_REVIEW_ACTIONS[group as McpEditGroup]
+    if (action !== undefined && (typeof action !== 'string' || !actions.includes(action))) return false
+    if (group === 'cards_edit') return typeof kind === 'string' && (action === 'stage_image'
+        ? ['character','persona'] : ['character','persona','world','item','adventure_template']).includes(kind)
+    return kind === (group === 'lorebooks_edit' ? 'lorebook' : 'collection')
+}
+
+export function isMcpReviewNotice(v: unknown): v is McpReviewNotice {
+    return object(v) && isWorkspaceUuid(v.workspace_id) && isWorkspaceUuid(v.preparation_id)
+        && typeof v.action === 'string' && validReviewTarget(v.group, v.target_type, v.action)
+        && count(v.change_count) && Number(v.change_count) > 0
+}
+
+function hasReviewFields(v: unknown): v is McpOperation {
     return object(v) && id(v.preparation_id) && hash(v.review_hash)
         && (v.title === undefined || prose(v.title)) && (v.state === 'pending' || v.state === 'approved')
         && (v.expires_at === undefined || typeof v.expires_at === 'string' && !Number.isNaN(Date.parse(v.expires_at)))
         && (v.decided_by === undefined || v.decided_by === 'author' || v.decided_by === 'app')
         && object(v.target) && (v.target.id === null || id(v.target.id))
-        && (v.group === 'cards_edit' && typeof v.target.kind === 'string'
-            && ['character','persona','world','item','adventure_template'].includes(v.target.kind)
-            || v.group === 'lorebooks_edit' && v.target.kind === 'lorebook'
-            || (v.group === 'collections_edit' || v.group === 'collection_members_edit') && v.target.kind === 'collection'
-                && (v.target.id === null ? v.group === 'collections_edit' : uuid(v.target.id)))
+        && validReviewTarget(v.group, v.target.kind, v.action)
+        && (v.target.kind !== 'collection' || (v.target.id === null ? v.group === 'collections_edit' : uuid(v.target.id)))
+        && (v.action === undefined || v.group === 'lorebooks_edit' || (v.action === 'create') === (v.target.id === null))
         && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every(change =>
             object(change) && 'before' in change && 'after' in change
             && (change.field === undefined || prose(change.field)) && (change.id === undefined || id(change.id))
-            && (change.op === undefined || ['add', 'update', 'delete', 'remove', 'move'].includes(String(change.op))))
+            && (change.title === undefined || prose(change.title))
+            && (change.op === undefined || typeof change.op === 'string' && ['add', 'update', 'delete', 'remove', 'move'].includes(change.op)))
+}
+
+export function isMcpOperation(item: unknown): item is McpOperation {
+    if (!hasReviewFields(item)) return false
+    if (item.action === undefined) return true
+    // The displayed intent must agree with the exact operation the user can authorize.
+    if (item.group === 'collections_edit') return (item.action === 'delete') === item.changes.some(c => c.op === 'delete')
+    if (item.group === 'cards_edit') return item.action === 'stage_image'
+        ? !!studioReview(item) : !item.changes.some(c => c.field === 'chara_studio_draft')
+    return true
 }
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {
     return object(v) && keys(v,['version','toolsets']) && count(v.version) && object(v.toolsets)

@@ -78,6 +78,18 @@ beforeEach(() => {
         limit === undefined ? Array.from({ length: 30 }, (_, index) => chat(index + 1)) : Array.from({ length: limit }, (_, index) => chat((skip ?? 0) + index + 1)))
 })
 
+it('fetches the room list once when Chara Studio follows a direct character chat link', async () => {
+    currentPage = 'character-chat'
+    const view = mount()
+    await waitFor(() => expect(view.result.current.isLoading).toBe(false))
+    expect(api.getCharacterChats).not.toHaveBeenCalled()
+    await goTo(view, 'chara-studio')
+    await act(async () => { await view.result.current.ensurePlayCatalog('chats') })
+    expect(view.result.current.characterChats).toHaveLength(30)
+    await act(async () => { await view.result.current.ensurePlayCatalog('chats') })
+    expect(api.getCharacterChats).toHaveBeenCalledExactlyOnceWith()
+})
+
 const sessionRow = (id: number) => ({
     adventure_id: id, template_snapshot: { schema_version: 2, source: 'resolved_library_clone',
         template_card_id: 'tmpl', template: { id: 'tmpl', name: 'Gate', description: 'Island', characters: [], world: [] } },

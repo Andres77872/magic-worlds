@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/infrastructure/api'
 import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { allSourceTools, toolCapabilities } from '../appAssistantTools.fixtures'
 import { AssistantMcp } from './AssistantMcp'
@@ -12,7 +13,10 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
         getMcpStudioPreview: vi.fn(),
         getMcpAccess: vi.fn().mockResolvedValue(settings),
         saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
-        listMcpOperations: vi.fn().mockResolvedValue({ operations, next_cursor: null }),
+        listMcpOperations: vi.fn(async (_signal?: AbortSignal, _cursor?: string, options?: { pendingOnly?: boolean }) => ({
+            operations: options?.pendingOnly ? operations.filter(op => op.state === 'pending') : operations,
+            next_cursor: null as string | null,
+        })),
         decideMcpOperation: vi.fn(async (operation: McpOperation, approve: boolean) =>
             approve ? { ...operation, state: 'approved' as const, decided_by: 'author' as const } : null),
     }
@@ -48,20 +52,20 @@ describe('Assistant MCP connections', () => {
         } finally { vi.unstubAllGlobals() }
     })
 
-    it('shows the MCP name and actions without changing the shared selection', async () => {
+    it('shows both Chara Studio actions inside the card tools without changing the shared selection', async () => {
         const api = service({ ...access, groups: ['cards_read'] })
         render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const dialog = within(screen.getByRole('dialog'))
-        const read = await dialog.findByRole('button', { name: /Read and search cards · 4 MCP actions/ })
-        const edit = dialog.getByRole('button', { name: /Create and edit cards · 10 MCP actions/ })
+        const read = await dialog.findByRole('button', { name: /Read and search cards · 5 MCP actions/ })
+        const edit = dialog.getByRole('button', { name: /Create and edit cards · 11 MCP actions/ })
         expect(dialog.queryByText('mw_cards_read')).toBeNull()
         fireEvent.click(read)
         expect(dialog.getByText('mw_cards_read')).toBeVisible()
-        expect(dialog.getByText('context · search · read · map')).toBeVisible()
+        expect(dialog.getByText('context · search · read · map · studio')).toBeVisible()
         fireEvent.click(edit)
         expect(dialog.getByText('mw_cards_edit')).toBeVisible()
-        expect(dialog.getByText(/create · replace · patch/)).toBeVisible()
+        expect(dialog.getByText(/create · replace · patch · stage_image/)).toBeVisible()
         expect(dialog.getByRole('switch', { name: 'Create and edit cards' })).not.toBeChecked()
         expect(dialog.getByRole('button', { name: 'Save permissions' })).toBeDisabled()
         expect(api.saveMcpAccess).not.toHaveBeenCalled()
@@ -84,7 +88,7 @@ describe('Assistant MCP connections', () => {
         expect(screen.getByRole('heading', { name: 'a' })).toBeVisible()
         fireEvent.click(screen.getByRole('button', { name: 'Next' }))
         await screen.findByRole('heading', { name: 'b' })
-        expect(api.listMcpOperations).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'second')
+        expect(api.listMcpOperations).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'second', { pendingOnly: true })
         fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
         await screen.findByText('No changes left on this page.')
         expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(second, false, false)
@@ -127,10 +131,11 @@ describe('Assistant MCP connections', () => {
         const api = service(previous)
         render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        await screen.findByText('No changes to review.')
+        fireEvent.click(screen.getByRole('radio', { name: 'Permissions' }))
         const warning = await screen.findByText(/Your connections have different permissions/)
         expect(screen.getByRole('switch', { name: 'Read and search cards' })).toBeChecked()
         expect(screen.getByRole('switch', { name: 'Create and edit cards' })).not.toBeChecked()
-        await screen.findByText('No changes to review.')
         expect(api.saveMcpAccess).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }))
         await screen.findByText('Permissions saved.')
@@ -152,6 +157,7 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
         await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith({ ...access, groups: ['cards_read', 'cards_edit'] }))
         await dialog.findByText('No changes to review.')
+        fireEvent.click(dialog.getByRole('radio', { name: 'Permissions' }))
         fireEvent.click(dialog.getByRole('button', { name: 'Revoke access' }))
         await waitFor(() => expect(api.saveMcpAccess).toHaveBeenLastCalledWith({ ...access, version: 1 }))
     })
@@ -213,7 +219,7 @@ describe('Assistant MCP connections', () => {
 
     it('reviews collection changes and shows who accepted them and until when', async () => {
         const staged: McpOperation = {
-            group: 'collection_members_edit', preparation_id: 'move', state: 'pending', review_hash: 'd'.repeat(64),
+            group: 'collection_members_edit', action: 'move', preparation_id: 'move', state: 'pending', review_hash: 'd'.repeat(64),
             title: 'Heroes', target: { kind: 'collection', id: '00000000-0000-4000-8000-000000000001' },
             expires_at: '2026-12-25T18:00:00+00:00',
             changes: [{ op: 'move', id: 'mara', field: 'character',
@@ -225,15 +231,24 @@ describe('Assistant MCP connections', () => {
         render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const first = within((await screen.findByRole('heading', { name: 'Heroes' })).closest('article')!)
+        expect(first.getByText('mw_collection_members_edit')).toBeVisible()
+        expect(first.getByText('Move cards between collections')).toBeVisible()
         expect(first.getByText(/only reorganizes your collections/)).toBeVisible()
         expect(first.getByText(/Valid until/)).toBeVisible()
         expect(first.getByText(/Villains/)).toBeVisible()
-        const second = within(screen.getByRole('heading', { name: 'By app' }).closest('article')!)
-        expect(second.getByText(/Accepted by the connected app/)).toBeVisible()
-        expect(second.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        expect(screen.queryByRole('heading', { name: 'By app' })).toBeNull()
         fireEvent.click(first.getByRole('button', { name: 'Approve changes' }))
         await screen.findByText(/Approved\./)
+        expect(screen.queryByRole('heading', { name: 'Heroes' })).toBeNull()
         expect(api.decideMcpOperation).toHaveBeenCalledWith(staged, true, false)
+        fireEvent.click(screen.getByRole('button', { name: 'All open' }))
+        const second = within((await screen.findByRole('heading', { name: 'By app' })).closest('article')!)
+        fireEvent.click(second.getByRole('button', { name: 'Review' }))
+        expect(second.getByText(/Accepted by the connected app/)).toBeVisible()
+        expect(second.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        fireEvent.click(second.getByRole('button', { name: 'Withdraw approval' }))
+        await screen.findByText(/Proposal rejected/)
+        expect(api.decideMcpOperation).toHaveBeenLastCalledWith(byApp, false, false)
     })
 
     it('explains that collection tools follow card reading in Assistant', async () => {
@@ -243,6 +258,38 @@ describe('Assistant MCP connections', () => {
         const collections = within(await screen.findByRole('region', { name: 'Collections' }))
         expect(collections.getByRole('switch', { name: 'Read collections' })).toBeDisabled()
         expect(collections.getAllByText('Turn on Read and search cards in Assistant first.')).toHaveLength(3)
+    })
+
+    it('blocks a stale decision until reload and never carries deletion consent into the next review', async () => {
+        const deletion: McpOperation = {
+            group: 'collections_edit', action: 'delete', preparation_id: 'remove', state: 'pending', review_hash: '3'.repeat(64),
+            title: 'Villains', target: { kind: 'collection', id: '00000000-0000-4000-8000-000000000001' },
+            changes: [{ op: 'delete', field: 'collection', before: { name: 'Villains', card_count: 9 }, after: null }],
+        }
+        const api = service({ ...access, groups: ['cards_read','collections_read','collections_edit'] }, [deletion])
+        api.decideMcpOperation.mockRejectedValueOnce(new ApiError(409, 'expired'))
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        await screen.findByText(/Your cards stay in the library/)
+        fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Approve changes' }))
+        await screen.findByText(/expired, changed or is no longer available/)
+        expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+        expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(deletion, true, true)
+        fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+        expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+        expect(screen.getByRole('switch', { name: 'I confirm the listed deletions' })).toBeDisabled()
+        api.listMcpOperations.mockRejectedValueOnce(new Error('offline'))
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+        await screen.findByText(/Could not load changes/)
+        expect(screen.getByRole('heading', { name: 'Villains' })).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled()
+        expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+        expect(await screen.findByRole('switch', { name: 'I confirm the listed deletions' })).not.toBeChecked()
+        expect(screen.getByRole('button', { name: 'Approve changes' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
     })
 
     it('requires separate confirmation for the exact deletion and displays untrusted content as text', async () => {
@@ -257,7 +304,10 @@ describe('Assistant MCP connections', () => {
         const approve = await screen.findByRole('button', { name: 'Approve changes' })
         expect(approve).toBeDisabled()
         expect(screen.getByText(/saves a draft and leaves the published lorebook intact/)).toBeVisible()
+        expect(screen.queryByText(/<b>Old notes<\/b>/)).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Exact changes (JSON)' }))
         expect(screen.getByText(/<b>Old notes<\/b>/)).toBeVisible()
+        expect(JSON.parse(screen.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(change.changes)
         fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
         fireEvent.click(approve)
         await screen.findByText(/Approved\./)

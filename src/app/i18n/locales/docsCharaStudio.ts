@@ -12,7 +12,7 @@ export const docsCharaStudio = {
     en: {
         eyebrow: 'Character images',
         title: 'Chara Studio',
-        intro: 'Chara Studio keeps a character’s images together: a cover, a full-body image, expression and pose sheets, and your own templates. Create or edit an image, compare it with the original, and choose which one chats use as the character’s reference.',
+        intro: 'Chara Studio keeps your cover, full-body image, expressions and poses together. The agent uses these references to keep the same character recognizable across illustrated replies.',
         entryTitle: 'Where to find it',
         entryBody: 'Open Assets → Chara Studio in the sidebar, or choose Chara Studio in Edit Character.',
         entryNote: 'Only you can see the studio. Shared copies of a character leave out its private versions and notes.',
@@ -35,7 +35,7 @@ export const docsCharaStudio = {
             generates: 'Creates an image',
         },
         teaser: {
-            summary: 'Keep a cover, a full-body image, eight expressions and three poses on one visual sheet. Change a single face or pose, and choose the image chats use to recognize the character.',
+            summary: 'Save a portrait and label the expressions and poses you want the agent to recognize. You can change one face or pose without replacing the rest.',
             templatesBadge: 'Cover · Full body · Expressions · Poses',
             editBadge: 'Edit one face or pose',
             chatBadge: 'References in chat scenes',
@@ -130,11 +130,11 @@ export const docsCharaStudio = {
             },
             reference: {
                 title: 'Use in chats',
-                body: 'Sets the main image chats use to recognize the character. The cover stays as it was.',
+                body: 'Optionally pin one image as the identity for new chats. Otherwise the agent uses a saved cover, portrait or full-body image.',
             },
             cover: {
                 title: 'Use as cover',
-                body: 'Changes the cover shown on the card. The chat reference stays as it was.',
+                body: 'Changes the cover on the card. New chats can use it automatically unless you pinned a different identity.',
             },
             history: {
                 title: 'Image history',
@@ -216,12 +216,12 @@ export const docsCharaStudio = {
             },
             chat: {
                 title: 'Illustrate a chat reply with your character',
-                summary: 'Use the chat reference, an expression and a pose in a scene.',
-                step1: 'Save the character, choose an image and select Use in chats. Then open Try in chat.',
-                step2: 'Pick a conversation or start a new chat. In a chat that already existed, choose Update images in this chat.',
-                step3: 'Select the participants and, if you want, an expression and a pose.',
-                step4: 'Illustrate the last reply opens Scene image. Review the description, the model and the price before you generate.',
-                step5: 'Open chat with this selection prepares only the next turn. In the chat you can adjust it under Next scene.',
+                summary: 'The agent chooses images for the people in the scene while you continue the story.',
+                step1: 'Save a cover, portrait or full-body image. Check the thumbnails under Scene references on the card.',
+                step2: 'For a custom sheet, open Expressions or Poses and use Scene labels to describe each position. Standard sheets have labels already.',
+                step3: 'Open Try in chat and choose a conversation or start a new one. To bring later artwork into an older chat, use Update images in this chat.',
+                step4: 'Keep generated images on and use a model that accepts references. Check the maximum cost and send a story message.',
+                step5: 'Open Image details under a reply. References used shows the identities and crops the agent chose. You can check the price under About this image.',
             },
             assistant: {
                 title: 'Ask an assistant to prepare an image',
@@ -242,15 +242,15 @@ export const docsCharaStudio = {
             },
             rooms: {
                 title: 'Each chat keeps its own selection',
-                body: 'Use in chats sets the reference for new chats. A chat you already had keeps its images until you choose Update images in this chat.',
+                body: 'Each new chat keeps a copy of its reference list. Update images in this chat brings in changes from the cards. Earlier illustrations stay as they were.',
             },
             automatic: {
                 title: 'Automatic scenes use references for visible characters',
-                body: 'When a chat illustrates a turn by itself, it sends references only for the characters confirmed in the scene. If the cast is unknown, the scene uses text. Some chats only take references from Scene image on a reply, and say so. A selection does not turn automatic images on.',
+                body: 'The agent identifies who is visible and matches their expression and pose to the story. If a necessary identity is missing or the model cannot use references, the reply continues without an image charge.',
             },
             sent: {
                 title: 'What leaves the app',
-                body: 'When an image uses a reference, the app sends that image or crop to fal for that request only. If it would send more images than the model accepts, it asks you to remove some.',
+                body: 'The image provider receives only the images and crops used for that scene. Each visible character gets an identity first. Expressions and poses use any remaining inputs the model supports.',
             },
             price: {
                 title: 'You see the price first',
@@ -273,7 +273,7 @@ export const docsCharaStudio = {
     es: {
         eyebrow: 'Imágenes del personaje',
         title: 'Chara Studio',
-        intro: 'Chara Studio reúne las imágenes de un personaje: la portada, el cuerpo completo, las láminas de expresiones y posturas, y tus propias plantillas. Crea o edita una imagen, compárala con el original y elige cuál usan los chats como referencia del personaje.',
+        intro: 'Chara Studio reúne la portada, el cuerpo entero, las expresiones y las poses. El agente usa esas referencias para que cada personaje sea reconocible en las ilustraciones del chat.',
         entryTitle: 'Dónde está',
         entryBody: 'Abre Recursos → Chara Studio en la barra lateral, o pulsa Chara Studio en Editar personaje.',
         entryNote: 'Solo tú puedes ver el estudio. Las copias compartidas de un personaje omiten sus versiones privadas y sus notas.',
@@ -296,7 +296,7 @@ export const docsCharaStudio = {
             generates: 'Crea una imagen',
         },
         teaser: {
-            summary: 'Reúne la portada, el cuerpo completo, ocho expresiones y tres poses en una ficha visual. Cambia un solo gesto o una sola postura y elige la imagen con la que los chats reconocen al personaje.',
+            summary: 'Guarda un retrato y revisa los gestos y las posturas que reconocerá el agente. Puedes cambiar un rostro o una postura sin sustituir los demás.',
             templatesBadge: 'Portada · Cuerpo completo · Expresiones · Posturas',
             editBadge: 'Cambia un gesto o una postura',
             chatBadge: 'Referencias en escenas de chat',
@@ -391,11 +391,11 @@ export const docsCharaStudio = {
             },
             reference: {
                 title: 'Usar en chats',
-                body: 'Fija la imagen principal con la que los chats reconocen al personaje. La portada sigue como estaba.',
+                body: 'Puedes fijar una imagen como identidad para los chats nuevos. Si no lo haces, el agente usa una portada, un retrato o una imagen de cuerpo entero guardados.',
             },
             cover: {
                 title: 'Usar de portada',
-                body: 'Cambia la portada que muestra la ficha. La referencia para chats sigue como estaba.',
+                body: 'Cambia la portada de la ficha. Los chats nuevos pueden usarla automáticamente si no has fijado otra identidad.',
             },
             history: {
                 title: 'Historial de imágenes',
@@ -477,12 +477,12 @@ export const docsCharaStudio = {
             },
             chat: {
                 title: 'Ilustra una respuesta del chat con tu personaje',
-                summary: 'Usa la referencia para chats, un gesto y una postura en una escena.',
-                step1: 'Guarda la ficha, elige una imagen y pulsa Usar en chats. Después abre Probar en chat.',
-                step2: 'Elige una conversación o empieza un chat nuevo. En un chat que ya existía, pulsa Actualizar imágenes en esta sala.',
-                step3: 'Selecciona a los participantes y, si quieres, un gesto y una postura.',
-                step4: 'Ilustrar la última respuesta abre Imagen de escena. Revisa la descripción, el modelo y el precio antes de generar.',
-                step5: 'Abrir chat con esta selección prepara solo el turno siguiente. En el chat puedes ajustarla en Próxima escena.',
+                summary: 'El agente elige las referencias de quienes aparecen en la escena mientras tú continúas el relato.',
+                step1: 'Guarda una portada, un retrato o una imagen de cuerpo entero. Revisa las miniaturas de Referencias de escena en la ficha.',
+                step2: 'En una lámina personalizada, abre Expresiones o Posturas y describe cada posición en Etiquetas de escena. Las láminas estándar ya llevan etiquetas.',
+                step3: 'Abre Probar en chat y elige una conversación o inicia otra. Para incorporar cambios posteriores a una sala anterior, usa Actualizar imágenes en esta sala.',
+                step4: 'Con las imágenes activadas y un modelo que admita referencias, revisa el coste máximo y envía un mensaje del relato.',
+                step5: 'Abre Detalles de la imagen bajo la respuesta. En Referencias usadas verás las identidades y los recortes que eligió el agente. También puedes consultar el importe.',
             },
             assistant: {
                 title: 'Pide a un asistente que prepare una imagen',
@@ -503,15 +503,15 @@ export const docsCharaStudio = {
             },
             rooms: {
                 title: 'Cada chat conserva su selección',
-                body: 'Usar en chats fija la referencia de los chats nuevos. Un chat que ya tenías conserva sus imágenes hasta que pulses Actualizar imágenes en esta sala.',
+                body: 'Las salas nuevas conservan una copia de sus referencias. Actualizar imágenes en esta sala incorpora los cambios de las fichas y mantiene las ilustraciones anteriores.',
             },
             automatic: {
                 title: 'Las escenas automáticas usan referencias de quienes aparecen',
-                body: 'Cuando un chat ilustra un turno por su cuenta, solo envía referencias de los personajes confirmados en la escena. Si no se sabe quién aparece, la escena usa texto. Algunos chats solo aceptan referencias desde Imagen de escena en una respuesta, y lo indican. Una selección no activa las imágenes automáticas.',
+                body: 'El agente identifica a quién se ve y elige los gestos y las posturas según el relato. Si falta una identidad necesaria o el modelo no admite referencias, la respuesta continúa sin cobrar una imagen.',
             },
             sent: {
                 title: 'Qué sale de la app',
-                body: 'Cuando una imagen usa una referencia, la app envía esa imagen o ese recorte a fal solo para esa solicitud. Si fuera a enviar más imágenes de las que acepta el modelo, te pide quitar algunas.',
+                body: 'El proveedor de imagen recibe las referencias y los recortes usados en esa escena. Las identidades tienen prioridad. El agente puede añadir expresiones y posturas si el modelo admite más entradas.',
             },
             price: {
                 title: 'Ves el precio antes',

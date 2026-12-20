@@ -12,6 +12,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import type { CharacterChatCodexCard, CharacterChatSession, TurnEntry, VisualSelection } from '../../../shared'
 import { ApiError } from '@/infrastructure/api'
+import { readCharacterVisual } from '@/infrastructure/api/characterVisualContract'
+import { visualIdentity } from '@/shared/visualReferences'
 import type { CodexLibraryCardSelection } from '@/features/codex'
 import { useNavigation, useData, useAuth } from '../../../app/hooks'
 import { characterChatConfig } from '../../interaction/chatSessionConfig'
@@ -173,6 +175,30 @@ function CharacterChatView({
     // A history read started before a refresh must not undo the new selection.
     const [pinned, setVisual] = useState<VisualSelection>()
     const [initialScene] = useState(chat.studioScene)
+    // New conversations have no room ID yet. Estimate from this cast's owned cards,
+    // then use only the server-pinned selection after the room is created.
+    const [preview, setPreview] = useState<VisualSelection>()
+    useEffect(() => {
+        if (!chat.isDraft || !sessionApi || !sessionWorkspaceId || readOnly || !sessionApi.getCharacter) return
+        let active = true
+        const members = [...cast, ...(chat.persona ? [chat.persona] : [])]
+        void Promise.all(members.map(async member => {
+            const card = await sessionApi.getCharacter(member.id)
+            if (card?.id !== member.id || card.organization?.workspace_id && card.organization.workspace_id !== sessionWorkspaceId)
+                throw new Error('Character is unavailable')
+            const library = readCharacterVisual(card.visual)
+            if (!library) throw new Error('Invalid visual references')
+            const identity = visualIdentity(library, card.image_url)
+            if (!identity) return
+            const role: 'persona' | 'character' = member.id === chat.persona?.id ? 'persona' : 'character'
+            return { name: member.name, card_id: member.id, role, asset_id: identity,
+                views: library.resources?.map(({ asset_id, label, kind, cells, reference_labels }) =>
+                    ({ asset_id, label, kind, cells, reference_labels })) }
+        })).then(rows => {
+            if (active) setPreview({ revision: 0, references: rows.flatMap(row => row ? [row] : []) })
+        }).catch(() => { if (active) setPreview(undefined) })
+        return () => { active = false }
+    }, [cast, chat.persona, chat.isDraft, sessionApi, sessionWorkspaceId, readOnly])
     const { setActiveCharacterChat } = useData()
     useEffect(() => {
         if (chat.studioScene) setActiveCharacterChat({ ...chat, studioScene: undefined })
@@ -284,7 +310,7 @@ function CharacterChatView({
                         turns={turns}
                         setTurns={setTurns}
                         config={chatConfig}
-                        visual={visual}
+                        visual={visual ?? (chat.isDraft ? preview : undefined)}
                         initialScene={initialScene}
                         onRefreshImages={refreshImages}
                         llmFeature={chat.kind === 'character_group' ? 'chat_group' : 'chat_character'}

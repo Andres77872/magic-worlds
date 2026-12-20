@@ -46,6 +46,7 @@ export interface AdventureChatHandlers {
      */
     onDone?: (done: { interrupted: boolean; partial?: boolean; userMessageId?: number; assistantMessageId?: number; turnId?: string; imageScheduled?: boolean }) => void
     onImageOmitted?: () => void
+    onReferenceUnavailable?: () => void
     onImageJob?: (frame: Extract<ChatSocketServerMessage, { type: 'image_job' }>) => void
     onImageComplete?: (frame: Extract<ChatSocketServerMessage, { type: 'image_complete' }>) => void
     onImageFailed?: (frame: Extract<ChatSocketServerMessage, { type: 'image_failed' }>) => void
@@ -79,6 +80,7 @@ export interface AdventureChatSocketErrorDetail {
  * held for that provider is attached only when the frame leaves.
  */
 export interface ChatImageChoice {
+    reference_limit?: number
     generate: boolean
     subjects?: ChatImageRequest['subjects']
     max_credits?: number
@@ -318,6 +320,7 @@ export function useAdventureChatSocket(
                         // answers this client's own cancel, after the server settled the
                         // turn: nothing to recover, and no dropped connection to report.
                         if (message.request_id) llmIntents.settle(latest.current.feature, latest.current.intentKey(message.request_id))
+                        if (message.reference_unavailable) current.onReferenceUnavailable?.()
                         current.onDone?.({
                             interrupted: Boolean(message.interrupted),
                             ...(message.interrupted && message.partial === true ? { partial: true } : {}),
@@ -454,6 +457,7 @@ function imageChoiceSnapshot(choice: ChatImageChoice): ChatImageChoice {
             ...(expression && { expression: { asset_id: expression.asset_id, position: expression.position } }),
         })) } : {}),
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
+        ...(choice.reference_limit !== undefined ? { reference_limit: choice.reference_limit } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
         ...(choice.offering_revision && { offering_revision: choice.offering_revision }),
@@ -470,6 +474,7 @@ function imageRequest(choice: ChatImageChoice | undefined): ChatImageRequest | u
         generate: true,
         ...(choice.subjects?.length ? { subjects: choice.subjects } : {}),
         ...(choice.image_profile_id ? { image_profile_id: choice.image_profile_id } : {}),
+        ...(choice.reference_limit !== undefined ? { reference_limit: choice.reference_limit } : {}),
         ...(choice.max_credits !== undefined ? { max_credits: choice.max_credits } : {}),
         ...(choice.profile_version !== undefined ? { profile_version: choice.profile_version } : {}),
         ...(choice.offering_revision && { offering_revision: choice.offering_revision }),

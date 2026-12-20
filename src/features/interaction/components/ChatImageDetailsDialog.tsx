@@ -233,13 +233,14 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                     </p>)}
                 {character && generation && <section className="space-y-2">
                     <Eyebrow tone="muted">{t('chatImages.visual.used')}</Eyebrow>
-                    {generation.references_used?.length ? <ReferenceList references={generation.references_used} />
+                    {generation.references_used?.length ? <ReferenceList references={generation.references_used}
+                        selection={generation.terms?.visual_revision === visual?.revision ? visual : undefined} />
                         : <p className="text-label text-parchment-300">{t(generation.references_used ? 'chatImages.visual.fromText' : 'chatImages.visual.noData')}</p>}
                 </section>}
                 {canGenerate && <Eyebrow tone="ember">{t('chatImages.visual.next')}</Eyebrow>}
 
                 <Field label={t('chatImages.details.prompt')} error={promptIssue ?? undefined}
-                    helper={promptIssue ? undefined : !generation ? t('chatImages.visual.sceneHelp') : t(original ? 'chatImages.details.promptHelper' : 'chatImages.details.promptMissing')}>
+                    helper={promptIssue || !canGenerate ? undefined : !generation ? t('chatImages.visual.sceneHelp') : t(original ? 'chatImages.details.promptHelper' : 'chatImages.details.promptMissing')}>
                     <Textarea rows={4} value={prompt} readOnly={!canGenerate || submitting}
                         className="font-narrative" onChange={event => setPrompt(event.target.value)} />
                 </Field>
@@ -263,7 +264,8 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                     </Callout>}
                     {character && runsOn && !compatible && !removed && <p role="status" className="text-caption text-parchment-300">{t('chatImages.visual.textOnly')}</p>}
                     {missingSubject && <Callout role="status" tone="warning">{t('chatImages.visual.missing')}</Callout>}
-                    {compatible && visual && <SceneReferences selection={visual} selected={selected} onSelect={setSubjectOverride}
+                    {compatible && visual && !(visual.automatic_references && generation?.references_used?.length && !missingSubject) &&
+                        <SceneReferences selection={visual} selected={selected} onSelect={setSubjectOverride}
                         confirmText={missingSubject} disabled={submitting || refreshing} />}
                     {missingSubject && !visual && <Button size="sm" variant="secondary" onClick={() => setSubjectOverride([])}>
                         {t('chatImages.visual.none')}

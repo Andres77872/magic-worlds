@@ -25,7 +25,9 @@ export function isVisualSuggestion(value: unknown): value is VisualSuggestion {
 const relative = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1
 const cell = (r: SheetCell) => r && relative(r.x) && relative(r.y) && relative(r.width) && relative(r.height)
     && r.width > 0 && r.height > 0 && r.x + r.width <= 1 + CELL_EPSILON && r.y + r.height <= 1 + CELL_EPSILON
-const view = (r: SceneView) => r && asset(r.asset_id) && VISUAL_KINDS.includes(r.kind) && typeof r.label === 'string'
+const view = (r: SceneView) => r && asset(r.asset_id)
+    && (r.reference_labels === undefined || Array.isArray(r.reference_labels) &&
+        r.reference_labels.length === r.cells?.length && r.reference_labels.every(s => typeof s === 'string' && s.trim())) && VISUAL_KINDS.includes(r.kind) && typeof r.label === 'string'
     && (r.cells === undefined || Array.isArray(r.cells) && r.cells.every(cell))
 const choice = (r: unknown): r is ViewChoice => !!r && asset((r as ViewChoice).asset_id) && positive((r as ViewChoice).position)
 const identifier = (v: unknown): v is string => typeof v === 'string' && CARD_ID.test(v)

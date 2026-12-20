@@ -933,7 +933,7 @@ function CharacterCreatorForm() {
                             />
                         </CreatorField>
                         {isAuthenticated && !draft.isHistorical && typeof version !== 'number' &&
-                            <CharacterVisualPanel key={editingCharacter?.id ?? 'new'} visual={visual}
+                            <CharacterVisualPanel key={editingCharacter?.id ?? 'new'} visual={visual} cover={imageUrl}
                                 workspaceId={creator.cardWorkspaceId} readOnly={visualReadOnly || isSubmitting} onOpenStudio={openStudio} />}
                     </StudioSection>
                 </ReadOnlyFieldset>

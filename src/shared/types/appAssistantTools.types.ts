@@ -40,6 +40,14 @@ export type McpGroup = keyof AssistantToolsets | McpOnlyGroup
 /** Every MCP write stages a change that waits for the author's acceptance. */
 export const MCP_EDIT_GROUPS = ['cards_edit', 'lorebooks_edit', 'collections_edit', 'collection_members_edit'] as const
 export type McpEditGroup = typeof MCP_EDIT_GROUPS[number]
+/** Only the actions that stage a review. Listing, accepting and applying do not stage one. */
+export const MCP_REVIEW_ACTIONS = {
+    cards_edit: ['create', 'replace', 'patch', 'stage_image'],
+    lorebooks_edit: ['propose'],
+    collections_edit: ['create', 'update', 'delete'],
+    collection_members_edit: ['add', 'remove', 'move'],
+} as const satisfies Record<McpEditGroup, readonly string[]>
+export type McpReviewAction = typeof MCP_REVIEW_ACTIONS[McpEditGroup][number]
 export interface McpAccess {
     workspace_id: string
     version: number
@@ -51,14 +59,24 @@ export interface McpOperation {
     preparation_id: string
     title?: string
     group: McpEditGroup
+    /** Older servers returned the group alone. Never guess patch vs. replace. */
+    action?: McpReviewAction
     state: 'pending' | 'approved'
     target: AssistantEditTarget | { kind: 'collection'; id: string | null }
     review_hash: string
-    changes: Array<{ field?: string; op?: string; id?: string; before: unknown; after: unknown }>
+    changes: Array<{ field?: string; op?: string; id?: string; title?: string; before: unknown; after: unknown }>
     /** After this time the change can no longer be accepted or applied. */
     expires_at?: string
     /** Who accepted (or rejected) it: the author here, or the connected app when allowed to. */
     decided_by?: 'author' | 'app'
+}
+export interface McpReviewNotice {
+    workspace_id: string
+    preparation_id: string
+    group: McpEditGroup
+    action: McpReviewAction
+    target_type: McpOperation['target']['kind']
+    change_count: number
 }
 export interface McpOperationPage {
     operations: McpOperation[]

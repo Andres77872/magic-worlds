@@ -1,9 +1,18 @@
 import type { UserNotification } from '@/shared/types'
-import { isContentTypeFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
+import { isAppAssistantFeatureEnabled, isContentTypeFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { isAppLinkFeatureEnabled } from '@/app/router/linkAvailability'
+import { isMcpReviewNotice } from '@/infrastructure/api/appAssistantToolsContract'
+import type { McpReviewNotice } from '@/shared/types/appAssistantTools.types'
+
+export function canReviewMcpNotice(notice: McpReviewNotice): boolean {
+    return isAppAssistantFeatureEnabled() && isContentTypeFeatureEnabled(notice.target_type)
+}
 
 /** Account history stays readable; disabled product destinations offer no action. */
 export function notificationActionAvailable(item: UserNotification): boolean {
+    if (item.type === 'mcp.review_requested') {
+        return isMcpReviewNotice(item.metadata) && canReviewMcpNotice(item.metadata)
+    }
     for (const key of ['job_kind', 'operation']) {
         const operation = item.metadata?.[key]
         if (typeof operation === 'string' && !isOperationFeatureEnabled(operation)) return false

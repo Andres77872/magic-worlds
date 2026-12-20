@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plug } from 'lucide-react'
-import { Button, Modal, SwitchRow } from '@/ui/primitives'
+import { CheckCheck, Clock3, Inbox, Layers, Plug, RefreshCw, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { Button, Callout, Chip, Icon, IconButton, Modal, SegmentedControl } from '@/ui/primitives'
 import type { ApiService } from '@/infrastructure/api'
-import { studioReview } from '@/infrastructure/api/appAssistantToolsContract'
-import { PendingImage } from '@/features/charaStudio/StudioImports'
+import { McpReviewCard } from './McpReviewCard'
 import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpGroup, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { MCP_ONLY_GROUPS, TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
 import { useAssistantPages } from '../hooks/useAssistantPages'
@@ -14,7 +13,7 @@ import { AssistantToolGroup } from './AssistantToolGroup'
 
 type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation' | 'getMcpStudioPreview'>
 type Group = keyof AssistantToolsets
-type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean }
+type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean; workspaceName?: string }
 
 const groups = Object.keys(TOOLSET_SOURCES) as Group[]
 const collectionGroups = ['collections_read', 'collections_edit', 'collection_members_edit'] as const
@@ -29,16 +28,15 @@ export function AssistantMcp(props: Props) {
     const copy = useCopy()
     const [open, setOpen] = useState(false)
     return <>
-        <Button iconLeft={<Plug size={16} strokeWidth={1.75} />} full variant="secondary" disabled={props.disabled} onClick={() => setOpen(true)}>{copy('title')}</Button>
-        {open && <Modal open title={copy('title')} onClose={() => setOpen(false)} size="lg">
-            <Connections {...props} />
-        </Modal>}
+        <Button iconLeft={<Icon icon={Plug} size={16} />} full variant="secondary" disabled={props.disabled} onClick={() => setOpen(true)}>{copy('title')}</Button>
+        {open && <Connections {...props} onClose={() => setOpen(false)} />}
     </>
 }
 
-function Connections({ api, policy, capabilities, disabled }: Props) {
+function Connections({ api, policy, capabilities, disabled, workspaceName, onClose }: Props & { onClose: () => void }) {
     const { t } = useTranslation()
     const copy = useCopy()
+    const [view, setView] = useState<'changes' | 'permissions'>()
     const [revision, setRevision] = useState(0)
     const [current, setCurrent] = useState<McpAccess>()
     const [draft, setDraft] = useState<McpAccess>()
@@ -87,8 +85,10 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
             description={!available ? unavailable : needs ? copy(key === 'changes_accept' ? 'needsEdit' : 'needsRead') : undefined}
             onChange={value => toggle(key, value)} />
     }
-    return <div className="space-y-4 font-ui text-label text-parchment-200">
-        <p>{copy('intro')}</p>
+    const canReview = current && (current.mixed || current.groups.some(g => isMcpEditGroup(g) && (isMcpOnly(g) || policy.toolsets[g])))
+    const section = canReview ? view ?? 'changes' : 'permissions'
+    const permissions = <>
+        <p className="text-sm">{copy('intro')}</p>
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-semibold text-parchment-50">{copy('permissions')}</h3>
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => {
@@ -96,8 +96,6 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
             }}>{copy('refresh')}</Button>
         </div>
         {error && <p role="alert">{copy('failed')}</p>}
-        {saved && <p role="status">{copy('saved')}</p>}
-        {!current && !error && <p role="status">{t('appAssistantTools.loading')}</p>}
         {current && access && <>
             {current.mixed && <p className="text-amber-500">{copy('mixed')}</p>}
             <div className="grid items-start gap-2 sm:grid-cols-2">
@@ -127,78 +125,96 @@ function Connections({ api, policy, capabilities, disabled }: Props) {
                     <span className="whitespace-normal">{copy(scope ? 'sameScope' : 'shareAllNovels')}</span>
                 </Button>}
             </div>}
-            <p>{copy('review')}</p>
+            <Callout tone="warning" icon={<Icon icon={TriangleAlert} />}>{copy('review')}</Callout>
             <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={busy || disabled || !draft && !current.mixed} onClick={() => void save(access)}>{copy('save')}</Button>
+                {draft && <Button variant="ghost" disabled={busy} onClick={() => { setDraft(undefined); setError(false) }}>{copy('discard')}</Button>}
                 <Button variant="secondary" disabled={busy || disabled || (current.version > 0 && !current.groups.length)}
                     onClick={() => void save({ ...current, groups: [], novel_scope: null })}>{copy('revoke')}</Button>
             </div>
-            {(current.mixed || current.groups.some(g => isMcpEditGroup(g) && (isMcpOnly(g) || policy.toolsets[g]))) &&
-                <Reviews key={current.version + ':' + revision} api={api} disabled={busy || !!draft || !!disabled} />}
         </>}
-    </div>
+    </>
+
+    return <Modal open title={copy('title')} icon={<Icon icon={Plug} className="text-arcane-300" />}
+        onClose={() => { if (!busy) onClose() }} size="lg" className="max-w-3xl!">
+        <div className="space-y-4 font-ui text-label text-parchment-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
+                {canReview && <SegmentedControl aria-label={copy('title')} showLabels value={section}
+                    onChange={value => { if (!busy) setView(value) }}
+                    options={[
+                        { value: 'changes', label: copy('changes'), icon: <Icon icon={Inbox} size={16} /> },
+                        { value: 'permissions', label: copy('settings'), icon: <Icon icon={SlidersHorizontal} size={16} /> },
+                    ]} />}
+                {workspaceName && <p className="flex min-w-0 items-center gap-2 text-parchment-200">
+                    <Icon icon={Layers} size={15} className="shrink-0" /><bdi className="wrap-anywhere">{workspaceName}</bdi>
+                </p>}
+            </div>
+            {saved && <p role="status" className="text-verdant-500">{copy('saved')}</p>}
+            {!current && !error ? <p role="status">{t('appAssistantTools.loading')}</p>
+                : section === 'permissions' ? permissions : <>
+                    {draft && <Callout tone="warning">{copy('unsaved')}</Callout>}
+                    <Reviews api={api} onBusy={setBusy} disabled={busy || !!draft || !!disabled} />
+                </>}
+        </div>
+    </Modal>
 }
 
-function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
+function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBusy: (busy: boolean) => void }) {
     const copy = useCopy()
-    const { t, i18n } = useTranslation()
-    const load = useCallback((signal: AbortSignal, cursor?: string) => api.listMcpOperations(signal, cursor), [api])
+    const [pendingOnly, setPendingOnly] = useState(true)
+    const [expanded, setExpanded] = useState<string>()
+    const [notice, setNotice] = useState<string>()
+    const feedback = useRef<HTMLParagraphElement>(null)
+    const load = useCallback((signal: AbortSignal, cursor?: string) =>
+        api.listMcpOperations(signal, cursor, { pendingOnly }), [api, pendingOnly])
     const page = useAssistantPages(load, { immediate: true })
     const rows = page.value?.operations
-    const [confirmed, setConfirmed] = useState<string[]>([])
-    const [preview, setPreview] = useState<string>()
-    const [busy, setBusy] = useState(false)
-    const [error, setError] = useState(false)
-    const decide = async (item: McpOperation, approve: boolean) => {
-        setBusy(true); setError(false)
-        try {
-            const decided = await api.decideMcpOperation(item, approve, approve && confirmed.includes(item.review_hash))
-            page.update(before => ({ ...before, operations: before.operations.flatMap(row =>
-                row !== item ? [row] : decided ? [decided] : []) }))
-        } catch { setError(true) } finally { setBusy(false) }
+    const active = expanded ?? (rows?.length === 1 ? rows[0].review_hash : undefined)
+    const blocked = disabled || page.loading
+
+    useEffect(() => {
+        if (notice) feedback.current?.focus()
+    }, [notice])
+
+    const reset = () => { setExpanded(undefined); setNotice(undefined) }
+    const decided = (item: McpOperation, next: McpOperation | null) => {
+        page.update(before => ({ ...before, operations: before.operations.flatMap(row =>
+            row !== item ? [row] : next && !pendingOnly ? [next] : []) }))
+        setExpanded('')
+        setNotice(!next ? 'rejected' : next.decided_by === 'app' ? 'acceptedByApp' : 'approved')
     }
-    return <section className="space-y-3">
-        <h3 className="font-semibold text-parchment-50">{copy('pending')}</h3>
-        {(error || page.failed) && <p role="alert">{copy('failed')}</p>}
+
+    return <section aria-label={copy('pending')} className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+            <Chip active={pendingOnly} aria-pressed={pendingOnly} className="min-h-11" icon={<Icon icon={Clock3} size={15} className="hidden sm:block" />}
+                disabled={disabled} onClick={() => { reset(); setPendingOnly(true) }}>{copy('pendingOnly')}</Chip>
+            <Chip active={!pendingOnly} aria-pressed={!pendingOnly} className="min-h-11"
+                disabled={disabled} onClick={() => { reset(); setPendingOnly(false) }}>{copy('allOpen')}</Chip>
+            <IconButton label={copy('refresh')} size="lg" className="ml-auto" disabled={blocked}
+                onClick={() => { reset(); page.start() }}><Icon icon={RefreshCw} className={page.loading ? 'animate-spin' : ''} /></IconButton>
+        </div>
+        {rows?.some(row => row.review_hash === active && row.state === 'pending') &&
+            <p className="text-sm text-parchment-200">{copy('explain')}</p>}
+        {notice && <Callout tone="success" icon={<Icon icon={CheckCheck} />}>
+            <p role="status" ref={feedback} tabIndex={-1}>{copy(notice)}</p>
+        </Callout>}
+        {page.failed && <Callout tone="warning" role="alert">{copy('failedLoad')}</Callout>}
         {page.loading && <p role="status">{copy('loading')}</p>}
-        {rows?.length === 0 && !page.loading && <p>{copy(page.previous || page.next ? 'emptyPage' : 'empty')}</p>}
-        {rows?.map(row => {
-            const image = studioReview(row)
-            const deletes = row.changes.some(c => c.op === 'delete')
-            const checked = confirmed.includes(row.review_hash)
-            return <article key={row.review_hash} className="space-y-3 rounded-lg bg-ink-700 p-4">
-                <h4 className="break-words font-semibold">{row.title ?? row.target.kind}</h4>
-                <p className="break-all font-mono text-caption">{row.target.kind} · {row.target.id ?? copy('create')}</p>
-                {image ? <div className="space-y-2">
-                    <p>{t('charaStudio.imports.help')}</p>
-                    <Button variant="secondary" size="sm" aria-expanded={preview === row.review_hash}
-                        onClick={() => setPreview(preview === row.review_hash ? undefined : row.review_hash)}>
-                        {t('charaStudio.imports.preview')} · {t('charaStudio.' + image.kind)} · {image.width} × {image.height}
-                    </Button>
-                    {preview === row.review_hash && <PendingImage api={api} item={row} />}
-                </div> : row.group === 'cards_edit' && <p>{copy(row.target.id ? 'draft' : 'created')}</p>}
-                {row.group === 'lorebooks_edit' && row.target.id && <p>{copy('lorebookDraft')}</p>}
-                {(row.group === 'collections_edit' || row.group === 'collection_members_edit') && <p>{copy('organizes')}</p>}
-                {row.expires_at && <p className="text-caption text-parchment-300">
-                    {t('appAssistantTools.mcp.expires', { date: new Date(row.expires_at).toLocaleString(i18n.language) })}
-                </p>}
-                {!image && row.changes.map((change, index) => <div key={index} className="space-y-1">
-                    <p className="break-all font-mono">{[change.op, change.id, change.field].filter(Boolean).join(' · ')}</p>
-                    {(['before', 'after'] as const).map(key => <div key={key}>
-                        <span className="text-caption text-parchment-300">{copy(key)}</span>
-                        <pre dir="auto" className="whitespace-pre-wrap break-words rounded-md bg-ink-900 p-3 font-ui">{JSON.stringify(change[key], null, 2)}</pre>
-                    </div>)}
-                </div>)}
-                {row.state === 'approved' ? <p role="status">{copy(row.decided_by === 'app' ? 'acceptedByApp' : 'approved')}</p> : deletes &&
-                    <SwitchRow checked={checked} label={copy('confirm')} disabled={disabled || busy || page.loading}
-                        onChange={value => setConfirmed(values => value ? [...values, row.review_hash] : values.filter(v => v !== row.review_hash))} />}
-                <div className="flex flex-wrap gap-2">
-                    {row.state === 'pending' && <Button variant="primary" disabled={busy || disabled || page.loading || deletes && !checked}
-                        onClick={() => void decide(row, true)}>{copy('approve')}</Button>}
-                    <Button variant="secondary" disabled={busy || disabled || page.loading} onClick={() => void decide(row, false)}>{copy('reject')}</Button>
-                </div>
-            </article>
-        })}
-        <AssistantPageControls number={page.number} previous={page.previous} next={page.next} disabled={busy || disabled || page.loading} />
+        {rows?.length === 0 && !page.loading && !page.failed && <div className="rounded-xl bg-ink-800 p-6 text-center">
+            <Icon icon={Inbox} size={26} className="mx-auto mb-2 text-parchment-300" />
+            <p role="status" className="text-body font-semibold text-parchment-50">{copy(page.previous || page.next ? 'emptyPage' : pendingOnly ? 'empty' : 'emptyAll')}</p>
+            {pendingOnly && !page.previous && !page.next && <p className="mt-1 text-label">{copy('emptyHint')}</p>}
+        </div>}
+        {!page.loading && !!rows?.length && <div className="divide-y divide-line-faint border-y border-line-faint">
+            {rows.map(item => <McpReviewCard key={item.preparation_id + item.review_hash}
+                api={api} item={item} disabled={blocked || !!page.failed} onBusy={onBusy} onDecision={next => decided(item, next)}
+                expanded={!page.failed && active === item.review_hash} onToggle={() => {
+                    setNotice(undefined)
+                    setExpanded(active === item.review_hash ? '' : item.review_hash)
+                }} />)}
+        </div>}
+        <AssistantPageControls number={page.number} disabled={blocked}
+            previous={page.previous && (() => { reset(); page.previous?.() })}
+            next={page.next && (() => { reset(); page.next?.() })} />
     </section>
 }

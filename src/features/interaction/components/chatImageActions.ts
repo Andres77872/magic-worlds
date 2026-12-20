@@ -26,7 +26,7 @@ export interface ChatImageActions {
     /** Asks for the provider key when none is held, then generates on that profile. */
     addKeyAndGenerate?: (assistantMessageId: number, request: ChatImageKeyRequest) => void
     /** Opens one image's prompt, model and metadata. */
-    openDetails?: (assistantMessageId: number, jobId: string) => void
+    openDetails?: (assistantMessageId: number, jobId: string, inspectOnly?: boolean) => void
     /** Also handles a refused request without discarding its prompt or subjects. */
     openScene?: (assistantMessageId: number, retry?: ChatImageRegenerateOptions) => void
     recover?: (assistantMessageId: number) => void

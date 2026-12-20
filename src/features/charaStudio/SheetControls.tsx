@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { Button, Callout, Field, Icon, IconButton, Input, Textarea, cx } from '@/ui/primitives'
 import { CELL_EPSILON, type SheetCell, type VisualResource } from '@/shared/types/characterVisual.types'
+import { viewLabels } from '@/shared/visualReferences'
 import { ImageCrop } from './ImageCanvas'
 import { grid, figureNumberKey, markerName, type Template } from './studioModel'
 import type { Sheet } from './useSheet'
@@ -45,6 +46,8 @@ export function SheetControls(props: Props) {
             </IconButton>
         </div>
         {(!image.cells?.length || adjusting) ? <GridControls {...props} /> : <>
+            {!draft && (image.kind === 'expressions' || image.kind === 'poses') &&
+                <ReferenceLabels key={image.asset_id} image={image} disabled={disabled} onSave={onSave} />}
             {!draft && image.kind !== 'expressions' && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setAdjusting(cells)}>
                 {t('charaStudio.adjustCells')}
             </Button>}
@@ -94,6 +97,33 @@ export function SheetControls(props: Props) {
             </div>}
         </>}
     </div>
+}
+
+/** Optional, author-facing tags. Private edit notes and prompt recipes never become labels. */
+function ReferenceLabels({ image, disabled, onSave }: Pick<Props, 'image' | 'disabled' | 'onSave'>) {
+    const { t } = useTranslation()
+    const [edits, setEdits] = useState<Record<number, string>>({})
+    const labels = viewLabels(image, t)
+    const values = image.cells?.map((_, i) => edits[i] ?? labels[i] ?? '') ?? []
+    const clean = values.map(value => value.trim())
+    const changed = clean.some((value, i) => value !== labels[i])
+    const write = async () => {
+        if (await onSave({ ...image, reference_labels: clean })) setEdits({})
+    }
+    return <details className="rounded-lg border border-line p-3 text-label">
+        <summary className="cursor-pointer font-semibold text-parchment-100">{t('charaStudio.labels.edit')}</summary>
+        <p className="my-2 text-caption text-parchment-200">{t('charaStudio.labels.help')}</p>
+        <div className="space-y-2">
+            {values.map((value, index) => <Field key={index} label={t('charaStudio.labels.label', { n: index + 1 })}>
+                <Input value={value} disabled={disabled} onChange={event => {
+                    const next = event.target.value
+                    setEdits(previous => ({ ...previous, [index]: next }))
+                }} />
+            </Field>)}
+            <Button size="sm" variant="secondary" disabled={disabled || !changed || clean.some(value => !value)}
+                onClick={() => void write()}>{t('charaStudio.labels.save')}</Button>
+        </div>
+    </details>
 }
 
 const valid = (cell: SheetCell) => cell.x >= 0 && cell.y >= 0 && cell.width > 0 && cell.height > 0 &&
