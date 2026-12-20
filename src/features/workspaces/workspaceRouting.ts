@@ -11,6 +11,9 @@ import { isPageFeatureEnabled } from '@/shared/featureFlags'
 import { PAGE_ACCESS } from '@/app/router/pageAccess'
 import { legacyGalleryRoute, pageHash, readHashWorkspace, withHashWorkspace } from '@/features/gallery/galleryLinks'
 
+/** Where archived workspaces are listed, restored and deleted: the profile's Archived section. */
+export const ARCHIVED_HASH = '#/profile?tab=archived'
+
 /** The history-state key this app owns; other fields of `history.state` are preserved. */
 export const NAV_STATE_KEY = 'magicWorldsNavigation'
 

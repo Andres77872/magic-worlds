@@ -1,7 +1,7 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * AppAssistantPage — the `#/assistant` route ("Assistant" in the sidebar, next
- * to Explore and Community). Wires the sources and tool groups a turn may use, the
+ * to Home and Community). Wires the sources and tool groups a turn may use, the
  * conversation hook, the `app_assistant` model control, and in-app link handling
  * into the view. Every turn runs the assistant's tools: the server reads the guide
  * and the saved content itself, so the page sends only what the turn may read.

@@ -2,7 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import type { User } from '@/shared'
 import { AuthContext } from '@/app/providers/AuthProvider'
-import { ApiStatusContext } from '@/app/providers/apiStatusContext'
+import { ApiStatusContext, type ApiStatus } from '@/app/providers/apiStatusContext'
 import { BackgroundTasksContext } from '@/app/providers/backgroundTasksContext'
 import { NavigationProvider } from '@/app/providers/NavigationProvider'
 import { Sidebar } from './Sidebar'
@@ -61,19 +61,20 @@ const backgroundTasks: BackgroundTasksValue = {
 }
 
 /** Wrap the rail in real Navigation context + a mocked Auth context. */
-const withProviders = (auth: AuthValue): Decorator =>
+const withProviders = (auth: AuthValue, status: ApiStatus = 'online'): Decorator =>
   function Provided(Story) {
     return (
       <NavigationProvider>
         <AuthContext.Provider value={auth}>
-          <ApiStatusContext.Provider value={{ status: 'online' }}>
+          <ApiStatusContext.Provider value={{ status }}>
             <BackgroundTasksContext.Provider value={backgroundTasks}>
               <div style={{ display: 'flex', minHeight: 480, background: 'var(--color-ink-800)' }}>
                 <Story />
                 <div className="flex-1 p-8 font-narrative text-parchment-400">
                   <p className="max-w-prose">
-                    The icon rail anchors the app — brand at the top, primary nav in the middle, source &amp; account
-                    at the bottom. Hover an item for its tooltip; gated items prompt sign-in when signed out.
+                    The rail anchors the app — brand, workspace and the collapse toggle in one header row, primary
+                    nav and its groups in the middle, notifications, tasks and the account at the bottom. Collapse it
+                    for the icon rail and hover an item for its tooltip.
                   </p>
                 </div>
               </div>
@@ -90,7 +91,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'Full-height icon rail. Consumes Navigation + Auth context (mocked in these stories). Gated nav items open the login modal when signed out.' } },
+    docs: { description: { component: 'Full-height navigation rail. The ember fill marks only the page you are on; open menus and a healthy service stay neutral, and a service fault takes a coloured row at the head of the footer. Destinations are links, so they open in a new tab. Ctrl/Cmd+B folds the rail. Consumes Navigation + Auth context (mocked in these stories).' } },
   },
 } satisfies Meta<typeof Sidebar>
 
@@ -101,6 +102,11 @@ export const SignedOut: Story = { decorators: [withProviders(baseAuth)] }
 
 export const SignedIn: Story = {
   decorators: [withProviders({ ...baseAuth, isAuthenticated: true, user: mockUser })],
+}
+
+/** A degraded service is the one time the footer takes colour. */
+export const ServiceDegraded: Story = {
+  decorators: [withProviders({ ...baseAuth, isAuthenticated: true, user: mockUser }, 'degraded')],
 }
 
 // The avatar label shows the chosen display name; logout still uses the username.

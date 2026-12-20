@@ -106,7 +106,7 @@ describe('LegalPage', () => {
         expect(nav.getByRole('button', { name: 'Privacy Policy' })).toHaveAttribute('aria-current', 'page')
 
         fireEvent.click(nav.getByRole('button', { name: 'Contact' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Explore' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }))
 
         expect(setPage).toHaveBeenNthCalledWith(1, 'contact')
         expect(setPage).toHaveBeenNthCalledWith(2, 'landing')

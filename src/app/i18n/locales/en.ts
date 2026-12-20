@@ -758,6 +758,13 @@ export const en = {
                 },
                 close: 'Close',
                 confirm: 'Confirm',
+                typeToConfirm: {
+                    instruction: 'To confirm, type or paste this text:',
+                    inputLabel: 'Confirmation text',
+                    copy: 'Copy the text',
+                    copied: 'Text copied',
+                    mismatch: 'That doesn’t match yet.',
+                },
                 copyMessage: 'Copy message',
                 delete: 'Delete',
                 edit: 'Edit',
@@ -791,7 +798,6 @@ export const en = {
                 },
             },
             sidebar: {
-                home: 'Home',
                 homeButton: 'Reverie — home',
                 primaryNav: 'Primary',
                 collapse: 'Collapse sidebar',
@@ -826,9 +832,9 @@ export const en = {
                     admin: 'Admin',
                 },
                 nav: {
-                    landing: 'Explore',
-                    chatroom: 'Chatroom',
-                    activeAdventures: 'Started adventures',
+                    landing: 'Home',
+                    chatroom: 'Chats',
+                    activeAdventures: 'Adventures',
                     notifications: 'Notifications',
                     calls: 'Calls',
                     community: 'Community',
@@ -888,7 +894,8 @@ export const en = {
                     },
                 },
                 group: {
-                    activity: 'Activity',
+                    play: 'Play',
+                    create: 'Create',
                     library: 'Library',
                     assets: 'Assets',
                 },
@@ -1391,7 +1398,7 @@ export const en = {
                         label: 'Find your work',
                         eyebrow: 'Libraries',
                         title: 'Find your work',
-                        intro: 'Library organizes cards and collections in the selected workspace. Explore helps you find recent sessions and writing alongside your cards.',
+                        intro: 'Library organizes cards and collections in the selected workspace. Home helps you find recent sessions and writing alongside your cards.',
                     },
                     cards: {
                         label: 'Cards',
@@ -1580,7 +1587,7 @@ export const en = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            tagline: 'Open Chara Studio under Assets or from the character editor.',
+                            tagline: 'Open Chara Studio under Create or from the character editor.',
                             scope: 'Use GPT Image 2.5 or 2.6, Flare or Sunburst, to edit images and send references to fal. You see the credit price before you generate. A personal fal key requires HTTPS and may incur provider charges.',
                             today: {
                                 portraits: 'Start with an idea in Create by chat or use the character description.',
@@ -1747,7 +1754,7 @@ export const en = {
                         },
                         groupChats: {
                             title: 'Group conversations',
-                            current: 'Group conversation behavior exists; the chatroom remains available when groups are disabled.',
+                            current: 'Group conversation behavior exists; Chats remains available when groups are disabled.',
                             next: 'Finish testing cast, persona and saved conversation context with groups turned on and off.',
                             decision: 'When group conversations will be ready for general release.',
                         },
@@ -1863,8 +1870,8 @@ export const en = {
                 },
                 quickStart: {
                     beginExplore: {
-                        title: 'Begin at Explore',
-                        body: 'When signed out, Explore lets you read six illustrated example scenes before creating an account. In an empty workspace it offers a guided first-chat setup and quick creation shortcuts; once you add content, it becomes a dashboard for searching and resuming your work.',
+                        title: 'Begin at Home',
+                        body: 'When signed out, Home lets you read six illustrated example scenes before creating an account. In an empty workspace it offers a guided first-chat setup and quick creation shortcuts; once you add content, it becomes a dashboard for searching and resuming your work.',
                     },
                     smallCast: {
                         title: 'Make a small cast — and a persona',
@@ -1872,7 +1879,7 @@ export const en = {
                     },
                     cardsIntoPlay: {
                         title: 'Turn cards into play',
-                        body: 'Make an adventure template with a premise and cast. Choose Begin adventure on the template in Library, or Begin from Explore, then pick a persona. The new session keeps its own copies of the cards.',
+                        body: 'Make an adventure template with a premise and cast. Choose Begin adventure on the template in Library, or Begin from Home, then pick a persona. The new session keeps its own copies of the cards.',
                     },
                     backgroundWork: {
                         title: 'Let long work run in the background',
@@ -1885,7 +1892,7 @@ export const en = {
                     utilityRail: 'Account and utilities',
                     items: {
                         explore: {
-                            title: 'Explore',
+                            title: 'Home',
                             body: 'Start here, then search your selected workspace or resume a recent adventure, chat, or novel.',
                         },
                         library: {
@@ -1901,11 +1908,11 @@ export const en = {
                             body: 'Ask about Reverie or your workspace, describe a new card or lorebook, or name one you want to change.',
                         },
                         chatroom: {
-                            title: 'Chatroom',
+                            title: 'Chats',
                             body: 'Start or resume a character conversation. You can start a group chat if your account has access.',
                         },
                         activeAdventures: {
-                            title: 'Started adventures',
+                            title: 'Adventures',
                             body: 'Resume saved adventure sessions. Use Library to browse the templates that start new sessions.',
                         },
                         notifications: {
@@ -1950,7 +1957,7 @@ export const en = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            body: 'Open Assets → Chara Studio in the sidebar, or choose Chara Studio in Edit Character. Pick a character or start a new one with Create by chat.',
+                            body: 'Open Create → Chara Studio in the sidebar, or choose Chara Studio in Edit Character. Pick a character or start a new one with Create by chat.',
                         },
                         voiceStudio: {
                             title: 'Voices',
@@ -1968,7 +1975,7 @@ export const en = {
                         },
                         docs: {
                             title: 'Docs',
-                            body: 'Open Docs from the account menu or the Explore footer any time to read the Guide, MCP documentation, and Roadmap.',
+                            body: 'Open Docs from the account menu or the Home footer any time to read the Guide, MCP documentation, and Roadmap.',
                         },
                         tasks: {
                             title: 'Tasks',
@@ -2013,8 +2020,8 @@ export const en = {
                             body: 'From the share button, choose Copy unlisted link to share a dedicated card page, or Share as public to show the card in Community. People who open the link need to be signed in with Community access, and can then import a copy into a workspace. Open a card from the music dock to preview it over the current page.',
                         },
                         dashboardSearch: {
-                            title: 'Search across your work in Explore',
-                            body: 'Search Explore for saved sessions, adventure templates, cards, or novels in the selected workspace. Results are grouped by type.',
+                            title: 'Search across your work from Home',
+                            body: 'From Home, search for saved sessions, adventure templates, cards, or novels in the selected workspace. Results are grouped by type.',
                         },
                     },
                     cards: {
@@ -2082,7 +2089,7 @@ export const en = {
                         },
                         oneOnOne: {
                             title: 'Character and group chat use the same engine',
-                            body: 'Start a one-on-one chat from a character card, or pick 2 to 6 characters for a group chat from Chatroom when available. The sidebar shows the cast, greeting, and edit shortcuts; the center panel handles the conversation.',
+                            body: 'Start a one-on-one chat from a character card, or pick 2 to 6 characters for a group chat from Chats when available. The sidebar shows the cast, greeting, and edit shortcuts; the center panel handles the conversation.',
                             badge: 'Character chat',
                         },
                     },
@@ -2656,7 +2663,7 @@ export const en = {
             guestGate: {
                 signUp: 'Create account',
                 signIn: 'Sign in',
-                explore: 'Back to Explore',
+                explore: 'Back to Home',
                 notice: 'For adults aged 18 and over. Usage limits apply.',
                 library: {
                     title: 'Your library lives here',
@@ -2686,7 +2693,7 @@ export const en = {
             },
             legal: {
                 actions: {
-                    explore: 'Explore',
+                    explore: 'Home',
                 },
                 navAria: 'Legal pages',
                 highlightsAria: '{{title}} highlights',
@@ -3338,8 +3345,14 @@ export const en = {
                     credits: 'Credits',
                     usage: 'Usage',
                     sharing: 'Shared cards',
+                    archived: 'Archived',
                     account: 'Account',
                     security: 'Security',
+                },
+                archived: {
+                    title: 'Archived',
+                    intro: 'What you archive leaves the menus and stays here. Restore it, or delete it for good.',
+                    empty: 'Nothing is archived.',
                 },
                 identity: {
                     edit: 'Edit display name',
@@ -3422,8 +3435,6 @@ export const en = {
                     cleanupPending: 'Remaining cleanup operations: {{count}}',
                     cleanupComplete: 'File and usage cleanup is complete.',
                     irreversible: 'This cannot be undone.',
-                    typeToConfirm: 'Type {{username}} to confirm',
-                    inputLabel: 'Type your username to confirm deletion',
                     deleting: 'Deleting…',
                     deleteAllConfirm: 'Delete all',
                     deleteError: 'Failed to delete your data. Please try again.',
@@ -3720,7 +3731,7 @@ export const en = {
                     eyebrow: 'Two ways to play',
                     title: 'Lead a party, or pull up a chair.',
                     adventure: 'A Game Master narrates a living scene in third person. Bring a world, a cast, and the persona you’ll play — choose suggested actions or write your own, and watch scenes get illustrated as the story unfolds.',
-                    chat: 'One character, face to face. They greet you, speak in first person, and remember the conversation. Character cards start new chats; saved chats resume from your chatroom and continue rails.',
+                    chat: 'One character, face to face. They greet you, speak in first person, and remember the conversation. Character cards start new chats; saved chats resume from Chats and the continue rails.',
                 },
                 showcase: {
                     unavailable: 'This scene isn’t available in this language. You can switch languages or choose another scene.',
@@ -3894,7 +3905,7 @@ export const en = {
                 continue: {
                     adventures: 'Continue your adventures',
                     conversation: 'Pick up a conversation',
-                    openChatroom: 'Open chatroom',
+                    openChatroom: 'Open Chats',
                     writing: 'Back to your writing',
                     seeAll: 'See all',
                 },
@@ -5353,7 +5364,7 @@ export const en = {
                     disableAria: 'Disable {{label}}',
                 },
                 room: {
-                    eyebrow: 'Chatroom',
+                    eyebrow: 'Chats',
                     title: 'Character conversations',
                     subtitle: 'Resume, remove, or start character chats.',
                     newChat: 'New chat',

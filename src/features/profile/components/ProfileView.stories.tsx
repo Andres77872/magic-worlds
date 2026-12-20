@@ -4,6 +4,7 @@ import { CreditsContext } from '@/features/credits/context'
 import { fixtureContext } from '@/features/credits/credit.fixtures'
 import type { UserProfile } from '@/shared'
 import type { ProfileSharedCardsState } from '../hooks/useProfileSharedCards'
+import { ArchivedWorkspacesView } from '@/features/workspaces/components/ArchivedWorkspaces'
 import { ProfileView } from './ProfileView'
 
 // Exported for the UsageSection / CreditsSection stories.
@@ -49,10 +50,11 @@ const meta = {
         onLogout: { control: false },
         onDeleteAllData: { control: false },
         activeTab: { control: false },
+        archived: { control: false },
         onTabChange: { control: false },
         initialTab: {
             control: 'inline-radio',
-            options: ['credits', 'usage', 'sharing', 'account', 'security'],
+            options: ['credits', 'usage', 'sharing', 'archived', 'account', 'security'],
             description: 'Section shown on first render (uncontrolled).',
         },
     },
@@ -86,6 +88,32 @@ export const UsageTab: Story = { args: { initialTab: 'usage' } }
 
 /** The Shared cards section (empty state) — public cards / unlisted links sub-toggle. */
 export const SharingTab: Story = { args: { initialTab: 'sharing', sharing: sharingStub } }
+
+/** The Archived section: what was archived, to restore or delete. */
+export const ArchivedTab: Story = {
+    args: {
+        initialTab: 'archived',
+        archived: (
+            <ArchivedWorkspacesView
+                workspaces={[{
+                    id: '6f7a8b9c-0d1e-4f2a-9b3c-5d6e7f8a9b0c',
+                    name: 'Old one-shots',
+                    description: 'Short adventures from the first summer.',
+                    preferred_use: 'roleplay',
+                    is_default: false,
+                    archived_at: '2026-09-01T00:00:00Z',
+                    row_version: 2,
+                    created_at: '2026-08-01T00:00:00Z',
+                    updated_at: '2026-09-01T00:00:00Z',
+                }]}
+                selectedWorkspaceId={null}
+                onOpen={() => {}}
+                onRestore={async (target) => ({ ok: true, workspace: { ...target, archived_at: null } })}
+                onDelete={async (target) => ({ ok: true, workspace: target })}
+            />
+        ),
+    },
+}
 
 /** The Account section — manage the email addresses linked to the account. */
 export const AccountTab: Story = { args: { initialTab: 'account' } }

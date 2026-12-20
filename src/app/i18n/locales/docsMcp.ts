@@ -211,7 +211,7 @@ export const docsMcp = {
                 prompt: 'In "My library", list my characters and worlds, then prepare a new adventure template set in Port Ashfall featuring Mara Vance with clear starting objectives.',
                 step1: 'The client lists authorized cards in the workspace and prepares the adventure template with your chosen cast.',
                 step2: 'Review the proposal in MCP connections. Edits to an existing adventure template save as its draft; new sessions start from the published template until you publish.',
-                step3: 'Approve in Reverie and apply from the chat, then start a session anytime from Library or Explore.',
+                step3: 'Approve in Reverie and apply from the chat, then start a session anytime from Library or Home.',
             },
             mapLibrary: {
                 title: 'Inventory and map relationships in a large workspace',
@@ -454,7 +454,7 @@ export const docsMcp = {
                 prompt: 'En «Mi biblioteca», lista mis personajes y mundos y prepara una nueva plantilla de aventura ambientada en Puerto Ceniza con Mara Vance y objetivos iniciales claros.',
                 step1: 'El cliente consulta las cartas autorizadas del espacio y prepara la plantilla con el elenco elegido.',
                 step2: 'Revisa la propuesta en Conexiones MCP. Los cambios sobre una plantilla de aventura existente se guardan en su borrador; las nuevas sesiones parten de la plantilla publicada hasta que la publiques.',
-                step3: 'Aprueba en Reverie, aplica desde el chat e inicia una sesión cuando quieras desde Biblioteca o Explorar.',
+                step3: 'Aprueba en Reverie, aplica desde el chat e inicia una sesión cuando quieras desde Biblioteca o Inicio.',
             },
             mapLibrary: {
                 title: 'Inventariar y mapear relaciones en un espacio grande',

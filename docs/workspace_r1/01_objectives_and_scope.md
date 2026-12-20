@@ -43,7 +43,7 @@ R1 includes both columns: cards, lorebooks/resources, stories, adventure/charact
 
 ## Deferred capabilities
 
-Human collaboration, invitations, shared ownership, real-time coauthoring, automatic cross-workspace synchronization, nested collections, rules-based collections, whole-workspace export bundles, permanent workspace deletion, and moving complete dependency graphs are separate extensions.
+Human collaboration, invitations, shared ownership, real-time coauthoring, automatic cross-workspace synchronization, nested collections, rules-based collections, whole-workspace export bundles, and moving complete dependency graphs are separate extensions. Permanent workspace deletion was one of them; it was added on 2026-12-20 (Manage workspaces, and Profile → Archived).
 
 Existing public cards and share links remain supported. They are distribution mechanisms, not membership in a personal workspace.
 

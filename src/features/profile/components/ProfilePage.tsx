@@ -12,12 +12,13 @@ import { EmptyState } from '@/ui/components/common/EmptyState'
 import { LoadingSpinner } from '@/ui/components/LoadingSpinner'
 import { isCommunityCardsFeatureEnabled } from '@/shared/featureFlags'
 import { useCredits } from '@/features/credits/context'
+import { ArchivedWorkspaces } from '@/features/workspaces/components/ArchivedWorkspaces'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { useProfileSharedCards } from '../hooks/useProfileSharedCards'
 import { useLlmCapacityUsage } from '../hooks/useLlmCapacityUsage'
 import { ProfileView, type ProfileTab } from './ProfileView'
 
-const PROFILE_TABS: readonly ProfileTab[] = ['credits', 'usage', 'sharing', 'account', 'security']
+const PROFILE_TABS: readonly ProfileTab[] = ['credits', 'usage', 'sharing', 'archived', 'account', 'security']
 
 function hasEmailCreditGrantClaimIntent(): boolean {
     if (typeof window === 'undefined') return false
@@ -137,6 +138,7 @@ export function ProfilePage() {
         <ProfileView
             profile={profile}
             sharing={sharing}
+            archived={<ArchivedWorkspaces />}
             llmUsage={llmUsage}
             onLogout={logout}
             authEpoch={authEpoch}

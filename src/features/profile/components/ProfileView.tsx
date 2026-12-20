@@ -12,9 +12,9 @@
  * email-credit auto-claim and the Account panel's email prefetch must fire on
  * load. Do not switch these to `mountOnEnter` without re-checking those effects.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, CreditCard, Mail, Share2, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, CreditCard, Mail, Share2, ShieldCheck } from 'lucide-react'
 import type { UserProfile } from '@/shared'
 import { Icon, Tabs, TabPanel, useIsDesktop, type TabOption } from '@/ui/primitives'
 import { EmptyState } from '@/ui/components/common/EmptyState'
@@ -22,6 +22,7 @@ import { LogoutConfirmDialog } from '@/ui/components/LogoutConfirmDialog'
 import type { ProfileSharedCardsState } from '../hooks/useProfileSharedCards'
 import type { LlmCapacityUsageState } from '../hooks/useLlmCapacityUsage'
 import { AccountSecuritySection } from './AccountSecuritySection'
+import { ArchivedSection } from './ArchivedSection'
 import { DangerZone } from './DangerZone'
 import { DeleteDataDialog } from './DeleteDataDialog'
 import { EmailSection } from './EmailSection'
@@ -30,11 +31,13 @@ import { ProfileIdentityCard } from './ProfileIdentityCard'
 import { ProfileSharingSection } from './ProfileSharingSection'
 import { UsageSection } from './UsageSection'
 
-export type ProfileTab = 'credits' | 'usage' | 'sharing' | 'account' | 'security'
+export type ProfileTab = 'credits' | 'usage' | 'sharing' | 'archived' | 'account' | 'security'
 
 interface ProfileViewProps {
     profile: UserProfile
     sharing?: ProfileSharedCardsState
+    /** The lists of the Archived section, one per kind (the container passes the archived workspaces). */
+    archived?: ReactNode
     /** Own-key (BYOK) request counts for the Usage tab; omitted in contexts without profile execution. */
     llmUsage?: LlmCapacityUsageState
     onLogout: () => void
@@ -63,6 +66,7 @@ interface ProfileViewProps {
 export function ProfileView({
     profile,
     sharing,
+    archived,
     llmUsage,
     onLogout,
     authEpoch,
@@ -98,6 +102,7 @@ export function ProfileView({
         { value: 'credits', label: t('profile.tabs.credits'), icon: <Icon icon={CreditCard} size={16} /> },
         { value: 'usage', label: t('profile.tabs.usage'), icon: <Icon icon={Activity} size={16} /> },
         ...(sharingEnabled ? [{ value: 'sharing' as const, label: t('profile.tabs.sharing'), icon: <Icon icon={Share2} size={16} /> }] : []),
+        { value: 'archived', label: t('profile.tabs.archived'), icon: <Icon icon={Archive} size={16} /> },
         { value: 'account', label: t('profile.tabs.account'), icon: <Icon icon={Mail} size={16} /> },
         { value: 'security', label: t('profile.tabs.security'), icon: <Icon icon={ShieldCheck} size={16} /> },
     ]
@@ -145,6 +150,10 @@ export function ProfileView({
                             )}
                         </TabPanel>
                     )}
+
+                    <TabPanel value="archived" idBase="profile" active={tab}>
+                        <ArchivedSection>{archived}</ArchivedSection>
+                    </TabPanel>
 
                     <TabPanel value="account" idBase="profile" active={tab}>
                         <EmailSection key={profile.user_hash} authEpoch={authEpoch} onReauthenticate={onReauthenticate} />

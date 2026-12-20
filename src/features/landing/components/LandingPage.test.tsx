@@ -186,7 +186,7 @@ describe('LandingPage (returning dashboard)', () => {
         // items collection is empty in this fixture → its rail folds away.
         expect(screen.queryByTestId('items-rail')).toBeNull()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Open chatroom' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Open Chats' }))
         expect(setPage).toHaveBeenCalledWith('chatroom')
     })
 
@@ -454,7 +454,7 @@ describe('LandingPage in an archived workspace (Workspace R1)', () => {
         const card = within(screen.getByTestId('active-chats')).getAllByTestId('continue-card')[0]
         expect(within(card).queryByRole('button', { name: 'Delete' })).toBeNull()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Open chatroom' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Open Chats' }))
         expect(setPage).toHaveBeenCalledWith('chatroom')
     })
 

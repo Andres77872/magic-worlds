@@ -14,7 +14,7 @@ export const docsCharaStudio = {
         title: 'Chara Studio',
         intro: 'Chara Studio keeps your cover, full-body image, expressions and poses together. The agent uses these references to keep the same character recognizable across illustrated replies.',
         entryTitle: 'Where to find it',
-        entryBody: 'Open Assets → Chara Studio in the sidebar, or choose Chara Studio in Edit Character.',
+        entryBody: 'Open Create → Chara Studio in the sidebar, or choose Chara Studio in Edit Character.',
         entryNote: 'Only you can see the studio. Shared copies of a character leave out its private versions and notes.',
         jump: 'On this page',
         openGuide: 'Open full Chara Studio guide',
@@ -69,7 +69,7 @@ export const docsCharaStudio = {
         entries: {
             sidebar: {
                 title: 'From the sidebar',
-                body: 'Open Assets → Chara Studio. Search your characters and personas and open one to work on its images.',
+                body: 'Open Create → Chara Studio. Search your characters and personas and open one to work on its images.',
             },
             editor: {
                 title: 'From the character editor',
@@ -275,7 +275,7 @@ export const docsCharaStudio = {
         title: 'Chara Studio',
         intro: 'Chara Studio reúne la portada, el cuerpo entero, las expresiones y las poses. El agente usa esas referencias para que cada personaje sea reconocible en las ilustraciones del chat.',
         entryTitle: 'Dónde está',
-        entryBody: 'Abre Recursos → Chara Studio en la barra lateral, o pulsa Chara Studio en Editar personaje.',
+        entryBody: 'Abre Crear → Chara Studio en la barra lateral, o pulsa Chara Studio en Editar personaje.',
         entryNote: 'Solo tú puedes ver el estudio. Las copias compartidas de un personaje omiten sus versiones privadas y sus notas.',
         jump: 'En esta página',
         openGuide: 'Abrir la guía completa de Chara Studio',
@@ -330,7 +330,7 @@ export const docsCharaStudio = {
         entries: {
             sidebar: {
                 title: 'Desde la barra lateral',
-                body: 'Abre Recursos → Chara Studio. Busca entre tus personajes y personas y abre uno para trabajar en sus imágenes.',
+                body: 'Abre Crear → Chara Studio. Busca entre tus personajes y personas y abre uno para trabajar en sus imágenes.',
             },
             editor: {
                 title: 'Desde el editor de personaje',

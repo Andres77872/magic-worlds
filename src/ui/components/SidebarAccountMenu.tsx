@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import {
     Bot,
     Check,
+    ChevronsUpDown,
     CircleUserRound,
     Code2,
     Crown,
@@ -239,9 +240,12 @@ export function SidebarAccountMenu({
                         'inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2.5 rounded-full px-0 font-ui text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500',
                         // Expanded desktop rail only: stretch into the labelled pill row beside the name.
                         placement === 'rise' && !collapsed && 'lg:w-full lg:justify-start lg:px-2 lg:rounded-md',
-                        open || onProfile
+                        // Ember marks the page you are on (Profile); an open menu is not a location.
+                        onProfile
                             ? 'bg-ember-500/15 text-ember-400'
-                            : 'text-parchment-200 hover:bg-parchment-50/[.05] hover:text-parchment-50',
+                            : open
+                              ? 'bg-parchment-50/[.05] text-parchment-50'
+                              : 'text-parchment-200 hover:bg-parchment-50/[.05] hover:text-parchment-50',
                     )}
                 >
                     {isAuthenticated ? (
@@ -258,7 +262,11 @@ export function SidebarAccountMenu({
                         <Icon icon={CircleUserRound} size={20} />
                     )}
                     {placement === 'rise' && (
-                        <span className={cx('hidden min-w-0 truncate', !collapsed && 'lg:inline')}>{visibleLabel}</span>
+                        <>
+                            <span className={cx('hidden min-w-0 flex-1 truncate text-left', !collapsed && 'lg:inline')}>{visibleLabel}</span>
+                            {/* Says the row opens a menu. */}
+                            <Icon icon={ChevronsUpDown} size={15} className={cx('hidden shrink-0 text-parchment-400', !collapsed && 'lg:inline')} />
+                        </>
                     )}
                 </button>
             </Tooltip>

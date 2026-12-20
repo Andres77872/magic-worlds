@@ -9,7 +9,7 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'A signed-out visitor can sign in to open the requested page, create an account or return to Explore.' } },
+    docs: { description: { component: 'A signed-out visitor can sign in to open the requested page, create an account or return to Home.' } },
   },
   argTypes: {
     kind: { control: 'inline-radio', options: ['library', 'play', 'media', 'notifications', 'community'] },
@@ -32,7 +32,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Library: Story = {}
-export const Conversations: Story = { args: { kind: 'play', eyebrow: 'Chatroom' } }
+export const Conversations: Story = { args: { kind: 'play', eyebrow: 'Chats' } }
 export const Media: Story = { args: { kind: 'media', eyebrow: 'Media' } }
 export const Notifications: Story = { args: { kind: 'notifications', eyebrow: 'Notifications' } }
 export const Community: Story = { args: { kind: 'community', eyebrow: 'Community' } }

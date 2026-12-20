@@ -2130,6 +2130,15 @@ class ApiService {
         return value as Workspace
     }
 
+    /**
+     * Deletes the workspace and everything in it; there is no undo. The default is
+     * `WORKSPACE_DEFAULT_PROTECTED`, a live call `WORKSPACE_ACTIVE_CALL`, and a workspace
+     * already deleted `WORKSPACE_NOT_FOUND`.
+     */
+    async deleteWorkspace(workspaceId: string, version: number): Promise<void> {
+        await this.workspaceRequest<void>(this.workspacePath(workspaceId), { method: 'DELETE', version })
+    }
+
     async listCollections(workspaceId: string): Promise<CollectionList> {
         const value = await this.workspaceRequest<unknown>(this.workspacePath(workspaceId, '/collections'))
         this.assertWorkspaceContract(verifyCollectionList(value, workspaceId), 'collection list')

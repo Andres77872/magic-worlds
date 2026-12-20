@@ -1,16 +1,18 @@
 /**
  * The visible workspace switcher in the sidebar header (document 08
  * "Information architecture"): the current workspace's name, the active
- * workspaces, an archived section (opens read-only), Create workspace and
- * Manage. Switching goes through the navigation coordinator (guards, live
- * call, revalidation) and lands per `switchDestination`.
+ * workspaces, Create workspace and Manage. Archived workspaces are not in the
+ * menu (they are in the profile, under Archived); the one open in this tab is
+ * the exception, marked read-only. Switching goes through the navigation
+ * coordinator (guards, live call, revalidation) and lands per
+ * `switchDestination`.
  *
  * `WorkspaceSwitcherView` is the pure anchored menu (stories, tests);
  * `WorkspaceSwitcher` wires it to the workspace and navigation state and owns
  * the create/edit/manage dialogs. Renders nothing while the R1 UI is off or no
  * workspace is selected.
  */
-import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronsUpDown, Layers, Loader2, Plus, Settings2 } from 'lucide-react'
 import { useNavigation } from '@/app/hooks/useNavigation'
@@ -19,7 +21,8 @@ import type { Workspace } from '@/shared/types'
 import { Badge, Eyebrow, Icon, Tooltip, cx } from '@/ui/primitives'
 import { useNavigationCoordinator } from '../useNavigationCoordinator'
 import { useWorkspaceActions } from '../useWorkspaceActions'
-import { switchDestination, preferredLandingPage } from '../workspaceRouting'
+import { useWorkspaceDeletion } from '../useWorkspaceDeletion'
+import { ARCHIVED_HASH, switchDestination, preferredLandingPage } from '../workspaceRouting'
 import { WorkspaceFormDialog } from './WorkspaceFormDialog'
 import { WorkspaceManageDialog } from './WorkspaceManageDialog'
 
@@ -34,6 +37,11 @@ interface WorkspaceSwitcherViewProps {
     collapsed?: boolean
     /** Full-width row inside the mobile drawer. */
     panel?: boolean
+    /**
+     * The sidebar-header form: a borderless trigger with this brand line above
+     * the workspace name. On the icon rail it is the workspace icon alone.
+     */
+    masthead?: string
     onSelect: (workspace: Workspace) => void
     onCreate: () => void
     onManage: () => void
@@ -81,6 +89,7 @@ export function WorkspaceSwitcherView({
     switchingTo = null,
     collapsed = false,
     panel = false,
+    masthead,
     onSelect,
     onCreate,
     onManage,
@@ -115,10 +124,11 @@ export function WorkspaceSwitcherView({
     useEffect(() => () => window.clearTimeout(closeTimerRef.current), [])
 
     const selected = workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ?? null
-    const active = workspaces.filter((workspace) => workspace.archived_at === null)
-    const archived = workspaces.filter((workspace) => workspace.archived_at !== null)
+    // Archived workspaces stay out of the menu, except the one this tab has open.
+    const listed = workspaces.filter((workspace) => workspace.archived_at === null || workspace.id === selectedWorkspaceId)
     const name = selected?.name ?? t('workspaceUi.switcher.label')
     const switching = switchingTo !== null
+    const header = masthead !== undefined && !panel
 
     useEffect(() => {
         if (!open) return
@@ -186,17 +196,44 @@ export function WorkspaceSwitcherView({
                     aria-expanded={open}
                     onClick={() => setOpen(!open)}
                     className={cx(
-                        'inline-flex h-10 shrink-0 items-center gap-2.5 rounded-md border border-parchment-50/10 font-ui text-sm font-semibold text-parchment-100 transition-colors hover:border-ember-500/40 hover:text-parchment-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500',
-                        panel
-                            ? 'w-full justify-start px-3'
-                            : cx('w-10 justify-center px-0', !collapsed && 'lg:w-full lg:justify-start lg:px-3'),
-                        open && 'border-ember-500/40 bg-ember-500/10',
+                        'inline-flex shrink-0 items-center rounded-md font-ui text-sm font-semibold text-parchment-100 transition-colors hover:text-parchment-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500',
+                        header
+                            ? cx(
+                                  'h-9 w-9 justify-center gap-1.5 px-0 hover:bg-parchment-50/[.05]',
+                                  !collapsed && 'lg:h-10 lg:w-full lg:justify-start lg:px-2',
+                                  open && 'bg-parchment-50/[.05]',
+                              )
+                            : cx(
+                                  'h-10 gap-2.5 border border-parchment-50/10 hover:border-ember-500/40',
+                                  panel
+                                      ? 'w-full justify-start px-3'
+                                      : cx('w-10 justify-center px-0', !collapsed && 'lg:w-full lg:justify-start lg:px-3'),
+                                  open && 'border-parchment-50/25 bg-parchment-50/[.05]',
+                              ),
                     )}
                 >
-                    <Icon icon={switching ? Loader2 : Layers} size={18} className={cx('shrink-0 text-ember-400', switching && 'animate-spin motion-reduce:animate-none')} />
-                    <span className={cx('min-w-0 flex-1 truncate text-left', panel ? 'inline' : cx('hidden', !collapsed && 'lg:inline'))}>
-                        {switching ? t('workspaceUi.switcher.switching') : name}
-                    </span>
+                    <Icon
+                        icon={switching ? Loader2 : Layers}
+                        size={18}
+                        className={cx(
+                            'shrink-0 text-ember-400',
+                            // The brand line takes the icon's place on the expanded header.
+                            header && !collapsed && 'lg:hidden',
+                            switching && 'animate-spin motion-reduce:animate-none',
+                        )}
+                    />
+                    {header ? (
+                        <span className={cx('hidden min-w-0 flex-1 flex-col gap-0.5 text-left', !collapsed && 'lg:flex')}>
+                            <span className="font-display text-xl font-semibold leading-none text-parchment-50">{masthead}</span>
+                            <span className="truncate font-ui text-caption font-medium leading-tight text-parchment-300">
+                                {switching ? t('workspaceUi.switcher.switching') : name}
+                            </span>
+                        </span>
+                    ) : (
+                        <span className={cx('min-w-0 flex-1 truncate text-left', panel ? 'inline' : cx('hidden', !collapsed && 'lg:inline'))}>
+                            {switching ? t('workspaceUi.switcher.switching') : name}
+                        </span>
+                    )}
                     {selected?.archived_at && (
                         <Badge tone="warning" className={cx('shrink-0', panel ? 'inline-flex' : cx('hidden', !collapsed && 'lg:inline-flex'))}>
                             {t('workspaceUi.switcher.readOnly')}
@@ -223,36 +260,20 @@ export function WorkspaceSwitcherView({
                         <Eyebrow tone="muted">{t('workspaceUi.switcher.heading')}</Eyebrow>
                     </div>
                     <div className="flex flex-col gap-0.5 p-1.5">
-                        {active.map((workspace) => (
+                        {listed.map((workspace) => (
                             <MenuRow
                                 key={workspace.id}
                                 radio
                                 icon={Layers}
                                 label={workspace.name}
                                 checked={workspace.id === selectedWorkspaceId}
-                                badge={workspace.is_default ? t('workspaceUi.switcher.defaultBadge') : undefined}
+                                badge={workspace.archived_at !== null
+                                    ? t('workspaceUi.switcher.readOnly')
+                                    : workspace.is_default ? t('workspaceUi.switcher.defaultBadge') : undefined}
                                 onClick={() => choose(workspace)}
                             />
                         ))}
                     </div>
-                    {archived.length > 0 && (
-                        <div className="border-t border-parchment-50/10 p-1.5">
-                            <div className="px-2 pb-1 pt-1">
-                                <Eyebrow tone="muted">{t('workspaceUi.switcher.archived')}</Eyebrow>
-                            </div>
-                            {archived.map((workspace) => (
-                                <MenuRow
-                                    key={workspace.id}
-                                    radio
-                                    icon={Layers}
-                                    label={workspace.name}
-                                    checked={workspace.id === selectedWorkspaceId}
-                                    badge={t('workspaceUi.switcher.readOnly')}
-                                    onClick={() => choose(workspace)}
-                                />
-                            ))}
-                        </div>
-                    )}
                     <div className="flex flex-col gap-0.5 border-t border-parchment-50/10 p-1.5">
                         <MenuRow icon={Plus} label={t('workspaceUi.switcher.create')} onClick={() => { setOpen(false); onCreate() }} />
                         <MenuRow icon={Settings2} label={t('workspaceUi.switcher.manage')} onClick={() => { setOpen(false); onManage() }} />
@@ -266,21 +287,26 @@ export function WorkspaceSwitcherView({
 interface WorkspaceSwitcherProps {
     collapsed?: boolean
     panel?: boolean
+    /** See `WorkspaceSwitcherView`: the sidebar-header form and its brand line. */
+    masthead?: string
+    /** Rendered in the switcher's place while there is no workspace to switch. */
+    fallback?: ReactNode
     /** Called after a switch or dialog opens, so the mobile drawer can close. */
     onNavigate?: () => void
 }
 
-export function WorkspaceSwitcher({ collapsed = false, panel = false, onNavigate }: WorkspaceSwitcherProps) {
+export function WorkspaceSwitcher({ collapsed = false, panel = false, masthead, fallback = null, onNavigate }: WorkspaceSwitcherProps) {
     const workspace = useContext(WorkspaceContext)
-    if (!workspace || workspace.status !== 'ready' || !workspace.selectedWorkspaceId) return null
-    return <ConnectedWorkspaceSwitcher collapsed={collapsed} panel={panel} onNavigate={onNavigate} />
+    if (!workspace || workspace.status !== 'ready' || !workspace.selectedWorkspaceId) return fallback
+    return <ConnectedWorkspaceSwitcher collapsed={collapsed} panel={panel} masthead={masthead} onNavigate={onNavigate} />
 }
 
-function ConnectedWorkspaceSwitcher({ collapsed, panel, onNavigate }: Required<Pick<WorkspaceSwitcherProps, 'collapsed' | 'panel'>> & Pick<WorkspaceSwitcherProps, 'onNavigate'>) {
+function ConnectedWorkspaceSwitcher({ collapsed, panel, masthead, onNavigate }: Required<Pick<WorkspaceSwitcherProps, 'collapsed' | 'panel'>> & Pick<WorkspaceSwitcherProps, 'masthead' | 'onNavigate'>) {
     const workspace = useContext(WorkspaceContext)!
     const { currentPage, currentHash } = useNavigation()
     const { navigate, switchingTo } = useNavigationCoordinator()
     const actions = useWorkspaceActions()
+    const remove = useWorkspaceDeletion()
     const [formTarget, setFormTarget] = useState<Workspace | 'new' | null>(null)
     const [manageOpen, setManageOpen] = useState(false)
 
@@ -305,6 +331,7 @@ function ConnectedWorkspaceSwitcher({ collapsed, panel, onNavigate }: Required<P
                 switchingTo={switchingTo}
                 collapsed={collapsed}
                 panel={panel}
+                masthead={masthead}
                 onSelect={(target) => open(target)}
                 onCreate={() => setFormTarget('new')}
                 onManage={() => setManageOpen(true)}
@@ -322,6 +349,12 @@ function ConnectedWorkspaceSwitcher({ collapsed, panel, onNavigate }: Required<P
                 onCreate={() => setFormTarget('new')}
                 onArchive={actions.archive}
                 onRestore={actions.restore}
+                onDelete={remove}
+                onViewArchived={() => {
+                    setManageOpen(false)
+                    void navigate({ page: 'profile', hash: ARCHIVED_HASH })
+                    onNavigate?.()
+                }}
             />
             <WorkspaceFormDialog
                 open={formTarget !== null}

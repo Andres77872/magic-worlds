@@ -116,7 +116,7 @@ describe('AppRouter guest gate', () => {
         expect(mocks.openLoginModal).toHaveBeenLastCalledWith('register')
         fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
         expect(mocks.openLoginModal).toHaveBeenLastCalledWith('login')
-        fireEvent.click(screen.getByRole('button', { name: 'Back to Explore' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
         expect(mocks.setPage).toHaveBeenCalledWith('landing')
     })
 

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     updateWorkspace: vi.fn(),
     archiveWorkspace: vi.fn(),
     restoreWorkspace: vi.fn(),
+    deleteWorkspace: vi.fn(),
     listLibraryCards: vi.fn(),
     listCollections: vi.fn(),
 }))
@@ -38,6 +39,7 @@ vi.mock('@/infrastructure/api', async (importOriginal) => ({
         updateWorkspace: mocks.updateWorkspace,
         archiveWorkspace: mocks.archiveWorkspace,
         restoreWorkspace: mocks.restoreWorkspace,
+        deleteWorkspace: mocks.deleteWorkspace,
         listLibraryCards: mocks.listLibraryCards,
         listCollections: mocks.listCollections,
     },
@@ -88,11 +90,11 @@ describe('WorkspaceSwitcher and workspace management', () => {
 
     afterEach(() => vi.unstubAllEnvs())
 
-    it('lists active and archived workspaces and switches through the coordinator', () => {
+    it('lists the workspaces in use, leaves archived ones out and switches through the coordinator', () => {
         renderSwitcher()
         const menu = openMenu()
         const active = within(menu).getAllByRole('menuitemradio')
-        expect(active.map((item) => item.textContent)).toEqual(['Main libraryDefault', 'Novel A', 'Old campaignRead-only'])
+        expect(active.map((item) => item.textContent)).toEqual(['Main libraryDefault', 'Novel A'])
         expect(within(menu).getByRole('menuitemradio', { name: /Main library/ })).toHaveAttribute('aria-checked', 'true')
 
         fireEvent.click(within(menu).getByRole('menuitemradio', { name: /Novel A/ }))
@@ -103,19 +105,124 @@ describe('WorkspaceSwitcher and workspace management', () => {
         })
     })
 
+    it('keeps the archived workspace that is open in the menu, marked read-only', () => {
+        state = createWorkspaceTestState({ workspaces: [main, novel, old], selectedWorkspaceId: ARCHIVED_ID })
+        renderSwitcher()
+        fireEvent.click(screen.getByRole('button', { name: 'Switch workspace, current: Old campaign' }))
+        const rows = within(screen.getByRole('menu', { name: 'Workspaces' })).getAllByRole('menuitemradio')
+        expect(rows.map((item) => item.textContent)).toEqual(['Main libraryDefault', 'Novel A', 'Old campaignRead-only'])
+    })
+
     it('renders the workspace switcher without any temporary workspace permission', () => {
         state = createWorkspaceTestState({ workspaces: [main, novel] })
         renderSwitcher()
         expect(screen.getByRole('button', { name: /Switch workspace/ })).toBeInTheDocument()
     })
 
-    it('explains why the default workspace cannot be archived', async () => {
+    it('explains why the default workspace cannot be archived or deleted', async () => {
         renderSwitcher()
         const dialog = await openManage()
         expect(within(dialog).getByRole('button', { name: 'Archive: Main library' })).toBeDisabled()
-        expect(within(dialog).getByText('The default workspace can’t be archived. It keeps your library available.')).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Delete: Main library' })).toBeDisabled()
+        expect(within(dialog).getByText('The default workspace can’t be archived or deleted. It keeps your library available.')).toBeInTheDocument()
         expect(within(dialog).getByRole('button', { name: 'Archive: Novel A' })).toBeEnabled()
-        expect(within(dialog).getByRole('button', { name: 'Restore: Old campaign' })).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: 'Delete: Novel A' })).toBeEnabled()
+    })
+
+    it('lists archived workspaces in the profile, not in the manage dialog', async () => {
+        renderSwitcher()
+        const dialog = await openManage()
+        expect(within(dialog).queryByText('Old campaign')).not.toBeInTheDocument()
+        expect(within(dialog).getByText('1 archived workspace')).toBeInTheDocument()
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'View archived' }))
+        expect(mocks.navigate).toHaveBeenCalledWith({ page: 'profile', hash: '#/profile?tab=archived' })
+        expect(screen.queryByRole('dialog', { name: 'Workspaces' })).not.toBeInTheDocument()
+    })
+
+    it('deletes a workspace once the start of its name is typed, with its version', async () => {
+        mocks.deleteWorkspace.mockResolvedValue(undefined)
+        renderSwitcher()
+        const manage = await openManage()
+        fireEvent.click(within(manage).getByRole('button', { name: 'Delete: Novel A' }))
+
+        const confirm = await screen.findByRole('dialog', { name: 'Delete Novel A?' })
+        const submit = within(confirm).getByRole('button', { name: 'Delete workspace' })
+        expect(submit).toBeDisabled()
+        fireEvent.change(within(confirm).getByLabelText('Confirmation text'), { target: { value: 'Novel' } })
+        expect(submit).toBeDisabled()
+        expect(mocks.deleteWorkspace).not.toHaveBeenCalled()
+
+        fireEvent.change(within(confirm).getByLabelText('Confirmation text'), { target: { value: 'Novel A' } })
+        await act(async () => {
+            fireEvent.click(submit)
+        })
+        expect(mocks.deleteWorkspace).toHaveBeenCalledWith(OTHER_WORKSPACE_ID, 4)
+        // Another workspace was deleted: this tab stays where it is.
+        expect(mocks.navigate).not.toHaveBeenCalled()
+        expect(mocks.refreshWorkspaces).toHaveBeenCalled()
+        const dialog = await screen.findByRole('dialog', { name: 'Workspaces' })
+        expect(within(dialog).getByText('Novel A was deleted.')).toBeInTheDocument()
+    })
+
+    it('keeps the delete dialog open and says why when a call is live', async () => {
+        mocks.deleteWorkspace.mockRejectedValueOnce(new WorkspaceApiError(409, 'call', { code: 'WORKSPACE_ACTIVE_CALL' }))
+        renderSwitcher()
+        const manage = await openManage()
+        fireEvent.click(within(manage).getByRole('button', { name: 'Delete: Novel A' }))
+        const confirm = await screen.findByRole('dialog', { name: 'Delete Novel A?' })
+        fireEvent.change(within(confirm).getByLabelText('Confirmation text'), { target: { value: 'novel a' } })
+        await act(async () => {
+            fireEvent.click(within(confirm).getByRole('button', { name: 'Delete workspace' }))
+        })
+        expect(within(confirm).getByRole('alert')).toHaveTextContent('End the active call in this workspace before deleting it.')
+    })
+
+    it('leaves the open workspace for the default one before deleting it', async () => {
+        const order: string[] = []
+        mocks.navigate.mockImplementationOnce(async () => {
+            order.push('navigate')
+            return 'navigated'
+        })
+        mocks.deleteWorkspace.mockImplementationOnce(async () => {
+            order.push('delete')
+        })
+        window.history.replaceState(null, '', `#/library?workspace=${OTHER_WORKSPACE_ID}`)
+        state = createWorkspaceTestState({
+            workspaces: [main, novel, old],
+            selectedWorkspaceId: OTHER_WORKSPACE_ID,
+            overrides: { refreshWorkspaces: mocks.refreshWorkspaces },
+        })
+        renderSwitcher()
+        fireEvent.click(screen.getByRole('button', { name: 'Switch workspace, current: Novel A' }))
+        fireEvent.click(within(screen.getByRole('menu', { name: 'Workspaces' })).getByRole('menuitem', { name: 'Manage workspaces' }))
+        const manage = await screen.findByRole('dialog', { name: 'Workspaces' })
+        fireEvent.click(within(manage).getByRole('button', { name: 'Delete: Novel A' }))
+        const confirm = await screen.findByRole('dialog', { name: 'Delete Novel A?' })
+        fireEvent.change(within(confirm).getByLabelText('Confirmation text'), { target: { value: 'Novel A' } })
+        await act(async () => {
+            fireEvent.click(within(confirm).getByRole('button', { name: 'Delete workspace' }))
+        })
+        expect(mocks.navigate).toHaveBeenCalledWith({ page: 'library', hash: `#/library?workspace=${TEST_WORKSPACE_ID}`, workspace: main })
+        expect(order).toEqual(['navigate', 'delete'])
+    })
+
+    it('deletes nothing when the open workspace could not be left', async () => {
+        mocks.navigate.mockResolvedValueOnce('cancelled')
+        window.history.replaceState(null, '', `#/library?workspace=${OTHER_WORKSPACE_ID}`)
+        state = createWorkspaceTestState({ workspaces: [main, novel], selectedWorkspaceId: OTHER_WORKSPACE_ID })
+        renderSwitcher()
+        fireEvent.click(screen.getByRole('button', { name: 'Switch workspace, current: Novel A' }))
+        fireEvent.click(within(screen.getByRole('menu', { name: 'Workspaces' })).getByRole('menuitem', { name: 'Manage workspaces' }))
+        const manage = await screen.findByRole('dialog', { name: 'Workspaces' })
+        fireEvent.click(within(manage).getByRole('button', { name: 'Delete: Novel A' }))
+        const confirm = await screen.findByRole('dialog', { name: 'Delete Novel A?' })
+        fireEvent.change(within(confirm).getByLabelText('Confirmation text'), { target: { value: 'Novel A' } })
+        await act(async () => {
+            fireEvent.click(within(confirm).getByRole('button', { name: 'Delete workspace' }))
+        })
+        expect(mocks.deleteWorkspace).not.toHaveBeenCalled()
+        expect(within(confirm).getByRole('alert')).toHaveTextContent('You’re still in this workspace, so it was not deleted.')
     })
 
     it('archives with the workspace version and reports an active call', async () => {
@@ -123,26 +230,13 @@ describe('WorkspaceSwitcher and workspace management', () => {
         renderSwitcher()
         let dialog = await openManage()
         fireEvent.click(within(dialog).getByRole('button', { name: 'Archive: Novel A' }))
-        expect(await screen.findByText('It becomes read-only. You can still open, copy and export its content, and restore it anytime.')).toBeInTheDocument()
+        expect(await screen.findByText(/It leaves the workspace menu and becomes read-only\. Nothing is deleted\./)).toBeInTheDocument()
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
         })
         expect(mocks.archiveWorkspace).toHaveBeenCalledWith(OTHER_WORKSPACE_ID, 4)
         dialog = await screen.findByRole('dialog', { name: 'Workspaces' })
         expect(within(dialog).getByText('End the active call in this workspace before archiving it.')).toBeInTheDocument()
-    })
-
-    it('restores an archived workspace with its version', async () => {
-        mocks.restoreWorkspace.mockResolvedValue({ ...old, archived_at: null, row_version: 3 })
-        renderSwitcher()
-        const dialog = await openManage()
-        await act(async () => {
-            fireEvent.click(within(dialog).getByRole('button', { name: 'Restore: Old campaign' }))
-        })
-        expect(mocks.restoreWorkspace).toHaveBeenCalledWith(ARCHIVED_ID, 2)
-        expect(await within(dialog).findByText('Old campaign was restored.')).toBeInTheDocument()
-        // Another workspace's DTO is refreshed from the list, never committed as the selection.
-        expect(mocks.refreshWorkspaces).toHaveBeenCalled()
     })
 
     it('edits with If-Match, shows a content summary, and reloads on a version conflict', async () => {

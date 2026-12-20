@@ -4,7 +4,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CirclePlay, Search, Swords, X } from 'lucide-react'
+import { Search, Swords, X } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { isPageFocused, usePageFocus } from '@/app/hooks/usePageFocus'
 import type { Adventure } from '@/shared'
@@ -160,7 +160,7 @@ export function ActiveAdventuresPage() {
             <PageHeader
                 eyebrow={t('interaction.adventures.eyebrow')}
                 eyebrowTone="ember"
-                icon={<IconTile icon={CirclePlay} tone="ember" />}
+                icon={<IconTile icon={Swords} tone="ember" />}
                 title={t('interaction.adventures.title')}
                 subtitle={t('interaction.adventures.subtitle')}
                 size="lg"
@@ -219,13 +219,13 @@ export function ActiveAdventuresPage() {
                 // An empty list during a load failure is a misleading "false empty" —
                 // show an error with a retry instead of "no adventures yet".
                 <EmptyState
-                    icon={<Icon icon={CirclePlay} size={44} />}
+                    icon={<Icon icon={Swords} size={44} />}
                     message={t('common.loadError')}
                     button={{ label: t('common.tryAgain'), onClick: () => void loadData() }}
                 />
             ) : (
                 <EmptyState
-                    icon={<Icon icon={CirclePlay} size={44} />}
+                    icon={<Icon icon={Swords} size={44} />}
                     message={hasQuery ? t('interaction.adventures.noMatch', { query: query.trim() }) : t('interaction.adventures.emptyTitle')}
                     secondaryText={hasQuery ? t('interaction.adventures.noMatchHint') : t('interaction.adventures.emptyHint')}
                 >

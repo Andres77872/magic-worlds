@@ -25,7 +25,7 @@ Workspace/collection/operation IDs are UUID strings stored as `char(36)` with th
 
 DTO `is_default` is derived from tb_workspace_scope; do not store a competing default flag. Create the default workspace and scope pointer atomically under a user-row initialization lock, with unique-tuple retry handling. A name is never the default identity. Accounts without an application scope in stored content initialize on their first authenticated workspace access; do not invent project/group hashes from tb_user.
 
-Names need not be unique. Membership is relational organization, never a rewrite of category/triggers. Collection deletion cascades membership only. Workspace hard deletion is absent from R1; archival updates metadata and never cascades content.
+Names need not be unique. Membership is relational organization, never a rewrite of category/triggers. Collection deletion cascades membership only. Archival updates metadata and never cascades content. R1 shipped without workspace deletion; `DELETE /workspaces/{workspace_id}` was added on 2026-12-20 and removes the workspace with everything in it (the API's `docs/api_usage/workspaces.md`, "Archive and delete").
 
 The folder browser's Collection.card_count is a read-only aggregate in the scoped list/detail query, with supported-type visibility predicates and zero for empty collections. It is not a persisted counter column, a client write field, or a reason to advance the collection's label row_version. Obtain list counts with a grouped query/join rather than an N+1 list fetch per folder.
 

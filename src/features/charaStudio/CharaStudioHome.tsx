@@ -19,7 +19,7 @@ export default function CharaStudioHome() {
         setPage('chara-studio', { hash: charaStudioHash(card?.id, guided) })
     }
     return <section className="mx-auto flex w-full max-w-screen-2xl flex-col gap-7 px-4 py-6 sm:px-8 lg:px-12 lg:py-10">
-        <PageHeader title={t('charaStudio.title')} eyebrow={selectedWorkspace?.name || t('sidebar.group.assets')}
+        <PageHeader title={t('charaStudio.title')} eyebrow={selectedWorkspace?.name || t('sidebar.group.create')}
             icon={<IconTile icon={Palette} tone="ember" />} subtitle={t('charaStudio.homeHelp')}
             actions={<>
                 <Button variant="secondary" iconLeft={<Icon icon={MessageCircle} />} onClick={() => open(null, true)}>

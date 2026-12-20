@@ -12,6 +12,7 @@ export { LoginModal } from './LoginModal'
 export { LanguageMenu } from './LanguageMenu'
 export { LogoutConfirmDialog } from './LogoutConfirmDialog'
 export { ConfirmDialog } from './ConfirmDialog'
+export { TypeToConfirmDialog } from './TypeToConfirmDialog'
 export { PersonaPickerDialog } from './PersonaPickerDialog'
 
 // List components
@@ -23,6 +24,7 @@ export { CatalogPicker, type CatalogOption } from './ai/CatalogPicker'
 export * from './common/ModeBadge'
 export * from './common/DialogueBubble'
 export * from './common/CopyTextButton'
+export * from './common/confirmationPhrase'
 export { ImageGenerationStatus, type ImageGenerationStage } from './common/ImageGenerationStatus'
 
 // Reference panel building blocks (codex / lorebook rows + groups)
