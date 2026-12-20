@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Clock3, Image, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronDown, Clock3, Image, Save, TriangleAlert, X } from 'lucide-react'
 import { ApiError, type ApiService } from '@/infrastructure/api'
 import { studioReview } from '@/infrastructure/api/appAssistantToolsContract'
 import { PendingImage } from '@/features/charaStudio/StudioImports'
@@ -58,7 +58,8 @@ interface Props {
     api: Pick<ApiService, 'getMcpStudioPreview' | 'decideMcpOperation'>
     disabled: boolean
     onBusy: (value: boolean) => void
-    onDecision: (next: McpOperation | null) => void
+    /** `saved` once the approved change is in the workspace, the change itself while it waits to be saved, `null` once rejected. */
+    onDecision: (next: McpOperation | 'saved' | null) => void
     expanded: boolean
     onToggle?: () => void
     /** In the notification drawer the decision stays in its fixed footer. */
@@ -81,7 +82,8 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
     const deletions = item.changes.filter(c => c.op === 'delete').length
     const blocked = disabled || submitting || !!error
     const decide = async (approve: boolean) => {
-        if (blocked || approve && (approved || deletions > 0 && !confirmed)) return
+        // An approved change already carries its confirmation. Approving it again only saves it.
+        if (blocked || approve && !approved && deletions > 0 && !confirmed) return
         setSubmitting(true)
         onBusy(true)
         try {
@@ -101,9 +103,10 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
         <Button variant={approved ? 'ghost' : 'secondary'} size="sm" className="min-h-11 max-w-full" disabled={blocked}
             iconLeft={<Icon icon={X} size={16} className="hidden sm:block" />}
             onClick={() => void decide(false)}>{t(prefix + (approved ? 'withdraw' : 'reject'))}</Button>
-        {!approved && <Button variant={deletions ? 'danger' : 'primary'} size="sm" className="min-h-11"
-            disabled={blocked || deletions > 0 && !confirmed} iconLeft={<Icon icon={Check} size={16} className="hidden sm:block" />}
-            onClick={() => void decide(true)}>{t(prefix + 'approve')}</Button>}
+        <Button variant={deletions ? 'danger' : 'primary'} size="sm" className="min-h-11"
+            disabled={blocked || !approved && deletions > 0 && !confirmed}
+            iconLeft={<Icon icon={approved ? Save : Check} size={16} className="hidden sm:block" />}
+            onClick={() => void decide(true)}>{t(prefix + (approved ? 'saveNow' : 'approve'))}</Button>
     </div>
     return <div className="mt-3 space-y-3 border-t border-line pt-3">
         <Impact item={item} />

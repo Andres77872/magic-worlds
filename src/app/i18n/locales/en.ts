@@ -2165,7 +2165,7 @@ export const en = {
                         },
                         review: {
                             title: 'Review a suggested edit',
-                            body: 'Enable reading and editing for cards or lorebooks in General assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh to browse pending changes with Previous / Next, confirm deletions if required, and Approve or Reject. If you approve it, return to the same chat and ask to apply it.',
+                            body: 'Enable reading and editing for cards or lorebooks in General assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh to browse pending changes with Previous / Next, confirm deletions if required, and Approve or Reject. Approving saves the change; the chat does not need to apply it.',
                         },
                     },
                     voicePresets: {
