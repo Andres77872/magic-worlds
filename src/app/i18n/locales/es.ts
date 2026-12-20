@@ -2175,7 +2175,7 @@ export const es = {
                         },
                         review: {
                             title: 'Revisa los cambios propuestos',
-                            body: 'Activa la lectura y la edición de cartas o lorebooks en el Asistente general y comparte esas herramientas en Conexiones MCP. Pide un cambio en el chat. En Conexiones MCP, pulsa Actualizar para recorrer cambios pendientes con Anterior / Siguiente, confirma eliminaciones si hace falta y aprueba o rechaza. Si lo apruebas, vuelve al mismo chat y pide que lo aplique.',
+                            body: 'Activa la lectura y la edición de cartas o lorebooks en el Asistente general y comparte esas herramientas en Conexiones MCP. Pide un cambio en el chat. En Conexiones MCP, pulsa Actualizar para recorrer cambios pendientes con Anterior / Siguiente, confirma eliminaciones si hace falta y aprueba o rechaza. Al aprobar, el cambio se guarda; el chat no tiene que aplicarlo.',
                         },
                     },
                     voicePresets: {

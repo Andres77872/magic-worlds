@@ -83,7 +83,7 @@ describe('NotificationsPage', () => {
         vi.mocked(apiService.withWorkspace).mockReturnValue(scoped as unknown as ReturnType<typeof apiService.withWorkspace>)
         scoped.getMcpReviewTitles.mockReset().mockResolvedValue({ [pointer.preparation_id]: proposal.title })
         scoped.listMcpOperations.mockResolvedValue({ operations: [proposal], next_cursor: null })
-        scoped.decideMcpOperation.mockResolvedValue({ ...proposal, state: 'approved', decided_by: 'author' })
+        scoped.decideMcpOperation.mockResolvedValue('saved')
         trackedTasks = []
         navigateToOrigin.mockResolvedValue('navigated')
         trackTask.mockResolvedValue(undefined)
@@ -121,7 +121,7 @@ describe('NotificationsPage', () => {
         expect(scoped.listMcpOperations).not.toHaveBeenCalled()
     })
 
-    it('reads the exact change with the origin client, shows the diff on demand and keeps approval separate from applying', async () => {
+    it('reads the exact change with the origin client, shows the diff on demand and saves it on approval', async () => {
         listedItems = [review]
         render(<NotificationsPage />)
         expect(await screen.findByText('Edit “Hidden valley”')).toBeVisible()
@@ -144,10 +144,13 @@ describe('NotificationsPage', () => {
         expect(JSON.parse(drawer.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(proposal.changes)
         listedItems = []
         serverUnreadCount = 0
-        fireEvent.click(drawer.getByRole('button', { name: 'Approve changes' }))
-        await drawer.findByText(/Return to the chat/)
+        expect(drawer.getByText(/Approving saves this change to the workspace/)).toBeVisible()
+        fireEvent.click(drawer.getByRole('button', { name: 'Approve and save' }))
+        await drawer.findByText('Approved and saved to this workspace.')
         expect(scoped.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(proposal, true, false)
-        expect(drawer.getByRole('button', { name: 'Withdraw approval' })).toBeEnabled()
+        // Nothing is left to decide or to apply.
+        expect(drawer.queryByRole('button', { name: 'Withdraw approval' })).toBeNull()
+        expect(drawer.queryByRole('heading', { name: 'Hidden valley' })).toBeNull()
         expect(drawer.getByRole('button', { name: 'Back to notifications' })).toHaveFocus()
         expect(navigateToOrigin).not.toHaveBeenCalled()
         fireEvent.click(drawer.getByRole('button', { name: 'Back to notifications' }))
@@ -165,8 +168,8 @@ describe('NotificationsPage', () => {
         await drawer.findByRole('alert')
         expect(drawer.queryByText('Hidden valley')).toBeNull()
         fireEvent.click(drawer.getByRole('button', { name: 'Refresh' }))
-        expect(await drawer.findByText(/expired, changed or is no longer available/)).toBeVisible()
-        expect(drawer.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        expect(await drawer.findByText(/Nothing was saved: this proposal expired/)).toBeVisible()
+        expect(drawer.queryByRole('button', { name: 'Approve and save' })).toBeNull()
         expect(scoped.decideMcpOperation).not.toHaveBeenCalled()
     })
 
@@ -202,7 +205,7 @@ describe('NotificationsPage', () => {
         render(<NotificationsPage />)
         fireEvent.click(await screen.findByRole('button', { name: /Review change.*Hidden valley/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Exact changes (JSON)' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Approve changes' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Approve and save' }))
         const advance = await screen.findByRole('button', { name: 'Review next' })
         expect(second.listMcpOperations).not.toHaveBeenCalled()
         fireEvent.click(advance)
@@ -352,7 +355,7 @@ describe('NotificationsPage', () => {
         vi.mocked(apiService.getNotificationUnreadCount).mockRejectedValueOnce(new Error('counter offline'))
         render(<NotificationsPage />)
         fireEvent.click(await screen.findByRole('button', { name: /Review change.*Hidden valley/ }))
-        expect(await screen.findByRole('button', { name: 'Approve changes' })).toBeEnabled()
+        expect(await screen.findByRole('button', { name: 'Approve and save' })).toBeEnabled()
         expect(screen.queryByText('0 unread')).toBeNull()
     })
 

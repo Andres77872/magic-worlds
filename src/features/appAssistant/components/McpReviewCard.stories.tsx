@@ -14,8 +14,8 @@ const edit: McpOperation = {
 }
 
 const api = {
-    async decideMcpOperation(item: McpOperation, approve: boolean): Promise<McpOperation | null> {
-        return approve ? { ...item, state: 'approved', decided_by: 'author' } : null
+    async decideMcpOperation(_item: McpOperation, approve: boolean): Promise<'saved' | null> {
+        return approve ? 'saved' : null
     },
     async getMcpStudioPreview(): Promise<Blob> { throw new Error('No image in this preview') },
 }
@@ -24,7 +24,8 @@ function Review({ item }: { item: McpOperation }) {
     const [current, setCurrent] = useState<McpOperation | null>(item)
     const [busy, setBusy] = useState(false)
     return <div className="mx-auto max-w-2xl">
-        {current ? <McpReviewCard api={api} item={current} expanded disabled={busy} onBusy={setBusy} onDecision={setCurrent} />
+        {current ? <McpReviewCard api={api} item={current} expanded disabled={busy} onBusy={setBusy}
+            onDecision={next => setCurrent(next === 'saved' ? null : next)} />
             : <Button variant="secondary" onClick={() => setCurrent(item)}>Review again</Button>}
     </div>
 }
@@ -35,7 +36,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
-        docs: { description: { component: 'Review an exact MCP proposal. Gold marks a decision, green an accepted change and red a deletion that needs confirmation. These examples stay in memory.' } },
+        docs: { description: { component: 'Review an exact MCP proposal. Approving saves it. Gold marks a decision, green a change that was accepted and still has to be saved, and red a deletion that needs confirmation. These examples stay in memory.' } },
     },
     args: { item: edit },
     render: ({ item }) => <Review key={item.preparation_id} item={item} />,

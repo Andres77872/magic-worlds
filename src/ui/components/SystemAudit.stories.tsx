@@ -82,7 +82,7 @@ function previewInbox() {
             decideMcpOperation: async (op: McpOperation, approve: boolean) => {
                 const row = proposals.find(n => n.metadata?.preparation_id === op.preparation_id)!
                 hidden.add(row.notification_id)
-                return approve ? { ...op, state: 'approved', decided_by: 'author' } : null
+                return approve ? 'saved' as const : null
             },
         }),
     }

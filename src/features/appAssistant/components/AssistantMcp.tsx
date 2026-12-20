@@ -177,11 +177,13 @@ function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBus
     }, [notice])
 
     const reset = () => { setExpanded(undefined); setNotice(undefined) }
-    const decided = (item: McpOperation, next: McpOperation | null) => {
+    const decided = (item: McpOperation, next: McpOperation | 'saved' | null) => {
+        // A saved change leaves the queue. Only an older server returns one that still waits.
+        const waiting = next && next !== 'saved' ? next : null
         page.update(before => ({ ...before, operations: before.operations.flatMap(row =>
-            row !== item ? [row] : next && !pendingOnly ? [next] : []) }))
+            row !== item ? [row] : waiting && !pendingOnly ? [waiting] : []) }))
         setExpanded('')
-        setNotice(!next ? 'rejected' : next.decided_by === 'app' ? 'acceptedByApp' : 'approved')
+        setNotice(next === 'saved' ? 'applied' : !next ? 'rejected' : next.decided_by === 'app' ? 'acceptedByApp' : 'approved')
     }
 
     return <section aria-label={copy('pending')} className="space-y-4">

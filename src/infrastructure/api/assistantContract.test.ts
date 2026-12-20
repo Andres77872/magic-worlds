@@ -99,13 +99,13 @@ describe('app tool transport', () => {
             target: { kind: 'world', id: 'world1' }, changes: [{ field: 'name', before: 'Sea', after: 'Ocean' }],
         }
         fetchMock.mockResolvedValueOnce(json(settings)).mockResolvedValueOnce(json({ operations: [change] }))
-            .mockResolvedValueOnce(json({ ...change, state: 'approved', decided_by: 'author', expires_at: '2026-12-20T10:00:00+00:00' }))
+            .mockResolvedValueOnce(json({ preparation_id: 'prep', request_id: 'r1', group: 'cards_edit', state: 'committed',
+                target: change.target, decided_by: 'author', receipt: { ref: change.target, basis: 'draft' } }))
             .mockResolvedValueOnce(json({ ...settings, groups: [], version: 2 }))
         const access = await api.getMcpAccess()
         const { operations: [operation] } = await api.listMcpOperations()
-        // The accepted change comes back as the server keeps it, with its new window.
-        expect(await api.decideMcpOperation(operation, true, false)).toMatchObject(
-            { state: 'approved', decided_by: 'author', expires_at: '2026-12-20T10:00:00+00:00' })
+        // The author's approval saves the change: the server answers with its receipt.
+        expect(await api.decideMcpOperation(operation, true, false)).toBe('saved')
         expect(await api.saveMcpAccess({ ...access, groups: [] })).toEqual({ ...settings, groups: [], version: 2 })
         expect(fetchMock.mock.calls.map(([url, init]) => {
             expect(init.headers['X-Workspace-Id']).toBe(workspace)
@@ -209,10 +209,18 @@ describe('app tool transport', () => {
             .mockResolvedValueOnce(json({ operations: [{ ...move, target: { kind: 'collection', id: null } }] }))
             .mockResolvedValueOnce(json({ operations: [{ ...move, decided_by: 'someone' }] }))
             .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'approved' }))
+            .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'committed', group: 'collections_edit' }))
+            .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'committed', group: 'cards_edit', receipt: {} }))
+            .mockResolvedValueOnce(json({ ...create, state: 'approved', decided_by: 'author' }))
         expect((await api.listMcpOperations()).operations).toHaveLength(2)
         await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
         await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
         await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
+        // A saved change needs its receipt, for the group that was reviewed.
+        await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
+        await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
+        // An older server only records the approval: the change comes back, still waiting to be saved.
+        expect(await api.decideMcpOperation(create as never, true, false)).toMatchObject({ state: 'approved', decided_by: 'author' })
     })
 
     it('accepts the MCP-only groups and nothing outside the known set', async () => {

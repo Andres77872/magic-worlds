@@ -297,11 +297,11 @@ describe('Chara Studio', () => {
         mount({ ...initial(), drafts: [{ asset_id: 'external', kind: 'portrait', label: '' }] })
         await waitFor(() => expect(button('Image drafts (1)')).toBeEnabled())
         click('Image drafts (1)')
-        await screen.findByText('Approved · Not applied')
+        await screen.findByText('Approved · Not saved')
         click('Pending only')
         await screen.findByText('No changes to review.')
         expect(list).toHaveBeenLastCalledWith(expect.any(AbortSignal), undefined, { studioCardId: 'mara', pendingOnly: true })
-        expect(screen.queryByText('Approved · Not applied')).toBeNull()
+        expect(screen.queryByText('Approved · Not saved')).toBeNull()
         expect(screen.getByText('Saved drafts')).toBeVisible()
     })
 

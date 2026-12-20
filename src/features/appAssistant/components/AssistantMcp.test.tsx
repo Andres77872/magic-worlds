@@ -17,8 +17,9 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
             operations: options?.pendingOnly ? operations.filter(op => op.state === 'pending') : operations,
             next_cursor: null as string | null,
         })),
-        decideMcpOperation: vi.fn(async (operation: McpOperation, approve: boolean) =>
-            approve ? { ...operation, state: 'approved' as const, decided_by: 'author' as const } : null),
+        // Approving saves: the server answers with the receipt and the change leaves the queue.
+        decideMcpOperation: vi.fn(async (_operation: McpOperation, approve: boolean): Promise<McpOperation | 'saved' | null> =>
+            approve ? 'saved' : null),
     }
 }
 
@@ -237,18 +238,55 @@ describe('Assistant MCP connections', () => {
         expect(first.getByText(/Valid until/)).toBeVisible()
         expect(first.getByText(/Villains/)).toBeVisible()
         expect(screen.queryByRole('heading', { name: 'By app' })).toBeNull()
-        fireEvent.click(first.getByRole('button', { name: 'Approve changes' }))
-        await screen.findByText(/Approved\./)
+        expect(screen.getByText(/Approving saves this change to the workspace/)).toBeVisible()
+        fireEvent.click(first.getByRole('button', { name: 'Approve and save' }))
+        await screen.findByText('Approved and saved to this workspace.')
         expect(screen.queryByRole('heading', { name: 'Heroes' })).toBeNull()
         expect(api.decideMcpOperation).toHaveBeenCalledWith(staged, true, false)
         fireEvent.click(screen.getByRole('button', { name: 'All open' }))
         const second = within((await screen.findByRole('heading', { name: 'By app' })).closest('article')!)
+        expect(second.getByText(/Approved · Not saved/)).toBeVisible()
         fireEvent.click(second.getByRole('button', { name: 'Review' }))
-        expect(second.getByText(/Accepted by the connected app/)).toBeVisible()
-        expect(second.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        expect(second.getByText(/Accepted by the connected app and not saved yet/)).toBeVisible()
+        expect(second.queryByRole('button', { name: 'Approve and save' })).toBeNull()
+        expect(second.getByRole('button', { name: 'Save now' })).toBeEnabled()
         fireEvent.click(second.getByRole('button', { name: 'Withdraw approval' }))
         await screen.findByText(/Proposal rejected/)
         expect(api.decideMcpOperation).toHaveBeenLastCalledWith(byApp, false, false)
+    })
+
+    it('saves a change that was accepted and never applied, without asking for its confirmation again', async () => {
+        const left: McpOperation = {
+            group: 'lorebooks_edit', action: 'propose', preparation_id: 'left', state: 'approved', decided_by: 'author',
+            review_hash: '9'.repeat(64), title: 'Tide records', target: { kind: 'lorebook', id: 'tide' },
+            changes: [{ op: 'delete', id: 'entry', before: 'Old notes', after: null }],
+        }
+        const api = service({ ...access, groups: ['lorebooks_read', 'lorebooks_edit'] }, [left])
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        await screen.findByText('No changes to review.')
+        fireEvent.click(screen.getByRole('button', { name: 'All open' }))
+        expect(await screen.findByText(/Approved but not saved yet/)).toBeVisible()
+        expect(screen.queryByRole('switch', { name: 'I confirm the listed deletions' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Save now' }))
+        await screen.findByText('Approved and saved to this workspace.')
+        expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(left, true, false)
+        expect(screen.queryByRole('heading', { name: 'Tide records' })).toBeNull()
+    })
+
+    it('keeps a change in the queue when an older server only records the approval', async () => {
+        const staged: McpOperation = {
+            group: 'cards_edit', action: 'patch', preparation_id: 'old', state: 'pending', review_hash: '7'.repeat(64),
+            title: 'Harbour', target: { kind: 'world', id: 'harbour' }, changes: [{ field: 'name', before: 'Port', after: 'Harbour' }],
+        }
+        const api = service({ ...access, groups: ['cards_read', 'cards_edit'] }, [staged])
+        api.decideMcpOperation.mockResolvedValueOnce({ ...staged, state: 'approved', decided_by: 'author' })
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'All open' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Approve and save' }))
+        expect(await screen.findByText(/Approved but not saved yet/)).toBeVisible()
+        expect(screen.getByRole('heading', { name: 'Harbour' })).toBeVisible()
     })
 
     it('explains that collection tools follow card reading in Assistant', async () => {
@@ -272,8 +310,8 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         await screen.findByText(/Your cards stay in the library/)
         fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Approve changes' }))
-        await screen.findByText(/expired, changed or is no longer available/)
+        fireEvent.click(screen.getByRole('button', { name: 'Approve and save' }))
+        await screen.findByText(/Nothing was saved: this proposal expired/)
         expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
         expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(deletion, true, true)
         fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
@@ -285,10 +323,10 @@ describe('Assistant MCP connections', () => {
         await screen.findByText(/Could not load changes/)
         expect(screen.getByRole('heading', { name: 'Villains' })).toBeVisible()
         expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled()
-        expect(screen.queryByRole('button', { name: 'Approve changes' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Approve and save' })).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
         expect(await screen.findByRole('switch', { name: 'I confirm the listed deletions' })).not.toBeChecked()
-        expect(screen.getByRole('button', { name: 'Approve changes' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Approve and save' })).toBeDisabled()
         expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
     })
 
@@ -301,16 +339,16 @@ describe('Assistant MCP connections', () => {
         const api = service({ ...access, groups: ['lorebooks_read', 'lorebooks_edit'] }, [change])
         render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
-        const approve = await screen.findByRole('button', { name: 'Approve changes' })
+        const approve = await screen.findByRole('button', { name: 'Approve and save' })
         expect(approve).toBeDisabled()
-        expect(screen.getByText(/saves a draft and leaves the published lorebook intact/)).toBeVisible()
+        expect(screen.getByText(/saved as a draft and leaves the published lorebook intact/)).toBeVisible()
         expect(screen.queryByText(/<b>Old notes<\/b>/)).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Exact changes (JSON)' }))
         expect(screen.getByText(/<b>Old notes<\/b>/)).toBeVisible()
         expect(JSON.parse(screen.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(change.changes)
         fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
         fireEvent.click(approve)
-        await screen.findByText(/Approved\./)
+        await screen.findByText('Approved and saved to this workspace.')
         expect(api.decideMcpOperation).toHaveBeenCalledWith(change, true, true)
     })
 })

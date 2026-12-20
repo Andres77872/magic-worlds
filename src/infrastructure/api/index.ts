@@ -5010,18 +5010,25 @@ class ApiService {
         window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
     }
 
-    /** The accepted change as the server keeps it (its new window included), or null once rejected. */
-    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean): Promise<McpOperation | null> {
-        const data = await this.authenticatedRequest<{ preparation_id: string; state: string }>(
+    /**
+     * The author's approval saves the change: `saved` once the server confirms its receipt.
+     * `null` once rejected. A server that predates this only records the approval and
+     * returns the change, which still waits for its app to apply it.
+     */
+    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean): Promise<McpOperation | 'saved' | null> {
+        const data = await this.authenticatedRequest<{ preparation_id: string; state: string; group?: string; receipt?: unknown }>(
             '/assistant/mcp/operations/' + encodeURIComponent(operation.preparation_id) + '/decision', this.getStoredToken(),
             { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
                 approve, confirm_deletions: confirmDeletions } as unknown as BodyInit })
-        if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'approved' : 'cancelled')
-            || approve && (!isMcpOperation(data) || data.review_hash !== operation.review_hash || data.group !== operation.group
+        const saved = approve && data?.state === 'committed'
+        if (data?.preparation_id !== operation.preparation_id
+            || !saved && data.state !== (approve ? 'approved' : 'cancelled')
+            || saved && (data.group !== operation.group || !data.receipt || typeof data.receipt !== 'object')
+            || approve && !saved && (!isMcpOperation(data) || data.review_hash !== operation.review_hash || data.group !== operation.group
                 || data.target.kind !== operation.target.kind || data.target.id !== operation.target.id || data.action !== operation.action))
             throw new ApiError(502, 'Invalid MCP review decision.')
         window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
-        return approve ? data as unknown as McpOperation : null
+        return saved ? 'saved' : approve ? data as unknown as McpOperation : null
     }
 
     async getAppToolPreferences(signal?: AbortSignal): Promise<AppToolPreferences> {
