@@ -441,7 +441,9 @@ export function DataProvider({ children }: DataProviderProps) {
     const [hasMoreAdventures, setHasMoreAdventures] = useState(false)
     // True while a list holds only its first page (or its last complete read failed).
     const partialCards = useRef(false)
-    const partialChats = useRef(false)
+    // A direct chat link loads one room, not the conversation list used by Studio.
+    // Only a successful, complete catalog read can mark that list as ready.
+    const partialChats = useRef(true)
     const completeCharacters = useRef(false)
     const characterRead = useRef<Promise<void> | null>(null)
     const characterVersion = useRef(0)
@@ -1346,7 +1348,7 @@ export function DataProvider({ children }: DataProviderProps) {
         setHasMoreChats(false)
         setHasMoreAdventures(false)
         partialCards.current = false
-        partialChats.current = false
+        partialChats.current = true
         completeCharacters.current = false
         characterRead.current = null
         catalogRead.current = null
@@ -1428,6 +1430,7 @@ export function DataProvider({ children }: DataProviderProps) {
                     activeStoryOwnerRef.current = null
                 }
                 setCharacterChats([])
+                partialChats.current = true
                 setActiveCharacterChat(null)
                 setActiveCharacterChatMode('text')
                 setEditingCharacter(null)

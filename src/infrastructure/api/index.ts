@@ -518,6 +518,7 @@ export function isWorkspaceApiError(error: unknown, code?: WorkspaceErrorCode): 
 
 /** Window event dispatched when any response says `WORKSPACE_REQUIRED` (a stale client build). */
 export const WORKSPACE_REQUIRED_EVENT = 'workspace:required'
+export const NOTIFICATIONS_CHANGED_EVENT = 'notifications:changed'
 
 /**
  * HTTP 428 `attestation_required` (D26): the account has not accepted the
@@ -2464,9 +2465,10 @@ class ApiService {
         })
     }
 
-    async getNotificationUnreadCount(): Promise<NotificationUnreadCountResponse> {
+    async getNotificationUnreadCount(includePending = false): Promise<NotificationUnreadCountResponse> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<NotificationUnreadCountResponse>('/notifications/unread-count', token, {
+        const query = includePending ? '?include_pending=true' : ''
+        return this.authenticatedRequest<NotificationUnreadCountResponse>('/notifications/unread-count' + query, token, {
             method: 'GET',
         })
     }
@@ -2490,6 +2492,10 @@ class ApiService {
         await this.authenticatedRequest(`/notifications/${notificationId}`, token, {
             method: 'DELETE',
         })
+    }
+
+    async restoreNotification(notificationId: number): Promise<void> {
+        await this.authenticatedRequest(`/notifications/${notificationId}/restore`, this.getStoredToken(), { method: 'POST' })
     }
 
     // --- Root voice console (D20; routes from 08 §5.3) -------------------------
@@ -4934,19 +4940,40 @@ class ApiService {
                 groups: access.groups, novel_scope: access.novel_scope } as unknown as BodyInit })
         if (!isMcpAccess(value) || value.workspace_id !== access.workspace_id)
             throw new ApiError(502, 'Invalid MCP permissions.')
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
         return value
     }
 
-    async listMcpOperations(signal?: AbortSignal, cursor?: string, studioCardId?: string): Promise<McpOperationPage> {
+    async getMcpReviewTitles(ids: string[], signal: AbortSignal): Promise<Record<string, string>> {
+        const query = new URLSearchParams()
+        for (const id of ids) {
+            if (!isWorkspaceUuid(id)) throw new ApiError(400, 'Invalid MCP preparation ID.')
+            query.append('preparation_id', id)
+        }
+        const data = await this.authenticatedRequest<Record<string, string>>(
+            '/assistant/mcp/operations/titles?' + query, this.getStoredToken(), { signal })
+        if (!data || typeof data !== 'object' || Array.isArray(data)
+            || Object.entries(data).some(([id, title]) => !ids.includes(id) || typeof title !== 'string' || !title.trim()))
+            throw new ApiError(502, 'Invalid MCP review titles.')
+        return data
+    }
+
+    async listMcpOperations(signal?: AbortSignal, cursor?: string, {
+        studioCardId, pendingOnly, preparationId,
+    }: { studioCardId?: string; pendingOnly?: boolean; preparationId?: string } = {}): Promise<McpOperationPage> {
         const params = new URLSearchParams()
         if (cursor) params.set('cursor', cursor)
         if (studioCardId) params.set('studio_card_id', studioCardId)
+        if (pendingOnly) params.set('pending_only', 'true')
+        if (preparationId) params.set('preparation_id', preparationId)
         const query = params.size ? '?' + params.toString() : ''
         const data = await this.authenticatedRequest<{ operations: unknown; next_cursor?: unknown }>(
             '/assistant/mcp/operations' + query, this.getStoredToken(), { signal })
         const next = data?.next_cursor ?? null
         if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation)
             || studioCardId && !data.operations.every(op => op.target.id === studioCardId && studioReview(op))
+            || pendingOnly && data.operations.some(op => op.state !== 'pending')
+            || preparationId && (next !== null || data.operations.length > 1 || data.operations.some(op => op.preparation_id !== preparationId))
             || (next !== null && (typeof next !== 'string' || !next || next === cursor)))
             throw new ApiError(502, 'Invalid MCP review list.')
         return { operations: data.operations, next_cursor: next }
@@ -4971,6 +4998,7 @@ class ApiService {
             || receipt?.type !== 'chara_studio_draft' || receipt.basis !== 'draft' || receipt.template !== expected.kind
             || receipt.ref?.id !== item.target.id || receipt.ref?.kind !== item.target.kind)
             throw new ApiError(502, 'Invalid image draft receipt.')
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
     }
 
     /** The accepted change as the server keeps it (its new window included), or null once rejected. */
@@ -4980,8 +5008,10 @@ class ApiService {
             { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
                 approve, confirm_deletions: confirmDeletions } as unknown as BodyInit })
         if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'approved' : 'cancelled')
-            || approve && !isMcpOperation(data))
+            || approve && (!isMcpOperation(data) || data.review_hash !== operation.review_hash || data.group !== operation.group
+                || data.target.kind !== operation.target.kind || data.target.id !== operation.target.id || data.action !== operation.action))
             throw new ApiError(502, 'Invalid MCP review decision.')
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
         return approve ? data as unknown as McpOperation : null
     }
 
@@ -4998,6 +5028,7 @@ class ApiService {
             method: 'PUT', body: { toolsets: preferences.toolsets, expected_version: preferences.version } as unknown as BodyInit,
         })
         if (!isAppToolPreferences(value)) throw new ApiError(502, 'Invalid saved tool preferences.', { code: 'assistant_tools_contract' })
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
         return value
     }
 

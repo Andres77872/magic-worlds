@@ -70,6 +70,39 @@ export function useCharacterVisual(cardId: string | null, workspaceId: string | 
         })
         return () => { canceled = true }
     }, [api, cardId, workspaceId, needsRead, staged, needsIdentity])
+    // A connected client may save drafts while this tab is in the background.
+    // Only fast-forward a draft-only revision. Never rehydrate the narrative or
+    // let a refresh change the base of an edit to the active sheet or cover.
+    useEffect(() => {
+        const base = current.saved
+        if (!api || !cardId || !workspaceId || readOnly || !base || staged || current.saving || current.problem) return
+        let canceled = false
+        let refreshing = false
+        const refresh = async () => {
+            if (refreshing || document.visibilityState === 'hidden') return
+            refreshing = true
+            try {
+                const card = await api.getCharacter(cardId)
+                if (canceled || card.id !== cardId || card.organization?.workspace_id && card.organization.workspace_id !== workspaceId) return
+                const next = readCharacterVisual(card.visual)
+                if (!next || next.revision <= base.revision || next.primary_asset_id !== base.primary_asset_id ||
+                    (card.image_url ?? undefined) !== cover?.url ||
+                    JSON.stringify(next.resources) !== JSON.stringify(base.resources) ||
+                    JSON.stringify(next.templates) !== JSON.stringify(base.templates)) return
+                set(previous => previous.saved === base && !previous.staged && !previous.saving && !previous.problem
+                    ? { ...previous, saved: next } : previous)
+            } catch {
+                // A background read must not hide the current sheet. Explicit refresh reports errors.
+            } finally {
+                refreshing = false
+            }
+        }
+        window.addEventListener('focus', refresh)
+        return () => {
+            canceled = true
+            window.removeEventListener('focus', refresh)
+        }
+    }, [api, cardId, workspaceId, readOnly, current.saved, current.saving, current.problem, staged, cover?.url])
     useEffect(() => () => { request.current++ }, [api, workspaceId])
     useEffect(() => {
         // Creating through the assistant can start the link before the new id

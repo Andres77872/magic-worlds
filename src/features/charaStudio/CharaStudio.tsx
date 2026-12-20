@@ -9,9 +9,10 @@ import { useImageGenerationProfile } from '@/features/imageProfiles/useImageGene
 import { OwnedImagePickerDrawer } from '@/features/gallery/media/components/OwnedImagePickerDrawer'
 import { Button, Callout, Icon, IconButton, cx } from '@/ui/primitives'
 import type { ImageJobPublic, VisualResource, VisualSuggestion } from '@/shared'
-import { BASICS, assetFromUrl, belongsTo, preset, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
+import { BASICS, EXTRA, assetFromUrl, belongsTo, preset, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
 import { StudioFooter, VisualSheet } from './VisualSheet'
 import { IdentityDialog, ReferenceDialog, StudioHistory, TemplateDialog } from './StudioDialogs'
+import { DraftDrawer } from './StudioImports'
 import { ImageEditor } from './ImageEditor'
 import { ScenePreview } from './ScenePreview'
 import { StudioPreparation } from './StudioPreparation'
@@ -19,7 +20,7 @@ import { defaultIdentity, newDraft, nextSheetLabel, previewId, slotKey, unfinish
     type EditorTarget as Target, type PatchDraft } from './editorDraft'
 import './studio.css'
 
-type Dialog = 'identity' | 'required' | 'gallery' | 'pickIdentity' | 'template' | 'reference' | 'history'
+type Dialog = 'identity' | 'required' | 'gallery' | 'pickIdentity' | 'template' | 'reference' | 'history' | { draftId?: string }
 
 export default function CharaStudio(studio: StudioProps) {
     // Retain the local session when the new character receives its first ID.
@@ -49,7 +50,11 @@ function StudioSession(studio: StudioProps) {
     const header = useRef<HTMLHeadingElement>(null)
     const { library, workspaceId } = visual
     const images = resourcesOf(library)
-    const slots: Template[] = [...BASICS.map(kind => preset(kind, t)), ...library.templates ?? []]
+    const savedDrafts = studio.cardId && !readOnly && visual.api ? visual.saved?.drafts ?? [] : []
+    // A client can send a built-in scene or outfit without a user-defined template.
+    const extra = EXTRA.filter(kind => [...images, ...savedDrafts].some(item => !item.template_id && item.kind === kind))
+    const slots: Template[] = [...[...BASICS, ...extra].map(kind => preset(kind, t)), ...library.templates ?? []]
+    const review = (image?: VisualResource) => setDialog({ draftId: image?.asset_id })
     const findTarget = (slot: Template, chosen?: VisualResource): Target => {
         if (chosen) return { slot, source: chosen }
         const coverId = slot.kind === 'portrait' && !slot.id && assetFromUrl(studio.cover)
@@ -241,7 +246,7 @@ function StudioSession(studio: StudioProps) {
             onReference={() => setDialog('reference')} onSaved={message => { clear(key); back(); setNotice(message) }} />
             : scene ? <ScenePreview studio={studio} profile={profile} onReference={() => setDialog('reference')} onBack={back} />
                 : <>
-                    <VisualSheet studio={studio} drafts={drafts} templates={slots} onIdentity={() => setDialog('identity')}
+                    <VisualSheet studio={studio} drafts={drafts} templates={slots} savedDrafts={savedDrafts} onReview={review} onIdentity={() => setDialog('identity')}
                         onOpen={(slot, image) => open(findTarget(slot, image), !!image)} onGallery={() => setDialog('gallery')}
                         onHistory={() => setDialog('history')} onAdd={() => setDialog('template')} />
                     <StudioFooter studio={studio} onReference={() => setDialog('reference')}
@@ -256,7 +261,18 @@ function StudioSession(studio: StudioProps) {
         {dialog === 'reference' && <ReferenceDialog studio={studio} onClose={onClose} onGallery={() => setDialog('gallery')} />}
         {(dialog === 'identity' || dialog === 'required') && <IdentityDialog studio={studio} onClose={onClose} save={dialog === 'required'} />}
         {dialog === 'template' && <TemplateDialog studio={studio} onAdd={slot => open({ slot })} onClose={onClose} />}
-        {dialog === 'history' && <StudioHistory studio={studio} onOpen={recover} onClose={onClose} />}
+        {dialog === 'history' && <StudioHistory studio={studio} onOpen={recover} onClose={onClose}
+            savedDrafts={savedDrafts} onReview={review} onVersion={image => {
+                const slot = templateFor(image, library, t)
+                const local = drafts.get(slotKey(slot))
+                const load = () => open({ slot, source: image }, true)
+                if (local && (unfinished(local) || local.proposal || local.retry)) setExitAction(() => load)
+                else load()
+            }} />}
+        {typeof dialog === 'object' && studio.cardId && visual.api && !readOnly &&
+            <DraftDrawer studio={studio} api={visual.api} cardId={studio.cardId} initialId={dialog.draftId}
+                onCreate={!editing ? image => open(findTarget(templateFor(image, library, t))) : undefined}
+                onClose={onClose} onSaved={message => { onClose(); setNotice(message) }} />}
         {workspaceId && visual.api && <OwnedImagePickerDrawer open={dialog === 'gallery' || dialog === 'pickIdentity'} api={visual.api} workspaceId={workspaceId}
             sessionKey={studio.cardId ?? 'new'} purpose="studio" initialAssetId={dialog === 'pickIdentity'
                 ? editor?.support ?? defaultIdentity(drafts, images, library.primary_asset_id, coverId) : previewId(editor)}

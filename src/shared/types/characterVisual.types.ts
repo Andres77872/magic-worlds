@@ -35,6 +35,7 @@ export interface VisualTemplate {
 }
 
 export interface SceneView {
+    reference_labels?: string[]
     asset_id: string
     kind: VisualKind
     label: string

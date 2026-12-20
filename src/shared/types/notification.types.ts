@@ -23,6 +23,7 @@ export interface NotificationListResponse {
 
 export interface NotificationUnreadCountResponse {
     unread_count: number
+    pending_count?: number
 }
 
 export interface NotificationReadAllResponse {

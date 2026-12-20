@@ -61,16 +61,20 @@ function initial(): Library {
     }
 }
 
-function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' | 'assistant' | 'imports' }) {
+function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' | 'assistant' | 'imports' | 'privateDrafts' }) {
     const { t, i18n: locale } = useTranslation()
     const [open, setOpen] = useState(true)
     const [workspace] = useState(() => createWorkspaceTestState({ api: apiService, selectedWorkspaceId: workspaceId }))
     const [identity, setIdentity] = useState<Identity>({ name: 'Mara', race: 'Cartographer', description: '' })
     const [library, setLibrary] = useState<Library>(() => state === 'empty' ? { primary_asset_id: null }
         : state === 'imports' ? { ...initial(), drafts: [{ asset_id: 'received', kind: 'poses', label: '', cells: grid(3, 1) }] }
-            : initial())
-    const cardId = state === 'imports' ? 'mara' : null
-    const [url, setUrl] = useState<string | undefined>(state === 'empty' ? undefined : ownedImageUrl('cover'))
+        : state === 'privateDrafts' ? { primary_asset_id: null, drafts: [
+            { asset_id: 'cover', kind: 'portrait', label: '' },
+            { asset_id: 'faces', kind: 'expressions', label: '', cells: grid(4, 2) },
+            { asset_id: 'poses', kind: 'poses', label: '', cells: grid(3, 1) },
+        ] } : initial())
+    const cardId = state === 'imports' || state === 'privateDrafts' ? 'mara' : null
+    const [url, setUrl] = useState<string | undefined>(state === 'empty' || state === 'privateDrafts' ? undefined : ownedImageUrl('cover'))
     const [pending, setPending] = useState(true)
     const noop = () => {}
     const clear = () => setPending(false)
@@ -81,7 +85,7 @@ function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'fai
         reload: clear, discard: clear, choose: noop, retry: async () => true, attach: async () => true,
         undoChange: async () => false, redoChange: async () => false,
         write: async (next, coverUrl) => {
-            setLibrary({ ...next, drafts: next.drafts?.filter(draft => !next.resources?.some(r => r.asset_id === draft.asset_id)) })
+            setLibrary({ ...next, drafts: (next.drafts ?? library.drafts)?.filter(draft => !next.resources?.some(r => r.asset_id === draft.asset_id)) })
             if (coverUrl !== undefined) setUrl(coverUrl ?? undefined)
             return true
         },
@@ -136,6 +140,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const VisualSheet: Story = {}
+export const PrivateDrafts: Story = { args: { state: 'privateDrafts' } }
 export const ClientDrafts: Story = {
     args: { state: 'imports' },
     play: async ({ canvasElement }) => {

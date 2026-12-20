@@ -1,4 +1,4 @@
-import { Ban, Code2, Mail, Plug, Server } from 'lucide-react'
+import { Code2, Mail, Plug, Server } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PageType } from '@/shared'
 import { LandingWordmark } from './LandingWordmark'
@@ -51,9 +51,6 @@ export function LandingFooter({ onNavigate }: LandingFooterProps) {
                         <Badge className="max-w-full whitespace-normal!" tone="ember">{t('landing.footer.freeForNow')}</Badge>
                         <Badge className="max-w-full whitespace-normal!" tone="neutral" icon={<Icon icon={Server} size={11} />}>
                             {t('landing.footer.serverSaved')}
-                        </Badge>
-                        <Badge className="max-w-full whitespace-normal!" tone="nsfw" icon={<Icon icon={Ban} size={11} />}>
-                            {t('landing.footer.noNsfw')}
                         </Badge>
                     </div>
                 </div>

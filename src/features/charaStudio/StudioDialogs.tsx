@@ -76,6 +76,7 @@ export function ReferenceDialog({ studio, onClose, onGallery }: { studio: Studio
         if (await write({ ...library, primary_asset_id: image?.asset_id ?? null })) onClose()
     }
     const disabled = studio.readOnly || saving || !!problem
+    const identities = resourcesOf(library).filter(item => !item.cells?.length)
     return <Modal open onClose={onClose} size="lg" title={t('charaStudio.reference')} icon={<Icon icon={BookmarkCheck} />}
         footer={<><Button variant="secondary" disabled={disabled} onClick={onGallery} iconLeft={<Icon icon={Images} />}>
             {t('charaStudio.gallery')}
@@ -85,18 +86,21 @@ export function ReferenceDialog({ studio, onClose, onGallery }: { studio: Studio
             </Button>}</>}>
         <p className="mb-4 text-label text-parchment-200">{t('charaStudio.referenceHelp')}</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {resourcesOf(library).map((item, i) => <Button variant="secondary" className="h-auto flex-col p-2 aria-pressed:border-ember-400"
+            {identities.map((item, i) => <Button variant="secondary" className="h-auto flex-col p-2 aria-pressed:border-ember-400"
                 key={item.asset_id} disabled={disabled} aria-pressed={item.asset_id === library.primary_asset_id} onClick={() => void select(item)}>
                 <AuthenticatedImage alt="" src={resourceUrl(item)} className="aspect-square w-full rounded-md object-contain" />
-                <span className="w-full truncate">{item.label || t('charaStudio.' + item.kind)} · {resourcesOf(library).length - i}</span>
+                <span className="w-full truncate">{item.label || t('charaStudio.' + item.kind)} · {identities.length - i}</span>
             </Button>)}
         </div>
         {problem && <Callout role="alert" tone="warning">{t('chatImages.visual.' + problem)}</Callout>}
     </Modal>
 }
 
-export function StudioHistory({ studio, onOpen, onClose }: {
+export function StudioHistory({ studio, onOpen, onClose, savedDrafts, onReview, onVersion }: {
     studio: StudioProps; onOpen: (job: ImageJobPublic) => void; onClose: () => void
+    savedDrafts: VisualResource[]
+    onReview: (draft: VisualResource) => void
+    onVersion: (image: VisualResource) => void
 }) {
     const { t } = useTranslation()
     const [items, setItems] = useState<ImageJobPublic[]>([])
@@ -117,7 +121,28 @@ export function StudioHistory({ studio, onOpen, onClose }: {
         }).catch(() => { if (active) setStatus('failed') })
         return () => { active = false }
     }, [api, cardId, page])
-    return <Drawer open onClose={onClose} title={t('charaStudio.history')} size="lg">
+    // Client files have no Worlds generation job. Keep them accessible even when jobs fail to load.
+    const jobAssets = new Set(items.map(job => job.assets?.[0]?.asset_id))
+    const versions = resourcesOf(studio.visual.library).filter(image => !jobAssets.has(image.asset_id))
+    const group = (images: VisualResource[], isDraft: boolean) => images.length > 0 && <section className="mb-5 space-y-2">
+        <h3 className="font-semibold">{t(isDraft ? 'charaStudio.imports.saved' : 'charaStudio.versions')}</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {images.map((image, i) => {
+                const label = image.label || t('charaStudio.' + image.kind)
+                return <Button key={image.asset_id} variant="secondary" className="h-auto min-w-0 flex-col p-2"
+                    disabled={studio.visual.saving || studio.visual.loading || studio.visual.dirty && isDraft}
+                    aria-label={t(isDraft ? 'charaStudio.imports.review' : 'charaStudio.openTemplate', { label }) + ' · ' + (i + 1)}
+                    onClick={() => isDraft ? onReview(image) : onVersion(image)}>
+                    <AuthenticatedImage src={resourceUrl(image)} alt="" className="h-24 w-full rounded-md object-contain" />
+                    <span className="block max-w-full truncate">{label}</span>
+                </Button>
+            })}
+        </div>
+    </section>
+    return <Drawer open onClose={onClose} title={t('charaStudio.history')} size="lg" eyebrow={studio.name}>
+        {group(savedDrafts, true)}
+        {group(versions, false)}
+        <h3 className="mb-1 font-semibold">{t('charaStudio.generatedHere')}</h3>
         <p className="mb-4 text-label text-parchment-200">{t('charaStudio.historyHelp')}</p>
         <Button variant="secondary" size="sm" className="mb-4" disabled={status === 'loading'}
             iconLeft={<Icon icon={RefreshCw} size={15} />} onClick={() => { setStatus('loading'); setPage({ offset: 0 }) }}>

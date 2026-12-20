@@ -1379,7 +1379,7 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.queryByRole('button', { name: /Generated images/ })).toBeNull()
     })
 
-    it('keeps references available for manual illustrations when the chat release cannot name visible subjects', async () => {
+    it('skips the image when the chat release cannot identify the visible characters', async () => {
         vi.spyOn(account, 'useCredits').mockReturnValue({ balance: creditFixture(), failed: false, reload: vi.fn() })
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
@@ -1393,23 +1393,23 @@ describe('InteractionCenterPanel message deletion', () => {
                     profileId: gptProfile.profile_id, profileVersion: 1 }} />
         }
         render(<WorkspaceTestProvider state={workspace}><Harness /></WorkspaceTestProvider>)
-        await screen.findByText(/Automatic images in this chat use text/)
+        await screen.findByText(/Illustrations with references are paused/)
         expect(screen.queryByRole('button', { name: /Next scene/ })).toBeNull()
         fireEvent.change(screen.getByPlaceholderText('What next?'), { target: { value: 'At the dock' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
-        expect(sendChat.mock.calls[0][5]).toEqual({ generate: true, image_profile_id: gptProfile.profile_id,
-            profile_version: 1, max_credits: 1 })
+        expect(sendChat.mock.calls[0][5]).toEqual({ generate: false })
     })
 
-    it('uses the approved studio pose for one turn and returns to the room defaults after admission', async () => {
+    it('leaves the pose to the agent and only authorizes the pinned identity and price ceiling', async () => {
         const balance = creditFixture()
         balance.prices.images[gptProfile.model_id].reference_prices = { scene: [2, 3, 4], '3:4': [4], '1:1': [4], '16:9': [4] }
         vi.spyOn(account, 'useCredits').mockReturnValue({ balance, failed: false, reload: vi.fn() })
         const sendChat = vi.fn()
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'open', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         const visual = { revision: 5, references: [{ card_id: 'mara', name: 'Mara', asset_id: 'face', role: 'character' as const,
-            views: [{ asset_id: 'poses', kind: 'poses' as const, label: 'Poses', cells: [{ x: 0, y: 0, width: 1, height: 1 }] }] }] }
+            views: [{ asset_id: 'poses', kind: 'poses' as const, label: 'Poses', reference_labels: ['Walking'],
+                cells: [{ x: 0, y: 0, width: 1, height: 1 }] }] }] }
         const subjects = [{ card_id: 'mara', revision: 5, pose: { asset_id: 'poses', position: 1 } }]
         const config = makeConfig({ kind: 'character', basePath: 'character-chats' })
         function Harness() {
@@ -1423,7 +1423,8 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
         expect(sendChat.mock.calls[0][5]).toEqual({ generate: true, image_profile_id: gptProfile.profile_id,
-            profile_version: 1, max_credits: 3, subjects })
+            profile_version: 1, max_credits: 3, subjects: [{ card_id: 'mara', revision: 5 }], reference_limit: 2 })
+        expect(screen.queryByRole('button', { name: /Next scene/ })).not.toBeInTheDocument()
         const calls = hookMocks.useAdventureChatSocket.mock.calls
         const handlers = calls[calls.length - 1][1]
         act(() => handlers.onDone({ interrupted: false, assistantMessageId: 201, turnId: 'turn-new', imageScheduled: true }))

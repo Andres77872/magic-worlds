@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { worlds } from '@/ui/components/lists/fixtures'
+import { Button } from '@/ui/primitives'
+import type { McpOperation } from '@/shared/types/appAssistantTools.types'
+import { McpReviewCard } from './McpReviewCard'
+
+const world = worlds[0]
+const edit: McpOperation = {
+    preparation_id: 'world-edit', group: 'cards_edit', action: 'patch', review_hash: 'a'.repeat(64),
+    state: 'pending', target: { kind: 'world', id: world.id }, title: world.name,
+    changes: [{ field: 'description', before: world.description, after: 'At low tide, the oldest books in the library sing.' }],
+    expires_at: '2030-11-12T19:30:00Z',
+}
+
+const api = {
+    async decideMcpOperation(item: McpOperation, approve: boolean): Promise<McpOperation | null> {
+        return approve ? { ...item, state: 'approved', decided_by: 'author' } : null
+    },
+    async getMcpStudioPreview(): Promise<Blob> { throw new Error('No image in this preview') },
+}
+
+function Review({ item }: { item: McpOperation }) {
+    const [current, setCurrent] = useState<McpOperation | null>(item)
+    const [busy, setBusy] = useState(false)
+    return <div className="mx-auto max-w-2xl">
+        {current ? <McpReviewCard api={api} item={current} expanded disabled={busy} onBusy={setBusy} onDecision={setCurrent} />
+            : <Button variant="secondary" onClick={() => setCurrent(item)}>Review again</Button>}
+    </div>
+}
+
+const meta = {
+    title: 'Assistant/MCP/Review change',
+    component: Review,
+    tags: ['autodocs'],
+    parameters: {
+        layout: 'padded',
+        docs: { description: { component: 'Review an exact MCP proposal. Gold marks a decision, green an accepted change and red a deletion that needs confirmation. These examples stay in memory.' } },
+    },
+    args: { item: edit },
+    render: ({ item }) => <Review key={item.preparation_id} item={item} />,
+} satisfies Meta<typeof Review>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Pending: Story = {}
+export const AcceptedByApp: Story = {
+    args: { item: { ...edit, state: 'approved', decided_by: 'app' } },
+}
+export const DeleteEntry: Story = {
+    args: { item: {
+        ...edit, group: 'lorebooks_edit', action: 'propose', title: 'Records of the tide',
+        target: { kind: 'lorebook', id: 'tide' }, preparation_id: 'remove-entry',
+        changes: [{ op: 'delete', id: 'archive', title: world.name, before: { title: world.name, content: world.description }, after: null }],
+    } },
+}

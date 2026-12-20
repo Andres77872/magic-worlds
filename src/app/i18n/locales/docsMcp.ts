@@ -63,7 +63,7 @@ export const docsMcp = {
                 jump: 'Permissions & review',
                 eyebrow: 'Control',
                 title: 'Permissions, scope, and human review',
-                intro: 'You decide which tools each workspace shares, and only you can approve edits inside Reverie.',
+                intro: 'You choose what each workspace shares. Review proposals in Notifications or MCP connections. An app can only approve its own changes if you explicitly allow it.',
             },
         },
         firstStep: {
@@ -124,7 +124,7 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Create and edit cards',
                 tool: 'mw_cards_edit',
-                body: 'Create or change a card. Existing cards keep a private draft until you publish. A new card saves as approved. For a saved character or persona, send one image from your connected app. Open Chara Studio → MCP image drafts to check the crops and save or reject it.',
+                body: 'Create or change a card. Existing cards keep a private draft until you publish. A new card saves as approved. For a saved character or persona, send one image from your connected app. Open Image drafts in Chara Studio to review and save or reject the image. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover.',
             },
             lorebooksEdit: {
                 title: 'Create and edit lorebooks',
@@ -177,7 +177,7 @@ export const docsMcp = {
                 prompt: 'In my workspace "My library", create a character named Mara Vance: a weathered lighthouse keeper hiding an old maritime pact, with a sharp opening greeting, three trait groups, and specific trigger keywords.',
                 step1: 'Enable Read and search cards and Create and edit cards in General assistant, then share them in MCP connections.',
                 step2: 'Send the brief in your connected app. It prepares the new card and leaves a pending proposal.',
-                step3: 'Open General assistant → Context → MCP connections in Reverie, select Refresh, inspect the fields, and select Approve changes.',
+                step3: 'Open Notifications → Needs approval and select the proposal. Check the workspace, tool and proposed fields, then select Approve changes.',
                 step4: 'Return to your chat and ask it to apply the approved change. The new card appears in your Library.',
             },
             editCardDraft: {
@@ -185,7 +185,7 @@ export const docsMcp = {
                 summary: 'Delegate copyediting, richer roleplay direction, or trigger cleanup without overwriting the live card you already play with.',
                 prompt: 'In "My library", read the character Mara Vance, tighten her greeting to three sentences, and propose a patch that adds two specific triggers without changing her attributes.',
                 step1: 'The client reads the current draft or published card and prepares a partial patch.',
-                step2: 'Review the exact Before and After values in General assistant → Context → MCP connections.',
+                step2: 'Select Review change in Notifications. Open Exact changes (JSON) to compare the before and after values.',
                 step3: 'Approve and ask the chat to apply. Reverie saves the update as a private draft so you can preview and publish it when ready.',
             },
             auditLorebook: {
@@ -233,15 +233,15 @@ export const docsMcp = {
         safety: {
             whereToManage: {
                 title: 'Manage access per workspace',
-                body: 'Switch to the workspace you want to configure and open General assistant → Context → MCP connections (on small screens, tap the sliders icon first). Choose the tools to share and select Save permissions, or select Revoke access to stop sharing across all MCP connections in that workspace.',
+                body: 'Open General assistant → Context → MCP connections in the workspace you want to configure. Open Permissions if you see the Changes list. Select tools and choose Save permissions or use Revoke access to stop sharing across all connections in this workspace.',
             },
             inheritance: {
                 title: 'Inherited settings and novel boundaries',
                 body: 'By default, connected apps inherit the Assistant tools enabled in each active workspace. Sharing cards includes drafts; saved chat messages stay off until you enable conversation access. For novels, you can share all eligible novels or limit reading through a chosen scene.',
             },
             reviewFlow: {
-                title: 'Inspect diffs before approving',
-                body: 'Inside MCP connections, select Refresh to load pending edits and use Previous / Next to browse pages. Check the target, Before/After values, and deletion confirmation switch when present. Approve or Reject in Reverie, then ask your chat to apply approved changes.',
+                title: 'Review pending changes',
+                body: 'Notifications → Needs approval includes read requests. Open a row to check the workspace, tool, action, destination and Exact changes (JSON). Confirm any deletions before approving. Ask the original chat to apply an approved change. In MCP connections → Changes, use Refresh or choose All open to see accepted proposals and withdraw approval before the app applies them.',
             },
             conflicts: {
                 title: 'Safe against stale edits',
@@ -306,7 +306,7 @@ export const docsMcp = {
                 jump: 'Permisos y revisión',
                 eyebrow: 'Control',
                 title: 'Permisos, alcance y revisión humana',
-                intro: 'Tú decides qué herramientas comparte cada espacio y solo tú puedes aprobar cambios dentro de Reverie.',
+                intro: 'Tú decides qué comparte cada espacio. Revisa las propuestas en Notificaciones o Conexiones MCP. Una app solo puede aprobar sus propios cambios si se lo permites expresamente.',
             },
         },
         firstStep: {
@@ -367,7 +367,7 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Crear y editar cartas',
                 tool: 'mw_cards_edit',
-                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se guardan al aplicar el cambio aprobado. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen por MCP puedes revisar los recortes, guardarla o rechazarla.',
+                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se guardan al aplicar el cambio aprobado. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. Abre Borradores de imagen en Chara Studio para revisarla, guardarla o rechazarla. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca.',
             },
             lorebooksEdit: {
                 title: 'Crear y editar lorebooks',
@@ -420,7 +420,7 @@ export const docsMcp = {
                 prompt: 'En mi espacio «Mi biblioteca», crea un personaje llamado Mara Vance: una farera curtida que oculta un viejo pacto marítimo, con un saludo inicial directo, tres grupos de atributos y activadores específicos.',
                 step1: 'Activa Leer y buscar cartas y Crear y editar cartas en el Asistente general, y compártelas en Conexiones MCP.',
                 step2: 'Envía tu idea en la app conectada. Preparará la carta nueva y dejará una propuesta pendiente.',
-                step3: 'Abre Asistente general → Contexto → Conexiones MCP en Reverie, pulsa Actualizar, revisa los campos y elige Aprobar cambios.',
+                step3: 'En Notificaciones → Por aprobar, abre la propuesta. Comprueba el espacio, la herramienta y los campos propuestos. Elige Aprobar cambios.',
                 step4: 'Vuelve al chat y pide que aplique el cambio aprobado. La nueva carta aparecerá en tu Biblioteca.',
             },
             editCardDraft: {
@@ -428,7 +428,7 @@ export const docsMcp = {
                 summary: 'Delega correcciones de estilo, dirección de roleplay o limpieza de activadores sin tocar la carta publicada con la que ya juegas.',
                 prompt: 'En «Mi biblioteca», lee el personaje Mara Vance, resume su saludo a tres frases y propón un parche que añada dos activadores específicos sin cambiar sus atributos.',
                 step1: 'El cliente lee el borrador actual o la carta publicada y prepara un parche parcial.',
-                step2: 'Revisa los valores exactos de Antes y Después en Asistente general → Contexto → Conexiones MCP.',
+                step2: 'En Notificaciones, pulsa Revisar cambio. Abre Cambios exactos (JSON) para comparar los valores anteriores (before) y los propuestos (after).',
                 step3: 'Aprueba y pide en el chat que lo aplique. Reverie guarda el cambio como borrador privado para que lo publiques cuando quieras.',
             },
             auditLorebook: {
@@ -476,15 +476,15 @@ export const docsMcp = {
         safety: {
             whereToManage: {
                 title: 'Gestiona el acceso por espacio',
-                body: 'Cambia al espacio que quieras configurar y abre Asistente general → Contexto → Conexiones MCP (en pantallas pequeñas, toca primero el icono de ajustes). Elige las herramientas a compartir y pulsa Guardar permisos, o pulsa Revocar acceso para dejar de compartir en todas las conexiones MCP de ese espacio.',
+                body: 'Abre Asistente general → Contexto → Conexiones MCP en el espacio que quieras configurar. Si ves la lista de cambios, abre Permisos. Elige las herramientas y pulsa Guardar permisos o usa Revocar acceso para dejar de compartir en todas las conexiones de este espacio.',
             },
             inheritance: {
                 title: 'Ajustes heredados y alcance de novelas',
                 body: 'Por defecto, las apps conectadas heredan las herramientas del Asistente activas en cada espacio. Compartir cartas incluye borradores; los mensajes guardados solo se comparten si habilitas el acceso a conversaciones. En novelas puedes compartir todas las elegibles o limitar la lectura hasta una escena.',
             },
             reviewFlow: {
-                title: 'Revisa las diferencias antes de aprobar',
-                body: 'En Conexiones MCP, pulsa Actualizar para cargar cambios pendientes y usa Anterior / Siguiente para recorrer las páginas. Comprueba el destino, los valores de Antes y Después y la confirmación de eliminaciones si aparece. Aprueba o rechaza en Reverie y pide al chat que aplique los cambios aprobados.',
+                title: 'Revisa los cambios pendientes',
+                body: 'En Notificaciones → Por aprobar también aparecen las solicitudes leídas. Abre una fila para comprobar el espacio, la herramienta, la acción, el destino y los Cambios exactos (JSON). Confirma las eliminaciones antes de aprobar. Pide al chat original que aplique lo aprobado. En Conexiones MCP → Cambios puedes pulsar Actualizar o elegir Todos para ver también las propuestas aprobadas y retirar la aprobación antes de que se apliquen.',
             },
             conflicts: {
                 title: 'Protección frente a cambios desactualizados',

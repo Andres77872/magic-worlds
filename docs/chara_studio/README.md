@@ -1,6 +1,48 @@
 # Chara Studio
 
-[**Imágenes del cliente por MCP · MWA-26**](../mcp_server/15_chara_studio.md) · Entrega independiente de los asistentes. En una ficha guardada, abre **Borradores de imagen por MCP** para comprobar la lámina con guías de recorte y guardarla en privado.
+**[Consistencia visual en el chat · prueba real con imágenes](Consistencia-visual-en-chat.pdf)** · [Recorrido, recibos y limitaciones de MW-42](24_consistencia_visual.md) · [Auditoría anterior del MCP](../mcp_findings_201226/README.md)
+
+La ficha muestra el retrato y los recortes etiquetados en **Referencias de escena**. En el chat de personaje, el agente reconoce a quienes aparecen en la escena y elige sus imágenes al responder. El informe de MW-42 usa la web y la API locales con proveedores reales.
+
+## Del editor de Mundo a la escena del chat
+
+**[A · Abrir la maqueta por plantillas](Mundo-A-Plantillas.pdf)** · **[B · Abrir la maqueta con el asistente](Mundo-B-Asistente.pdf)**
+
+Las dos empiezan en **Editar mundo** con la misma tarjeta de prueba, **Casa de la Balanza**, sin portada ni imágenes guardadas. Pulsa el control enmarcado en dorado o usa **Siguiente**. La barra inferior permite saltar a cualquier etapa del PDF.
+
+| Páginas | A · Plantillas | B · Asistente |
+|---|---|---|
+| 1–4 | Abre Chara Studio desde la tarjeta, elige Patio interior y genera la vista de día. | Pide la vista en el Asistente de tarjeta, revisa la propuesta y confirma la generación. |
+| 5–8 | Abre el original, cambia la luz y compara las versiones en la mesa de edición. | Pide el cambio sobre la imagen guardada y compara las versiones dentro de la conversación. |
+| 9–11 | Guarda ambas vistas en la ficha y elige la nocturna para el chat. | La misma ficha muestra el resultado del asistente. La portada sigue vacía. |
+| 12–15 | Actualiza la sala existente y selecciona el patio junto al retrato de Mara para ilustrar su respuesta. | La sala usa la misma selección y el mismo turno para que puedas comparar los dos recorridos. |
+| 16–17 | Revisa la escena debajo del mensaje y abre su información. | En **Referencias usadas** aparecen Mara y la vista nocturna. |
+
+**Qué existe y qué se propone.** Se renderizaron [Editar mundo](../../src/features/creation/world/components/WorldCreator.tsx), [Chara Studio](../../src/features/charaStudio/CharaStudio.tsx), el [panel del asistente](../../src/features/creation/common/components/assistant/AssistantShell.tsx), el [turno del chat](../../src/features/interaction/components/ChatTurn.tsx) y el [diálogo de imagen de escena](../../src/features/interaction/components/ChatImageDetailsDialog.tsx) con datos locales. Son propuestas las plantillas y la ficha visual de mundo, las acciones de imagen del asistente de mundo, el acceso directo a la sala y el uso de una vista de mundo como referencia en el chat. El ejemplo presupone que la tarjeta ya está activa en el Codex de la sala de Mara.
+
+Las imágenes y los créditos son de muestra. Los enlaces del PDF cambian de pantalla. No se ejecutaron generaciones de Magic Worlds, escrituras en tarjetas ni envíos al chat para estas maquetas.
+
+## Estudios anteriores de mundos y objetos
+
+**20 de diciembre de 2026 · [MW-40](https://arz.youtrack.cloud/issue/MW-40) · Propuesta visual**
+
+[**Comparar las seis maquetas**](23_maquetas_estudios.md) · [**PDF visual de escritorio y móvil**](Maquetas-Worlds-Object-y-Studio-unificado.pdf) · [Informe con anexo visual](Estudios-de-personajes-mundos-y-objetos.pdf)
+
+El estudio prepara las imágenes que guían la ilustración del rol. Se propone mantener la ficha visual, la mesa de edición y **Probar en chat**. Las plantillas dependen del tipo de tarjeta. La portada, la colección privada y la referencia elegida para el chat siguen teniendo funciones distintas.
+
+| Diseño | Variante A | Variante B | Mismo encargo para ambas |
+|---|---|---|---|
+| [Worlds Studio](19_worlds_studio.md) | [Vistas](maquetas/estudios/w1-lamina.webp) | [Comparación](maquetas/estudios/w2-comparacion.webp) | Elegir el patio al anochecer como referencia de la casa, manteniendo la fachada de portada. |
+| [Object Studio](20_object_studio.md) | [Detalles](maquetas/estudios/o1-detalles.webp) | [Recorte](maquetas/estudios/o2-recorte.webp) | Usar el medallón de ámbar como referencia sin enviar la llave ni el estuche. |
+| [Chara Studio](21_estudio_unificado.md) | [Referencias](maquetas/estudios/u1-referencias.webp) | [Probar en chat](maquetas/estudios/u2-prueba.webp) | Probar en la misma sala el retrato de Mara, la imagen del patio y el destello visible de un hechizo. |
+
+[![Tres pares de variantes del estudio de arte de Magic Worlds](maquetas/estudios/comparativa.webp)](23_maquetas_estudios.md)
+
+[Auditoría de la web y la API](17_auditoria_estudios.md) · [Investigación visual](18_investigacion_estudios.md) · [Arquitectura, brechas y aceptación](22_decision_y_brechas.md)
+
+## Chara Studio en la aplicación
+
+[**Imágenes del cliente por MCP · MWA-26**](../mcp_server/15_chara_studio.md) · Entrega independiente de los asistentes. En una ficha guardada, abre **Borradores de imagen** para comprobar la lámina con guías de recorte y guardarla en privado.
 
 **19 de diciembre de 2026 · [MW-38](https://arz.youtrack.cloud/issue/MW-38) · Uso desde el asistente general y el de ficha.**
 
@@ -20,9 +62,9 @@ La guía de uso dentro de la aplicación está en **Docs → Chara Studio** ([`#
 
 Para crear gestos, abre **Expresiones → Elegir retrato**. También puedes elegir una imagen en **Portada** y pasar a **Expresiones**. Un doble clic o `Enter` abre la miniatura. El estudio conserva el trabajo de cada plantilla mientras la ficha esté abierta. Revisa los ocho rostros y pulsa **Confirmar posiciones y guardar** para conservar los recuadros al recargar.
 
-Para probar una escena, abre la ficha, elige una imagen y pulsa **Usar en chats**. En **Probar en chat** puedes elegir una conversación, un gesto y una postura. Si esa sala ya existía, pulsa **Actualizar imágenes en esta sala**. **Ilustrar la última respuesta** permite revisar el texto, el perfil y el importe antes de generar. La clave de plataforma de fal se queda en la API.
+Para probar una escena, guarda una portada, un retrato o una imagen de cuerpo entero. Usa **Probar en chat** o abre la conversación desde Biblioteca. Con las imágenes activadas y un modelo compatible basta con continuar el relato. **Referencias usadas**, debajo de la ilustración, muestra las identidades, los gestos y las poses que se utilizaron. Las salas ya iniciadas conservan sus imágenes. **Actualizar imágenes en esta sala** incorpora cambios posteriores.
 
-El envío automático depende de que la versión publicada del chat identifique a los sujetos visibles. Las versiones consultadas en desarrollo aún requieren publicar ese cambio en Magic. La sala informa cuando solo está disponible la ilustración manual con referencias. [La prueba real de Mara](14_auditoria_ux.md) cubrió la creación, la regeneración completa y el cambio de un único gesto con GPT Image 2.6 Sunburst. Siguen pendientes la comparación entre perfiles y la factura del proveedor.
+Los agentes privados de Magic para chat individual y grupal se actualizaron y verificaron. [La prueba de consistencia](24_consistencia_visual.md) describe las generaciones automáticas locales con sus recibos de Worlds. [La prueba anterior de Mara](14_auditoria_ux.md) cubrió la creación, la regeneración completa y el cambio de un único gesto. La comparación de todos los perfiles y la factura del proveedor quedan fuera de ambos ensayos.
 
 ## Recorrido
 
@@ -35,10 +77,10 @@ La **ficha visual** reúne los recursos del personaje. **Crear por chat** acompa
 ## Del retrato a la escena
 
 1. En **Crear por chat**, describes a Mara o eliges una imagen de la galería. Si ya tienes su ficha, pulsas **Imágenes del personaje**. Puedes pedir solo las plantillas que te interesen.
-2. Pulsas **Usar en chats** sobre la imagen que mejor muestra su rostro y sus marcas. La ficha la guarda como referencia principal. Puedes dejar otra imagen como portada.
-3. Con un modelo que admita edición, abres **Editar imagen** y pides «Cambia el abrigo verde por uno azul marino». Comparas el resultado con el original y lo guardas como **Abrigo de gala**. La portada y la referencia principal siguen como estaban.
-4. Abres una sala con Mara. Si el agente identifica a Mara como visible, el turno puede usar su referencia con un modelo compatible. Puedes elegir el abrigo de gala para esa ilustración desde **Imagen de escena**.
-5. Si eliges un modelo sin referencias, sigues generando por texto y conservas todos los recursos de Mara. Al volver a un modelo compatible, recuperas la referencia sin volver a adjuntarla.
+2. Guardas un retrato o la portada. La opción **Usar en chats** permite fijar otra identidad para las próximas conversaciones.
+3. Si quieres más variedad, revisas las láminas de gestos o posturas y confirmas sus posiciones. En **Etiquetas de escena** puedes describir los recortes de una lámina personalizada. El agente solo recibe las etiquetas asociadas a las posiciones, nunca las notas privadas de edición.
+4. En la conversación, el agente detecta a quién se ve y busca las referencias que correspondan al relato. La aplicación muestra el coste máximo antes de enviar. Al seleccionar una parte de la ficha, la imagen se cobra según las entradas usadas.
+5. En **Detalles de la imagen** puedes comprobar a quién se ilustró y qué recursos se usaron. Si falta una identidad necesaria, el texto continúa sin generar ni cobrar una ilustración automática.
 
 ## Qué cambia al elegir el modelo
 
@@ -47,8 +89,8 @@ La **ficha visual** reúne los recursos del personaje. **Crear por chat** acompa
 | Abrir el estudio, organizar imágenes y elegir portada o referencia | Disponible | Disponible |
 | Generar desde una descripción | Disponible | Disponible |
 | Editar desde una imagen elegida | Se envían el original y la instrucción si la ruta permite edición | Depende de las herramientas de edición del perfil. Si solo genera por texto, se ofrece esa acción por separado. |
-| Ilustrar una escena con un personaje que tiene referencia | Se usa el recurso autorizado de la ficha incluida | Se usa la descripción habitual sin adjuntar imágenes de la ficha |
-| Ilustrar un paisaje vacío o un personaje sin referencia | Generación por texto | Generación por texto |
+| Ilustrar automáticamente una respuesta con un personaje visible | El agente usa su identidad y los recortes pertinentes | La ilustración automática se omite |
+| Turno de personaje sin una identidad visible verificable | Se mantiene el texto sin cobrar imagen | Se mantiene el texto sin cobrar imagen |
 
 Al elegir cualquier modelo distinto de GPT Image 2.5 o 2.6, queda una línea discreta junto al control incluso después de cerrar el selector.
 
@@ -60,6 +102,7 @@ El aviso desaparece al volver a un modelo compatible. Cambiar el modelo conserva
 
 | Documento | Decisión que explica |
 |---|---|
+| [24 · Consistencia visual](24_consistencia_visual.md) · [PDF](Consistencia-visual-en-chat.pdf) | Elección automática, pruebas locales de chat individual y de grupo, consumo y ejemplos |
 | [16 · Reporte de asistentes](16_reporte_asistentes.md) | Uso, límites, compatibilidad con los agentes publicados y resultados de verificación |
 | [15 · Plan de asistentes](15_plan_asistentes.md) | Acciones de imagen en ambos chats, autorización, protección del borrador y criterios de aceptación |
 | [14 · Auditoría de UX](14_auditoria_ux.md) | Generación, cambio de versión y de un solo gesto, recibos y comparación de píxeles repetible en Chromium |

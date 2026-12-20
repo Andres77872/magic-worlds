@@ -83,7 +83,7 @@ export function AppAssistantPage() {
     const { setPage, previousPage, currentHash, replaceHash } = useNavigation()
     const cardPreview = useCardPreviewModal()
     const { openWindow } = useFloatingWindows()
-    const { selectedWorkspaceId, api: workspaceApi, capture, isCurrent } = useWorkspace()
+    const { selectedWorkspaceId, selectedWorkspace, api: workspaceApi, capture, isCurrent } = useWorkspace()
     // Archived workspace: conversations stay readable; new turns would be refused (409).
     const readOnly = useWorkspaceReadOnly()
     const { navigateToOrigin } = useOriginNavigation()
@@ -361,6 +361,7 @@ export function AppAssistantPage() {
                         onScenes={readNovelScenes} novels={knowledge.library.stories.map(story => ({ id: story.id, title: story.title }))} />
                         {workspaceApi && toolSettings.capabilities?.enabled && !readOnly &&
                           <AssistantMcp key={accountKey + ':' + selectedWorkspaceId + ':mcp'} api={workspaceApi}
+                            workspaceName={selectedWorkspace?.name}
                             policy={policy} capabilities={toolSettings.capabilities} disabled={toolSettings.busy || toolSettings.failed} />}
                      </>}
                     review={assistant.activeConversation?.kind === 'app' && toolSettings.capabilities?.lorebooks_edit &&

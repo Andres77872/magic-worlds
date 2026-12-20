@@ -536,6 +536,22 @@ describe('CharacterCreator portrait persistence', () => {
         fireEvent.click(within(picker).getByRole('button', { name: 'Use in chats' }))
     }
 
+    it('shows saved image drafts on the character before the author chooses a chat reference', async () => {
+        mocks.getCharacter.mockResolvedValue({ id: 'char-1', visual: {
+            revision: 2, primary_asset_id: null, drafts: [
+                { asset_id: 'walking', label: '', kind: 'poses' },
+                { asset_id: 'portrait', label: '', kind: 'portrait' },
+            ],
+        } })
+        render(<CharacterCreator />)
+        const panel = within(screen.getByRole('region', { name: 'Character images' }))
+        expect(await panel.findByText('Saved drafts (2)')).toBeVisible()
+        expect(panel.getByText('Poses')).toBeVisible()
+        expect(panel.getByText('Cover')).toBeVisible()
+        expect(panel.getByRole('button', { name: 'Open Chara Studio' })).toBeEnabled()
+        expect(mocks.setCardMedia).not.toHaveBeenCalled()
+    })
+
     it('binds a gallery image separately from the cover and can remove and undo without generation', async () => {
         mocks.getCharacter.mockResolvedValue({ id: 'char-1', image_url: '/images/assets/cover', visual: { revision: 2, primary_asset_id: null } })
         mocks.setCardMedia.mockImplementation(async (_type, id, body) => ({

@@ -50,8 +50,8 @@ const contentActions = ['context', 'search', 'read', 'map']
 const editActions = ['context', 'prepare', 'list', 'review', 'status', 'apply', 'cancel']
 export const MCP_ACTIONS = {
     guide_read: ['context', 'search'],
-    cards_read: contentActions,
-    cards_edit: [...editActions, 'create', 'replace', 'patch'],
+    cards_read: [...contentActions, 'studio'],
+    cards_edit: [...editActions, 'create', 'replace', 'patch', 'stage_image'],
     lorebooks_read: contentActions,
     lorebooks_edit: [...editActions, 'propose'],
     resources_read: contentActions,

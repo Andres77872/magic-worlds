@@ -45,6 +45,31 @@ export function inputCount(selection: VisualSelection | undefined, subjects: Sce
     return unique.size
 }
 
+/** The provider always gets each visible identity first. The metadata agent
+ * may also choose one expression and one pose per person. Quote the largest
+ * supported combination up front and let the server settle the actual subset. */
+export function automaticReferenceLimit(selection: VisualSelection, profile: ImageProfile) {
+    let count = new Set(selection.references.map(ref => ref.asset_id)).size
+    for (const ref of selection.references) {
+        for (const kind of ['expressions', 'poses']) {
+            if (ref.views?.some(view => view.kind === kind && view.cells?.length)) count++
+        }
+    }
+    return Math.min(count, imageInputLimit(profile))
+}
+
+/** Compare media and crop coordinates, independent of JSON property order. */
+export function sameSceneReferences(before: VisualSelection | undefined, now: VisualSelection) {
+    if (!before || before.references.length !== now.references.length) return false
+    const project = (ref: SceneReference) => (ref.views ?? []).map(view => [
+        view.asset_id, view.kind, view.reference_labels ?? [],
+        (view.cells ?? []).map(cell => [cell.x, cell.y, cell.width, cell.height]),
+    ])
+    return before.references.every(ref => now.references.some(candidate => candidate.card_id === ref.card_id &&
+        candidate.asset_id === ref.asset_id && candidate.role === ref.role &&
+        JSON.stringify(project(candidate)) === JSON.stringify(project(ref))))
+}
+
 export type SceneBlock = 'permission' | 'profile' | 'balance' | 'saving' | 'stale' | 'references' | 'limit' | 'tariff'
 export type SceneReview = 'new' | 'removed' | 'files' | 'selection' | 'price' | 'funding' | 'unknown' | 'retry'
 type Prepared = ChatImageRegenerateOptions & { imageProfileId: string; profileVersion: number; maxCredits: number }
@@ -64,6 +89,7 @@ interface Preparation {
     source?: ChatImageGeneration | null
     failure?: Pick<ChatImageStartFailure, 'requestId' | 'retry' | 'error'>
     chosen?: SceneSubject[]
+    automaticLimit?: number
     prompt?: string
     allowed?: boolean
     saving?: boolean
@@ -98,8 +124,9 @@ export function prepareScene(input: Preparation): SceneDecision {
     const selected = input.chosen ?? previous
     const compatible = input.allowReferences !== false && supportsReference(profile)
     const subjects = compatible ? selected : []
-    const count = inputCount(selection, subjects)
-    if (count == null) return block('references')
+    const identities = inputCount(selection, subjects)
+    if (identities == null) return block('references')
+    const count = input.automaticLimit ?? identities
     if (count > imageInputLimit(profile)) return block('limit')
     const personal = profile.credential_mode === 'user_byok'
     const price = priceScene(profile, balance, count)

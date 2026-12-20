@@ -388,9 +388,9 @@ export function useChatImages({ api, basePath, sessionId, workspaceId, active, e
 
   // --- polling -------------------------------------------------------------
   const visible = usePageVisible()
-  // Job status and socket frames can finish before the scene receipt arrives.
-  // Reuse the authorized message listing once on that transition. Opening a
-  // historical scene or receiving a final receipt needs no extra request.
+  // A live frame carries the identities but omits the scene prompt, terms and
+  // crop revision. Fetch the authorized message listing once on completion,
+  // so the details match the saved scene without reloading the whole chat.
   const lastJobs = useRef<ChatImageMap>(EMPTY_CHAT_IMAGES)
   useEffect(() => {
     if (!enabled || !active || !visible) return
@@ -399,8 +399,9 @@ export function useChatImages({ api, basePath, sessionId, workspaceId, active, e
     for (const [messageId, entry] of state.map) {
       const prior = previous.get(messageId)
       if (!prior || entry === prior) continue
-      if (entry.generations.some(job => job.terms && isTerminalImageStatus(job.status)
-        && job.credit?.status !== 'released' && job.credit?.status !== 'settled'
+      if (entry.generations.some(job => isTerminalImageStatus(job.status)
+        && ((job.terms && job.credit?.status !== 'released' && job.credit?.status !== 'settled')
+          || (job.operation === 'reference_to_image' && !job.image_profile_id))
         && prior.generations.some(old => old.job_id === job.job_id && !isTerminalImageStatus(old.status)))) {
         void lookUpImages(messageId)
       }
