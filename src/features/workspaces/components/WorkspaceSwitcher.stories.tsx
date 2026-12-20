@@ -35,7 +35,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The sidebar workspace switcher (Workspace R1): the current workspace, the active list with the default marked, an archived section that opens read-only, then Create and Manage. Switching runs through the navigation coordinator; while it ends a call or revalidates, the trigger shows Switching.',
+                    'The sidebar workspace switcher (Workspace R1): the current workspace, the workspaces in use with the default marked, then Create and Manage. Archived workspaces are not in the menu (they are in the profile, under Archived), except the one that is open. Switching runs through the navigation coordinator; while it ends a call or revalidates, the trigger shows Switching.',
             },
         },
     },
@@ -49,6 +49,7 @@ const meta = {
     argTypes: {
         collapsed: { control: 'boolean' },
         panel: { control: 'boolean' },
+        masthead: { control: 'text', description: 'Brand line for the sidebar-header form. Ignored in the drawer.' },
         onSelect: { action: 'selected' },
         onCreate: { action: 'create' },
         onManage: { action: 'manage' },
@@ -74,12 +75,17 @@ export const Open: Story = {
     args: { defaultOpen: true },
 }
 
+/** The sidebar-header form: the brand above the workspace name, no border. Shown from the `lg` breakpoint. */
+export const Masthead: Story = {
+    args: { panel: false, masthead: 'Reverie' },
+}
+
 /** The coordinator is ending a call or revalidating the destination. */
 export const Switching: Story = {
     args: { switchingTo: NOVEL_ID },
 }
 
-/** An archived workspace is open (read-only). */
+/** An archived workspace is open: it is the only archived one in the menu, marked read-only. */
 export const ArchivedSelected: Story = {
     args: { selectedWorkspaceId: workspaces[3].id },
 }

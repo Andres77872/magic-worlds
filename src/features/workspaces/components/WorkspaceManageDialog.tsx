@@ -1,16 +1,21 @@
 /**
- * Workspace management: every workspace of the account (archived included)
- * with Open, Edit, Archive and Restore. The protected default explains why it
- * can't be archived; a live call in the workspace is reported as such. Results
- * are announced in the dialog.
+ * Workspace management: the workspaces in use, with Open, Edit, Archive and
+ * Delete. Archiving takes a workspace out of this list and out of the menu; the
+ * archived ones are in the profile (Archived), reached from the link under the
+ * list. The workspace open in this tab is listed even when it is archived, with
+ * Restore. The protected default explains why it can't be archived or deleted;
+ * a live call in the workspace is reported as such. Results are announced in
+ * the dialog.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, ArchiveRestore, ArrowRight, Layers, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowRight, Layers, Pencil, Trash2 } from 'lucide-react'
 import type { Workspace } from '@/shared/types'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { Badge, Button, Callout, Icon, Modal, cx } from '@/ui/primitives'
 import type { WorkspaceActionResult } from '../useWorkspaceActions'
+import type { DeleteWorkspace } from '../useWorkspaceDeletion'
+import { WorkspaceDeleteDialog } from './WorkspaceDeleteDialog'
 
 interface WorkspaceManageDialogProps {
     open: boolean
@@ -22,6 +27,9 @@ interface WorkspaceManageDialogProps {
     onCreate: () => void
     onArchive: (workspace: Workspace) => Promise<WorkspaceActionResult>
     onRestore: (workspace: Workspace) => Promise<WorkspaceActionResult>
+    onDelete: DeleteWorkspace
+    /** Opens the profile's Archived section. */
+    onViewArchived: () => void
 }
 
 type Notice = { tone: 'success' | 'danger'; message: string }
@@ -36,11 +44,17 @@ export function WorkspaceManageDialog({
     onCreate,
     onArchive,
     onRestore,
+    onDelete,
+    onViewArchived,
 }: WorkspaceManageDialogProps) {
     const { t } = useTranslation()
     const [notice, setNotice] = useState<Notice | null>(null)
     const [pendingArchive, setPendingArchive] = useState<Workspace | null>(null)
+    const [pendingDelete, setPendingDelete] = useState<Workspace | null>(null)
     const [busyId, setBusyId] = useState<string | null>(null)
+    const listed = workspaces.filter((workspace) => workspace.archived_at === null || workspace.id === selectedWorkspaceId)
+    // Every archived workspace, the open one included: the number the profile lists.
+    const archivedCount = workspaces.filter((workspace) => workspace.archived_at !== null).length
 
     const [wasOpen, setWasOpen] = useState(open)
     if (wasOpen !== open) {
@@ -48,6 +62,7 @@ export function WorkspaceManageDialog({
         if (open) {
             setNotice(null)
             setPendingArchive(null)
+            setPendingDelete(null)
         }
     }
 
@@ -77,7 +92,7 @@ export function WorkspaceManageDialog({
     return (
         <>
             <Modal
-                open={open && pendingArchive === null}
+                open={open && pendingArchive === null && pendingDelete === null}
                 onClose={onClose}
                 title={t('workspaceUi.manage.title')}
                 icon={<Icon icon={Layers} size={22} className="text-ember-400" />}
@@ -95,7 +110,7 @@ export function WorkspaceManageDialog({
                         {notice && <Callout tone={notice.tone} role={notice.tone === 'danger' ? 'alert' : 'status'}>{notice.message}</Callout>}
                     </div>
                     <ul className="flex flex-col gap-2">
-                        {workspaces.map((workspace) => {
+                        {listed.map((workspace) => {
                             const archived = workspace.archived_at !== null
                             const current = workspace.id === selectedWorkspaceId
                             const busy = busyId === workspace.id
@@ -103,7 +118,8 @@ export function WorkspaceManageDialog({
                                 <li
                                     key={workspace.id}
                                     className={cx(
-                                        'flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+                                        // Stacked: four actions beside the name left no room for the name.
+                                        'flex flex-col gap-3 rounded-lg border px-4 py-3',
                                         current ? 'border-ember-500/40 bg-ember-500/[.06]' : 'border-line bg-surface-raised/40',
                                     )}
                                 >
@@ -121,7 +137,7 @@ export function WorkspaceManageDialog({
                                             <p className="mt-1 font-ui text-caption text-fg-faint">{t('workspaceUi.manage.defaultArchiveHint')}</p>
                                         )}
                                     </div>
-                                    <div className="flex shrink-0 flex-wrap gap-2">
+                                    <div className="flex flex-wrap gap-2">
                                         {!current && (
                                             <Button size="sm" variant="secondary" iconRight={<ArrowRight size={14} />}
                                                 onClick={() => onOpenWorkspace(workspace)}>
@@ -147,11 +163,26 @@ export function WorkspaceManageDialog({
                                                 {t('workspaceUi.manage.archive')}
                                             </Button>
                                         )}
+                                        <Button size="sm" variant="danger-ghost" iconLeft={<Trash2 size={14} />} className="sm:ml-auto"
+                                            disabled={workspace.is_default || busy}
+                                            title={workspace.is_default ? t('workspaceUi.manage.defaultArchiveHint') : undefined}
+                                            onClick={() => setPendingDelete(workspace)}
+                                            aria-label={`${t('workspaceUi.manage.delete')}: ${workspace.name}`}>
+                                            {t('workspaceUi.manage.delete')}
+                                        </Button>
                                     </div>
                                 </li>
                             )
                         })}
                     </ul>
+                    {archivedCount > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                            <p className="font-ui text-sm text-fg-muted">{t('workspaceUi.manage.archivedCount', { count: archivedCount })}</p>
+                            <Button size="sm" variant="ghost" iconLeft={<Archive size={14} />} iconRight={<ArrowRight size={14} />} onClick={onViewArchived}>
+                                {t('workspaceUi.manage.viewArchived')}
+                            </Button>
+                        </div>
+                    )}
                 </div>
             </Modal>
             <ConfirmDialog
@@ -162,6 +193,15 @@ export function WorkspaceManageDialog({
                 isProcessing={busyId !== null && busyId === pendingArchive?.id}
                 onConfirm={() => void confirmArchive()}
                 onCancel={() => setPendingArchive(null)}
+            />
+            <WorkspaceDeleteDialog
+                workspace={open ? pendingDelete : null}
+                onCancel={() => setPendingDelete(null)}
+                onDelete={onDelete}
+                onDeleted={(deleted) => {
+                    setPendingDelete(null)
+                    setNotice({ tone: 'success', message: t('workspaceUi.manage.deleted', { name: deleted.name }) })
+                }}
             />
         </>
     )

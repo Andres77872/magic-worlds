@@ -150,6 +150,21 @@ describe('workspace-scoped transport', () => {
         expect(headersAt(2)['If-Match']).toBe('"4"')
     })
 
+    it('deletes a workspace by path with its version and reports a refusal by code', async () => {
+        fetchMock
+            .mockResolvedValueOnce(new Response(null, { status: 204 }))
+            .mockResolvedValueOnce(jsonResponse({ detail: { code: 'WORKSPACE_ACTIVE_CALL', message: 'call' } }, { status: 409 }))
+
+        const scoped = apiService.withWorkspace(WS_A)
+        await expect(scoped.deleteWorkspace(WS_B, 5)).resolves.toBeUndefined()
+        expect(urlAt(0)).toMatch(new RegExp(`/workspaces/${WS_B}$`))
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('DELETE')
+        expect(headersAt(0)['If-Match']).toBe('"5"')
+        expect(headersAt(0)).not.toHaveProperty('X-Workspace-Id')
+
+        await expect(scoped.deleteWorkspace(WS_B, 5)).rejects.toMatchObject({ status: 409, code: 'WORKSPACE_ACTIVE_CALL' })
+    })
+
     it('rejects a malformed workspace list instead of guessing a default', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ items: [workspace(WS_B)], default_workspace_id: WS_A }))
         await expect(apiService.listWorkspaces()).rejects.toMatchObject({ status: 502, code: 'workspace_contract' })

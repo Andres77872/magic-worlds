@@ -1,7 +1,13 @@
 /**
  * Floating service-status monitor — the popover opened from the sidebar's
- * status button. It lists what people can do (sign in, save, chat, images,
- * voice) and whether each is working. The dependencies behind those are
+ * status control. It lists what people can do (sign in, save, chat, images,
+ * voice) and whether each is working.
+ *
+ * The control reports by exception. While the service is fine it is a quiet
+ * icon with a status dot; a fault turns it into a coloured row that says so in
+ * words, so the sidebar carries colour only when there is something to act on.
+ *
+ * The dependencies behind those are
  * operator detail and are listed only with `showDependencies` (root). Anchored
  * to the rail (not portaled, so it keeps the outside-click + Escape dismissal,
  * not the modal focus-trap), and animates in with the app's overlay idiom
@@ -22,6 +28,7 @@ import {
     Phone,
     Save,
     Server,
+    TriangleAlert,
     type LucideIcon,
 } from 'lucide-react'
 import type { ApiStatus } from '../../app/hooks'
@@ -36,30 +43,31 @@ import {
     type CapabilityStatus,
     type ServiceCapability,
 } from './serviceCapabilities'
+import { RAIL_CONTROL, railLabel, railLayout, railTone } from './sidebarRail'
 
 // Matches the Drawer transition so the popover enters/exits with the app's idiom.
 const PANEL_TRANSITION_MS = 200
 
-const API_STATUS_VIEW: Record<ApiStatus, { labelKey: string; className: string; dotClassName: string }> = {
+// `faultClassName` is set only for a state that needs attention: it is the one
+// coloured fill the status control ever takes.
+const API_STATUS_VIEW: Record<ApiStatus, { labelKey: string; dotClassName: string; faultClassName?: string }> = {
     checking: {
         labelKey: 'sidebar.api.checking',
-        className: 'text-parchment-300 bg-parchment-50/[.04]',
         dotClassName: 'bg-parchment-300 animate-pulse',
     },
     online: {
         labelKey: 'sidebar.api.online',
-        className: 'text-verdant-500 bg-verdant-500/10',
         dotClassName: 'bg-verdant-500',
     },
     degraded: {
         labelKey: 'sidebar.api.degraded',
-        className: 'text-amber-500 bg-amber-500/10',
         dotClassName: 'bg-amber-500',
+        faultClassName: 'bg-amber-500/10 font-semibold text-amber-500 hover:bg-amber-500/15',
     },
     offline: {
         labelKey: 'sidebar.api.offline',
-        className: 'text-blood-500 bg-blood-500/10',
         dotClassName: 'bg-blood-500',
+        faultClassName: 'bg-blood-500/10 font-semibold text-blood-500 hover:bg-blood-500/15',
     },
 }
 
@@ -206,6 +214,8 @@ interface ApiStatusMonitorProps {
     services?: ApiDependencyService[]
     checkedAt?: string
     collapsed?: boolean
+    /** Inside the mobile drawer: always a labelled row (it has no account row to sit beside). */
+    panel?: boolean
     /** Also list the dependencies behind the capabilities. Operator detail: root only. */
     showDependencies?: boolean
     /** Start with the popover open (stories / tests). */
@@ -217,6 +227,7 @@ export function ApiStatusMonitor({
     services = [],
     checkedAt,
     collapsed = false,
+    panel = false,
     showDependencies = false,
     defaultOpen = false,
 }: ApiStatusMonitorProps) {
@@ -224,6 +235,11 @@ export function ApiStatusMonitor({
     const { intlLocale } = useLanguage()
     const view = API_STATUS_VIEW[status]
     const viewLabel = t(view.labelKey)
+    const fault = view.faultClassName !== undefined
+    // A fault, or the drawer, gets a row with the status in words. Otherwise the
+    // control is an icon: its name is in the tooltip and the accessible label.
+    const row = fault || panel
+    const labelOnScreen = row && (panel || !collapsed)
     const [open, setOpen] = useState(defaultOpen)
     // Drawer-style mount/enter: keep mounted through the exit transition, then drop.
     const [mounted, setMounted] = useState(defaultOpen)
@@ -282,30 +298,45 @@ export function ApiStatusMonitor({
     }, [open])
 
     return (
-        <div ref={containerRef} className="relative w-full">
-            <Tooltip label={viewLabel} disabled={!collapsed} wrapperClassName="w-full">
+        <div ref={containerRef} className={cx('relative', row ? 'w-full' : 'shrink-0')}>
+            <Tooltip
+                label={viewLabel}
+                disabled={open || labelOnScreen}
+                wrapperClassName={cx('flex items-center justify-center', row && 'w-full')}
+            >
                 <button
                     type="button"
                     aria-label={viewLabel}
                     aria-expanded={open}
                     aria-controls="api-health-dependencies"
-                    title={viewLabel}
                     className={cx(
-                        'relative inline-flex h-10 w-10 shrink-0 items-center justify-center gap-3 rounded-md px-0 font-ui text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500 lg:w-full lg:justify-start lg:px-3',
-                        collapsed && 'lg:w-10 lg:justify-center lg:px-0',
-                        view.className,
+                        RAIL_CONTROL,
+                        row ? railLayout(panel, collapsed) : 'h-9 w-9 justify-center px-0',
+                        view.faultClassName ??
+                            (row
+                                ? railTone(open ? 'open' : 'idle')
+                                : open
+                                  ? 'bg-parchment-50/[.05] text-parchment-50'
+                                  : 'text-parchment-300 hover:bg-parchment-50/[.05] hover:text-parchment-50'),
                     )}
                     onClick={() => setOpen((current) => !current)}
                 >
                     <span role="status" aria-label={viewLabel} className="sr-only">
                         {viewLabel}
                     </span>
-                    <Icon icon={Server} size={18} />
-                    <span className={cx('hidden min-w-0 truncate', !collapsed && 'lg:inline')}>{viewLabel}</span>
-                    <span
-                        aria-hidden="true"
-                        className={cx('absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-ink-900', view.dotClassName)}
-                    />
+                    <Icon icon={fault ? TriangleAlert : Server} size={18} className="shrink-0" />
+                    {row && <span className={railLabel(panel, collapsed)}>{viewLabel}</span>}
+                    {/* A fault already speaks through its icon, words and fill. */}
+                    {!fault && (
+                        <span
+                            aria-hidden="true"
+                            className={cx(
+                                'h-2 w-2 shrink-0 rounded-full',
+                                row ? 'ml-auto' : 'absolute right-1.5 top-1.5 ring-2 ring-ink-900',
+                                view.dotClassName,
+                            )}
+                        />
+                    )}
                 </button>
             </Tooltip>
             {mounted && (

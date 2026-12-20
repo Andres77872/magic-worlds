@@ -1,6 +1,6 @@
 /**
  * Workspace management commands (document 15 "Workspace lifecycle"): create,
- * rename/describe/preferred use, archive and restore. Updates send the
+ * rename/describe/preferred use, archive, restore and delete. Updates send the
  * workspace's `row_version` as `If-Match`; a version conflict (or a missing
  * version, 428) reloads the list so the next attempt uses the fresh version.
  * Results update the known list in place without switching workspace.
@@ -29,6 +29,12 @@ export interface WorkspaceActions {
     update: (workspace: Workspace, patch: WorkspaceUpdate) => Promise<WorkspaceActionResult>
     archive: (workspace: Workspace) => Promise<WorkspaceActionResult>
     restore: (workspace: Workspace) => Promise<WorkspaceActionResult>
+    /**
+     * Deletes the workspace and everything in it. `workspace` in the result is the
+     * one that was deleted. The caller leaves it first when it is the selected one
+     * (see `useWorkspaceDeletion`).
+     */
+    remove: (workspace: Workspace) => Promise<WorkspaceActionResult>
 }
 
 export function useWorkspaceActions(): WorkspaceActions {
@@ -68,5 +74,20 @@ export function useWorkspaceActions(): WorkspaceActions {
     const restore = useCallback((workspace: Workspace) =>
         run(() => apiService.restoreWorkspace(workspace.id, workspace.row_version)), [run])
 
-    return { create, update, archive, restore }
+    const remove = useCallback(async (workspace: Workspace): Promise<WorkspaceActionResult> => {
+        try {
+            await apiService.deleteWorkspace(workspace.id, workspace.row_version)
+        } catch (error) {
+            // Already gone (another tab, or a lost response to this request): what was asked for.
+            if (!isWorkspaceApiError(error, 'WORKSPACE_NOT_FOUND')) {
+                const key = workspaceActionError(error)
+                if (key === 'versionConflict') await refresh()
+                return { ok: false, error: key }
+            }
+        }
+        await refresh()
+        return { ok: true, workspace }
+    }, [refresh])
+
+    return { create, update, archive, restore, remove }
 }

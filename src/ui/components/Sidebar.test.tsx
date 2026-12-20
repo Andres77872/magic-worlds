@@ -196,11 +196,11 @@ describe('Sidebar API status', () => {
         const openLoginModal = vi.fn()
         renderSidebar({ ...baseAuth, openLoginModal })
 
-        expect(await screen.findByRole('button', { name: 'Library' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Chatroom' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Media' })).not.toBeInTheDocument()
-        expect(document.querySelector('#sidebar-group-activity')).toBeNull()
+        expect(await screen.findByRole('link', { name: 'Library' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Chats' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Media' })).not.toBeInTheDocument()
+        expect(document.querySelector('#sidebar-group-play')).toBeNull()
 
         const prompt = screen.getByTestId('sidebar-guest-prompt')
         fireEvent.click(within(prompt).getByRole('button', { name: 'Create account' }))
@@ -213,10 +213,10 @@ describe('Sidebar API status', () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
         expect(await screen.findByRole('status', { name: 'Service online' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Chatroom' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Started adventures' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Novels' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Chats' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Adventures' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Novels' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Tasks' })).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
@@ -248,17 +248,32 @@ describe('Sidebar API status', () => {
     it('opens the global Library from the navigation rail', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        const items = screen.getByRole('button', { name: 'Library' })
+        const items = screen.getByRole('link', { name: 'Library' })
         fireEvent.click(items)
 
         expect(items).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('leaves a modified click on a destination to the browser', async () => {
+        renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
+
+        // A real link: the browser can open it in a new tab or copy it.
+        const library = screen.getByRole('link', { name: 'Library' })
+        expect(library).toHaveAttribute('href', '#/library')
+
+        // fireEvent returns false once a handler cancels the event. The sidebar
+        // cancels only the plain click it navigates itself.
+        expect(fireEvent.click(library, { ctrlKey: true })).toBe(true)
+        expect(fireEvent.click(library, { button: 1 })).toBe(true)
+        expect(fireEvent.click(library)).toBe(false)
+        expect(library).toHaveAttribute('aria-current', 'page')
     })
 
     it('opens library routes while signed out without prompting login', async () => {
         const openLoginModal = vi.fn()
         renderSidebar({ ...baseAuth, openLoginModal })
 
-        const items = screen.getByRole('button', { name: 'Library' })
+        const items = screen.getByRole('link', { name: 'Library' })
         fireEvent.click(items)
 
         expect(items).toHaveAttribute('aria-current', 'page')
@@ -268,24 +283,54 @@ describe('Sidebar API status', () => {
     it('renders the grouped navigation section headers', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        expect(await screen.findByRole('button', { name: 'Activity' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Assets' })).toBeInTheDocument()
     })
 
-    it('keeps direct asset destinations without the removed assets hub item', async () => {
+    it('groups destinations by job: sessions to resume, tools that make things, stored material', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
         await screen.findByRole('button', { name: 'Assets' })
-        const assetsGroup = document.querySelector('#sidebar-group-assets')
-        expect(assetsGroup).toBeInTheDocument()
+        const names = (id: string) =>
+            within(document.querySelector(`#sidebar-group-${id}`) as HTMLElement)
+                .getAllByRole('link')
+                .map((link) => link.getAttribute('aria-label'))
 
-        const group = within(assetsGroup as HTMLElement)
-        expect(group.queryByRole('button', { name: 'Assets' })).not.toBeInTheDocument()
-        expect(group.getByRole('button', { name: 'Lorebooks' })).toBeInTheDocument()
-        expect(group.getByRole('button', { name: 'Resources' })).toBeInTheDocument()
-        expect(group.getByRole('button', { name: 'Media' })).toBeInTheDocument()
-        expect(group.getByRole('button', { name: 'Voices' })).toBeInTheDocument()
+        expect(names('play')).toEqual(['Chats', 'Adventures', 'Calls'])
+        expect(names('create')).toEqual(['Novels', 'Chara Studio', 'Voices'])
+        expect(names('assets')).toEqual(['Lorebooks', 'Resources', 'Media'])
+    })
+
+    it('keeps notifications in the footer beside tasks, outside the primary navigation', async () => {
+        renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
+
+        const nav = screen.getByRole('navigation', { name: 'Primary' })
+        const notifications = await screen.findByRole('link', { name: 'Notifications' })
+        const tasks = screen.getByRole('button', { name: 'Tasks' })
+        expect(nav).not.toContainElement(notifications)
+        expect(notifications.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+        fireEvent.click(notifications)
+        expect(notifications).toHaveAttribute('aria-current', 'page')
+        expect(window.location.hash).toBe('#/notifications')
+    })
+
+    it('reports a service fault in words at the head of the footer', async () => {
+        const signedIn = { ...baseAuth, isAuthenticated: true, user: mockUser }
+        const { unmount } = renderSidebar(signedIn)
+
+        // Healthy: a quiet control after the account, named only for assistive tech and its tooltip.
+        const healthy = await screen.findByRole('button', { name: 'Service online' })
+        const account = screen.getByRole('button', { name: 'Account menu' })
+        expect(account.compareDocumentPosition(healthy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        unmount()
+
+        renderSidebar(signedIn, { ...dependencyStatus, status: 'degraded' })
+        const fault = await screen.findByRole('button', { name: 'Service degraded' })
+        const notifications = screen.getByRole('link', { name: 'Notifications' })
+        expect(fault.compareDocumentPosition(notifications) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(within(fault).getAllByText('Service degraded').length).toBeGreaterThan(1)
     })
 
     it('toggles a navigation group from its header', async () => {
@@ -301,33 +346,25 @@ describe('Sidebar API status', () => {
         expect(libraryHeader).toHaveAttribute('aria-expanded', 'true')
     })
 
-    it('keeps started adventures and novels in the activity group', async () => {
+    it('opens started adventures from the play group', async () => {
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        const activity = document.querySelector('#sidebar-group-activity')
-        expect(activity).toBeInTheDocument()
-        expect(within(activity as HTMLElement).getByRole('button', { name: 'Started adventures' })).toBeInTheDocument()
-        expect(within(activity as HTMLElement).getByRole('button', { name: 'Novels' })).toBeInTheDocument()
-    })
-
-    it('opens started adventures from the activity rail', async () => {
-        renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
-
-        const activeAdventures = screen.getByRole('button', { name: 'Started adventures' })
+        const activeAdventures = screen.getByRole('link', { name: 'Adventures' })
         fireEvent.click(activeAdventures)
 
         expect(activeAdventures).toHaveAttribute('aria-current', 'page')
+        expect(window.location.hash).toBe('#/active-adventures')
     })
 
-    it('places the assistant next to Explore and Community and opens it', async () => {
+    it('places the assistant next to Home and Community and opens it', async () => {
         setTestFeatureFlags({ appAssistant: true })
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
         const nav = screen.getByRole('navigation', { name: 'Primary' })
-        const primary = within(nav).getAllByRole('button').slice(0, 4).map((button) => button.getAttribute('aria-label'))
-        expect(primary).toEqual(['Explore', 'Library', 'Community', 'General assistant'])
+        const primary = within(nav).getAllByRole('link').slice(0, 4).map((link) => link.getAttribute('aria-label'))
+        expect(primary).toEqual(['Home', 'Library', 'Community', 'General assistant'])
 
-        const assistant = screen.getByRole('button', { name: 'General assistant' })
+        const assistant = screen.getByRole('link', { name: 'General assistant' })
         fireEvent.click(assistant)
         expect(assistant).toHaveAttribute('aria-current', 'page')
         expect(window.location.hash).toBe('#/assistant')
@@ -337,20 +374,19 @@ describe('Sidebar API status', () => {
         setTestFeatureFlags({ appAssistant: false })
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        expect(await screen.findByRole('button', { name: 'Community' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'General assistant' })).not.toBeInTheDocument()
+        expect(await screen.findByRole('link', { name: 'Community' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'General assistant' })).not.toBeInTheDocument()
     })
 
     it('hides both adventure nav items when the adventures feature is off', async () => {
         setTestFeatureFlags({ adventures: false })
         renderSidebar({ ...baseAuth, isAuthenticated: true, user: mockUser })
 
-        expect(await screen.findByRole('button', { name: 'Chatroom' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Started adventures' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Adventures' })).not.toBeInTheDocument()
+        expect(await screen.findByRole('link', { name: 'Chats' })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'Adventures' })).not.toBeInTheDocument()
         // The groups themselves survive via their other items.
-        expect(document.querySelector('#sidebar-group-activity')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument()
+        expect(document.querySelector('#sidebar-group-play')).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument()
     })
 
     it('marks docs as the current view after selecting it from the account menu', async () => {
@@ -391,11 +427,30 @@ describe('Sidebar API status', () => {
         expect(window.localStorage.getItem('magic-worlds-sidebar-collapsed')).toBe('false')
     })
 
+    it('folds the rail with Ctrl+B and leaves the key to an editor that used it', async () => {
+        renderSidebar(baseAuth)
+        const sidebar = document.querySelector('[data-sidebar-collapsed]')
+
+        fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true })
+        expect(sidebar).toHaveAttribute('data-sidebar-collapsed', 'true')
+        expect(screen.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false')
+
+        // A rich-text editor that handled the key for bold keeps it.
+        const editor = document.body.appendChild(document.createElement('div'))
+        editor.addEventListener('keydown', (event) => event.preventDefault())
+        fireEvent.keyDown(editor, { key: 'b', ctrlKey: true })
+        expect(sidebar).toHaveAttribute('data-sidebar-collapsed', 'true')
+        editor.remove()
+
+        fireEvent.keyDown(document.body, { key: 'B', metaKey: true })
+        expect(sidebar).toHaveAttribute('data-sidebar-collapsed', 'false')
+    })
+
     it('shows collapsed rail labels in a body portal on hover', async () => {
         renderSidebar(baseAuth)
         fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
 
-        const community = screen.getByRole('button', { name: 'Community' })
+        const community = screen.getByRole('link', { name: 'Community' })
         const wrapper = community.parentElement as HTMLElement
         stubRect(wrapper)
         fireEvent.mouseEnter(wrapper)

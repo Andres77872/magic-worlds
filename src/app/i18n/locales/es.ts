@@ -768,6 +768,13 @@ export const es = {
                 },
                 close: 'Cerrar',
                 confirm: 'Confirmar',
+                typeToConfirm: {
+                    instruction: 'Para confirmar, escribe o pega este texto:',
+                    inputLabel: 'Texto de confirmación',
+                    copy: 'Copiar el texto',
+                    copied: 'Texto copiado',
+                    mismatch: 'Aún no coincide.',
+                },
                 copyMessage: 'Copiar mensaje',
                 delete: 'Eliminar',
                 edit: 'Editar',
@@ -801,7 +808,6 @@ export const es = {
                 },
             },
             sidebar: {
-                home: 'Inicio',
                 homeButton: 'Reverie — inicio',
                 primaryNav: 'Principal',
                 collapse: 'Contraer barra lateral',
@@ -836,9 +842,9 @@ export const es = {
                     admin: 'Administración',
                 },
                 nav: {
-                    landing: 'Explorar',
-                    chatroom: 'Chatroom',
-                    activeAdventures: 'Aventuras iniciadas',
+                    landing: 'Inicio',
+                    chatroom: 'Chats',
+                    activeAdventures: 'Aventuras',
                     notifications: 'Notificaciones',
                     calls: 'Llamadas',
                     community: 'Comunidad',
@@ -898,7 +904,8 @@ export const es = {
                     },
                 },
                 group: {
-                    activity: 'Actividad',
+                    play: 'Jugar',
+                    create: 'Crear',
                     library: 'Biblioteca',
                     assets: 'Recursos',
                 },
@@ -1401,7 +1408,7 @@ export const es = {
                         label: 'Encuentra tu trabajo',
                         eyebrow: 'Bibliotecas',
                         title: 'Encuentra tu trabajo',
-                        intro: 'La Biblioteca reúne las cartas y colecciones del espacio de trabajo seleccionado. En Explorar puedes encontrar sesiones y novelas recientes junto con tus cartas.',
+                        intro: 'La Biblioteca reúne las cartas y colecciones del espacio de trabajo seleccionado. En Inicio puedes encontrar sesiones y novelas recientes junto con tus cartas.',
                     },
                     cards: {
                         label: 'Cartas',
@@ -1590,7 +1597,7 @@ export const es = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            tagline: 'Abre Chara Studio en Recursos o desde el editor de personajes.',
+                            tagline: 'Abre Chara Studio en Crear o desde el editor de personajes.',
                             scope: 'Usa GPT Image 2.5 o 2.6, Flare o Sunburst, para editar imágenes y enviar referencias a fal. La app muestra el coste en créditos antes de generar. La clave personal de fal requiere HTTPS y el proveedor puede cobrarte.',
                             today: {
                                 portraits: 'Empieza con una idea en Crear por chat o usa la descripción del personaje.',
@@ -1757,7 +1764,7 @@ export const es = {
                         },
                         groupChats: {
                             title: 'Conversaciones en grupo',
-                            current: 'Existe el comportamiento de conversaciones en grupo; la sala de chat sigue disponible cuando los grupos están desactivados.',
+                            current: 'Existe el comportamiento de conversaciones en grupo; Chats sigue disponible cuando los grupos están desactivados.',
                             next: 'Terminar de probar el elenco, la persona y el contexto guardado con los grupos activados y desactivados.',
                             decision: 'Cuándo estarán listas las conversaciones en grupo para su lanzamiento general.',
                         },
@@ -1873,8 +1880,8 @@ export const es = {
                 },
                 quickStart: {
                     beginExplore: {
-                        title: 'Empieza en Explorar',
-                        body: 'Sin sesión, Explorar permite leer seis escenas ilustradas de ejemplo antes de crear una cuenta. En un espacio vacío ofrece una configuración rápida del primer chat y accesos directos de creación; cuando añades contenido, se convierte en un panel para buscar y retomar tu trabajo.',
+                        title: 'Comienza en Inicio',
+                        body: 'Sin sesión, Inicio permite leer seis escenas ilustradas de ejemplo antes de crear una cuenta. En un espacio vacío ofrece una configuración rápida del primer chat y accesos directos de creación; cuando añades contenido, se convierte en un panel para buscar y retomar tu trabajo.',
                     },
                     smallCast: {
                         title: 'Crea un elenco pequeño y una persona',
@@ -1882,7 +1889,7 @@ export const es = {
                     },
                     cardsIntoPlay: {
                         title: 'Convierte cartas en juego',
-                        body: 'Crea una plantilla de aventura con una premisa y un elenco. Elige Comenzar aventura en la plantilla desde Biblioteca, o Comenzar desde Explorar, y selecciona una persona. La sesión conserva sus propias copias de las cartas.',
+                        body: 'Crea una plantilla de aventura con una premisa y un elenco. Elige Comenzar aventura en la plantilla desde Biblioteca, o Comenzar desde Inicio, y selecciona una persona. La sesión conserva sus propias copias de las cartas.',
                     },
                     backgroundWork: {
                         title: 'Deja el trabajo largo en segundo plano',
@@ -1895,7 +1902,7 @@ export const es = {
                     utilityRail: 'Cuenta y utilidades',
                     items: {
                         explore: {
-                            title: 'Explorar',
+                            title: 'Inicio',
                             body: 'Empieza aquí. Busca en el espacio de trabajo seleccionado o retoma una aventura, un chat o una novela reciente.',
                         },
                         library: {
@@ -1911,11 +1918,11 @@ export const es = {
                             body: 'Pregunta sobre Reverie o tu espacio de trabajo, describe una carta o un lorebook nuevo o nombra el que quieres cambiar.',
                         },
                         chatroom: {
-                            title: 'Chatroom',
+                            title: 'Chats',
                             body: 'Inicia o retoma una conversación con un personaje. Puedes iniciar chats de grupo si tienes el permiso correspondiente.',
                         },
                         activeAdventures: {
-                            title: 'Aventuras iniciadas',
+                            title: 'Aventuras',
                             body: 'Retoma sesiones de aventura guardadas. En Biblioteca encontrarás las plantillas para iniciar nuevas sesiones.',
                         },
                         notifications: {
@@ -1960,7 +1967,7 @@ export const es = {
                         },
                         charaStudio: {
                             title: 'Chara Studio',
-                            body: 'Abre Recursos → Chara Studio en la barra lateral o pulsa Chara Studio en Editar personaje. Elige un personaje o empieza uno nuevo con Crear por chat.',
+                            body: 'Abre Crear → Chara Studio en la barra lateral o pulsa Chara Studio en Editar personaje. Elige un personaje o empieza uno nuevo con Crear por chat.',
                         },
                         voiceStudio: {
                             title: 'Voces',
@@ -1978,7 +1985,7 @@ export const es = {
                         },
                         docs: {
                             title: 'Docs',
-                            body: 'Abre Docs desde el menú de cuenta o desde el pie de Explorar para consultar la Guía, la documentación MCP y la Hoja de ruta.',
+                            body: 'Abre Docs desde el menú de cuenta o desde el pie de Inicio para consultar la Guía, la documentación MCP y la Hoja de ruta.',
                         },
                         tasks: {
                             title: 'Tareas',
@@ -2023,8 +2030,8 @@ export const es = {
                             body: 'En el botón de compartir, elige Copiar enlace no listado para compartir una página propia de la carta, o Compartir como pública para mostrarla en Comunidad. Quien abra el enlace debe iniciar sesión con acceso a Comunidad y podrá importar una copia a su espacio de trabajo. Desde el reproductor musical puedes abrir la vista previa de una carta sin salir de la página.',
                         },
                         dashboardSearch: {
-                            title: 'Busca tu trabajo en Explorar',
-                            body: 'Busca en Explorar sesiones guardadas, plantillas de aventura, cartas o novelas del espacio actual. Los resultados se agrupan por tipo.',
+                            title: 'Busca tu trabajo desde Inicio',
+                            body: 'Desde Inicio, busca sesiones guardadas, plantillas de aventura, cartas o novelas del espacio actual. Los resultados se agrupan por tipo.',
                         },
                     },
                     cards: {
@@ -2092,7 +2099,7 @@ export const es = {
                         },
                         oneOnOne: {
                             title: 'El chat individual y de grupo usan el mismo motor',
-                            body: 'Inicia un chat uno a uno desde una carta de personaje, o elige de 2 a 6 personajes para un chat de grupo en Chatroom cuando esté disponible. La barra lateral muestra el elenco, saludo y accesos de edición; el panel central maneja la conversación.',
+                            body: 'Inicia un chat uno a uno desde una carta de personaje, o elige de 2 a 6 personajes para un chat de grupo en Chats cuando esté disponible. La barra lateral muestra el elenco, saludo y accesos de edición; el panel central maneja la conversación.',
                             badge: 'Chat de personaje',
                         },
                     },
@@ -2666,7 +2673,7 @@ export const es = {
             guestGate: {
                 signUp: 'Crear cuenta',
                 signIn: 'Iniciar sesión',
-                explore: 'Volver a Explorar',
+                explore: 'Volver a Inicio',
                 notice: 'Solo para mayores de 18 años. Se aplican límites de uso.',
                 library: {
                     title: 'Tu biblioteca vive aquí',
@@ -2696,7 +2703,7 @@ export const es = {
             },
             legal: {
                 actions: {
-                    explore: 'Explorar',
+                    explore: 'Inicio',
                 },
                 navAria: 'Páginas legales',
                 highlightsAria: 'Puntos clave de {{title}}',
@@ -3348,8 +3355,14 @@ export const es = {
                     credits: 'Créditos',
                     usage: 'Uso',
                     sharing: 'Cartas compartidas',
+                    archived: 'Archivados',
                     account: 'Cuenta',
                     security: 'Seguridad',
+                },
+                archived: {
+                    title: 'Archivados',
+                    intro: 'Lo que archivas deja de aparecer en los menús y se queda aquí. Restáuralo o elimínalo definitivamente.',
+                    empty: 'No hay nada archivado.',
                 },
                 identity: {
                     edit: 'Editar nombre para mostrar',
@@ -3432,8 +3445,6 @@ export const es = {
                     cleanupPending: 'Operaciones de limpieza pendientes: {{count}}',
                     cleanupComplete: 'La limpieza de archivos y uso ha terminado.',
                     irreversible: 'Esto no se puede deshacer.',
-                    typeToConfirm: 'Escribe {{username}} para confirmar',
-                    inputLabel: 'Escribe tu usuario para confirmar la eliminación',
                     deleting: 'Eliminando…',
                     deleteAllConfirm: 'Eliminar todo',
                     deleteError: 'No se pudieron eliminar tus datos. Inténtalo de nuevo.',
@@ -3730,7 +3741,7 @@ export const es = {
                     eyebrow: 'Dos formas de jugar',
                     title: 'Lidera un grupo, o acércate una silla.',
                     adventure: 'Un Game Master narra una escena viva en tercera persona. Trae un mundo, un elenco y la persona que interpretarás — elige acciones sugeridas o escribe las tuyas, y mira cómo las escenas se ilustran mientras la historia avanza.',
-                    chat: 'Un personaje, cara a cara. Te saluda, habla en primera persona y recuerda la conversación. Las cartas de personaje inician chats nuevos; los chats guardados se retoman desde la sala de chat y las secciones de continuar.',
+                    chat: 'Un personaje, cara a cara. Te saluda, habla en primera persona y recuerda la conversación. Las cartas de personaje inician chats nuevos; los chats guardados se retoman desde Chats y las secciones de continuar.',
                 },
                 showcase: {
                     unavailable: 'Esta escena no está disponible en este idioma. Puedes cambiar el idioma o elegir otra.',
@@ -3904,7 +3915,7 @@ export const es = {
                 continue: {
                     adventures: 'Continúa tus aventuras',
                     conversation: 'Retoma una conversación',
-                    openChatroom: 'Abrir sala de chat',
+                    openChatroom: 'Abrir Chats',
                     writing: 'Vuelve a tu escritura',
                     seeAll: 'Ver todo',
                 },
@@ -5363,7 +5374,7 @@ export const es = {
                     disableAria: 'Desactivar {{label}}',
                 },
                 room: {
-                    eyebrow: 'Sala de chat',
+                    eyebrow: 'Chats',
                     title: 'Conversaciones con personajes',
                     subtitle: 'Reanuda, elimina o inicia chats con personajes.',
                     newChat: 'Nuevo chat',

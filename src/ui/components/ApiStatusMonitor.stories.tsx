@@ -47,7 +47,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The floating service-status monitor opened from the sidebar status button. Anchored to the rail (not a modal), it rises in with the app overlay motion and lists what people can do (sign in, save, chat, images, voice), each with a status badge and, when it has a problem, what that means for them. Verdant reads working, amber degraded, blood down, and the initial poll shows a parchment "checking" pulse. `showDependencies` adds the dependencies behind those rows, with messages and latency, for root.',
+                    'The floating service-status monitor opened from the sidebar status control. The control reports by exception: a quiet icon with a status dot while the service is fine, a coloured row that says so in words once something is degraded or down. Anchored to the rail (not a modal), the panel rises in with the app overlay motion and lists what people can do (sign in, save, chat, images, voice), each with a status badge and, when it has a problem, what that means for them. Verdant reads working, amber degraded, blood down, and the initial poll shows a parchment "checking" pulse. `showDependencies` adds the dependencies behind those rows, with messages and latency, for root.',
             },
         },
     },
@@ -55,6 +55,7 @@ const meta = {
     argTypes: {
         status: { control: 'inline-radio', options: ['checking', 'online', 'degraded', 'offline'] },
         collapsed: { control: 'boolean' },
+        panel: { control: 'boolean', description: 'Inside the mobile drawer: always a labelled row.' },
         showDependencies: { control: 'boolean', description: 'Also list the dependencies behind each capability. Root only.' },
         defaultOpen: { control: 'boolean' },
         services: { control: false },
@@ -65,6 +66,7 @@ const meta = {
         services,
         checkedAt: CHECKED_AT,
         collapsed: false,
+        panel: false,
         showDependencies: false,
         defaultOpen: true,
     },
@@ -94,4 +96,19 @@ export const Checking: Story = {
 
 export const DetailsUnavailable: Story = {
     args: { status: 'online', services: [], checkedAt: undefined },
+}
+
+/** The control at rest: an icon and a dot. Its name is in the tooltip. */
+export const QuietWhileOnline: Story = {
+    args: { defaultOpen: false },
+}
+
+/** A fault takes a row and says what is wrong in words, not only in colour. */
+export const FaultRow: Story = {
+    args: { status: 'degraded', services: servicesWithDegradation, defaultOpen: false },
+}
+
+/** The drawer has no account row to sit beside, so the control keeps its label. */
+export const InDrawer: Story = {
+    args: { panel: true, defaultOpen: false },
 }

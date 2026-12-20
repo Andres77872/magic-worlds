@@ -88,7 +88,7 @@ function renderSidebar() {
     )
 }
 
-const TYPE_GALLERIES = ['Characters', 'Worlds', 'Items', 'Adventures']
+const TYPE_GALLERIES = ['Characters', 'Worlds', 'Items']
 
 describe('Sidebar with Workspace R1', () => {
     beforeEach(() => {
@@ -102,19 +102,21 @@ describe('Sidebar with Workspace R1', () => {
     it('keeps Library and workspace switching available without a workspace permission', () => {
 
         renderSidebar()
-        for (const label of TYPE_GALLERIES) expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument()
+        for (const label of TYPE_GALLERIES) expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /Switch workspace/ })).toBeInTheDocument()
     })
 
     it('replaces the type galleries with one Library entry and shows the workspace switcher', () => {
 
         renderSidebar()
-        for (const label of TYPE_GALLERIES) expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
+        for (const label of TYPE_GALLERIES) expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument()
+        // The one "Adventures" entry lists started sessions, not the template gallery.
+        expect(screen.getByRole('link', { name: 'Adventures' })).toHaveAttribute('href', '#/active-adventures')
         expect(screen.getByRole('button', { name: 'Switch workspace, current: Main library' })).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Library' }))
+        fireEvent.click(screen.getByRole('link', { name: 'Library' }))
         expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}`)
-        expect(screen.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-current', 'page')
+        expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page')
     })
 })

@@ -79,14 +79,16 @@ const withTasks = (
     buckets: BackgroundTaskBuckets,
     terminalHasMore?: TasksValue['terminalHasMore'],
 ): Decorator =>
-    function Provided(Story) {
+    function Provided(Story, { args }) {
+        // The frame is the rail's inner width: icon-only, and a labelled row from `lg` unless collapsed.
+        const frame = args.collapsed ? 'w-9 shrink-0' : 'w-9 shrink-0 lg:w-56'
         return (
             <NavigationContext.Provider value={navStub}>
             <WorkspaceContext.Provider value={workspace}>
             <DataContext.Provider value={data}>
                 <BackgroundTasksContext.Provider value={tasksValue(buckets, terminalHasMore)}>
                     <div style={{ display: 'flex', minHeight: 540, alignItems: 'flex-end', gap: '1rem' }}>
-                        <div style={{ width: 56 }}>
+                        <div className={frame}>
                             <Story />
                         </div>
                         <p className="max-w-prose font-narrative text-parchment-400">

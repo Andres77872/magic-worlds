@@ -514,7 +514,7 @@ describe('DocsPage', () => {
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
-    it('lets guests open the ungated Explore panel', () => {
+    it('lets guests open the ungated Home panel', () => {
         const content = getDocsContent(i18n.getFixedT('en'))
         authed = false
         render(<DocsPage />)

@@ -92,10 +92,10 @@ describe('Mobile sidebar chrome', () => {
 
         // The drawer renders the always-expanded shell — labels are present.
         const drawer = screen.getByRole('dialog')
-        const explore = within(drawer).getByRole('button', { name: 'Explore' })
-        expect(explore).toBeInTheDocument()
+        const home = within(drawer).getByRole('link', { name: 'Home' })
+        expect(home).toBeInTheDocument()
 
-        fireEvent.click(explore)
+        fireEvent.click(home)
         expect(onClose).toHaveBeenCalled()
     })
 

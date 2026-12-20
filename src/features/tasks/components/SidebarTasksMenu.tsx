@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { ListChecks } from 'lucide-react'
 import { useBackgroundTasks } from '@/app/hooks'
 import { Icon, IconTile, Tooltip, cx } from '@/ui/primitives'
+import { RAIL_CONTROL, railCount, railLabel, railLayout, railSlot, railTone } from '@/ui/components/sidebarRail'
 import { TasksPanel } from './TasksPanel'
 
 // Matches the Drawer transition so the popover enters/exits with the app's idiom.
@@ -70,28 +71,20 @@ export function SidebarTasksMenu({ collapsed = false, defaultOpen = false }: Sid
 
     return (
         <div ref={containerRef} className="relative w-full">
-            <Tooltip label={label} disabled={!collapsed || open} wrapperClassName="w-full">
+            <Tooltip label={label} disabled={!collapsed || open} wrapperClassName={railSlot(false)}>
                 <button
                     type="button"
                     aria-label={label}
                     aria-expanded={open}
                     aria-controls="sidebar-tasks-panel"
-                    className={cx(
-                        'relative inline-flex h-10 w-10 shrink-0 items-center justify-center gap-3 rounded-md px-0 font-ui text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-500 lg:w-full lg:justify-start lg:px-3',
-                        collapsed && 'lg:w-10 lg:justify-center lg:px-0',
-                        open
-                            ? 'bg-ember-500/15 text-ember-400'
-                            : 'text-parchment-200 hover:bg-parchment-50/[.05] hover:text-parchment-50',
-                    )}
+                    // An open popover is not a location: it takes the neutral highlight.
+                    className={cx(RAIL_CONTROL, railLayout(false, collapsed), railTone(open ? 'open' : 'idle'))}
                     onClick={() => setOpen((current) => !current)}
                 >
-                    <Icon icon={ListChecks} size={18} />
-                    <span className={cx('hidden min-w-0 truncate', !collapsed && 'lg:inline')}>{label}</span>
+                    <Icon icon={ListChecks} size={18} className="shrink-0" />
+                    <span className={railLabel(false, collapsed)}>{t('sidebar.tasks')}</span>
                     {activeCount > 0 && (
-                        <span
-                            aria-hidden="true"
-                            className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ember-500 px-1 font-ui text-[10px] font-bold leading-none text-on-ember ring-2 ring-ink-900"
-                        >
+                        <span aria-hidden="true" className={railCount('running', false, collapsed)}>
                             {activeCount > 9 ? '9+' : activeCount}
                         </span>
                     )}
