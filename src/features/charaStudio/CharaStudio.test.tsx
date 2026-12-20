@@ -14,6 +14,7 @@ import { imageModels } from '@/shared/ai/imageModels'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { charaStudioHash, isCharaStudioIndex, legacyContentRef, pageFromHash, parseCardEditHash } from '@/features/gallery/galleryLinks'
 import type { CharacterVisual, VisualSuggestion } from '@/shared'
+import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { grid, readSuggestion, suggestionFromMessage } from './studioModel'
 import CharaStudio from './CharaStudio'
 
@@ -78,6 +79,73 @@ beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('Chara Studio', () => {
+    it('reviews the exact client file, saves a visual draft, then adds the whole sheet without an image order', async () => {
+        const item: McpOperation = {
+            group: 'cards_edit', preparation_id: 'pending', state: 'pending', review_hash: 'a'.repeat(64),
+            target: { kind: 'character', id: 'mara' }, changes: [{ field: 'chara_studio_draft', before: null,
+                after: { template: 'poses', sha256: 'b'.repeat(64), width: 1600, height: 900 } }],
+        }
+        const list = vi.spyOn(apiService, 'listMcpOperations').mockResolvedValue({ operations: [item], next_cursor: null })
+        const preview = vi.spyOn(apiService, 'getMcpStudioPreview').mockResolvedValue(new Blob(['image'], { type: 'image/png' }))
+        const approve = vi.spyOn(apiService, 'saveMcpStudioDraft').mockResolvedValue(undefined)
+        const revoke = vi.fn()
+        vi.stubGlobal('URL', class extends URL {
+            static createObjectURL = () => 'blob:review'
+            static revokeObjectURL = revoke
+        })
+        try {
+            const { load, patch, renderImage, quote } = mount()
+            const draft = { asset_id: 'imported', kind: 'poses' as const, label: '', cells: grid(3, 1) }
+            await waitFor(() => expect(button('MCP image drafts')).toBeEnabled())
+            expect(list).not.toHaveBeenCalled()
+            click('MCP image drafts')
+            const view = await screen.findByRole('button', { name: 'Enlarge image' })
+            expect(view.querySelector('img')).toHaveAttribute('src', 'blob:review')
+            expect(list).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, 'mara')
+            expect(preview).toHaveBeenCalledExactlyOnceWith(item)
+            expect(approve).not.toHaveBeenCalled()
+            expect(patch).not.toHaveBeenCalled()
+            expect(within(view).getByText('3')).toBeVisible()
+            expect(screen.getByText('Expected canvas 16:9 · 3 × 1 grid')).toBeVisible()
+            fireEvent.click(screen.getByRole('switch', { name: 'Show crop guides' }))
+            expect(within(view).queryByText('3')).toBeNull()
+            load.mockResolvedValue({ id: 'mara', visual: { ...initial(), revision: 9, drafts: [draft] } })
+            click('Save as draft')
+            await screen.findByText('Saved drafts')
+            expect(approve).toHaveBeenCalledExactlyOnceWith(item)
+            expect(revoke).toHaveBeenCalledWith('blob:review')
+            expect(patch).not.toHaveBeenCalled()
+            click('Add to visual sheet')
+            await screen.findByText('Image added to the visual sheet.')
+            expect(patch).toHaveBeenCalledExactlyOnceWith('character', 'mara', {
+                expected_visual_revision: 9,
+                visual: { primary_asset_id: 'cover', resources: [
+                    { ...draft, label: expect.any(String) }, ...initial().resources!,
+                ] },
+            })
+            expect(renderImage).not.toHaveBeenCalled()
+            expect(quote).not.toHaveBeenCalled()
+        } finally { vi.unstubAllGlobals() }
+    })
+
+    it('keeps existing drafts available if the connection queue cannot load and removes only the selected draft', async () => {
+        vi.spyOn(apiService, 'listMcpOperations').mockRejectedValue(new Error('offline'))
+        const draft = { asset_id: 'external', kind: 'portrait' as const, label: '' }
+        const other = { ...draft, asset_id: 'another' }
+        const { patch, renderImage } = mount({ ...initial(), drafts: [draft, other] })
+        await waitFor(() => expect(button('MCP image drafts (2)')).toBeEnabled())
+        click('MCP image drafts (2)')
+        await screen.findByText(/Pending images could not be loaded/)
+        expect(screen.getByText('Expected canvas 3:4 · one image')).toBeVisible()
+        click('Remove draft')
+        await screen.findByText('Draft removed. The file is still in your gallery.')
+        expect(patch).toHaveBeenCalledWith('character', 'mara', {
+            expected_visual_revision: 8,
+            visual: { primary_asset_id: 'cover', resources: initial().resources, drafts: [other] },
+        })
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
     it('prepares a numbered expression from chat and applies a new version only after review', async () => {
         const instruction = 'Cambia el gesto 5 a una sonrisa.'
         const { renderImage, patch, quote } = mount(initial(), false, undefined, suggestionFromMessage(instruction))

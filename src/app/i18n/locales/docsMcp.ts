@@ -99,7 +99,7 @@ export const docsMcp = {
             cardsRead: {
                 title: 'Read and search cards',
                 tool: 'mw_cards_read',
-                body: 'List and search characters, personas, worlds, items, and adventure templates in one workspace. Read drafts or published versions and map embedded cast, lorebook links, and novel usage.',
+                body: 'List and search characters, personas, worlds, items, and adventure templates. Read a draft or published version, inspect links and check where a card is used. For Chara Studio, ask for the layout, aspect ratio and panel order before generating an image.',
             },
             lorebooksRead: {
                 title: 'Read and search lorebooks',
@@ -124,7 +124,7 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Create and edit cards',
                 tool: 'mw_cards_edit',
-                body: 'Prepare a single target to create a new card, replace all fields, or patch specific fields. Edits to an existing character, persona, world, item, or adventure template save as a private draft so the published card stays untouched until you publish it; a new card has nothing to publish yet, so it saves as approved when applied.',
+                body: 'Create or change a card. Existing cards keep a private draft until you publish. A new card saves as approved. For a saved character or persona, send one image from your connected app. Open Chara Studio → MCP image drafts to check the crops and save or reject it.',
             },
             lorebooksEdit: {
                 title: 'Create and edit lorebooks',
@@ -162,8 +162,8 @@ export const docsMcp = {
                 body: 'Every search, read, or edit targets a single authorized workspace. Creating, renaming, or archiving workspaces remains inside Reverie.',
             },
             noMediaOrModels: {
-                title: 'No media generation, keys, or model changes',
-                body: 'Connected apps cannot switch your AI models, read provider keys, generate portraits, voice, or theme songs, or spend media credits.',
+                title: 'Image generation stays in your app',
+                body: 'Use your connected app to make the image, then send the file or a direct HTTPS link. Use a PNG, JPEG or WebP up to 20 MiB. Downloads must fit within 4,096 pixels per side and stay within 3% of the requested aspect ratio. Your app may charge for generation. The connector cannot spend Reverie media credits, read keys or switch models.',
             },
             humanApproval: {
                 title: 'Every change waits for you',
@@ -342,7 +342,7 @@ export const docsMcp = {
             cardsRead: {
                 title: 'Leer y buscar cartas',
                 tool: 'mw_cards_read',
-                body: 'Lista y busca personajes, personas, mundos, objetos y plantillas de aventura en un espacio. Lee borradores o versiones publicadas y mapea elencos, vínculos con lorebooks y uso en novelas.',
+                body: 'Busca personajes, personas, mundos, objetos y plantillas de aventura. Lee borradores o versiones publicadas, consulta vínculos y comprueba usos. Para Chara Studio, pide la proporción y el orden de las celdas antes de generar la imagen.',
             },
             lorebooksRead: {
                 title: 'Leer y buscar lorebooks',
@@ -367,7 +367,7 @@ export const docsMcp = {
             cardsEdit: {
                 title: 'Crear y editar cartas',
                 tool: 'mw_cards_edit',
-                body: 'Prepara un destino para crear una carta nueva, reemplazarla o aplicar un parche parcial. Al editar un personaje, persona, mundo, objeto o plantilla de aventura existente se guarda un borrador privado sin alterar la carta publicada hasta que la publiques; una carta nueva aún no tiene nada que publicar, así que se guarda tal como se aprobó al aplicarla.',
+                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se guardan al aplicar el cambio aprobado. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen por MCP puedes revisar los recortes, guardarla o rechazarla.',
             },
             lorebooksEdit: {
                 title: 'Crear y editar lorebooks',
@@ -405,8 +405,8 @@ export const docsMcp = {
                 body: 'Cada búsqueda, lectura o edición actúa en un único espacio autorizado. Crear, renombrar o archivar espacios sigue haciéndose desde Reverie.',
             },
             noMediaOrModels: {
-                title: 'Sin generación de medios, claves ni cambios de modelo',
-                body: 'Las apps conectadas no pueden cambiar tus modelos de IA, leer claves de proveedor, generar retratos, voz o temas musicales ni consumir créditos de medios.',
+                title: 'La imagen se genera en tu app',
+                body: 'Crea la imagen en la app conectada y envía el archivo o un enlace HTTPS directo. Se admiten PNG, JPEG y WebP de hasta 20 MiB. Las descargas tienen un máximo de 4.096 píxeles por lado y un margen del 3 % en la proporción. Tu app puede cobrar por generar. El conector no puede gastar créditos de medios de Reverie, leer claves ni cambiar modelos.',
             },
             humanApproval: {
                 title: 'Cada cambio te espera',

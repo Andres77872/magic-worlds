@@ -60,7 +60,7 @@ import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
 import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
-import { isAppToolCapabilities, isAppContentPage, isAppToolPreferences, isMcpAccess, isMcpOperation } from './appAssistantToolsContract'
+import { isAppToolCapabilities, isAppContentPage, isAppToolPreferences, isMcpAccess, isMcpOperation, studioReview } from './appAssistantToolsContract'
 import type { McpAccess, McpOperation, McpOperationPage } from '@/shared/types/appAssistantTools.types'
 import type { AppAssistantTools, AppContentPage, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
@@ -4937,15 +4937,40 @@ class ApiService {
         return value
     }
 
-    async listMcpOperations(signal?: AbortSignal, cursor?: string): Promise<McpOperationPage> {
-        const query = cursor ? '?' + new URLSearchParams({ cursor }).toString() : ''
+    async listMcpOperations(signal?: AbortSignal, cursor?: string, studioCardId?: string): Promise<McpOperationPage> {
+        const params = new URLSearchParams()
+        if (cursor) params.set('cursor', cursor)
+        if (studioCardId) params.set('studio_card_id', studioCardId)
+        const query = params.size ? '?' + params.toString() : ''
         const data = await this.authenticatedRequest<{ operations: unknown; next_cursor?: unknown }>(
             '/assistant/mcp/operations' + query, this.getStoredToken(), { signal })
         const next = data?.next_cursor ?? null
         if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation)
+            || studioCardId && !data.operations.every(op => op.target.id === studioCardId && studioReview(op))
             || (next !== null && (typeof next !== 'string' || !next || next === cursor)))
             throw new ApiError(502, 'Invalid MCP review list.')
         return { operations: data.operations, next_cursor: next }
+    }
+
+    async getMcpStudioPreview(item: McpOperation): Promise<Blob> {
+        if (!studioReview(item)) throw new ApiError(422, 'Invalid image review.')
+        return this.authenticatedBlob('/assistant/mcp/operations/' + encodeURIComponent(item.preparation_id) + '/image',
+            'Could not load the image for review.', 'image/*')
+    }
+
+    async saveMcpStudioDraft(item: McpOperation): Promise<void> {
+        const expected = studioReview(item)
+        if (!expected) throw new ApiError(422, 'Invalid image review.')
+        const value = await this.authenticatedRequest<{ state: string; preparation_id: string; receipt?: {
+            type: string; basis: string; template: string; ref?: { kind: string; id: string }
+        } }>('/assistant/mcp/operations/' + encodeURIComponent(item.preparation_id) + '/decision', this.getStoredToken(),
+            { method: 'POST', body: { group: item.group, approve: true, save_studio_draft: true,
+                review_hash: item.review_hash } as unknown as BodyInit })
+        const receipt = value?.receipt
+        if (value?.state !== 'committed' || value.preparation_id !== item.preparation_id
+            || receipt?.type !== 'chara_studio_draft' || receipt.basis !== 'draft' || receipt.template !== expected.kind
+            || receipt.ref?.id !== item.target.id || receipt.ref?.kind !== item.target.kind)
+            throw new ApiError(502, 'Invalid image draft receipt.')
     }
 
     /** The accepted change as the server keeps it (its new window included), or null once rejected. */

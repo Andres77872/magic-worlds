@@ -2,6 +2,7 @@ import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, A
 
 import { MCP_ONLY_GROUPS, type McpAccess, type McpOperation } from '@/shared/types/appAssistantTools.types'
 import { isVisualSuggestion } from './characterVisualContract'
+import { VISUAL_KINDS, type VisualKind } from '@/shared/types/characterVisual.types'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /**
@@ -32,6 +33,17 @@ export function isMcpAccess(v: unknown): v is McpAccess {
             v.groups.includes('novels_read') && object(v.novel_scope) && id(v.novel_scope.story_id) && id(v.novel_scope.anchor_scene_id)
             && v.novel_scope.reveal_policy === 'through_anchor')
 }
+/** Never treat a narrative field or a link supplied by a client as a preview. */
+export function studioReview(row: McpOperation) {
+    const [change] = row.changes
+    if (row.group !== 'cards_edit' || row.changes.length !== 1 || change.field !== 'chara_studio_draft'
+        || !row.target.id || !['character', 'persona'].includes(row.target.kind)) return
+    const value = change.after
+    if (!object(value) || !VISUAL_KINDS.includes(value.template as VisualKind)
+        || !hash(value.sha256) || ![value.width, value.height].every(n => count(n) && Number(n) > 0)) return
+    return { kind: value.template as VisualKind, width: Number(value.width), height: Number(value.height) }
+}
+
 export function isMcpOperation(v: unknown): v is McpOperation {
     return object(v) && id(v.preparation_id) && hash(v.review_hash)
         && (v.title === undefined || prose(v.title)) && (v.state === 'pending' || v.state === 'approved')

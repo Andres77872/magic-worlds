@@ -54,6 +54,8 @@ export interface CharacterVisual {
     primary_asset_id: string | null
     resources?: VisualResource[]
     templates?: VisualTemplate[]
+    /** Private client uploads awaiting the author's choice in Chara Studio. */
+    drafts?: VisualResource[]
 }
 
 export interface VisualMediaChange {

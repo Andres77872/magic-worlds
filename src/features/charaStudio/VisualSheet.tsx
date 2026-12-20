@@ -5,6 +5,7 @@ import { AuthenticatedImage, Button, Eyebrow, Icon, IconButton, cx } from '@/ui/
 import type { VisualKind, VisualResource } from '@/shared'
 import { BASICS, type StudioProps, type Template, belongsTo, preset, resourcesOf, resourceUrl } from './studioModel'
 import { previewId, slotKey, type Drafts } from './editorDraft'
+import { StudioImports } from './StudioImports'
 
 interface SheetProps {
     drafts: Drafts
@@ -91,6 +92,7 @@ export function VisualSheet({ studio, templates, drafts, onIdentity, onAdd, onHi
     </div>
     const disabled = visual.saving || visual.loading || readOnly
     const actions = <div className="flex flex-wrap items-center gap-2">
+        {studio.cardId && !readOnly && visual.api && <StudioImports studio={studio} cardId={studio.cardId} />}
         <Button variant="ghost" size="sm" className="min-h-11" disabled={disabled} iconLeft={<Icon icon={Images} />} onClick={onGallery}>{t('charaStudio.gallery')}</Button>
         <IconButton label={t('charaStudio.history')} onClick={onHistory}><Icon icon={History} /></IconButton>
         <Button variant="secondary" size="sm" className="min-h-11 border-ember-500/50 bg-ember-500/10 text-ember-300"
