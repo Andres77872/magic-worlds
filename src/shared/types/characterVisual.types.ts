@@ -1,6 +1,10 @@
 /** Private image choices. Kept outside of card bodies, drafts and assistant context. */
 export const VISUAL_KINDS = ['portrait', 'body', 'expressions', 'poses', 'angles', 'outfits', 'scene', 'custom'] as const
 export type VisualKind = typeof VISUAL_KINDS[number]
+export const STUDIO_OPERATIONS = ['create', 'edit', 'regenerate', 'manage'] as const
+export type StudioOperation = typeof STUDIO_OPERATIONS[number]
+// Same DOM and canvas memory budget as the server's interactive sheet.
+export const MAX_GRID_CELLS = 1024
 
 // Shared with the API. JSON read/write and summing two normalized coordinates
 // each have a rounding step, especially on custom sheets with uneven divisions.
@@ -128,6 +132,13 @@ export interface VisualSuggestion {
     kind: VisualKind
     instruction: string
     position?: number
+    operation?: StudioOperation
+}
+
+/** A prepared character is suggested by the server. The model cannot address a private file. */
+export interface StudioProposal {
+    ref: { kind: 'character' | 'persona'; id: string } | null
+    suggestion: VisualSuggestion
 }
 
 export interface SceneProvenance {

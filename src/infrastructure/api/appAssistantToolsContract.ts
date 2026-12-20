@@ -1,6 +1,7 @@
 import type { AppActionReceipt, AppAssistantRun, AppContentHit, AppContentMap, AppContentPage, AppEvidence, AppToolCapabilities, AppToolPreferences, AssistantContentRef, AssistantConversationRef } from '@/shared/types/appAssistantTools.types'
 
 import { MCP_ONLY_GROUPS, type McpAccess, type McpOperation } from '@/shared/types/appAssistantTools.types'
+import { isVisualSuggestion } from './characterVisualContract'
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /**
@@ -106,7 +107,7 @@ export function isAppActionReceipt(v: unknown): v is AppActionReceipt {
         && Array.isArray(v.fields) && v.fields.length < 64 && v.fields.every(f => text(f, 128)) && v.status === 'committed'
 }
 export function isAppAssistantRun(v: unknown, requestId?: string, answer?: string): v is AppAssistantRun {
-    return object(v) && Object.keys(v).sort().join(',') === 'actions,answer,coverage,evidence,maps,request_id,schema_version,sources,steps'
+    return object(v) && keys(v, ['actions','answer','coverage','evidence','maps','request_id','schema_version','sources','steps'], ['studio'])
         && v.schema_version === 1 && text(v.request_id, 64) && (requestId === undefined || requestId === v.request_id)
         && prose(v.answer) && (answer === undefined || answer === v.answer)
         && Array.isArray(v.sources) && v.sources.length <= sources.length && v.sources.every(s => sources.includes(String(s)))
@@ -115,6 +116,10 @@ export function isAppAssistantRun(v: unknown, requestId?: string, answer?: strin
         && new Set(v.evidence.map(e => e.id)).size === v.evidence.length
         && Array.isArray(v.maps) && v.maps.length <= 8 && v.maps.every(isAppContentMap)
         && Array.isArray(v.actions) && v.actions.length <= 1 && v.actions.every(isAppActionReceipt)
+        && (v.studio === undefined || v.sources.includes('library') && object(v.studio) && keys(v.studio, ['ref', 'suggestion'])
+            && isVisualSuggestion(v.studio.suggestion) && (v.studio.ref === null ? v.actions.length === 0
+                : isAssistantContentRef(v.studio.ref) && (v.studio.ref.kind === 'character' || v.studio.ref.kind === 'persona')
+                    && (!v.actions.length || v.actions[0].ref.kind === v.studio.ref.kind && v.actions[0].ref.id === v.studio.ref.id)))
         && Array.isArray(v.steps) && v.steps.length <= 10 && v.steps.every(s => object(s) && keys(s,['tool','response']) && text(s.tool, 64) && prose(s.response))
         && object(v.coverage) && Object.keys(v.coverage).every(key => key === 'complete' || key === 'history_omitted')
         && typeof v.coverage.complete === 'boolean' && (v.coverage.history_omitted === undefined || count(v.coverage.history_omitted))

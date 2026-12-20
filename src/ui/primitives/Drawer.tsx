@@ -21,6 +21,8 @@ interface DrawerProps {
     open: boolean
     onClose: () => void
     title?: ReactNode
+    /** Accessible name when the content supplies its own visible header. */
+    label?: string
     eyebrow?: ReactNode
     icon?: ReactNode
     showClose?: boolean
@@ -29,6 +31,7 @@ interface DrawerProps {
     className?: string
     children: ReactNode
     bodyRef?:Ref<HTMLDivElement>
+    bodyClassName?: string
     /** Under 640px, present as a bottom sheet instead of a full-height side panel. */
     phoneSheet?: boolean
 }
@@ -47,6 +50,7 @@ export function Drawer({
     open,
     onClose,
     title,
+    label,
     eyebrow,
     icon,
     showClose = true,
@@ -55,6 +59,7 @@ export function Drawer({
     className,
     children,
     bodyRef,
+    bodyClassName,
     phoneSheet = false,
 }: DrawerProps) {
     const { t } = useTranslation()
@@ -103,6 +108,7 @@ export function Drawer({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={title ? titleId : undefined}
+                aria-label={title ? undefined : label}
                 tabIndex={-1}
                 data-presentation={sheet ? 'sheet' : 'side'}
                 className={cx(
@@ -134,7 +140,7 @@ export function Drawer({
                     </div>
                 )}
                 {/* `relative` keeps absolute content (`sr-only` labels) inside this scroller. */}
-                <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+                <div ref={bodyRef} className={cx('relative min-h-0 flex-1 overflow-y-auto px-6 py-5', bodyClassName)}>{children}</div>
                 {footer && (
                     <div className="flex justify-end gap-2 border-t border-parchment-50/10 px-6 py-4">{footer}</div>
                 )}

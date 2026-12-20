@@ -82,10 +82,12 @@ import { getCharacterFields, getCharacterSections, getRaceOptions } from '../fie
 import { CHARACTER_TEMPLATES } from '../templates'
 import { CharacterPreviewCard } from './CharacterPreviewCard'
 import { CharacterVisualPanel } from './CharacterVisualPanel'
+import type { AssistantCharacter } from '@/features/charaStudio/AssistantStudioDialog'
 import type { Identity } from '@/features/charaStudio/studioModel'
 import { useCharacterVisual } from '../useCharacterVisual'
 
 const CharaStudio = lazy(() => import('@/features/charaStudio/CharaStudio'))
+const AssistantStudioDialog = lazy(() => import('@/features/charaStudio/AssistantStudioDialog'))
 const FORM_ID = 'character-form'
 
 // Ghost example text seeds the user's own content (description/greeting/direction)
@@ -533,7 +535,7 @@ function CharacterCreatorForm() {
                 if (!creator.isCurrent(scope)) return
                 let returned = false
                 // The payload was just persisted: leave without consulting the (stale-dirty) guard.
-                if (!inStudio && saved.id && linked) guard.skip(() => { returned = creator.returnToLibrary({ cardType: 'character', cardId: saved.id }) })
+                if (!inStudio && !suggestion && saved.id && linked) guard.skip(() => { returned = creator.returnToLibrary({ cardType: 'character', cardId: saved.id }) })
                 if (returned) {
                     void loadData({ silent: true })
                     return
@@ -664,9 +666,22 @@ function CharacterCreatorForm() {
     const heardVoiceKey = isEffectiveVoice(effectiveVoice) ? effectiveVoice.voice_key : null
     const greetingVisible = !isPersona || Boolean(greeting.trim()) || greetingRevealed
 
-    const chatbot = (
+    const studioCharacter: AssistantCharacter = {
+        imageChoice: studioModel, name, race, description, cover: imageUrl, persona: isPersona,
+        cardId: savedCardId, visual, readOnly: visualReadOnly, submitting: isSubmitting, error: saveError,
+        onSave: () => void handleSubmit(),
+        onIdentity: (next, save) => {
+            setName(next.name)
+            setRace(next.race)
+            setDescription(next.description)
+            if (save) void handleSubmit(undefined, next)
+        },
+    }
+    const allowStudio = isAuthenticated && !visualReadOnly && !isSubmitting && !!creator.cardWorkspaceId
+    const chatbot = (<>
         <AssistantChatbot
             launcherHost={assistantHost}
+            onStudio={allowStudio && !inStudio ? setSuggestion : undefined}
             studio={inStudio ? {
                 host: studioHost, onClose: () => setByChat(false), hasName: !!name.trim(), onName: setName,
                 onPrepare: change => { setSuggestion(change); setByChat(false) },
@@ -685,10 +700,13 @@ function CharacterCreatorForm() {
             isAuthenticated={isAuthenticated}
             onAuthRequired={openLoginModal}
             workspaceId={creator.cardWorkspaceId}
-            readOnly={creator.readOnly}
+            readOnly={visualReadOnly}
             initialCollectionIds={editingCharacter ? [] : creator.initialCollectionIds}
         />
-    )
+        {!inStudio && suggestion && !visualReadOnly && isAuthenticated && <Suspense fallback={<LoadingSpinner />}>
+            <AssistantStudioDialog character={studioCharacter} idea={suggestion} onClose={() => setSuggestion(undefined)} onDirty={setStudioDirty} />
+        </Suspense>}
+    </>)
 
     // Deep-link / refresh: while the card behind `?card=<id>` loads, show a spinner instead of
     // flashing the "create" template gallery (its useState mounted empty before the fetch lands).
@@ -1172,15 +1190,7 @@ function CharacterCreatorForm() {
         </div>
         {chatbot}
         {inStudio && <Suspense fallback={<LoadingSpinner />}>
-            <CharaStudio imageChoice={studioModel} name={name} race={race} description={description} cover={imageUrl} persona={isPersona}
-                cardId={savedCardId} visual={visual} readOnly={visualReadOnly} submitting={isSubmitting}
-                onIdentity={(next, save) => {
-                    setName(next.name)
-                    setRace(next.race)
-                    setDescription(next.description)
-                    if (save) void handleSubmit(undefined, next)
-                }}
-                error={saveError} onSave={() => void handleSubmit()} onBack={backToCard}
+            <CharaStudio {...studioCharacter} onBack={backToCard}
                 onHome={() => guard.confirm(() => {
                     setEditingCharacter(null)
                     guard.skip(() => setPage('chara-studio', { hash: '#/chara-studio', replace: true }))

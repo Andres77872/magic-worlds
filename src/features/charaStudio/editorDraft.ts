@@ -55,13 +55,22 @@ export type Drafts = ReadonlyMap<string, EditorDraft>
 export const slotKey = (slot: Template) => slot.id ? 'custom:' + slot.id : slot.kind
 
 export function newDraft({ slot, source, recovered }: EditorTarget, suggestion?: VisualSuggestion): EditorDraft {
+    const repeat = suggestion?.operation === 'regenerate' && !!source && !suggestion.position
+    const sheet = slot.columns * slot.rows > 1 || !!source?.cells?.length
+    // A new version of a single image uses the original for identity only.
+    // A whole sheet uses its original portrait and saved order in the review dialog.
+    const identity = repeat && !sheet ? source?.asset_id : undefined
     return {
         slot, source, proposal: recovered,
         mode: recovered ? source ? 'compare' : 'proposal' : 'original',
-        text: suggestion?.instruction ?? (source ? '' : slot.direction),
+        text: repeat && sheet ? '' : suggestion?.instruction || (source && !repeat ? '' : slot.direction),
         label: source?.label || slot.label,
         style: recovered?.candidate.references?.find(ref => ref.usage === 'style')?.asset_id ?? '',
-        support: recovered ? recovered.candidate.references?.find(ref => ref.usage === 'identity')?.asset_id ?? '' : undefined,
+        support: recovered ? recovered.candidate.references?.find(ref => ref.usage === 'identity')?.asset_id ?? '' : identity,
+        pendingRecipe: repeat && sheet ? {
+            direction: suggestion.instruction, style: '', expressions: source?.expression_names,
+            ratio: slot.columns > slot.rows ? '16:9' : '3:4',
+        } : undefined,
         ratio: source?.cells?.length ? slot.kind === 'expressions' ? '1:1' : '3:4'
             : slot.columns > slot.rows || slot.kind === 'scene' ? '16:9' : '3:4',
         selected: suggestion?.position ?? recovered?.candidate.position, suggestion,

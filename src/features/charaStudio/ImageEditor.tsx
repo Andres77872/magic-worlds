@@ -54,7 +54,8 @@ export function ImageEditor(props: Props) {
         setFailed(false)
     }
     const [removing, setRemoving] = useState(false)
-    const [regenerating, setRegenerating] = useState(false)
+    const [regenerating, setRegenerating] = useState(() =>
+        suggestion?.operation === 'regenerate' && !!editor.pendingRecipe && !!input && !proposal)
     const [justSaved, setJustSaved] = useState(false)
     const controls = useRef<HTMLElement>(null)
     const canvas = useRef<HTMLDivElement>(null)
@@ -75,6 +76,7 @@ export function ImageEditor(props: Props) {
     const support = editor.support ?? (!source && slot.kind !== 'portrait' ? suggested ?? '' : '')
     const facialSheet = slot.kind === 'expressions' && !source && !proposal
     const isSheet = !!source && (!!source.cells?.length || slot.columns * slot.rows > 1)
+    const recreate = !!source && !isSheet && suggestion?.operation === 'regenerate'
     const gridReady = isSheet && !!source?.cells?.length
     const requested = namedPositions(text)
     const target = requested[0]
@@ -99,7 +101,7 @@ export function ImageEditor(props: Props) {
     const reviewing = !!sheet.adjusting || isSheet && !gridReady
     const options = [{ value: '', label: t('charaStudio.none') }]
     const addChoice = (id: string | undefined, name: string) => {
-        if (id && id !== source?.asset_id && !options.some(option => option.value === id)) {
+        if (id && (recreate || id !== source?.asset_id) && !options.some(option => option.value === id)) {
             options.push({ value: id, label: name })
         }
     }
@@ -110,7 +112,7 @@ export function ImageEditor(props: Props) {
     addChoice(support, t('charaStudio.galleryReference'))
     const request: StudioRequest = {
         kind: slot.kind, destination: 'candidate', template_id: slot.id, columns: slot.columns, rows: slot.rows,
-        mode: source ? 'edit' : 'create', source_asset_id: source?.asset_id,
+        mode: source && !recreate ? 'edit' : 'create', source_asset_id: recreate ? undefined : source?.asset_id,
         expected_visual_revision: studio.cardId ? visual.saved?.revision : undefined,
         ...(position && cell ? { position, cell, markers: sheet.markers.filter(m => m.position === position) } : {}),
         references: [...(support ? [{ asset_id: support, usage: 'identity' as const }] : []),
@@ -124,7 +126,7 @@ export function ImageEditor(props: Props) {
         // Only the short label is reusable. Free-form edit instructions and marker notes stay out of future prompts.
         const choice = spec.position && facial && gestures.find(key => text === t('charaStudio.' + key + 'Prompt'))
         patch({ proposal: { id, candidate: spec, expressionName: choice ? t('charaStudio.' + choice) : undefined },
-            mode: spec.source_asset_id ? 'compare' : 'proposal', retry: undefined,
+            mode: source ? 'compare' : 'proposal', retry: undefined,
             ...(multiple && !spec.position && { recipe: { reference: identity, direction: text === slot.direction && facial ? '' : text,
                 ratio, style } }), support: identity })
         if (multiple) {
@@ -337,7 +339,8 @@ export function ImageEditor(props: Props) {
             </div> : <div>
                 <Eyebrow tone="ember">{t(proposal ? 'charaStudio.proposal' : source ? 'charaStudio.newVersion' : 'charaStudio.templates')}</Eyebrow>
                 <h2 className="mt-1 font-display text-h2 font-semibold">
-                    {proposal ? slot.label : t(source ? 'charaStudio.editImage' : 'charaStudio.createImage', { label: slot.label })}
+                    {proposal ? slot.label : t(recreate ? 'charaStudio.assistant.regenerateImage'
+                        : source ? 'charaStudio.editImage' : 'charaStudio.createImage', { label: slot.label })}
                 </h2>
             </div>}
             {justSaved && showGrid && <p role="status" className="text-label text-verdant-300">

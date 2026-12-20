@@ -87,6 +87,7 @@ export interface AppActionReceipt {
 export interface AppAssistantRun {
     schema_version: 1; request_id: string; answer: string; sources: AssistantSource[]
     evidence: AppEvidence[]; maps: AppContentMap[]; actions: AppActionReceipt[]
+    studio?: import('./characterVisual.types').StudioProposal
     steps: Array<{ tool: string; response: string }>; coverage: { complete: boolean; history_omitted?: number }
 }
 export interface AppContentHit { ref: AssistantContentRef; title: string; description: string | null; revision: string; href: string; match: string }

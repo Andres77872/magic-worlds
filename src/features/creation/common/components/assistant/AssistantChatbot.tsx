@@ -1,5 +1,6 @@
 import type { VisualSuggestion } from '@/shared/types/characterVisual.types'
-import { readSuggestion, suggestionFromMessage } from '@/features/charaStudio/studioModel'
+import { completeStudioIdea, readSuggestion, suggestionFromMessage } from '@/features/charaStudio/studioModel'
+import { AssistantStudioButton, UseStudioReply } from '@/features/charaStudio/AssistantStudioButton'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, X } from 'lucide-react'
@@ -42,6 +43,7 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     readOnly?: boolean
     evidence?: { text: string }
     launcherHost?: HTMLElement | null
+    onStudio?: (idea: VisualSuggestion) => void
     studio?: {
         host: HTMLElement | null
         onClose: () => void
@@ -180,6 +182,8 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
         composer.current?.focus()
     }, [props.evidence, assistant, readOnly, busy, draft])
     const { studio } = props
+    const prepare = !readOnly && 'cardType' in binding && binding.cardType === 'character'
+        ? studio?.onPrepare ?? props.onStudio : undefined
     const inlineHost = studio?.host
     const { openPanel, closePanel } = assistant
     useEffect(() => {
@@ -240,8 +244,10 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 )}
             />
 
-            <div className="flex shrink-0 items-center gap-2 px-4 py-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-2">
                 <ModelPicker feature={feature} disabled={busy || readOnly} />
+                {!studio && prepare && !assistant.unavailable && <AssistantStudioButton
+                    draft={draft.value} disabled={busy} onPrepare={prepare} />}
             </div>
             {historical && <p role="status" className="px-4 py-2 text-label text-ember-300">
                 {t('assistantChat.historical', { version: props.historicalVersion })}
@@ -281,15 +287,22 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                     composer.current?.focus()
                 }}
                 conversationKey={conversationKey(assistant.activeConversation)}
-                renderDetails={studio && !readOnly ? turn => {
+                renderDetails={prepare && !assistant.unavailable ? (turn, next, previous) => {
                     const { message } = turn
                     if (turn.isStreaming || turn.isInterrupted || message.status !== 'completed') return null
-                    const action = message.role === 'assistant' ? readSuggestion(message.tool_calls)
+                    // Prefer a checked tool suggestion to a duplicate shortcut for the same question.
+                    if (message.role === 'user' && next?.message.role === 'assistant' && !next.isInterrupted
+                        && !next.isStreaming && next.message.status === 'completed' && readSuggestion(next.message.tool_calls)) return null
+                    const question = previous?.message.role === 'user' && previous.message.status === 'completed'
+                        && previous.message.conversation_id === message.conversation_id ? previous.message.content : undefined
+                    const action = message.role === 'assistant' ? completeStudioIdea(readSuggestion(message.tool_calls), question)
                         : message.role === 'user' ? suggestionFromMessage(message.content) : undefined
+                    if (!action && Array.isArray(message.tool_calls) && message.tool_calls.length === 1
+                        && message.tool_calls[0]?.type === 'function' && message.tool_calls[0].function?.name === 'mw_no_card_change') {
+                        return <UseStudioReply previous={previous} reply={turn} disabled={busy} onPrepare={prepare} />
+                    }
                     if (!action) return null
-                    return <Button size="sm" variant="arcane" disabled={busy} onClick={() => studio.onPrepare(action)}>
-                        {t('charaStudio.prepare', { label: t('charaStudio.' + action.kind), n: action.position ?? '' })}
-                    </Button>
+                    return <AssistantStudioButton disabled={busy} idea={action} onPrepare={prepare} />
                 } : undefined}
                 emptyTitle={studio ? t('charaStudio.design') : historical ? t('assistantChat.historyTitle') : persona ? t('assistantChat.personaTitle') : t(copy.emptyTitle)}
                 emptyDescription={t(studio ? 'charaStudio.designHelp' : historical ? 'assistantChat.historyOnly' : kind === 'card'

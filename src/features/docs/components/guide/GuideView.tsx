@@ -6,8 +6,10 @@
 import { Compass, FolderOpen, Server } from 'lucide-react'
 import type { PageType } from '@/shared'
 import { SectionHeader } from '@/ui/primitives'
+import { CHARA_STUDIO_SECTION_ID } from '../charaStudioContent'
 import { DOC_MAP_GROUPS, guideItemsFor, type DocsContent, type NavSection } from '../docsContent'
 import type { RoadmapInitiativeId } from '../roadmapContent'
+import { CharaStudioTeaser } from './CharaStudioTeaser'
 import { GuideNav } from './GuideNav'
 import { GuideSection } from './GuideSection'
 import { FeatureGrid, MapPanel, PracticeList, StepList, UtilityRow } from './GuideBlocks'
@@ -26,9 +28,14 @@ interface GuideViewProps {
     onBackToTop: () => void
     onOpenPage: (page: PageType, gated?: boolean, hash?: string) => void
     onOpenMcp: (anchor?: string) => void
+    onOpenCharaStudioGuide: (anchor?: string) => void
+    /** Open the studio itself; absent when the account cannot open it. */
+    onOpenCharaStudio?: () => void
     onOpenRoadmap: (initiative?: RoadmapInitiativeId) => void
     /** MCP match summary while searching, shown in the MCP section. */
     mcpMatches?: string
+    /** Chara Studio match summary while searching, shown in the Chara Studio section. */
+    charaStudioMatches?: string
     /** Roadmap match summary while searching, shown in the roadmap section. */
     roadmapMatches?: string
     empty: { title: string; body: string }
@@ -50,8 +57,11 @@ export function GuideView({
     onBackToTop,
     onOpenPage,
     onOpenMcp,
+    onOpenCharaStudioGuide,
+    onOpenCharaStudio,
     onOpenRoadmap,
     mcpMatches,
+    charaStudioMatches,
     roadmapMatches,
     empty,
 }: GuideViewProps) {
@@ -70,6 +80,15 @@ export function GuideView({
                         matches={mcpMatches}
                         onOpenMcp={onOpenMcp}
                         onOpenAssistant={() => onOpenPage('assistant', true)}
+                    />
+                )
+            case CHARA_STUDIO_SECTION_ID:
+                return (
+                    <CharaStudioTeaser
+                        guide={docs.charaStudioGuide}
+                        matches={charaStudioMatches}
+                        onOpenGuide={onOpenCharaStudioGuide}
+                        onOpenStudio={onOpenCharaStudio}
                     />
                 )
             case 'roadmap':

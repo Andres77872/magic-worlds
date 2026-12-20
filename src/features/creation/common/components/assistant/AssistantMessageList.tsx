@@ -18,7 +18,7 @@ interface AssistantMessageListProps {
     emptyDescription?: string
     /** Replaces the generic thinking indicator. Pending ends with the first reply text. */
     renderActivity?: (pending: boolean) => ReactNode
-    renderDetails?: (turn: AssistantTurn) => ReactNode
+    renderDetails?: (turn: AssistantTurn, next?: AssistantTurn, previous?: AssistantTurn) => ReactNode
 }
 
 function scrollToBottom(node: HTMLDivElement, behavior: ScrollBehavior = 'auto') {
@@ -142,10 +142,10 @@ export function AssistantMessageList({ turns, status, suggestions, onSuggestion,
                 <div ref={contentRef} className="space-y-4 px-3.5 py-3">
                     {showSkeleton && <LoadingSkeleton />}
                     {showEmpty && <EmptyState suggestions={suggestions} onSuggestion={onSuggestion} emptyTitle={emptyTitle} emptyDescription={emptyDescription} />}
-                    {!showSkeleton && turns.map((turn) => (
+                    {!showSkeleton && turns.map((turn, index) => (
                         <Fragment key={turn.message.message_id}>
                             <AssistantMessage turn={turn} />
-                            {renderDetails?.(turn)}
+                            {renderDetails?.(turn, turns[index + 1], turns[index - 1])}
                         </Fragment>
                     ))}
                     {status === 'streaming' && renderActivity?.(thinking)}

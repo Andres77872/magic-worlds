@@ -62,6 +62,45 @@ function props(overrides: Partial<AppAssistantViewProps> = {}): AppAssistantView
 }
 
 describe('AppAssistantView', () => {
+    it('prepares an unsent studio request without a model call and offers an identified suggestion from history', () => {
+        const onStudio = vi.fn()
+        const studio = { ref: { kind: 'persona', id: 'mara' }, suggestion: {
+            kind: 'expressions', operation: 'regenerate', instruction: 'Eight new expressions.',
+        } }
+        const answer = turn(2, 'assistant', 'Review the set.')
+        answer.message.metadata = { app_run: { ...savedRun, actions: [], answer: answer.message.content, studio } }
+        const view = props({ onStudio, studioAvailable: true, turns: [turn(1, 'user', 'Regenerate all 8 expressions'), answer] })
+        const { rerender } = render(<AppAssistantView {...view} />)
+        const input = screen.getByRole('textbox')
+        const question = 'Cambia la pose 3'
+        fireEvent.change(input, { target: { value: question } })
+        fireEvent.click(screen.getByRole('button', { name: 'Chara Studio' }))
+        expect(onStudio).toHaveBeenCalledWith({ ref: null, suggestion: { kind: 'poses', position: 3, instruction: question } })
+        fireEvent.click(screen.getByRole('button', { name: 'Prepare Expressions' }))
+        expect(onStudio).toHaveBeenLastCalledWith(studio)
+        expect(input).toHaveValue(question)
+        expect(view.onSend).not.toHaveBeenCalled()
+        const plain = turn(2, 'assistant', savedRun.answer)
+        plain.message.metadata = { app_run: { ...savedRun, actions: [] } }
+        rerender(<AppAssistantView {...view} turns={[turn(1, 'user', 'Change pose 2'), plain]} />)
+        fireEvent.click(screen.getByRole('button', { name: 'Use reply as art direction' }))
+        expect(onStudio).toHaveBeenLastCalledWith({ ref: null, suggestion: { position: 2, kind: 'poses', instruction: savedRun.answer } })
+        rerender(<AppAssistantView {...view} turns={[{ ...answer, isInterrupted: true }]} />)
+        expect(screen.queryByRole('button', { name: 'Prepare Expressions' })).toBeNull()
+        rerender(<AppAssistantView {...view} studioAvailable={false} />)
+        expect(screen.queryByRole('button', { name: 'Prepare Expressions' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Chara Studio' }))
+        expect(screen.getByText(i18n.t('charaStudio.assistant.permissions'))).toBeVisible()
+        expect(onStudio).toHaveBeenCalledTimes(3)
+        const short = { ref: studio.ref, suggestion: { kind: 'expressions', instruction: 'Subtle blush.' } }
+        const legacy = turn(2, 'assistant', savedRun.answer)
+        legacy.message.metadata = { app_run: { ...savedRun, actions: [], studio: short } }
+        rerender(<AppAssistantView {...view} turns={[turn(1, 'user', 'Regenerate all 8 expressions'), legacy]} />)
+        fireEvent.click(screen.getByRole('button', { name: 'Prepare Expressions' }))
+        expect(onStudio).toHaveBeenLastCalledWith({ ...short, suggestion: { ...short.suggestion, operation: 'regenerate' } })
+        rerender(<AppAssistantView {...view} readOnly />)
+        expect(screen.queryByRole('button', { name: 'Chara Studio' })).toBeNull()
+    })
     it('invites a signed-out reader to log in', () => {
         const view = props({ signedIn: false })
         render(<AppAssistantView {...view} />)

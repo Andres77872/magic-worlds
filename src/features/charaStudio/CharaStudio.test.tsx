@@ -38,7 +38,7 @@ const text = (name: string) => screen.getByRole('textbox', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 const noop = () => {}
 
-function mount(saved = initial(), readOnly = false, offer?: typeof gptProfile.offer) {
+function mount(saved = initial(), readOnly = false, offer?: typeof gptProfile.offer, idea?: VisualSuggestion) {
     const balance = creditFixture()
     const prices = balance.prices.images[gptProfile.model_id]
     prices.reference_prices = { scene: [2, 3, 4], '3:4': [4, 5, 6], '16:9': [4, 5, 6], '1:1': [4, 5, 6] }
@@ -62,7 +62,7 @@ function mount(saved = initial(), readOnly = false, offer?: typeof gptProfile.of
     const workspace = createWorkspaceTestState({ api: apiService })
     function Harness() {
         const [url, set] = useState<string | undefined>('/images/assets/cover')
-        const [suggestion, setSuggestion] = useState<VisualSuggestion>()
+        const [suggestion, setSuggestion] = useState<VisualSuggestion | undefined>(idea)
         const visual = useCharacterVisual('mara', TEST_WORKSPACE_ID, readOnly, { url, set })
         return <CharaStudio name="Mara" race="Elf" description="Mapmaker" cover={url} cardId="mara" visual={visual}
             persona={false} readOnly={readOnly} submitting={false} onSave={noop} onHome={noop} onIdentity={noop} onBack={noop}
@@ -78,6 +78,113 @@ beforeEach(async () => { await i18n.changeLanguage('en') })
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('Chara Studio', () => {
+    it('prepares a numbered expression from chat and applies a new version only after review', async () => {
+        const instruction = 'Cambia el gesto 5 a una sonrisa.'
+        const { renderImage, patch, quote } = mount(initial(), false, undefined, suggestionFromMessage(instruction))
+        await screen.findByText('Prepare an image')
+        expect(screen.getByRole('spinbutton')).toHaveValue(5)
+        expect(quote).not.toHaveBeenCalled()
+        click('Edit · Review in editor')
+        expect(text('New expression for face 5')).toHaveValue(instruction)
+        await waitFor(() => expect(button(/Change expression 5/)).toBeEnabled())
+        expect(renderImage).not.toHaveBeenCalled()
+        click(/Change expression 5/)
+        await screen.findByRole('slider', { name: 'Compare' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            card_id: 'mara', extra_direction: instruction,
+            studio: expect.objectContaining({ mode: 'edit', position: 5, source_asset_id: 'faces',
+                expected_visual_revision: 8, cell: grid(4, 2)[4] }),
+        }), expect.objectContaining({ maxCredits: 4 }))
+        expect(patch).not.toHaveBeenCalled()
+        click('Apply only to expression 5')
+        await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+        expect(patch.mock.calls[0][2]).toMatchObject({ expected_visual_revision: 8, visual: {
+            primary_asset_id: 'cover', resources: expect.arrayContaining([
+                expect.objectContaining({ asset_id: 'new-art', parent_asset_id: 'faces' }),
+                expect.objectContaining({ asset_id: 'faces' }),
+            ]),
+        } })
+    })
+
+    it('regenerates all eight from chat with their original order and no individual crop', async () => {
+        const instruction = 'Regenera los 8 gestos con luz suave.'
+        const saved = initial()
+        const names = Array.from({ length: 8 }, (_, i) => 'Face ' + (i + 1))
+        saved.resources![2].expression_names = names
+        const { renderImage, patch } = mount(saved, false, undefined, suggestionFromMessage(instruction))
+        vi.spyOn(apiService, 'listImageJobs').mockResolvedValue({ limit: 1, offset: 0, items: [] })
+        await screen.findByText('Prepare an image')
+        click('Regenerate · Review in editor')
+        const dialog = within(await screen.findByRole('dialog', { name: 'Regenerate 8 expressions' }))
+        expect(dialog.getByRole('textbox', { name: 'Expression 8' })).toHaveValue('Face 8')
+        const submit = () => dialog.getByRole('button', { name: /Generate 8 expressions/ })
+        await waitFor(() => expect(submit()).toBeEnabled())
+        expect(renderImage).not.toHaveBeenCalled()
+        fireEvent.click(submit())
+        await screen.findByRole('button', { name: 'Review positions' })
+        expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            extra_direction: expect.stringContaining(instruction),
+            studio: expect.objectContaining({ mode: 'create', kind: 'expressions', columns: 4, rows: 2,
+                references: [{ usage: 'identity', asset_id: 'cover' }] }),
+        }), expect.objectContaining({ maxCredits: 4 }))
+        expect(renderImage.mock.calls[0][0].studio).not.toHaveProperty('position')
+        expect(renderImage.mock.calls[0][0].studio).not.toHaveProperty('source_asset_id')
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('compares a regenerated portrait to the selected source and treats it as an identity reference', async () => {
+        const { renderImage, patch } = mount(initial(), false, undefined, suggestionFromMessage('Regenerate the portrait'))
+        await screen.findByText('Prepare an image')
+        click('Regenerate · Review in editor')
+        await waitFor(() => expect(button(/Create image/)).toBeEnabled())
+        click(/Create image/)
+        await screen.findByRole('slider', { name: 'Compare' })
+        expect(renderImage.mock.calls[0][0].studio).toMatchObject({ mode: 'create', kind: 'portrait',
+            references: [{ asset_id: 'cover', usage: 'identity' }] })
+        expect(renderImage.mock.calls[0][0].studio?.source_asset_id).toBeUndefined()
+        expect(patch).not.toHaveBeenCalled()
+        click('Save to sheet')
+        await screen.findByText('Image saved to the visual sheet.')
+        expect(patch.mock.calls[0][2]).toMatchObject({ visual: { primary_asset_id: 'cover',
+            resources: expect.arrayContaining([expect.objectContaining({ asset_id: 'new-art', parent_asset_id: 'cover' })]) } })
+    })
+
+    it('creates a new cover without editing the old one and keeps the chat reference', async () => {
+        const { renderImage, patch } = mount(initial(), false, undefined, suggestionFromMessage('Create a new portrait'))
+        await screen.findByText('Prepare an image')
+        click('Create · Review in editor')
+        await waitFor(() => expect(button(/Create image/)).toBeEnabled())
+        expect(renderImage).not.toHaveBeenCalled()
+        click(/Create image/)
+        await screen.findByRole('button', { name: 'Use as cover' })
+        expect(renderImage.mock.calls[0][0].studio).toMatchObject({ mode: 'create', kind: 'portrait', references: [] })
+        expect(renderImage.mock.calls[0][0].studio?.source_asset_id).toBeUndefined()
+        expect(patch).not.toHaveBeenCalled()
+        click('Use as cover')
+        await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+        expect(patch.mock.calls[0][2]).toMatchObject({ visual: { primary_asset_id: 'cover' }, image_url: '/images/assets/new-art' })
+    })
+
+    it.each(['Edit pose 4', 'Edit pose 2 and pose 3'])('stops a bad selection before quoting %s', async instruction => {
+        const { renderImage, quote } = mount(initial(), false, undefined, suggestionFromMessage(instruction))
+        await screen.findByText('Prepare an image')
+        expect(button('Edit · Review in editor')).toBeDisabled()
+        expect(screen.getByRole('alert')).toBeVisible()
+        expect(quote).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('never converts a missing original to creation without a new choice', async () => {
+        const { renderImage, quote } = mount({ revision: 2, primary_asset_id: null }, false, undefined,
+            { operation: 'edit', kind: 'body', instruction: 'Change the coat.' })
+        await screen.findByText('Prepare an image')
+        expect(button('Edit · Review in editor')).toBeDisabled()
+        click('Create')
+        expect(button('Create · Review in editor')).toBeEnabled()
+        expect(quote).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
     it('routes the library, a new draft and direct links to a private character in its own workspace', () => {
         const hash = charaStudioHash('mara', true)
         expect(pageFromHash(hash)).toBe('chara-studio')
@@ -86,6 +193,24 @@ describe('Chara Studio', () => {
         expect(parseCardEditHash(hash)).toMatchObject({ cardId: 'mara', page: 'chara-studio', cardType: 'character' })
         expect(legacyContentRef('chara-studio', hash)).toEqual({ kind: 'card', id: 'mara', card_type: 'character' })
     })
+
+    it.each([
+        ['Crea un retrato con gesto serio.', 'portrait', 'create'],
+        ['Dibuja a Mara de cuerpo entero.', 'body', 'create'],
+        ['Regenerate all 8 expressions from this portrait.', 'expressions', 'regenerate'],
+        ['Cambia la referencia del chat.', 'portrait', 'manage'],
+        ['Organize my images.', 'portrait', 'manage'],
+    ])('prepares the requested image and marks a visual card turn for %s', (message, kind, operation) => {
+        expect(suggestionFromMessage(message)).toMatchObject({ instruction: message, kind, operation })
+        expect(cardAssistantAdapter.turnBody({ cardType: 'character', targetId: null, title: 'Draft', current: {} },
+            message, null)).toMatchObject({ visual_studio: true, message })
+    })
+
+    it.each(['Cambia esa expresión en el saludo.', 'Write a cover story for Mara.', 'Usa este saludo para sus chats.'])(
+        'keeps the regular narrative conversation for %s', message => {
+            expect(cardAssistantAdapter.turnBody({ cardType: 'character', targetId: null, title: 'Draft', current: {} },
+                message, null)).not.toHaveProperty('visual_studio')
+        })
 
     it('keeps the typed idea and accepts only structured assistant proposals without sending a draft', () => {
         const instruction = 'Cambia la pose 3 por una de pie.'
