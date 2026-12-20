@@ -53,6 +53,43 @@ it('distinguishes a confirmed app stop from a committed turn or a foreign reques
 })
 
 describe('app tool transport', () => {
+    it('loads only this card’s Studio reviews and verifies the private draft receipt', async () => {
+        const workspace = '11111111-1111-4111-8111-111111111111'
+        const api = apiService.withWorkspace(workspace)
+        const target = { kind: 'persona', id: 'mara' }
+        const image = {
+            preparation_id: 'prep', group: 'cards_edit', review_hash: 'a'.repeat(64), state: 'pending', target,
+            changes: [{ field: 'chara_studio_draft', before: null, after: {
+                width: 1600, height: 900, template: 'poses', sha256: 'b'.repeat(64), content_type: 'image/png',
+            } }],
+        }
+        const saved = { preparation_id: 'prep', state: 'committed', receipt: {
+            type: 'chara_studio_draft', basis: 'draft', ref: target, template: 'poses', visual_revision: 2,
+        } }
+        fetchMock.mockResolvedValueOnce(json({ operations: [image] }))
+            .mockResolvedValueOnce(new Response('preview', { headers: { 'Content-Type': 'image/png' } }))
+            .mockResolvedValueOnce(json(saved))
+            .mockResolvedValueOnce(json({ operations: [image] }))
+            .mockResolvedValueOnce(json({ ...saved, receipt: { ...saved.receipt, template: 'angles' } }))
+        const { operations: [item] } = await api.listMcpOperations(undefined, 'page+2', 'mara')
+        expect((await api.getMcpStudioPreview(item)).type).toBe('image/png')
+        await api.saveMcpStudioDraft(item)
+        expect(fetchMock.mock.calls.map(([url, init]) => {
+            expect(init.headers['X-Workspace-Id']).toBe(workspace)
+            expect(init.headers.Authorization).toBe('Bearer FAKE_SESSION')
+            return [init.method ?? 'GET', url.replace('https://api.test.invalid', '')]
+        })).toEqual([
+            ['GET', '/assistant/mcp/operations?cursor=page%2B2&studio_card_id=mara'],
+            ['GET', '/assistant/mcp/operations/prep/image'],
+            ['POST', '/assistant/mcp/operations/prep/decision'],
+        ])
+        expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+            group: image.group, review_hash: image.review_hash, approve: true, save_studio_draft: true,
+        })
+        await expect(api.listMcpOperations(undefined, undefined, 'different')).rejects.toMatchObject({ status: 502 })
+        await expect(api.saveMcpStudioDraft(item)).rejects.toMatchObject({ status: 502 })
+    })
+
     it('manages permissions and reviews through the signed-in workspace alone', async () => {
         const workspace = '11111111-1111-4111-8111-111111111111'
         const api = apiService.withWorkspace(workspace)

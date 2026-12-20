@@ -21,7 +21,7 @@ import { AssistantStudioButton } from './AssistantStudioButton'
 import { createWorkspaceTestState, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { grid, type Identity, type Library, type StudioApi, type VisualState } from './studioModel'
 
-const artwork: Record<string, string> = { cover, blue, body, faces, poses }
+const artwork: Record<string, string> = { cover, blue, body, faces, poses, received: poses }
 const balance = creditFixture()
 balance.prices.images[gptProfile.model_id].reference_prices = {
     scene: [2, 3, 4], '16:9': [4, 5, 6], '3:4': [4, 5, 6], '1:1': [4, 5, 6],
@@ -30,6 +30,8 @@ const model = { ...gptProfile, supports_image_edit: true }
 const workspaceId = '11111111-1111-4111-8111-111111111111'
 const unavailable = async () => { throw new Error('No connected account in this story.') }
 const api: StudioApi = {
+    listMcpOperations: async () => ({ operations: [], next_cursor: null }),
+    getMcpStudioPreview: unavailable, decideMcpOperation: unavailable, saveMcpStudioDraft: unavailable,
     listImageJobs: async () => ({ items: [], limit: 24, offset: 0 }),
     listWorkspaceMedia: async () => ({
         items: Object.keys(artwork).map(asset_id => ({
@@ -59,24 +61,27 @@ function initial(): Library {
     }
 }
 
-function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' | 'assistant' }) {
+function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'failed' | 'conflict' | 'assistant' | 'imports' }) {
     const { t, i18n: locale } = useTranslation()
     const [open, setOpen] = useState(true)
     const [workspace] = useState(() => createWorkspaceTestState({ api: apiService, selectedWorkspaceId: workspaceId }))
     const [identity, setIdentity] = useState<Identity>({ name: 'Mara', race: 'Cartographer', description: '' })
-    const [library, setLibrary] = useState<Library>(() => state === 'empty' ? { primary_asset_id: null } : initial())
+    const [library, setLibrary] = useState<Library>(() => state === 'empty' ? { primary_asset_id: null }
+        : state === 'imports' ? { ...initial(), drafts: [{ asset_id: 'received', kind: 'poses', label: '', cells: grid(3, 1) }] }
+            : initial())
+    const cardId = state === 'imports' ? 'mara' : null
     const [url, setUrl] = useState<string | undefined>(state === 'empty' ? undefined : ownedImageUrl('cover'))
     const [pending, setPending] = useState(true)
     const noop = () => {}
     const clear = () => setPending(false)
     const visual: VisualState = {
-        id: null, api, workspaceId, library, saved: { ...library, revision: 0 },
+        id: cardId, api, workspaceId, library, saved: { ...library, revision: 0 },
         saving: state === 'busy', loading: false, dirty: false, pending: undefined, undo: undefined,
         problem: !pending ? undefined : state === 'conflict' ? 'conflict' : state === 'failed' ? 'loadFailed' : undefined,
         reload: clear, discard: clear, choose: noop, retry: async () => true, attach: async () => true,
         undoChange: async () => false, redoChange: async () => false,
         write: async (next, coverUrl) => {
-            setLibrary(next)
+            setLibrary({ ...next, drafts: next.drafts?.filter(draft => !next.resources?.some(r => r.asset_id === draft.asset_id)) })
             if (coverUrl !== undefined) setUrl(coverUrl ?? undefined)
             return true
         },
@@ -89,7 +94,7 @@ function Demo({ state }: { state: 'empty' | 'ready' | 'busy' | 'readOnly' | 'fai
                 {open && <AssistantStudioDialog key={locale.language} character={{ ...identity, visual: { ...visual, id: 'mara' }, cardId: 'mara', cover: url,
                     readOnly: false, persona: false, submitting: false, onIdentity: noop, onSave: noop }}
                     idea={idea} onClose={() => setOpen(false)} />}
-            </div> : <CharaStudio {...identity} visual={visual} cardId={null} cover={url} readOnly={state === 'readOnly'}
+            </div> : <CharaStudio {...identity} visual={visual} cardId={cardId} cover={url} readOnly={state === 'readOnly'}
                 persona={false} submitting={false} guided={false} onGuided={noop} onChatHost={noop} onIdentity={setIdentity}
                 onBack={noop} onHome={noop} onSave={noop} onDirty={noop} onSuggestion={noop} />}
         </main>
@@ -131,6 +136,13 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const VisualSheet: Story = {}
+export const ClientDrafts: Story = {
+    args: { state: 'imports' },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement)
+        await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.imports.title') + ' (1)' }))
+    },
+}
 export const AssistantReview: Story = { args: { state: 'assistant' } }
 export const Empty: Story = { args: { state: 'empty' } }
 export const Busy: Story = { args: { state: 'busy' } }

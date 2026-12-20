@@ -157,7 +157,7 @@ export function useCharacterVisual(cardId: string | null, workspaceId: string | 
             // A stale whole-library write must never replay over a newer list.
             // Its candidate stays open in the editor. A primary-only retry is
             // safe because it preserves both collections, even on old clients.
-            const full = staged?.cover !== undefined || staged?.library.resources || staged?.library.templates
+            const full = staged?.cover !== undefined || staged?.library.resources || staged?.library.templates || staged?.library.drafts
             set({ id: cardId, workspaceId, staged: full ? undefined : staged, reconcileCover: true })
         },
         attach: (id: string) => staged ? save(id, staged, 'attach') : Promise.resolve(true),

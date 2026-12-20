@@ -1,5 +1,7 @@
 # Chara Studio
 
+[**Imágenes del cliente por MCP · MWA-26**](../mcp_server/15_chara_studio.md) · Entrega independiente de los asistentes. En una ficha guardada, abre **Borradores de imagen por MCP** para comprobar la lámina con guías de recorte y guardarla en privado.
+
 **19 de diciembre de 2026 · [MW-38](https://arz.youtrack.cloud/issue/MW-38) · Uso desde el asistente general y el de ficha.**
 
 [**Reporte de asistentes**](16_reporte_asistentes.md) · [**Plan, alcance y pruebas**](15_plan_asistentes.md) · [Estudio independiente · MW-32](https://arz.youtrack.cloud/issue/MW-32)

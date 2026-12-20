@@ -45,13 +45,20 @@ export function readCharacterVisual(value: unknown): CharacterVisual | null {
     const { primary_asset_id, revision: version } = value as Record<string, unknown>
     if (!revision(version) || (primary_asset_id !== null &&
         (typeof primary_asset_id !== 'string' || !ASSET_ID.test(primary_asset_id)))) return null
-    const { resources, templates } = value as CharacterVisual
+    const { resources, templates, drafts } = value as CharacterVisual
     if (resources !== undefined && (!Array.isArray(resources) || !resources.every(resource)
         || new Set(resources.map(item => item.asset_id)).size !== resources.length
         || primary_asset_id && !resources.some(item => item.asset_id === primary_asset_id))) return null
     if (templates !== undefined && (!Array.isArray(templates) || !templates.every(template)
         || new Set(templates.map(item => item.id)).size !== templates.length)) return null
-    return { primary_asset_id, revision: version, ...(resources && { resources }), ...(templates && { templates }) }
+    if (drafts !== undefined) {
+        if (!Array.isArray(drafts) || !drafts.every(resource)) return null
+        const ids = new Set(drafts.map(image => image.asset_id))
+        if (ids.size !== drafts.length || primary_asset_id && ids.has(primary_asset_id)
+            || resources?.some(image => ids.has(image.asset_id))) return null
+    }
+    return { primary_asset_id, revision: version, ...(resources && { resources }), ...(templates && { templates }),
+        ...(drafts && { drafts }) }
 }
 
 export function readSceneReferences(value: unknown): SceneReference[] | undefined {

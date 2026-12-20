@@ -1,4 +1,4 @@
-export const CREDIT_POLICY = 'credits.3'
+export const CREDIT_POLICY = 'credits.4'
 
 export interface CreditPeriod {
     id: string

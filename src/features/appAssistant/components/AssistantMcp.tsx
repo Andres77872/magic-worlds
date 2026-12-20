@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Plug } from 'lucide-react'
 import { Button, Modal, SwitchRow } from '@/ui/primitives'
 import type { ApiService } from '@/infrastructure/api'
+import { studioReview } from '@/infrastructure/api/appAssistantToolsContract'
+import { PendingImage } from '@/features/charaStudio/StudioImports'
 import type { AppAssistantTools, AppToolCapabilities, AssistantToolsets, McpAccess, McpGroup, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { MCP_ONLY_GROUPS, TOOLSET_SOURCES } from '@/shared/types/appAssistantTools.types'
 import { useAssistantPages } from '../hooks/useAssistantPages'
@@ -10,7 +12,7 @@ import { isMcpEditGroup, mcpDependencyMet, withoutMcpGroup } from '../toolCatalo
 import { AssistantPageControls } from './AssistantPageControls'
 import { AssistantToolGroup } from './AssistantToolGroup'
 
-type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation'>
+type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation' | 'getMcpStudioPreview'>
 type Group = keyof AssistantToolsets
 type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean }
 
@@ -144,6 +146,7 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
     const page = useAssistantPages(load, { immediate: true })
     const rows = page.value?.operations
     const [confirmed, setConfirmed] = useState<string[]>([])
+    const [preview, setPreview] = useState<string>()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState(false)
     const decide = async (item: McpOperation, approve: boolean) => {
@@ -160,18 +163,26 @@ function Reviews({ api, disabled }: { api: Api; disabled: boolean }) {
         {page.loading && <p role="status">{copy('loading')}</p>}
         {rows?.length === 0 && !page.loading && <p>{copy(page.previous || page.next ? 'emptyPage' : 'empty')}</p>}
         {rows?.map(row => {
+            const image = studioReview(row)
             const deletes = row.changes.some(c => c.op === 'delete')
             const checked = confirmed.includes(row.review_hash)
             return <article key={row.review_hash} className="space-y-3 rounded-lg bg-ink-700 p-4">
                 <h4 className="break-words font-semibold">{row.title ?? row.target.kind}</h4>
                 <p className="break-all font-mono text-caption">{row.target.kind} · {row.target.id ?? copy('create')}</p>
-                {row.group === 'cards_edit' && <p>{copy(row.target.id ? 'draft' : 'created')}</p>}
+                {image ? <div className="space-y-2">
+                    <p>{t('charaStudio.imports.help')}</p>
+                    <Button variant="secondary" size="sm" aria-expanded={preview === row.review_hash}
+                        onClick={() => setPreview(preview === row.review_hash ? undefined : row.review_hash)}>
+                        {t('charaStudio.imports.preview')} · {t('charaStudio.' + image.kind)} · {image.width} × {image.height}
+                    </Button>
+                    {preview === row.review_hash && <PendingImage api={api} item={row} />}
+                </div> : row.group === 'cards_edit' && <p>{copy(row.target.id ? 'draft' : 'created')}</p>}
                 {row.group === 'lorebooks_edit' && row.target.id && <p>{copy('lorebookDraft')}</p>}
                 {(row.group === 'collections_edit' || row.group === 'collection_members_edit') && <p>{copy('organizes')}</p>}
                 {row.expires_at && <p className="text-caption text-parchment-300">
                     {t('appAssistantTools.mcp.expires', { date: new Date(row.expires_at).toLocaleString(i18n.language) })}
                 </p>}
-                {row.changes.map((change, index) => <div key={index} className="space-y-1">
+                {!image && row.changes.map((change, index) => <div key={index} className="space-y-1">
                     <p className="break-all font-mono">{[change.op, change.id, change.field].filter(Boolean).join(' · ')}</p>
                     {(['before', 'after'] as const).map(key => <div key={key}>
                         <span className="text-caption text-parchment-300">{copy(key)}</span>

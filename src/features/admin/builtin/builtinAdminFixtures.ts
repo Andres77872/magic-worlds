@@ -1,4 +1,5 @@
 import type { OperatorCatalog, OperatorOffer, PublicationReview } from '@/shared/types/builtinAdmin.types'
+import { CREDIT_POLICY } from '@/shared/types/credits.types'
 
 export const emptyImpact = { profiles: 0, defaults: 0, preferences: 0, chats: 0, pending: 0, voices: 0 }
 export const cardOffer: OperatorOffer = {
@@ -21,7 +22,7 @@ export const textOffer: OperatorOffer = {
     capabilities: ['chat', 'streaming', 'feature=chat_character'], rates: [{ variant: 'chat_character', unit: 'credits', amounts: [2] }],
 }
 export const operatorCatalog: OperatorCatalog = {
-    revision: 'e'.repeat(64), deployment: 'f'.repeat(64), policy_revision: 'credits.3',
+    revision: 'e'.repeat(64), deployment: 'f'.repeat(64), policy_revision: CREDIT_POLICY,
     rows: [cardOffer, songOffer, textOffer,
         { ...cardOffer, provider_name: textOffer.provider_name, provider_id: textOffer.provider_id, status: 'missing_credential' },
         { ...songOffer, provider_name: textOffer.provider_name, provider_id: textOffer.provider_id, model_key: 'lyria_4',

@@ -9,6 +9,7 @@ import type { useCharacterVisual } from '@/features/creation/character/useCharac
 
 type CharacterMedia = ReturnType<typeof useCharacterVisual>
 export type StudioApi = Pick<NonNullable<CharacterMedia['api']>,
+    'listMcpOperations' | 'getMcpStudioPreview' | 'decideMcpOperation' | 'saveMcpStudioDraft' |
     'generateCardPortrait' | 'getImageJob' | 'getCreditReceipt' | 'waitForImageJob' | 'listImageJobs' | 'listWorkspaceMedia' |
     'uploadCardImage' | 'getCharacterChatMessages' | 'refreshCharacterChatImages' | 'generateChatMessageImage' | 'listChatMessageImages'>
 export type VisualState = Omit<CharacterMedia, 'api'> & { api: StudioApi | null }
@@ -16,6 +17,10 @@ export type Library = Omit<CharacterVisual, 'revision'>
 export type Ratio = '1:1' | '16:9' | '3:4'
 export type Destination = 'link' | 'cover' | 'primary'
 export type Template = Omit<VisualTemplate, 'id'> & { id?: string }
+
+/** A whole Studio canvas, before any single-cell edit or manual choice. */
+export const canvasRatio = (slot: Template): Ratio =>
+    slot.columns > slot.rows || slot.kind === 'scene' ? '16:9' : '3:4'
 
 export interface Identity {
     name: string

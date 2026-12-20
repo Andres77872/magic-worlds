@@ -9,6 +9,7 @@ const policy = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, card
 
 function service(settings: McpAccess = access, operations: McpOperation[] = []) {
     return {
+        getMcpStudioPreview: vi.fn(),
         getMcpAccess: vi.fn().mockResolvedValue(settings),
         saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
         listMcpOperations: vi.fn().mockResolvedValue({ operations, next_cursor: null }),
@@ -18,6 +19,35 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
 }
 
 describe('Assistant MCP connections', () => {
+    it('fetches a Studio image on demand and releases the private preview when closed', async () => {
+        const image: McpOperation = {
+            preparation_id: 'prep', group: 'cards_edit', review_hash: 'a'.repeat(64), state: 'pending',
+            target: { kind: 'character', id: 'mara' },
+            changes: [{ field: 'chara_studio_draft', before: null, after: {
+                width: 1600, height: 900, template: 'poses', sha256: 'b'.repeat(64),
+            } }],
+        }
+        const api = service({ ...access, groups: ['cards_read', 'cards_edit'] }, [image])
+        api.getMcpStudioPreview.mockResolvedValue(new Blob(['review'], { type: 'image/png' }))
+        const revoke = vi.fn()
+        vi.stubGlobal('URL', class extends URL {
+            static createObjectURL = () => 'blob:review'
+            static revokeObjectURL = revoke
+        })
+        try {
+            render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+            fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+            const preview = await screen.findByRole('button', { name: /Preview image.*1600 × 900/ })
+            expect(api.getMcpStudioPreview).not.toHaveBeenCalled()
+            fireEvent.click(preview)
+            expect(await screen.findByRole('img', { name: 'Poses' })).toHaveAttribute('src', 'blob:review')
+            expect(api.getMcpStudioPreview).toHaveBeenCalledWith(image)
+            fireEvent.click(preview)
+            expect(revoke).toHaveBeenCalledWith('blob:review')
+            expect(api.decideMcpOperation).not.toHaveBeenCalled()
+        } finally { vi.unstubAllGlobals() }
+    })
+
     it('shows the MCP name and actions without changing the shared selection', async () => {
         const api = service({ ...access, groups: ['cards_read'] })
         render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)

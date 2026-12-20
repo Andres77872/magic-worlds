@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import type { SheetCell, SheetMarker, StudioCandidate, VisualResource, VisualSuggestion } from '@/shared'
 import type { FaceLayout } from './faceLayout'
 import type { PreviewMode } from './ImageCanvas'
-import type { Ratio, Template } from './studioModel'
+import { canvasRatio, type Ratio, type Template } from './studioModel'
 
 export type Proposal = { id: string; candidate: StudioCandidate; expressionName?: string }
 export type Attempt = import('@/features/imageProfiles/portraitSubmission').PortraitAttempt
@@ -69,10 +69,10 @@ export function newDraft({ slot, source, recovered }: EditorTarget, suggestion?:
         support: recovered ? recovered.candidate.references?.find(ref => ref.usage === 'identity')?.asset_id ?? '' : identity,
         pendingRecipe: repeat && sheet ? {
             direction: suggestion.instruction, style: '', expressions: source?.expression_names,
-            ratio: slot.columns > slot.rows ? '16:9' : '3:4',
+            ratio: canvasRatio(slot),
         } : undefined,
         ratio: source?.cells?.length ? slot.kind === 'expressions' ? '1:1' : '3:4'
-            : slot.columns > slot.rows || slot.kind === 'scene' ? '16:9' : '3:4',
+            : canvasRatio(slot),
         selected: suggestion?.position ?? recovered?.candidate.position, suggestion,
     }
 }
