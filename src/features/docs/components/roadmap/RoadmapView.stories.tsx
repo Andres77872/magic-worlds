@@ -50,7 +50,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The Docs Roadmap view: a dated header with the no-dates promise, Novel Studio and Chara Studio with what exists today kept apart from their ordered phases, then every product area under one status. Status always pairs an icon shape with its label; ember marks work in progress, verdant what is available, amber what this version keeps off. Copy follows the locale toolbar; availability follows this build\'s feature flags.',
+                    'The Roadmap separates current capabilities from planned work for Story Studio, Chara Studio, assistant tools and content safety. It also lists product areas and completed changes. Ember marks work in progress, verdant marks built features and amber marks unavailable features. Each status has a label and icon.',
             },
         },
     },
@@ -72,6 +72,7 @@ export const NoMatches: Story = { args: { query: 'a term the roadmap never uses'
 
 /** Side-by-side width: the panel's container query keeps one column. */
 export const NovelStudioNarrow: Story = {
+    name: 'Story Studio narrow',
     render: () => <InitiativeDemo id="novels" width={540} />,
     parameters: { controls: { disable: true }, layout: 'centered' },
 }

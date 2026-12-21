@@ -14,6 +14,7 @@ import { ArrowDown, ArrowUpRight, MapPin, MousePointerClick, Palette } from 'luc
 import { Badge, Button, Callout, Card, Eyebrow, Icon, IconTile, PageHeader, Tag } from '@/ui/primitives'
 import { CopyableBlock } from '../CopyableBlock'
 import { HighlightText } from '../HighlightText'
+import { AvailabilityNote } from '../guide/GuideBlocks'
 import { matchesDocsQuery, useDocsQuery } from '../docsQuery'
 import { CharaStudioExamples } from './CharaStudioExamples'
 import { CharaStudioLayouts } from './CharaStudioLayouts'
@@ -140,6 +141,7 @@ function WorkflowCard({ workflow, labels, hidden }: {
                     <p className="m-0 mt-1.5 font-ui text-body text-fg-muted">
                         <HighlightText text={workflow.summary} />
                     </p>
+                    {workflow.note && <AvailabilityNote note={workflow.note} className="mt-2" />}
                 </div>
             </div>
 
@@ -301,6 +303,7 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio, onOpenMcp }: 
                     className="flex min-w-0 scroll-mt-8 flex-col gap-5"
                 >
                     <SectionHeading anchor={CHARA_STUDIO_ANCHORS[id]} section={guide.sections[id]} />
+                    {id === 'skill' && guide.assistantNote && <AvailabilityNote note={guide.assistantNote} />}
                     {show[id] && id === 'examples' && <CharaStudioExamples guide={guide} />}
                     {show[id] && id === 'layouts' && <CharaStudioLayouts guide={guide} matches={visible.templates} />}
                     {show[id] && id === 'skill' && <CharaStudioSkill guide={guide} onOpenMcp={onOpenMcp} />}

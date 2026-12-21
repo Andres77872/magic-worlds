@@ -9,7 +9,10 @@ import { useImageGenerationProfile } from '@/features/imageProfiles/useImageGene
 import { OwnedImagePickerDrawer } from '@/features/gallery/media/components/OwnedImagePickerDrawer'
 import { Button, Callout, Icon, IconButton, cx } from '@/ui/primitives'
 import type { ImageJobPublic, VisualResource, VisualSuggestion } from '@/shared'
-import { BASICS, EXTRA, assetFromUrl, belongsTo, preset, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
+import { IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
+import { BASICS, EXTRA, assetFromUrl, belongsTo, preset, readsFaces, resource, resourcesOf, templateFor, type StudioProps, type Template } from './studioModel'
+import { StudioDropContext, dropRole, readDrop, useImageDrag, type DropProblem } from './imageDrop'
+import { inspectFaceFile } from './faceLayout'
 import { StudioFooter, VisualSheet } from './VisualSheet'
 import { IdentityDialog, ReferenceDialog, StudioHistory, TemplateDialog } from './StudioDialogs'
 import { DraftDrawer } from './StudioImports'
@@ -47,6 +50,11 @@ function StudioSession(studio: StudioProps) {
     const [exitAction, setExitAction] = useState<() => void>()
     const [visit, setVisit] = useState(0)
     const [notice, setNotice] = useState<string>()
+    const { drag, over, hover } = useImageDrag()
+    const [uploading, setUploading] = useState<{ key: string; preview?: string }>()
+    const [dropProblem, setDropProblem] = useState<DropProblem>()
+    const dropFlight = useRef<AbortController | null>(null)
+    useEffect(() => () => dropFlight.current?.abort(), [])
     const header = useRef<HTMLHeadingElement>(null)
     const { library, workspaceId } = visual
     const images = resourcesOf(library)
@@ -101,7 +109,14 @@ function StudioSession(studio: StudioProps) {
         if (preparationDirty || editing && editor && unfinished(editor)) setExitAction(() => next)
         else next()
     }
+    const cancelDrop = () => {
+        dropFlight.current?.abort()
+        dropFlight.current = null
+        setUploading(undefined)
+        setDropProblem(undefined)
+    }
     const back = () => {
+        cancelDrop()
         setTarget(undefined)
         setScene(false)
         onSuggestion(undefined)
@@ -109,6 +124,7 @@ function StudioSession(studio: StudioProps) {
     }
     const open = (next: Target, replace = false) => {
         if (replace) setDrafts(current => new Map(current).set(slotKey(next.slot), newDraft(next)))
+        cancelDrop()
         setDialog(undefined)
         setNotice(undefined)
         setVisit(v => v + 1)
@@ -159,11 +175,74 @@ function StudioSession(studio: StudioProps) {
         open({ slot, source, recovered: result }, true)
     }
     const showChat = () => {
+        cancelDrop()
         setTarget(undefined)
         setScene(false)
         setNotice(undefined)
         onSuggestion(undefined)
         onGuided(true)
+    }
+    /** Open a dropped image in the template it landed on. `sheet` is a new file that already shows the eight faces. */
+    const settle = (slot: Template, id: string, sheet = false) => {
+        const saved = images.find(image => image.asset_id === id)
+        const home = saved && templateFor(saved, library, t)
+        const role = sheet && !saved ? 'source' : dropRole(slot, saved, home)
+        if (!role) {
+            // A saved sheet keeps its positions. It opens where it belongs.
+            if (home) open({ slot: home, source: saved }, true)
+            return
+        }
+        const next: Target = role === 'source' ? { slot, source: saved ?? resource(id, slot) } : { slot }
+        setDrafts(current => new Map(current).set(slotKey(slot),
+            { ...newDraft(next), ...(role === 'reference' && { support: id }), ...(!saved && { dropped: id }) }))
+        open(next)
+    }
+    const upload = async (slot: Template, file: File) => {
+        const api = visual.api
+        if (!api || dropFlight.current) return
+        const controller = new AbortController()
+        dropFlight.current = controller
+        const preview = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : undefined
+        setUploading({ key: slotKey(slot), preview })
+        try {
+            const [result, faces] = await Promise.all([api.uploadCardImage(file, { signal: controller.signal }),
+                readsFaces(slot) ? inspectFaceFile(file) : undefined])
+            if (controller.signal.aborted) return
+            if (typeof result.asset_id !== 'string' || !result.asset_id.trim()) throw new Error('Invalid image upload result')
+            settle(slot, result.asset_id, !!faces)
+        } catch {
+            if (!controller.signal.aborted) setDropProblem('failed')
+        } finally {
+            if (preview) URL.revokeObjectURL(preview)
+            if (dropFlight.current === controller) {
+                dropFlight.current = null
+                setUploading(undefined)
+            }
+        }
+    }
+    const dropImage = (slot: Template, transfer: DataTransfer) => {
+        const dropped = readDrop(transfer)
+        setDropProblem(undefined)
+        if (!dropped) return
+        if ('problem' in dropped) {
+            setDropProblem(dropped.problem)
+            return
+        }
+        const previous = drafts.get(slotKey(slot))
+        const start = () => {
+            if ('file' in dropped) void upload(slot, dropped.file)
+            else settle(slot, dropped.assetId)
+        }
+        // Ask before the upload, so a kept edit never costs a file transfer.
+        if (previous && (unfinished(previous) || previous.proposal || previous.retry)) setExitAction(() => start)
+        else start()
+    }
+    const dropReady = !readOnly && !locked && !visual.loading && !uploading && !dialog && !exitAction && !profile.keyPrompt
+    const roleFor = (slot: Template) => {
+        if (!drag || !dropReady) return
+        if (drag.kind === 'file') return visual.api ? dropRole(slot) : undefined
+        const saved = images.find(image => image.asset_id === drag.assetId)
+        return saved ? dropRole(slot, saved, templateFor(saved, library, t)) : undefined
     }
     const { back: canUndo, forward: canRedo, problem, staged, saving } = visual
     const pending = !!(staged && studio.cardId && !saving)
@@ -181,7 +260,8 @@ function StudioSession(studio: StudioProps) {
         const success = await (redo ? visual.redoChange() : visual.undoChange())
         if (success) { clear(key); back(); setNotice(t(redo ? 'charaStudio.redone' : 'charaStudio.undone')) }
     }
-    return <ImageRequestContext.Provider value={imagePool}><section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50',
+    return <ImageRequestContext.Provider value={imagePool}><StudioDropContext.Provider
+        value={{ drag, over, hover, uploading, role: roleFor, drop: dropImage }}><section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50',
         !root && !preparing && 'lg:min-h-0')} aria-label={t('charaStudio.title')}>
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-line px-2 py-2 sm:gap-2 sm:px-6 sm:py-3 lg:px-8 lg:py-4">
             <div className="flex min-w-0 items-center gap-1 sm:gap-3">
@@ -222,6 +302,11 @@ function StudioSession(studio: StudioProps) {
             {visual.loading ? t('chatImages.visual.loading') : saving ? t('common.saving') : notice ?? t('charaStudio.draftHelp')}
         </p>}
         {studio.error && <Callout role="alert" tone="warning">{studio.error}</Callout>}
+        {dropProblem && <Callout role="alert" tone="warning" action={<IconButton label={t('charaStudio.close')}
+            onClick={() => setDropProblem(undefined)}><Icon icon={X} size={16} /></IconButton>}>
+            {/* The same limit the upload enforces, in the unit the guide uses. */}
+            {t('charaStudio.drop.' + dropProblem, { max: IMAGE_UPLOAD_MAX_BYTES / 1024 / 1024 })}
+        </Callout>}
         {(problem || pending) && <Callout tone="warning" role="alert">
             <div className="flex flex-wrap items-center gap-3">
                 {t(studio.assistant && problem === 'createdPending' ? 'charaStudio.assistant.linkPending'
@@ -250,7 +335,7 @@ function StudioSession(studio: StudioProps) {
                         onOpen={(slot, image) => open(findTarget(slot, image), !!image)} onGallery={() => setDialog('gallery')}
                         onHistory={() => setDialog('history')} onAdd={() => setDialog('template')} />
                     <StudioFooter studio={studio} onReference={() => setDialog('reference')}
-                        onTest={() => { if (guided) onGuided(false); setNotice(undefined); setScene(true) }}
+                        onTest={() => { cancelDrop(); if (guided) onGuided(false); setNotice(undefined); setScene(true) }}
                         onSave={() => studio.name.trim() && studio.race.trim() ? studio.onSave() : setDialog('required')} />
                 </>}
         <ConfirmDialog visible={!!exitAction} variant="danger"
@@ -286,5 +371,5 @@ function StudioSession(studio: StudioProps) {
                 const existing = images.find(item => item.asset_id === id)
                 open(existing ? { slot: templateFor(existing, library, t), source: existing } : { slot, source: resource(id, slot) }, true)
             }} />}
-    </section></ImageRequestContext.Provider>
+    </section></StudioDropContext.Provider></ImageRequestContext.Provider>
 }

@@ -42,6 +42,8 @@ export interface EditorDraft {
     zoom?: boolean
     retry?: Attempt
     suggestion?: VisualSuggestion
+    /** A new upload dropped on this template. While it is the selected image, the editor offers its other use. */
+    dropped?: string
     /** Sheet-wide directions and uncertain requests never replace the single-cell edit. */
     recipe?: SheetRecipe
     /** A cancelled dialog can be resumed, but its fields must never be saved with an older render. */

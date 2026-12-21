@@ -32,7 +32,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The Docs MCP view (#/docs?view=mcp): remote Streamable HTTP endpoint with one-click copy, connection guides for Claude, Codex/ChatGPT, and Gemini, the 8 real MCP tool groups separated into read-only and human-approved writes, explicit limits, 6 copyable example workflows, and workspace permission/review controls. Arcane accents mark AI-side delegation and approval flows; copy follows the locale toolbar.',
+                    'The MCP guide covers setup, shared tools, limits and example workflows. Authors can review changes themselves or allow connected apps to approve their own proposals per workspace. Arcane accents mark edits and approvals. The locale toolbar changes the guide language.',
             },
         },
     },

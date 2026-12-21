@@ -4,6 +4,7 @@ import { Braces, Check, ChevronDown, Clock3, Plug } from 'lucide-react'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { Badge, Button, Icon, cx } from '@/ui/primitives'
 import { formatApiDateTime } from '@/utils/time'
+import { mcpIntentKey } from '../toolCatalog'
 
 const prefix = 'appAssistantTools.mcp.'
 
@@ -17,7 +18,7 @@ export function McpIntent({ group, action, kind, count }: Description) {
     const { t } = useTranslation()
     const subject = kind === 'collection' ? t(prefix + 'collection')
         : t('appAssistant.focusKinds.' + (kind === 'adventure_template' ? 'adventure' : kind))
-    const intent = group === 'collections_edit' && action === 'create' ? 'createCollection' : action ?? 'edit'
+    const intent = mcpIntentKey(group, action)
     return <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
             <span className="font-semibold text-parchment-50">{t(prefix + 'intent.' + intent)}</span>

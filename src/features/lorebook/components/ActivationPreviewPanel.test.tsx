@@ -126,7 +126,7 @@ describe('ActivationPreviewPanel', () => {
 it('compares without writing and prepares a question without the prompt, sample or another book’s entries', async () => {
     const data = { ...response(), promptPreview:'Private context', sources:[],
         results: [{...response().results[0], reasonCode:'missing_secondary'}, {...response().results[0], entryId:'foreign',lorebookId:'other'}] }
-    const simulateLore = vi.fn().mockResolvedValue({version:2, before:data, after:data, frozen:false, hypothetical:false})
+    const simulateLore = vi.fn().mockResolvedValue({before:data, after:data, frozen:false, hypothetical:false})
     const onEvidence = vi.fn()
     const workspace = createWorkspaceTestState({ api:{simulateLore} })
     render(<WorkspaceTestProvider state={workspace}><ActivationPreviewPanel unchanged={false} lorebook={book} onEvidence={onEvidence} /></WorkspaceTestProvider>)

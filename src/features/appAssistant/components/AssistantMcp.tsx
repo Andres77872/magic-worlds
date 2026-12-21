@@ -12,7 +12,7 @@ import { isMcpEditGroup, mcpDependencyMet, withoutMcpGroup } from '../toolCatalo
 import { AssistantPageControls } from './AssistantPageControls'
 import { AssistantToolGroup } from './AssistantToolGroup'
 
-type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation' | 'getMcpStudioPreview'>
+type Api = Pick<ApiService, 'getMcpAccess' | 'saveMcpAccess' | 'listMcpOperations' | 'decideMcpOperation' | 'getMcpStudioPreview' | 'getMcpResourcePreview'>
 type Group = keyof AssistantToolsets
 type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabilities; disabled?: boolean; workspaceName?: string }
 
@@ -74,16 +74,17 @@ function Connections({ api, policy, capabilities, disabled, workspaceName, onClo
             : key === 'novels_read' ? scope : access.novel_scope })
     }
     // Collection groups have no Assistant switch, but listing a collection names its cards.
-    // Accepting follows the edit groups it is shared with.
-    const offered = (key: McpGroup) => key === 'changes_accept' || (isMcpOnly(key)
-        ? policy.toolsets.cards_read && capabilities.sources.includes('library')
+    // Creating resources follows resource reading. Accepting follows the edit groups it is shared with.
+    const offered = (key: McpGroup) => key === 'changes_accept' || (key === 'resources_create'
+        ? policy.toolsets.resources_read && capabilities.sources.includes('resources')
+        : isMcpOnly(key) ? policy.toolsets.cards_read && capabilities.sources.includes('library')
         : policy.toolsets[key] && capabilities.sources.includes(TOOLSET_SOURCES[key])
             && (key !== 'cards_edit' || capabilities.cards_edit) && (key !== 'lorebooks_edit' || capabilities.lorebooks_edit))
     const switchFor = (key: McpGroup) => {
         const checked = access?.groups.includes(key) ?? false
         const available = offered(key)
         const needs = !mcpDependencyMet(key, access?.groups ?? [])
-        const unavailable = isMcpOnly(key) ? copy('needsCards') : copy('disabled')
+        const unavailable = key === 'resources_create' ? copy('needsResources') : isMcpOnly(key) ? copy('needsCards') : copy('disabled')
         return <AssistantToolGroup key={key} mcp group={key} checked={checked}
             disabled={busy || disabled || !checked && (!available || needs)}
             description={!available ? unavailable : needs ? copy(key === 'changes_accept' ? 'needsEdit' : 'needsRead') : undefined}
@@ -110,6 +111,13 @@ function Connections({ api, policy, capabilities, disabled, workspaceName, onClo
                 <p>{copy('collectionsHint')}</p>
                 <div className="grid items-start gap-2 sm:grid-cols-2">
                     {collectionGroups.map(switchFor)}
+                </div>
+            </section>
+            <section aria-labelledby="mcp-resources" className="space-y-2">
+                <h4 id="mcp-resources" className="font-semibold text-parchment-50">{copy('resources')}</h4>
+                <p>{copy('resourcesHint')}</p>
+                <div className="grid items-start gap-2 sm:grid-cols-2">
+                    {switchFor('resources_create')}
                 </div>
             </section>
             <section aria-labelledby="mcp-accept" className="space-y-2">

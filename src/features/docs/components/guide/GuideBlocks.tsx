@@ -5,11 +5,11 @@
  */
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Check, CirclePause, Copy, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Check, CirclePause, Copy, Link2, ShieldCheck } from 'lucide-react'
 import { Badge, Button, Callout, Card, Icon, IconTile, Tag, cx } from '@/ui/primitives'
 import { writeClipboardText } from '@/ui/components/common/clipboard'
 import { HighlightText } from '../HighlightText'
-import type { DocsContent, DocsTone, GuideItem } from '../docsContent'
+import type { DocsMcpGuide, DocsTone, GuideItem } from '../docsContent'
 
 export function AvailabilityNote({ note, className }: { note: string; className?: string }) {
     return (
@@ -70,11 +70,11 @@ export function FeatureGrid({ items, tone, columns = 'md:grid-cols-2', sectionNo
     )
 }
 
-export function ConnectorAddress({ mcp }: { mcp: DocsContent['mcp'] }) {
+export function ConnectorAddress({ mcp }: { mcp: DocsMcpGuide }) {
     const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
     const copy = async () => {
         try {
-            await writeClipboardText(mcp.address.body)
+            await writeClipboardText(mcp.address)
             setStatus('copied')
         } catch {
             setStatus('failed')
@@ -84,7 +84,7 @@ export function ConnectorAddress({ mcp }: { mcp: DocsContent['mcp'] }) {
     return (
         <Callout
             className="flex-wrap"
-            icon={<Icon icon={mcp.address.icon} size={18} />}
+            icon={<Icon icon={Link2} size={18} />}
             action={
                 <Button size="sm" variant="secondary" onClick={copy}
                     iconLeft={<Icon icon={status === 'copied' ? Check : Copy} size={16} />}>
@@ -92,9 +92,9 @@ export function ConnectorAddress({ mcp }: { mcp: DocsContent['mcp'] }) {
                 </Button>
             }
         >
-            <span className="font-semibold text-fg"><HighlightText text={mcp.address.title} /></span>
+            <span className="font-semibold text-fg"><HighlightText text={mcp.addressTitle} /></span>
             <span className="mt-1 block select-all font-mono text-label wrap-anywhere">
-                <HighlightText text={mcp.address.body} />
+                <HighlightText text={mcp.address} />
             </span>
             {status === 'failed' && <p role="status" className="mt-1 text-amber-500">{mcp.copyFailed}</p>}
         </Callout>

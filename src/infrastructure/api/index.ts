@@ -60,7 +60,7 @@ import { isCardSourceStatusList } from './cardSourceStatusContract'
 import type { CardIdentity, CardSourceStatusList } from '@/shared/types/workspace.types'
 import { assertFeatureEnabled, assertContentTypeFeatureEnabled, assertLlmFeatureEnabled, isContentTypeFeatureEnabled, isTaskFeatureEnabled, isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { verifyAssistantTurn } from './assistantContract'
-import { isAppToolCapabilities, isAppContentPage, isAppToolPreferences, isMcpAccess, isMcpOperation, studioReview } from './appAssistantToolsContract'
+import { isAppToolCapabilities, isAppContentPage, isAppToolPreferences, isMcpAccess, isMcpOperation, resourceReview, studioReview } from './appAssistantToolsContract'
 import type { McpAccess, McpOperation, McpOperationPage } from '@/shared/types/appAssistantTools.types'
 import type { AppAssistantTools, AppContentPage, AppReadTool, AppToolCapabilities, AppToolPreferences, AssistantContentKind } from '@/shared/types/appAssistantTools.types'
 import { verifyNovelAssistantTurnState } from './novelAssistantControlContract'
@@ -3956,9 +3956,9 @@ class ApiService {
 
     async simulateLore(book: Lorebook, sample: string, targetKind: SimulationTarget, targetId: string | null) {
         this.assertLorebooksEnabled()
-        const result = await this.authenticatedRequest<unknown>('/lorebooks/activation-preview/v2', this.getStoredToken(), {
+        const result = await this.authenticatedRequest<unknown>('/lorebooks/activation-comparison', this.getStoredToken(), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ policyVersion: 2, draft: serializeLorebookSnapshot(book), sample, targetKind, targetId }),
+            body: JSON.stringify({ draft: serializeLorebookSnapshot(book), sample, targetKind, targetId }),
         })
         if (!validSimulation(result)) throw new ApiError(502, 'Invalid lore simulation')
         return result
@@ -5037,6 +5037,22 @@ class ApiService {
         if (!studioReview(item)) throw new ApiError(422, 'Invalid image review.')
         return this.authenticatedBlob('/assistant/mcp/operations/' + encodeURIComponent(item.preparation_id) + '/image',
             'Could not load the image for review.', 'image/*')
+    }
+
+    /**
+     * The exact text a connected app proposes to save as a resource. It must match the
+     * size the review names: the author approves what they read, as text, never as markup.
+     */
+    async getMcpResourcePreview(item: McpOperation): Promise<string> {
+        const expected = resourceReview(item)
+        if (!expected) throw new ApiError(422, 'Invalid resource review.')
+        const blob = await this.authenticatedBlob('/assistant/mcp/operations/' + encodeURIComponent(item.preparation_id) + '/resource',
+            'Could not load the text for review.', 'text/plain')
+        // Keep a leading byte order mark the app sent: it is part of the text the server counted.
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await blob.arrayBuffer())
+        if (Array.from(text).length !== expected.characters || new TextEncoder().encode(text).length !== expected.bytes)
+            throw new ApiError(409, 'The text no longer matches this review.', { code: 'MCP_REVIEW_CHANGED' })
+        return text
     }
 
     async saveMcpStudioDraft(item: McpOperation): Promise<void> {

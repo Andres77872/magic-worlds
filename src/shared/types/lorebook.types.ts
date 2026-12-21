@@ -215,9 +215,8 @@ export interface LoreActivationPreviewRequest {
     overrides?: {
         lorebookIds?: string[]
         lorebooks?: Lorebook[]
-        scanDepth?: number
+        /** Room for the whole turn; each book's own budget still applies. */
         tokenBudget?: number
-        includeDisabled?: boolean
     }
 }
 

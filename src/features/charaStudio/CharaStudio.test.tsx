@@ -15,6 +15,7 @@ import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } fr
 import { charaStudioHash, isCharaStudioIndex, legacyContentRef, pageFromHash, parseCardEditHash } from '@/features/gallery/galleryLinks'
 import type { CharacterVisual, VisualResource, VisualSuggestion } from '@/shared'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
+import { IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
 import { grid, readSuggestion, suggestionFromMessage } from './studioModel'
 import CharaStudio from './CharaStudio'
 
@@ -1007,5 +1008,145 @@ describe('Chara Studio', () => {
         expect(screen.queryByRole('button', { name: 'Save to sheet' })).toBeNull()
         expect(renderImage).not.toHaveBeenCalled()
         expect(patch).not.toHaveBeenCalled()
+    })
+})
+
+/** What the browser hands to a drop target. Types are readable during the drag, data only on drop. */
+function transfer(files: File[] = []) {
+    const data = new Map<string, string>()
+    return {
+        files, effectAllowed: 'all', dropEffect: 'none',
+        get types() { return [...data.keys(), ...(files.length ? ['Files'] : [])] },
+        setData: (type: string, value: string) => { data.set(type, value) },
+        getData: (type: string) => data.get(type) ?? '',
+    }
+}
+const picture = (name = 'mara.png', type = 'image/png') => new File(['pixels'], name, { type })
+const dragOnto = (target: Element, dataTransfer: ReturnType<typeof transfer>) => fireEvent.dragEnter(target, { dataTransfer })
+const dropOn = (target: Element, dataTransfer: ReturnType<typeof transfer>) => {
+    dragOnto(target, dataTransfer)
+    fireEvent.drop(target, { dataTransfer })
+}
+const stored = () => vi.spyOn(apiService, 'uploadCardImage').mockResolvedValue({
+    asset_id: 'dropped', url: '/images/assets/dropped', content_type: 'image/png',
+})
+const image = (name: string) => screen.getByRole('img', { name })
+
+describe('Chara Studio image drops', () => {
+    it('says what each template does with a file and opens the cover with the dropped image selected', async () => {
+        const { patch, renderImage } = mount({ revision: 8, primary_asset_id: null })
+        const upload = stored()
+        await waitFor(() => expect(button('Open Cover')).toBeEnabled())
+        const file = picture()
+        dragOnto(button('Open Cover'), transfer([file]))
+        expect(screen.getByText('Drop to open as Cover')).toBeVisible()
+        expect(screen.getByText('Drop to open as Full body')).toBeVisible()
+        expect(screen.getByText('Drop a portrait or a finished sheet')).toBeVisible()
+        expect(screen.getByText('Drop a reference for Poses')).toBeVisible()
+        fireEvent.drop(button('Open Cover'), { dataTransfer: transfer([file]) })
+        expect(await screen.findByRole('heading', { name: 'Edit Cover' })).toBeVisible()
+        expect(image('Cover')).toHaveAttribute('src', '/images/assets/dropped')
+        expect(screen.getByText('Your image opened as the original.')).toBeVisible()
+        expect(upload).toHaveBeenCalledExactlyOnceWith(file, expect.anything())
+        expect(patch).not.toHaveBeenCalled()
+        click('Use as cover')
+        await waitFor(() => expect(patch).toHaveBeenCalledOnce())
+        expect(patch.mock.calls[0][2]).toMatchObject({ image_url: '/images/assets/dropped' })
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('draws a sheet from a dropped portrait and lets the author open the same file as the sheet', async () => {
+        const { patch, quote, renderImage } = mount({ revision: 8, primary_asset_id: null })
+        const upload = stored()
+        await waitFor(() => expect(button('Open Expressions')).toBeEnabled())
+        dropOn(button('Open Expressions'), transfer([picture()]))
+        expect(await screen.findByRole('heading', { name: 'Create Expressions' })).toBeVisible()
+        expect(image('Face reference')).toHaveAttribute('src', '/images/assets/dropped')
+        expect(screen.getByText('Using your image as the reference.')).toBeVisible()
+        await waitFor(() => expect(button(/Create image/)).toBeEnabled())
+        expect(quote).toHaveBeenLastCalledWith(expect.objectContaining({ studio_mode: 'create', reference_count: 1 }), expect.anything())
+        click('It’s already a finished sheet')
+        expect(image('Expressions')).toHaveAttribute('src', '/images/assets/dropped')
+        expect(screen.getByText('Your image opened as a finished sheet.')).toBeVisible()
+        expect(button('Confirm positions and save')).toBeVisible()
+        click('Use it as the reference instead')
+        expect(image('Face reference')).toHaveAttribute('src', '/images/assets/dropped')
+        expect(upload).toHaveBeenCalledOnce()
+        expect(patch).not.toHaveBeenCalled()
+        expect(renderImage).not.toHaveBeenCalled()
+    })
+
+    it('carries a saved portrait to another template without uploading and keeps a saved sheet in its own', async () => {
+        const { patch } = mount()
+        const upload = stored()
+        await waitFor(() => expect(button('Open Poses')).toBeEnabled())
+        const portrait = transfer()
+        fireEvent.dragStart(button('Portrait · 3'), { dataTransfer: portrait })
+        dragOnto(button('Open Poses'), portrait)
+        expect(screen.getByText('Drop to open as Cover')).toBeVisible()
+        expect(screen.getByText('Drop a reference for Expressions')).toBeVisible()
+        fireEvent.drop(button('Open Poses'), { dataTransfer: portrait })
+        expect(await screen.findByRole('heading', { name: 'Create Poses' })).toBeVisible()
+        expect(image('Character reference')).toHaveAttribute('src', '/images/assets/cover')
+        expect(screen.queryByText('Using your image as the reference.')).toBeNull()
+        click('Visual sheet')
+        const faces = transfer()
+        fireEvent.dragStart(button('Faces · 1'), { dataTransfer: faces })
+        dragOnto(button('Open Cover'), faces)
+        expect(screen.getByText('Drop to open as Expressions')).toBeVisible()
+        expect(screen.queryByText('Drop to open as Cover')).toBeNull()
+        fireEvent.drop(button('Open Cover'), { dataTransfer: faces })
+        expect(button('Open Cover')).toBeVisible()
+        expect(upload).not.toHaveBeenCalled()
+        expect(patch).not.toHaveBeenCalled()
+    })
+
+    it('refuses a file the upload would refuse and stays on the sheet when the upload fails', async () => {
+        mount({ revision: 8, primary_asset_id: null })
+        const upload = vi.spyOn(apiService, 'uploadCardImage').mockRejectedValue(new ApiError(503, 'Storage unavailable'))
+        await waitFor(() => expect(button('Open Poses')).toBeEnabled())
+        dropOn(button('Open Poses'), transfer([picture('notes.pdf', 'application/pdf')]))
+        expect(screen.getByRole('alert')).toHaveTextContent('Use a PNG, JPEG or WebP image.')
+        const large = picture()
+        Object.defineProperty(large, 'size', { value: IMAGE_UPLOAD_MAX_BYTES + 1 })
+        dropOn(button('Open Poses'), transfer([large]))
+        expect(screen.getByRole('alert')).toHaveTextContent('This image is larger than 15 MiB.')
+        dropOn(button('Open Poses'), transfer([picture('a.png'), picture('b.png')]))
+        expect(screen.getByRole('alert')).toHaveTextContent('Drop one image at a time.')
+        expect(upload).not.toHaveBeenCalled()
+        dropOn(button('Open Poses'), transfer([picture()]))
+        expect(await screen.findByText(/The image couldn’t be uploaded/)).toBeVisible()
+        expect(upload).toHaveBeenCalledOnce()
+        expect(button('Open Poses')).toBeVisible()
+        click('Close')
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('asks before a drop replaces an unfinished edit and uploads only after the author agrees', async () => {
+        mount()
+        const upload = stored()
+        await waitFor(() => expect(button('Open Cover')).toBeEnabled())
+        click('Open Cover')
+        fireEvent.change(text('What would you like to change?'), { target: { value: 'Add a scarf' } })
+        dropOn(image('Cover'), transfer([picture()]))
+        expect(screen.getByRole('dialog', { name: 'Leave this edit?' })).toBeVisible()
+        click('Keep editing')
+        expect(upload).not.toHaveBeenCalled()
+        expect(text('What would you like to change?')).toHaveValue('Add a scarf')
+        dropOn(image('Cover'), transfer([picture()]))
+        click('Discard changes')
+        await waitFor(() => expect(image('Cover')).toHaveAttribute('src', '/images/assets/dropped'))
+        expect(text('What would you like to change?')).toHaveValue('')
+        expect(upload).toHaveBeenCalledOnce()
+    })
+
+    it('offers no drop target in a read-only studio', async () => {
+        mount(initial(), true)
+        const upload = stored()
+        await waitFor(() => expect(button('Open Cover')).toBeEnabled())
+        dropOn(button('Open Cover'), transfer([picture()]))
+        expect(screen.queryByText('Drop to open as Cover')).toBeNull()
+        expect(button('Open Cover')).toBeVisible()
+        expect(upload).not.toHaveBeenCalled()
     })
 })

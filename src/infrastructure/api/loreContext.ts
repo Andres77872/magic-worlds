@@ -3,7 +3,6 @@ import type { LoreActivationResult } from '@/shared/types/lorebook.types'
 export type LoreFamily = 'character-chats' | 'adventure-sessions'
 export type SimulationTarget = 'isolated' | 'character_chat' | 'adventure_session'
 export interface LoreDecision {
-    policyVersion?: 2
     sources?: { lorebookId: string; name: string; revision: string; budget: number; attachments: string[] }[]
     results: (LoreActivationResult & { reasonCode?: string; entryType?: string; source?: 'direct' | 'recursive' | 'history'
         pass?: number; parents?: string[]; remaining?: number; position?: number })[]
@@ -14,7 +13,6 @@ export interface LoreDecision {
     sessionRevision?: number
 }
 export interface Simulation {
-    version: 2
     before: LoreDecision
     after: LoreDecision
     frozen: boolean
@@ -27,7 +25,6 @@ export interface LoreReport {
     total: number
 }
 export interface LorePolicy {
-    version: 1 | 2
     history: 'current' | 'user' | 'both'
     includePersona: boolean
 }
@@ -56,19 +53,20 @@ function object(x: unknown): x is Record<string, unknown> {
 }
 const strings = (x: unknown) => Array.isArray(x) && x.every(v => typeof v === 'string')
 const count = (x: unknown) => Number.isSafeInteger(x) && Number(x) >= 0
-function decision(x: unknown, v2: boolean) {
+/** `recorded` is a decision with its sources and order; replies from before them carry only the results. */
+function decision(x: unknown, recorded: boolean) {
     return object(x) && count(x.tokenBudget) && count(x.totalEstimatedTokens)
-        && (!v2 || x.policyVersion === 2 && Array.isArray(x.sources) && x.sources.every(s => object(s)
+        && (!recorded || Array.isArray(x.sources) && x.sources.every(s => object(s)
             && typeof s.name === 'string' && typeof s.lorebookId === 'string' && typeof s.revision === 'string'
             && count(s.budget) && strings(s.attachments)) && strings(x.factIds) && count(x.sessionRevision))
         && Array.isArray(x.results) && x.results.every(r => object(r) && typeof r.entryId === 'string'
             && typeof r.lorebookId === 'string' && typeof r.title === 'string' && strings(r.matchedKeys)
             && count(r.estimatedTokens) && (r.status === 'activated' || r.status === 'skipped')
             && (r.reason == null || typeof r.reason === 'string')
-            && (!v2 || count(r.pass) && strings(r.parents) && ['direct','recursive','history'].includes(String(r.source))
+            && (!recorded || count(r.pass) && strings(r.parents) && ['direct','recursive','history'].includes(String(r.source))
                 && (r.reasonCode == null || typeof r.reasonCode === 'string') && (r.position == null || count(r.position))))
 }
-export const validSimulation = (x: unknown): x is Simulation => object(x) && x.version === 2
+export const validSimulation = (x: unknown): x is Simulation => object(x)
     && decision(x.before, true) && decision(x.after, true)
     && typeof (x.before as LoreDecision).promptPreview === 'string' && typeof (x.after as LoreDecision).promptPreview === 'string'
     && x.budget === 'books_only' && typeof x.frozen === 'boolean' && typeof x.hypothetical === 'boolean'
@@ -76,7 +74,7 @@ export const validReport = (x: unknown): x is LoreReport => object(x) && count(x
     && (x.state === 'absent' ? x.decision === null : (x.state === 'legacy' || x.state === 'recorded')
         && decision(x.decision, x.state === 'recorded'))
 export const validContinuity = (x: unknown): x is Continuity => object(x) && count(x.revision)
-    && object(x.policy) && (x.policy.version === 1 || x.policy.version === 2) && typeof x.policy.includePersona === 'boolean'
+    && object(x.policy) && typeof x.policy.includePersona === 'boolean'
     && ['user', 'both', 'current'].includes(String(x.policy.history))
     && strings(x.muted) && Array.isArray(x.facts) && x.facts.every(f => object(f)
         && ['id','subject','property','value'].every(k => typeof f[k] === 'string')

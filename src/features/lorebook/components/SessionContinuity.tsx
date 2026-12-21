@@ -87,14 +87,10 @@ function SessionBody({ family, sessionId, workspaceId, messageId, readOnly }: Pr
             </div>
         </>}
         {state && !messageId && <fieldset disabled={busy || readOnly} className="grid min-w-0 gap-2">
-            <SwitchRow variant="plain" label={t('lorePlan.policy')} checked={state.policy.version === 2}
-                onChange={on => policy({ version: on ? 2 : 1, history: 'current', includePersona: false })} />
-            {state.policy.version === 2 && <>
-                <Field label={t('lorePlan.history')}><Select size="sm" value={state.policy.history} options={options(['current','user','both'])}
-                    onChange={history => policy({ history: history as LorePolicy['history'] })} /></Field>
-                {family === 'character-chats' && <SwitchRow variant="plain" label={t('lorePlan.includePersona')}
-                    checked={state.policy.includePersona} onChange={includePersona => policy({ includePersona })} />}
-            </>}
+            <Field label={t('lorePlan.history')}><Select size="sm" value={state.policy.history} options={options(['current','user','both'])}
+                onChange={history => policy({ history: history as LorePolicy['history'] })} /></Field>
+            {family === 'character-chats' && <SwitchRow variant="plain" label={t('lorePlan.includePersona')}
+                checked={state.policy.includePersona} onChange={includePersona => policy({ includePersona })} />}
             {state.muted.map(target => <Button key={target} variant="ghost" size="sm" onClick={() => void write({ op: 'mute', target, muted: false })}>
                 {t('lorePlan.unmute')} · {target}
             </Button>)}

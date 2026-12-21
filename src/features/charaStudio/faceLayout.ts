@@ -88,14 +88,14 @@ export function faceLayout({ data, width, height }: Pick<ImageData, 'data' | 'wi
     return { cells, tightPairs }
 }
 
-export function inspectFaceSheet(image: HTMLImageElement) {
+function inspect(image: CanvasImageSource, width: number, height: number) {
     // Bound the temporary RGBA readback to 16 MiB. The studio always displays
     // the original and still requires a manual review before saving the grid.
     const maxPixels = 16 * 1024 * 1024 / 4
-    const scale = Math.min(1, Math.sqrt(maxPixels / (image.naturalWidth * image.naturalHeight)))
+    const scale = Math.min(1, Math.sqrt(maxPixels / (width * height)))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.floor(image.naturalWidth * scale)
-    canvas.height = Math.floor(image.naturalHeight * scale)
+    canvas.width = Math.floor(width * scale)
+    canvas.height = Math.floor(height * scale)
     try {
         const ctx = canvas.getContext('2d')
         if (!ctx) return
@@ -106,5 +106,25 @@ export function inspectFaceSheet(image: HTMLImageElement) {
         return
     } finally {
         canvas.width = canvas.height = 0
+    }
+}
+
+export function inspectFaceSheet(image: HTMLImageElement) {
+    return inspect(image, image.naturalWidth, image.naturalHeight)
+}
+
+/** Tell a finished facial study from a single portrait before a dropped file is opened.
+ * No answer means a portrait, and the author can still open the file as a sheet. */
+export async function inspectFaceFile(file: Blob) {
+    if (typeof createImageBitmap !== 'function') return
+    try {
+        const bitmap = await createImageBitmap(file)
+        try {
+            return inspect(bitmap, bitmap.width, bitmap.height)
+        } finally {
+            bitmap.close()
+        }
+    } catch {
+        return
     }
 }

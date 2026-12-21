@@ -74,7 +74,6 @@ export function GuideView({
             case 'mcp':
                 return (
                     <McpTeaser
-                        mcp={docs.mcp}
                         guide={docs.mcpGuide}
                         sectionNote={section.note}
                         matches={mcpMatches}

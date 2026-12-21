@@ -34,11 +34,11 @@ export interface AppToolCapabilities {
 export interface AppToolPreferences { version: number; toolsets: AssistantToolsets }
 
 /** MCP groups with no Assistant switch. Each stays off until the author shares it. */
-export const MCP_ONLY_GROUPS = ['collections_read', 'collections_edit', 'collection_members_edit', 'changes_accept'] as const
+export const MCP_ONLY_GROUPS = ['collections_read', 'collections_edit', 'collection_members_edit', 'resources_create', 'changes_accept'] as const
 export type McpOnlyGroup = typeof MCP_ONLY_GROUPS[number]
 export type McpGroup = keyof AssistantToolsets | McpOnlyGroup
-/** Every MCP write stages a change that waits for the author's acceptance. */
-export const MCP_EDIT_GROUPS = ['cards_edit', 'lorebooks_edit', 'collections_edit', 'collection_members_edit'] as const
+/** Every MCP write stages a change that waits for the author's acceptance. resources_create only creates. */
+export const MCP_EDIT_GROUPS = ['cards_edit', 'lorebooks_edit', 'collections_edit', 'collection_members_edit', 'resources_create'] as const
 export type McpEditGroup = typeof MCP_EDIT_GROUPS[number]
 /** Only the actions that stage a review. Listing, accepting and applying do not stage one. */
 export const MCP_REVIEW_ACTIONS = {
@@ -46,6 +46,7 @@ export const MCP_REVIEW_ACTIONS = {
     lorebooks_edit: ['propose'],
     collections_edit: ['create', 'update', 'delete'],
     collection_members_edit: ['add', 'remove', 'move'],
+    resources_create: ['create'],
 } as const satisfies Record<McpEditGroup, readonly string[]>
 export type McpReviewAction = typeof MCP_REVIEW_ACTIONS[McpEditGroup][number]
 export interface McpAccess {
@@ -62,7 +63,7 @@ export interface McpOperation {
     /** Older servers returned the group alone. Never guess patch vs. replace. */
     action?: McpReviewAction
     state: 'pending' | 'approved'
-    target: AssistantEditTarget | { kind: 'collection'; id: string | null }
+    target: AssistantEditTarget | { kind: 'collection'; id: string | null } | { kind: 'resource'; id: null }
     review_hash: string
     changes: Array<{ field?: string; op?: string; id?: string; title?: string; before: unknown; after: unknown }>
     /** After this time the change can no longer be accepted or applied. */

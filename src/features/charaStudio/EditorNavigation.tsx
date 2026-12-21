@@ -4,6 +4,8 @@ import { Eyebrow, Icon, cx } from '@/ui/primitives'
 import { resourceUrl, resourcesOf, belongsTo, type StudioProps, type Template } from './studioModel'
 import { previewId, slotKey, type Drafts } from './editorDraft'
 import { TemplateImage } from './VisualSheet'
+import { DropCue } from './DropCue'
+import { useDropZone } from './imageDrop'
 
 export interface NavigationProps {
     studio: StudioProps
@@ -14,6 +16,23 @@ export interface NavigationProps {
     onAdd: () => void
     onGallery: () => void
     onHistory: () => void
+}
+
+/** One template in the rail. An image dropped on it opens there, like on its tile in the visual sheet. */
+function RailItem({ item, selected, src, disabled, label, onOpen }: {
+    item: Template; selected: boolean; src?: string; disabled: boolean; label: string; onOpen: () => void
+}) {
+    const zone = useDropZone(item)
+    return <button type="button" className="group flex w-20 shrink-0 flex-col items-center gap-1"
+        disabled={disabled} aria-pressed={selected} onClick={onOpen} {...zone.handlers}>
+        <span className={cx('relative block w-16 overflow-hidden rounded-md border bg-ink-900 lg:w-20',
+            item.rows * item.columns > 1 ? 'h-12 lg:h-14' : 'h-12 lg:h-20',
+            selected ? 'border-ember-500 ring-2 ring-ember-500 ring-offset-2 ring-offset-ink-700' : 'border-line group-hover:border-ember-300')}>
+            <TemplateImage kind={item.kind} src={src} compact />
+            <DropCue slot={item} zone={zone} compact />
+        </span>
+        <span className={cx('w-full truncate text-caption', selected ? 'text-ember-400' : 'text-parchment-200')}>{label}</span>
+    </button>
 }
 
 export function EditorNavigation({ studio, templates, drafts, slot, onTemplate, onAdd, onGallery, onHistory, disabled }:
@@ -29,15 +48,8 @@ export function EditorNavigation({ studio, templates, drafts, slot, onTemplate, 
             const selected = item.id === slot.id && item.kind === slot.kind
             const id = previewId(drafts.get(slotKey(item)))
             const src = (id && resourceUrl({ asset_id: id })) || (item.kind === 'portrait' && !item.id && studio.cover) || resourceUrl(images.find(image => belongsTo(image, item)))
-            return <button type="button" key={slotKey(item)} className="group flex w-20 shrink-0 flex-col items-center gap-1"
-                disabled={disabled} aria-pressed={selected} onClick={() => onTemplate(item)}>
-                <span className={cx('relative block w-16 overflow-hidden rounded-md border bg-ink-900 lg:w-20',
-                    item.rows * item.columns > 1 ? 'h-12 lg:h-14' : 'h-12 lg:h-20',
-                    selected ? 'border-ember-500 ring-2 ring-ember-500 ring-offset-2 ring-offset-ink-700' : 'border-line group-hover:border-ember-300')}>
-                    <TemplateImage kind={item.kind} src={src} compact />
-                </span>
-                <span className={cx('w-full truncate text-caption', selected ? 'text-ember-400' : 'text-parchment-200')}>{item.kind === 'body' && !item.id ? t('charaStudio.shortBody') : item.label}</span>
-            </button>
+            return <RailItem key={slotKey(item)} item={item} selected={selected} src={src || undefined} disabled={disabled}
+                label={item.kind === 'body' && !item.id ? t('charaStudio.shortBody') : item.label} onOpen={() => onTemplate(item)} />
         })}
         {controls.map(({ label, action, icon }) => <button key={label} type="button" disabled={disabled || studio.readOnly && label !== 'history'}
             className="group flex w-20 shrink-0 flex-col items-center gap-1 text-caption text-parchment-200" onClick={action}>

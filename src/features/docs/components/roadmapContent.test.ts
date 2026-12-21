@@ -1,6 +1,8 @@
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
+import { MCP_ACTIONS, MCP_REQUIRES } from '@/features/appAssistant/toolCatalog'
+import { DEFAULT_ASSISTANT_TOOLS, type McpGroup } from '@/shared/types/appAssistantTools.types'
 import { getMcpContent } from './mcpContent'
 import { getRoadmapContent, ROADMAP_STAGES, roadmapStage } from './roadmapContent'
 
@@ -162,8 +164,27 @@ describe('getRoadmapContent', () => {
             expect(value).not.toMatch(/^appAssistantTools\./)
             expect(value).not.toContain('{{')
         }
-        expect(mcp.capabilities).toHaveLength(12)
+        const groups = Object.keys(MCP_ACTIONS) as McpGroup[]
+        expect(mcp.capabilities.map(c => c.tool).sort()).toEqual(groups.map(group => `mw_${group}`).sort())
         expect(mcp.clients.map((client) => client.id)).toEqual(['claude', 'codex', 'gemini'])
+        for (const client of mcp.clients) expect(client.command).toContain(mcp.address)
         expect(mcp.workflows.length).toBeGreaterThanOrEqual(6)
+    })
+
+    it.each(['en', 'es'])('shows the permission names, defaults and prerequisites used in MCP settings in %s', (language) => {
+        const t = i18n.getFixedT(language)
+        const mcp = getMcpContent(t)
+        const defaults = Object.entries(DEFAULT_ASSISTANT_TOOLS.toolsets)
+            .filter(([, enabled]) => enabled).map(([key]) => `mw_${key}`)
+        expect(mcp.capabilities.filter(c => c.defaultOn).map(c => c.tool).sort()).toEqual(defaults.sort())
+        for (const group of Object.keys(MCP_ACTIONS) as McpGroup[]) {
+            const control = t(`appAssistantTools.${group}`)
+            expect(mcp.capabilities.find(c => c.tool === `mw_${group}`)?.title).toBe(control)
+            const prerequisite = MCP_REQUIRES[group]
+            if (!prerequisite) continue
+            for (const workflow of mcp.workflows.filter(w => w.requires.includes(control))) {
+                expect(workflow.requires).toContain(t(`appAssistantTools.${prerequisite}`))
+            }
+        }
     })
 })

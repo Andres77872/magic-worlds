@@ -1,14 +1,14 @@
 import type { SheetCell, SheetMarker, VisualResource } from '@/shared'
 import type { FaceLayout } from './faceLayout'
 import type { EditingNote, EditorDraft, PatchDraft } from './editorDraft'
-import { grid } from './studioModel'
+import { grid, readsFaces } from './studioModel'
 
 /** The active template owns its note and grid edits. Confirmed annotations
  * always come from the latest private media revision of the source. */
 export function useSheet(editor: EditorDraft, patch: PatchDraft, source?: VisualResource, implicit?: number) {
     const { slot, selected, adjusting, guides = true, zoom = false, draft } = editor
     const savedGrid = source?.cells?.length ? source.cells : undefined
-    const inspect = slot.kind === 'expressions' && slot.columns === 4 && slot.rows === 2 &&
+    const inspect = readsFaces(slot) &&
         !!source && !savedGrid?.length && !adjusting && editor.suggestedCells === undefined
     const suggested = savedGrid?.length ? undefined : editor.suggestedCells
     const cells = adjusting ?? savedGrid ?? suggested?.cells ?? grid(slot.columns, slot.rows)
