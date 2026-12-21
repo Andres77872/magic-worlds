@@ -72,15 +72,15 @@ describe('getCharaStudioContent', () => {
         expect(workflows.find((workflow) => workflow.id === 'chat')?.direction).toBeUndefined()
     })
 
-    it('makes every entry searchable from the view and from the Guide section', () => {
-        const t = i18n.getFixedT('en')
-        const guide = getCharaStudioContent(t)
+    it.each(['known', 'signIn'] as const)('makes the same entries searchable in the view and Guide with %s access', (access) => {
+        const docs = getDocsContent(i18n.getFixedT('en'), access)
+        const guide = docs.charaStudioGuide
         const blocks = charaStudioSearchBlocks(guide)
         const entries = guide.entries.length + guide.templates.length + 1 /* blue portrait */ + guide.actions.length
             + guide.limits.length + guide.workflows.length + guide.rules.length
         // The introduction, worked example, common layout rules and skill each form a single search result.
         expect(blocks).toHaveLength(entries + 4)
-        expect(sectionSearchBlocks(getDocsContent(t), 'character-images')).toEqual(expect.arrayContaining(blocks))
+        expect(sectionSearchBlocks(docs, 'character-images')).toEqual(expect.arrayContaining(blocks))
     })
 
     it('exports every entry for the assistant\'s guide search', () => {

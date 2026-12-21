@@ -107,7 +107,7 @@ describe('DocsPage', () => {
         expect(pageText).toContain('Estudio de voz')
         expect(pageText).toContain('Ajusta la interpretación')
         expect(pageText).toContain('Acepto e iniciar llamada')
-        expect(pageText).toContain('El audio bruto del micrófono')
+        expect(pageText).toContain(i18n.t('interaction.voiceConsent.disclosures.noRecordings'))
     })
 
     it.each([
@@ -146,12 +146,18 @@ describe('DocsPage', () => {
         expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.revoke'))
         expect(mcpPanel).toHaveTextContent(t('appAssistantTools.mcp.refresh'))
         for (const tool of ['mw_guide_read', 'mw_cards_read', 'mw_cards_edit', 'mw_lorebooks_read', 'mw_lorebooks_edit', 'mw_resources_read', 'mw_novels_read', 'mw_conversations_read',
-            'mw_collections_read', 'mw_collections_edit', 'mw_collection_members_edit', 'mw_changes_accept']) {
+            'mw_collections_read', 'mw_collections_edit', 'mw_collection_members_edit', 'mw_resources_create', 'mw_changes_accept']) {
             expect(mcpPanel).toHaveTextContent(tool)
         }
 
         const search = screen.getByRole('searchbox')
         expect(search).toHaveAttribute('placeholder', t('docs.search.placeholderMcp'))
+        fireEvent.change(search, { target: { value: prompt } })
+        const setup = document.getElementById('mcp-clients')!
+        expect(within(setup).getByText(prompt, { selector: 'mark' })).toBeVisible()
+        expect(document.getElementById(search.getAttribute('aria-describedby')!)).toHaveTextContent(
+            t('docs.search.mcpResults', { count: 1 }),
+        )
         for (const value of ['Codex', 'ChatGPT', 'Claude', 'Gemini', 'MCP', 'api-magic-worlds.arz.ai']) {
             fireEvent.change(search, { target: { value } })
             expect(mcpPanel).toBeVisible()
@@ -174,15 +180,22 @@ describe('DocsPage', () => {
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
         const section = document.getElementById('mcp')!
-        expect(section).toHaveTextContent(t('docs.availability.disabled', { features: 'Assistant' }))
+        const note = t('docs.availability.disabled', { features: t('sidebar.nav.assistant') })
+        expect(section).toHaveTextContent(note)
         expect(within(section).getByRole('button', { name: 'Copy address' })).toBeVisible()
         expect(within(section).queryByRole('button', { name: t('docs.mcpGuide.openAssistant') })).toBeNull()
 
         fireEvent.click(screen.getByRole('tab', { name: t('docs.views.mcp') }))
         const mcpPanel = document.getElementById('docs-mcp')!
-        expect(mcpPanel).toHaveTextContent(t('docs.availability.disabled', { features: 'Assistant' }))
+        expect(mcpPanel).toHaveTextContent(note)
         expect(within(mcpPanel).getByRole('button', { name: 'Copy address' })).toBeVisible()
         expect(within(mcpPanel).queryByRole('button', { name: t('docs.mcpGuide.openAssistant') })).toBeNull()
+
+        fireEvent.click(screen.getByRole('tab', { name: t('docs.views.charaStudio') }))
+        expect(document.getElementById('studio-skill')).toHaveTextContent(note)
+        expect(document.querySelector('[data-chara-workflow="assistant"]')).toHaveTextContent(note)
+        expect(document.getElementById('studio-start')).not.toHaveTextContent(note)
+        expect(within(document.getElementById('studio-start')!).getByRole('button', { name: t('charaStudio.new') })).toBeVisible()
     })
 
     it('opens a specific MCP section directly from a deep-linked hash', async () => {
@@ -225,7 +238,7 @@ describe('DocsPage', () => {
             'Mute microphone',
             'Interrupt',
             'End call',
-            'Raw microphone audio is not stored.',
+            i18n.t('interaction.voiceConsent.disclosures.noRecordings'),
         ]) {
             expect(pageText).toContain(text)
         }
@@ -290,6 +303,38 @@ describe('DocsPage', () => {
         expect(document.querySelector('#voice-presets [data-availability-note]')).toHaveTextContent(t('docs.availability.features.voices'))
         expect(document.querySelector('#voice [data-availability-note]')).toHaveTextContent(t('docs.availability.features.calls'))
         expect(screen.getByText(t('docs.guides.play.oneOnOne.body')).closest('article')?.querySelector('[data-availability-note]')).toBeNull()
+    })
+
+    it.each(['en', 'es'])('shows access warnings only on the affected chat and sharing instructions in %s', async (language) => {
+        await i18n.changeLanguage(language)
+        const t = i18n.getFixedT(language)
+        setTestFeatureFlags({ groupChats: false, communityCards: false })
+        render(<DocsPage />)
+
+        const findNote = (key: string) => screen.getByText(t(`docs.guides.${key}.title`))
+            .closest('article')!.querySelector('[data-availability-note]')
+        expect(findNote('play.oneOnOne')).toBeNull()
+        expect(findNote('play.groupChat')).toHaveTextContent(t('docs.availability.features.groupChats'))
+        expect(findNote('library.actionMenu')).toBeNull()
+        expect(findNote('library.links')).toHaveTextContent(t('docs.availability.features.communityCards'))
+        expect(roadmapPanel().querySelector('[data-roadmap-item="groupChats"] [data-stage]')).toHaveAttribute('data-stage', 'off')
+
+        act(() => setTestFeatureFlags({ groupChats: true }))
+        expect(findNote('play.groupChat')).toBeNull()
+        expect(roadmapPanel().querySelector('[data-roadmap-item="groupChats"] [data-stage]')).toHaveAttribute('data-stage', 'available')
+    })
+
+    it.each(['en', 'es'])('finds workspace deletion and distinguishes it from account-wide erasure in %s', async (language) => {
+        await i18n.changeLanguage(language)
+        const t = i18n.getFixedT(language)
+        render(<DocsPage />)
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: t('workspaceUi.delete.confirm') } })
+
+        const guide = document.getElementById('library')!
+        expect(guide).toBeVisible()
+        expect(guide).toHaveTextContent(t('workspaceUi.switcher.manage'))
+        expect(guide).toHaveTextContent(t('profile.tabs.archived'))
+        expect(document.getElementById('media')).not.toBeVisible()
     })
 
     it('updates Guide and Roadmap access together when a group permission changes', () => {
@@ -863,9 +908,10 @@ describe('DocsPage', () => {
 
             // Controls are named as the studio names them.
             const panel = studioPanel()
-            for (const key of ['portrait', 'body', 'expressions', 'poses', 'makePrimary', 'makeCover', 'history', 'test', 'manualScene']) {
+            for (const key of ['portrait', 'body', 'expressions', 'poses', 'makePrimary', 'makeCover', 'history', 'test', 'openChat']) {
                 expect(panel).toHaveTextContent(t(`charaStudio.${key}`))
             }
+            expect(panel).toHaveTextContent(t('interaction.image.generate'))
             expect(panel).toHaveTextContent(t('charaStudio.regenAll', { n: 8 }))
             expect(panel).toHaveTextContent(t('chatImages.visual.textOnly'))
             expect(t('charaStudio.faceIdea')).toBe(facePrompt)
@@ -997,7 +1043,7 @@ describe('DocsPage', () => {
             expect(search).toHaveValue('')
         })
 
-        it('lays out Novel Studio phases in dependency order with the active step marked', () => {
+        it('lays out Story Studio phases in dependency order with the active step marked', () => {
             const t = i18n.getFixedT('en')
             render(<DocsPage />)
             openRoadmapTab()
@@ -1017,15 +1063,16 @@ describe('DocsPage', () => {
             expect(novel.textContent).toContain(t('docs.roadmap.initiatives.novels.today.codex'))
         })
 
-        it('shows image editing available and chat scene rollout in progress', () => {
+        it('separates implemented chat references from ongoing rollout checks', () => {
             const t = i18n.getFixedT('en')
             render(<DocsPage />)
             openRoadmapTab()
 
             const chara = document.getElementById('chara-studio')!
-            expect(chara.querySelector('[aria-current="step"]')?.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.phases.scenes.title'))
+            expect(chara.querySelector('[aria-current="step"]')?.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.phases.rollout.title'))
             const statuses = [...chara.querySelectorAll('[data-phase-status]')].map((phase) => phase.getAttribute('data-phase-status'))
-            expect(statuses).toEqual(['done', 'done', 'current', 'partial', 'considering'])
+            expect(statuses).toEqual(['done', 'done', 'done', 'current', 'considering'])
+            expect(chara.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.today.automatic'))
             expect(chara.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.today.manual'))
             expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('progress')
         })

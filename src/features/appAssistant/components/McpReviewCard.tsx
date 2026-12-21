@@ -1,22 +1,83 @@
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Clock3, Image, Save, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronDown, Clock3, FileText, Image, Save, TriangleAlert, X } from 'lucide-react'
 import { ApiError, type ApiService } from '@/infrastructure/api'
-import { studioReview } from '@/infrastructure/api/appAssistantToolsContract'
+import { resourceReview, studioReview, type ResourceReview } from '@/infrastructure/api/appAssistantToolsContract'
 import { PendingImage } from '@/features/charaStudio/StudioImports'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
-import { Button, Callout, Icon, SwitchRow, cx } from '@/ui/primitives'
+import { Badge, Button, Callout, Icon, SwitchRow, cx } from '@/ui/primitives'
+import { mcpIntentKey } from '../toolCatalog'
 import { McpIntent, McpReviewJson, McpReviewStatus } from './McpReviewSummary'
 
 const prefix = 'appAssistantTools.mcp.'
 
+/** What the resource holds, as plain text: nothing the app sent is rendered as markup or a link. */
+function ResourceSummary({ resource }: { resource: ResourceReview }) {
+    const { t, i18n } = useTranslation()
+    const source = resource.source
+    return <dl className="grid gap-x-3 gap-y-1.5 text-label sm:grid-cols-[auto_1fr]">
+        <dt className="font-semibold text-parchment-100">{t(prefix + 'resourceFile')}</dt>
+        <dd className="wrap-anywhere"><bdi>{resource.fileName}</bdi> · {t(prefix + 'resourceSize', {
+            count: resource.characters, formatted: resource.characters.toLocaleString(i18n.language) })}</dd>
+        <dt className="font-semibold text-parchment-100">{t(prefix + 'resourceSource')}</dt>
+        <dd className="wrap-anywhere">{source.type === 'url'
+            ? <>{t(prefix + 'resourceFrom.url')} <code dir="ltr" className="font-mono text-caption">{source.url}</code></>
+            : t(prefix + 'resourceFrom.' + source.type)}</dd>
+        {resource.description && <>
+            <dt className="font-semibold text-parchment-100">{t(prefix + 'resourceDescription')}</dt>
+            <dd dir="auto" className="wrap-anywhere whitespace-pre-line">{resource.description}</dd>
+        </>}
+        {resource.triggers.length > 0 && <>
+            <dt className="font-semibold text-parchment-100">{t(prefix + 'resourceTriggers')}</dt>
+            <dd className="flex flex-wrap gap-1.5">{resource.triggers.map(trigger =>
+                <Badge key={trigger} tone="arcane"><bdi>{trigger}</bdi></Badge>)}</dd>
+        </>}
+    </dl>
+}
+
+/** Load the exact text only when the author asks for it. */
+function ResourceText({ api, item }: { api: Pick<ApiService, 'getMcpResourcePreview'>; item: McpOperation }) {
+    const { t } = useTranslation()
+    const [open, setOpen] = useState(false)
+    const [text, setText] = useState<string>()
+    const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+    const textId = useId()
+    const toggle = async () => {
+        if (open) { setOpen(false); return }
+        setOpen(true)
+        if (text !== undefined || state === 'loading') return
+        setState('loading')
+        try {
+            setText(await api.getMcpResourcePreview(item))
+            setState('idle')
+        } catch {
+            setState('failed')
+        }
+    }
+    return <div className="space-y-2">
+        <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? textId : undefined}
+            className="min-h-11 max-w-full" iconLeft={<Icon icon={FileText} size={16} />} onClick={() => void toggle()}>
+            <span className="whitespace-normal">{t(prefix + (open ? 'resourceHide' : 'resourceRead'))}</span>
+        </Button>
+        {open && <div id={textId}>
+            {state === 'loading' && <p role="status" className="text-label">{t(prefix + 'resourceLoading')}</p>}
+            {state === 'failed' && <Callout tone="warning" role="alert">{t(prefix + 'resourceFailed')}</Callout>}
+            {text !== undefined && <pre dir="auto" tabIndex={0} aria-label={t(prefix + 'resourceText')}
+                className="max-h-[50dvh] overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-label leading-relaxed whitespace-pre-wrap wrap-anywhere text-parchment-100">
+                {text}
+            </pre>}
+        </div>}
+    </div>
+}
+
 function Impact({ item }: { item: McpOperation }) {
     const { t } = useTranslation()
     const image = studioReview(item)
+    const resource = resourceReview(item)
     const effect = item.group === 'cards_edit' ? (item.target.id ? 'draft' : 'created')
         : item.group === 'lorebooks_edit' ? (item.target.id ? 'lorebookDraft' : 'newLorebook')
-        : 'organizes'
+        : resource ? 'newResource' : 'organizes'
     const fields = [...new Set(item.changes.flatMap(c => c.field && !c.op ? [c.field] : []))]
     const entries = item.changes.filter(change => change.op)
     const fieldLabel = (key: string) => {
@@ -28,7 +89,8 @@ function Impact({ item }: { item: McpOperation }) {
     if (item.action === 'delete') return null
     return <div className="space-y-2 text-sm text-parchment-200">
         <p>{image ? t('charaStudio.imports.help') : t(prefix + effect)}</p>
-        {!image && fields.length > 0 && <p className="wrap-anywhere">
+        {resource && <ResourceSummary resource={resource} />}
+        {!image && !resource && fields.length > 0 && <p className="wrap-anywhere">
             <span className="font-semibold text-parchment-100">{t(prefix + 'fields')}</span>{' '}
             {fields.map(fieldLabel).join(', ')}
         </p>}
@@ -55,7 +117,7 @@ function Impact({ item }: { item: McpOperation }) {
 
 interface Props {
     item: McpOperation
-    api: Pick<ApiService, 'getMcpStudioPreview' | 'decideMcpOperation'>
+    api: Pick<ApiService, 'getMcpStudioPreview' | 'getMcpResourcePreview' | 'decideMcpOperation'>
     disabled: boolean
     onBusy: (value: boolean) => void
     /** `saved` once the approved change is in the workspace, the change itself while it waits to be saved, `null` once rejected. */
@@ -119,6 +181,7 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
             </Button>
             {preview && <PendingImage api={api} item={item} />}
         </div>}
+        {resourceReview(item) && <ResourceText api={api} item={item} />}
         {deletions > 0 && <Callout tone="danger" icon={<Icon icon={TriangleAlert} />}>
             <p>{t(prefix + (item.group === 'collections_edit' ? 'deleteCollection' : 'deleteEntries'), { count: deletions })}</p>
             {!approved && <SwitchRow variant="plain" label={t(prefix + 'confirm')} checked={confirmed}
@@ -144,7 +207,7 @@ export function McpReviewCard(props: Props) {
     const approved = item.state === 'approved'
     const risk = item.changes.some(change => change.op === 'delete')
     const state = t(prefix + (approved ? 'awaitingApply' : 'awaitingApproval'))
-    const action = item.group === 'collections_edit' && item.action === 'create' ? 'createCollection' : item.action ?? 'edit'
+    const action = mcpIntentKey(item.group, item.action)
     return <article aria-labelledby={headingId} className="min-w-0 font-ui text-parchment-200">
         {onToggle ? <div className="relative flex min-h-14 items-center gap-2 py-2 hover:bg-ink-600/40 sm:gap-3">
             <Icon icon={approved ? Check : risk ? TriangleAlert : Clock3} size={17}

@@ -44,7 +44,7 @@ const api: StudioApi = {
         job_id: 'test', status_url: '', result_url: '', status: 'completed', studio: input.studio,
         assets: [{ asset_id: 'blue', url: ownedImageUrl('blue'), content_type: 'image/webp' }],
     }),
-    uploadCardImage: async () => ({ asset_id: 'cover', url: ownedImageUrl('cover'), content_type: 'image/webp' }),
+    uploadCardImage: async () => ({ asset_id: 'blue', url: ownedImageUrl('blue'), content_type: 'image/webp' }),
     getImageJob: unavailable, getCreditReceipt: unavailable, waitForImageJob: unavailable, getCharacterChatMessages: unavailable,
     refreshCharacterChatImages: unavailable, generateChatMessageImage: unavailable, listChatMessageImages: unavailable,
 }
@@ -147,6 +147,21 @@ export const ClientDrafts: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement)
         await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.imports.title') + ' (1)' }))
+    },
+}
+/** A file held over the sheet. Each template says what it would do with it, and the one under the pointer lights up. */
+export const DropTargets: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement)
+        const tile = canvas.getByRole('button', { name: i18n.t('charaStudio.openTemplate', { label: i18n.t('charaStudio.expressions') }) })
+        // A browser only accepts its own transfer object on a drag event.
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File(['pixels'], 'mara.png', { type: 'image/png' }))
+        const box = tile.getBoundingClientRect()
+        const at = { bubbles: true, cancelable: true, dataTransfer, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }
+        tile.dispatchEvent(new DragEvent('dragenter', at))
+        await canvas.findByText(i18n.t('charaStudio.drop.face'))
+        tile.dispatchEvent(new DragEvent('dragover', at))
     },
 }
 export const AssistantReview: Story = { args: { state: 'assistant' } }

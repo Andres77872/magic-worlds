@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from 'react'
 import { createImageRequestPool, ImageRequestContext } from '@/infrastructure/api/imageRequestPool'
 import { useTranslation } from 'react-i18next'
-import { Bookmark, Check, ChevronRight, ImagePlus, Images, Layers, Maximize2, MessageSquare, Minimize2, Plus, Trash2 } from 'lucide-react'
+import { Bookmark, Check, ChevronRight, ImageDown, ImagePlus, Images, Layers, Maximize2, MessageSquare, Minimize2, Plus, Trash2, Upload } from 'lucide-react'
 import { AuthenticatedImage, Button, Callout, Eyebrow, Field, Icon, IconButton, Input, Select, Textarea, cx } from '@/ui/primitives'
 import type { StudioRequest, VisualResource } from '@/shared'
 import { canUseInputs } from '@/shared/ai/mediaOffers'
@@ -17,7 +17,8 @@ import { StudioGenerate, type StudioProfile } from './StudioGenerate'
 import { TemplateImage } from './VisualSheet'
 import { useSheet } from './useSheet'
 import { defaultIdentity, expressionNames, newDraft, nextSheetLabel, previewId, type EditorDraft, type PatchDraft, type SheetRecipe } from './editorDraft'
-import { ExpressionGuide } from './ExpressionGuide'
+import { ReferenceGuide } from './ReferenceGuide'
+import { useDropHint, useDropZone, type DropRole } from './imageDrop'
 import { assetFromUrl, belongsTo, namedPositions, resourcesOf, resource, resourceUrl, sameCell, withImage,
     withoutImage, type Destination, type Ratio } from './studioModel'
 
@@ -78,6 +79,10 @@ export function ImageEditor(props: Props) {
     const suggested = defaultIdentity(drafts, entries, library.primary_asset_id, coverId)
     const support = editor.support ?? (!source && slot.kind !== 'portrait' ? suggested ?? '' : '')
     const facialSheet = slot.kind === 'expressions' && !source && !proposal
+    // A new image starts from its reference. Show which one before anything is generated.
+    const guided = !source && !proposal && (facialSheet || !!support)
+    const zone = useDropZone(slot)
+    const dropHint = useDropHint(slot, zone)
     const isSheet = !!source && (!!source.cells?.length || slot.columns * slot.rows > 1)
     const recreate = !!source && !isSheet && suggestion?.operation === 'regenerate'
     const gridReady = isSheet && !!source?.cells?.length
@@ -112,7 +117,7 @@ export function ImageEditor(props: Props) {
     addChoice(coverId, t('charaStudio.currentCover'))
     entries.filter(r => !r.cells?.length).forEach((r, index) =>
         addChoice(r.asset_id, (r.label || t('charaStudio.' + r.kind)) + ' · ' + (entries.length - index)))
-    addChoice(support, t('charaStudio.galleryReference'))
+    addChoice(support, t(support === editor.dropped ? 'charaStudio.drop.choice' : 'charaStudio.galleryReference'))
     const request: StudioRequest = {
         kind: slot.kind, destination: 'candidate', template_id: slot.id, columns: slot.columns, rows: slot.rows,
         mode: source && !recreate ? 'edit' : 'create', source_asset_id: recreate ? undefined : source?.asset_id,
@@ -144,10 +149,23 @@ export function ImageEditor(props: Props) {
         } else patch({ proposal: undefined, mode: 'original', ...(panel && source && { label: source.label || slot.label }) })
         setFailed(false)
     }
+    const blank = { retry: undefined, adjusting: undefined, suggestedCells: undefined, draft: undefined,
+        zoom: false, guides: true, recipe: undefined, pendingRecipe: undefined, previous: undefined }
     const fromText = () => {
         setJustSaved(false)
-        patch({ ...newDraft({ slot }), support: isSheet ? editor.support : '', retry: undefined, adjusting: undefined, suggestedCells: undefined, draft: undefined,
-            zoom: false, guides: true, recipe: undefined, pendingRecipe: undefined, previous: undefined })
+        patch({ ...newDraft({ slot }), support: isSheet ? editor.support : '', ...blank })
+        setFailed(false)
+    }
+    // A dropped file is either the picture itself or what a new one is drawn from. Offer the other
+    // use while it is still a new upload, selected and unchanged.
+    const fresh = !proposal && editor.dropped && !entries.some(item => item.asset_id === editor.dropped) ? editor.dropped : undefined
+    const droppedAs: DropRole | undefined = !fresh ? undefined : source?.asset_id === fresh ? 'source'
+        : !source && support === fresh ? 'reference' : undefined
+    const reuse = (role: DropRole) => {
+        if (!fresh) return
+        setJustSaved(false)
+        patch({ ...newDraft(role === 'source' ? { slot, source: resource(fresh, slot) } : { slot }),
+            ...(role === 'reference' && { support: fresh }), dropped: fresh, ...blank })
         setFailed(false)
     }
     const saveSheet = async (image: VisualResource) => {
@@ -294,10 +312,19 @@ export function ImageEditor(props: Props) {
     const suggestions = slot.kind === 'expressions' ? gestures
         : slot.kind === 'body' || slot.kind === 'poses' || slot.kind === 'angles' ? ['front', 'profile', 'threeQuarter', 'rear']
             : ['costume', 'emotion', 'stance', 'view', 'placeScene']
-    const preview = <div ref={canvas} className={cx('studio-canvas @container/canvas flex min-w-0 scroll-mt-16 lg:scroll-mt-0 flex-1 flex-col gap-4 p-3 sm:p-5 lg:overflow-y-auto',
+    const preview = <div ref={canvas} {...zone.handlers} className={cx('studio-canvas @container/canvas flex min-w-0 scroll-mt-16 lg:scroll-mt-0 flex-1 flex-col gap-4 p-3 sm:p-5 lg:overflow-y-auto',
+        zone.role && 'outline-2 -outline-offset-8 outline-dashed', zone.role && (zone.over ? 'outline-ember-400' : 'outline-ember-500/50'),
         expanded && 'fixed inset-0 z-40 h-dvh')} onKeyDown={event => {
             if (event.key === 'Escape' && !event.defaultPrevented) setExpanded(false)
         }}>
+        {/* Zero height, so the notice floats over the canvas without moving the image under the pointer. */}
+        {dropHint && <div className="pointer-events-none sticky top-0 z-[2] -mb-4 flex h-0 justify-center">
+            <p role={zone.uploading ? 'status' : undefined} aria-hidden={zone.uploading ? undefined : true}
+                className={cx('flex h-10 items-center gap-2 rounded-md border px-3 text-label font-semibold',
+                    zone.over || zone.uploading ? 'border-ember-400 bg-ink-900 text-ember-300 shadow-glow-ember' : 'border-line-strong bg-ink-900 text-parchment-100')}>
+                <Icon icon={zone.uploading ? Upload : ImageDown} size={16} className={cx(zone.uploading && 'animate-pulse')} />{dropHint}
+            </p>
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-2">
             {toolbar || <Eyebrow tone="ember">{studio.name || t('charaStudio.unsaved')} · {slot.label}</Eyebrow>}
             <IconButton label={t(expanded ? 'charaStudio.shrink' : 'charaStudio.expand')} className="ml-auto"
@@ -312,13 +339,22 @@ export function ImageEditor(props: Props) {
                 disabled={disabled || failed} readOnly={studio.readOnly} onError={() => setFailed(true)} onRetry={reloadPreview} />
                 : source || proposal ? <ImageCanvas key={[source?.asset_id, proposal?.id, mode].join('/')} before={source?.asset_id} after={proposal?.id} mode={mode} crop={candidate?.cell}
                     label={slot.label} onError={() => setFailed(true)} onRetry={reloadPreview} />
-                    : facialSheet ? <ExpressionGuide support={support} disabled={disabled}
+                    : guided ? <ReferenceGuide slot={slot} support={support} disabled={disabled}
                         onReference={onPickIdentity} onSheet={onGallery} onHistory={props.onHistory} />
                     : <button type="button" className="relative mx-auto flex min-h-60 w-full max-w-md flex-col items-center justify-center gap-4 overflow-hidden rounded-xl border border-dashed border-line-strong bg-ink-800/80 text-parchment-200 hover:border-ember-500 lg:aspect-[4/3]"
                         disabled={disabled} onClick={onGallery}>
                         <TemplateImage kind={slot.kind} />
                         <span className="relative mt-32 flex items-center gap-2 text-label"><Icon icon={ImagePlus} />{t('charaStudio.chooseSource')}</span>
                     </button>}
+            {droppedAs && <div role="status" className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-label text-parchment-200">
+                <span className="flex items-center gap-2"><Icon icon={ImageDown} size={16} className="text-ember-300" />
+                    {t(droppedAs === 'reference' ? 'charaStudio.drop.asReference' : multiple ? 'charaStudio.drop.asSheet' : 'charaStudio.drop.asOriginal')}
+                </span>
+                <Button size="sm" variant="secondary" disabled={locked}
+                    onClick={() => props.onLeave(() => reuse(droppedAs === 'reference' ? 'source' : 'reference'))}>
+                    {t(droppedAs === 'source' ? 'charaStudio.drop.toReference' : multiple ? 'charaStudio.drop.toSheet' : 'charaStudio.drop.toOriginal')}
+                </Button>
+            </div>}
         </div>
         {!showGrid && <p className="flex items-center justify-center gap-2 text-label text-parchment-300">
             <Icon icon={Layers} size={16} />{t(source ? 'charaStudio.kept' : 'charaStudio.noAuto')}
@@ -406,7 +442,7 @@ export function ImageEditor(props: Props) {
                 </Callout>}
                 {!position && (options.length > 1 || facialSheet) && <Field label={t('charaStudio.identityRef')}>
                     <div className="flex min-w-0 items-center gap-2">
-                        {!facialSheet && support && <AuthenticatedImage src={ownedImageUrl(support)} alt=""
+                        {!guided && support && <AuthenticatedImage src={ownedImageUrl(support)} alt=""
                             className="size-11 shrink-0 rounded-md bg-ink-900 object-contain" />}
                         <div className="min-w-0 flex-1"><Select size="sm" value={support} disabled={disabled}
                             aria-label={t('charaStudio.identityRef')} options={options} onChange={id => patch({ support: id })} /></div>

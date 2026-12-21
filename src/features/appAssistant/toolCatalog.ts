@@ -1,4 +1,4 @@
-import { MCP_EDIT_GROUPS, TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets, type McpGroup } from '@/shared/types/appAssistantTools.types'
+import { MCP_EDIT_GROUPS, TOOLSET_SOURCES, type AppAssistantTools, type AppReadTool, type AppToolCapabilities, type AssistantToolsets, type McpEditGroup, type McpGroup } from '@/shared/types/appAssistantTools.types'
 
 export type ToolGroup = keyof AssistantToolsets
 
@@ -60,6 +60,8 @@ export const MCP_ACTIONS = {
     collections_read: ['context', 'search', 'read'],
     collections_edit: ['context', 'create', 'update', 'delete', 'list', 'status', 'apply', 'cancel'],
     collection_members_edit: ['context', 'add', 'remove', 'move', 'list', 'status', 'apply', 'cancel'],
+    // Creating only: no action edits or deletes a saved resource.
+    resources_create: ['context', 'create', 'list', 'status', 'apply', 'cancel'],
     changes_accept: ['context', 'list', 'accept'],
 } satisfies Record<McpGroup, readonly string[]>
 
@@ -67,6 +69,14 @@ export const MCP_ACTIONS = {
 export const MCP_REQUIRES: Partial<Record<McpGroup, McpGroup>> = {
     cards_edit: 'cards_read', lorebooks_edit: 'lorebooks_read', collections_read: 'cards_read',
     collections_edit: 'collections_read', collection_members_edit: 'collections_read',
+    resources_create: 'resources_read',
+}
+
+/** The copy key of what a staged change does. Creating a collection or a resource is not creating a card. */
+export function mcpIntentKey(group: McpEditGroup | undefined, action: string | undefined): string {
+    if (action === 'create' && group === 'collections_edit') return 'createCollection'
+    if (action === 'create' && group === 'resources_create') return 'createResource'
+    return action ?? 'edit'
 }
 
 export const isMcpEditGroup = (group: McpGroup): group is typeof MCP_EDIT_GROUPS[number] =>

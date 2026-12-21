@@ -13,11 +13,28 @@ const edit: McpOperation = {
     expires_at: '2030-11-12T19:30:00Z',
 }
 
+const resourceText = '# Port Ashfall\n\nThe harbor freezes one night a year, and the Tide Guild sells passage across the ice.\n'
+const resource: McpOperation = {
+    preparation_id: 'resource-create', group: 'resources_create', action: 'create', review_hash: 'c'.repeat(64),
+    state: 'pending', target: { kind: 'resource', id: null }, title: 'Port Ashfall history',
+    changes: [
+        { field: 'title', before: null, after: 'Port Ashfall history' },
+        { field: 'file_name', before: null, after: 'port-ashfall.md' },
+        { field: 'description', before: null, after: 'Harbor history for the Tide Guild arc.' },
+        { field: 'triggers', before: null, after: ['Port Ashfall', 'Tide Guild'] },
+        { field: 'source', before: null, after: { type: 'url', url: 'https://example.com/wiki/port-ashfall' } },
+        { field: 'content', before: null, after: { file_type: 'md', characters: resourceText.length,
+            bytes: new TextEncoder().encode(resourceText).length, sha256: 'd'.repeat(64) } },
+    ],
+    expires_at: '2030-11-12T19:30:00Z',
+}
+
 const api = {
     async decideMcpOperation(_item: McpOperation, approve: boolean): Promise<'saved' | null> {
         return approve ? 'saved' : null
     },
     async getMcpStudioPreview(): Promise<Blob> { throw new Error('No image in this preview') },
+    async getMcpResourcePreview(): Promise<string> { return resourceText },
 }
 
 function Review({ item }: { item: McpOperation }) {
@@ -54,4 +71,7 @@ export const DeleteEntry: Story = {
         target: { kind: 'lorebook', id: 'tide' }, preparation_id: 'remove-entry',
         changes: [{ op: 'delete', id: 'archive', title: world.name, before: { title: world.name, content: world.description }, after: null }],
     } },
+}
+export const CreateResource: Story = {
+    args: { item: resource },
 }

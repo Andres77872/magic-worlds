@@ -10,7 +10,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: { layout: 'padded' },
     decorators: [(Story) => <div className="max-w-md"><Story /></div>],
-    args: { data: { policyVersion: 2, totalEstimatedTokens: 38, tokenBudget: 900, sources: [source],
+    args: { data: { totalEstimatedTokens: 38, tokenBudget: 900, sources: [source],
         results: [
             { ...row, entryId: 'oath', title: 'El juramento', status: 'activated', position: 0 },
             { ...row, entryId: 'guild', title: 'El gremio del puerto', status: 'skipped', reasonCode: 'missing_secondary' },

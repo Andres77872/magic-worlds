@@ -95,6 +95,7 @@ export interface CharaStudioWorkflow {
     tone: 'ember' | 'arcane'
     title: string
     summary: string
+    note?: string
     /** An example direction to copy; absent when the scene writes its own description. */
     direction?: string
     /** The controls the workflow runs through, by their names in the interface. */
@@ -110,6 +111,7 @@ export interface DocsCharaStudioGuide {
     entryTitle: string
     entryBody: string
     entryNote: string
+    assistantNote?: string
     jump: string
     openGuide: string
     showMatches: string
@@ -309,7 +311,7 @@ const WORKFLOW_SOURCES: readonly {
     { id: 'regenerate', icon: RefreshCw, tone: 'ember', direction: true, where: [['charaStudio.expressions'], ['charaStudio.regenAll', { n: 8 }]], stepCount: 4 },
     { id: 'onePose', icon: Footprints, tone: 'ember', direction: true, where: [['charaStudio.poses'], ['charaStudio.editOnePose']], stepCount: 4 },
     { id: 'outfit', icon: Shirt, tone: 'ember', direction: true, where: [['charaStudio.portrait'], ['charaStudio.body']], stepCount: 4 },
-    { id: 'chat', icon: MessageCircle, tone: 'ember', direction: false, where: [['charaStudio.test'], ['charaStudio.manualScene']], stepCount: 5 },
+    { id: 'chat', icon: MessageCircle, tone: 'ember', direction: false, where: [['charaStudio.test'], ['charaStudio.openChat']], stepCount: 5 },
     {
         id: 'assistant',
         icon: Bot,
@@ -324,6 +326,7 @@ const RULE_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
     { id: 'models', icon: Sparkles },
     { id: 'rooms', icon: MessageCircle },
     { id: 'automatic', icon: Wand2 },
+    { id: 'manual', icon: Image },
     { id: 'sent', icon: Send },
     { id: 'price', icon: Coins },
     { id: 'free', icon: Columns2 },
@@ -331,7 +334,7 @@ const RULE_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
     { id: 'ownKey', icon: KeyRound },
 ]
 
-export function getCharaStudioContent(t: TFunction): DocsCharaStudioGuide {
+export function getCharaStudioContent(t: TFunction, assistantNote?: string): DocsCharaStudioGuide {
     const p = 'docs.charaStudioGuide'
     const templates = VISUAL_KINDS.map(id => getTemplate(id, t))
     const notes = (group: 'limits' | 'rules', sources: readonly { id: string; icon: LucideIcon }[]): CharaStudioNote[] =>
@@ -344,6 +347,7 @@ export function getCharaStudioContent(t: TFunction): DocsCharaStudioGuide {
         entryTitle: t(`${p}.entryTitle`),
         entryBody: t(`${p}.entryBody`),
         entryNote: t(`${p}.entryNote`),
+        assistantNote,
         jump: t(`${p}.jump`),
         openGuide: t(`${p}.openGuide`),
         showMatches: t(`${p}.showMatches`),
@@ -410,6 +414,7 @@ export function getCharaStudioContent(t: TFunction): DocsCharaStudioGuide {
             tone,
             title: t(`${p}.workflows.${id}.title`),
             summary: t(`${p}.workflows.${id}.summary`),
+            note: id === 'assistant' ? assistantNote : undefined,
             direction: direction ? t(`${p}.workflows.${id}.direction`) : undefined,
             where: where.map(([key, params]) => t(key, params ?? {})),
             steps: Array.from({ length: stepCount }, (_, idx) => t(`${p}.workflows.${id}.step${idx + 1}`)),
@@ -451,7 +456,7 @@ function charaStudioTopicLines(guide: DocsCharaStudioGuide, topic: 'examples' | 
 
 export function charaStudioTopicSearchText(guide: DocsCharaStudioGuide, topic: 'examples' | 'layouts' | 'skill'): string {
     const section = guide.sections[topic]
-    return foldDocsText([section.jump, section.eyebrow, ...charaStudioTopicLines(guide, topic)].join(' '))
+    return foldDocsText([section.jump, section.eyebrow, topic === 'skill' ? guide.assistantNote : '', ...charaStudioTopicLines(guide, topic)].join(' '))
 }
 
 export function charaStudioNoteSearchText(note: { title: string; body: string }): string {
@@ -459,7 +464,7 @@ export function charaStudioNoteSearchText(note: { title: string; body: string })
 }
 
 export function charaStudioWorkflowSearchText(workflow: CharaStudioWorkflow): string {
-    return foldDocsText([workflow.title, workflow.summary, workflow.direction ?? '', ...workflow.where, ...workflow.steps].join(' '))
+    return foldDocsText([workflow.title, workflow.summary, workflow.note, workflow.direction ?? '', ...workflow.where, ...workflow.steps].join(' '))
 }
 
 /** Every searchable Chara Studio entry (header, ways in, templates, actions, limits, workflows, rules). */

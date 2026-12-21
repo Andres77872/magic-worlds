@@ -53,6 +53,8 @@ export interface StudioProps extends Identity {
 export const BASICS: VisualKind[] = ['portrait', 'expressions', 'body', 'poses']
 export const EXTRA: VisualKind[] = ['angles', 'outfits', 'scene', 'custom']
 export { MAX_GRID_CELLS }
+/** The 4 × 2 facial study. Its white gaps can be read to tell the faces apart. */
+export const readsFaces = (slot: Template) => slot.kind === 'expressions' && slot.columns === 4 && slot.rows === 2
 export const validGrid = (columns: number, rows: number) => Number.isSafeInteger(columns)
     && Number.isSafeInteger(rows) && columns > 0 && rows > 0 && columns * rows <= MAX_GRID_CELLS
 

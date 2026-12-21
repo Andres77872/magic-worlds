@@ -6,7 +6,7 @@ import { SessionContinuity } from './SessionContinuity'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/app/hooks', () => ({ useAuth: () => ({ userHash:'a' }), useNavigation: () => ({}), useData: () => ({ lorebooks:[] }) }))
 
-const state = { revision: 2, facts: [], muted: [], policy: { version: 2, history: 'current', includePersona: false } }
+const state = { revision: 2, facts: [], muted: [], policy: { history: 'current', includePersona: false } }
 
 it('reads only the response that was opened and confirms a fact against its revision', async () => {
     const replyLore = vi.fn().mockResolvedValue({ state: 'legacy', total: 0, decision: null })
@@ -44,4 +44,17 @@ it('keeps archived sessions readable without offering mutations', async () => {
     expect(screen.queryByText('lorePlan.add')).toBeNull()
     expect(screen.queryByText('lorePlan.undo')).toBeNull()
     expect(screen.queryByText('lorePlan.toBook')).toBeNull()
+})
+
+it('always applies session memory and changes only which messages lore reads', async () => {
+    const sessionLore = vi.fn().mockResolvedValue(state)
+    render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: { sessionLore } })}>
+        <SessionContinuity family="character-chats" sessionId={5} readOnly={false} />
+    </WorkspaceTestProvider>)
+    fireEvent.click(screen.getByText('lorePlan.continuity'))
+    expect(await screen.findByText('lorePlan.includePersona')).toBeVisible()
+    fireEvent.click(screen.getByRole('switch', { name: 'lorePlan.includePersona' }))
+    await waitFor(() => expect(sessionLore).toHaveBeenCalledWith('character-chats', 5, expect.objectContaining({
+        op: 'policy', revision: 2, policy: { history: 'current', includePersona: true },
+    })))
 })

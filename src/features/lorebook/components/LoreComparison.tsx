@@ -50,7 +50,7 @@ export function LoreComparison({ book, sample, onSample, workspaceId, onExamples
         // Only this book's decision fields, without sample, resources, private facts or other books.
         const rows = result.after.results.filter(r => r.lorebookId === bookId && !r.entryId.startsWith('resource:'))
             .map(({ entryId, status, reasonCode, pass, estimatedTokens }) => ({ entryId, status, reasonCode, pass, estimatedTokens }))
-        onEvidence(t('lorePlan.evidence') + '\n' + JSON.stringify({ source: 'simulation', policyVersion: 2,
+        onEvidence(t('lorePlan.evidence') + '\n' + JSON.stringify({ source: 'simulation',
             revision: result.after.sources?.find(s => s.lorebookId === bookId)?.revision, rows }, null, 2))
     }
     return <details className="border-y border-line py-3 font-ui text-sm text-parchment-200">

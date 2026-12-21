@@ -35,10 +35,10 @@ export const docsMcp = {
             limitsGroup: 'What MCP does not do',
         },
         teaser: {
-            summary: 'Delegate research, continuity checks, and reviewed card, lorebook, or collection changes to Claude, Codex, ChatGPT, or Gemini.',
+            summary: 'Ask a connected app to research your workspace, organize collections, edit a card or lorebook, or send artwork to Chara Studio. You choose who approves changes.',
             clientsBadge: 'Claude · Codex / ChatGPT · Gemini',
-            readBadge: '7 read tool groups',
-            editBadge: '4 reviewed edit groups · 1 to accept',
+            readBadge: '{{count}} read tool groups',
+            editBadge: '{{count}} edit groups · optional auto-approval',
         },
         sections: {
             clients: {
@@ -51,13 +51,13 @@ export const docsMcp = {
                 jump: 'What you can delegate',
                 eyebrow: 'Capabilities',
                 title: 'Everything you can delegate through MCP',
-                intro: 'Read tools inspect saved content and relationships. Edit tools prepare changes. Share collection tools and the optional Accept its own changes permission in MCP connections.',
+                intro: 'These badges show the starting permissions for eligible accounts. Check MCP connections in the chosen workspace to see what you actually share. Collection tools, resource creation and automatic approval always require an explicit grant.',
             },
             workflows: {
                 jump: 'Example workflows',
                 eyebrow: 'In practice',
                 title: 'Example workflows to try',
-                intro: 'Name your workspace when you use these prompts. The review steps show the default flow. With Accept its own changes on, the app approves and saves each requested change for you.',
+                intro: 'Name the workspace in each request. By default you review and save proposals in Reverie. With Accept its own changes enabled, the app can accept and apply its own proposals. Check the receipt to confirm each save.',
             },
             safety: {
                 jump: 'Permissions & review',
@@ -68,106 +68,82 @@ export const docsMcp = {
         },
         firstStep: {
             title: 'Start by naming a workspace',
-            body: 'Ask “Which workspaces can I use?” and then name one, such as “List the cards in My library.” Every content read or edit targets one workspace at a time.',
+            body: 'Ask “Which workspaces can I use?” Then name one, for example “List the cards in My library.” Ask the app to check the tools shared in that workspace before editing. The initial list can include tools from other workspaces.',
         },
         clients: {
             claude: {
                 title: 'Claude & Claude Code',
                 badge: 'Web, desktop & CLI',
-                body: 'In Claude, open Customize → Connectors → Add → Add custom connector, paste the server address, select Continue, choose Claude’s built-in option if asked, then Add and Connect. Turn on Magic Worlds under + → Connectors in a chat. In Claude Code, run the command below and finish sign-in in the browser.',
-                command: 'claude mcp add --transport http magic-worlds https://api-magic-worlds.arz.ai/mcp',
+                body: 'In Claude, open Customize → Connectors and add a custom connector with the server address. Connect Magic Worlds and enable it in your chat. In Claude Code, run the command below, open /mcp and select Magic Worlds to sign in through your browser.',
             },
             codex: {
                 title: 'Codex & ChatGPT',
                 badge: 'App, plugin & CLI',
-                body: 'In ChatGPT or Codex plugins, connect Magic Worlds (or choose + → Add custom MCP server, name it Magic Worlds, paste the address, and type @Magic Worlds in a new chat). In Codex desktop, open Settings → MCP servers → Add server, name it magic-worlds, pick Streamable HTTP, paste the address, Restart, and select Authenticate. In Codex CLI, run the command below.',
-                command: 'codex mcp add magic-worlds --url https://api-magic-worlds.arz.ai/mcp',
+                body: 'In Plugins, connect Magic Worlds if listed. If your workspace allows custom servers, choose + → Add custom MCP server, enter the address, create and install the plugin, then select it with @ in a new chat. On desktop, use Settings → MCP servers → Add server, choose Streamable HTTP, save and restart. Select Authenticate if prompted. In Codex CLI, run the command below, then codex mcp login magic-worlds if sign-in is still required.',
             },
             gemini: {
                 title: 'Gemini CLI & compatible clients',
                 badge: 'Streamable HTTP',
-                body: 'Register the remote Streamable HTTP server with the command below (or set httpUrl to the server address under mcpServers in ~/.gemini/settings.json), then run /mcp auth magic-worlds to sign in through the browser. Note: OAuth sign-in requires a client registration or Client ID Metadata Document accepted by the auth server — no API keys are used.',
-                command: 'gemini mcp add --transport http magic-worlds https://api-magic-worlds.arz.ai/mcp',
+                body: 'Run the command below to register the Streamable HTTP server. In Gemini CLI, enter /mcp auth magic-worlds and complete sign-in in your browser. The authorization server must recognize your client registration or client metadata document.',
             },
         },
         capabilities: {
             guideRead: {
-                title: 'App guide',
-                tool: 'mw_guide_read',
                 body: 'Search the English or Spanish Reverie guide to answer how features work, check navigation paths, and cite official instructions.',
             },
             cardsRead: {
-                title: 'Read and search cards',
-                tool: 'mw_cards_read',
                 body: 'List and search characters, personas, worlds, items, and adventure templates. Read a draft or published version, inspect links and check where a card is used. For Chara Studio, ask for the layout, aspect ratio and panel order before generating an image.',
             },
             lorebooksRead: {
-                title: 'Read and search lorebooks',
-                tool: 'mw_lorebooks_read',
                 body: 'Search lorebooks by name, tags, trigger keys, or text. Read metadata, settings, and full entries, and trace explicit links to cards, resources, and novels.',
             },
             novelsRead: {
-                title: 'Read and search novels',
-                tool: 'mw_novels_read',
                 body: 'Search titles, literal phrases across manuscripts, or relevant passages inside one novel. Read eligible scenes, verified summaries, approved facts, outline structure, and Codex snapshots within your chosen scene boundary.',
             },
             resourcesRead: {
-                title: 'Read saved resources',
-                tool: 'mw_resources_read',
                 body: 'Search and read saved Markdown and plain-text lorebook resources and check which lorebooks reference them. Never fetches external URLs from resource text.',
             },
             conversationsRead: {
-                title: 'Read and search conversations',
-                tool: 'mw_conversations_read',
                 body: 'Search saved character chats, group chats, adventure sessions, and your prompts in General assistant by title, participant, or message text, then read transcripts in sequence.',
             },
             cardsEdit: {
-                title: 'Create and edit cards',
-                tool: 'mw_cards_edit',
                 body: 'Create or change a card. Existing cards keep a private draft until you publish. New cards go to your library when saved. For a saved character or persona, send one image from your connected app. In Chara Studio → Image drafts, you can review pending images and save or reject them. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover.',
             },
             lorebooksEdit: {
-                title: 'Create and edit lorebooks',
-                tool: 'mw_lorebooks_edit',
                 body: 'Create a lorebook or propose changes to its metadata and entries. A new lorebook starts with its first published version. Edits to an existing one go to a private draft until you publish it. Deleting entries requires confirmation from you or the app you authorized.',
             },
             collectionsRead: {
-                title: 'Read collections',
-                tool: 'mw_collections_read',
                 body: 'List the collections of one workspace with their card counts, search them by name, and page through the cards in a collection, optionally by kind. A card can be in several collections.',
             },
             collectionsEdit: {
-                title: 'Create and edit collections',
-                tool: 'mw_collections_edit',
                 body: 'Create a collection, change its name, description, or position, or delete it. Updates and deletions name the version the app last read, so a change you made in Reverie is never overwritten. Deleting a collection keeps every card and requires confirmation from you or the app you authorized.',
             },
             collectionMembersEdit: {
-                title: 'Organize cards in collections',
-                tool: 'mw_collection_members_edit',
                 body: 'Add cards to a collection, remove them, or move them from one collection to another, up to 200 cards per request. The proposal lists every card that moves. Organizing never edits, deletes, or publishes a card.',
             },
+            resourcesCreate: {
+                body: 'Propose a new saved resource from text the app writes, a .md or .txt file you attach in the app, or a public web page imported as Markdown. Each resource holds up to 524,288 characters: longer text is refused, never cut. Review the full text before approving. Saved resources are not linked to a lorebook and inform chats only after you generate their metadata. Apps never edit or delete resources. Files and web pages count against 6 imports per minute per user and client.',
+            },
             changesAccept: {
-                title: 'Accept its own changes',
-                tool: 'mw_changes_accept',
-                body: 'Off by default. With it on, each connected app should call accept for its own requested change and immediately call apply on the original edit tool. With it off, the app waits for you to approve and save, then checks status. Each app can make 10 acceptance attempts per minute.',
+                body: 'Off by default. Share an edit tool first. This permission lets each connected app accept its own proposals in this workspace. The app must call accept, then apply on the original edit tool. The status approved means the change still needs saving. Check for committed and a receipt. Each user and client has 10 acceptance attempts per minute.',
             },
         },
         limits: {
             readOnlyContent: {
-                title: 'Novels, resources, and chats stay read-only',
-                body: 'MCP can analyze manuscripts, resources, and saved conversations, but never edits prose or chat history. Keep novel edits in Story Studio.',
+                title: 'Resources are create-only. Novels and chats are read-only',
+                body: 'MCP can analyze manuscripts, saved resources and conversations. With Create resources, an app can add new resources, but it never edits or deletes one. Edit saved sources in Resources and novel text in Story Studio. Connected apps cannot change your chat history.',
             },
             singleWorkspace: {
                 title: 'One workspace per action',
-                body: 'Every search, read, or edit targets a single authorized workspace. Creating, renaming, or archiving workspaces remains inside Reverie.',
+                body: 'Choose one authorized workspace for each search, read or edit. Use Reverie to create, rename, archive, restore or delete a workspace.',
             },
             noMediaOrModels: {
                 title: 'Image generation stays in your app',
-                body: 'Use your connected app to make the image, then send the file or a direct HTTPS link. Use a PNG, JPEG or WebP up to 20 MiB. Downloads must fit within 4,096 pixels per side and stay within 3% of the requested aspect ratio. Your app may charge for generation. The connector cannot spend Reverie media credits, read keys or switch models.',
+                body: 'Make the image in the connected app. Send a static PNG, JPEG or WebP up to 20 MiB and 16,777,216 pixels. Downloads require a public HTTPS link with no redirects, a longest side up to 4,096 px and an aspect ratio within 3% of the template. The app may charge you. MCP cannot spend Reverie media credits, read keys or switch models.',
             },
             humanApproval: {
                 title: 'Choose who approves changes',
-                body: 'By default, approving a proposal in Reverie saves it. If you delegate approval, the app saves it with apply. Only you publish edits to existing cards and lorebooks. Each app can open 30 changes per minute and keep 20 open per workspace. Pending proposals expire after 7 days. An app has 24 hours to save a change it accepted.',
+                body: 'Approving in Reverie saves the change. Only you publish edits to existing cards and lorebooks. Each user and client can start 30 changes per minute across workspaces. Each connection can keep 20 open per workspace. An unstaged preparation expires after 24 hours, a pending proposal after 7 days and an accepted change after 24 hours without saving.',
             },
         },
         workflows: {
@@ -175,7 +151,7 @@ export const docsMcp = {
                 title: 'Create a character or world from a brief',
                 summary: 'Brainstorm a new character, persona, world, or item in Claude, Codex, or Gemini and save it directly into your chosen workspace.',
                 prompt: 'In my workspace "My library", create a character named Mara Vance: a weathered lighthouse keeper hiding an old maritime pact, with a sharp opening greeting, three trait groups, and specific trigger keywords.',
-                step1: 'Enable Read and search cards and Create and edit cards in General assistant, then share them in MCP connections.',
+                step1: 'In General assistant → Context, enable Read and search cards and Create and edit cards. Check that both are shared in MCP connections → Permissions.',
                 step2: 'Send the brief in your connected app. It prepares the new card and checks the workspace permissions.',
                 step3: 'With automatic approval on, the app accepts and saves the card. Otherwise, open Notifications → Needs approval, review the proposal and select Approve and save.',
                 step4: 'The saved card appears in your Library. The chat can check the receipt with status.',
@@ -201,9 +177,9 @@ export const docsMcp = {
                 title: 'Check continuity across a novel, chats, and lore',
                 summary: 'Cross-reference manuscript scenes, saved roleplay sessions, and lorebooks — while keeping future chapters out of reach if you set a scene boundary.',
                 prompt: 'In "My library", search my novel "Salt & Lanterns" for mentions of the western lighthouse, compare them with my saved chat with Mara, and list any timeline contradictions or missing lore entries.',
-                step1: 'Share Novels, Lorebooks, and Conversations in MCP connections (optionally pin a last scene under Novel reading scope).',
+                step1: 'Share the novel, lorebook and conversation read tools. To limit novel access, select a novel and last scene under Novel reading scope, then check the same boundary in MCP connections → Permissions before saving.',
                 step2: 'The client searches literal passages, verified summaries, approved facts, and chat transcripts in order.',
-                step3: 'Inspect the cited findings, and optionally ask it to prepare a lorebook proposal to lock in the canon.',
+                step3: 'Review the citations. A follow-up request to change a lorebook also needs Create and edit lorebooks and a separate approval.',
             },
             buildAdventure: {
                 title: 'Assemble or update an adventure template',
@@ -225,27 +201,39 @@ export const docsMcp = {
                 title: 'Sort a library into collections',
                 summary: 'Let a connected app group your cards by faction, arc, or setting without touching the cards themselves.',
                 prompt: 'In "My library", create the collections "Villains" and "Port Ashfall", then move every antagonist from "Unsorted" to "Villains" and add every card set in Port Ashfall to "Port Ashfall".',
-                step1: 'Share Read and search cards plus the three collection tools in MCP connections.',
-                step2: 'The client reads your cards and collections, then stages new collections and the cards to add, remove, or move. Each proposal lists all affected cards.',
-                step3: 'The app accepts and applies each requested change if allowed. Otherwise, approve each one in MCP connections. Retrying the same request never duplicates a change.',
+                step1: 'Share Read and search cards, Read collections, Create and edit collections and Organize cards in collections.',
+                step2: 'The app reads the cards and collections. Save each new collection first so the app can use its ID to prepare additions or moves. Each proposal lists the affected cards.',
+                step3: 'Approve each change in MCP connections or let the app accept and apply it. If a response is lost, check status before retrying with the same request ID and arguments.',
+            },
+            collectResources: {
+                title: 'Gather source material as resources',
+                summary: 'Turn research notes, an attached Markdown file or a public wiki page into saved resources you can attach to lorebooks.',
+                prompt: 'In "My library", create a resource called "Port Ashfall history" from the attached port-ashfall.md, and another from https://example.com/wiki/port-ashfall with the triggers "Port Ashfall" and "Tide Guild".',
+                step1: 'In General assistant → Context, enable Read saved resources. Then share Read saved resources and Create resources in MCP connections → Permissions.',
+                step2: 'The app sends each source with a title. Open the proposal in Notifications → Needs approval, select Read the full text and approve it if it is right.',
+                step3: 'The resource appears in Resources. Attach it to a lorebook and generate its metadata when it should inform chats.',
             },
         },
         safety: {
             whereToManage: {
                 title: 'Manage access per workspace',
-                body: 'Open General assistant → Context → MCP connections in the workspace you want to configure. Open Permissions if you see the Changes list. Select tools and choose Save permissions or use Revoke access to stop sharing across all connections in this workspace.',
+                body: 'Open General assistant → Context → MCP connections → Permissions. Save permissions sets the tools for all connections in this workspace. Revoke access stops sharing here. Both actions discard all unsaved proposals, including ones an app has already accepted.',
+            },
+            refreshTools: {
+                title: 'Refresh the tool list after a permission change',
+                body: 'If a shared tool is missing, refresh the tool list in the connected app, reconnect or start a new session. Saving the same permissions again discards open changes and does not refresh the app.',
             },
             inheritance: {
                 title: 'Inherited settings and novel boundaries',
-                body: 'By default, connected apps inherit the Assistant tools enabled in each active workspace. Sharing cards includes drafts; saved chat messages stay off until you enable conversation access. For novels, you can share all eligible novels or limit reading through a chosen scene.',
+                body: 'Before you save a separate selection, connected apps inherit the enabled Assistant tools in each active workspace. Card access includes drafts. Conversation access starts off. For novels, share all eligible novels or restrict reading to one novel through a selected scene.',
             },
             reviewFlow: {
                 title: 'Review pending changes',
-                body: 'Notifications → Needs approval includes read requests. Open a row to check the workspace, tool, action, destination and Exact changes (JSON). Confirm any deletions before approving. Approving saves the change. In MCP connections → Changes, use Refresh or choose All open to see changes an app accepted and has not saved yet: select Save now to save one, or withdraw the approval.',
+                body: 'Notifications → Needs approval lists pending changes across workspaces, even after you mark the notices as read. Check the workspace, destination and Exact changes (JSON). Confirm any deletions before choosing Approve and save. In MCP connections → Changes, choose Refresh or All open to find accepted changes still awaiting a save. You can select Save now or Withdraw approval.',
             },
             conflicts: {
                 title: 'Safe against stale edits',
-                body: 'Changing MCP permissions discards pending proposals, including accepted ones not yet saved. If a card or lorebook was edited in Reverie while a proposal waited, approving is refused so nothing is overwritten: reject it and ask the connected app to re-read and prepare a fresh update. A change that waits 7 days, or is accepted and not saved within 24 hours, expires.',
+                body: 'If the target changed while a proposal was waiting, a stale proposal cannot overwrite your work. Refresh the list, reject the old proposal if it is still open and ask the app to read the latest version before trying again.',
             },
         },
     },
@@ -278,10 +266,10 @@ export const docsMcp = {
             limitsGroup: 'Qué no hace MCP',
         },
         teaser: {
-            summary: 'Delega búsquedas, comprobaciones de continuidad y cambios revisados en cartas, lorebooks o colecciones a Claude, Codex, ChatGPT o Gemini.',
+            summary: 'Pide a una app conectada que consulte tu espacio, organice colecciones, edite una tarjeta o un lorebook o envíe imágenes a Chara Studio. Tú eliges quién aprueba los cambios.',
             clientsBadge: 'Claude · Codex / ChatGPT · Gemini',
-            readBadge: '7 grupos de lectura',
-            editBadge: '4 grupos de edición revisada · 1 para aceptar',
+            readBadge: '{{count}} grupos de lectura',
+            editBadge: '{{count}} grupos de edición · autoaprobación opcional',
         },
         sections: {
             clients: {
@@ -294,13 +282,13 @@ export const docsMcp = {
                 jump: 'Qué puedes delegar',
                 eyebrow: 'Capacidades',
                 title: 'Todo lo que puedes delegar por MCP',
-                intro: 'Las herramientas de lectura consultan el contenido guardado y sus relaciones. Las de edición preparan cambios. Comparte las herramientas de colecciones y el permiso opcional Aceptar sus propios cambios en Conexiones MCP.',
+                intro: 'Las etiquetas indican los permisos iniciales de las cuentas con acceso. Consulta Conexiones MCP en el espacio elegido para ver qué compartes. Las herramientas de colecciones, la creación de recursos y la autoaprobación siempre requieren permiso explícito.',
             },
             workflows: {
                 jump: 'Flujos de ejemplo',
                 eyebrow: 'En la práctica',
                 title: 'Ejemplos de flujos para probar',
-                intro: 'Indica el espacio al usar estos ejemplos. Los pasos de revisión muestran el flujo predeterminado. Con Aceptar sus propios cambios activo, la app aprueba y guarda cada cambio solicitado por ti.',
+                intro: 'Indica el espacio en cada petición. Por defecto revisas y guardas las propuestas en Reverie. Con Aceptar sus propios cambios, la app puede aceptar y aplicar sus propuestas. Comprueba el recibo para confirmar cada guardado.',
             },
             safety: {
                 jump: 'Permisos y revisión',
@@ -311,106 +299,82 @@ export const docsMcp = {
         },
         firstStep: {
             title: 'Empieza nombrando un espacio de trabajo',
-            body: 'Pregunta «¿Qué espacios de trabajo puedo usar?» y luego indica uno, por ejemplo «Lista las cartas de Mi biblioteca». Cada consulta o edición actúa siempre sobre un solo espacio.',
+            body: 'Pregunta «¿Qué espacios de trabajo puedo usar?». Luego elige uno, por ejemplo «Lista las cartas de Mi biblioteca». Pide a la app que compruebe las herramientas compartidas en ese espacio antes de editar. La lista inicial puede incluir herramientas de otros espacios.',
         },
         clients: {
             claude: {
                 title: 'Claude y Claude Code',
                 badge: 'Web, escritorio y CLI',
-                body: 'En Claude, ve a Personalizar → Conectores → Agregar → Agregar conector personalizado, pega la dirección del servidor, pulsa Continuar, elige la opción integrada de Claude si te pregunta, y pulsa Agregar y Conectar. Activa Magic Worlds en + → Conectores dentro del chat. En Claude Code, ejecuta el comando y completa el inicio de sesión en el navegador.',
-                command: 'claude mcp add --transport http magic-worlds https://api-magic-worlds.arz.ai/mcp',
+                body: 'En Claude, abre Personalizar → Conectores y añade un conector personalizado con la dirección del servidor. Conecta Magic Worlds y actívalo en el chat. En Claude Code, ejecuta el comando, abre /mcp y selecciona Magic Worlds para iniciar sesión en el navegador.',
             },
             codex: {
                 title: 'Codex y ChatGPT',
                 badge: 'App, plugin y CLI',
-                body: 'En Plugins de ChatGPT o Codex, conecta Magic Worlds (o elige + → Agregar servidor MCP personalizado, llámalo Magic Worlds, pega la dirección y escribe @Magic Worlds en un chat nuevo). En Codex de escritorio, abre Ajustes → Servidores MCP → Agregar servidor, escribe magic-worlds, elige Streamable HTTP, pega la dirección, pulsa Reiniciar y luego Autenticar. En Codex CLI, usa el comando de abajo.',
-                command: 'codex mcp add magic-worlds --url https://api-magic-worlds.arz.ai/mcp',
+                body: 'En Plugins, conecta Magic Worlds si aparece en la lista. Si tu espacio admite servidores personalizados, elige + → Agregar servidor MCP personalizado, introduce la dirección, crea e instala el plugin y selecciónalo con @ en un chat nuevo. En escritorio, ve a Ajustes → Servidores MCP → Agregar servidor, elige Streamable HTTP, guarda y reinicia. Pulsa Autenticar si se solicita. En Codex CLI, ejecuta el comando y luego codex mcp login magic-worlds si aún falta iniciar sesión.',
             },
             gemini: {
                 title: 'Gemini CLI y clientes compatibles',
                 badge: 'Streamable HTTP',
-                body: 'Registra el servidor remoto Streamable HTTP con el comando de abajo (o añade httpUrl con la dirección del servidor dentro de mcpServers en ~/.gemini/settings.json) y ejecuta /mcp auth magic-worlds para iniciar sesión en el navegador. Nota: el acceso OAuth requiere un cliente registrado o documento CIMD admitido por el servidor de autenticación; no se usan claves de API.',
-                command: 'gemini mcp add --transport http magic-worlds https://api-magic-worlds.arz.ai/mcp',
+                body: 'Ejecuta el comando para registrar el servidor Streamable HTTP. En Gemini CLI, escribe /mcp auth magic-worlds y completa el inicio de sesión en el navegador. El servidor de autorización debe reconocer el registro del cliente o su documento de metadatos.',
             },
         },
         capabilities: {
             guideRead: {
-                title: 'Guía de la app',
-                tool: 'mw_guide_read',
                 body: 'Busca en la guía de Reverie en español o inglés para resolver dudas sobre funciones, ubicar pantallas y citar instrucciones oficiales.',
             },
             cardsRead: {
-                title: 'Leer y buscar cartas',
-                tool: 'mw_cards_read',
                 body: 'Busca personajes, personas, mundos, objetos y plantillas de aventura. Lee borradores o versiones publicadas, consulta vínculos y comprueba usos. Para Chara Studio, pide la proporción y el orden de las celdas antes de generar la imagen.',
             },
             lorebooksRead: {
-                title: 'Leer y buscar lorebooks',
-                tool: 'mw_lorebooks_read',
                 body: 'Busca lorebooks por nombre, etiquetas, claves de activación o contenido. Lee metadatos, ajustes y entradas completas, y rastrea enlaces explícitos con cartas, recursos y novelas.',
             },
             novelsRead: {
-                title: 'Leer y buscar novelas',
-                tool: 'mw_novels_read',
                 body: 'Busca títulos, frases literales entre manuscritos o pasajes relevantes dentro de una novela. Lee escenas elegibles, resúmenes verificados, hechos aprobados, estructura y copias del Códice respetando el límite de escena.',
             },
             resourcesRead: {
-                title: 'Leer recursos guardados',
-                tool: 'mw_resources_read',
                 body: 'Busca y lee archivos Markdown y de texto plano guardados para lorebooks y comprueba qué lorebooks los usan. Nunca descarga URLs externas incluidas en el texto.',
             },
             conversationsRead: {
-                title: 'Leer y buscar conversaciones',
-                tool: 'mw_conversations_read',
                 body: 'Busca chats de personaje, chats de grupo, sesiones de aventura y tus mensajes del Asistente general por título, participante o texto, y lee transcripciones en orden.',
             },
             cardsEdit: {
-                title: 'Crear y editar cartas',
-                tool: 'mw_cards_edit',
                 body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se incorporan a tu biblioteca al guardarse. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen puedes revisar las imágenes pendientes y guardarlas o rechazarlas. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca.',
             },
             lorebooksEdit: {
-                title: 'Crear y editar lorebooks',
-                tool: 'mw_lorebooks_edit',
                 body: 'Crea un lorebook o propón cambios en sus metadatos y entradas. Un lorebook nuevo nace con su primera versión publicada. Las ediciones de uno existente quedan en un borrador privado hasta que lo publiques. Eliminar entradas requiere confirmación tuya o de la app autorizada.',
             },
             collectionsRead: {
-                title: 'Leer colecciones',
-                tool: 'mw_collections_read',
                 body: 'Lista las colecciones de un espacio con su número de cartas, búscalas por nombre y recorre por páginas las cartas de una colección, si quieres filtradas por tipo. Una carta puede estar en varias colecciones.',
             },
             collectionsEdit: {
-                title: 'Crear y editar colecciones',
-                tool: 'mw_collections_edit',
                 body: 'Crea una colección, cambia su nombre, descripción o posición, o elimínala. Las ediciones y eliminaciones indican la versión que la app leyó por última vez, así que nunca se sobrescribe un cambio que hiciste en Reverie. Eliminar una colección conserva todas las cartas y requiere confirmación tuya o de la app autorizada.',
             },
             collectionMembersEdit: {
-                title: 'Organizar cartas en colecciones',
-                tool: 'mw_collection_members_edit',
                 body: 'Añade cartas a una colección, quítalas o muévelas de una colección a otra, hasta 200 cartas por solicitud. La propuesta enumera las cartas afectadas. Organizar nunca edita, elimina ni publica una carta.',
             },
+            resourcesCreate: {
+                body: 'Propón un recurso nuevo a partir de un texto que escriba la app, un archivo .md o .txt que adjuntes en la app o una página web pública importada como Markdown. Cada recurso admite hasta 524.288 caracteres: un texto más largo se rechaza, nunca se recorta. Lee el texto completo antes de aprobar. Los recursos guardados no quedan vinculados a ningún lorebook y solo informan los chats cuando generes sus metadatos. Las apps nunca editan ni eliminan recursos. Los archivos y las páginas web cuentan para el límite de 6 importaciones por minuto de cada usuario y cliente.',
+            },
             changesAccept: {
-                title: 'Aceptar sus propios cambios',
-                tool: 'mw_changes_accept',
-                body: 'Desactivada por defecto. Si la activas, cada app conectada debe usar accept para aprobar su propia propuesta y enseguida apply en la herramienta de edición original para guardarla. Si la desactivas, la app espera a que apruebes y guardes el cambio y luego consulta status. Cada app dispone de 10 intentos de aprobación por minuto.',
+                body: 'Está desactivado por defecto. Comparte primero una herramienta de edición. Este permiso permite que cada app conectada acepte sus propias propuestas en este espacio. La app debe llamar a accept y luego a apply en la herramienta de edición original. Un cambio en estado approved aún está sin guardar. El estado committed con recibo confirma el guardado. Cada usuario y cliente dispone de 10 intentos de aprobación por minuto.',
             },
         },
         limits: {
             readOnlyContent: {
-                title: 'Novelas, recursos y chats son de solo lectura',
-                body: 'MCP puede analizar manuscritos, recursos y conversaciones guardadas, pero nunca modifica la prosa ni el historial. Edita tus novelas en Story Studio.',
+                title: 'Los recursos solo se crean. Las novelas y los chats son de solo lectura',
+                body: 'MCP puede analizar manuscritos, recursos guardados y conversaciones. Con Crear recursos, una app puede añadir recursos nuevos, pero nunca edita ni elimina ninguno. Edita las fuentes guardadas en Recursos y la prosa en Story Studio. Las apps conectadas no pueden cambiar el historial de chat.',
             },
             singleWorkspace: {
                 title: 'Un solo espacio por acción',
-                body: 'Cada búsqueda, lectura o edición actúa en un único espacio autorizado. Crear, renombrar o archivar espacios sigue haciéndose desde Reverie.',
+                body: 'Elige un único espacio autorizado para cada búsqueda, lectura o edición. Usa Reverie para crear, renombrar, archivar, restaurar o eliminar espacios.',
             },
             noMediaOrModels: {
                 title: 'La imagen se genera en tu app',
-                body: 'Crea la imagen en la app conectada y envía el archivo o un enlace HTTPS directo. Se admiten PNG, JPEG y WebP de hasta 20 MiB. Las descargas tienen un máximo de 4.096 píxeles por lado y un margen del 3 % en la proporción. Tu app puede cobrar por generar. El conector no puede gastar créditos de medios de Reverie, leer claves ni cambiar modelos.',
+                body: 'Crea la imagen en la app conectada. Envía un PNG, JPEG o WebP estático de hasta 20 MiB y 16 777 216 píxeles. Las descargas requieren un enlace HTTPS público sin redirecciones, un lado mayor de hasta 4096 px y un margen del 3 % en la proporción de la plantilla. La app puede cobrarte. MCP no puede gastar créditos multimedia de Reverie, leer claves ni cambiar modelos.',
             },
             humanApproval: {
                 title: 'Elige quién aprueba los cambios',
-                body: 'Por defecto, al aprobar en Reverie guardas el cambio. Si delegas la aprobación, la app lo guarda con apply. Solo tú publicas las ediciones de cartas y lorebooks existentes. Cada app puede abrir 30 cambios por minuto y mantener 20 abiertos por espacio. Las propuestas caducan a los 7 días. Tras aprobar una propuesta, la app dispone de 24 horas para guardarla.',
+                body: 'Al aprobar en Reverie guardas el cambio. Solo tú publicas las ediciones de tarjetas y lorebooks existentes. Cada usuario y cliente puede iniciar 30 cambios por minuto entre todos los espacios. Cada conexión puede mantener 20 abiertos por espacio. Una preparación sin propuesta caduca a las 24 horas, una propuesta pendiente a los 7 días y un cambio aceptado sin guardar a las 24 horas de la aceptación.',
             },
         },
         workflows: {
@@ -418,7 +382,7 @@ export const docsMcp = {
                 title: 'Crear un personaje o mundo desde una idea',
                 summary: 'Diseña un personaje, persona, mundo u objeto en Claude, Codex o Gemini y guárdalo directamente en el espacio que elijas.',
                 prompt: 'En mi espacio «Mi biblioteca», crea un personaje llamado Mara Vance: una farera curtida que oculta un viejo pacto marítimo, con un saludo inicial directo, tres grupos de atributos y activadores específicos.',
-                step1: 'Activa Leer y buscar cartas y Crear y editar cartas en el Asistente general, y compártelas en Conexiones MCP.',
+                step1: 'En Asistente general → Contexto, activa Leer y buscar tarjetas y Crear y editar tarjetas. Comprueba que ambas estén compartidas en Conexiones MCP → Permisos.',
                 step2: 'Envía tu idea en la app conectada. Preparará la carta y comprobará los permisos del espacio.',
                 step3: 'Con la autoaprobación activa, la app acepta y guarda la carta. Si está desactivada, abre Notificaciones → Por aprobar, revisa la propuesta y elige Aprobar y guardar.',
                 step4: 'La carta guardada aparece en tu Biblioteca. El chat puede consultar el comprobante con status.',
@@ -444,9 +408,9 @@ export const docsMcp = {
                 title: 'Comprobar continuidad entre novela, chats y lore',
                 summary: 'Cruza escenas de un manuscrito, sesiones guardadas y lorebooks, respetando un límite de escena si no quieres incluir capítulos posteriores.',
                 prompt: 'En «Mi biblioteca», busca menciones del faro oeste en mi novela «Sal y faroles», compáralas con mi chat guardado con Mara y señala contradicciones o entradas de lore que falten.',
-                step1: 'Comparte Novelas, Lorebooks y Conversaciones en Conexiones MCP (opcionalmente fija una última escena en el alcance de lectura de novelas).',
+                step1: 'Comparte las herramientas de lectura de novelas, lorebooks y conversaciones. Para limitar el acceso a la novela, elige una novela y la última escena en Alcance de lectura de novelas y comprueba que Conexiones MCP → Permisos muestre el mismo límite antes de guardar.',
                 step2: 'El cliente busca pasajes literales, resúmenes verificados, hechos aprobados y transcripciones en orden.',
-                step3: 'Revisa los hallazgos citados y, si quieres fijar el canon, pídele una propuesta de lorebook.',
+                step3: 'Revisa las citas. Si luego pides un cambio en un lorebook, también necesitas Crear y editar libros de lore y una aprobación aparte.',
             },
             buildAdventure: {
                 title: 'Armar o actualizar una plantilla de aventura',
@@ -468,27 +432,39 @@ export const docsMcp = {
                 title: 'Ordenar una biblioteca en colecciones',
                 summary: 'Deja que una app conectada agrupe tus cartas por facción, arco o escenario sin tocar las cartas.',
                 prompt: 'En «Mi biblioteca», crea las colecciones «Villanos» y «Puerto Ceniza», mueve todos los antagonistas de «Sin ordenar» a «Villanos» y añade a «Puerto Ceniza» todas las cartas ambientadas allí.',
-                step1: 'Comparte Leer y buscar cartas y las tres herramientas de colecciones en Conexiones MCP.',
-                step2: 'El cliente lee tus cartas y colecciones y prepara las colecciones nuevas y las cartas que añadir, quitar o mover. Cada propuesta enumera las cartas afectadas.',
-                step3: 'Si tiene permiso, la app acepta y aplica cada cambio solicitado. Si no, apruébalos en Conexiones MCP. Repetir la misma solicitud nunca duplica un cambio.',
+                step1: 'Comparte Leer y buscar tarjetas, Leer colecciones, Crear y editar colecciones y Organizar tarjetas en colecciones.',
+                step2: 'La app lee las tarjetas y las colecciones. Guarda primero cada colección nueva para que la app pueda usar su identificador al preparar altas o traslados. Cada propuesta enumera las tarjetas afectadas.',
+                step3: 'Aprueba cada cambio en Conexiones MCP o deja que la app lo acepte y lo aplique. Si se pierde la respuesta, consulta status antes de reintentar con el mismo identificador de petición y los mismos datos.',
+            },
+            collectResources: {
+                title: 'Reunir material de consulta como recursos',
+                summary: 'Convierte notas de investigación, un archivo Markdown adjunto o una página wiki pública en recursos guardados que puedes adjuntar a tus lorebooks.',
+                prompt: 'En «Mi biblioteca», crea un recurso llamado «Historia de Puerto Ceniza» a partir del archivo adjunto puerto-ceniza.md, y otro desde https://example.com/wiki/puerto-ceniza con los activadores «Puerto Ceniza» y «Gremio de la Marea».',
+                step1: 'En Asistente general → Contexto, activa Leer recursos guardados. Después comparte Leer recursos guardados y Crear recursos en Conexiones MCP → Permisos.',
+                step2: 'La app envía cada fuente con un título. Abre la propuesta en Notificaciones → Por aprobar, elige Leer el texto completo y apruébala si es correcta.',
+                step3: 'El recurso aparece en Recursos. Adjúntalo a un lorebook y genera sus metadatos cuando deba informar los chats.',
             },
         },
         safety: {
             whereToManage: {
                 title: 'Gestiona el acceso por espacio',
-                body: 'Abre Asistente general → Contexto → Conexiones MCP en el espacio que quieras configurar. Si ves la lista de cambios, abre Permisos. Elige las herramientas y pulsa Guardar permisos o usa Revocar acceso para dejar de compartir en todas las conexiones de este espacio.',
+                body: 'Abre Asistente general → Contexto → Conexiones MCP → Permisos. Guardar permisos define las herramientas de todas las conexiones de este espacio. Revocar acceso deja de compartirlas aquí. Ambas acciones descartan todas las propuestas sin guardar, incluso las que ya aceptó una app.',
+            },
+            refreshTools: {
+                title: 'Actualiza las herramientas tras cambiar los permisos',
+                body: 'Si falta una herramienta compartida, actualiza la lista en la app conectada, vuelve a conectarla o inicia una sesión nueva. Volver a guardar los mismos permisos descarta los cambios abiertos y no actualiza la app.',
             },
             inheritance: {
                 title: 'Ajustes heredados y alcance de novelas',
-                body: 'Por defecto, las apps conectadas heredan las herramientas del Asistente activas en cada espacio. Compartir cartas incluye borradores; los mensajes guardados solo se comparten si habilitas el acceso a conversaciones. En novelas puedes compartir todas las elegibles o limitar la lectura hasta una escena.',
+                body: 'Hasta que guardes una selección propia, las apps conectadas heredan las herramientas del Asistente habilitadas en cada espacio activo. El acceso a tarjetas incluye borradores. El de conversaciones empieza desactivado. Puedes compartir todas las novelas disponibles o limitar la lectura a una sola hasta la escena elegida.',
             },
             reviewFlow: {
                 title: 'Revisa los cambios pendientes',
-                body: 'En Notificaciones → Por aprobar también aparecen las solicitudes leídas. Abre una fila para comprobar el espacio, la herramienta, la acción, el destino y los Cambios exactos (JSON). Confirma las eliminaciones antes de aprobar. Al aprobar, el cambio se guarda. En Conexiones MCP → Cambios puedes pulsar Actualizar o elegir Todos para ver los cambios que una app aceptó y todavía no guardó: pulsa Guardar ahora para guardar uno, o retira la aprobación.',
+                body: 'Notificaciones → Por aprobar reúne los cambios pendientes de todos tus espacios aunque marques los avisos como leídos. Comprueba el espacio, el destino y los Cambios exactos (JSON). Confirma las eliminaciones antes de pulsar Aprobar y guardar. En Conexiones MCP → Cambios, pulsa Actualizar o elige Todos para ver los cambios aceptados sin guardar. Puedes pulsar Guardar ahora o Retirar aprobación.',
             },
             conflicts: {
                 title: 'Protección frente a cambios desactualizados',
-                body: 'Cambiar los permisos MCP descarta las propuestas pendientes, incluidas las aceptadas sin guardar. Si una carta o un lorebook cambió en Reverie mientras esperaba revisión, la aprobación se rechaza para no sobrescribir nada: recházala y pide a la app conectada que vuelva a leer y prepare una nueva propuesta. Un cambio que espera 7 días, o que se acepta y no se guarda en 24 horas, caduca.',
+                body: 'Si el contenido cambió mientras la propuesta estaba pendiente, una versión desactualizada no puede sobrescribir tu trabajo. Actualiza la lista, rechaza la propuesta anterior si sigue abierta y pide a la app que lea la última versión antes de volver a intentarlo.',
             },
         },
     },

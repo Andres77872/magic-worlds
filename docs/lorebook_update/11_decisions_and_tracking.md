@@ -19,6 +19,14 @@ All decisions below are open. Recommendations are defaults for discussion, not a
 
 If a decision becomes large, create a focused ADR and link it here. Do not replace an unresolved choice with an undocumented implementation default.
 
+### Taken 2026-12-20: one lore selection, session memory always on
+
+- The original selection (keys checked only against the current message, the first book's budget for the turn, `scanDepth` as recursion passes) is retired. Chats, adventures, voice calls, the Studio preview, the comparison and proposal tests all use the ranked selection that was previously opt-in per session. It has no version name.
+- Session memory has no on/off switch. Its policy keeps `history` (`current`, `user`, `both`) and `includePersona`. Stored policy events that still carry `version` are read without it, so a session paused under the old switch now sends its active facts and claims. Undoing an item withdraws it.
+- A reply recorded by the retired selection has no `sources` and is shown as an older record (`state: 'legacy'`).
+- `POST /lorebooks/activation-preview/v2` is now `POST /lorebooks/activation-comparison`, without `policyVersion`. `POST /lorebooks/activation-preview` no longer accepts `scanDepth` or `includeDisabled`; `tokenBudget` is the room for the whole turn. Ship the SPA and the API together.
+- Still open under D01: in the ranked selection `scanDepth` bounds recursion depth, and the history window is the session's `history` choice.
+
 ## Finding-to-work mapping
 
 All findings remain open.

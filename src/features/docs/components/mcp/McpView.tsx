@@ -1,6 +1,6 @@
 /**
  * The Docs "MCP" view (`#/docs?view=mcp`): complete guide to delegating
- * workspace reads, research, and human-reviewed card/lorebook edits to
+ * workspace reads, card and lorebook edits, images and collection changes to
  * Claude, Codex / ChatGPT, and Gemini over the Model Context Protocol.
  *
  * Shares the page search (`useDocsQuery`), highlights matches in place,
@@ -29,6 +29,8 @@ import {
     MCP_ANCHORS,
     mcpCapabilitySearchText,
     mcpClientSearchText,
+    mcpFirstStepSearchText,
+    mcpHeaderSearchText,
     mcpLimitSearchText,
     mcpSafetySearchText,
     mcpWorkflowSearchText,
@@ -271,20 +273,11 @@ export function McpView({ mcp, onJump, onOpenAssistant }: McpViewProps) {
     const showEditGroup = editCapabilities.some((c) => visibleCapabilities.has(c.id))
     const showLimitsGroup = visibleLimits.size > 0
     const showCapabilities = showReadGroup || showEditGroup || showLimitsGroup
-    const showClients = visibleClients.size > 0
+    const showClients = visibleClients.size > 0 || matchesDocsQuery(mcpFirstStepSearchText(mcp), needles)
     const showWorkflows = visibleWorkflows.size > 0
     const showSafety = visibleSafety.size > 0
 
-    const headerMatched =
-        !searching ||
-        matchesDocsQuery(
-            [mcp.title, mcp.intro, mcp.addressTitle, mcp.address, mcp.addressNote, mcp.firstStep.title, mcp.firstStep.body]
-                .join(' ')
-                .normalize('NFD')
-                .replace(/\p{M}/gu, '')
-                .toLowerCase(),
-            needles,
-        )
+    const headerMatched = !searching || matchesDocsQuery(mcpHeaderSearchText(mcp), needles)
     const nothing = searching && !headerMatched && !showClients && !showCapabilities && !showWorkflows && !showSafety
 
     const jumps = [

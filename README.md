@@ -6,7 +6,7 @@
 
 A React frontend for AI roleplay and storytelling. Modules cover card creation, conversations, writing and media.
 
-**Account credits and access.** Every development account uses the same [credit policy](docs/credits/07-estado.md). The nine product permissions come from the account's access group. Root bypasses those feature gates and spends credits for product actions. Workspaces are available to every signed-in user. These source/configuration facts do not establish deployed availability or release acceptance. Chara Studio reference/edit/mask workflows remain **WIP planned**. See the [documentation index](docs/README.md), [feature availability](docs/FEATURE_STATUS.md) and [remaining work](docs/ROADMAP.md).
+**Account credits and access.** Every development account uses the same [credit policy](docs/credits/07-estado.md). The nine product permissions come from the account's access group. Root bypasses those feature gates and spends credits for product actions. Workspaces are available to every signed-in user. These source/configuration facts do not establish deployed availability or release acceptance. Chara Studio supports references and image edits on compatible profiles. Painted masks remain under consideration. See the [documentation index](docs/README.md), [feature availability](docs/FEATURE_STATUS.md) and [remaining work](docs/ROADMAP.md).
 
 The app is a client for a separate FastAPI backend (REST + WebSockets); all creations are persisted server-side behind authentication.
 
@@ -23,7 +23,7 @@ This is an implementation inventory. Gated modules are WIP when disabled; a sour
 - **Media generation** — AI-generated card portraits and theme songs, TTS narration of GM turns (on-demand or auto-narrate), a background tasks drawer for job status, and a media history drawer to re-point a card's default image/theme
 - **Global audio playlist** — One shared audio element behind a floating playlist dock; theme song buttons and wave players are all views of the same queue, persisted to localStorage (`src/app/providers/AudioPlaylistProvider.tsx`, `src/ui/components/audio`)
 - **Profile & account** — Profile, account/security settings, display-name editing, verification/password flows, login, token refresh and logout confirmation (`src/features/profile`, `src/features/auth`)
-- **In-app docs** — Documentation viewer built into the app (`src/features/docs`)
+- **In-app docs** — The [English and Spanish guide](docs/201226_auditoria_docs_reverie/README.md) at `#/docs` covers the app, MCP, Chara Studio and the roadmap.
 
 ## Architecture
 

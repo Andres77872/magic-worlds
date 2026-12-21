@@ -135,7 +135,7 @@ describe('lorebook wire serializers', () => {
             targetId: null,
             messages: [],
             includePromptPreview: false,
-            overrides: { lorebooks: [snapshot], includeDisabled: false },
+            overrides: { lorebooks: [snapshot] },
         })
     })
 

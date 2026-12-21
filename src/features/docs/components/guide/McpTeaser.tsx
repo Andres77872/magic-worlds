@@ -6,12 +6,10 @@
 import { ArrowRight, ArrowUpRight, Plug, Search } from 'lucide-react'
 import { Badge, Button, Card, Icon, IconTile, Tag } from '@/ui/primitives'
 import { HighlightText } from '../HighlightText'
-import type { DocsContent } from '../docsContent'
 import { MCP_ANCHORS, type DocsMcpGuide } from '../mcpContent'
 import { ConnectorAddress } from './GuideBlocks'
 
 interface McpTeaserProps {
-    mcp: DocsContent['mcp']
     guide: DocsMcpGuide
     sectionNote?: string
     /** While searching in the Guide: "N MCP entries match". */
@@ -20,7 +18,7 @@ interface McpTeaserProps {
     onOpenAssistant: () => void
 }
 
-export function McpTeaser({ mcp, guide, sectionNote, matches, onOpenMcp, onOpenAssistant }: McpTeaserProps) {
+export function McpTeaser({ guide, sectionNote, matches, onOpenMcp, onOpenAssistant }: McpTeaserProps) {
     const shortcuts = [
         { anchor: MCP_ANCHORS.clients, label: guide.sections.clients.jump },
         { anchor: MCP_ANCHORS.capabilities, label: guide.sections.capabilities.jump },
@@ -42,7 +40,7 @@ export function McpTeaser({ mcp, guide, sectionNote, matches, onOpenMcp, onOpenA
                 </div>
             )}
 
-            <ConnectorAddress mcp={mcp} />
+            <ConnectorAddress mcp={guide} />
 
             <Card className="flex flex-col gap-4 p-5">
                 <div className="flex flex-wrap items-start gap-3">

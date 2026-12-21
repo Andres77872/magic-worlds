@@ -16,7 +16,6 @@ import {
     Code2,
     Compass,
     Copy,
-    Monitor,
     FilePlus2,
     FileText,
     FolderOpen,
@@ -71,7 +70,7 @@ import {
     type DocsCharaStudioGuide,
 } from './charaStudioContent'
 import { foldDocsText } from './docsQuery'
-import { getMcpContent, MCP_ADDRESS, mcpExportLines, mcpSearchBlocks, type DocsMcpGuide } from './mcpContent'
+import { getMcpContent, mcpExportLines, mcpSearchBlocks, type DocsMcpGuide } from './mcpContent'
 import { getRoadmapContent, roadmapSearchBlocks, type DocsAccess, type DocsRoadmap } from './roadmapContent'
 
 export { CHARA_STUDIO_SECTION_ID, charaStudioExportLines, mcpExportLines }
@@ -166,15 +165,6 @@ export interface DocsContent {
     playGuide: GuideItem[]
     modelGuide: GuideItem[]
     assistantGuide: GuideItem[]
-    mcp: {
-        address: GuideItem
-        apps: GuideItem[]
-        tips: GuideItem[]
-        copy: string
-        copied: string
-        copyFailed: string
-        openAssistant: string
-    }
     voicePresetGuide: GuideItem[]
     voiceGuide: GuideItem[]
     writingGuide: GuideItem[]
@@ -317,14 +307,14 @@ const MAP_ITEM_SOURCES: readonly MapItemSource[] = [
     { key: 'assistant', icon: MessageSquareText, tone: 'arcane', page: 'assistant' },
     { key: 'chatroom', icon: MessageCircle, page: 'chatroom' },
     { key: 'activeAdventures', icon: Swords, page: 'active-adventures' },
-    { key: 'notifications', icon: Bell, page: 'notifications' },
-    { key: 'novels', icon: BookOpenText, page: 'gallery-stories' },
     { key: 'calls', icon: Phone, page: 'calls' },
+    { key: 'novels', icon: BookOpenText, page: 'gallery-stories' },
+    { key: 'charaStudio', icon: Palette, tone: 'ember', page: 'chara-studio' },
+    { key: 'voiceStudio', icon: AudioLines, page: 'voice-studio' },
     { key: 'lorebooks', icon: BookOpen, page: 'gallery-lorebooks' },
     { key: 'resources', icon: FileText, tone: 'arcane', page: 'gallery-resources' },
-    { key: 'charaStudio', icon: Palette, tone: 'ember', page: 'chara-studio' },
     { key: 'media', icon: Images, page: 'gallery-media' },
-    { key: 'voiceStudio', icon: AudioLines, page: 'voice-studio' },
+    { key: 'notifications', icon: Bell, page: 'notifications' },
     // One card type each: the Library with that type filter.
     { key: 'characters', icon: Users, page: 'library', hash: buildOwnedCardsHash('character'), group: 'cardGalleries' },
     { key: 'worlds', icon: Globe, page: 'library', hash: buildOwnedCardsHash('world'), group: 'cardGalleries' },
@@ -346,6 +336,7 @@ const UTILITY_ITEM_SOURCES: readonly UtilityItemSource[] = [
 const LIBRARY_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'searchable', icon: Search },
     { key: 'workspaces', icon: FolderOpen },
+    { key: 'archive', icon: ShieldCheck },
     { key: 'actionMenu', icon: MoreHorizontal },
     { key: 'links', icon: Link2 },
     { key: 'dashboardSearch', icon: ScanSearch },
@@ -370,6 +361,7 @@ const PLAY_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'centerPanel', icon: MessageCircle, badge: true },
     { key: 'narration', icon: Music2 },
     { key: 'oneOnOne', icon: MessageCircle, tone: 'arcane', badge: true },
+    { key: 'groupChat', icon: Users },
 ]
 
 const MODEL_GUIDE_SOURCES: readonly GuideItemSource[] = [
@@ -385,19 +377,6 @@ const ASSISTANT_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'tools', icon: Search },
     { key: 'edit', icon: Pencil },
     { key: 'scope', icon: ShieldCheck },
-]
-
-const MCP_APPS: readonly GuideItemSource[] = [
-    { key: 'codexPlugin', icon: Plug },
-    { key: 'codexLocal', icon: Monitor },
-    { key: 'claude', icon: Bot },
-]
-
-const MCP_TIPS: readonly GuideItemSource[] = [
-    { key: 'ask', icon: MessageCircle },
-    { key: 'shared', icon: BookOpen },
-    { key: 'access', icon: ShieldCheck },
-    { key: 'review', icon: Pencil },
 ]
 
 const VOICE_PRESET_GUIDE_SOURCES: readonly GuideItemSource[] = [
@@ -424,6 +403,7 @@ const VOICE_GUIDE_SOURCES: readonly GuideItemSource[] = [
 
 const WRITING_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'lorebooks', icon: BookOpen },
+    { key: 'sessionMemory', icon: History },
     { key: 'novels', icon: BookOpenText },
     { key: 'codex', icon: Search },
     { key: 'generation', icon: Sparkles },
@@ -474,13 +454,17 @@ const SECTION_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> 
 
 const GUIDE_FEATURES: Partial<Record<string, readonly FrontendFeatureFlag[]>> = {
     'docs.quickStart.cardsIntoPlay': ['adventures'],
-    'docs.guides.library.actionMenu': ['adventures', 'communityCards'],
+    'docs.guides.library.links': ['communityCards'],
+    'docs.guides.cards.studioAssistants': ['appAssistant'],
     'docs.guides.play.templates': ['adventures'],
     'docs.guides.play.sessionCopy': ['adventures'],
     'docs.guides.play.centerPanel': ['adventures'],
     'docs.guides.play.narration': ['voices'],
+    'docs.guides.play.groupChat': ['groupChats'],
+    'docs.guides.assistant.scope': ['novels'],
     'docs.guides.voicePresets.separate': ['voices', 'calls'],
     'docs.guides.writing.lorebooks': ['lorebooks'],
+    'docs.guides.writing.sessionMemory': ['lorebooks'],
     'docs.guides.writing.novels': ['novels'],
     'docs.guides.writing.codex': ['novels'],
     'docs.guides.writing.generation': ['novels'],
@@ -560,7 +544,7 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
             note: noteFor(SECTION_FEATURES[section.id]),
         })),
         mcpGuide: getMcpContent(t, accountAccess),
-        charaStudioGuide: getCharaStudioContent(t),
+        charaStudioGuide: getCharaStudioContent(t, noteFor(['appAssistant'])),
         roadmap: getRoadmapContent(t, accountAccess),
         primaryActions: PRIMARY_ACTION_SOURCES.map((action) => ({
             icon: action.icon,
@@ -593,15 +577,6 @@ export function getDocsContent(t: TFunction, accountAccess: DocsAccess = 'known'
         playGuide: guideItems('docs.guides.play', PLAY_GUIDE_SOURCES),
         modelGuide: guideItems('docs.guides.aiSettings', MODEL_GUIDE_SOURCES),
         assistantGuide: guideItems('docs.guides.assistant', ASSISTANT_GUIDE_SOURCES),
-        mcp: {
-            address: { title: t('docs.guides.mcp.address'), body: MCP_ADDRESS, icon: Link2 },
-            apps: guideItems('docs.guides.mcp', MCP_APPS),
-            tips: guideItems('docs.guides.mcp', MCP_TIPS),
-            copy: t('docs.guides.mcp.copy'),
-            copied: t('docs.guides.mcp.copied'),
-            copyFailed: t('docs.guides.mcp.copyFailed'),
-            openAssistant: t('docs.guides.mcp.openAssistant'),
-        },
         voicePresetGuide: guideItems('docs.guides.voicePresets', VOICE_PRESET_GUIDE_SOURCES),
         voiceGuide: guideItems('docs.guides.voice', VOICE_GUIDE_SOURCES),
         writingGuide: guideItems('docs.guides.writing', WRITING_GUIDE_SOURCES),
@@ -656,8 +631,6 @@ export function guideItemsFor(docs: DocsContent, sectionId: string): GuideItem[]
             return docs.modelGuide
         case 'assistant':
             return docs.assistantGuide
-        case 'mcp':
-            return [docs.mcp.address, ...docs.mcp.apps, ...docs.mcp.tips]
         case 'voice-presets':
             return docs.voicePresetGuide
         case 'voice':

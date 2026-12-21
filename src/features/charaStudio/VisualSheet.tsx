@@ -7,6 +7,8 @@ import { BASICS, type StudioProps, type Template, belongsTo, preset, resourcesOf
 import { previewId, slotKey, type Drafts } from './editorDraft'
 import { visualIdentity } from '@/shared/visualReferences'
 import { ReferenceCatalog } from './ReferenceCatalog'
+import { DropCue } from './DropCue'
+import { startImageDrag, useDropZone } from './imageDrop'
 
 interface SheetProps {
     drafts: Drafts
@@ -38,6 +40,7 @@ function Tile({ slot, image, studio, onOpen, tall, compact, preview, savedDrafts
     slot: Template; image?: VisualResource; tall?: boolean; compact?: boolean; preview?: string
 }) {
     const { t } = useTranslation()
+    const zone = useDropZone(slot)
     const portrait = slot.kind === 'portrait' && !slot.id
     const linkedUrl = portrait ? studio.cover || resourceUrl(image) : resourceUrl(image)
     const candidate = savedDrafts[0]
@@ -81,16 +84,16 @@ function Tile({ slot, image, studio, onOpen, tall, compact, preview, savedDrafts
                 <Icon icon={showDraft ? ChevronRight : src ? Pencil : Plus} size={17} className="shrink-0 text-parchment-200 group-hover:text-ember-300" />
             </span>}
     </button>
-    if (!candidate || showDraft) return tile
-    // Never cover a selected version or unsaved edits with an incoming image.
-    return <div className={cx('relative min-w-0', tall && 'h-full')}>
+    return <div className={cx('relative min-w-0', tall && 'h-full')} {...zone.handlers}>
         {tile}
-        <button type="button" aria-label={review} disabled={blocked} onClick={() => onReview(candidate)}
+        {/* Never cover a selected version or unsaved edits with an incoming image. */}
+        {candidate && !showDraft && <button type="button" aria-label={review} disabled={blocked} onClick={() => onReview(candidate)}
             className={cx('flex min-h-11 items-center justify-center gap-2 rounded-md border border-ember-500/50 bg-ink-900/95 text-label font-semibold text-ember-300 hover:border-ember-400',
                 compact ? 'mt-1 w-full' : 'absolute right-2 top-2 max-w-full px-2 py-1')}>
             {!compact && <AuthenticatedImage src={resourceUrl(candidate)} alt="" className="size-8 rounded-xs object-contain" />}
             {draftLabel}
-        </button>
+        </button>}
+        <DropCue slot={slot} zone={zone} compact={compact} />
     </div>
 }
 
@@ -161,6 +164,7 @@ export function VisualSheet({ studio, templates, drafts, savedDrafts, onReview, 
             <Eyebrow tone="muted">{t('charaStudio.versions')}</Eyebrow>
             <div className="flex gap-3 overflow-x-auto pb-2">
                 {images.map((image, index) => <button key={image.asset_id} type="button"
+                    draggable={!readOnly} onDragStart={event => startImageDrag(event, image.asset_id)}
                     onClick={() => onOpen(templates.find(slot => belongsTo(image, slot)) ?? preset(image.kind, t), image)}
                     className="group w-24 shrink-0 space-y-1 text-left text-caption text-parchment-200">
                     <AuthenticatedImage src={resourceUrl(image)} alt="" className="aspect-square w-full rounded-lg border border-line bg-ink-900 object-contain group-hover:border-ember-500" />

@@ -2,10 +2,7 @@
  * Dedicated MCP connector documentation model for the Docs "MCP" view
  * (`#/docs?view=mcp`) and the compact teaser inside the Guide (`#/docs?section=mcp`).
  *
- * Mirrors the real backend catalog (`magic-worlds-api/src/services/assistant_mcp/tools.py`):
- * 12 tool groups (7 read-only, 4 write groups whose changes wait for the author, 1 opt-in group that accepts
- * the app's own changes), explicit limits,
- * client connection walkthroughs (Claude, Codex/ChatGPT, Gemini) and example workflows.
+ * The connector and the permission editor share group names, labels and defaults.
  */
 import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
@@ -15,6 +12,7 @@ import {
     BookOpenText,
     Bot,
     Compass,
+    FilePlus,
     FileText,
     FolderInput,
     FolderOpen,
@@ -32,6 +30,8 @@ import {
     Users,
 } from 'lucide-react'
 import { isFeatureEnabled } from '@/shared/featureFlags'
+import { DEFAULT_ASSISTANT_TOOLS, type McpGroup } from '@/shared/types/appAssistantTools.types'
+import { isMcpEditGroup } from '@/features/appAssistant/toolCatalog'
 import { foldDocsText } from './docsQuery'
 import type { DocsAccess } from './roadmapContent'
 
@@ -146,25 +146,26 @@ export interface DocsMcpGuide {
     safety: McpSafetyItem[]
 }
 
-const CLIENT_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
-    { id: 'claude', icon: Bot },
-    { id: 'codex', icon: Plug },
-    { id: 'gemini', icon: Terminal },
+const CLIENT_SOURCES: readonly { id: string; icon: LucideIcon; command: string }[] = [
+    { id: 'claude', icon: Bot, command: `claude mcp add --transport http magic-worlds ${MCP_ADDRESS}` },
+    { id: 'codex', icon: Plug, command: `codex mcp add magic-worlds --url ${MCP_ADDRESS}` },
+    { id: 'gemini', icon: Terminal, command: `gemini mcp add --transport http magic-worlds ${MCP_ADDRESS}` },
 ]
 
-const CAPABILITY_SOURCES: readonly { id: string; kind: McpCapabilityKind; defaultOn: boolean; icon: LucideIcon }[] = [
-    { id: 'guideRead', kind: 'read', defaultOn: true, icon: Compass },
-    { id: 'cardsRead', kind: 'read', defaultOn: true, icon: Users },
-    { id: 'lorebooksRead', kind: 'read', defaultOn: true, icon: BookOpen },
-    { id: 'novelsRead', kind: 'read', defaultOn: true, icon: BookOpenText },
-    { id: 'resourcesRead', kind: 'read', defaultOn: false, icon: FileText },
-    { id: 'conversationsRead', kind: 'read', defaultOn: false, icon: MessageCircle },
-    { id: 'cardsEdit', kind: 'edit', defaultOn: false, icon: Pencil },
-    { id: 'lorebooksEdit', kind: 'edit', defaultOn: false, icon: Sparkles },
-    { id: 'collectionsRead', kind: 'read', defaultOn: false, icon: FolderOpen },
-    { id: 'collectionsEdit', kind: 'edit', defaultOn: false, icon: FolderPlus },
-    { id: 'collectionMembersEdit', kind: 'edit', defaultOn: false, icon: FolderInput },
-    { id: 'changesAccept', kind: 'accept', defaultOn: false, icon: BadgeCheck },
+const CAPABILITY_SOURCES: readonly { id: string; group: McpGroup; icon: LucideIcon }[] = [
+    { id: 'guideRead', group: 'guide_read', icon: Compass },
+    { id: 'cardsRead', group: 'cards_read', icon: Users },
+    { id: 'lorebooksRead', group: 'lorebooks_read', icon: BookOpen },
+    { id: 'novelsRead', group: 'novels_read', icon: BookOpenText },
+    { id: 'resourcesRead', group: 'resources_read', icon: FileText },
+    { id: 'conversationsRead', group: 'conversations_read', icon: MessageCircle },
+    { id: 'cardsEdit', group: 'cards_edit', icon: Pencil },
+    { id: 'lorebooksEdit', group: 'lorebooks_edit', icon: Sparkles },
+    { id: 'collectionsRead', group: 'collections_read', icon: FolderOpen },
+    { id: 'collectionsEdit', group: 'collections_edit', icon: FolderPlus },
+    { id: 'collectionMembersEdit', group: 'collection_members_edit', icon: FolderInput },
+    { id: 'resourcesCreate', group: 'resources_create', icon: FilePlus },
+    { id: 'changesAccept', group: 'changes_accept', icon: BadgeCheck },
 ]
 
 const LIMIT_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
@@ -178,7 +179,7 @@ const WORKFLOW_SOURCES: readonly {
     id: string
     icon: LucideIcon
     tone: 'ember' | 'arcane'
-    requires: readonly string[]
+    requires: readonly McpGroup[]
     stepCount: number
 }[] = [
     { id: 'createCard', icon: Users, tone: 'arcane', requires: ['cards_read', 'cards_edit'], stepCount: 4 },
@@ -188,10 +189,12 @@ const WORKFLOW_SOURCES: readonly {
     { id: 'buildAdventure', icon: Swords, tone: 'ember', requires: ['cards_read', 'cards_edit'], stepCount: 3 },
     { id: 'mapLibrary', icon: Map, tone: 'ember', requires: ['cards_read', 'lorebooks_read', 'novels_read'], stepCount: 3 },
     { id: 'organizeLibrary', icon: FolderInput, tone: 'arcane', requires: ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit'], stepCount: 3 },
+    { id: 'collectResources', icon: FilePlus, tone: 'ember', requires: ['resources_read', 'resources_create'], stepCount: 3 },
 ]
 
 const SAFETY_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
     { id: 'whereToManage', icon: ShieldCheck },
+    { id: 'refreshTools', icon: Link2 },
     { id: 'inheritance', icon: Link2 },
     { id: 'reviewFlow', icon: Pencil },
     { id: 'conflicts', icon: FolderOpen },
@@ -205,6 +208,16 @@ function mcpAvailabilityNote(t: TFunction, accountAccess: DocsAccess): string | 
 
 export function getMcpContent(t: TFunction, accountAccess: DocsAccess = 'known'): DocsMcpGuide {
     const p = 'docs.mcpGuide'
+    const defaults: Partial<Record<McpGroup, boolean>> = DEFAULT_ASSISTANT_TOOLS.toolsets
+    const capabilities: McpCapability[] = CAPABILITY_SOURCES.map(({ id, group, icon }) => ({
+        id,
+        kind: group === 'changes_accept' ? 'accept' : isMcpEditGroup(group) ? 'edit' : 'read',
+        defaultOn: defaults[group] ?? false,
+        icon,
+        title: t(`appAssistantTools.${group}`),
+        tool: `mw_${group}`,
+        body: t(`${p}.capabilities.${id}.body`),
+    }))
     return {
         eyebrow: t(`${p}.eyebrow`),
         title: t(`${p}.title`),
@@ -242,8 +255,8 @@ export function getMcpContent(t: TFunction, accountAccess: DocsAccess = 'known')
         teaser: {
             summary: t(`${p}.teaser.summary`),
             clientsBadge: t(`${p}.teaser.clientsBadge`),
-            readBadge: t(`${p}.teaser.readBadge`),
-            editBadge: t(`${p}.teaser.editBadge`),
+            readBadge: t(`${p}.teaser.readBadge`, { count: capabilities.filter(c => c.kind === 'read').length }),
+            editBadge: t(`${p}.teaser.editBadge`, { count: capabilities.filter(c => c.kind === 'edit').length }),
         },
         sections: {
             clients: {
@@ -275,23 +288,15 @@ export function getMcpContent(t: TFunction, accountAccess: DocsAccess = 'known')
             title: t(`${p}.firstStep.title`),
             body: t(`${p}.firstStep.body`),
         },
-        clients: CLIENT_SOURCES.map(({ id, icon }) => ({
+        clients: CLIENT_SOURCES.map(({ id, icon, command }) => ({
             id,
             icon,
             title: t(`${p}.clients.${id}.title`),
             badge: t(`${p}.clients.${id}.badge`),
             body: t(`${p}.clients.${id}.body`),
-            command: t(`${p}.clients.${id}.command`),
+            command,
         })),
-        capabilities: CAPABILITY_SOURCES.map(({ id, kind, defaultOn, icon }) => ({
-            id,
-            kind,
-            defaultOn,
-            icon,
-            title: t(`${p}.capabilities.${id}.title`),
-            tool: t(`${p}.capabilities.${id}.tool`),
-            body: t(`${p}.capabilities.${id}.body`),
-        })),
+        capabilities,
         limits: LIMIT_SOURCES.map(({ id, icon }) => ({
             id,
             icon,
@@ -337,10 +342,19 @@ export function mcpSafetySearchText(item: McpSafetyItem): string {
     return foldDocsText([item.title, item.body].join(' '))
 }
 
-/** Every searchable MCP entry (header/address, clients, capabilities, limits, workflows, safety). */
+export function mcpHeaderSearchText(mcp: DocsMcpGuide): string {
+    return foldDocsText([mcp.title, mcp.intro, mcp.addressTitle, mcp.address, mcp.addressNote, mcp.note].join(' '))
+}
+
+export function mcpFirstStepSearchText(mcp: DocsMcpGuide): string {
+    return foldDocsText([mcp.firstStep.title, mcp.firstStep.body].join(' '))
+}
+
+/** Keep the workspace example separate from the always-visible address. It lives under client setup. */
 export function mcpSearchBlocks(mcp: DocsMcpGuide): string[] {
     return [
-        foldDocsText([mcp.title, mcp.intro, mcp.addressTitle, mcp.address, mcp.addressNote, mcp.firstStep.title, mcp.firstStep.body].join(' ')),
+        mcpHeaderSearchText(mcp),
+        mcpFirstStepSearchText(mcp),
         ...mcp.clients.map(mcpClientSearchText),
         ...mcp.capabilities.map(mcpCapabilitySearchText),
         ...mcp.limits.map(mcpLimitSearchText),
@@ -354,10 +368,10 @@ export function mcpExportLines(mcp: DocsMcpGuide): string[] {
     return [
         `${mcp.addressTitle} — ${mcp.address} (${mcp.addressNote})`,
         `${mcp.firstStep.title} — ${mcp.firstStep.body}`,
-        ...mcp.clients.map((c) => `${c.title} (${c.badge}) — ${c.body} Command: ${c.command}`),
-        ...mcp.capabilities.map((c) => `${c.title} [${c.tool}] — ${c.body}`),
+        ...mcp.clients.map((c) => `${c.title} (${c.badge}) — ${c.body} ${c.command}`),
+        ...mcp.capabilities.map((c) => `${c.title} [${c.tool}] · ${c.defaultOn ? mcp.labels.defaultOn : mcp.labels.optIn} — ${c.body}`),
         ...mcp.limits.map((l) => `${l.title} — ${l.body}`),
-        ...mcp.workflows.map((w) => `${w.title} — ${w.summary} Prompt: ${w.prompt} Steps: ${w.steps.join(' ')}`),
+        ...mcp.workflows.map((w) => `${w.title} — ${w.summary} ${mcp.labels.requires} · ${w.requires.join(', ')}. ${mcp.labels.prompt} · ${w.prompt} ${mcp.labels.steps} · ${w.steps.join(' ')}`),
         ...mcp.safety.map((s) => `${s.title} — ${s.body}`),
     ]
 }

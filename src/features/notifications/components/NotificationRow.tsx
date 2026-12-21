@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bell, BookOpen, ChevronRight, CircleAlert, CircleCheck, Ellipsis, FilePenLine, FolderInput, FolderPen, FolderPlus, Image, ImagePlus, MailOpen, Music, FolderMinus, TriangleAlert, Volume2 } from 'lucide-react'
+import { Archive, Bell, BookOpen, ChevronRight, CircleAlert, CircleCheck, Ellipsis, FilePenLine, FilePlus, FolderInput, FolderPen, FolderPlus, Image, ImagePlus, MailOpen, Music, FolderMinus, TriangleAlert, Volume2 } from 'lucide-react'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useWorkspaceOrigin } from '@/ui/components/useWorkspaceOrigin'
 import { Button, Icon, IconButton, Popover, cx } from '@/ui/primitives'
@@ -8,6 +8,7 @@ import { formatApiDateTime, formatApiTime } from '@/utils/time'
 import { isMcpReviewNotice } from '@/infrastructure/api/appAssistantToolsContract'
 import type { McpReviewNotice } from '@/shared/types/appAssistantTools.types'
 import type { UserNotification } from '@/shared'
+import { mcpIntentKey } from '@/features/appAssistant/toolCatalog'
 import { canReviewMcpNotice } from '../notificationAvailability'
 
 const key = 'sidebar.notifications.'
@@ -32,6 +33,7 @@ function reviewIcon(notice: McpReviewNotice) {
     if (notice.group === 'collection_members_edit') return FolderInput
     if (notice.group === 'collections_edit') return notice.action === 'create' ? FolderPlus : FolderPen
     if (notice.group === 'lorebooks_edit') return BookOpen
+    if (notice.group === 'resources_create') return FilePlus
     return FilePenLine
 }
 
@@ -50,7 +52,7 @@ export function NotificationRow({ item, targetName, origin, today, unreadOnly, d
     const proposal = isReview && isMcpReviewNotice(item.metadata) ? item.metadata : null
     const workspace = activeWorkspaces.find(w => w.id === proposal?.workspace_id)
     const reviewable = proposal && workspace && status === 'ready' && canReviewMcpNotice(proposal)
-    const action = proposal?.group === 'collections_edit' && proposal.action === 'create' ? 'createCollection' : proposal?.action
+    const action = proposal ? mcpIntentKey(proposal.group, proposal.action) : undefined
     const intent = proposal ? t('appAssistantTools.mcp.intent.' + action) : ''
     const kind = proposal?.target_type
     const subject = kind === 'collection' ? t('appAssistantTools.mcp.collection')

@@ -12,10 +12,10 @@ export const docsCharaStudio = {
     en: {
         eyebrow: 'Character images',
         title: 'Chara Studio',
-        intro: 'Chara Studio keeps your cover, full-body image, expressions and poses together. The agent uses these references to keep the same character recognizable across illustrated replies.',
+        intro: 'Keep covers, full-body images, expressions and poses together for a character or persona. Compatible character chats can use these references to illustrate replies.',
         entryTitle: 'Where to find it',
         entryBody: 'Open Create → Chara Studio in the sidebar, or choose Chara Studio in Edit Character.',
-        entryNote: 'Only you can see the studio. Shared copies of a character leave out its private versions and notes.',
+        entryNote: 'Shared copies leave out private versions and notes. When you use references for generation, the image provider receives the selected images or crops.',
         jump: 'On this page',
         openGuide: 'Open full Chara Studio guide',
         showMatches: 'Show matches in Chara Studio',
@@ -115,7 +115,7 @@ export const docsCharaStudio = {
             portrait: {
                 title: 'Set the green cloak as the cover',
                 alt: 'Mara in a green cloak with a brass compass clasp in front of the mountains',
-                body: 'Open Cover → Choose an original or upload. Upload the portrait, select Open in studio, then Use as cover. The crescent under her left eye and the hoop in her ear help you check the next images.',
+                body: 'Drag the portrait onto Cover, or open Cover → Choose an original or upload and select Open in studio. Then choose Use as cover. The crescent under her left eye and the hoop in her ear help you check the next images.',
             },
             body: {
                 title: 'Check the silhouette',
@@ -142,7 +142,7 @@ export const docsCharaStudio = {
             scene: { alt: 'Mara reading a map on a mountain pass at sunset, with a winding path in the distance' },
             custom: { alt: 'Mara in her blue cloak holding a brass compass toward the viewer' },
             editFace: 'To try the edit, select Edit one expression and choose 5. Compare the result and apply it only to expression 5.',
-            chat: 'Choose Try in chat and start a new room. With images enabled and a compatible model, check the price and send this message. Open References used under the illustration to see which face and pose the agent chose.',
+            chat: 'Choose Try in chat, select New chat and check the model and maximum price. Choose Open chat, enable images and send this message. If the reply includes an illustration, open Image details → References used to see the selected images and crops.',
             message: 'Mara, look by the river. You kneel to follow a trail of footprints, then stop in surprise. What did you find?',
         },
         layouts: {
@@ -152,7 +152,7 @@ export const docsCharaStudio = {
             attach: 'In [workspace], find Mara’s saved card and check the {{template}} template in Chara Studio. Send the attached {{filename}} via MCP without regenerating it.',
             labels: 'Use reference_labels in this order — {{order}}.',
             pending: 'Leave it pending for my review. Keep the cover and chat reference unchanged.',
-            upload: 'To import by hand, open the destination template first. Select Choose an original or upload → Upload image → Open in studio for PNG, JPEG or WebP up to {{max}} MiB. In Expressions, start with Open an existing sheet. If a sheet is open, use Switch sheet → Choose from gallery or upload.',
+            upload: 'To import by hand, open the destination template first. Select Choose an original or upload → Upload image → Open in studio for PNG, JPEG or WebP up to {{max}} MiB. In Expressions, start with Open an existing sheet. If a sheet is open, use Switch sheet → Choose from gallery or upload. You can also drop the file on its template. If a finished sheet opens as the reference, select It’s already a finished sheet.',
             review: 'Choose Save to sheet for a single image. For a sheet, use Review positions, check the edges and select Confirm positions and save. If silhouettes overlap, move them apart in the generator before importing again. Update Scene labels when you change the order.',
             canvas: 'Create one {{ratio}} image (width to height, e.g. {{size}} px) without text, logos or watermarks.',
             identity: 'Paint Mara, an adult anthropomorphic red fox cartographer with amber eyes, a copper forelock, a gold crescent below her left eye and a hoop in her left ear. Use a textured fantasy illustration style.',
@@ -219,19 +219,19 @@ export const docsCharaStudio = {
             sample: 'Attach the green portrait to try this request. All nine WebPs match their MCP templates. To send another one, choose a template under Layouts and prompts and copy the request next to the image. Both cloaks use portrait.',
             limit: 'Each user and connection has 6 image attempts per minute, including failed transfers. Send the pack in two batches. On HTTP 429, wait for Retry-After and resume with the first missing file.',
             install: 'Review the files. If your ChatGPT workspace supports uploads, open Plugins → Skills → Add → Upload from your computer. Choose the skill ZIP, review the result and follow the installation prompts.',
-            other: 'For another client, import the skill folder or copy SKILL.md into its instructions. It needs an MCP connection, an image generator and a way to pass the original file. The skill follows your language.',
-            permissions: 'Connect Magic Worlds separately using the address below and sign in with OAuth. In the chosen workspace, share Library, Read and search cards (mw_cards_read) and Create and edit cards (mw_cards_edit). In MCP connections, turn on Accept its own changes (mw_changes_accept) to let the app save the card and each image without waiting for you. Leave it off to review each proposal.',
+            other: 'In another client, import the skill folder or copy SKILL.md into its instructions. It needs an MCP connection and a way to send the original file. An image generator is needed only for new artwork.',
+            permissions: 'Connect Magic Worlds with OAuth. In General assistant → Context, enable Read and search cards (mw_cards_read) and Create and edit cards (mw_cards_edit). Check both in MCP connections → Permissions. Accept its own changes (mw_changes_accept) lets each connected app approve and save its own proposals in this workspace. Leave it off to review them yourself.',
             prompt: 'Use magic-worlds-chara-studio in [workspace]. Create a character card for Mara, a fox cartographer with amber eyes, a gold crescent under her left eye and a green cloak. Give her a reason to cross the mountains and a first line. Once the card is saved, generate a portrait and a sheet of three poses using the Studio layouts. Send each image separately and follow the workspace approval setting.',
             card: 'Replace [workspace] with its name. With automatic approval on, the app accepts and applies each change. With it off, select Approve and save in Notifications → Needs approval, then resume the chat. Edits to an existing card stay in a draft.',
             resume: 'Check that Mara’s card is saved, skip any images already sent and use the portrait as a reference for the poses. Send each file separately. Leave the cover and chat reference unchanged.',
             image: 'In Chara Studio → Image drafts, review any pending images and choose Reject image or Save as draft. Open the saved draft and select Add to visual sheet to edit it. Use as cover and Use in chats are separate choices.',
-            transfer: 'The client reads the layout with studio, calls prepare for each file and sends one complete image with stage_image. It supplies a file (image_file), a direct link (image_url) or encoded bytes (image_base64). On a public HTTPS copy of this guide, you can copy the Download WebP link for image_url. If the app can only display the image, download it and open it from the matching Studio template.',
-            formats: 'Use a static PNG, JPEG or WebP up to 20 MiB and 16,777,216 pixels. For image_url and image_file, use a direct HTTPS download without redirects or sign-in. The longest side must be at most 4096 px and the aspect ratio within 3% of the template. For a sheet, include one reference_labels entry per cell in reading order.',
+            transfer: 'The client reads the layout with studio, calls prepare for each file and sends one complete image with stage_image. It supplies a file (image_file), a direct link (image_url) or encoded bytes (image_base64). On a public HTTPS copy of this guide, you can copy the Download WebP link for image_url. If the app can only display the image, download it and drop it on the matching Studio template.',
+            formats: 'Use a static PNG, JPEG or WebP up to 20 MiB and 16,777,216 pixels. Downloads with image_url or image_file require a public HTTPS link on port 443 without redirects or sign-in, a longest side up to 4,096 px and an aspect ratio within 3% of the template. For sheets, optional reference_labels must include one label per cell in reading order.',
         },
         actions: {
             create: {
                 title: 'Create an image',
-                body: 'Start from a description, from an image you uploaded or picked in Gallery, or with references. The generation button shows the price before you confirm.',
+                body: 'Start with a description or choose an image from Gallery. You can also drag one PNG, JPEG or WebP, or a saved version, onto a template. Check whether it opened as an original, a reference or a finished sheet, and switch if needed. Review the price before generating.',
             },
             edit: {
                 title: 'Edit from an image',
@@ -260,8 +260,8 @@ export const docsCharaStudio = {
         },
         limits: {
             noAuto: {
-                title: 'It saves nothing for you',
-                body: 'You decide which images to keep. Until you save the character, pending notes and settings live only in the editor.',
+                title: 'Saving a draft and choosing a cover',
+                body: 'On a saved character, an approved MCP image stays in Image drafts until you add it to the visual sheet. It leaves the cover and chat reference unchanged. On a new character, save the card to keep your selections.',
             },
             masks: {
                 title: 'No painted masks',
@@ -282,7 +282,7 @@ export const docsCharaStudio = {
                 summary: 'Start from an idea or from a picture you already have.',
                 direction: 'Help me create a portrait of a character I have in mind.',
                 step1: 'Open Chara Studio and choose New character, or Create by chat to design the character in conversation.',
-                step2: 'Describe the face, clothing or other distinctive features, or upload an image and open it from Gallery.',
+                step2: 'Describe the face, clothing or other distinctive features, or drag an image onto Cover. You can also upload one and open it from Gallery.',
                 step3: 'Give the character a name to create an image. Check the model and the price, then confirm.',
                 step4: 'Compare the proposal and choose Save to sheet. Saving the character also needs a species.',
             },
@@ -290,7 +290,7 @@ export const docsCharaStudio = {
                 title: 'Make eight expressions from a portrait',
                 summary: 'One sheet with eight close-ups of the same face.',
                 direction: 'Eight centered close-ups of the same face on pure white. Top row, calm, joy, sadness and anger. Bottom row, surprise, fear, disgust and mischief.',
-                step1: 'Open Expressions and select Choose a portrait. You can also pick an image under Cover and move to Expressions.',
+                step1: 'Open Expressions and select Choose a portrait, or drag a portrait onto Expressions. You can also pick an image under Cover and move to Expressions.',
                 step2: 'Check the portrait, the direction, the model and the price, then generate.',
                 step3: 'Review the eight faces. Check that the hair, ears and chin fit inside each frame and adjust the boundaries if they do not.',
                 step4: 'Choose Confirm positions and save. Saving positions is free and lets you edit one face at a time.',
@@ -334,10 +334,10 @@ export const docsCharaStudio = {
             chat: {
                 title: 'Illustrate a chat reply with your character',
                 summary: 'The agent chooses images for the people in the scene while you continue the story.',
-                step1: 'Save a cover, portrait or full-body image. Check the thumbnails under Scene references on the card.',
-                step2: 'For a custom sheet, open Expressions or Poses and use Scene labels to describe each position. Standard sheets have labels already.',
-                step3: 'Open Try in chat and choose a conversation or start a new one. To bring later artwork into an older chat, use Update images in this chat.',
-                step4: 'Keep generated images on and use a model that accepts references. Check the maximum cost and send a story message.',
+                step1: 'Save the card with a cover, portrait or full-body image. Check Scene references on the visual sheet. Use in chats lets you pin a specific image.',
+                step2: 'Use Scene labels to describe each cell of an expression or pose sheet if you changed the standard order.',
+                step3: 'Choose Try in chat. Select a saved conversation and use Update images in this chat to bring in the card’s latest images. For a character you can also choose New chat.',
+                step4: 'Pick a model that supports references, check the maximum cost and choose Open chat. Turn on images in the chat and send a story message.',
                 step5: 'Open Image details under a reply. References used shows the identities and crops the agent chose. You can check the price under About this image.',
             },
             assistant: {
@@ -346,7 +346,7 @@ export const docsCharaStudio = {
                 direction: 'Change expression 5 on Mara’s sheet to a smile',
                 generalAssistant: 'General assistant',
                 cardAssistant: 'Card assistant',
-                step1: 'In General assistant, open Context and turn on Library, Read and search cards and Create and edit cards. The card assistant uses the card you have open.',
+                step1: 'In General assistant → Context, enable Library cards, Read and search cards and Create and edit cards. The card assistant uses the card you have open.',
                 step2: 'Write the request and choose Chara Studio to prepare the image without sending a message. If you send it, look for Prepare or Use reply as art direction in the conversation.',
                 step3: 'Check the character, the template, the position and the action: Create, Edit, Regenerate or Organize.',
                 step4: 'Review the direction, the model and the price before you generate. Compare the result and choose what to keep. Back to the assistant returns to the same thread.',
@@ -354,8 +354,8 @@ export const docsCharaStudio = {
         },
         rules: {
             models: {
-                title: 'References need GPT Image 2.5 or 2.6',
-                body: 'You can open Chara Studio with any image model. Only GPT Image 2.5 and GPT Image 2.6, in their Flare and Sunburst variants, can use the character’s images as references. With another model you generate from text and keep every image. A notice next to the model says “This model won’t use character references.”',
+                title: 'Check the model’s reference support',
+                body: 'Look for a compatible fal profile for GPT Image 2.5 or 2.6, Flare or Sunburst. Support depends on the provider, profile and task. If you see “This model won’t use character references.” choose a compatible profile to include images.',
             },
             rooms: {
                 title: 'Each chat keeps its own selection',
@@ -363,15 +363,19 @@ export const docsCharaStudio = {
             },
             automatic: {
                 title: 'Automatic scenes use references for visible characters',
-                body: 'The agent identifies who is visible and matches their expression and pose to the story. If a necessary identity is missing or the model cannot use references, the reply continues without an image charge.',
+                body: 'In one-on-one and group character chats, the agent identifies who is visible and can match expressions and poses. If it cannot identify the cast, a required identity is missing or the model cannot use references, the reply continues without an automatic image or image charge.',
+            },
+            manual: {
+                title: 'Choose references for one reply',
+                body: 'For a character reply without an illustration, choose Generate image. Describe the scene. With a compatible model, choose the characters and any available expressions or poses, or select Text only. Review the price before confirming.',
             },
             sent: {
                 title: 'What leaves the app',
-                body: 'The image provider receives only the images and crops used for that scene. Each visible character gets an identity first. Expressions and poses use any remaining inputs the model supports.',
+                body: 'The image provider receives the scene prompt and the images and crops used for it. Each visible character gets an identity first. Expressions and poses use any remaining inputs the model supports.',
             },
             price: {
                 title: 'You see the price first',
-                body: 'The generation button shows the price in credits. The original and each crop you include count as input images and raise it. Refresh price updates the quote without ordering an image.',
+                body: 'Check the generation button for the credit price. The original and any crops count as input images and can affect the price. Refresh price updates the quote without ordering an image.',
             },
             free: {
                 title: 'What is free',
@@ -390,10 +394,10 @@ export const docsCharaStudio = {
     es: {
         eyebrow: 'Imágenes del personaje',
         title: 'Chara Studio',
-        intro: 'Chara Studio reúne la portada, el cuerpo entero, las expresiones y las poses. El agente usa esas referencias para que cada personaje sea reconocible en las ilustraciones del chat.',
+        intro: 'Reúne portadas, imágenes de cuerpo completo, expresiones y posturas para un personaje o una persona. Los chats de personaje compatibles pueden usar estas referencias para ilustrar respuestas.',
         entryTitle: 'Dónde está',
         entryBody: 'Abre Crear → Chara Studio en la barra lateral, o pulsa Chara Studio en Editar personaje.',
-        entryNote: 'Solo tú puedes ver el estudio. Las copias compartidas de un personaje omiten sus versiones privadas y sus notas.',
+        entryNote: 'Las copias compartidas excluyen versiones y notas privadas. Cuando generas con referencias, el proveedor de imágenes recibe las imágenes o los recortes seleccionados.',
         jump: 'En esta página',
         openGuide: 'Abrir la guía completa de Chara Studio',
         showMatches: 'Ver coincidencias en Chara Studio',
@@ -493,7 +497,7 @@ export const docsCharaStudio = {
             portrait: {
                 title: 'Usa la capa verde como portada',
                 alt: 'Mara ante las montañas, con una capa verde y un broche de brújula de latón',
-                body: 'En Portada, pulsa Elegir o subir un original. Sube el retrato, pulsa Abrir en el estudio y después Usar de portada. Fíjate en la media luna bajo el ojo izquierdo y el aro de la oreja para reconocerla en las demás imágenes.',
+                body: 'Arrastra el retrato sobre Portada, o abre Portada → Elegir o subir un original y pulsa Abrir en el estudio. Después pulsa Usar de portada. Fíjate en la media luna bajo el ojo izquierdo y el aro de la oreja para reconocerla en las demás imágenes.',
             },
             body: {
                 title: 'Comprueba la silueta',
@@ -520,7 +524,7 @@ export const docsCharaStudio = {
             scene: { alt: 'Mara lee el mapa en un puerto de montaña al atardecer, con un sendero sinuoso al fondo' },
             custom: { alt: 'Mara con capa azul acerca una brújula de latón al espectador' },
             editFace: 'Para probar un cambio, pulsa Cambiar un gesto y elige el 5. Compara el resultado y aplícalo solo a la expresión 5.',
-            chat: 'Pulsa Probar en chat e inicia una sala. Con imágenes activadas y un modelo compatible, revisa el precio y envía este mensaje. Abre Referencias usadas bajo la ilustración para ver qué gesto y postura eligió el agente.',
+            chat: 'Pulsa Probar en chat, selecciona Nuevo chat y revisa el modelo y el precio máximo. Pulsa Abrir chat, activa las imágenes y envía este mensaje. Si la respuesta incluye una ilustración, abre Detalles de la imagen → Referencias usadas para ver las imágenes y los recortes elegidos.',
             message: 'Mara, mira junto al río. Te agachas para seguir unas huellas y de pronto te detienes, sorprendida. ¿Qué has encontrado?',
         },
         layouts: {
@@ -530,7 +534,7 @@ export const docsCharaStudio = {
             attach: 'En [espacio], busca la ficha guardada de Mara y consulta la plantilla {{template}} de Chara Studio. Envía por MCP el archivo adjunto {{filename}} sin regenerarlo.',
             labels: 'Usa reference_labels en este orden — {{order}}.',
             pending: 'Deja la propuesta pendiente de mi revisión. Conserva la portada y la referencia para chats.',
-            upload: 'Para importar a mano, abre primero la plantilla de destino. Pulsa Elegir o subir un original → Subir imagen → Abrir en el estudio para un PNG, JPEG o WebP de hasta {{max}} MiB. En Expresiones, empieza por Abrir una lámina existente. Si ya hay una lámina, usa Cambiar lámina → Elegir de la galería o subir imagen.',
+            upload: 'Para importar a mano, abre primero la plantilla de destino. Pulsa Elegir o subir un original → Subir imagen → Abrir en el estudio para un PNG, JPEG o WebP de hasta {{max}} MiB. En Expresiones, empieza por Abrir una lámina existente. Si ya hay una lámina, usa Cambiar lámina → Elegir de la galería o subir imagen. También puedes soltar el archivo sobre su plantilla. Si una lámina terminada se abre como referencia, pulsa Ya es una lámina terminada.',
             review: 'Para una imagen individual, pulsa Guardar en ficha. Para una lámina, usa Revisar posiciones, comprueba los bordes y pulsa Confirmar posiciones y guardar. Si dos siluetas se solapan, sepáralas en el generador antes de volver a importar. Actualiza las Etiquetas de escena si cambias el orden.',
             canvas: 'Genera una sola imagen {{ratio}} (ancho respecto al alto, por ejemplo, {{size}} px) sin texto, logotipos ni marcas de agua.',
             identity: 'Ilustra a Mara, una cartógrafa adulta con aspecto de zorro rojo antropomorfo, ojos ámbar, flequillo cobrizo, una media luna dorada bajo el ojo izquierdo y un aro en la oreja izquierda. Usa un estilo de fantasía con textura de pincel.',
@@ -597,19 +601,19 @@ export const docsCharaStudio = {
             sample: 'Adjunta el retrato verde para probar esta petición. Los nueve WebP cumplen el formato de su plantilla MCP. Para enviar otro, elige su plantilla en Layouts y prompts y copia la petición junto a la imagen. Ambas capas usan portrait.',
             limit: 'Cada usuario dispone de 6 intentos de envío de imagen por minuto y conexión, incluidos los fallidos. Envía el paquete en dos tandas. Si recibes HTTP 429, espera el tiempo indicado en Retry-After y retoma el primer archivo pendiente.',
             install: 'Revisa los archivos. Si tu cuenta de ChatGPT admite skills, abre Complementos → Habilidades (Plugins → Skills) y elige Agregar → Cargar desde tu computadora. Selecciona el ZIP de la skill y sigue las indicaciones de instalación.',
-            other: 'En otro cliente, importa la carpeta de la skill o copia SKILL.md en sus instrucciones. Necesita conexión MCP, un generador de imágenes y una forma de enviar el original. La skill responde en tu idioma.',
-            permissions: 'Conecta Magic Worlds por separado con la dirección que aparece abajo e inicia sesión con OAuth. En el espacio elegido, comparte Biblioteca, Leer y buscar tarjetas (mw_cards_read) y Crear y editar tarjetas (mw_cards_edit). En Conexiones MCP, activa Aceptar sus propios cambios (mw_changes_accept) para que la app guarde la ficha y cada imagen sin esperarte. Déjalo desactivado para revisar cada propuesta.',
+            other: 'En otro cliente, importa la carpeta de la skill o copia SKILL.md en sus instrucciones. Necesita conexión MCP y una forma de enviar el original. Solo hace falta un generador para crear imágenes nuevas.',
+            permissions: 'Conecta Magic Worlds con OAuth. En Asistente general → Contexto, activa Leer y buscar tarjetas (mw_cards_read) y Crear y editar tarjetas (mw_cards_edit). Comprueba ambas en Conexiones MCP → Permisos. Aceptar sus propios cambios (mw_changes_accept) permite que cada app conectada apruebe y guarde sus propuestas en este espacio. Déjalo desactivado para revisarlas tú.',
             prompt: 'Usa magic-worlds-chara-studio en [espacio]. Crea la tarjeta de Mara, una cartógrafa con aspecto de zorro, ojos ámbar, media luna dorada bajo el ojo izquierdo y capa verde. Dale un motivo para cruzar las montañas y un saludo. Cuando la ficha esté guardada, genera un retrato y una lámina de tres poses con las plantillas de Studio. Envía cada imagen por separado y sigue el ajuste de aprobación del espacio.',
             card: 'Sustituye [espacio] por su nombre. Con la autoaprobación activa, la app acepta y aplica cada cambio. Si está desactivada, pulsa Aprobar y guardar en Notificaciones → Por aprobar y retoma el chat. Las ediciones de una ficha existente quedan en borrador.',
             resume: 'Comprueba que la ficha de Mara esté guardada, omite las imágenes ya enviadas y usa el retrato como referencia para las poses. Envía cada archivo por separado. Conserva la portada y la referencia para chats.',
             image: 'En Chara Studio → Borradores de imagen, revisa las imágenes que sigan pendientes y elige Rechazar imagen o Guardar como borrador. Abre el borrador guardado y pulsa Añadir a la ficha visual para editarlo. Usar de portada y Usar en chats son decisiones aparte.',
-            transfer: 'El cliente consulta la plantilla con studio, hace un prepare por archivo y envía una imagen completa con stage_image. Aporta un archivo (image_file), un enlace directo (image_url) o los bytes codificados (image_base64). Si la guía está en un sitio HTTPS público, puedes copiar el enlace de Descargar WebP para image_url. Si la app solo muestra la imagen, descárgala y ábrela desde la plantilla correspondiente de Studio.',
-            formats: 'Usa un PNG, JPEG o WebP estático de hasta 20 MiB y 16 777 216 píxeles. Con image_url e image_file, la descarga debe ser directa por HTTPS, sin redirecciones ni inicio de sesión. El lado mayor admite hasta 4096 px y la proporción puede desviarse hasta un 3 % de la plantilla. Para una lámina, incluye una etiqueta por celda en reference_labels en orden de lectura.',
+            transfer: 'El cliente consulta la plantilla con studio, hace un prepare por archivo y envía una imagen completa con stage_image. Aporta un archivo (image_file), un enlace directo (image_url) o los bytes codificados (image_base64). Si la guía está en un sitio HTTPS público, puedes copiar el enlace de Descargar WebP para image_url. Si la app solo muestra la imagen, descárgala y suéltala sobre la plantilla correspondiente de Studio.',
+            formats: 'Usa un PNG, JPEG o WebP estático de hasta 20 MiB y 16 777 216 píxeles. Las descargas con image_url o image_file requieren un enlace HTTPS público en el puerto 443 sin redirecciones ni inicio de sesión, un lado mayor de hasta 4096 px y un margen del 3 % en la proporción. Si incluyes reference_labels para una lámina, envía una etiqueta por celda en orden de lectura.',
         },
         actions: {
             create: {
                 title: 'Crear una imagen',
-                body: 'Parte de una descripción, de una imagen que subiste o elegiste en Galería, o de referencias. El botón de generación muestra el precio antes de confirmar.',
+                body: 'Empieza con una descripción o elige una imagen de la galería. También puedes arrastrar un PNG, JPEG o WebP, o una versión guardada, sobre una plantilla. Comprueba si se abrió como original, referencia o lámina terminada y cámbialo si hace falta. Revisa el precio antes de generar.',
             },
             edit: {
                 title: 'Editar desde una imagen',
@@ -638,8 +642,8 @@ export const docsCharaStudio = {
         },
         limits: {
             noAuto: {
-                title: 'No guarda nada por ti',
-                body: 'Tú decides qué imágenes guardar. Hasta que guardes la ficha, las notas y los ajustes pendientes solo viven en el editor.',
+                title: 'Guardar un borrador y elegir portada',
+                body: 'En un personaje guardado, una imagen MCP aprobada queda en Borradores de imagen hasta que la añades a la ficha visual. La portada y la referencia de chat se conservan. En un personaje nuevo, guarda la tarjeta para conservar tus elecciones.',
             },
             masks: {
                 title: 'Sin máscaras pintadas',
@@ -660,7 +664,7 @@ export const docsCharaStudio = {
                 summary: 'Parte de una idea o de una imagen que ya tienes.',
                 direction: 'Ayúdame a crear un retrato de un personaje que tengo en mente.',
                 step1: 'Abre Chara Studio y elige Nuevo personaje, o Crear por chat para diseñarlo conversando.',
-                step2: 'Describe el rostro, la ropa u otros rasgos distintivos, o sube una imagen y ábrela desde Galería.',
+                step2: 'Describe el rostro, la ropa u otros rasgos distintivos, o arrastra una imagen sobre Portada. También puedes subirla y abrirla desde Galería.',
                 step3: 'Dale un nombre al personaje para crear la imagen. Comprueba el modelo y el precio y confirma.',
                 step4: 'Compara la propuesta y pulsa Guardar en ficha. Para guardar la ficha también hace falta una especie.',
             },
@@ -668,7 +672,7 @@ export const docsCharaStudio = {
                 title: 'Crea ocho expresiones a partir de un retrato',
                 summary: 'Una lámina con ocho primeros planos del mismo rostro.',
                 direction: 'Ocho primeros planos del mismo rostro, centrados sobre blanco puro. Arriba, calma, alegría, tristeza y enojo. Abajo, sorpresa, miedo, asco y picardía.',
-                step1: 'Abre Expresiones y pulsa Elegir retrato. También puedes elegir una imagen en Portada y pasar a Expresiones.',
+                step1: 'Abre Expresiones y pulsa Elegir retrato, o arrastra un retrato sobre Expresiones. También puedes elegir una imagen en Portada y pasar a Expresiones.',
                 step2: 'Comprueba el retrato, la indicación, el modelo y el precio y genera.',
                 step3: 'Revisa los ocho rostros. Comprueba que el pelo, las orejas y la barbilla caben en cada recuadro y ajústalos si hace falta.',
                 step4: 'Pulsa Confirmar posiciones y guardar. Guardar las posiciones es gratis y permite cambiar un gesto cada vez.',
@@ -712,10 +716,10 @@ export const docsCharaStudio = {
             chat: {
                 title: 'Ilustra una respuesta del chat con tu personaje',
                 summary: 'El agente elige las referencias de quienes aparecen en la escena mientras tú continúas el relato.',
-                step1: 'Guarda una portada, un retrato o una imagen de cuerpo entero. Revisa las miniaturas de Referencias de escena en la ficha.',
-                step2: 'En una lámina personalizada, abre Expresiones o Posturas y describe cada posición en Etiquetas de escena. Las láminas estándar ya llevan etiquetas.',
-                step3: 'Abre Probar en chat y elige una conversación o inicia otra. Para incorporar cambios posteriores a una sala anterior, usa Actualizar imágenes en esta sala.',
-                step4: 'Con las imágenes activadas y un modelo que admita referencias, revisa el coste máximo y envía un mensaje del relato.',
+                step1: 'Guarda la tarjeta con una portada, un retrato o una imagen de cuerpo completo. Revisa Referencias de escena en la ficha visual. Con Usar en chats puedes fijar una imagen concreta.',
+                step2: 'Usa Etiquetas de escena para describir cada celda de las láminas de expresiones o posturas si cambiaste el orden habitual.',
+                step3: 'Pulsa Probar en chat. Elige una conversación guardada y pulsa Actualizar imágenes en esta sala para incorporar las imágenes más recientes de la tarjeta. Para un personaje también puedes elegir Nuevo chat.',
+                step4: 'Elige un modelo compatible con referencias, revisa el coste máximo y pulsa Abrir chat. Activa las imágenes en el chat y envía un mensaje del relato.',
                 step5: 'Abre Detalles de la imagen bajo la respuesta. En Referencias usadas verás las identidades y los recortes que eligió el agente. También puedes consultar el importe.',
             },
             assistant: {
@@ -724,7 +728,7 @@ export const docsCharaStudio = {
                 direction: 'Cambia el gesto 5 de Mara por una sonrisa',
                 generalAssistant: 'Asistente general',
                 cardAssistant: 'Asistente de cartas',
-                step1: 'En el Asistente general, abre Contexto y activa Biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. El asistente de cartas usa la ficha que tienes abierta.',
+                step1: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. El asistente de la tarjeta usa la ficha abierta.',
                 step2: 'Escribe la petición y pulsa Chara Studio para preparar la imagen sin enviar un mensaje. Si lo envías, busca Preparar o Usar respuesta como indicación en la conversación.',
                 step3: 'Comprueba el personaje, la plantilla, la posición y la acción: Crear, Editar, Regenerar u Organizar.',
                 step4: 'Revisa la indicación, el modelo y el precio antes de generar. Compara el resultado y elige qué conservar. Volver al asistente regresa al mismo hilo.',
@@ -732,8 +736,8 @@ export const docsCharaStudio = {
         },
         rules: {
             models: {
-                title: 'Las referencias necesitan GPT Image 2.5 o 2.6',
-                body: 'Puedes abrir Chara Studio con cualquier modelo de imagen. Solo GPT Image 2.5 y GPT Image 2.6, en sus variantes Flare y Sunburst, pueden usar las imágenes del personaje como referencia. Con otro modelo generas a partir de texto y conservas todas las imágenes. Un aviso junto al modelo dice «Este modelo no usará las referencias del personaje.»',
+                title: 'Comprueba si el modelo admite referencias',
+                body: 'Busca un perfil compatible de fal para GPT Image 2.5 o 2.6, Flare o Sunburst. La compatibilidad depende del proveedor, el perfil y la tarea. Si ves «Este modelo no usará las referencias del personaje.», elige un perfil compatible para incluir imágenes.',
             },
             rooms: {
                 title: 'Cada chat conserva su selección',
@@ -741,15 +745,19 @@ export const docsCharaStudio = {
             },
             automatic: {
                 title: 'Las escenas automáticas usan referencias de quienes aparecen',
-                body: 'El agente identifica a quién se ve y elige los gestos y las posturas según el relato. Si falta una identidad necesaria o el modelo no admite referencias, la respuesta continúa sin cobrar una imagen.',
+                body: 'En chats de personaje individuales y de grupo, el agente identifica a quienes aparecen y puede elegir gestos y posturas. Si no identifica al elenco, falta una referencia de identidad necesaria o el modelo no admite referencias, la respuesta continúa sin imagen automática ni cargo por imagen.',
+            },
+            manual: {
+                title: 'Elige referencias para una respuesta',
+                body: 'En una respuesta de personaje sin ilustración, pulsa Generar imagen. Describe la escena. Con un modelo compatible, elige los personajes y los gestos o posturas disponibles, o selecciona Solo texto. Revisa el precio antes de confirmar.',
             },
             sent: {
                 title: 'Qué sale de la app',
-                body: 'El proveedor de imagen recibe las referencias y los recortes usados en esa escena. Las identidades tienen prioridad. El agente puede añadir expresiones y posturas si el modelo admite más entradas.',
+                body: 'El proveedor de imagen recibe la descripción de la escena y las imágenes y recortes usados. Las identidades tienen prioridad. El agente puede añadir expresiones y posturas si el modelo admite más entradas.',
             },
             price: {
                 title: 'Ves el precio antes',
-                body: 'El botón de generación muestra el precio en créditos. El original y cada recorte que incluyes cuentan como imágenes de entrada y lo suben. Actualizar precio renueva la cotización sin encargar una imagen.',
+                body: 'Consulta el precio en créditos en el botón de generación. El original y los recortes cuentan como imágenes de entrada y pueden afectar al precio. Actualizar precio renueva la cotización sin encargar una imagen.',
             },
             free: {
                 title: 'Qué es gratis',

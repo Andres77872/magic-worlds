@@ -223,10 +223,51 @@ describe('app tool transport', () => {
         expect(await api.decideMcpOperation(create as never, true, false)).toMatchObject({ state: 'approved', decided_by: 'author' })
     })
 
+    it('reviews a new resource by its text, which must match the size the review names', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const text = '\uFEFF# Tides\n\nThe moon pulls the sea — ñ 🌊'
+        const bytes = new TextEncoder().encode(text).length
+        const resource = {
+            preparation_id: 'res', group: 'resources_create', action: 'create', review_hash: 'c'.repeat(64), state: 'pending',
+            title: 'Tides', target: { kind: 'resource', id: null },
+            changes: [
+                { field: 'title', before: null, after: 'Tides' },
+                { field: 'file_name', before: null, after: 'tides.md' },
+                { field: 'triggers', before: null, after: ['tide', 'moon'] },
+                { field: 'source', before: null, after: { type: 'url', url: 'https://example.test/tides' } },
+                { field: 'content', before: null, after: { file_type: 'md', characters: Array.from(text).length, bytes, sha256: 'd'.repeat(64) } },
+            ],
+        }
+        const withContent = (content: Record<string, unknown>) => ({ ...resource,
+            changes: resource.changes.map(change => change.field === 'content' ? { ...change, after: { ...change.after as object, ...content } } : change) })
+        fetchMock.mockResolvedValueOnce(json({ operations: [resource] }))
+            // A resource always names a new one: never an existing resource, never an edit.
+            .mockResolvedValueOnce(json({ operations: [{ ...resource, target: { kind: 'resource', id: 'r1' } }] }))
+            .mockResolvedValueOnce(json({ operations: [{ ...resource, action: 'update' }] }))
+            .mockResolvedValueOnce(json({ operations: [withContent({ file_type: 'txt' })] }))
+            .mockResolvedValueOnce(new Response(new TextEncoder().encode(text), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))
+            .mockResolvedValueOnce(new Response(new TextEncoder().encode(text + '!'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))
+            .mockResolvedValueOnce(json({ preparation_id: 'res', state: 'committed', group: 'resources_create',
+                receipt: { type: 'resource_created', ref: { kind: 'resource', id: 'r1' } } }))
+
+        const { operations: [item] } = await api.listMcpOperations()
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
+        await expect(api.getMcpResourcePreview(item)).resolves.toBe(text)
+        await expect(api.getMcpResourcePreview(item)).rejects.toMatchObject({ status: 409, code: 'MCP_REVIEW_CHANGED' })
+        expect(await api.decideMcpOperation(item, true, false)).toBe('saved')
+        expect(fetchMock.mock.calls.slice(4).map(([url, init]) => [init.method ?? 'GET', url.replace('https://api.test.invalid', '')])).toEqual([
+            ['GET', '/assistant/mcp/operations/res/resource'],
+            ['GET', '/assistant/mcp/operations/res/resource'],
+            ['POST', '/assistant/mcp/operations/res/decision'],
+        ])
+    })
+
     it('accepts the MCP-only groups and nothing outside the known set', async () => {
         const workspace = '11111111-1111-4111-8111-111111111111'
         const api = apiService.withWorkspace(workspace)
-        const groups = ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit', 'changes_accept']
+        const groups = ['cards_read', 'collections_read', 'collections_edit', 'collection_members_edit', 'resources_read', 'resources_create', 'changes_accept']
         const settings = { workspace_id: workspace, groups, version: 3, novel_scope: null, mixed: false }
         fetchMock.mockResolvedValueOnce(json(settings))
             .mockResolvedValueOnce(json({ ...settings, groups: [...groups, 'collections_admin'] }))

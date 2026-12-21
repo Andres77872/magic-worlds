@@ -45,12 +45,50 @@ export function studioReview(row: McpOperation) {
     return { kind: value.template as VisualKind, width: Number(value.width), height: Number(value.height) }
 }
 
+export interface ResourceReview {
+    title: string
+    fileName: string
+    fileType: 'md' | 'txt'
+    description: string | null
+    triggers: string[]
+    source: { type: 'text' } | { type: 'file' } | { type: 'url'; url: string }
+    /** Code points, as the server counts them. */
+    characters: number
+    bytes: number
+    sha256: string
+}
+
+/** What a proposed resource holds, by size and hash. The text itself is read separately. */
+export function resourceReview(row: Pick<McpOperation, 'group' | 'changes'>): ResourceReview | undefined {
+    if (row.group !== 'resources_create') return
+    const after: Record<string, unknown> = {}
+    for (const change of row.changes) {
+        if (change.op !== undefined || change.before !== null || typeof change.field !== 'string' || change.field in after) return
+        after[change.field] = change.after
+    }
+    const { title, file_name: fileName, description = null, triggers = [], source, content } = after
+    if (Object.keys(after).some(key => !['title', 'file_name', 'description', 'triggers', 'source', 'content'].includes(key))
+        || !prose(title) || !title.trim() || !prose(fileName) || !/\.(md|txt)$/i.test(fileName)
+        || description !== null && !prose(description)
+        || !Array.isArray(triggers) || !triggers.every(item => prose(item) && item.trim())
+        || !object(source) || !(keys(source, ['type']) && (source.type === 'text' || source.type === 'file')
+            || keys(source, ['type', 'url']) && source.type === 'url' && prose(source.url))
+        || !object(content) || !keys(content, ['file_type', 'characters', 'bytes', 'sha256'])
+        || content.file_type !== (fileName.toLowerCase().endsWith('.md') ? 'md' : 'txt')
+        || !count(content.characters) || Number(content.characters) < 1 || !count(content.bytes)
+        || Number(content.bytes) < Number(content.characters) || !hash(content.sha256)) return
+    return { title, fileName, fileType: content.file_type as ResourceReview['fileType'], description: description as string | null,
+        triggers: triggers as string[], source: source as ResourceReview['source'],
+        characters: Number(content.characters), bytes: Number(content.bytes), sha256: content.sha256 as string }
+}
+
 function validReviewTarget(group: unknown, kind: unknown, action: unknown): group is McpEditGroup {
     if (typeof group !== 'string' || !Object.prototype.hasOwnProperty.call(MCP_REVIEW_ACTIONS, group)) return false
     const actions: readonly string[] = MCP_REVIEW_ACTIONS[group as McpEditGroup]
     if (action !== undefined && (typeof action !== 'string' || !actions.includes(action))) return false
     if (group === 'cards_edit') return typeof kind === 'string' && (action === 'stage_image'
         ? ['character','persona'] : ['character','persona','world','item','adventure_template']).includes(kind)
+    if (group === 'resources_create') return kind === 'resource'
     return kind === (group === 'lorebooks_edit' ? 'lorebook' : 'collection')
 }
 
@@ -68,6 +106,8 @@ function hasReviewFields(v: unknown): v is McpOperation {
         && object(v.target) && (v.target.id === null || id(v.target.id))
         && validReviewTarget(v.group, v.target.kind, v.action)
         && (v.target.kind !== 'collection' || (v.target.id === null ? v.group === 'collections_edit' : uuid(v.target.id)))
+        // A resource is proposed only for creation: it has no identity until the author saves it.
+        && (v.target.kind !== 'resource' || v.target.id === null && v.action === 'create')
         && (v.action === undefined || v.group === 'lorebooks_edit' || (v.action === 'create') === (v.target.id === null))
         && Array.isArray(v.changes) && v.changes.length > 0 && v.changes.every(change =>
             object(change) && 'before' in change && 'after' in change
@@ -83,6 +123,7 @@ export function isMcpOperation(item: unknown): item is McpOperation {
     if (item.group === 'collections_edit') return (item.action === 'delete') === item.changes.some(c => c.op === 'delete')
     if (item.group === 'cards_edit') return item.action === 'stage_image'
         ? !!studioReview(item) : !item.changes.some(c => c.field === 'chara_studio_draft')
+    if (item.group === 'resources_create') return !!resourceReview(item)
     return true
 }
 export function isAppToolPreferences(v: unknown): v is AppToolPreferences {

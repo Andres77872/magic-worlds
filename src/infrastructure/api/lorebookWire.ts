@@ -165,9 +165,7 @@ export function serializeActivationPreview(request: LoreActivationPreviewRequest
                       ...(request.overrides.lorebooks
                           ? { lorebooks: request.overrides.lorebooks.map(serializeLorebookSnapshot) }
                           : {}),
-                      ...(request.overrides.scanDepth !== undefined ? { scanDepth: request.overrides.scanDepth } : {}),
                       ...(request.overrides.tokenBudget !== undefined ? { tokenBudget: request.overrides.tokenBudget } : {}),
-                      includeDisabled: request.overrides.includeDisabled ?? false,
                   },
               }
             : {}),

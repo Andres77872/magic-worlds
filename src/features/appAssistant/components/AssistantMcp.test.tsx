@@ -11,6 +11,7 @@ const policy = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, card
 function service(settings: McpAccess = access, operations: McpOperation[] = []) {
     return {
         getMcpStudioPreview: vi.fn(),
+        getMcpResourcePreview: vi.fn(),
         getMcpAccess: vi.fn().mockResolvedValue(settings),
         saveMcpAccess: vi.fn(async (value: McpAccess) => ({ ...value, version: value.version + 1, mixed: false })),
         listMcpOperations: vi.fn(async (_signal?: AbortSignal, _cursor?: string, options?: { pendingOnly?: boolean }) => ({
@@ -253,7 +254,7 @@ describe('Assistant MCP connections', () => {
         expect(api.getMcpAccess).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
         const dialog = within(screen.getByRole('dialog'))
-        expect(await dialog.findAllByRole('switch')).toHaveLength(12)
+        expect(await dialog.findAllByRole('switch')).toHaveLength(13)
         const edit = dialog.getByRole('switch', { name: 'Create and edit cards' })
         expect(edit).toBeDisabled()
         fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
@@ -374,6 +375,79 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(second.getByRole('button', { name: 'Withdraw approval' }))
         await screen.findByText(/Proposal rejected/)
         expect(api.decideMcpOperation).toHaveBeenLastCalledWith(byApp, false, false)
+    })
+
+    it('shares resource creation only on top of resource reading and never offers editing or deleting', async () => {
+        const reading = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, resources_read: true } }
+        const api = service()
+        render(<AssistantMcp api={api} policy={reading} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        const section = within(await dialog.findByRole('region', { name: 'Resources' }))
+        const create = section.getByRole('switch', { name: 'Create resources' })
+        expect(section.getByText(/Apps never edit or delete resources/)).toBeVisible()
+        expect(create).toBeDisabled()
+        expect(section.getByText('Share read access first.')).toBeVisible()
+        fireEvent.click(section.getByRole('button', { name: /Create resources · 6 MCP actions/ }))
+        expect(section.getByText('mw_resources_create')).toBeVisible()
+        expect(section.getByText('context · create · list · status · apply · cancel')).toBeVisible()
+        const read = dialog.getByRole('switch', { name: 'Read saved resources' })
+        fireEvent.click(read)
+        fireEvent.click(create)
+        // Removing reading also removes creating.
+        fireEvent.click(read)
+        expect(create).not.toBeChecked()
+        fireEvent.click(read)
+        fireEvent.click(create)
+        fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+        await waitFor(() => expect(api.saveMcpAccess).toHaveBeenCalledWith(
+            { ...access, groups: ['resources_read', 'resources_create'] }))
+    })
+
+    it('explains that resource creation follows resource reading in Assistant', async () => {
+        render(<AssistantMcp api={service()} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const section = within(await screen.findByRole('region', { name: 'Resources' }))
+        expect(section.getByRole('switch', { name: 'Create resources' })).toBeDisabled()
+        expect(section.getByText('Turn on Read saved resources in Assistant first.')).toBeVisible()
+    })
+
+    it('shows a proposed resource as text, reads it only on request and saves it on approval', async () => {
+        const text = '# Port Ashfall\n\n<img src="https://tracker.example/x.png"> The harbor freezes.\n'
+        const staged: McpOperation = {
+            group: 'resources_create', action: 'create', preparation_id: 'resource', state: 'pending',
+            review_hash: 'f'.repeat(64), title: 'Port Ashfall history', target: { kind: 'resource', id: null },
+            changes: [
+                { field: 'title', before: null, after: 'Port Ashfall history' },
+                { field: 'file_name', before: null, after: 'port-ashfall.md' },
+                { field: 'triggers', before: null, after: ['Tide Guild'] },
+                { field: 'source', before: null, after: { type: 'url', url: 'https://example.com/wiki' } },
+                { field: 'content', before: null, after: { file_type: 'md', characters: text.length,
+                    bytes: text.length, sha256: 'a'.repeat(64) } },
+            ],
+        }
+        const api = service({ ...access, groups: ['resources_read', 'resources_create'] }, [staged])
+        api.getMcpResourcePreview.mockResolvedValue(text)
+        const reading = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, resources_read: true } }
+        render(<AssistantMcp api={api} policy={reading} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const card = within((await screen.findByRole('heading', { name: 'Port Ashfall history' })).closest('article')!)
+        expect(card.getByText('mw_resources_create')).toBeVisible()
+        expect(card.getByText('Create a resource')).toBeVisible()
+        expect(card.getByText(/saves a new resource in Resources/)).toBeVisible()
+        expect(card.getByText(/port-ashfall\.md/)).toBeVisible()
+        expect(card.getByText('https://example.com/wiki')).toBeVisible()
+        expect(card.getByText('Tide Guild')).toBeVisible()
+        expect(api.getMcpResourcePreview).not.toHaveBeenCalled()
+        fireEvent.click(card.getByRole('button', { name: 'Read the full text' }))
+        const shown = await card.findByLabelText('Proposed resource text')
+        // The app's text is shown as text: nothing in it is rendered or fetched.
+        expect(shown.textContent).toBe(text)
+        expect(shown.querySelector('img')).toBeNull()
+        expect(api.getMcpResourcePreview).toHaveBeenCalledWith(staged)
+        fireEvent.click(card.getByRole('button', { name: 'Approve and save' }))
+        await screen.findByText('Approved and saved to this workspace.')
+        expect(api.decideMcpOperation).toHaveBeenCalledWith(staged, true, false)
     })
 
     it('saves a change that was accepted and never applied, without asking for its confirmation again', async () => {

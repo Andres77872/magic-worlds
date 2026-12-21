@@ -2,7 +2,7 @@
  * Roadmap structure for the Docs "Roadmap" view: one summary per product area,
  * the featured initiatives whose phases mirror the planning dossiers
  * (`docs/novel_refactor/14_status_and_roadmap.md`, D1–D6;
- * `docs/chara_studio/08_roadmap_and_gaps.md`, CHARA-1–9;
+ * `docs/chara_studio/24_consistencia_visual.md` for the current chat workflow;
  * `docs/assistant_improvement/11_implementation_plan.md`, P0–P5; and
  * `docs/moderation/10_rollout_risks_and_decisions.md`, MOD-01–06), and a short
  * list of recently completed work. Ids, build state, gates and phase order live here;
@@ -128,7 +128,7 @@ export interface DocsRoadmap {
     done: RoadmapDoneEntry[]
 }
 
-export const ROADMAP_REVIEWED_DATE = '2026-12-18'
+export const ROADMAP_REVIEWED_DATE = '2026-12-20'
 
 const ROADMAP_SOURCES: readonly {
     key: string
@@ -157,6 +157,10 @@ const ROADMAP_SOURCES: readonly {
 
 /** Finished, bounded work confirmed against source in the latest review (newest first). */
 const DONE_SOURCES: readonly { id: string; area: string }[] = [
+    { id: 'studioGuide', area: 'charaStudio' },
+    { id: 'mcpReviews', area: 'appAssistant' },
+    { id: 'workspaceManagement', area: 'workspaces' },
+    { id: 'studioScenes', area: 'charaStudio' },
     { id: 'accountCredits', area: 'billing' },
     { id: 'mcpDelegatedAccess', area: 'appAssistant' },
     { id: 'conversationalAssistant', area: 'appAssistant' },
@@ -189,8 +193,8 @@ const NOVEL_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: numbe
 const CHARA_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: number[] }[] = [
     { id: 'references', status: 'done', dependsOn: [] },
     { id: 'edit', status: 'done', dependsOn: [1] },
-    { id: 'scenes', status: 'current', dependsOn: [1] },
-    { id: 'rollout', status: 'partial', dependsOn: [2, 3] },
+    { id: 'scenes', status: 'done', dependsOn: [1] },
+    { id: 'rollout', status: 'current', dependsOn: [2, 3] },
     { id: 'masks', status: 'considering', dependsOn: [2] },
 ]
 
@@ -230,7 +234,7 @@ const INITIATIVE_SOURCES: readonly {
         id: 'charaStudio',
         icon: Palette,
         art: docsArt.media,
-        today: ['portraits', 'uploads', 'history', 'library', 'reference', 'manual'],
+        today: ['portraits', 'uploads', 'history', 'library', 'reference', 'automatic', 'manual'],
         phases: CHARA_PHASES,
     },
     {
