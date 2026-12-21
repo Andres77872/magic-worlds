@@ -3,9 +3,11 @@
  * Unfiltered discovery reads the workspace media associations
  * (`GET /workspaces/{id}/media`: asset projections, no card tag, prompt or
  * timestamp); card-filtered views read the job histories (`GET /images/jobs`,
- * `GET /theme-songs/user`, filtered by the job's origin workspace). Both
- * flatten into asset-level items so the grid, lightbox, and deletes all operate
- * on assets.
+ * `GET /theme-songs/user`, filtered by the job's origin workspace) and the
+ * images the cards hold without a job of their own (the same media listing
+ * with a card filter: covers, visual libraries, image drafts). All flatten
+ * into asset-level items so the grid, lightbox, and deletes all operate on
+ * assets.
  */
 
 import type { CardMediaTargetType, ImageJobPublic, ThemeSongJobPublic, WorkspaceMediaItem } from '@/shared'
@@ -38,8 +40,9 @@ interface MediaItemBase {
     /** A multi-asset render shares this single job receipt. */
     credit?: ImageJobPublic['credit']
     /**
-     * Job `created_at` — the newest-first merge key across both job sources.
-     * Absent for workspace media discovery items (the projection has no date).
+     * The newest-first merge key of a card-filtered view: the job's `created_at`,
+     * or when an image a card holds joined the workspace. Absent for workspace
+     * media discovery items (the projection has no date).
      */
     createdAt?: string
     /** Card tag; absent for legacy/untagged images and discovery items. */
@@ -54,6 +57,8 @@ export interface MediaImageItem extends MediaItemBase {
     prompt?: string
     /** Saved generation model alias; intentionally not rendered in the media gallery. */
     modelAlias?: string
+    /** No job generated this image: its owner uploaded it or a connected app sent it. It has no prompt. */
+    imported?: boolean
 }
 
 export interface MediaThemeItem extends MediaItemBase {
@@ -131,12 +136,21 @@ interface WorkspaceThemeAsset {
     duration_ms?: number | null
 }
 
-/** A workspace media association of kind `image` as a grid item. */
+/** A workspace media association of kind `image` as a grid item. A card-filtered page also names the card and a date. */
 export function workspaceImageToItem(media: WorkspaceMediaItem): MediaImageItem | null {
     const asset = media.asset as WorkspaceImageAsset
     const url = resolveMediaUrl(asset.url)
     if (!url) return null
-    return { kind: 'image', id: media.asset_id, jobId: media.job_id ?? media.asset_id, credit: media.credit, url }
+    return {
+        kind: 'image',
+        id: media.asset_id,
+        jobId: media.job_id ?? media.asset_id,
+        credit: media.credit,
+        url,
+        ...(media.job_id === null ? { imported: true } : {}),
+        ...(media.associated_at ? { createdAt: media.associated_at } : {}),
+        ...(media.card ? { card: { type: media.card.card_type, id: media.card.card_id, name: media.card.name || undefined } } : {}),
+    }
 }
 
 /** A workspace media association of kind `theme_song` as a grid item (untitled: no card tag). */

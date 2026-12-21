@@ -5,6 +5,7 @@ import { useData, useNavigation, useWorkspace } from '@/app/hooks'
 import { charaStudioHash } from '@/features/gallery/galleryLinks'
 import { AuthenticatedImage, Button, Eyebrow, Icon, IconTile, Input, PageHeader, cx } from '@/ui/primitives'
 import type { Character } from '@/shared'
+import { useCardDraftNames } from './useCardDraftNames'
 
 /** Workspace entry point. Load private visual metadata only for the opened character. */
 export default function CharaStudioHome() {
@@ -13,7 +14,9 @@ export default function CharaStudioHome() {
     const { selectedWorkspace } = useWorkspace()
     const { setPage } = useNavigation()
     const [query, setQuery] = useState('')
-    const cards = characters.filter(c => [c.name, c.race].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+    // A draft can rename its card. The assistant and connected apps report that name, so it finds the card too.
+    const draftNames = useCardDraftNames('character')
+    const cards = characters.filter(c => [c.name, c.race, draftNames.get(c.id)].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
     const open = (card: Character | null, guided = false) => {
         setEditingCharacter(card)
         setPage('chara-studio', { hash: charaStudioHash(card?.id, guided) })
@@ -36,8 +39,9 @@ export default function CharaStudioHome() {
             </div>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            {cards.map(card => <button key={card.id} type="button" onClick={() => open(card)}
-                aria-label={t('charaStudio.openCharacter', { name: card.name })}
+            {cards.map(card => { const draftName = draftNames.get(card.id); return <button key={card.id} type="button" onClick={() => open(card)}
+                aria-label={draftName === undefined ? t('charaStudio.openCharacter', { name: card.name })
+                    : t('charaStudio.openCharacterDraft', { name: card.name, draft: draftName })}
                 className={cx('group relative flex aspect-[3/4] min-w-0 items-end overflow-hidden rounded-xl border',
                     'border-line-faint bg-ink-700 text-left transition hover:-translate-y-0.5 hover:border-ember-500/70 hover:shadow-card-hover')}>
                 {card.image_url ? <AuthenticatedImage src={card.image_url} alt="" className="absolute inset-0 size-full object-cover" />
@@ -45,11 +49,14 @@ export default function CharaStudioHome() {
                 <span className="relative flex w-full items-center gap-2 bg-linear-to-t from-ink-900 via-ink-900/90 to-transparent px-4 pt-12 pb-4">
                     <span className="min-w-0 flex-1">
                         <span className="block truncate font-display text-h3 font-semibold text-parchment-50">{card.name}</span>
+                        {draftName !== undefined && <span className="block truncate text-label font-semibold text-ember-300">
+                            {t('charaStudio.draftName', { name: draftName })}
+                        </span>}
                         <span className="block truncate text-label text-parchment-200">{card.race}</span>
                     </span>
                     <Icon icon={ArrowUpRight} size={17} className="shrink-0 text-ember-400" />
                 </span>
-            </button>)}
+            </button> })}
             {!query.trim() && <button type="button" className="flex aspect-[3/4] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-ember-500/40 bg-ember-500/5 px-3 text-label font-semibold text-ember-300 transition hover:bg-ember-500/10" onClick={() => open(null)}>
                 <Icon icon={Plus} size={24} />{t('charaStudio.startBlank')}
             </button>}

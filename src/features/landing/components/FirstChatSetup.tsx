@@ -91,7 +91,8 @@ export function FirstChatSetup({ onClose }: { onClose: () => void }) {
     const [savedName, setSavedName] = useState('')
     const savedRef = useRef<HTMLParagraphElement>(null)
     const pending = useRef(false)
-    const readCards = useEffectEvent(() => ensurePlayCatalog('characters'))
+    // Read again as it opens: another tab or a connected app may have saved a card since this tab read the list.
+    const readCards = useEffectEvent(() => ensurePlayCatalog('characters', { fresh: true }))
 
     useEffect(() => {
         let current = true

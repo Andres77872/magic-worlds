@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Loader2, Plus, RefreshCw, Search, Users, X } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import type { Character } from '@/shared'
 import { CardGrid, GalleryCard, GalleryCardSkeleton, PersonaPickerDialog } from '@/ui/components'
@@ -70,6 +71,8 @@ export function GroupChatChooser() {
 
     const [groupFull, setGroupFull] = useState(false)
     const [picking, setPicking] = useState(false)
+    // The picker lists personas from the whole character catalog, read again as it opens.
+    const personasLoading = useFreshCharacters(picking, ensurePlayCatalog)
     const [starting, setStarting] = useState(false)
     const [startError, setStartError] = useState<string | null>(null)
     const mountedRef = useRef(false)
@@ -94,8 +97,6 @@ export function GroupChatChooser() {
     const choosePersona = () => {
         if (chosen.length < MIN_GROUP_CHARACTERS) return
         setStartError(null)
-        // The picker lists personas from the whole character catalog, not only its first page.
-        void ensurePlayCatalog('characters')
         setPicking(true)
     }
 
@@ -315,6 +316,7 @@ export function GroupChatChooser() {
                 description={t('gallery.personaGroupDescription')}
                 error={startError}
                 isConfirming={starting}
+                loading={personasLoading}
                 characters={characters}
                 onConfirm={start}
                 onClose={closePicker}

@@ -226,6 +226,49 @@ describe('useCardDraft', () => {
         expect(discard).toHaveBeenCalledWith('world', 'c11', 'b'.repeat(64))
     })
 
+    it('holds the new stamp after its own cover write, so the next save is not refused as a foreign change', async () => {
+        const loaded = 'a'.repeat(64), withCover = 'b'.repeat(64)
+        const body = { id: 'c12', name: 'Mara', image_url: null, theme_song_url: null, is_draft: true, based_on_version_number: 1, latest_version_number: 1 }
+        vi.spyOn(apiService, 'getCardDraft')
+            .mockResolvedValueOnce({ ...body, draft_updated_at: '2026-12-20T10:00:00', draft_stamp: loaded })
+            .mockResolvedValue({ ...body, image_url: '/images/assets/cover', draft_updated_at: '2026-12-20T10:05:00', draft_stamp: withCover })
+        const save = vi.spyOn(apiService, 'saveCardDraft').mockResolvedValue({ ...body, draft_stamp: 'c'.repeat(64) })
+        const { result } = renderHook(() => useCardDraft({ cardType: 'character', cardId: 'c12' }))
+        await waitFor(() => expect(result.current.hasDraft).toBe(true))
+
+        // The save waits for a cover write still on its way and names the body that write left.
+        let finishCover!: () => void
+        const cover = new Promise<void>(resolve => { finishCover = resolve })
+        void result.current.trackMediaWrite(cover, ['image_url'])
+        let saved!: Promise<boolean>
+        act(() => { saved = result.current.saveDraft({ name: 'Mara' }) })
+        expect(save).not.toHaveBeenCalled()
+        await act(async () => { finishCover(); await saved })
+        expect(save).toHaveBeenCalledWith('character', 'c12', { name: 'Mara' }, withCover)
+    })
+
+    it('keeps the loaded stamp when the card also changed elsewhere, or when the cover write failed', async () => {
+        const loaded = 'a'.repeat(64)
+        const body = { id: 'c13', name: 'Mara', image_url: null, theme_song_url: null, is_draft: true, based_on_version_number: 1, latest_version_number: 1 }
+        vi.spyOn(apiService, 'getCardDraft')
+            .mockResolvedValueOnce({ ...body, draft_stamp: loaded })
+            // An app's approved change renamed the card before the cover was saved.
+            .mockResolvedValue({ ...body, name: 'Mara of the tides', image_url: '/images/assets/cover', draft_stamp: 'b'.repeat(64) })
+        const save = vi.spyOn(apiService, 'saveCardDraft').mockRejectedValue(new ApiError(409, 'changed', { code: 'CARD_DRAFT_CHANGED' }))
+        const { result } = renderHook(() => useCardDraft({ cardType: 'character', cardId: 'c13' }))
+        await waitFor(() => expect(result.current.hasDraft).toBe(true))
+
+        await act(async () => { await result.current.trackMediaWrite(Promise.resolve(), ['image_url']) })
+        await act(async () => { await result.current.saveDraft({ name: 'Mine' }) })
+        expect(save).toHaveBeenLastCalledWith('character', 'c13', { name: 'Mine' }, loaded)
+        expect(result.current.conflict).toEqual({ action: 'save', body: { name: 'Mine' } })
+
+        const failed = result.current.trackMediaWrite(Promise.reject(new Error('offline')), ['theme_song_url'])
+        await expect(failed).rejects.toThrow('offline')
+        await act(async () => { await result.current.saveDraft({ name: 'Mine' }) })
+        expect(save).toHaveBeenLastCalledWith('character', 'c13', { name: 'Mine' }, loaded)
+    })
+
     it('version=<n> loads a read-only historical body without touching the draft', async () => {
         vi.spyOn(apiService, 'getCardDraft').mockResolvedValue({ id: 'c6', is_draft: true, based_on_version_number: 3, latest_version_number: 3 })
         const getVersion = vi

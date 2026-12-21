@@ -165,6 +165,24 @@ describe('workspace-scoped transport', () => {
         await expect(scoped.deleteWorkspace(WS_B, 5)).rejects.toMatchObject({ status: 409, code: 'WORKSPACE_ACTIVE_CALL' })
     })
 
+    it('reads every page of the names that drafts give their cards', async () => {
+        const name = (index: number) => ({ card_type: 'character', card_id: `card-${index}`, name: `Draft ${index}` })
+        const first = Array.from({ length: 100 }, (_, index) => name(index))
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse({ items: first, total: 101, limit: 100, offset: 0 }))
+            .mockResolvedValueOnce(jsonResponse({ items: [name(100)], total: 101, limit: 100, offset: 100 }))
+
+        const names = await apiService.withWorkspace(WS_A).listCardDraftNames(WS_A, 'character')
+
+        expect(names).toEqual([...first, name(100)])
+        expect(urlAt(0)).toContain(`/workspaces/${WS_A}/cards/draft-names?card_type=character&limit=100&offset=0`)
+        expect(urlAt(1)).toContain(`/workspaces/${WS_A}/cards/draft-names?card_type=character&limit=100&offset=100`)
+
+        // A name for a card of another type is not what was asked for.
+        fetchMock.mockResolvedValueOnce(jsonResponse({ items: [{ ...name(0), card_type: 'world' }], total: 1, limit: 100, offset: 0 }))
+        await expect(apiService.listCardDraftNames(WS_A, 'character')).rejects.toThrow()
+    })
+
     it('rejects a malformed workspace list instead of guessing a default', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ items: [workspace(WS_B)], default_workspace_id: WS_A }))
         await expect(apiService.listWorkspaces()).rejects.toMatchObject({ status: 502, code: 'workspace_contract' })

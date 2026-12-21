@@ -81,6 +81,67 @@ it('opens the draft of a library book and saves edits to it until the author pub
     expect(data.setEditingLorebook).toHaveBeenLastCalledWith(expect.objectContaining({ hasDraft: false, writeStamp: stamp('c') }))
 })
 
+it('keeps Save and Publish available after comparing with the same saved draft and closing', async () => {
+    opened = drafted({ name: 'Harbor draft' })
+    net.getLorebookDraft.mockResolvedValue(drafted({ name: 'Harbor draft' }))
+    open()
+    fireEvent.click(button('Compare latest saved version'))
+    const dialog = await screen.findByRole('dialog', { name: 'Compare latest saved version' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button('Save draft')).toBeEnabled()
+    expect(button('Publish')).toBeEnabled()
+    expect(screen.queryByText(/A saved version is available/)).toBeNull()
+})
+
+it('still asks for a choice after closing a comparison with a draft saved elsewhere', async () => {
+    opened = drafted({ name: 'Harbor draft' })
+    net.getLorebookDraft.mockResolvedValue(drafted({ name: 'Renamed in another tab', writeStamp: stamp('f') }))
+    open()
+    fireEvent.click(button('Compare latest saved version'))
+    const dialog = await screen.findByRole('dialog', { name: 'Compare latest saved version' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button('Save draft')).toBeDisabled()
+    expect(screen.getByText(/A saved version is available/)).toBeInTheDocument()
+})
+
+it('reopens a draft with unsaved edits ready to save: the library’s published book is not a newer version', async () => {
+    // The library lists the published lorebook; the editor works on its draft.
+    opened = { ...published, isDraft: undefined, hasDraft: true }
+    const saved = drafted({ name: 'Harbor draft' })
+    net.getLorebookDraft.mockResolvedValue(saved)
+    const first = open()
+    await waitFor(() => expect(name()).toHaveValue('Harbor draft'))
+    fireEvent.change(description(), { target: { value: 'Typed, not saved' } })
+    first.unmount()
+
+    open()
+    expect(description()).toHaveValue('Typed, not saved')
+    await waitFor(() => expect(net.getLorebookDraft).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(button('Save draft')).toBeEnabled())
+    expect(screen.queryByText(/A saved version is available/)).toBeNull()
+    net.saveLorebookDraft.mockResolvedValue(drafted({ name: 'Harbor draft', description: 'Typed, not saved', writeStamp: stamp('f') }))
+    fireEvent.click(button('Save draft'))
+    await waitFor(() => expect(button('Publish')).toBeEnabled())
+    expect(net.saveLorebookDraft).toHaveBeenCalledWith('book-1', expect.objectContaining({ description: 'Typed, not saved' }), stamp('e'))
+})
+
+it('stages a draft saved elsewhere when unsaved edits are reopened', async () => {
+    opened = { ...published, isDraft: undefined, hasDraft: true }
+    net.getLorebookDraft.mockResolvedValueOnce(drafted({ name: 'Harbor draft' }))
+    const first = open()
+    await waitFor(() => expect(name()).toHaveValue('Harbor draft'))
+    fireEvent.change(description(), { target: { value: 'Typed, not saved' } })
+    first.unmount()
+
+    net.getLorebookDraft.mockResolvedValue(drafted({ name: 'Renamed in another tab', writeStamp: stamp('f') }))
+    open()
+    expect(await screen.findByText(/A saved version is available/)).toBeInTheDocument()
+    expect(description()).toHaveValue('Typed, not saved')
+    expect(button('Save draft')).toBeDisabled()
+})
+
 it('discards the draft and its unsaved edits after confirmation, reopening the published book', async () => {
     opened = drafted({ name: 'Harbor draft' })
     net.discardLorebookDraft.mockResolvedValue({ lorebookId: 'book-1', discarded: true, hasDraft: false })

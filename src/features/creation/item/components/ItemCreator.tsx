@@ -283,7 +283,7 @@ function ItemCreatorForm() {
         const id = savedIdRef.current ?? editingItem?.id
         if (id) {
             // Media is a published-body property persisted immediately (not part of the draft).
-            void creator.cardClient().setCardMedia('item', id, { image_url: url ?? null }).catch(() => {
+            void draft.trackMediaWrite(creator.cardClient().setCardMedia('item', id, { image_url: url ?? null }), ['image_url']).catch(() => {
                 setDraftToast({
                     tone: 'error',
                     message: t(url ? 'creation.common.media.errors.imageSaveFailed' : 'creation.common.media.errors.imageRemoveFailed'),
@@ -296,7 +296,7 @@ function ItemCreatorForm() {
         setThemeSongUrl(url)
         const id = savedIdRef.current ?? editingItem?.id
         if (id && url) {
-            void creator.cardClient().setCardMedia('item', id, { theme_song_url: url ?? null }).catch(() => {
+            void draft.trackMediaWrite(creator.cardClient().setCardMedia('item', id, { theme_song_url: url ?? null }), ['theme_song_url']).catch(() => {
                 setDraftToast({ tone: 'error', message: t('creation.common.media.errors.themeSaveFailed') })
             })
         }

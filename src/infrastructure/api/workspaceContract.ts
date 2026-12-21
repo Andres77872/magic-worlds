@@ -7,6 +7,7 @@
  */
 import { validCompactCredit } from './creditsContract'
 import type {
+    CardDraftNamePage,
     CardOrganization,
     Collection,
     CollectionList,
@@ -210,13 +211,46 @@ export function verifyLibraryPage(value: unknown, workspaceId: string): value is
         && isCardOrganization(item.card.organization) && item.card.organization.workspace_id === workspaceId)
 }
 
-export function verifyWorkspaceMediaPage(value: unknown, workspaceId: string, mediaKind: string): value is WorkspaceMediaPage {
-    return record(value) && isPage(value) && (value.items as unknown[]).every((item) => record(item)
-        && exact(item, ['media_kind', 'asset_id', 'job_id', 'organization', 'asset', ...('credit' in item ? ['credit'] : [])])
+function isMediaItem(item: unknown, workspaceId: string, mediaKind: string, more: readonly string[] = []): item is RecordValue {
+    return record(item)
+        && exact(item, ['media_kind', 'asset_id', 'job_id', 'organization', 'asset', ...('credit' in item ? ['credit'] : []), ...more])
         && (item.credit === undefined || (text(item.job_id) && validCompactCredit(item.credit)))
         && MEDIA_KINDS.includes(item.media_kind as string) && item.media_kind === mediaKind
         && text(item.asset_id) && nullableText(item.job_id) && isRootOrganization(item.organization)
-        && item.organization.workspace_id === workspaceId && record(item.asset))
+        && item.organization.workspace_id === workspaceId && record(item.asset)
+}
+
+export function verifyWorkspaceMediaPage(value: unknown, workspaceId: string, mediaKind: string): value is WorkspaceMediaPage {
+    return record(value) && isPage(value) && (value.items as unknown[]).every((item) => isMediaItem(item, workspaceId, mediaKind))
+}
+
+/**
+ * The page of images that cards hold (`GET /workspaces/{id}/media` with a card
+ * filter): each image names a card of the asked type, the asked card when one
+ * was named, and when the image joined the workspace.
+ */
+export function verifyCardMediaPage(value: unknown, workspaceId: string, card: { card_type: string; card_id?: string }): value is WorkspaceMediaPage {
+    return record(value) && isPage(value) && (value.items as unknown[]).every((item) =>
+        isMediaItem(item, workspaceId, 'image', ['card', 'associated_at']) && text(item.associated_at)
+        && record(item.card) && exact(item.card, ['card_type', 'card_id', 'name'])
+        && item.card.card_type === card.card_type && typeof item.card.card_id === 'string' && CARD_ID.test(item.card.card_id)
+        && (card.card_id === undefined || item.card.card_id === card.card_id) && typeof item.card.name === 'string')
+}
+
+/**
+ * A server from before the card filter ignores it and answers with the whole
+ * workspace: images, none of which names a card.
+ */
+export function predatesCardMediaFilter(value: unknown): boolean {
+    return record(value) && Array.isArray(value.items) && value.items.length > 0
+        && value.items.every((item) => record(item) && !('card' in item))
+}
+
+/** `GET /workspaces/{id}/cards/draft-names`: the name each draft gives a card of the asked type. */
+export function verifyCardDraftNamePage(value: unknown, cardType: string): value is CardDraftNamePage {
+    return record(value) && isPage(value) && (value.items as unknown[]).every((item) => record(item)
+        && exact(item, ['card_type', 'card_id', 'name']) && item.card_type === cardType
+        && typeof item.card_id === 'string' && CARD_ID.test(item.card_id) && typeof item.name === 'string')
 }
 
 export function verifyCopyResult(value: unknown, requestId: string, destinationId: string): value is CopyResult {

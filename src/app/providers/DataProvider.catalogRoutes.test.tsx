@@ -147,6 +147,34 @@ it('opens the library with every character and reads no other list', async () =>
     expect({ ...loadCalls(), getCharacters: 0 }).toEqual({ ...before, getCharacters: 0 })
 })
 
+it('reads the complete character list again only for a picker that asks for a fresh one', async () => {
+    const view = await openOn('landing')
+    await goTo(view, 'library')
+    await waitFor(() => expect(view.result.current.characters).toHaveLength(30))
+    // A connected app saves a persona after this tab read the whole list.
+    api.getCharacters.mockImplementation(async (skip: number) =>
+        skip === 0 ? [...rows('c', 30, { role: 'character' }), card('p', 0, { role: 'persona' })] : [])
+
+    await act(async () => { await view.result.current.ensurePlayCatalog('characters') })
+    expect(view.result.current.characters).toHaveLength(30)
+
+    await act(async () => { await view.result.current.ensurePlayCatalog('characters', { fresh: true }) })
+    expect(view.result.current.characters.map(character => character.id)).toContain('p0')
+})
+
+it('keeps the character list it holds when reading it again fails', async () => {
+    const view = await openOn('landing')
+    await goTo(view, 'library')
+    await waitFor(() => expect(view.result.current.characters).toHaveLength(30))
+    api.getCharacters.mockRejectedValue(new Error('offline'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await act(async () => { await view.result.current.ensurePlayCatalog('characters', { fresh: true }) })
+    expect(view.result.current.characters).toHaveLength(30)
+    expect(view.result.current.loadingState.error).toBeUndefined()
+    warn.mockRestore()
+})
+
 it('reads every card list once for a page that needs them, and play paging does not read them again', async () => {
     const view = await openOn('landing')
     expect(view.result.current.worlds).toHaveLength(24)

@@ -218,10 +218,35 @@ export interface WorkspaceMediaItem {
     organization: RootOrganization
     /** The existing type-specific asset projection. */
     asset: Record<string, unknown>
+    /** Only in a page filtered by card: the card that holds the image. */
+    card?: WorkspaceMediaCard
+    /** Only in a page filtered by card: when the image joined the workspace. */
+    associated_at?: string
+}
+
+/** The card filter of the workspace's images, and the card each listed image names. */
+export interface WorkspaceMediaCard {
+    card_type: import('./media.types').CardMediaTargetType
+    card_id: string
+    name: string
 }
 
 export interface WorkspaceMediaPage {
     items: WorkspaceMediaItem[]
+    total: number
+    limit: number
+    offset: number
+}
+
+/** The name a saved draft gives one of the owner's cards, when it differs from the card's saved name. */
+export interface CardDraftName {
+    card_type: WorkspaceCardType
+    card_id: string
+    name: string
+}
+
+export interface CardDraftNamePage {
+    items: CardDraftName[]
     total: number
     limit: number
     offset: number

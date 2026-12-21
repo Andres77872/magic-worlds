@@ -16,6 +16,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { BookOpenText, Copy, Download, Globe2, History, Link2, Loader2, MessageCircle, Pencil, Phone, Play, Star, Trash2 } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import type { ApiService } from '@/infrastructure/api'
 import type { Adventure, Character, Item, StoryCreateRequest, VersionableCardType, World } from '@/shared'
@@ -93,6 +94,7 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
         deleteCharacter,
         setDefaultPersona,
         characters,
+        ensurePlayCatalog,
         startCharacterChat,
         editWorld,
         worlds,
@@ -133,6 +135,7 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
     const [personaPick, setPersonaPick] = useState<PersonaPick | null>(null)
     const [personaPickError, setPersonaPickError] = useState<string | null>(null)
     const [isPersonaPickConfirming, setIsPersonaPickConfirming] = useState(false)
+    const personaPickLoading = useFreshCharacters(personaPick !== null, ensurePlayCatalog)
     const [novelSource,setNovelSource]=useState<{title:string;card:CardRef;api:ApiService;scope:ReturnType<typeof capture>}|null>(null)
     const [creatingNovel,setCreatingNovel]=useState(false)
 
@@ -691,6 +694,7 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
                 description={personaPick?.kind === 'chat' ? t('gallery.personaChatDescription') : t('gallery.personaAdventureDescription')}
                 error={personaPickError}
                 isConfirming={isPersonaPickConfirming}
+                loading={personaPickLoading}
                 characters={characters}
                 onConfirm={confirmPersonaPick}
                 onClose={closePersonaPick}
@@ -719,6 +723,7 @@ export function useGalleryCardActions({ api, readOnly = false, onItemChanged, on
                 description={t('gallery.personaChatDescription')}
                 error={callControls.personaPickError}
                 isConfirming={callControls.personaPickConfirming}
+                loading={callControls.personaPickLoading}
                 characters={characters}
                 onConfirm={callControls.confirmPersonaPick}
                 onClose={callControls.closePersonaPick}

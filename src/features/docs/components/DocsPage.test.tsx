@@ -717,6 +717,129 @@ describe('DocsPage', () => {
             return document.getElementById('docs-chara-studio')!
         }
 
+        it('opens Mara’s originals from the guide and keeps the crop guides off the downloaded art', async () => {
+            const t = i18n.getFixedT('en')
+            const guide = getDocsContent(t).charaStudioGuide
+            const writeText = vi.fn().mockResolvedValue(undefined)
+            vi.stubGlobal('navigator', { clipboard: { writeText } })
+            render(<DocsPage />)
+            fireEvent.click(within(document.getElementById('character-images')!).getByRole('button', { name: guide.sections.examples.jump }))
+            expect(replaceHash).toHaveBeenLastCalledWith('#/docs?view=chara-studio&section=studio-mara')
+            await waitFor(() => expect(document.getElementById('studio-mara-title')).toHaveFocus())
+            const gallery = within(document.getElementById('studio-mara')!)
+            fireEvent.click(gallery.getByRole('button', { name: guide.labels.copyDescription }))
+            await waitFor(() => expect(writeText).toHaveBeenCalledWith(guide.examples.description))
+            for (const { id, title, alt } of guide.examples.images) {
+                const download = gallery.getByRole('link', { name: `${guide.labels.download} · ${title}` })
+                expect(download).toHaveAttribute('download', `mara-${id}.webp`)
+                expect(download).toHaveAttribute('href', gallery.getByAltText(alt).getAttribute('src'))
+            }
+            const pose = guide.examples.images.find(image => image.id === 'poses')!
+            const art = gallery.getByAltText(pose.alt)
+            const src = art.getAttribute('src')
+            const poses = within(gallery.getByRole('group', { name: pose.title }))
+            const preview = within(poses.getByRole('button', { name: new RegExp(pose.alt) }))
+            expect(preview.getByText('3')).toBeInTheDocument()
+            const guides = poses.getByRole('switch', { name: t('charaStudio.imports.guides') })
+            fireEvent.click(guides)
+            expect(guides).not.toBeChecked()
+            expect(preview.queryByText('3')).toBeNull()
+            expect(art).toHaveAttribute('src', src)
+            fireEvent.click(art)
+            const lightbox = await screen.findByRole('dialog', { name: pose.alt })
+            expect(within(lightbox).getByAltText(pose.alt)).toHaveAttribute('src', new URL(src!, document.baseURI).href)
+            fireEvent.keyDown(document, { key: 'Escape' })
+            await waitFor(() => expect(lightbox).not.toBeInTheDocument())
+        })
+
+        it('selects all nine originals, keeping the thumbnails, downloads and MCP requests in sync', async () => {
+            currentHash = '#/docs?view=chara-studio&section=studio-layouts'
+            const guide = getDocsContent(i18n.getFixedT('en')).charaStudioGuide
+            const writeText = vi.fn().mockResolvedValue(undefined)
+            vi.stubGlobal('navigator', { clipboard: { writeText } })
+            render(<DocsPage />)
+            const layouts = within(document.getElementById('studio-layouts')!)
+            expect(layouts.getByRole('link', { name: guide.labels.downloadAll })).toHaveAttribute('download', 'mara.zip')
+            for (const template of [...guide.templates, guide.bluePortrait]) {
+                const tab = layouts.getByRole('tab', { name: template.title })
+                fireEvent.click(tab)
+                if (template === guide.bluePortrait) fireEvent.click(layouts.getByRole('radio', { name: guide.labels.blue }))
+                expect(tab).toHaveAttribute('aria-selected', 'true')
+                expect(within(tab).getByAltText('')).toHaveAttribute('src', template.thumbnail)
+                const panel = within(layouts.getByRole('tabpanel', { name: template.title }))
+                const download = panel.getByRole('link', { name: `${guide.labels.download} · ${template.title}` })
+                expect(download).toHaveAttribute('download', template.filename)
+                expect(download).toHaveAttribute('href', template.src)
+                expect(panel.getByAltText(template.alt)).toHaveAttribute('src', template.src)
+                expect(panel.queryAllByRole('listitem')).toHaveLength(template.order.length)
+                fireEvent.click(panel.getByRole('button', { name: guide.labels.copyRequest }))
+                await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(template.request))
+                fireEvent.click(panel.getByRole('button', { name: guide.labels.copyPrompt }))
+                await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(template.prompt))
+            }
+            fireEvent.click(layouts.getByRole('radio', { name: guide.labels.green }))
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: guide.bluePortrait.filename } })
+            expect(layouts.getAllByRole('tab')).toHaveLength(1)
+            expect(layouts.getByAltText(guide.bluePortrait.alt)).toHaveAttribute('src', guide.bluePortrait.src)
+            expect(layouts.getByRole('tabpanel')).toHaveTextContent(guide.bluePortrait.request)
+        })
+
+        it.each(['es', 'en'])('filters layouts, switches templates by keyboard and copies the displayed prompt in %s', async language => {
+            currentHash = '#/docs?view=chara-studio&section=studio-layouts'
+            await i18n.changeLanguage(language)
+            const t = i18n.getFixedT(language)
+            const guide = getDocsContent(t).charaStudioGuide
+            const writeText = vi.fn().mockResolvedValue(undefined)
+            vi.stubGlobal('navigator', { clipboard: { writeText } })
+            render(<DocsPage />)
+            await waitFor(() => expect(document.getElementById('studio-layouts-title')).toHaveFocus())
+            const layouts = within(document.getElementById('studio-layouts')!)
+            const expressions = guide.templates.find(template => template.id === 'expressions')!
+            const poses = guide.templates.find(template => template.id === 'poses')!
+            const search = screen.getByRole('searchbox')
+            fireEvent.change(search, { target: { value: '4x2' } })
+            expect(layouts.getAllByRole('tab')).toHaveLength(1)
+            expect(layouts.getByRole('tab', { name: expressions.title })).toHaveAttribute('aria-selected', 'true')
+            expect(layouts.getAllByRole('listitem')).toHaveLength(8)
+            fireEvent.click(layouts.getByRole('button', { name: guide.labels.copyPrompt }))
+            await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expressions.prompt))
+            fireEvent.change(search, { target: { value: '' } })
+            expect(layouts.getAllByRole('tab')).toHaveLength(8)
+            fireEvent.keyDown(layouts.getByRole('tab', { name: expressions.title }), { key: 'ArrowRight' })
+            expect(layouts.getByRole('tab', { name: poses.title })).toHaveFocus()
+            expect(layouts.getAllByRole('listitem')).toHaveLength(3)
+            fireEvent.click(layouts.getByRole('switch', { name: guide.labels.includeMara }))
+            fireEvent.click(layouts.getByRole('button', { name: guide.labels.copyPrompt }))
+            await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(poses.referencePrompt))
+            expect(layouts.getByRole('tabpanel')).toHaveTextContent(poses.referencePrompt.replace(/\n/g, ' '))
+        })
+
+        it('finds the installable skill from the guide, copies it and opens the connector instructions', async () => {
+            const t = i18n.getFixedT('en')
+            const guide = getDocsContent(t).charaStudioGuide
+            const writeText = vi.fn().mockResolvedValue(undefined)
+            vi.stubGlobal('navigator', { clipboard: { writeText } })
+            render(<DocsPage />)
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'stage_image' } })
+            const teaser = within(document.getElementById('character-images')!)
+            fireEvent.click(teaser.getByRole('button', { name: guide.showMatches }))
+            const skill = within(document.getElementById('studio-skill')!)
+            expect(skill.getByRole('link', { name: guide.skill.download })).toHaveAttribute('download', 'magic-worlds-chara-studio.zip')
+            expect(skill.getByRole('link', { name: 'SKILL.md' })).toHaveAttribute('download', 'SKILL.md')
+            expect(document.getElementById('studio-layouts')).not.toBeVisible()
+            fireEvent.click(skill.getByText(guide.skill.source))
+            fireEvent.click(skill.getByRole('button', { name: guide.skill.copy }))
+            await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(guide.skill.address)))
+            expect(writeText.mock.calls[0][0]).toContain('mw_cards_edit')
+            const existing = within(skill.getByRole('group', { name: guide.skill.existing }))
+            fireEvent.click(existing.getByRole('button', { name: guide.labels.copyPrompt }))
+            await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(guide.skill.attach))
+            fireEvent.click(skill.getByRole('button', { name: guide.skill.connect }))
+            expect(replaceHash).toHaveBeenLastCalledWith('#/docs?view=mcp&section=mcp-clients')
+            await waitFor(() => expect(document.getElementById('mcp-clients-title')).toHaveFocus())
+            expect(screen.getByRole('searchbox')).toHaveValue('')
+        })
+
         it.each([
             ['en', 'Chara Studio', 'Eight expressions', 'Change expression 5 on Mara’s sheet to a smile'],
             ['es', 'Chara Studio', 'Ocho expresiones', 'Cambia el gesto 5 de Mara por una sonrisa'],

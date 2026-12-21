@@ -94,7 +94,8 @@ interface DataContextValue {
     hasMoreChats: boolean
     hasMoreAdventures: boolean
     /** Completes the lists a page reads: every card list by default, or only the characters or the chats. */
-    ensurePlayCatalog: (only?: 'characters' | 'chats') => Promise<void>
+    /** `fresh` reads the character list again even when this tab already holds all of it. */
+    ensurePlayCatalog: (only?: 'characters' | 'chats', options?: { fresh?: boolean }) => Promise<void>
 
     // Characters
     characters: Character[]
@@ -1745,7 +1746,7 @@ export function DataProvider({ children }: DataProviderProps) {
     }, [accountKey, authEpoch, isAuthenticated, pageFocused, workspaceStatus, workspaceId, workspaceEpoch, adventureEntryBlocked])
     
     // Search and full-catalog editors need all records. Opening a play page needs only its first page.
-    const ensurePlayCatalog = (only?: 'characters' | 'chats') => {
+    const ensurePlayCatalog = (only?: 'characters' | 'chats', options?: { fresh?: boolean }) => {
         if (only === 'chats') {
             if (chatRead.current) return chatRead.current
             if (!partialChats.current) return Promise.resolve()
@@ -1758,7 +1759,10 @@ export function DataProvider({ children }: DataProviderProps) {
             if (characterRead.current) return characterRead.current
             const owner = authOwnerRef.current
             const api = owner.api
-            if (completeCharacters.current || !api) return Promise.resolve()
+            // A complete list is only as new as its read: another tab or a connected app
+            // may have saved a card since. A picker asks for a fresh one before it reports none.
+            const held = completeCharacters.current
+            if ((held && !options?.fresh) || !api) return Promise.resolve()
             const read = loadAllLibraryPages((skip, limit) => api.getCharacters(skip, limit))
                 .then(rows => {
                     const current = authOwnerRef.current
@@ -1768,7 +1772,10 @@ export function DataProvider({ children }: DataProviderProps) {
                     setCharacters(transformCharacters(rows))
                     completeCharacters.current = true
                 }).catch(error => {
-                    if (characterRead.current === read) setLoadingState(previous => ({ ...previous,
+                    if (characterRead.current !== read) return
+                    // A failed re-read keeps the complete list this tab already holds.
+                    if (held) console.warn('[DataProvider] Character list re-read failed:', error)
+                    else setLoadingState(previous => ({ ...previous,
                         error: error instanceof Error ? error.message : 'Failed to load characters' }))
                 }).finally(() => { if (characterRead.current === read) characterRead.current = null })
             characterRead.current = read

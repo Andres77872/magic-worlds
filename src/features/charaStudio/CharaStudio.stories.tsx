@@ -10,18 +10,19 @@ import { apiService } from '@/infrastructure/api'
 import { imageModels } from '@/shared/ai/imageModels'
 import { ownedImageUrl } from '@/shared/imageAssets'
 import { referenceQuote } from '@/test/fixtures/characterVisual'
-import cover from '@/test/fixtures/charaStudio/cover.webp'
-import blue from '@/test/fixtures/charaStudio/blue.webp'
-import body from '@/test/fixtures/charaStudio/body.webp'
-import faces from '@/test/fixtures/charaStudio/faces.webp'
-import poses from '@/test/fixtures/charaStudio/poses.webp'
+import { maraArtwork } from './maraArtwork'
 import CharaStudio from './CharaStudio'
 import AssistantStudioDialog from './AssistantStudioDialog'
 import { AssistantStudioButton } from './AssistantStudioButton'
 import { createWorkspaceTestState, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { grid, type Identity, type Library, type StudioApi, type VisualState } from './studioModel'
 
-const artwork: Record<string, string> = { cover, blue, body, faces, poses, received: poses }
+const artwork: Record<string, string> = {
+    cover: maraArtwork('portrait').src, blue: maraArtwork('blue').src, body: maraArtwork('body').src,
+    faces: maraArtwork('expressions').src, poses: maraArtwork('poses').src, received: maraArtwork('poses').src,
+    angles: maraArtwork('angles').src, outfits: maraArtwork('outfits').src,
+    scene: maraArtwork('scene').src, custom: maraArtwork('custom').src,
+}
 const balance = creditFixture()
 balance.prices.images[gptProfile.model_id].reference_prices = {
     scene: [2, 3, 4], '16:9': [4, 5, 6], '3:4': [4, 5, 6], '1:1': [4, 5, 6],

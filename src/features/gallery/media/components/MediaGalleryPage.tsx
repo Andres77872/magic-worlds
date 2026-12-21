@@ -195,15 +195,17 @@ export function MediaGalleryPage() {
             <ImageLightbox
                 open={Boolean(selectedImage)}
                 src={selectedImage?.url}
-                alt={t('mediaGallery.tile.generatedImage')}
+                alt={t(selectedImage?.imported ? 'mediaGallery.tile.importedImage' : 'mediaGallery.tile.generatedImage')}
                 details={
                     selectedImage ? (
                         <section className="flex flex-col gap-2" data-testid="media-image-prompt-panel">
                             <h2 className="font-ui text-sm font-semibold text-parchment-100">
-                                {t('mediaGallery.lightbox.promptTitle')}
+                                {t(selectedImage.imported ? 'mediaGallery.lightbox.sourceTitle' : 'mediaGallery.lightbox.promptTitle')}
                             </h2>
                             <p className="whitespace-pre-wrap font-narrative text-sm leading-relaxed text-parchment-300">
-                                {selectedImage.prompt || t('mediaGallery.lightbox.promptUnavailable')}
+                                {selectedImage.imported
+                                    ? t('mediaGallery.lightbox.imported')
+                                    : selectedImage.prompt || t('mediaGallery.lightbox.promptUnavailable')}
                             </p>
                         </section>
                     ) : undefined

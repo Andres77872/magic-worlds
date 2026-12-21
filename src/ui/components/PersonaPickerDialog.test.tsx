@@ -34,6 +34,42 @@ describe('PersonaPickerDialog session eligibility', () => {
         expect(callbacks.onConfirm).not.toHaveBeenCalled()
     })
 
+    it('waits for the list being read again before reporting that there is no persona', () => {
+        const callbacks = props([ai])
+        const view = render(<PersonaPickerDialog {...callbacks} loading />)
+        expect(screen.getByRole('status')).toHaveTextContent('Loading personas…')
+        expect(screen.queryByText('No persona cards available')).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Create persona' })).not.toBeInTheDocument()
+
+        view.rerender(<PersonaPickerDialog {...callbacks} characters={[ai, persona]} />)
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+        expect(callbacks.onConfirm).toHaveBeenCalledExactlyOnceWith(persona)
+    })
+
+    it('keeps the personas it holds on screen while the list is read again', () => {
+        render(<PersonaPickerDialog {...props([persona])} loading />)
+        expect(screen.getByRole('button', { name: /Aria/ })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+
+    it('keeps the author’s pick when the list read again brings a new preferred persona', () => {
+        const callbacks = props([persona, { ...persona, id: 'p3', name: 'Tamsin' }])
+        const view = render(<PersonaPickerDialog {...callbacks} loading />)
+        fireEvent.click(screen.getByRole('button', { name: /Tamsin/ }))
+
+        // Another client made Sera the default while the picker was reading the list again.
+        view.rerender(<PersonaPickerDialog {...callbacks} characters={[persona, { ...persona, id: 'p3', name: 'Tamsin' }, preferred]} />)
+        expect(screen.getByRole('button', { name: /Tamsin/ })).toHaveAttribute('aria-pressed', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+        expect(callbacks.onConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'p3' }))
+
+        // Opening it again starts from the preferred persona.
+        view.rerender(<PersonaPickerDialog {...callbacks} open={false} characters={[persona, preferred]} />)
+        view.rerender(<PersonaPickerDialog {...callbacks} characters={[persona, preferred]} />)
+        expect(screen.getByRole('button', { name: /Sera/ })).toHaveAttribute('aria-pressed', 'true')
+    })
+
     it('invalidates a selected card when its role changes while the picker is open', async () => {
         const callbacks = props([persona])
         const view = render(<PersonaPickerDialog {...callbacks} />)

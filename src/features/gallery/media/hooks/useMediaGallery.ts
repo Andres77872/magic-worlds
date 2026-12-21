@@ -11,14 +11,18 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  *   round-robin;
  * - card-filtered views page the job histories (`listImageJobs`,
  *   `listUserThemeSongs`, filtered by the job's origin workspace) through the
- *   scoped client and merge newest-first.
+ *   scoped client and merge newest-first. A third source joins that merge: the
+ *   images the cards hold without a job of their own (`listCardHeldImages`:
+ *   uploaded covers, visual-library images, image drafts a connected app
+ *   sent). The server keeps it apart from the image job history, so no image
+ *   comes twice.
  * A committed workspace switch resets filters and feed and refetches from
  * offset 0; pages of the previous workspace are ignored.
  *
  * Pagination model: each source keeps a private buffer + server offset + done
  * flag. Emitting a page repeatedly refills any empty-but-not-done buffer, then
- * pops the next head — chronologically correct across page boundaries for job
- * histories, unlike concatenate-then-sort. Asset-level deletes don't rewind
+ * pops the next head — chronologically correct across page boundaries for the
+ * card-filtered sources, unlike concatenate-then-sort. Asset-level deletes don't rewind
  * job-level server offsets (one image job may hold several assets); dedupe on
  * append covers the rare boundary repeat — the same trade-off
  * MediaHistoryDrawer accepts.
@@ -120,6 +124,19 @@ async function fetchWorkspaceMediaPage(
     src.done = res.items.length === 0 || src.offset >= res.total
 }
 
+/** One offset page of the images the filtered cards hold without a job of their own. */
+async function fetchHeldImagesPage(f: MediaGalleryFilters, src: SourceState, feed: FeedContext, pageSize: number): Promise<void> {
+    const cardType = f.card ? f.card.type : f.cardType
+    if (cardType === 'all' || !isContentTypeFeatureEnabled(cardType)) { src.done = true; return }
+    const res = await feed.api.listCardHeldImages(feed.workspaceId, { card_type: cardType, card_id: f.card?.id },
+        { limit: pageSize, offset: src.offset })
+    // A server from before the card filter: the view is the job histories alone, as it was.
+    if (res === null) { src.done = true; return }
+    src.buffer.push(...res.items.map(workspaceImageToItem).filter((item) => item !== null))
+    src.offset += res.items.length
+    src.done = res.items.length === 0 || src.offset >= res.total
+}
+
 export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGalleryOptions = {}): MediaGallery {
     const featureFlagGeneration = useFeatureFlags().generation
     const enabled = options.enabled ?? true
@@ -135,6 +152,8 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
     const seqRef = useRef(0)
     const imagesRef = useRef<SourceState>(newSource())
     const themesRef = useRef<SourceState>(newSource())
+    // The images the filtered cards hold without a job of their own; only read under a card filter.
+    const heldRef = useRef<SourceState>(newSource(true))
     // The feed being paged; "load more" continues it with the same client.
     const feedRef = useRef<FeedContext | null>(null)
     // Round-robin turn for discovery (no timestamps to merge by); survives page boundaries.
@@ -157,6 +176,7 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
         seqRef.current += 1
         imagesRef.current = newSource()
         themesRef.current = newSource()
+        heldRef.current = newSource(true)
         setItems([])
         setLoading(false)
         setLoadingMore(false)
@@ -202,14 +222,15 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
 
     /**
      * Pop up to `pageSize` items, refilling whichever source runs its buffer dry
-     * (while not exhausted) before each comparison: newest first for job
-     * histories, alternating kinds for workspace discovery.
+     * (while not exhausted) before each comparison: newest first under a card
+     * filter, alternating kinds for workspace discovery.
      */
     const emitPage = useCallback(
         async (f: MediaGalleryFilters, seq: number, feed: FeedContext): Promise<MediaGalleryItem[]> => {
             const out: MediaGalleryItem[] = []
             const images = imagesRef.current
             const themes = themesRef.current
+            const held = heldRef.current
             const live = () => seq === seqRef.current && isCurrent(feed.scope)
             // Keep this load's buffers together and stop before any further refill when
             // a refresh, filter change, workspace switch, or unmount has invalidated the request.
@@ -217,16 +238,25 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
                 const refills: Promise<void>[] = []
                 if (!images.done && images.buffer.length === 0) refills.push(fetchImagesPage(f, images, feed))
                 if (!themes.done && themes.buffer.length === 0) refills.push(fetchThemesPage(f, themes, feed))
+                if (!held.done && held.buffer.length === 0) refills.push(fetchHeldImagesPage(f, held, feed, pageSize))
                 if (refills.length > 0) {
                     await Promise.all(refills)
                     continue
                 }
-                const img = images.buffer[0]
-                const theme = themes.buffer[0]
-                if (!img && !theme) break
-                const takeImage = img && (!theme || (feed.discovery ? imageTurnRef.current : createdTime(img) >= createdTime(theme)))
-                if (feed.discovery && img && theme) imageTurnRef.current = !imageTurnRef.current
-                out.push(takeImage ? images.buffer.shift()! : themes.buffer.shift()!)
+                let next: SourceState | undefined
+                if (feed.discovery) {
+                    const img = images.buffer[0]
+                    const theme = themes.buffer[0]
+                    next = img && (!theme || imageTurnRef.current) ? images : theme ? themes : undefined
+                    if (img && theme) imageTurnRef.current = !imageTurnRef.current
+                } else {
+                    // The newest head wins; on a tie, images made for the card, then images it holds, then themes.
+                    for (const source of [images, held, themes]) {
+                        if (source.buffer.length > 0 && (!next || createdTime(source.buffer[0]) > createdTime(next.buffer[0]))) next = source
+                    }
+                }
+                if (!next) break
+                out.push(next.buffer.shift()!)
             }
             return out
         },
@@ -234,10 +264,7 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
     )
 
     const sourcesHaveMore = () =>
-        imagesRef.current.buffer.length > 0 ||
-        themesRef.current.buffer.length > 0 ||
-        !imagesRef.current.done ||
-        !themesRef.current.done
+        [imagesRef.current, themesRef.current, heldRef.current].some((source) => source.buffer.length > 0 || !source.done)
 
     const fetchPage = useCallback(
         async (reset: boolean, f: MediaGalleryFilters) => {
@@ -251,6 +278,7 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
                 feedRef.current = feed
                 imagesRef.current = newSource(f.mediaType === 'themes')
                 themesRef.current = newSource(f.mediaType === 'images')
+                heldRef.current = newSource(feed.discovery || f.mediaType === 'themes')
                 imageTurnRef.current = true
                 setLoading(true)
             } else {
@@ -299,8 +327,9 @@ export function useMediaGallery(pageSize = MEDIA_PAGE_SIZE, options: MediaGaller
     const removeItem = useCallback((id: string) => {
         setItems((prev) => prev.filter((item) => item.id !== id))
         // Also purge not-yet-emitted copies so the next page can't resurrect it.
-        imagesRef.current.buffer = imagesRef.current.buffer.filter((item) => item.id !== id)
-        themesRef.current.buffer = themesRef.current.buffer.filter((item) => item.id !== id)
+        for (const source of [imagesRef.current, themesRef.current, heldRef.current]) {
+            source.buffer = source.buffer.filter((item) => item.id !== id)
+        }
     }, [])
 
     const setMediaType = useCallback((mediaType: MediaTypeFilter) => {

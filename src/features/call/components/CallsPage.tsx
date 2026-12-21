@@ -229,6 +229,7 @@ export function CallsPage() {
                     description={t('call.page.personaDescription')}
                     error={call.personaPickError}
                     isConfirming={call.personaPickConfirming}
+                    loading={call.personaPickLoading}
                     characters={characters ?? []}
                     onConfirm={call.confirmPersonaPick}
                     onClose={call.closePersonaPick}
@@ -414,6 +415,7 @@ export function CallsPage() {
                 description={t('call.page.personaDescription')}
                 error={call.personaPickError}
                 isConfirming={call.personaPickConfirming}
+                loading={call.personaPickLoading}
                 characters={characters ?? []}
                 onConfirm={call.confirmPersonaPick}
                 onClose={call.closePersonaPick}

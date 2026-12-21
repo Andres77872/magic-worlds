@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, MessageCircle } from 'lucide-react'
 import { useData, useNavigation } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { characterChatParticipantIds } from '@/features/characterChat/codexParticipants'
 import { characterChatHash } from '@/features/gallery/galleryLinks'
 import { canUseImage } from '@/shared/ai/mediaOffers'
@@ -70,8 +71,9 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
     PreviewProps & { room?: CharacterChatSession; api: StudioApi; cardId: string }) {
     const { t } = useTranslation()
     const { setPage } = useNavigation()
-    const { characters, startCharacterChat, resumeCharacterChat } = useData()
+    const { characters, startCharacterChat, resumeCharacterChat, ensurePlayCatalog } = useData()
     const [picker, setPicker] = useState(false)
+    const personasLoading = useFreshCharacters(picker, ensurePlayCatalog)
     const [confirming, setConfirming] = useState(false)
     const [failure, setFailure] = useState<string>()
     const [roomImages, setRoomImages] = useState<VisualSelection>()
@@ -181,6 +183,6 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
         </div>
         <PersonaPickerDialog open={picker} title={t('landing.persona.chatTitle')} actionLabel={t('landing.persona.startChat')}
             description={t('landing.persona.chatDescription')} error={failure && t(failure)} isConfirming={confirming}
-            characters={characters} onConfirm={start} onClose={() => setPicker(false)} />
+            loading={personasLoading} characters={characters} onConfirm={start} onClose={() => setPicker(false)} />
     </div>
 }

@@ -60,6 +60,7 @@ vi.mock('@/infrastructure/api', () => ({
         listImageJobs: vi.fn(),
         listUserThemeSongs: vi.fn(),
         listWorkspaceMedia: vi.fn(),
+        listCardHeldImages: vi.fn(),
         listLibraryCards: vi.fn(),
         deleteImageAsset: vi.fn().mockResolvedValue(undefined),
         deleteThemeSongAsset: vi.fn().mockResolvedValue(undefined),
@@ -175,6 +176,7 @@ describe('MediaGalleryPage', () => {
         vi.clearAllMocks()
         workspace = createWorkspaceTestState({ api: apiService })
         serveWorkspaceMedia([IMAGE_MEDIA], [THEME_MEDIA])
+        vi.mocked(apiService.listCardHeldImages).mockResolvedValue({ items: [], total: 0, limit: 24, offset: 0 })
         clearAudioDataCaches()
         vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:protected-media'), revokeObjectURL: vi.fn() })
         vi.mocked(apiService.listImageJobs).mockResolvedValue({
@@ -400,6 +402,36 @@ describe('MediaGalleryPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'View image full size' }))
 
         expect(screen.getByTestId('media-image-prompt-panel')).toHaveTextContent(i18n.t('mediaGallery.lightbox.promptUnavailable'))
+    })
+
+    it('says an uploaded or imported image is one, in the workspace view and under its card', async () => {
+        const sent: WorkspaceMediaItem = { ...IMAGE_MEDIA, asset_id: 'img-sent', job_id: null,
+            asset: { asset_id: 'img-sent', url: '/images/assets/img-sent', content_type: 'image/png' } }
+        serveWorkspaceMedia([sent], [])
+        vi.mocked(apiService.listImageJobs).mockResolvedValue({ items: [], limit: 24, offset: 0, next_offset: null })
+        vi.mocked(apiService.listUserThemeSongs).mockResolvedValue({ items: [], limit: 24, offset: 0, next_offset: null })
+        vi.mocked(apiService.listCardHeldImages).mockResolvedValue({
+            items: [{ ...sent, card: { card_type: 'character', card_id: 'card-1', name: 'Mara' }, associated_at: '2026-06-10T10:00:00' }],
+            total: 1, limit: 24, offset: 0,
+        })
+        render(<MediaGalleryPage />)
+
+        expect(await screen.findByRole('img', { name: 'Uploaded or imported image' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'View image full size' }))
+        const panel = screen.getByTestId('media-image-prompt-panel')
+        expect(panel).toHaveTextContent('Source')
+        expect(panel).toHaveTextContent(i18n.t('mediaGallery.lightbox.imported'))
+        expect(panel).not.toHaveTextContent(i18n.t('mediaGallery.lightbox.promptUnavailable'))
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+        // The same image is still there under its card's type, tagged with the card that holds it.
+        await filterByCardType('character')
+        expect(await screen.findByTestId('media-card-badge')).toHaveTextContent('Mara')
+        expect(screen.getAllByTestId('media-image-tile')).toHaveLength(1)
+        expect(apiService.listCardHeldImages).toHaveBeenCalledWith(TEST_WORKSPACE_ID, { card_type: 'character', card_id: undefined },
+            { limit: 24, offset: 0 })
+        fireEvent.click(screen.getByRole('button', { name: 'View image for Mara full size' }))
+        expect(screen.getByTestId('media-image-prompt-panel')).toHaveTextContent(i18n.t('mediaGallery.lightbox.imported'))
     })
 
     it('opens the lightbox with the recorded prompt for a card-filtered image', async () => {

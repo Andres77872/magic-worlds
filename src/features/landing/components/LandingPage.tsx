@@ -2,6 +2,7 @@ import { useContext, useDeferredValue, useEffect, useEffectEvent, useMemo, useRe
 import { BookOpenText, Gem, Globe, MessageCircle, Swords, Wand2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
 import { useAttestation } from '@/features/legal/attestation/attestationContext'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
@@ -185,11 +186,11 @@ export function LandingPage() {
         action()
     })
 
-    const loadCatalog = useEffectEvent((only?: 'characters') => ensurePlayCatalog(only))
+    const loadCatalog = useEffectEvent(() => ensurePlayCatalog())
     useEffect(() => {
         if (novelModalOpen) void loadCatalog()
-        else if (personaPick || callControls.personaPickOpen) void loadCatalog('characters')
-    }, [personaPick, callControls.personaPickOpen, novelModalOpen])
+    }, [novelModalOpen])
+    const personaPickLoading = useFreshCharacters(personaPick !== null, ensurePlayCatalog)
 
     const handleTemplateStart = (t: Adventure) => requireWritable(() => {
         if (!adventuresEnabled) return
@@ -759,6 +760,7 @@ export function LandingPage() {
                 }
                 error={personaPickError}
                 isConfirming={isPersonaPickConfirming}
+                loading={personaPickLoading}
                 characters={characters}
                 onConfirm={confirmPersonaPick}
                 onClose={closePersonaPick}
@@ -772,6 +774,7 @@ export function LandingPage() {
                 description={t('landing.persona.chatDescription')}
                 error={callControls.personaPickError}
                 isConfirming={callControls.personaPickConfirming}
+                loading={callControls.personaPickLoading}
                 characters={characters}
                 onConfirm={callControls.confirmPersonaPick}
                 onClose={callControls.closePersonaPick}

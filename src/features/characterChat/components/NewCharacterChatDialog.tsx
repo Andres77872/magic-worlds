@@ -10,6 +10,8 @@ import { EmptyState } from '@/ui/components/common/EmptyState'
 interface NewCharacterChatDialogProps {
     characters: Character[]
     loading?: boolean
+    /** The list is being read again: an empty list is not final yet. */
+    refreshing?: boolean
     loadError?: string | null
     onRetry: () => void
     onStart: (character: Character, persona: Character) => Promise<unknown>
@@ -22,6 +24,7 @@ interface NewCharacterChatDialogProps {
 export function NewCharacterChatDialog({
     characters,
     loading = false,
+    refreshing = false,
     loadError,
     onRetry,
     onStart,
@@ -43,9 +46,12 @@ export function NewCharacterChatDialog({
     const aiCharacters = useMemo(() => characters.filter(isAiCharacterCard), [characters])
     const personas = useMemo(() => sessionPersonaCandidates(characters), [characters])
     const selectedCharacter = aiCharacters.find((character) => character.id === characterId)
-    const selectedPersona = personas.find((persona) => persona.id === personaId)
     const preferredPersona = selectedCharacter && defaultPersonaForCharacter(selectedCharacter, characters)
     const choosingCharacter = step === 'character'
+    // A persona read after this step opened (the list is read again as the dialog opens) is chosen
+    // the same way as one the list already held.
+    const chosenPersonaId = personaId ?? (choosingCharacter ? undefined : preferredPersona?.id ?? personas[0]?.id)
+    const selectedPersona = personas.find((persona) => persona.id === chosenPersonaId)
     const query = choosingCharacter ? characterQuery : personaQuery
     const normalizedQuery = query.trim().toLocaleLowerCase()
     const candidates = choosingCharacter ? aiCharacters : personas
@@ -54,6 +60,7 @@ export function NewCharacterChatDialog({
             .filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedQuery),
     )
     const available = !loading && !loadError
+    const waiting = loading || (refreshing && (aiCharacters.length === 0 || (!choosingCharacter && personas.length === 0)))
 
     // Announce the changed step and put keyboard users before its search/choices.
     useEffect(() => {
@@ -131,7 +138,7 @@ export function NewCharacterChatDialog({
                 </div>
             }
         >
-            <div className="flex flex-col gap-4" aria-busy={loading || starting}>
+            <div className="flex flex-col gap-4" aria-busy={waiting || starting}>
                 <div className="flex flex-col gap-1">
                     <p className="text-caption text-parchment-300">
                         {t('characterChat.newChat.step', { step: choosingCharacter ? 1 : 2 })}
@@ -141,7 +148,7 @@ export function NewCharacterChatDialog({
                     </h3>
                     <p className="text-label text-parchment-300">{t('characterChat.newChat.separateConversation')}</p>
                 </div>
-                {loading ? (
+                {waiting ? (
                     <div role="status" className="flex items-center justify-center gap-2 py-6 text-parchment-300">
                         <Icon icon={Loader2} size={18} className="animate-spin" />
                         {t('characterChat.newChat.loading')}
@@ -200,7 +207,7 @@ export function NewCharacterChatDialog({
                         ) : (
                             <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2">
                                 {visibleCandidates.map((character) => {
-                                    const selected = character.id === (choosingCharacter ? characterId : personaId)
+                                    const selected = character.id === (choosingCharacter ? characterId : chosenPersonaId)
                                     return (
                                         <button
                                             key={character.id}

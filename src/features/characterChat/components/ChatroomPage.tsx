@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { MessageCircle, MessageCirclePlus, Search, Users, X } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { isPageFocused, usePageFocus } from '@/app/hooks/usePageFocus'
 import type { Character, CharacterChatSession } from '@/shared'
 import { EmptyState, ConfirmDialog, LoadingSpinner } from '@/ui/components'
@@ -67,6 +68,7 @@ function ChatroomChats() {
     }, [searching, hasMoreChats])
 
     const [newChatOpen, setNewChatOpen] = useState(false)
+    const charactersRefreshing = useFreshCharacters(newChatOpen, ensurePlayCatalog)
     const [refreshing, setRefreshing] = useState(isAuthenticated)
     const [pendingDelete, setPendingDelete] = useState<CharacterChatSession | null>(null)
     const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -154,7 +156,7 @@ function ChatroomChats() {
         requireAuth(() => setPage('chatroom', { hash: buildGroupChatHash() }))
     }
 
-    const openNewChat = () => requireAuth(() => { void ensurePlayCatalog('characters'); setNewChatOpen(true) })
+    const openNewChat = () => requireAuth(() => setNewChatOpen(true))
 
     const startNewChat = async (character: Character, persona: Character) => {
         await startCharacterChat(character, persona)
@@ -316,6 +318,7 @@ function ChatroomChats() {
                 <NewCharacterChatDialog
                     characters={characters}
                     loading={refreshing || loadingState.isLoading}
+                    refreshing={charactersRefreshing}
                     // Other library endpoints can fail independently. Keep usable
                     // character cards available when their cached list is populated.
                     loadError={characters.length === 0 ? loadingState.error : undefined}

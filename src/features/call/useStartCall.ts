@@ -13,6 +13,7 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
+import { useFreshCharacters } from '@/app/hooks/useFreshCharacters'
 import { WorkspaceContext, type WorkspaceScopeCapture } from '@/app/providers/workspaceContext'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
 import { apiService } from '@/infrastructure/api'
@@ -42,6 +43,8 @@ export interface UseStartCall {
     /** Persona-picker state — wire into <PersonaPickerDialog>. */
     personaPickOpen: boolean
     personaPickConfirming: boolean
+    /** The persona list is being read again for this pick. */
+    personaPickLoading: boolean
     personaPickError: string | null
     confirmPersonaPick: (persona: Character) => Promise<void>
     closePersonaPick: () => void
@@ -52,7 +55,7 @@ export function useStartCall(): UseStartCall {
     useFeatureFlags()
     const { t } = useTranslation()
     const { isAuthenticated, openLoginModal } = useAuth()
-    const { characters, startCharacterChat, resumeCharacterChat } = useData()
+    const { characters, startCharacterChat, resumeCharacterChat, ensurePlayCatalog } = useData()
     const { setPage } = useNavigation()
     // The shared 60 s capabilities read; only while calls can start at all.
     const availability = useVoiceAvailability(apiService, isAuthenticated && isCallsFeatureEnabled())
@@ -74,6 +77,7 @@ export function useStartCall(): UseStartCall {
     const [pendingCharacter, setPendingCharacter] = useState<Character | null>(null)
     const [personaPickConfirming, setPersonaPickConfirming] = useState(false)
     const [personaPickError, setPersonaPickError] = useState<string | null>(null)
+    const personaPickLoading = useFreshCharacters(pendingCharacter !== null, ensurePlayCatalog)
 
     // A committed switch closes a pending persona pick of the previous workspace.
     const [launchEpoch, setLaunchEpoch] = useState(workspaceEpoch)
@@ -167,6 +171,7 @@ export function useStartCall(): UseStartCall {
         callsUnavailable,
         personaPickOpen: pendingCharacter !== null,
         personaPickConfirming,
+        personaPickLoading,
         personaPickError,
         confirmPersonaPick,
         closePersonaPick,
