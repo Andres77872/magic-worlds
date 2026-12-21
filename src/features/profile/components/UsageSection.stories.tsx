@@ -10,7 +10,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
-        docs: { description: { component: 'Usage by activity and source for the calendar month, with daily capacity and provider key counts.' } },
+        docs: { description: { component: 'Monthly activity, daily limits and request counts for your provider key.' } },
     },
     decorators: [Story => <CreditsContext.Provider value={fixtureContext}><Story /></CreditsContext.Provider>],
     args: {},
@@ -28,7 +28,7 @@ export const ByokEmpty: Story = {
   args: { llmUsage: { status: 'ready', usage: emptyCapacityUsage } },
 }
 
-/** The own-key counts are still loading; the credit monitor is already authoritative. */
+/** The own-key counts are still loading; the daily limits are already available. */
 export const ByokLoading: Story = {
   args: { llmUsage: { status: 'loading', usage: null } },
 }

@@ -146,7 +146,7 @@ export function CustomModelEditor({ state, test, activities }: CustomModelEditor
                                         onClick={() => { if (editing && testFeature) test.run(editing, 'published', testFeature) }}
                                         iconLeft={<Icon icon={test.busy ? Loader2 : Play} size={14} className={test.busy ? 'animate-spin' : undefined} />}>{t('aiSettings.custom.test')}</Button>
                                     {balance && testFeature && <span className="font-ui text-caption text-parchment-300">
-                                        {t(`llmProfiles.features.${testFeature}`)} · {t('accountCredits.user_byok')} · 0 cr
+                                        {t(`llmProfiles.features.${testFeature}`)} · {t('accountCredits.user_byok')}
                                     </span>}
                                     {!canTest && <span className="font-ui text-caption text-parchment-400">{t(!editing?.current || state.dirty ? 'aiSettings.custom.testAfterSave'
                                         : !key.held ? 'aiSettings.custom.testNeedsKey' : 'aiSettings.custom.testNoActivity')}</span>}

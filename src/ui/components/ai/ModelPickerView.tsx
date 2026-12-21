@@ -11,7 +11,6 @@
  * arrives. Arcane marks the model (the AI side); ember marks the user's pick.
  */
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
-import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronRight, CloudOff, KeyRound, Sparkles } from 'lucide-react'
 import { applyModelPick, type ModelChoice } from '@/shared/ai/useModelChoice'
@@ -125,20 +124,6 @@ function TextPicker({ choice, variant = 'chip', disabled = false, isRoot = false
     const reason = useRefusalReason()
     const assignmentRefusal = useAssignmentRefusal()
 
-    const { balance } = useCredits()
-    // Unfit is computed with every role used by each activity. The main model is a search hint only.
-    const price = useCallback((model: AiModel) => {
-        if (!balance) return ''
-        const prices = (editing.activities ?? [editing.feature]).flatMap(feature => {
-            const amount = balance.prices.text[feature]
-            return amount === undefined || editing.coverage?.[model.profile_id]?.[feature] ? [] : [amount]
-        })
-        if (!prices.length) return ''
-        const min = Math.min(...prices)
-        const max = Math.max(...prices)
-        return t('accountCredits.price', { amount: model.credential_mode === 'user_byok' ? 0 : min === max ? min : `${min}–${max}` })
-    }, [balance, editing, t])
-
     const partial = useCallback((model: AiModel) => {
         if (!editing.coverage || model.scope !== 'system') return ''
         const missing = (editing.activities ?? []).flatMap(feature => {
@@ -149,11 +134,10 @@ function TextPicker({ choice, variant = 'chip', disabled = false, isRoot = false
     }, [editing, t, reason])
 
     const facts = useCallback((model: AiModel) => [
-        price(model),
         modelSource(model),
         model.context_tokens ? t('aiModels.facts.context', { size: compact(model.context_tokens) }) : null,
         t(model.credential_mode === 'user_byok' ? 'aiModels.facts.byok' : 'aiModels.facts.platform'),
-    ].filter(Boolean).join(' · '), [t, price])
+    ].filter(Boolean).join(' · '), [t])
 
     // A stored choice stopped: the viewer's own, or (root's settings) the app's assignment.
     const stopped = (read: ModelChoice) => !!read.problem?.profile_id
@@ -169,9 +153,9 @@ function TextPicker({ choice, variant = 'chip', disabled = false, isRoot = false
         // A fixed publication and a moving recommendation are two different choices even when their names agree.
         const led = new Set([fallback?.model?.profile_id, recommend?.model?.profile_id])
         const listed = (model: AiModel) => (!!model.offer && !editing.held) || !led.has(model.profile_id) || model.profile_id === editing.pickedId
-        // Announce the identity and price first. A long label plus a badge can be reduced to its first line by a reader.
+        // Announce the model identity first. A long label plus a badge can be reduced to its first line by a reader.
         const spoken = (model: AiModel, intent: string, detail?: string) => model.offer
-            ? [model.name, modelSource(model), price(model), intent, detail].filter(Boolean).join(' · ')
+            ? [model.name, modelSource(model), intent, detail].filter(Boolean).join(' · ')
             : undefined
         const option = (model: AiModel): ComboboxOption => {
             const recommended = model.profile_id === editing.recommendedId
@@ -217,7 +201,7 @@ function TextPicker({ choice, variant = 'chip', disabled = false, isRoot = false
             { id: 'app', label: t('aiModels.groups.app'), options: editing.app.filter(listed).map(option) },
             { id: 'own', label: t('aiModels.groups.own'), options: editing.own.filter(listed).map(option) },
         ]
-    }, [editing, assigning, app, chatKind, facts, reason, t, partial, price])
+    }, [editing, assigning, app, chatKind, facts, reason, t, partial])
     const count = groups.reduce((total, group) => total + group.options.length, 0)
 
     if (choice.status === 'hidden') return null
@@ -226,7 +210,7 @@ function TextPicker({ choice, variant = 'chip', disabled = false, isRoot = false
     const failed = choice.status === 'unavailable'
     const shown: { label: string; tone: Tone; state: string; struck?: boolean } = failed
         ? { label: t('aiModels.trigger.fallback'), tone: 'muted', state: t('aiModels.state.failed') }
-        : choice.current ? { label: [choice.current.name, price(choice.current)].filter(Boolean).join(' · '), tone: 'model',
+        : choice.current ? { label: choice.current.name, tone: 'model',
             state: choice.saving ? t('aiModels.state.saving') : choice.offline ? t('aiModels.state.offline') : selectedText?.providerName ?? '' }
             : choice.problem && stopped(choice) ? { label: choice.problem.model?.name ?? t('aiModels.trigger.fallback'), tone: 'amber',
                 state: t('aiModels.state.stopped'), struck: !!choice.problem.model }

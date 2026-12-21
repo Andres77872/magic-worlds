@@ -82,15 +82,15 @@ describe('the panel', () => {
         // This account has a default, so the app's choice for the activity is a row of its own.
         const recommended = within(groups[0]).getByRole('option')
         expect(recommended).toHaveAttribute('aria-selected', 'false')
-        expect(recommended).toHaveTextContent(/^App novelistThe app's choice for this · Fixture Labs · \d+K context · app credits$/)
+        expect(recommended).toHaveTextContent(/^App novelistThe app's choice for this · Fixture Labs · \d+K context · app key$/)
         // Following the default is what is in force, so that row is the selected one.
         const follow = within(groups[1]).getByRole('option')
         expect(follow).toHaveAttribute('aria-selected', 'true')
-        expect(follow).toHaveTextContent('App plainSame as your default · Fixture Labs · 66K context · app credits')
+        expect(follow).toHaveTextContent('App plainSame as your default · Fixture Labs · 66K context · app key')
         // Neither of those two models is listed a second time.
         expect(within(groups[2]).getAllByRole('option').map(option => option.textContent?.replace(/Fixture.*/, '')))
             .toEqual(['App writer'])
-        expect(within(groups[3]).getByRole('option', { name: /My endpoint/ })).toHaveTextContent('models.example.com · your key, no app credits')
+        expect(within(groups[3]).getByRole('option', { name: /My endpoint/ })).toHaveTextContent('models.example.com · your key')
         // Five choices: no filter.
         expect(within(panel).queryByRole('combobox')).toBeNull()
     })

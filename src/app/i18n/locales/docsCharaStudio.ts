@@ -39,7 +39,7 @@ export const docsCharaStudio = {
             externalPrompt: 'Image prompt',
             actionsGroup: 'What each action does',
             limitsGroup: 'What Chara Studio does not do',
-            free: 'Free',
+            free: 'Uses existing images',
             generates: 'Creates an image',
         },
         teaser: {
@@ -71,7 +71,7 @@ export const docsCharaStudio = {
                 jump: 'MCP skill',
                 eyebrow: 'ChatGPT and other MCP clients',
                 title: 'Create a card and send its artwork with the MCP skill',
-                intro: 'The skill guides a connected app through writing the card, generating the art with its own image tool and sending each original to Magic Worlds. The app follows the approval setting in your workspace. The external service may charge for generation. Receiving the file costs no Worlds image credits.',
+                intro: 'The skill guides a connected app through writing the card, generating the art with its own image tool and sending each original to Magic Worlds. The app follows the approval setting in your workspace. The external service may charge for generation.',
             },
             sheet: {
                 jump: 'The visual sheet',
@@ -86,10 +86,10 @@ export const docsCharaStudio = {
                 intro: 'Follow the steps in the studio. Where a workflow has an example direction, copy it and adapt it to your character.',
             },
             rules: {
-                jump: 'Models, chats and credits',
+                jump: 'Models and chats',
                 eyebrow: 'Good to know',
-                title: 'Models, chat scenes and credits',
-                intro: 'Which models can use your images, how chats pick them up, and what uses credits.',
+                title: 'Models and chat scenes',
+                intro: 'Which models can use your images and how chats pick them up.',
             },
         },
         entries: {
@@ -103,7 +103,7 @@ export const docsCharaStudio = {
             },
             newCharacter: {
                 title: 'Start a new character',
-                body: 'New character opens an empty visual sheet. Your choices stay in the draft until you save the character with a name and a species.',
+                body: 'New character opens an empty visual sheet. Your choices stay in the draft until you save the character with a name, a species and a description.',
             },
             guided: {
                 title: 'Design it in conversation',
@@ -142,7 +142,7 @@ export const docsCharaStudio = {
             scene: { alt: 'Mara reading a map on a mountain pass at sunset, with a winding path in the distance' },
             custom: { alt: 'Mara in her blue cloak holding a brass compass toward the viewer' },
             editFace: 'To try the edit, select Edit one expression and choose 5. Compare the result and apply it only to expression 5.',
-            chat: 'Choose Try in chat, select New chat and check the model and maximum price. Choose Open chat, enable images and send this message. If the reply includes an illustration, open Image details → References used to see the selected images and crops.',
+            chat: 'Choose Try in chat, select New chat and check the model. Choose Open chat, enable images and send this message. If the reply includes an illustration, open Image details → References used to see the selected images and crops.',
             message: 'Mara, look by the river. You kneel to follow a trail of footprints, then stop in surprise. What did you find?',
         },
         layouts: {
@@ -231,7 +231,7 @@ export const docsCharaStudio = {
         actions: {
             create: {
                 title: 'Create an image',
-                body: 'Start with a description or choose an image from Gallery. You can also drag one PNG, JPEG or WebP, or a saved version, onto a template. Check whether it opened as an original, a reference or a finished sheet, and switch if needed. Review the price before generating.',
+                body: 'Start with a description or choose an image from Gallery. You can also drag one PNG, JPEG or WebP, or a saved version, onto a template. Check whether it opened as an original, a reference or a finished sheet, and switch if needed. Review the model before generating.',
             },
             edit: {
                 title: 'Edit from an image',
@@ -283,17 +283,17 @@ export const docsCharaStudio = {
                 direction: 'Help me create a portrait of a character I have in mind.',
                 step1: 'Open Chara Studio and choose New character, or Create by chat to design the character in conversation.',
                 step2: 'Describe the face, clothing or other distinctive features, or drag an image onto Cover. You can also upload one and open it from Gallery.',
-                step3: 'Give the character a name to create an image. Check the model and the price, then confirm.',
-                step4: 'Compare the proposal and choose Save to sheet. Saving the character also needs a species.',
+                step3: 'Give the character a name to create an image. Check the model, then confirm.',
+                step4: 'Compare the proposal and choose Save to sheet. Saving a new character also needs a species and a description.',
             },
             expressions: {
                 title: 'Make eight expressions from a portrait',
                 summary: 'One sheet with eight close-ups of the same face.',
                 direction: 'Eight centered close-ups of the same face on pure white. Top row, calm, joy, sadness and anger. Bottom row, surprise, fear, disgust and mischief.',
                 step1: 'Open Expressions and select Choose a portrait, or drag a portrait onto Expressions. You can also pick an image under Cover and move to Expressions.',
-                step2: 'Check the portrait, the direction, the model and the price, then generate.',
+                step2: 'Check the portrait, direction and model, then generate.',
                 step3: 'Review the eight faces. Check that the hair, ears and chin fit inside each frame and adjust the boundaries if they do not.',
-                step4: 'Choose Confirm positions and save. Saving positions is free and lets you edit one face at a time.',
+                step4: 'Choose Confirm positions and save. Saving positions lets you edit one face at a time.',
             },
             oneExpression: {
                 title: 'Change one expression',
@@ -302,7 +302,7 @@ export const docsCharaStudio = {
                 step1: 'Open Expressions. If the sheet is not on the card yet, choose Open previous generations.',
                 step2: 'Choose Edit one expression and pick a face, for example face 5.',
                 step3: 'Pick Smile, write your own direction, or leave the field blank to redraw the same expression.',
-                step4: 'Check the price, compare the crop and choose Apply only to expression 5. The sheet is saved as another version.',
+                step4: 'Compare the crop and choose Apply only to expression 5. The sheet is saved as another version.',
             },
             regenerate: {
                 title: 'Regenerate the whole sheet',
@@ -320,7 +320,7 @@ export const docsCharaStudio = {
                 step1: 'Open Poses. The first time you open a sheet, choose Review positions and confirm them.',
                 step2: 'Select the figure with the pointer or type its number, for example 3.',
                 step3: 'Press M to add a marker. Choose Keep or Change and save the note with Enter.',
-                step4: 'Check the price, compare the figure and open Proposal to see the whole sheet. Choose Apply only to pose 3. Undo brings back the previous version and its notes.',
+                step4: 'Compare the figure and open Proposal to see the whole sheet. Choose Apply only to pose 3. Undo brings back the previous version and its notes.',
             },
             outfit: {
                 title: 'Change an outfit and keep the original',
@@ -337,8 +337,8 @@ export const docsCharaStudio = {
                 step1: 'Save the card with a cover, portrait or full-body image. Check Scene references on the visual sheet. Use in chats lets you pin a specific image.',
                 step2: 'Use Scene labels to describe each cell of an expression or pose sheet if you changed the standard order.',
                 step3: 'Choose Try in chat. Select a saved conversation and use Update images in this chat to bring in the card’s latest images. For a character you can also choose New chat.',
-                step4: 'Pick a model that supports references, check the maximum cost and choose Open chat. Turn on images in the chat and send a story message.',
-                step5: 'Open Image details under a reply. References used shows the identities and crops the agent chose. You can check the price under About this image.',
+                step4: 'Pick a model that supports references and choose Open chat. Turn on images in the chat and send a story message.',
+                step5: 'Open Image details under a reply. References used shows the identities and crops the agent chose.',
             },
             assistant: {
                 title: 'Ask an assistant to prepare an image',
@@ -349,7 +349,7 @@ export const docsCharaStudio = {
                 step1: 'In General assistant → Context, enable Library cards, Read and search cards and Create and edit cards. The card assistant uses the card you have open.',
                 step2: 'Write the request and choose Chara Studio to prepare the image without sending a message. If you send it, look for Prepare or Use reply as art direction in the conversation.',
                 step3: 'Check the character, the template, the position and the action: Create, Edit, Regenerate or Organize.',
-                step4: 'Review the direction, the model and the price before you generate. Compare the result and choose what to keep. Back to the assistant returns to the same thread.',
+                step4: 'Review the direction and model before you generate. Compare the result and choose what to keep. Back to the assistant returns to the same thread.',
             },
         },
         rules: {
@@ -363,31 +363,23 @@ export const docsCharaStudio = {
             },
             automatic: {
                 title: 'Automatic scenes use references for visible characters',
-                body: 'In one-on-one and group character chats, the agent identifies who is visible and can match expressions and poses. If it cannot identify the cast, a required identity is missing or the model cannot use references, the reply continues without an automatic image or image charge.',
+                body: 'In one-on-one and group character chats, the agent identifies who is visible and can match expressions and poses. If it cannot identify the cast, a required identity is missing or the model cannot use references, the reply continues without an automatic image.',
             },
             manual: {
                 title: 'Choose references for one reply',
-                body: 'For a character reply without an illustration, choose Generate image. Describe the scene. With a compatible model, choose the characters and any available expressions or poses, or select Text only. Review the price before confirming.',
+                body: 'For a character reply without an illustration, choose Generate image. Describe the scene. With a compatible model, choose the characters and any available expressions or poses, or select Text only. Review the scene before confirming.',
             },
             sent: {
                 title: 'What leaves the app',
                 body: 'The image provider receives the scene prompt and the images and crops used for it. Each visible character gets an identity first. Expressions and poses use any remaining inputs the model supports.',
             },
-            price: {
-                title: 'You see the price first',
-                body: 'Check the generation button for the credit price. The original and any crops count as input images and can affect the price. Refresh price updates the quote without ordering an image.',
-            },
             free: {
-                title: 'What is free',
-                body: 'Comparing, organizing, saving a version to the sheet, confirming positions, undoing and reloading a preview do not order an image or use credits.',
-            },
-            billing: {
-                title: 'Text and images are billed separately',
-                body: 'A message you send to an assistant and the image it prepares each have their own price. Create by chat is billed like the card assistant.',
+                title: 'Working with saved images',
+                body: 'Comparing, organizing, saving a version to the sheet, confirming positions, undoing and reloading a preview do not generate a new image.',
             },
             ownKey: {
                 title: 'Your own fal key',
-                body: 'A personal image profile needs HTTPS and keeps the key in this tab’s memory. The provider may charge you for the image even when the app’s price is zero.',
+                body: 'A personal image profile needs HTTPS and keeps the key in this tab’s memory. The provider may charge you for the image.',
             },
         },
     },
@@ -421,7 +413,7 @@ export const docsCharaStudio = {
             externalPrompt: 'Prompt de imagen',
             actionsGroup: 'Qué hace cada acción',
             limitsGroup: 'Qué no hace Chara Studio',
-            free: 'Gratis',
+            free: 'Usa imágenes existentes',
             generates: 'Crea una imagen',
         },
         teaser: {
@@ -453,7 +445,7 @@ export const docsCharaStudio = {
                 jump: 'Skill de MCP',
                 eyebrow: 'ChatGPT y otros clientes MCP',
                 title: 'Crea la tarjeta y envía su arte con la skill de MCP',
-                intro: 'La skill guía a la app conectada para que escriba la ficha, genere el arte con su propia herramienta y envíe cada original a Magic Worlds. La app sigue el ajuste de aprobación del espacio. El servicio externo puede cobrar por generar. Recibir el archivo no consume créditos de imagen de Worlds.',
+                intro: 'La skill guía a la app conectada para que escriba la ficha, genere el arte con su propia herramienta y envíe cada original a Magic Worlds. La app sigue el ajuste de aprobación del espacio. El servicio externo puede cobrar por generar.',
             },
             sheet: {
                 jump: 'La ficha visual',
@@ -468,10 +460,10 @@ export const docsCharaStudio = {
                 intro: 'Sigue los pasos en el estudio. Cuando un recorrido trae una indicación de ejemplo, cópiala y adáptala a tu personaje.',
             },
             rules: {
-                jump: 'Modelos, chats y créditos',
+                jump: 'Modelos y chats',
                 eyebrow: 'Conviene saber',
-                title: 'Modelos, escenas de chat y créditos',
-                intro: 'Qué modelos pueden usar tus imágenes, cómo las toman los chats y qué consume créditos.',
+                title: 'Modelos y escenas de chat',
+                intro: 'Qué modelos pueden usar tus imágenes y cómo las eligen los chats.',
             },
         },
         entries: {
@@ -485,7 +477,7 @@ export const docsCharaStudio = {
             },
             newCharacter: {
                 title: 'Empieza un personaje nuevo',
-                body: 'Nuevo personaje abre una ficha visual vacía. Tus elecciones se quedan en el borrador hasta que guardes la ficha con un nombre y una especie.',
+                body: 'Nuevo personaje abre una ficha visual vacía. Tus elecciones se quedan en el borrador hasta que guardes la ficha con un nombre, una especie y una descripción.',
             },
             guided: {
                 title: 'Diséñalo conversando',
@@ -524,7 +516,7 @@ export const docsCharaStudio = {
             scene: { alt: 'Mara lee el mapa en un puerto de montaña al atardecer, con un sendero sinuoso al fondo' },
             custom: { alt: 'Mara con capa azul acerca una brújula de latón al espectador' },
             editFace: 'Para probar un cambio, pulsa Cambiar un gesto y elige el 5. Compara el resultado y aplícalo solo a la expresión 5.',
-            chat: 'Pulsa Probar en chat, selecciona Nuevo chat y revisa el modelo y el precio máximo. Pulsa Abrir chat, activa las imágenes y envía este mensaje. Si la respuesta incluye una ilustración, abre Detalles de la imagen → Referencias usadas para ver las imágenes y los recortes elegidos.',
+            chat: 'Pulsa Probar en chat, selecciona Nuevo chat y revisa el modelo. Pulsa Abrir chat, activa las imágenes y envía este mensaje. Si la respuesta incluye una ilustración, abre Detalles de la imagen → Referencias usadas para ver las imágenes y los recortes elegidos.',
             message: 'Mara, mira junto al río. Te agachas para seguir unas huellas y de pronto te detienes, sorprendida. ¿Qué has encontrado?',
         },
         layouts: {
@@ -613,7 +605,7 @@ export const docsCharaStudio = {
         actions: {
             create: {
                 title: 'Crear una imagen',
-                body: 'Empieza con una descripción o elige una imagen de la galería. También puedes arrastrar un PNG, JPEG o WebP, o una versión guardada, sobre una plantilla. Comprueba si se abrió como original, referencia o lámina terminada y cámbialo si hace falta. Revisa el precio antes de generar.',
+                body: 'Empieza con una descripción o elige una imagen de la galería. También puedes arrastrar un PNG, JPEG o WebP, o una versión guardada, sobre una plantilla. Comprueba si se abrió como original, referencia o lámina terminada y cámbialo si hace falta. Revisa el modelo antes de generar.',
             },
             edit: {
                 title: 'Editar desde una imagen',
@@ -665,17 +657,17 @@ export const docsCharaStudio = {
                 direction: 'Ayúdame a crear un retrato de un personaje que tengo en mente.',
                 step1: 'Abre Chara Studio y elige Nuevo personaje, o Crear por chat para diseñarlo conversando.',
                 step2: 'Describe el rostro, la ropa u otros rasgos distintivos, o arrastra una imagen sobre Portada. También puedes subirla y abrirla desde Galería.',
-                step3: 'Dale un nombre al personaje para crear la imagen. Comprueba el modelo y el precio y confirma.',
-                step4: 'Compara la propuesta y pulsa Guardar en ficha. Para guardar la ficha también hace falta una especie.',
+                step3: 'Dale un nombre al personaje para crear la imagen. Comprueba el modelo y confirma.',
+                step4: 'Compara la propuesta y pulsa Guardar en ficha. Para guardar una ficha nueva también hacen falta una especie y una descripción.',
             },
             expressions: {
                 title: 'Crea ocho expresiones a partir de un retrato',
                 summary: 'Una lámina con ocho primeros planos del mismo rostro.',
                 direction: 'Ocho primeros planos del mismo rostro, centrados sobre blanco puro. Arriba, calma, alegría, tristeza y enojo. Abajo, sorpresa, miedo, asco y picardía.',
                 step1: 'Abre Expresiones y pulsa Elegir retrato, o arrastra un retrato sobre Expresiones. También puedes elegir una imagen en Portada y pasar a Expresiones.',
-                step2: 'Comprueba el retrato, la indicación, el modelo y el precio y genera.',
+                step2: 'Comprueba el retrato, la indicación y el modelo y genera.',
                 step3: 'Revisa los ocho rostros. Comprueba que el pelo, las orejas y la barbilla caben en cada recuadro y ajústalos si hace falta.',
-                step4: 'Pulsa Confirmar posiciones y guardar. Guardar las posiciones es gratis y permite cambiar un gesto cada vez.',
+                step4: 'Pulsa Confirmar posiciones y guardar. Guardar las posiciones permite cambiar un gesto cada vez.',
             },
             oneExpression: {
                 title: 'Cambia un gesto',
@@ -684,7 +676,7 @@ export const docsCharaStudio = {
                 step1: 'Abre Expresiones. Si la lámina todavía no está en la ficha, pulsa Ver generaciones anteriores.',
                 step2: 'Pulsa Cambiar un gesto y elige un rostro, por ejemplo el 5.',
                 step3: 'Elige Sonrisa, escribe tu propia indicación o deja el campo vacío para redibujar el mismo gesto.',
-                step4: 'Comprueba el precio, compara el recorte y pulsa Aplicar solo a la expresión 5. La lámina se guarda como otra versión.',
+                step4: 'Compara el recorte y pulsa Aplicar solo a la expresión 5. La lámina se guarda como otra versión.',
             },
             regenerate: {
                 title: 'Regenera la lámina completa',
@@ -702,7 +694,7 @@ export const docsCharaStudio = {
                 step1: 'Abre Posturas. La primera vez que abras una lámina, pulsa Revisar posiciones y confírmalas.',
                 step2: 'Elige la figura con el puntero o escribe su número, por ejemplo el 3.',
                 step3: 'Pulsa M para añadir un marcador. Elige Conservar o Cambiar y guarda la nota con Enter.',
-                step4: 'Comprueba el precio, compara la figura y abre Propuesta para ver la lámina entera. Pulsa Aplicar solo a la pose 3. Deshacer recupera la versión anterior y sus notas.',
+                step4: 'Compara la figura y abre Propuesta para ver la lámina entera. Pulsa Aplicar solo a la pose 3. Deshacer recupera la versión anterior y sus notas.',
             },
             outfit: {
                 title: 'Cambia un atuendo y conserva el original',
@@ -719,8 +711,8 @@ export const docsCharaStudio = {
                 step1: 'Guarda la tarjeta con una portada, un retrato o una imagen de cuerpo completo. Revisa Referencias de escena en la ficha visual. Con Usar en chats puedes fijar una imagen concreta.',
                 step2: 'Usa Etiquetas de escena para describir cada celda de las láminas de expresiones o posturas si cambiaste el orden habitual.',
                 step3: 'Pulsa Probar en chat. Elige una conversación guardada y pulsa Actualizar imágenes en esta sala para incorporar las imágenes más recientes de la tarjeta. Para un personaje también puedes elegir Nuevo chat.',
-                step4: 'Elige un modelo compatible con referencias, revisa el coste máximo y pulsa Abrir chat. Activa las imágenes en el chat y envía un mensaje del relato.',
-                step5: 'Abre Detalles de la imagen bajo la respuesta. En Referencias usadas verás las identidades y los recortes que eligió el agente. También puedes consultar el importe.',
+                step4: 'Elige un modelo compatible con referencias y pulsa Abrir chat. Activa las imágenes en el chat y envía un mensaje del relato.',
+                step5: 'Abre Detalles de la imagen bajo la respuesta. En Referencias usadas verás las identidades y los recortes que eligió el agente.',
             },
             assistant: {
                 title: 'Pide a un asistente que prepare una imagen',
@@ -731,7 +723,7 @@ export const docsCharaStudio = {
                 step1: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. El asistente de la tarjeta usa la ficha abierta.',
                 step2: 'Escribe la petición y pulsa Chara Studio para preparar la imagen sin enviar un mensaje. Si lo envías, busca Preparar o Usar respuesta como indicación en la conversación.',
                 step3: 'Comprueba el personaje, la plantilla, la posición y la acción: Crear, Editar, Regenerar u Organizar.',
-                step4: 'Revisa la indicación, el modelo y el precio antes de generar. Compara el resultado y elige qué conservar. Volver al asistente regresa al mismo hilo.',
+                step4: 'Revisa la indicación y el modelo antes de generar. Compara el resultado y elige qué conservar. Volver al asistente regresa al mismo hilo.',
             },
         },
         rules: {
@@ -745,31 +737,23 @@ export const docsCharaStudio = {
             },
             automatic: {
                 title: 'Las escenas automáticas usan referencias de quienes aparecen',
-                body: 'En chats de personaje individuales y de grupo, el agente identifica a quienes aparecen y puede elegir gestos y posturas. Si no identifica al elenco, falta una referencia de identidad necesaria o el modelo no admite referencias, la respuesta continúa sin imagen automática ni cargo por imagen.',
+                body: 'En chats de personaje individuales y de grupo, el agente identifica a quienes aparecen y puede elegir gestos y posturas. Si no identifica al elenco, falta una referencia de identidad necesaria o el modelo no admite referencias, la respuesta continúa sin imagen automática.',
             },
             manual: {
                 title: 'Elige referencias para una respuesta',
-                body: 'En una respuesta de personaje sin ilustración, pulsa Generar imagen. Describe la escena. Con un modelo compatible, elige los personajes y los gestos o posturas disponibles, o selecciona Solo texto. Revisa el precio antes de confirmar.',
+                body: 'En una respuesta de personaje sin ilustración, pulsa Generar imagen. Describe la escena. Con un modelo compatible, elige los personajes y los gestos o posturas disponibles, o selecciona Solo texto. Revisa la escena antes de confirmar.',
             },
             sent: {
                 title: 'Qué sale de la app',
                 body: 'El proveedor de imagen recibe la descripción de la escena y las imágenes y recortes usados. Las identidades tienen prioridad. El agente puede añadir expresiones y posturas si el modelo admite más entradas.',
             },
-            price: {
-                title: 'Ves el precio antes',
-                body: 'Consulta el precio en créditos en el botón de generación. El original y los recortes cuentan como imágenes de entrada y pueden afectar al precio. Actualizar precio renueva la cotización sin encargar una imagen.',
-            },
             free: {
-                title: 'Qué es gratis',
-                body: 'Comparar, organizar, guardar una versión en la ficha, confirmar posiciones, deshacer y recargar una vista previa no encargan una imagen ni consumen créditos.',
-            },
-            billing: {
-                title: 'El texto y las imágenes se cobran por separado',
-                body: 'Un mensaje que envías a un asistente y la imagen que prepara tienen cada uno su precio. Crear por chat se cobra como el asistente de cartas.',
+                title: 'Trabajar con imágenes guardadas',
+                body: 'Comparar, organizar, guardar una versión en la ficha, confirmar posiciones, deshacer y recargar una vista previa no generan una imagen nueva.',
             },
             ownKey: {
                 title: 'Tu propia clave de fal',
-                body: 'Un perfil de imagen personal requiere HTTPS y guarda la clave en la memoria de esta pestaña. El proveedor puede cobrarte la imagen aunque el precio de la app sea cero.',
+                body: 'Un perfil de imagen personal requiere HTTPS y guarda la clave en la memoria de esta pestaña. El proveedor puede cobrarte la imagen.',
             },
         },
     },

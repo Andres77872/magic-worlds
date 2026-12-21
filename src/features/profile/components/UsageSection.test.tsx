@@ -27,11 +27,12 @@ it('shows measured call audio independently of the rounded credit charge', () =>
     mount(<CreditsContext.Provider value={{ ...fixtureContext, balance }}><UsageSection /></CreditsContext.Provider>)
     const call = screen.getByRole('heading', { name: 'Calls' }).closest('li')!
     expect(within(call).getByText('14.339 of 300 seconds')).toBeInTheDocument()
-    expect(within(call).getByText(/2\/30 cr/)).toBeInTheDocument()
+    expect(within(call).getByText('14.339 s of audio this month')).toBeInTheDocument()
+    expect(call).not.toHaveTextContent(/2\/30|credits|\d+ cr\b/i)
 })
 
 describe('UsageSection BYOK panel', () => {
-    it('shows own-key requests per operation apart from the app credit meters', () => {
+    it('shows own-key requests per operation alongside activity limits', () => {
         render(<UsageSection llmUsage={{ status: 'ready', usage: activeCapacityUsage }} />)
         const panel = byokPanel()
         const chatLimit = fixtureContext.balance.limits.chat_interaction.daily_limit
@@ -41,7 +42,7 @@ describe('UsageSection BYOK panel', () => {
         // Writers and voice never accept a personal key, so they never appear here.
         expect(within(panel).queryByText(/Image/)).not.toBeInTheDocument()
         expect(within(panel).getByText(/5 earlier requests have no recorded payer/)).toBeInTheDocument()
-        expect(screen.getAllByText('0 cr').length).toBeGreaterThan(0)
+        expect(document.body).not.toHaveTextContent(/credits|\d+ cr\b/i)
     })
 
     it('states an empty month without zero meters', () => {

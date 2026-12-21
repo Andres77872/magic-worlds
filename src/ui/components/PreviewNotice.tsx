@@ -20,7 +20,7 @@ export function PreviewNotice({ includeTerms = true }: { includeTerms?: boolean 
                 <li>{t('warning.nsfw')}</li>
                 <li>{t('warning.aiContent')}</li>
                 <li>{t('warning.noPersonalData')}</li>
-                <li>{t('warning.credits')}</li>
+                <li>{t('warning.limits')}</li>
                 {isVoicesFeatureEnabled() && (
                     <li>{t('warning.voice')}</li>
                 )}

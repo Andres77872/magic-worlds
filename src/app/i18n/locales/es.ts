@@ -1,4 +1,6 @@
 import { lorePlan } from './lorePlan'
+import { loreStudio } from './loreStudio'
+import { creatorAids } from './creatorAids'
 import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
 import { appAssistantTools } from './appAssistantTools'
@@ -318,19 +320,15 @@ export const es = {
                 ariaLabel: 'Abrir entrada de lore de «{{keyword}}» de {{name}}',
             },
             lorePlan: lorePlan.es,
+            creatorAids: creatorAids.es,
+            loreStudio: loreStudio.es,
             lorebookStudio: {
                 shell: {
                     header: {
                         eyebrow: 'Estudio de Lorebook',
                         title: 'Estudio de Lorebook',
                         untitled: 'Lorebook sin título',
-                        subtitle: 'Edita entradas, claves, presupuesto, adjuntos y comportamiento de activación desde un solo banco de trabajo.',
-                    },
-                    sections: {
-                        profile: 'Perfil del libro',
-                        defaults: 'Valores por defecto',
-                        summary: 'Resumen',
-                        validation: 'Validación',
+                        subtitle: 'Cuando una palabra clave aparece en el chat, la IA recibe el texto de esa entrada.',
                     },
                     fields: {
                         name: {
@@ -347,39 +345,35 @@ export const es = {
                             placeholder: 'ambientación, facciones, secretos',
                         },
                         scanDepth: {
-                            label: 'Pasadas de activación recursiva',
+                            label: 'Rondas de activación en cadena',
                         },
                         tokenBudget: {
-                            label: 'Presupuesto de tokens',
+                            label: 'Espacio de este libro en cada respuesta, en tokens',
                         },
                     },
                     toggles: {
                         enabled: {
-                            label: 'Activado',
-                            description: 'Los libros desactivados nunca se activan, ni siquiera cuando están adjuntos.',
+                            label: 'Libro activo',
+                            description: 'Un libro desactivado nunca se activa, ni siquiera donde está adjunto.',
                         },
                         wholeWord: {
-                            label: 'Coincidencia de palabra completa',
-                            description: 'Evita coincidencias accidentales de claves por palabra parcial.',
+                            label: 'Solo palabras completas',
+                            description: 'Si lo apagas, la palabra clave «sol» también coincide dentro de «soldado».',
                         },
                         caseSensitive: {
-                            label: 'Distinción de mayúsculas',
-                            description: 'Exige la coincidencia exacta de mayúsculas para las claves.',
+                            label: 'Distinguir mayúsculas',
+                            description: 'Si lo enciendes, «Rosa» y «rosa» son palabras clave distintas.',
                         },
                         recursive: {
-                            label: 'Escaneo recursivo',
-                            description: 'Permite que las entradas activadas activen otras entradas.',
+                            label: 'Las entradas pueden activar otras entradas',
+                            description: 'Escaneo recursivo: el texto de una entrada activa también se revisa en busca de palabras clave.',
                         },
                     },
                     summary: {
                         entries_one: '{{count}} entrada',
                         entries_other: '{{count}} entradas',
-                        keys_one: '{{count}} clave',
-                        keys_other: '{{count}} claves',
-                        resources_one: '{{count}} recurso',
-                        resources_other: '{{count}} recursos',
-                        issues_one: '{{count}} problema',
-                        issues_other: '{{count}} problemas',
+                        issues_one: '{{count}} aviso',
+                        issues_other: '{{count}} avisos',
                         saved: 'guardado',
                         draft: 'borrador',
                     },
@@ -404,7 +398,7 @@ export const es = {
                 entryEditor: {
                     empty: {
                         title: 'Selecciona una entrada',
-                        description: 'Elige una entrada de la tabla para editar las claves de activación, el contenido y la ubicación en el prompt.',
+                        description: 'Elige una entrada de la lista o agrega una nueva.',
                     },
                     estimatedTokens: '{{count}} tokens estimados',
                     untitled: 'Entrada sin título',
@@ -417,51 +411,45 @@ export const es = {
                             label: 'Tipo',
                         },
                         content: {
-                            label: 'Contenido del prompt',
-                            helper: 'Escribe hechos autónomos. Los títulos y las claves no forman parte del contenido del prompt.',
+                            label: 'Texto que recibe la IA',
+                            helper: 'Escribe hechos que se entiendan solos. El título y las palabras clave no se envían.',
                             placeholder: 'El Mercado de Cristal es un bazar a la luz de la luna bajo el Puente Aureliano...',
                         },
                     },
                     activation: {
-                        heading: 'Activación',
                         primaryKeys: {
-                            label: 'Claves primarias',
-                            helper: 'Palabras o frases que activan esta entrada.',
+                            label: 'Se activa cuando el chat menciona',
+                            helper: 'Palabras o frases, también llamadas claves. Pulsa Enter después de cada una.',
                             placeholder: 'mercado de cristal, Puente Aureliano',
                         },
                         secondaryKeys: {
-                            label: 'Claves secundarias',
-                            helper: 'Condiciones adicionales opcionales para la coincidencia selectiva.',
+                            label: 'Palabras extra',
+                            helper: 'También llamadas claves secundarias. La condición de arriba dice cómo cuentan.',
                             placeholder: 'bazar a la luz de la luna, puestos de plata',
                         },
                         secondaryLogic: {
-                            label: 'Condición de activación',
+                            label: 'Cuándo se activa',
                         },
                         tokenCap: {
                             label: 'Límite de tokens de la entrada',
-                            placeholder: 'heredar',
+                            placeholder: 'sin tope',
                         },
                     },
                     switches: {
-                        enabled: {
-                            label: 'Habilitada',
-                            description: 'Las entradas deshabilitadas siguen visibles pero no se activan.',
-                        },
                         wholeWords: {
-                            label: 'Palabras completas',
-                            description: 'Evita coincidencias accidentales con partes de palabras.',
+                            label: 'Solo palabras completas',
+                            description: 'Si lo apagas, la palabra clave «sol» también coincide dentro de «soldado».',
                         },
                         caseSensitive: {
-                            label: 'Distingue mayúsculas',
-                            description: 'Exige la misma capitalización para que coincidan las claves.',
+                            label: 'Distinguir mayúsculas',
+                            description: 'Si lo enciendes, «Rosa» y «rosa» son palabras clave distintas.',
                         },
                         regex: {
-                            label: 'Claves con regex',
-                            description: 'Trata las claves como expresiones regulares.',
+                            label: 'Las palabras clave son expresiones regulares',
+                            description: 'Trata cada palabra clave como un patrón, por ejemplo «dragon(es)?».',
                         },
                     },
                     placement: {
-                        heading: 'Ubicación en el prompt',
                         position: {
                             label: 'Posición',
                         },
@@ -494,7 +482,7 @@ export const es = {
                     savingExtracting_other: 'Guardando y extrayendo {{count}} recursos. Esto puede tardar un momento.',
                     extractOnSave: {
                         label: 'Sincronizar metadatos con IA al guardar',
-                        description: 'Guardar con esto desactivado es gratis. Activalo para actualizar recursos embebidos pendientes o desactualizados.',
+                        description: 'Actívalo para actualizar recursos embebidos pendientes o desactualizados.',
                         warning_one: 'La extracción ejecuta {{count}} solicitud con el modelo elegido para la extracción y sus límites de uso.',
                         warning_other: 'La extracción ejecuta {{count}} solicitudes con el modelo elegido para la extracción y sus límites de uso.',
                         noPending: 'No hay recursos embebidos pendientes o desactualizados que necesiten sincronización.',
@@ -559,18 +547,12 @@ export const es = {
                 },
                 entryTable: {
                     heading: 'Entradas',
-                    subtitle: '{{count}} hechos y reglas de activación almacenados',
-                    addEntry: 'Entrada',
                     empty: {
                         title: 'Crea la primera entrada',
-                        description: 'Las entradas son los hechos que el motor de recuperación del prompt puede activar desde el texto del chat.',
+                        description: 'Las entradas son los hechos que la IA recibe cuando sus palabras clave aparecen en el chat.',
                     },
                     untitled: 'Entrada sin título',
-                    noContent: 'Aún no hay contenido de prompt.',
                     tokens: '{{count}} tokens',
-                    badges: {
-                        disabled: 'deshabilitada',
-                    },
                     deleteEntry: 'Eliminar {{title}}',
                     entryFallback: 'entrada',
                 },
@@ -590,28 +572,28 @@ export const es = {
                     },
                     selectiveLogic: {
                         any: {
-                            label: 'Cualquier clave primaria',
-                            description: 'Basta una primaria. Las secundarias se ignoran.',
+                            label: 'Cualquier palabra clave',
+                            description: 'Basta una palabra clave. Las palabras extra se ignoran.',
                         },
                         all: {
-                            label: 'Todas las claves primarias',
-                            description: 'Deben coincidir todas las primarias. Se ignoran las secundarias.',
+                            label: 'Todas las palabras clave',
+                            description: 'Deben aparecer todas las palabras clave. Las palabras extra se ignoran.',
                         },
                         andAny: {
-                            label: 'Primaria + cualquier secundaria',
-                            description: 'Requiere una clave primaria más al menos una clave secundaria.',
+                            label: 'Una palabra clave y alguna palabra extra',
+                            description: 'Necesita una palabra clave y al menos una palabra extra.',
                         },
                         andAll: {
-                            label: 'Primaria + todas las secundarias',
-                            description: 'Requiere una clave primaria más todas las claves secundarias.',
+                            label: 'Una palabra clave y todas las palabras extra',
+                            description: 'Necesita una palabra clave y todas las palabras extra.',
                         },
                         notAny: {
-                            label: 'Bloquear si hay alguna secundaria',
-                            description: 'La coincidencia primaria se suprime cuando aparece cualquier clave secundaria.',
+                            label: 'No si aparece alguna palabra extra',
+                            description: 'Una palabra clave la activa, salvo que aparezca alguna palabra extra.',
                         },
                         notAll: {
-                            label: 'Bloquear si están todas las secundarias',
-                            description: 'La coincidencia primaria se suprime solo cuando aparecen todas las claves secundarias.',
+                            label: 'No si aparecen todas las palabras extra',
+                            description: 'Una palabra clave la activa, salvo que aparezcan todas las palabras extra.',
                         },
                     },
                     insertionPosition: {
@@ -735,23 +717,23 @@ export const es = {
                     merge: 'Conservar cambios sin conflicto en el borrador',
                 },
                 issues: {
-                    empty: 'No se encontraron problemas de validación.',
+                    empty: 'Sin avisos',
                     message: {
                         name_required: 'Asigna un nombre al lorebook antes de guardar.',
                         empty_book: 'Agrega al menos una entrada para que el libro pueda activarse.',
-                        entry_title: 'Usa un título de hasta 255 caracteres sin espacios al principio o al final.',
+                        entry_title: 'Ponle un título de hasta 255 caracteres, sin espacios al principio ni al final.',
                         name_size: 'El nombre admite hasta 255 caracteres.',
-                        entry_number: 'Revisa los enteros y el presupuesto de {{title}}.',
-                        entry_regex_invalid: 'Revisa la expresión «{{key}}».',
-                        secondary_needed: 'La condición de {{title}} requiere claves secundarias.',
-                        entry_token_budget_invalid: 'Usa un presupuesto positivo para {{title}}.',
+                        entry_number: 'El orden, la prioridad y el tope de tokens deben ser números enteros.',
+                        entry_regex_invalid: '«{{key}}» no es una expresión regular válida.',
+                        secondary_needed: 'Esta condición necesita al menos una palabra extra.',
+                        entry_token_budget_invalid: 'El tope de tokens debe ser 1 o más.',
                         scan_depth_invalid: 'Usa un número entero de pasadas entre 1 y 2147483647.',
                         token_budget_invalid: 'Usa un presupuesto entero entre 1 y 2147483647.',
-                        entry_content_required: '{{title}} necesita contenido de prompt.',
-                        entry_keys_missing: '{{title}} necesita claves de activación.',
-                        entry_long: '{{title}} es lo bastante largo como para presionar el presupuesto de contexto.',
-                        entry_key_short: '"{{key}}" es probablemente demasiado amplio para ser una clave fiable.',
-                        duplicate_key: '"{{key}}" lo comparten {{previous}} y {{title}}.',
+                        entry_content_required: 'Esta entrada todavía no tiene texto: la IA no recibe nada de ella.',
+                        entry_keys_missing: 'Sin palabras clave, esta entrada nunca se activará.',
+                        entry_long: 'Este texto es largo. Ocupa buena parte del espacio que el libro tiene en cada respuesta.',
+                        entry_key_short: '«{{key}}» es muy corta y saltará con casi cualquier texto.',
+                        duplicate_key: '«{{key}}» también es palabra clave de «{{previous}}». Las dos entradas se activan juntas.',
                     },
                 },
             },
@@ -1129,7 +1111,7 @@ export const es = {
                 nsfw: 'No se admite contenido ilegal ni NSFW.',
                 aiContent: 'Los personajes y las respuestas de la IA son ficticios. Pueden contener errores o resultar ofensivos. No son asesoría profesional.',
                 noPersonalData: 'Evita compartir información personal o sensible.',
-                credits: 'Las funciones de IA pueden consumir créditos. Cuando se agoten, algunas funciones dejarán de estar disponibles.',
+                limits: 'Algunas funciones de IA tienen límites de uso. Puedes consultarlos en tu perfil.',
                 voice: 'La narración por voz y las llamadas usan proveedores externos; las llamadas requieren tu consentimiento y acceso al micrófono. La transcripción, los detalles de la llamada y el audio del personaje se guardan con el chat; el audio bruto del micrófono no se almacena.',
             },
             cookieConsent: {
@@ -1600,7 +1582,7 @@ export const es = {
                         charaStudio: {
                             title: 'Chara Studio',
                             tagline: 'Abre Chara Studio en Crear o desde el editor de personajes.',
-                            scope: 'Para editar imágenes y usar referencias, busca un perfil compatible de fal para GPT Image 2.5 o 2.6, Flare o Sunburst. Revisa el coste antes de generar. Las claves personales de fal requieren HTTPS y el proveedor puede cobrarte.',
+                            scope: 'Para editar imágenes y usar referencias, busca un perfil compatible de fal para GPT Image 2.5 o 2.6, Flare o Sunburst. Las claves personales de fal requieren HTTPS y el proveedor puede cobrarte.',
                             today: {
                                 portraits: 'Empieza con una idea en Crear por chat o usa la descripción del personaje.',
                                 uploads: 'Sube una imagen, elige una de la galería o revisa un borrador de imagen privado de una app conectada.',
@@ -1608,7 +1590,7 @@ export const es = {
                                 library: 'Guarda retratos, cuerpo completo, expresiones, posturas y plantillas propias.',
                                 reference: 'Elige Usar en chats sin cambiar la portada. Cada sala conserva su selección.',
                                 automatic: 'Probar en chat prepara la siguiente ilustración. Detalles de la imagen muestra las identidades, los gestos y las posturas que se usaron.',
-                                manual: 'Usa Generar imagen en una respuesta para describir la escena. Con un modelo compatible, elige los personajes y las posturas o gestos disponibles antes de confirmar el precio.',
+                                manual: 'Usa Generar imagen en una respuesta para describir la escena. Con un modelo compatible, elige los personajes y las posturas o gestos disponibles antes de confirmar.',
                             },
                             phases: {
                                 references: {
@@ -1621,7 +1603,7 @@ export const es = {
                                 },
                                 scenes: {
                                     title: 'Personajes coherentes en escenas de chat',
-                                    body: 'En chats de personaje individuales y de grupo, el agente puede asociar a quienes aparecen con sus referencias guardadas. Si no identifica al elenco o falta una referencia necesaria, la respuesta continúa sin imagen automática ni cargo por imagen.',
+                                    body: 'En chats de personaje individuales y de grupo, el agente puede asociar a quienes aparecen con sus referencias guardadas. Si no identifica al elenco o falta una referencia necesaria, la respuesta continúa sin imagen automática.',
                                 },
                                 rollout: {
                                     title: 'Revisión de calidad y lanzamiento',
@@ -1675,7 +1657,7 @@ export const es = {
                             scope: 'La revisión prevista cubriría lo que envías y lo que genera la app. Si una comprobación obligatoria no estuviera disponible, se detendría la operación afectada. Las denuncias y sanciones se gestionan aparte.',
                             today: {
                                 speech: 'Un control configurable del texto antes de sintetizar narraciones, respuestas de llamadas y muestras de voz',
-                                charges: 'Un clip de narración bloqueado no genera un cargo por síntesis. Consulta los demás cargos del turno en Uso.',
+                                charges: 'Si se bloquea un clip de narración, puedes seguir leyendo la respuesta.',
                                 providers: 'Los filtros de seguridad propios de los proveedores de imágenes siguen aplicándose',
                             },
                             phases: {
@@ -1726,7 +1708,7 @@ export const es = {
                         models: {
                             title: 'Modelos de IA y tu propia clave',
                             current: 'Ajustes de IA reúne los modelos predeterminados de texto e imagen, los modelos personalizados, las claves de proveedor y el modelo de música. Cada chat puede guardar sus propios modelos de texto e imagen de escena. Los modelos personalizados de texto e imagen usan claves de la pestaña abierta.',
-                            next: 'Comprobar el modelo recomendado para cada actividad y los mensajes que se muestran cuando un modelo, una clave o el saldo de créditos impide una solicitud.',
+                            next: 'Comprobar el modelo recomendado para cada actividad y los mensajes que se muestran cuando un modelo, una clave o un límite de actividad impide una solicitud.',
                             decision: 'Si se admitirán claves personales para voz y música, y cuánto tiempo se conservarán los registros de solicitudes.',
                         },
                         novels: {
@@ -1808,10 +1790,10 @@ export const es = {
                             decision: 'Qué umbrales funcionan para cada tipo de contenido, qué demora es aceptable y cuándo activar los controles nuevos.',
                         },
                         billing: {
-                            title: 'Créditos de la cuenta',
-                            current: 'Los créditos incluidos se comparten entre espacios. Puedes usar el menor de los saldos restantes del día UTC y del ciclo de 30 días. Tu perfil → Créditos muestra ambos saldos, créditos adicionales, canje de códigos y asignaciones por correo. Uso muestra la actividad mensual, los límites diarios y los recibos.',
-                            next: 'Completar las verificaciones de despliegue para cotizaciones previas, conciliación de recibos y reembolsos en las nueve categorías de actividad.',
-                            decision: 'Si se habilitarán compras o recargas externas de créditos en el futuro y cómo evolucionarán los saldos incluidos y límites por actividad.',
+                            title: 'Actividad y límites de la cuenta',
+                            current: 'Los límites de actividad se comparten entre espacios. Tu perfil → Uso muestra la actividad mensual y los límites diarios. En Promociones puedes canjear códigos o reclamar promociones por correo.',
+                            next: 'Comprobar cómo se muestran los límites de cada actividad en los distintos espacios.',
+                            decision: 'Cómo deben evolucionar los límites por actividad.',
                         },
                     },
                     done: {
@@ -1832,8 +1814,8 @@ export const es = {
                             body: 'En Docs → Chara Studio tienes ocho plantillas, nueve WebP descargables de Mara y una skill que guía a una app conectada para enviar imágenes a tu tarjeta guardada.',
                         },
                         accountCredits: {
-                            title: 'Créditos por cuenta y grupos de acceso separados',
-                            body: 'Los saldos incluidos diario y de 30 días, créditos adicionales, cotizaciones previas, recibos detallados, canje de códigos y concesiones por correo reanudables ya viven en Tu perfil, separados de los grupos de acceso.',
+                            title: 'Actividad de la cuenta y grupos de acceso',
+                            body: 'Tu perfil muestra los límites de actividad y permite canjear códigos y reclamar promociones por correo. Los grupos de acceso determinan qué funciones puedes abrir.',
                         },
                         mcpDelegatedAccess: {
                             title: 'Acceso MCP delegado y actividad en vivo de herramientas',
@@ -1889,7 +1871,7 @@ export const es = {
                         },
                         voiceLimits: {
                             title: 'Límites diarios de voz',
-                            body: 'Consulta los límites diarios y el consumo en Tu perfil → Uso. El Estudio de voz muestra los caracteres de narración y el tiempo de llamada restantes cuando el servicio los proporciona.',
+                            body: 'Consulta los límites diarios y tu actividad en Tu perfil → Uso. El Estudio de voz muestra los caracteres de narración y el tiempo de llamada restantes cuando el servicio los proporciona.',
                         },
                         assistantPreviews: {
                             title: 'Vista previa de cartas enlazadas en las respuestas del asistente',
@@ -2017,7 +1999,7 @@ export const es = {
                         },
                         profile: {
                             title: 'Tu perfil',
-                            body: 'Abre Tu perfil desde el menú de cuenta. Consulta los saldos en Créditos y los recibos en Uso. En Archivados puedes volver a abrir o restaurar espacios. Seguridad explica qué se elimina y qué se conserva al borrar tus datos.',
+                            body: 'Abre Tu perfil desde el menú de cuenta. Abre Uso para consultar tu actividad y tus límites. En Archivados puedes volver a abrir o restaurar espacios. Seguridad explica qué se elimina y qué se conserva al borrar tus datos.',
                         },
                         aiSettings: {
                             title: 'Ajustes de IA',
@@ -2058,6 +2040,10 @@ export const es = {
                         },
                     },
                     cards: {
+                        entry: {
+                            title: 'Escribe una tarjeta a partir de una frase',
+                            body: 'Una tarjeta nueva empieza con una pregunta. Describe tu idea y elige Escribir la tarjeta: la IA conserva lo que dijiste, completa el resto con los campos y categorías del tipo y guarda la tarjeta en tu biblioteca. Tú decides qué se queda. Elige Empezar en blanco o Partir de una plantilla para escribirla tú.',
+                        },
                         identity: {
                             title: 'Los campos de identidad son anclas',
                             body: 'Nombres, raza o especie, y tipo de lugar hacen que las cartas sean fáciles de reconocer en Biblioteca, selectores, aventuras, historias y filtros de medios.',
@@ -2072,23 +2058,23 @@ export const es = {
                         },
                         studioAssistants: {
                             title: 'Usa Chara Studio desde el asistente',
-                            body: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. Escribe «Cambia el gesto 5 de Mara por una sonrisa» y elige Chara Studio para prepararlo sin enviar el mensaje. El asistente de la tarjeta usa la ficha abierta. Comprueba el destino, la indicación, el modelo y el precio antes de generar. Los mensajes al asistente y las imágenes se cobran por separado.',
+                            body: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. Escribe «Cambia el gesto 5 de Mara por una sonrisa» y elige Chara Studio para prepararlo sin enviar el mensaje. El asistente de la tarjeta usa la ficha abierta. Comprueba el destino, la indicación y el modelo antes de generar.',
                         },
                         studioSheets: {
                             title: 'Cambia una expresión o regenera la lámina',
                             body: 'En Expresiones elige el retrato para crear ocho gestos. Para editar una lámina, revisa los recuadros y pulsa Confirmar posiciones y guardar. Cambiar un gesto permite elegir un rostro, añadir marcadores y aplicar solo el recorte. Regenerar los 8 permite cambiar la referencia, el orden y la indicación del conjunto. En Posturas también puedes cambiar una sola pose. Cambiar lámina y el Historial de imágenes permiten recuperar versiones sin generar otra imagen. La portada y la referencia del chat se eligen por separado.',
                         },
                         attributes: {
-                            title: 'Los atributos se mantienen flexibles',
-                            body: 'Usa presets rápidos cuando encajen, luego agrega grupos personalizados para estadísticas, detalles, objetivos, facciones, ubicaciones, reglas u otros hechos.',
+                            title: 'Categorías recomendadas, ninguna obligatoria',
+                            body: 'Cada tipo sugiere categorías con sus campos, como Motivaciones y miedos en un personaje, Poderes en un mundo o Uso y límites en un objeto. Rellena las que te sirvan, oculta las demás y usa Añadir categoría para crear las tuyas. El nivel indica cuán lista está la tarjeta para jugar, y Revisar muestra lo que falta con reglas locales, sin consultar a la IA.',
                         },
                         triggers: {
                             title: 'Los activadores conectan cartas con contexto',
-                            body: 'Añade nombres, lugares o frases distintivas como activadores. Ayudan a encontrar cartas relevantes durante el juego y facilitan buscarlas en Biblioteca.',
+                            body: 'Añade nombres, lugares o frases distintivas como activadores. Ayudan a encontrar cartas relevantes durante el juego y facilitan buscarlas en Biblioteca. Revisar señala un activador que saltaría en casi cualquier escena.',
                         },
                         assistant: {
-                            title: 'Usa el asistente de cartas',
-                            body: 'Abre Asistente en la cabecera del editor. Puedes pedir ideas o crear una tarjeta aparte a partir de un mensaje. Si pides cambios en una tarjeta guardada, el asistente trabaja sobre la versión guardada. Tus cambios sin guardar se quedan en el editor.',
+                            title: 'Trabaja con el copiloto',
+                            body: 'Abre Copiloto en el editor para explorar una idea, escribir una tarjeta nueva o cambiar esta. Cambia solo lo que pides y conserva tus palabras. Si falta algo, te lo sugiere, y aplica sus sugerencias solo cuando las aceptas o le pides que use su criterio. Trabaja sobre la tarjeta guardada, así que tus cambios sin guardar se quedan en el editor.',
                             badge: 'Copiloto IA',
                         },
                         save: {
@@ -2118,7 +2104,7 @@ export const es = {
                         },
                         narration: {
                             title: 'La narración es opcional',
-                            body: 'Usa Reproducir narración en una respuesta compatible para ver el precio antes de generar (reproducir un audio guardado es gratis; si un turno supera el cupo, elige qué fragmentos narrar), o activa la autonarración en el compositor y fija un máximo de créditos incluidos por turno. Se aplica el límite diario de voz de tu cuenta. Es posible que el navegador necesite un primer clic para reproducir sonido.',
+                            body: 'Usa Reproducir narración en una respuesta compatible. Si el turno supera el límite, elige qué fragmentos narrar. También puedes activar la autonarración en el compositor y fijar un límite por turno. Se aplica el límite diario de voz de tu cuenta. Es posible que el navegador necesite un primer clic para reproducir sonido.',
                         },
                         groupChat: {
                             title: 'Inicia un chat de grupo',
@@ -2145,7 +2131,7 @@ export const es = {
                         },
                         keys: {
                             title: 'Gestiona claves de proveedor y consulta el uso',
-                            body: 'En Claves y uso puedes introducir, sustituir u olvidar una clave de API. Se conserva en la memoria de esta pestaña y se envía con las solicitudes que la necesitan. Vuelve a introducirla al recargar. Las claves personales de imagen requieren HTTPS. El proveedor puede cobrarte aunque Reverie indique cero créditos. Se mantienen los límites diarios de actividad.',
+                            body: 'En Claves y uso puedes introducir, sustituir u olvidar una clave de API. Se conserva en la memoria de esta pestaña y se envía con las solicitudes que la necesitan. Vuelve a introducirla al recargar. Las claves personales de imagen requieren HTTPS. El proveedor puede cobrarte. Se mantienen los límites diarios de actividad.',
                         },
                         audio: {
                             title: 'Encuentra las voces guardadas y el modelo de música',
@@ -2163,7 +2149,7 @@ export const es = {
                         },
                         edit: {
                             title: 'Crea o modifica una carta o un lorebook desde el chat',
-                            body: 'Prueba con «Crea un mundo donde la marea vuelva una vez al año». Para cambiar algo guardado, menciona su nombre. Con permisos de lectura y edición, el asistente puede guardar una carta o proponer cambios en un lorebook. También puedes abrir Asistente en el propio lorebook, preguntar y pedir cambios en el mismo chat. Revisa la propuesta antes de aplicarla.',
+                            body: 'Prueba con «Crea un mundo donde la marea vuelva una vez al año». Para cambiar algo guardado, menciona su nombre. Con permisos de lectura y edición, el asistente guarda una tarjeta nueva en tu biblioteca y deja los cambios de una tarjeta guardada en su borrador privado para que los publiques. Cambia solo lo que pides y sugiere el resto; dile «usa tu criterio» para que complete la tarjeta. También puedes abrir Asistente en el propio lorebook, preguntar y pedir cambios en el mismo chat. Revisa la propuesta de un lorebook antes de aplicarla.',
                         },
                         scope: {
                             title: 'Abre Story Studio para editar una novela',
@@ -2195,7 +2181,7 @@ export const es = {
                         },
                         preview: {
                             title: 'Previsualiza antes de guardar',
-                            body: 'Usa Previsualizar voz para probar tus ajustes antes de guardar. Las muestras grabadas son gratuitas. Las vistas previas generadas pueden costar un crédito después de agotar las gratuitas. La app muestra el precio y te pide confirmar la primera vista previa que usa créditos.',
+                            body: 'Usa Previsualizar voz para probar tus ajustes antes de guardar. Las vistas previas generadas cuentan para tu límite diario.',
                             badge: 'Vista previa',
                         },
                         manage: {
@@ -2218,8 +2204,8 @@ export const es = {
                             badge: 'Chat de personaje',
                         },
                         setup: {
-                            title: 'Comprueba voz, modelo y créditos antes de llamar',
-                            body: 'Antes de llamar verás la voz, el modelo de conversación, los créditos y el tiempo de audio que te quedan hoy. Usa Cambiar voz para elegir una voz compatible. El modelo elegido aquí se aplica a esta llamada. Configura el predeterminado en Ajustes de IA. También puedes limitar los créditos adicionales de la llamada.',
+                            title: 'Comprueba la voz y el modelo antes de llamar',
+                            body: 'Antes de llamar verás la voz, el modelo de conversación, y el tiempo de audio que te queda hoy. Usa Cambiar voz para elegir una voz compatible. El modelo elegido aquí se aplica a esta llamada. Configura el predeterminado en Ajustes de IA. Puedes elegir si quieres prolongar esta llamada cuando alcances su límite de tiempo.',
                         },
                         consent: {
                             title: 'Revisa el consentimiento antes de activar el micrófono',
@@ -2312,7 +2298,7 @@ export const es = {
                         },
                         themeJobs: {
                             title: 'Los temas musicales se ejecutan como trabajos',
-                            body: 'Elige el modelo de música y comprueba la duración y el precio antes de componer. «Hasta» indica el máximo. Una canción más corta cuesta lo mismo. Elige Instrumental si el modelo lo admite. El tema necesita una tarjeta guardada, por lo que el editor puede guardar primero una tarjeta nueva. Sigue el progreso en Tareas.',
+                            body: 'Elige el modelo de música y comprueba la duración antes de componer. «Hasta» indica el máximo. La canción puede terminar antes. Elige Instrumental si el modelo lo admite. El tema necesita una tarjeta guardada, por lo que el editor puede guardar primero una tarjeta nueva. Sigue el progreso en Tareas.',
                         },
                         dock: {
                             title: 'El dock musical',
@@ -2328,13 +2314,14 @@ export const es = {
                             body: 'Abre Media para encontrar imágenes y temas generados por tipo o carta de origen. Puedes reutilizar los archivos desde allí.',
                         },
                         profile: {
-                            title: 'Consulta créditos, recibos y eliminación de datos en tu perfil',
-                            body: 'Tu perfil → Créditos muestra los saldos diario (UTC) y de 30 días compartidos entre espacios, créditos adicionales, códigos y asignaciones por correo. Uso muestra actividad, límites y recibos. En Seguridad, la opción de borrar todos tus datos elimina de forma permanente lo guardado en todos los espacios y muestra el progreso de la limpieza. Se conservan la cuenta y los registros de uso y legales.',
+                            title: 'Consulta tu actividad y gestiona tus datos en tu perfil',
+                            body: 'Tu perfil → Uso muestra tu actividad y los límites diarios compartidos entre espacios. En Promociones puedes canjear códigos y reclamar ofertas por correo. En Seguridad, la opción de borrar todos tus datos elimina de forma permanente lo guardado en todos los espacios y muestra el progreso de la limpieza. Se conservan la cuenta y los registros de uso y legales.',
                         },
                     },
                 },
                 bestPractices: {
                     strongFoundation: 'Empieza con un personaje fuerte, un mundo claro y una premisa breve de aventura antes de construir una biblioteca grande.',
+                    aiScope: 'Dile a la IA hasta dónde llegar. Si pides un cambio, conserva el resto de la tarjeta; si le pides completarla o usar su criterio, rellena todas las categorías que ofrece el tipo.',
                     specificTriggers: 'Usa frases activadoras específicas. "puerta negra" es más útil que "puerta" cuando solo quieres activar una ubicación, y los activadores también sirven como términos de búsqueda en Biblioteca.',
                     reusablePersonas: 'Guarda una o dos personas reutilizables. Elige una predeterminada global y asigna otra en las tarjetas de personaje que la necesiten.',
                     reusableFacts: 'Mantén las descripciones factuales y reutilizables. Pon los cambios temporales de escena en la sesión de aventura en curso en vez de reescribir la carta original.',
@@ -2697,7 +2684,7 @@ export const es = {
                 },
                 notifications: {
                     title: 'Entérate cuando la magia esté lista',
-                    body: 'Inicia sesión para saber cuándo terminan los retratos, temas musicales y otras generaciones, además de novedades de créditos y de tu cuenta.',
+                    body: 'Inicia sesión para saber cuándo terminan los retratos, temas musicales y otras generaciones, además de novedades de tu cuenta.',
                     imageAlt: 'Un portador de farol siguiendo un sendero de marcas luminosas',
                 },
                 community: {
@@ -2740,7 +2727,7 @@ export const es = {
                         highlights: {
                             preview: {
                                 title: 'Acceso durante la vista previa',
-                                body: 'Hay acceso gratuito con límites de uso. Algunas acciones consumen créditos de tu cuenta.',
+                                body: 'Hay acceso gratuito con límites de uso.',
                             },
                             backend: {
                                 title: 'Guardado en tu cuenta',
@@ -2879,7 +2866,7 @@ export const es = {
                             },
                             guarantees: {
                                 title: 'Sin garantías',
-                                body: 'Funciones, límites, disponibilidad, retención de datos y créditos pueden cambiar.',
+                                body: 'Las funciones, los límites, la disponibilidad y la retención de datos pueden cambiar.',
                             },
                             responsibility: {
                                 title: 'Responsabilidad del usuario',
@@ -2890,7 +2877,7 @@ export const es = {
                             availability: {
                                 title: 'Disponibilidad del servicio',
                                 body1: 'Reverie se ofrece como vista previa gratis. Puede interrumpirse, cambiar, limitarse o descontinuarse conforme cambien la infraestructura, proveedores y costos de operación.',
-                                body2: 'Algunas acciones consumen créditos y tienen límites de uso. Si se agota el saldo o alcanzas un límite, esa acción puede dejar de estar disponible. Consulta el uso de tu cuenta antes de generar contenido.',
+                                body2: 'Algunas acciones tienen límites de uso. Si alcanzas un límite, la acción puede dejar de estar disponible temporalmente. Consulta la sección Uso de tu perfil.',
                             },
                             output: {
                                 title: 'Salida de IA',
@@ -3075,7 +3062,7 @@ export const es = {
                     failed: 'La extracción de metadatos falló. Sincroniza metadatos para intentarlo de nuevo.',
                     outdated: 'Estos metadatos se extrajeron de contenido anterior. Sincroniza metadatos para actualizarlos.',
                     syncOnSaveLabel: 'Sincronizar metadatos con IA al guardar',
-                    syncOnSaveDescription: 'Guardar con esto desactivado es gratis. Activalo para actualizar los metadatos de este recurso.',
+                    syncOnSaveDescription: 'Actívalo para actualizar los metadatos de este recurso.',
                     saveUsageWarning: 'Guardar primero conserva la fuente. La sincronización usa el modelo elegido para la extracción y sus límites de uso.',
                     syncUsageWarning: 'La sincronización usa el modelo elegido para la extracción. Una solicitud interrumpida se consulta antes de otra extracción.',
                     updated: 'Actualizado {{date}}',
@@ -3357,7 +3344,7 @@ export const es = {
                 },
                 tabs: {
                     aria: 'Secciones del perfil',
-                    credits: 'Créditos',
+                    promotions: 'Promociones',
                     usage: 'Uso',
                     sharing: 'Cartas compartidas',
                     archived: 'Archivados',
@@ -3391,15 +3378,12 @@ export const es = {
                     worlds: 'Mundos',
                     items: 'Objetos',
                     adventures: 'Aventuras',
-                    credits: 'Créditos',
                 },
                 account: {
                     title: 'Cuenta',
                     username: 'Usuario',
                     role: 'Rol',
                     userId: 'ID de usuario',
-                    availableCredits: 'Créditos disponibles',
-                    creditsValue: '{{count}} créditos',
                     copied: 'Copiado',
                     copyUserId: 'Copiar ID de usuario',
                 },
@@ -3483,42 +3467,37 @@ export const es = {
                 },
             },
             creditDetails: {
+                promotionNotice: 'Consulta los detalles en Promociones, en tu perfil.',
                 redeem: {
                     button: 'Canjear un código',
-                    cardTitle: '¿Tienes un código de crédito?',
-                    cardBody: 'Canjéalo para añadir créditos a tu cartera.',
+                    cardTitle: '¿Tienes un código promocional?',
+                    cardBody: 'Canjéalo para aplicar la promoción a tu cuenta.',
                     modalTitle: 'Canjear un código',
                     codeLabel: 'Código',
                     codeHelper: 'Pega el código exactamente como lo recibiste.',
                     codePlaceholder: 'Introduce tu código',
                     submit: 'Canjear',
                     successTitle: 'Código canjeado',
-                    successBody_one: 'Se añadió {{count}} crédito a tu cartera.',
-                    successBody_other: 'Se añadieron {{count}} créditos a tu cartera.',
+                    successBody: 'La promoción ya está activa en tu cuenta.',
                     error: 'No se pudo canjear ese código.',
                 },
                 emailCreditGrants: {
-                    cardTitle: 'Créditos esperando tu correo',
-                    cardBody_one: '{{count}} crédito otorgado está vinculado a tu correo activado.',
-                    cardBody_other: '{{count}} créditos otorgados están vinculados a tus correos activados.',
-                    creditBadge_one: '{{count}} crédito',
-                    creditBadge_other: '{{count}} créditos',
-                    creditCount_one: '{{count}} crédito',
-                    creditCount_other: '{{count}} créditos',
+                    cardTitle: 'Promociones por correo',
+                    cardBody_one: 'Tienes {{count}} promoción vinculada a tu correo verificado.',
+                    cardBody_other: 'Tienes {{count}} promociones vinculadas a tus correos verificados.',
                     yourEmail: 'tu correo',
                     more_one: '+{{count}} más',
                     more_other: '+{{count}} más',
-                    loading: 'Buscando créditos por correo…',
-                    loadError: 'No se pudieron revisar los créditos por correo.',
-                    claim: 'Reclamar créditos',
+                    loading: 'Buscando promociones…',
+                    loadError: 'No se pudieron consultar las promociones.',
+                    claim: 'Reclamar promociones',
                     claiming: 'Reclamando…',
-                    claimedTitle: 'Créditos reclamados',
-                    claimedBody_one: 'Se añadió {{count}} crédito a tu cartera.',
-                    claimedBody_other: 'Se añadieron {{count}} créditos a tu cartera.',
-                    noneTitle: 'No hay créditos pendientes',
-                    noneBody: 'No hay créditos activos para tus correos activados.',
-                    claimFailed: 'No se pudieron reclamar los créditos',
-                    claimError: 'No se pudieron reclamar esos créditos.',
+                    claimedTitle: 'Promociones reclamadas',
+                    claimedBody: 'Tu cuenta se ha actualizado.',
+                    noneTitle: 'No hay promociones pendientes',
+                    noneBody: 'No hay promociones activas para tus correos verificados.',
+                    claimFailed: 'No se pudieron reclamar las promociones',
+                    claimError: 'Inténtalo de nuevo más tarde.',
                 },
             },
             usage: {
@@ -3528,32 +3507,27 @@ export const es = {
                 current: 'Actual',
                 today: 'Hoy',
                 dateRange: '{{start}} a {{end}}',
-                dailySubtitle: 'Créditos diarios y límites por operación',
-                includedCredits: 'Créditos incluidos',
-                includedDailyCreditsUsed: 'Créditos diarios incluidos usados',
+                dailySubtitle: 'Límites diarios por actividad',
                 remainingToday: '{{value}} restantes hoy',
                 perOperation: 'Por operación',
                 month: 'Mes',
-                creditsThisMonth: 'Créditos este mes',
                 used: 'usados',
                 included: 'Incluidos',
                 accumulatedByOperation: 'Acumulado por operación',
                 action_one: '{{count}} acción',
                 action_other: '{{count}} acciones',
                 audioTime: '{{seconds}} s de audio',
-                credits: '{{value}} créditos',
-                creditsAndSeconds: '{{credits}} créditos / {{seconds}} s',
                 of: '{{used}} de {{max}}',
                 usageToday: 'Uso de {{label}} hoy',
                 byokTitle: 'Tu clave de proveedor (BYOK)',
-                byokSubtitle: 'Solicitudes ejecutadas con tu propia cuenta de proveedor en este proyecto. No usan créditos de la app; tu proveedor puede facturar el uso.',
+                byokSubtitle: 'Solicitudes ejecutadas con tu propia cuenta de proveedor en este proyecto. Tu proveedor puede facturarte directamente.',
                 byokLoading: 'Cargando uso BYOK…',
                 byokUnavailable: 'El uso BYOK no está disponible en este momento.',
                 byokEmpty: 'Sin solicitudes BYOK este mes.',
                 byokCounts: '{{today}} hoy · {{month}} este mes',
                 byokMeterLabel: 'Solicitudes BYOK de {{label}} hoy',
-                historicalRequests_one: '{{value}} solicitud anterior no tiene pagador registrado. Se convirtió desde el historial y nunca se vuelve a cobrar.',
-                historicalRequests_other: '{{value}} solicitudes anteriores no tienen pagador registrado. Se convirtieron desde el historial y nunca se vuelven a cobrar.',
+                historicalRequests_one: '{{value}} solicitud anterior no tiene pagador registrado.',
+                historicalRequests_other: '{{value}} solicitudes anteriores no tienen pagador registrado.',
             },
             ui: {
                 toast: {
@@ -3657,7 +3631,7 @@ export const es = {
                     name: 'Nombre',
                     race: 'Especie o linaje',
                     human: 'Humano',
-                    description: 'Descripción (opcional)',
+                    description: 'Descripción',
                     next: 'Después podrás crear al personaje que interpretará la IA.',
                     persona: {
                         label: 'Tu papel',
@@ -3833,7 +3807,7 @@ export const es = {
                 questions: {
                     title: 'Preguntas frecuentes',
                     account: { q: '¿Puedo explorar sin registrarme?', a: 'Sí. Las escenas son ejemplos escritos. Para guardar tus creaciones o conversar con la IA necesitas una cuenta y tener al menos 18 años.' },
-                    usage: { q: '¿Cuánto cuesta usar Reverie?', a: 'Hay acceso gratuito durante la prueba. Algunas acciones consumen créditos. Si los agotas o alcanzas un límite, la función puede quedar temporalmente sin acceso. Consulta tu saldo y tus límites en la cuenta.' },
+                    usage: { q: '¿Cuánto cuesta usar Reverie?', a: 'Hay acceso gratuito durante la prueba. Si alcanzas un límite de uso, la función puede dejar de estar disponible temporalmente. Consulta los detalles en la sección Uso de tu perfil.' },
                     saved: { q: '¿Dónde se guardan mis historias?', a: 'Guardamos tus creaciones y conversaciones en nuestros servidores. Durante la prueba pueden eliminarse cuentas y datos sin aviso. Guarda tu propia copia de lo que te importe y evita compartir datos sensibles.' },
                     recovery: { q: '¿Necesito un correo?', a: 'Puedes registrarte con usuario y contraseña. Para recuperar tu contraseña por correo, primero debes agregar y verificar una dirección en Perfil.' },
                 },
@@ -4002,6 +3976,62 @@ export const es = {
                         emptyCardTitle: 'Tarjeta vacía',
                         emptyCardDescription: 'Solo lo esencial — levanta tu {{noun}} desde cero.',
                         moreFields: '+{{count}} más',
+                    },
+                    entry: {
+                        savedNote: 'La tarjeta que escribe se guarda en tu biblioteca al momento. Después puedes seguir editándola.',
+                        or: 'o',
+                        blank: 'Empezar en blanco',
+                        template: 'Partir de una plantilla',
+                        templateHint: 'Abre la vista esencial con campos de ejemplo.',
+                    },
+                    depth: {
+                        heading: 'Añadir profundidad',
+                        note: 'Categorías recomendadas. Ninguna es obligatoria.',
+                        level: 'Nivel:',
+                        levelOf: 'Nivel {{level}} de {{max}}',
+                        levels: {
+                            0: 'Cáscara vacía',
+                            1: 'Mostrable',
+                            2: 'Utilizable',
+                            3: 'Jugable',
+                            4: 'Lista para escena',
+                        },
+                        nextStep: 'Siguiente paso',
+                    },
+                    categories: {
+                        hide: 'No la necesito: ocultar',
+                        hiddenNotice: 'Categoría «{{name}}» oculta. Vuelve a mostrarla desde «Añadir categoría».',
+                        add: 'Añadir categoría',
+                        addSummary: 'Una categoría tuya, con los campos que tú le pongas.',
+                        addSummaryHidden_one: 'Una tuya, o la recomendada que ocultaste.',
+                        addSummaryHidden_other: 'Una tuya, o una de las {{count}} recomendadas que ocultaste.',
+                        hiddenHeading: 'Recomendadas que ocultaste',
+                        show: 'Volver a mostrarla',
+                        showNamed: 'Volver a mostrar {{name}}',
+                        newName: 'Nombre de una categoría nueva',
+                        newNameHelper: 'Una categoría tuya tiene los campos que tú le pongas.',
+                        newNamePlaceholder: 'Oficio, Historia, Inventario…',
+                        create: 'Crear categoría',
+                        suggested: 'Sugeridas',
+                        yours: 'tuya',
+                        fields_one: '{{count}} campo',
+                        fields_other: '{{count}} campos',
+                        noFields: 'Sin campos',
+                        name: 'Nombre de la categoría',
+                        nameRequired: 'Una categoría necesita un nombre.',
+                        keepsName: 'Sigue llamándose «{{name}}» hasta que elijas otro.',
+                        useAnother: 'Usa otro nombre.',
+                        nameTaken: 'Ya hay una categoría llamada «{{name}}».',
+                        nameSavedBy: '«{{name}}» es el nombre con el que la tarjeta guarda {{owner}}.',
+                        savedWith: 'La tarjeta guarda estos campos junto con {{owner}}, bajo el mismo nombre.',
+                        savedWithTwin: 'Otra categoría tiene este nombre. La tarjeta guarda las dos como una sola.',
+                        emptyHint: 'Todavía no tiene campos. La categoría se guarda cuando un campo tiene nombre y valor.',
+                        fieldName: 'Nombre del campo',
+                        fieldValue: 'Lo que dice',
+                        addField: 'Agregar campo',
+                        remove: 'Quitar la categoría',
+                        removeTitle: '¿Quitar «{{name}}»?',
+                        removeBody: 'Sus campos y lo que dicen se quitan de la tarjeta.',
                     },
                     fieldRow: {
                         offRole: '(poco común para este rol)',
@@ -4315,12 +4345,56 @@ export const es = {
                     create: 'Crear',
                     untitled: 'Personaje sin título',
                     galleryHeading: '¿Quién entra a la luz de las velas?',
-                    gallerySubheading: 'Elige una forma para comenzar — cada campo es tuyo para cambiar, quitar o reescribir.',
+                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     validation: {
                         nameRequired: 'El nombre es obligatorio.',
-                        raceRequired: 'La raza / especie es obligatoria.',
+                        descriptionRequired: 'Hace falta una descripción para crear la tarjeta.',
                         loginToContinue: 'Inicia sesión para continuar.',
-                        nameAndRaceForTheme: 'Agrega un nombre y una raza antes de generar un tema.',
+                        nameAndDescriptionForTheme: 'Agrega un nombre y una descripción antes de generar un tema.',
+                    },
+                    entry: {
+                        blankHint: 'Abre la vista esencial: nombre y descripción.',
+                    },
+                    essentials: {
+                        title: 'Lo esencial',
+                        enough: 'Con nombre y descripción ya puedes crearlo y empezar a chatear. Lo demás es opcional y puede esperar.',
+                        enoughPersona: 'Con nombre y descripción ya puedes crearla y usarla en tus chats. Lo demás es opcional y puede esperar.',
+                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
+                    },
+                    depth: {
+                        next: {
+                            name: { text: 'Empieza por el nombre.', action: 'Ir al nombre' },
+                            description: { text: 'Escribe una descripción: es lo que más lee la IA.', action: 'Ir a la descripción' },
+                            describeMore: { text: 'Cuenta un poco más en la descripción: cómo actúa y qué quiere.', action: 'Ir a la descripción' },
+                            motivation: { text: 'Dale una motivación.', action: 'Agregar motivación' },
+                            greeting: { text: 'Añade un primer mensaje para que el chat no empiece en frío.', action: 'Ir al primer mensaje' },
+                            stake: { text: 'Dale algo que perder: un miedo o un secreto.', action: 'Agregar un miedo' },
+                            tie: { text: 'Agrega un vínculo con alguien.', action: 'Agregar un vínculo' },
+                            done: { text: 'Lista para una escena. Lo demás es afinar.' },
+                        },
+                        rows: {
+                            media: {
+                                title: 'Retrato y tema',
+                                description: 'Su raza, un retrato y un tema musical.',
+                                portrait: 'retrato',
+                                theme: 'tema musical',
+                            },
+                            chat: {
+                                title: 'Ajustes de chat',
+                                description: 'Cuál de tus personas abre un chat uno a uno con este personaje.',
+                                descriptionPersona: 'Si tus chats usan esta persona por defecto.',
+                                isDefault: 'Tu persona por defecto',
+                            },
+                            traits_one: '{{count}} rasgo',
+                            traits_other: '{{count}} rasgos',
+                        },
+                        // Offered as names for a category of the author's own; the one picked is saved on the card.
+                        suggested: {
+                            occupation: 'Oficio',
+                            backstory: 'Historia',
+                            appearance: 'Apariencia',
+                            inventory: 'Inventario',
+                        },
                     },
                     save: {
                         transient: 'El servicio no está disponible por un momento — inténtalo de nuevo en un momento.',
@@ -4380,7 +4454,7 @@ export const es = {
                         triggersPlaceholder: 'ej. Lyra, herrera del fuego, la Emberwind',
                     },
                     qualityHint: {
-                        portrait: 'Esto se lee como un retrato. Agrega un impulso en <0>Corazón y motivaciones</0> para que la IA pueda actuar como él — no solo describirlo.',
+                        noDescription: 'Esta tarjeta no tiene descripción. La IA la lee en cada turno, así que agrega una cuando puedas.',
                     },
                     ghost: {
                         descriptionCharacter: 'Una herrera del fuego con cicatrices y trenzas gris ceniza que le habla a su fragua como a una vieja amiga. Generosa con los extraños, despiadada con los tramposos, incapaz de dejar algo roto sin reparar.',
@@ -4402,7 +4476,7 @@ export const es = {
                             descriptionPersona: 'La prosa que la IA lee en cada turno — a quién se dirige y cómo.',
                         },
                         drives: {
-                            title: 'Corazón y motivaciones',
+                            title: 'Motivaciones y miedos',
                             titlePersona: 'Qué te motiva',
                             description: 'Qué quieren, temen y ocultan — el deseo es lo que hace actuar a la IA.',
                             descriptionPersona: 'Qué persigues y cómo reaccionas — pistas de ritmo, nunca decisiones tomadas por ti.',
@@ -4421,10 +4495,10 @@ export const es = {
                         },
                         traits: {
                             title: 'Rasgos y estadísticas',
-                            description: 'Números opcionales y grupos de rasgos libres — agrúpalos como quieras.',
+                            description: 'Números opcionales: fuerza, agilidad y lo que cuente en tu mundo.',
                         },
                         triggers: {
-                            title: 'Activación',
+                            title: 'Cuándo entra en escena',
                             description: 'Las palabras que invocan esta tarjeta a una escena.',
                         },
                     },
@@ -4597,17 +4671,58 @@ export const es = {
                     create: 'Crear',
                     untitled: 'Aventura sin título',
                     galleryHeading: '¿Qué historia empieza esta noche?',
-                    gallerySubheading: 'Elige una forma para comenzar — cada campo es tuyo para cambiar, quitar o reescribir.',
-                    premiseHint: 'Buen inicio. Define ahora la <0>escena de apertura</0> para que el primer turno salga justo como lo imaginas.',
+                    gallerySubheading: 'Descríbela en una frase y la IA escribe la aventura, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     objectivesCategory: {
                         description: 'Metas que persiguen los jugadores — principal, oculta o personal.',
                     },
-                    objectiveGroups: 'Grupos de objetivos',
                     quickAddObjectives: 'Agregar objetivos rápido',
                     validation: {
                         scenarioRequired: 'La premisa es obligatoria.',
                         scenarioForTheme: 'Escribe una premisa antes de generar un tema.',
                         loginToContinue: 'Inicia sesión para continuar.',
+                    },
+                    entry: {
+                        blankHint: 'Abre la vista esencial: premisa y nombre.',
+                    },
+                    essentials: {
+                        title: 'Lo esencial',
+                        enough: 'Con la premisa ya puedes crearla y empezar a jugar: el nombre se propone a partir de ella. Lo demás es opcional y puede esperar.',
+                        editing: 'La premisa que la IA lee primero y el nombre con que se conoce la aventura. Lo demás es opcional.',
+                    },
+                    qualityHint: {
+                        noPremise: 'Esta aventura no tiene premisa. La IA la lee primero, así que agrega una cuando puedas.',
+                    },
+                    depth: {
+                        next: {
+                            premise: { text: 'Empieza por la premisa: el gancho en una o dos frases.', action: 'Ir a la premisa' },
+                            describeMore: { text: 'Cuenta un poco más en la premisa: dónde empieza y qué está por pasar.', action: 'Ir a la premisa' },
+                            stake: { text: 'Di qué está en juego.', action: 'Agregar lo que está en juego' },
+                            start: { text: 'Elige quién participa, o escribe la escena de apertura.', action: 'Elegir el reparto' },
+                            opening: { text: 'Escribe la escena de apertura, para que el primer turno salga como lo imaginas.', action: 'Agregar la escena de apertura' },
+                            antagonist: { text: 'Dale un antagonista: alguien que se oponga.', action: 'Agregar un antagonista' },
+                            cast: { text: 'Agrega al menos un personaje al reparto.', action: 'Elegir el reparto' },
+                            done: { text: 'Lista para una escena. Lo demás es afinar.' },
+                        },
+                        rows: {
+                            who: {
+                                title: 'Quién participa',
+                                description: 'El reparto, quién es el jugador y el mundo donde ocurre.',
+                                playingAs: 'tú como {{name}}',
+                            },
+                            media: {
+                                title: 'Portada y tema',
+                                description: 'Una imagen de portada y un tema musical.',
+                                cover: 'portada',
+                                theme: 'tema musical',
+                            },
+                        },
+                        // Offered as names for a category of the author's own; the one picked is saved on the card.
+                        suggested: {
+                            clues: 'Pistas',
+                            rewards: 'Recompensas',
+                            locations: 'Lugares',
+                            factions: 'Facciones',
+                        },
                     },
                     save: {
                         transient: 'El servicio no está disponible por un momento — inténtalo de nuevo en un momento.',
@@ -4657,10 +4772,6 @@ export const es = {
                         direction: 'Cómo debe llevarla el game master de IA.',
                     },
                     sections: {
-                        scenario: {
-                            title: 'Premisa',
-                            description: 'El gancho en una o dos frases — la promesa de la primera hora.',
-                        },
                         opening: {
                             title: 'Apertura',
                             description: 'La primera imagen exacta y la decisión que sigue.',
@@ -4694,7 +4805,7 @@ export const es = {
                             description: 'Tono, ritmo, narración y las reglas de agencia que sigue la IA.',
                         },
                         triggers: {
-                            title: 'Activación',
+                            title: 'Cuándo entra en escena',
                             description: 'Las palabras que invocan esta aventura a una escena.',
                         },
                     },
@@ -4763,6 +4874,10 @@ export const es = {
                     fieldsForm: {
                         premiseLabel: 'Premisa',
                         premiseTooltip: 'El gancho en una o dos frases — lo primero que lee la IA para montar toda la escena.',
+                        nameLabel: 'Nombre',
+                        nameTooltip: 'El título con que la aventura aparece en tus listas y se inicia.',
+                        nameProposed: 'Propuesto desde la premisa. Cámbialo cuando quieras.',
+                        namePlaceholder: 'Se propone desde la premisa',
                         triggersLabel: 'Disparadores',
                         triggersHelper: 'Cuando alguna de estas palabras aparece en el chat, esta aventura entra a la escena.',
                         triggersPlaceholder: 'ej. atraco, la corte de la serpiente, el puerto…',
@@ -4835,20 +4950,52 @@ export const es = {
                     create: 'Crear',
                     untitled: 'Mundo sin título',
                     galleryHeading: '¿Dónde transcurre la historia?',
-                    gallerySubheading: 'Elige una forma para comenzar — cada campo es tuyo para cambiar, quitar o reescribir.',
+                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     placeTypeMirror: 'El tipo de lugar que describe esta ambientación.',
-                    detailsCategory: {
-                        description: 'Detalles extra del mundo — historia, costumbres, lo que necesites.',
-                    },
-                    detailGroups: 'Grupos de detalles',
-                    quickAddDetails: 'Agregar detalles rápido',
                     secretHint: 'Una verdad oculta pega más fuerte con una condición de revelación — di cómo podrían descubrirla los jugadores.',
                     validation: {
                         nameRequired: 'El nombre es obligatorio.',
-                        placeTypeRequired: 'El tipo de lugar es obligatorio.',
-                        genreRequired: 'El género / la vibra es obligatorio.',
+                        descriptionRequired: 'Hace falta una descripción para crear la tarjeta.',
                         loginToContinue: 'Inicia sesión para continuar.',
-                        fieldsForTheme: 'Agrega un nombre y un género antes de generar un tema.',
+                        nameAndDescriptionForTheme: 'Agrega un nombre y una descripción antes de generar un tema.',
+                    },
+                    entry: {
+                        blankHint: 'Abre la vista esencial: nombre y descripción.',
+                    },
+                    essentials: {
+                        title: 'Lo esencial',
+                        enough: 'Con nombre y descripción ya puedes crearlo y ambientar historias en él. Lo demás es opcional y puede esperar.',
+                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
+                    },
+                    qualityHint: {
+                        noDescription: 'Esta tarjeta no tiene descripción. La IA la lee en cada turno, así que agrega una cuando puedas.',
+                    },
+                    depth: {
+                        next: {
+                            name: { text: 'Empieza por el nombre.', action: 'Ir al nombre' },
+                            description: { text: 'Escribe una descripción: es lo que más lee la IA.', action: 'Ir a la descripción' },
+                            describeMore: { text: 'Cuenta un poco más en la descripción: qué es el lugar y cómo se siente estar ahí.', action: 'Ir a la descripción' },
+                            conflict: { text: 'Dale un conflicto activo: algo que ya esté tensando el lugar.', action: 'Agregar un conflicto' },
+                            ground: { text: 'Agrega algo que hacer aquí, o un lugar emblemático que encontrar.', action: 'Agregar cosas que hacer' },
+                            power: { text: 'Di quién tiene el poder aquí, o quién lo quiere.', action: 'Agregar un poder' },
+                            secret: { text: 'Dale una verdad oculta que los jugadores puedan descubrir.', action: 'Agregar un secreto' },
+                            done: { text: 'Listo para una escena. Lo demás es afinar.' },
+                        },
+                        rows: {
+                            media: {
+                                title: 'Retrato y tema',
+                                description: 'Una imagen del lugar y un tema musical.',
+                                portrait: 'imagen',
+                                theme: 'tema musical',
+                            },
+                        },
+                        // Offered as names for a category of the author's own; the one picked is saved on the card.
+                        suggested: {
+                            geography: 'Geografía',
+                            history: 'Historia',
+                            customs: 'Costumbres',
+                            magic: 'Magia',
+                        },
                     },
                     save: {
                         transient: 'El servicio no está disponible por un momento — inténtalo de nuevo en un momento.',
@@ -4871,14 +5018,6 @@ export const es = {
                         badgePlaceholder: 'Agrega un tipo de lugar…',
                     },
                     sections: {
-                        identity: {
-                            title: 'Identidad',
-                            description: 'Qué es este lugar y el género en que vive.',
-                        },
-                        overview: {
-                            title: 'Resumen',
-                            description: 'La ambientación en unas líneas — lo primero que lee la IA.',
-                        },
                         atmosphere: {
                             title: 'Atmósfera',
                             description: 'Vistas, sonidos, olores y clima que lo hacen real.',
@@ -4899,12 +5038,8 @@ export const es = {
                             title: 'Sobre el terreno',
                             description: 'Cosas que hacer, lugares que encontrar y peligros que evitar.',
                         },
-                        details: {
-                            title: 'Detalles',
-                            description: 'Historia y notas libres — agrúpalas como quieras.',
-                        },
                         triggers: {
-                            title: 'Activación',
+                            title: 'Cuándo entra en escena',
                             description: 'Las palabras que invocan este mundo a una escena.',
                         },
                     },
@@ -4982,6 +5117,7 @@ export const es = {
                         placeTypeTooltip: 'Qué tan grande es este lugar — un mundo entero, una ciudad, un solo punto emblemático.',
                         customPlaceTypeLabel: 'Tipo de lugar personalizado',
                         customPlaceTypePlaceholder: 'ej. provincia, archipiélago, estación',
+                        customPlaceTypeTooltip: 'Nombra el tipo de lugar con tus palabras. Si lo dejas vacío, se guarda como «World».',
                         genreLabel: 'Género / vibra',
                         genreTooltip: 'El género que marca el ánimo — la IA se apoya en él para teñir cada escena.',
                         genrePlaceholder: 'ej. Alta fantasía, Terror gótico',
@@ -5069,19 +5205,52 @@ export const es = {
                     create: 'Crear',
                     untitled: 'Objeto sin título',
                     galleryHeading: '¿Qué objeto entra a la historia?',
-                    gallerySubheading: 'Elige una forma para comenzar — cada campo es tuyo para cambiar, quitar o reescribir.',
-                    traitsCategory: {
-                        description: 'Rasgos libres del objeto — materiales, marcas, peculiaridades, lo que necesites.',
-                    },
-                    traitGroups: 'Grupos de rasgos',
-                    quickAddTraits: 'Agregar rasgos rápido',
+                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     effectsHint: 'Los efectos poderosos lucen mejor con un límite — agrega un requisito, una limitación o un costo para que nunca se sienta gratis.',
                     secretHint: 'Una verdad oculta pega más fuerte con una condición de revelación — di cómo podrían descubrirla los jugadores.',
                     validation: {
                         nameRequired: 'El nombre es obligatorio.',
-                        descriptionRequired: 'La descripción es obligatoria.',
+                        descriptionRequired: 'Hace falta una descripción para crear la tarjeta.',
                         loginToContinue: 'Inicia sesión para continuar.',
                         nameAndDescriptionForMedia: 'Agrega un nombre y una descripción antes de generar contenido.',
+                    },
+                    entry: {
+                        blankHint: 'Abre la vista esencial: nombre y descripción.',
+                    },
+                    essentials: {
+                        title: 'Lo esencial',
+                        enough: 'Con nombre y descripción ya puedes crearlo y llevarlo a una historia. Lo demás es opcional y puede esperar.',
+                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
+                    },
+                    qualityHint: {
+                        noDescription: 'Esta tarjeta no tiene descripción. La IA la lee en cada turno, así que agrega una cuando puedas.',
+                    },
+                    depth: {
+                        next: {
+                            name: { text: 'Empieza por el nombre.', action: 'Ir al nombre' },
+                            description: { text: 'Escribe una descripción: es lo que más lee la IA.', action: 'Ir a la descripción' },
+                            describeMore: { text: 'Cuenta un poco más en la descripción: cómo se ve y para qué sirve.', action: 'Ir a la descripción' },
+                            effect: { text: 'Dale un efecto: lo que hace cuando funciona.', action: 'Agregar un efecto' },
+                            use: { text: 'Di cómo se usa, o agrega las palabras que lo traen a la escena.', action: 'Agregar cómo se usa' },
+                            limit: { text: 'Dale un costo o una limitación, para que nunca salga gratis.', action: 'Agregar un costo' },
+                            whereabouts: { text: 'Di quién lo tiene, o dónde está.', action: 'Agregar un dueño' },
+                            done: { text: 'Listo para una escena. Lo demás es afinar.' },
+                        },
+                        rows: {
+                            media: {
+                                title: 'Retrato y tema',
+                                description: 'Una imagen del objeto y un tema musical.',
+                                portrait: 'imagen',
+                                theme: 'tema musical',
+                            },
+                        },
+                        // Offered as names for a category of the author's own; the one picked is saved on the card.
+                        suggested: {
+                            appearance: 'Apariencia',
+                            materials: 'Materiales',
+                            charges: 'Cargas',
+                            inscriptions: 'Inscripciones',
+                        },
                     },
                     save: {
                         transient: 'El servicio no está disponible por un momento — inténtalo de nuevo en un momento.',
@@ -5098,14 +5267,6 @@ export const es = {
                         story: 'La verdad y los problemas que lo rodean.',
                     },
                     sections: {
-                        identity: {
-                            title: 'Identidad',
-                            description: 'Qué es de un vistazo — nombre, tipo y rareza.',
-                        },
-                        overview: {
-                            title: 'Resumen',
-                            description: 'El objeto en unas líneas — lo primero que lee la IA.',
-                        },
                         effects: {
                             title: 'Efectos',
                             description: 'Lo que hace cuando funciona.',
@@ -5122,12 +5283,8 @@ export const es = {
                             title: 'Historia',
                             description: 'Su verdad oculta, quién lo quiere y la trampa.',
                         },
-                        traits: {
-                            title: 'Rasgos',
-                            description: 'Detalles libres — agrúpalos como quieras.',
-                        },
                         triggers: {
-                            title: 'Activación',
+                            title: 'Cuándo entra en escena',
                             description: 'Las palabras que invocan este objeto a una escena.',
                         },
                     },
@@ -5581,7 +5738,7 @@ export const es = {
                 center: {
 
                     draftIntro: 'Escribe lo que haces o dices. Puedes editar la primera frase antes de enviarla.',
-                    draftUsage: 'Al enviar, se guardará el chat. Las respuestas de la IA pueden usar créditos de tu cuenta.',
+                    draftUsage: 'Al enviar, se guardará el chat.',
 
                     draftExample: 'Insertar un saludo de ejemplo',
                     draftGreeting: 'Hola, creo que nos hemos visto antes. ¿Me recuerdas?',
@@ -5668,8 +5825,6 @@ export const es = {
                     details: 'Detalles de la imagen',
                     generate: 'Generar imagen',
                     regenerate: 'Regenerar imagen',
-                    regenerateCost_one: 'Regenerar imagen ({{count}} crédito)',
-                    regenerateCost_other: 'Regenerar imagen ({{count}} créditos)',
                     retry: 'Reintentar',
                     notStarted: 'La imagen de la escena no empezó.',
                     deleted: 'Esta imagen ya no está disponible.',
@@ -6469,9 +6624,6 @@ export const es = {
                     privacyNote: 'La transcripción, los detalles de la llamada y el audio del personaje se guardan con el chat. El audio bruto del micrófono no se almacena.',
                     tapToListen: 'Toca para escuchar a {{name}}',
                     timeLeft: 'Quedan {{time}}',
-                    startingCredits_one: '{{count}} crédito al inicio',
-                    startingCredits_other: '{{count}} créditos al inicio',
-                    audioRate: '1 crédito por cada {{seconds}} s de audio o fracción',
                     dismiss: 'Descartar',
                     endedTitle: 'Llamada finalizada',
                     callAgain: 'Volver a llamar',

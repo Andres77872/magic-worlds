@@ -50,7 +50,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'Explore distinct voices first, listen, and save a voice for your characters. Saved voices have their own tab. The page shows at once and reads its voice data (capabilities, saved voices, the account’s language) in one shared read; one preview plays at a time and one credit confirmation serves the page. Every story uses local API fixtures.',
+                    'Explore distinct voices first, listen, and save a voice for your characters. Saved voices have their own tab. The page shows at once and reads its voice data (capabilities, saved voices, the account’s language) in one shared read; one preview plays at a time and one preview confirmation serves the page. Every story uses local API fixtures.',
             },
         },
     },
@@ -121,6 +121,7 @@ function usedBalance(spent = false) {
 
 /** The three included previews are spent. A new render requires consent. */
 export const UsageAndCredits: Story = {
+    name: 'Preview confirmation',
     args: { initialTab: 'saved' },
     parameters: { voiceApi: { ...STUDIO_API, balance: usedBalance() } },
 }

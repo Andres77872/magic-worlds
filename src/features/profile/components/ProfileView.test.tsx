@@ -14,13 +14,14 @@ function render(view: ReactElement) {
 import { ProfileView } from './ProfileView'
 
 const apiMocks = vi.hoisted(() => ({
+    redeemCreditCode: vi.fn(),
     listEmailCreditGrantOffers: vi.fn(),
     listEmails: vi.fn(),
 }))
 
 vi.mock('@/infrastructure/api', () => ({
     apiService: {
-        getCreditHistory: vi.fn().mockResolvedValue({ items: [], next_before: null }),
+        redeemCreditCode: apiMocks.redeemCreditCode,
         listEmailCreditGrantOffers: (...args: unknown[]) => apiMocks.listEmailCreditGrantOffers(...args),
         listEmails: (...args: unknown[]) => apiMocks.listEmails(...args),
     },
@@ -42,12 +43,26 @@ beforeEach(() => {
     apiMocks.listEmails.mockResolvedValue({ emails: [] })
 })
 
-describe('ProfileView account credits', () => {
-    it('shows account balances independently of user identity and exposes code redemption', () => {
+describe('ProfileView promotions', () => {
+    it('offers code redemption without showing account balances', () => {
         render(<ProfileView profile={profile} onLogout={noop} onDeleteAllData={deleteAll} />)
-        expect(screen.getByRole('meter', { name: /Today/ })).toHaveAttribute('aria-valuenow', '100')
-        expect(screen.getByRole('meter', { name: /30-day/ })).toHaveAttribute('aria-valuenow', '4')
+        expect(screen.queryByRole('meter')).toBeNull()
+        expect(document.body).not.toHaveTextContent(/credits|\d+ cr\b/i)
         expect(screen.getByRole('button', { name: 'Redeem a code' })).toBeInTheDocument()
+    })
+
+    it('redeems codes and refreshes the account without showing the amount in the toast', async () => {
+        const onRedeemed = vi.fn()
+        apiMocks.redeemCreditCode.mockResolvedValueOnce({ credits_added: 37 })
+        render(<ProfileView profile={profile} onLogout={noop} onDeleteAllData={deleteAll} onRedeemed={onRedeemed} />)
+        fireEvent.click(screen.getByRole('button', { name: 'Redeem a code' }))
+        const dialog = within(screen.getByRole('dialog'))
+        fireEvent.change(dialog.getByRole('textbox'), { target: { value: ' CODE ' } })
+        fireEvent.click(dialog.getByRole('button', { name: 'Redeem' }))
+        expect(await screen.findByText('Code redeemed')).toBeVisible()
+        expect(apiMocks.redeemCreditCode).toHaveBeenCalledWith('CODE')
+        expect(onRedeemed).toHaveBeenCalledOnce()
+        expect(document.body).not.toHaveTextContent(/37|credit/i)
     })
 
     it('confirms before logging out', () => {
@@ -99,12 +114,11 @@ describe('ProfileView identity hero', () => {
 })
 
 describe('ProfileView section tabs', () => {
-    it('defaults to the Credits section and switches panels on tab click', () => {
+    it('defaults to promotions and switches panels on tab click', () => {
         render(<ProfileView profile={profile} onLogout={noop} onDeleteAllData={deleteAll} />)
 
-        // Credits is the default active tab; its content is visible.
-        expect(screen.getByRole('tab', { name: 'Credits' })).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByRole('heading', { name: 'Credits' })).toBeInTheDocument()
+        expect(screen.getByRole('tab', { name: 'Promotions' })).toHaveAttribute('aria-selected', 'true')
+        expect(screen.getByRole('button', { name: 'Redeem a code' })).toBeInTheDocument()
         // The Usage panel is mounted but hidden — its heading is not accessible yet.
         expect(screen.queryByRole('heading', { name: /Activity in/ })).not.toBeInTheDocument()
 
@@ -112,7 +126,6 @@ describe('ProfileView section tabs', () => {
 
         expect(screen.getByRole('tab', { name: 'Usage' })).toHaveAttribute('aria-selected', 'true')
         expect(screen.getByRole('heading', { name: /Activity in/ })).toBeInTheDocument()
-        // The credit meters are hidden once Usage is active.
-        expect(screen.queryByRole('heading', { name: 'Credits' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Redeem a code' })).not.toBeInTheDocument()
     })
 })

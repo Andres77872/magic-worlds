@@ -16,6 +16,9 @@ Button-semantics filter pill: `active?: boolean`, `icon?: ReactNode`. For non-in
 ### Switch / SwitchRow — `src/ui/primitives/Switch.tsx`
 `checked: boolean`, `onChange: (checked: boolean) => void`, `size?: 'sm' | 'md'`. `SwitchRow` adds `label` + `description` in a settings-row layout.
 
+### Disclosure — `src/ui/primitives/Disclosure.tsx`
+A collapsible row for long forms that should read as a short list. `title: ReactNode`, `summary?: ReactNode` (one line shown while closed, exposed as the header's description; it keeps up to half the row and the title wraps first), `keepSummary?: boolean` (keep a short summary, such as a count, while open), `icon?: ReactNode`, `open?`/`defaultOpen?`/`onOpenChange?` (controlled or not), `actions?: ReactNode` (controls beside the toggle, never inside it), `id?`, `headingLevel?: 2 | 3 | 4` (default 3). The panel stays mounted while closed, so fields and running jobs keep their state; put anything that must stay reachable in a read-only form outside a disabled fieldset. Use `Tabs` when only one panel can show at a time.
+
 ## Surfaces
 
 ### Card — `src/ui/primitives/Card.tsx`

@@ -1,7 +1,11 @@
 /**
- * Adventure creator — a two-pane "Creator Studio" scene-builder: titled editor
- * sections (scenario, cast, persona, world, objectives, triggers) on the left
- * with a sticky "playbill" live preview on the right.
+ * Adventure creator. Create mode opens on three ways in (have the adventure
+ * written from a sentence, start blank, start from a template). The editor then
+ * shows the essentials — the premise, and a name proposed from it until the
+ * author writes one — over a list of optional categories that stay closed until
+ * opened: who takes part first, then the opening, stakes and the rest. A
+ * recommended category the author does not use can be hidden and brought back,
+ * and categories of their own are rows of the same list.
  *
  * A selected card is copied into the template. Editing the scene keeps those
  * copies until a selector explicitly changes them, even if the library changes.
@@ -11,32 +15,33 @@
  * start from) and adds a version. Media is the one exception, set at once on both.
  */
 
-import type { FormEvent, KeyboardEvent } from 'react'
-import { useMemo, useRef, useState } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Adventure, Character, World } from '@/shared'
 import { readWorldPlaceType } from '@/shared'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
-import { buildCardEditHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
 import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { AdventureTemplateCardResponse } from '@/shared/types/aiCard.types'
 import { transformTemplates } from '@/utils/cardTransforms'
-import type { AttributeCategory } from '@/ui/components/common/AttributeList'
-import { Map as MapIcon } from 'lucide-react'
-import { Badge, Button, Eyebrow, Icon } from '@/ui/primitives'
+import { AttributeList, type AttributeCategory } from '@/ui/components/common/AttributeList'
+import { Save } from 'lucide-react'
+import { Badge, Button, Callout, Eyebrow, Icon } from '@/ui/primitives'
 import { isAiCharacterCard, personaCandidates } from '@/utils/characterRoles'
 import {
     CreatorStudio,
-    StudioSection,
-    StudioSectionNav,
+    CreatorEssentials,
+    CategoryRowGrid,
     StudioPreviewDock,
+    CardDepthHeader,
     SuggestedAttributes,
     CreatorField,
+    CreatorInput,
     CreatorTextarea,
-    AttributeManager,
     AssistantChatbot,
     cardAssistantAdapter,
     SavedCardGenerator,
@@ -48,21 +53,30 @@ import {
     HistoricalVersionBanner,
     QualityHint,
     TriggerHints,
-    type StudioNavItem,
     type AttributePreset,
     CreationDestination,
     OrganizationWarningNotice,
     ReadOnlyFieldset,
+    guidedInput,
+    toReviewItems,
+    useCategoryRows,
+    RestoredCopyNotice,
+    useGeneratedCardDiscard,
+    useAssistantColumn,
 } from '../../common/components'
 import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
-    GuidedSection,
     UseExampleLink,
     isDraftChanged,
+    reviewCard,
+    savedNameOwners,
     useCardDraft,
     useCreatorWorkspace,
     useDirtyPayload,
     useGuidedCard,
+    useNewCardJournal,
+    cardMinimumErrorKey,
+    cardMinimumField,
     workspaceSaveErrorKey,
     type CardTemplate,
 } from '../../common/engine'
@@ -71,9 +85,10 @@ import { useUnsavedChangesGuard } from '@/shared/hooks'
 import type { CreatedCardRef } from '@/features/library/creationOrigin'
 import { ConfirmDialog } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
-import { CreatorIntro, TemplateGallery } from '../../common/templates'
+import { CreatorEntry, CreatorIntro } from '../../common/templates'
+import { adventureDepth, adventureReview, proposeAdventureName, type AdventureNextStep } from '../adventureDepth'
 import { getAdventureFields, getAdventureSections } from '../fields'
-import { ADVENTURE_GALLERY_HEADING_KEY, ADVENTURE_GALLERY_SUBHEADING_KEY, ADVENTURE_TEMPLATES } from '../templates'
+import { ADVENTURE_TEMPLATES } from '../templates'
 import { CastSelector, PersonaSelector, WorldSelector } from './scene'
 import { AdventurePreviewCard } from './preview'
 
@@ -85,6 +100,12 @@ const OBJECTIVE_PRESETS: AttributePreset[] = [
 ]
 
 const FORM_ID = 'adventure-form'
+
+/** The recommended categories under the essentials. Each is a row that stays closed until opened. */
+type AdventureRow = 'who' | 'opening' | 'stakes' | 'opposition' | 'objectives' | 'direction' | 'media' | 'triggers'
+
+/** The first control of "Who takes part", for moving the focus into it. */
+const WHO_FIRST_CONTROL = '#adventure-who [role="region"] :is(input, button)'
 
 const PREMISE_GHOST =
     'The tavern door bursts open. A hooded courier presses a sealed letter into your hand and whispers, “They\'re already here.”…'
@@ -141,13 +162,32 @@ function toTemplate(card: AdventureTemplateCardResponse): Adventure {
     return transformTemplates([card])[0]
 }
 
+/** One of the choices inside "Who takes part": a named group, a heading over its selector. */
+function SceneChoice({ title, description, right, children }: { title: string; description?: string; right?: ReactNode; children: ReactNode }) {
+    const headingId = useId()
+    return (
+        <div role="group" aria-labelledby={headingId} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <h4 id={headingId} className="font-ui text-label font-semibold text-parchment-50">{title}</h4>
+                    {description && <p className="mt-0.5 font-ui text-caption text-parchment-300">{description}</p>}
+                </div>
+                {right}
+            </div>
+            {children}
+        </div>
+    )
+}
+
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function AdventureCreator() {
     const { workspaceEpoch } = useWorkspace()
-    return <AdventureCreatorForm key={workspaceEpoch} />
+    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    const [formEpoch, setFormEpoch] = useState(0)
+    return <AdventureCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
 
-function AdventureCreatorForm() {
+function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const { t } = useTranslation()
     const { setPage, goBack, cardEdit, replaceHash } = useNavigation()
     const {
@@ -174,6 +214,9 @@ function AdventureCreatorForm() {
     const adventureSections = useMemo(() => getAdventureSections(t), [t])
 
     const [scenario, setScenario] = useState(editingTemplate?.scenario ?? '')
+    // The name follows the premise until the author writes one. A saved adventure keeps the name it has.
+    const [name, setName] = useState(editingTemplate?.name ?? '')
+    const [ownName, setOwnName] = useState(Boolean(editingTemplate?.name?.trim()))
     const [scene, setScene] = useState(() => sceneOf(editingTemplate))
     const [triggers, setTriggers] = useState<string[]>(editingTemplate?.triggers ?? [])
     const [imageUrl, setImageUrl] = useState<string | undefined>(editingTemplate?.image_url)
@@ -181,10 +224,13 @@ function AdventureCreatorForm() {
     // Template id resolved at save time, so theme persistence never races `editingTemplate` state.
     const savedIdRef = useRef<string | null>(editingTemplate?.id ?? null)
     const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
+    const column = useAssistantColumn()
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [showErrors, setShowErrors] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [assistantApplied, setAssistantApplied] = useState(false)
+    // The card the AI created in this visit: it is already saved, so it can be discarded.
+    const [generatedId, setGeneratedId] = useState<string | null>(null)
     // Requested initial collections deleted while a generated template was saved (normally empty).
     const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
@@ -193,15 +239,18 @@ function AdventureCreatorForm() {
     const guided = useGuidedCard({ fields: adventureFields, defaults: defaultCategories, entity: editingTemplate })
 
     /** Re-seed the form from a template body (published, draft, restored or a past version). */
-    const hydrateFromCardBody = (card: AdventureTemplateCardResponse) => {
+    const hydrateFromCardBody = (card: AdventureTemplateCardResponse, { keepDirty = false }: { keepDirty?: boolean } = {}) => {
         setScenario(card.description ?? '')
+        setName(card.name ?? '')
+        setOwnName(Boolean(card.name?.trim()))
         setTriggers(card.triggers ?? [])
         setImageUrl(card.image_url)
         setThemeSongUrl(card.theme_song_url)
         setScene(sceneOf(toTemplate(card)))
         guided.hydrateFrom(card, { preserveActive: true })
-        // The hydrated body is the persisted state — re-baseline dirty tracking.
-        markClean()
+        // The hydrated body is the persisted state — re-baseline dirty tracking. A body that was
+        // never saved (what the author had written before a reload) stays unsaved work.
+        if (!keepDirty) markClean()
     }
 
     // LinkedEditorGate opened a linked template before this editor mounted; the link's
@@ -216,7 +265,6 @@ function AdventureCreatorForm() {
         onDraftLoaded: (body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse),
         workspaceId: creator.cardWorkspaceId,
     })
-    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
 
     const { ids: selectedCharacters, choices: aiCharacters } = useMemo(
         () => sceneChoices(characters.filter(isAiCharacterCard), scene.cast), [characters, scene.cast])
@@ -229,13 +277,16 @@ function AdventureCreatorForm() {
     const firstWorld = scene.worlds[0]
     const previewWorld = firstWorld && { name: firstWorld.name, type: [readWorldPlaceType(firstWorld), firstWorld.type].filter(Boolean).join(' / ') }
 
-    const objectivesCount = (guided.attributes['objectives'] ?? []).filter((r) => r.key.trim() || r.value.trim()).length
-    const derivedTitle = scenario.trim().split('\n')[0].slice(0, 80) || t('creation.adventure.untitledFallback')
+    const objectiveRows = guided.attributes['objectives'] ?? []
+    const objectivesCount = objectiveRows.filter((r) => r.key.trim() || r.value.trim()).length
+    const proposedName = proposeAdventureName(scenario)
+    // The name the card is saved under and shown with: the author's, else the one the premise proposes.
+    const cardTitle = (ownName ? name.trim() : '') || proposedName || t('creation.adventure.untitledFallback')
 
-    // Blur on the premise gives early feedback; submit (`showErrors`) still
-    // covers the untouched case.
+    // Blur on the premise gives early feedback; submit (`showErrors`) still covers the untouched
+    // case. A saved adventure without a premise gets a nudge, never a refusal.
     const [scenarioTouched, setScenarioTouched] = useState(false)
-    const scenarioError = (showErrors || scenarioTouched) && !scenario.trim() ? t('creation.adventure.validation.scenarioRequired') : undefined
+    const scenarioError = !editingTemplate && (showErrors || scenarioTouched) && !scenario.trim() ? t('creation.adventure.validation.scenarioRequired') : undefined
     const noCast = !dataLoading && previewCast.length === 0 && !previewPersona
 
     const objectiveKeys = useMemo(
@@ -243,19 +294,33 @@ function AdventureCreatorForm() {
         [guided.attributes],
     )
 
-    const navItems = useMemo<StudioNavItem[]>(
-        () => adventureSections.map((section) => ({ id: section.id, label: String(section.title), icon: section.icon! })),
-        [adventureSections],
+    const sectionById = useMemo(() => Object.fromEntries(adventureSections.map((s) => [s.id, s])), [adventureSections])
+
+    // The names the built-in categories save under, each with the row title the author sees.
+    const nameOwners = useMemo(
+        () => savedNameOwners(adventureFields, adventureSections, defaultCategories, sectionById['objectives'].title),
+        [adventureFields, adventureSections, defaultCategories, sectionById],
     )
 
-    const sectionById = useMemo(() => Object.fromEntries(adventureSections.map((s) => [s.id, s])), [adventureSections])
+    const formRef = useRef<HTMLFormElement>(null)
+    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
+    const rows = useCategoryRows({
+        cardType: 'adventure',
+        formRef,
+        guided,
+        fields: adventureFields,
+        nameOwners,
+        readOnly: creator.readOnly,
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+        // A new adventure starts by choosing who takes part.
+        initialOpen: editingTemplate ? undefined : ['who'],
+    })
 
     /** Build the create/update payload from current form state. */
     const buildPayload = () => {
         return {
-            // The title is the start of the premise. The cut can land right after a space, and
-            // a name with a space at its end cannot be played: the chat refuses the card.
-            name: scenario.trim().slice(0, 80).trim() || t('creation.adventure.untitledFallback'),
+            // Never blank and never with a space at either end: the chat refuses such a name.
+            name: cardTitle,
             description: scenario,
             triggers,
             persona: scene.persona ? embeddedCard(scene.persona, EMBEDDED_CHARACTER_FIELDS) : null,
@@ -269,7 +334,27 @@ function AdventureCreatorForm() {
 
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // saved baseline. Guards in-app navigation and tab close.
-    const { dirty, markClean } = useDirtyPayload(JSON.stringify(buildPayload()))
+    const payloadJson = JSON.stringify(buildPayload())
+    const { dirty, markClean } = useDirtyPayload(payloadJson)
+    // A card that does not exist yet is kept in the tab, so a reload brings it back.
+    const journal = useNewCardJournal({
+        cardType: 'adventure',
+        workspaceId: creator.origin?.workspaceId ?? null,
+        active: !editingTemplate,
+        dirty,
+        payload: payloadJson,
+        form: { template: template?.id ?? null, ownName },
+        onRestore: (copy) => {
+            hydrateFromCardBody(copy.payload as unknown as AdventureTemplateCardResponse, { keepDirty: true })
+            // A name the premise proposed goes back to following the premise.
+            if (!copy.form.ownName) {
+                setName('')
+                setOwnName(false)
+            }
+            setTemplate(ADVENTURE_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+        },
+        onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
+    })
     const guard = useUnsavedChangesGuard({ when: dirty })
 
     /**
@@ -283,7 +368,7 @@ function AdventureCreatorForm() {
             openLoginModal()
             throw new Error(t('creation.adventure.validation.loginToContinue'))
         }
-        if (!scenario.trim()) {
+        if (!editingTemplate && !scenario.trim()) {
             setShowErrors(true)
             throw new Error(t('creation.adventure.validation.scenarioForTheme'))
         }
@@ -359,13 +444,12 @@ function AdventureCreatorForm() {
         }
     }
 
-    // Cover + theme generators, docked under the live preview card.
+    // Cover + theme generators, inside the "Cover and theme" row.
     const mediaPanel = (
         <MediaStudioSection
-            layout="compact"
             cardType="adventure_template"
             noun="adventure"
-            template={{ name: derivedTitle, description: scenario, category: guided.toCategoryPayload() }}
+            template={{ name: cardTitle, description: scenario, category: guided.toCategoryPayload() }}
             imageUrl={imageUrl}
             onImageUrl={handleImageUrl}
             themeSongUrl={themeSongUrl}
@@ -393,7 +477,10 @@ function AdventureCreatorForm() {
             return
         }
         setShowErrors(true)
-        if (!scenario.trim()) return
+        if (!editingTemplate && !scenario.trim()) {
+            rows.goToField('#adventure-scenario')
+            return
+        }
 
         setIsSubmitting(true)
         setSaveError(null)
@@ -448,8 +535,13 @@ function AdventureCreatorForm() {
             // user can retry. Transient backend outages get reassuring copy.
             const transient = error instanceof ApiError && error.isTransient
             const workspaceError = workspaceSaveErrorKey(error)
+            // The server refused the new adventure for a blank name or premise: say which and go there.
+            const missing = cardMinimumField(error)
+            if (missing) rows.goToField(missing === 'name' ? '#adventure-name' : '#adventure-scenario')
             setSaveError(
-                workspaceError
+                missing
+                    ? t(cardMinimumErrorKey(missing))
+                    : workspaceError
                     ? t(workspaceError)
                     : transient
                     ? t('creation.adventure.save.transient')
@@ -468,6 +560,7 @@ function AdventureCreatorForm() {
         hydrateFromCardBody(card)
         setEditingTemplate(toTemplate(card))
         const newId = card.id || card.uuid || null
+        if (!editingTemplate) setGeneratedId(newId)
         savedIdRef.current = newId
         if (newId) replaceHash(buildCardEditHash('adventure', newId))
         // An edit of the saved template went into its draft: hold that draft's stamp, or the next
@@ -492,6 +585,27 @@ function AdventureCreatorForm() {
         }
     }
 
+    const discard = useGeneratedCardDiscard({
+        cardId: generatedId && generatedId === editingTemplate?.id && !draft.isHistorical ? generatedId : null,
+        cardName: cardTitle,
+        readOnly: creator.readOnly,
+        deleteCard: (id) => creator.cardClient().deleteAdventureTemplate(id),
+        onDiscarded: () => {
+            setEditingTemplate(null)
+            // The card is gone: nothing here is left to lose, and its address goes with it.
+            guard.skip(() => replaceHash(pageHash('adventure')))
+            void loadData({ silent: true })
+            onStartOver()
+        },
+        onError: (message) => setDraftToast({ tone: 'error', message }),
+    })
+    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
+    const startOver = () =>
+        guard.confirm(() => {
+            journal.clear()
+            onStartOver()
+        })
+
     const handleBack = () => {
         guard.confirm(() => {
             setEditingTemplate(null)
@@ -500,7 +614,7 @@ function AdventureCreatorForm() {
         })
     }
 
-    /** Back from the form: to the gallery while creating, to the library otherwise. */
+    /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingTemplate && template !== undefined) {
             setTemplate(undefined)
@@ -541,16 +655,116 @@ function AdventureCreatorForm() {
 
     const firstClass = template?.firstClassExamples ?? {}
 
+    const depthFacts = { premise: scenario, castCount: scene.cast.length, values: guided.values }
+    const depth = adventureDepth(depthFacts)
+    const stepActions: Record<AdventureNextStep, (() => void) | undefined> = {
+        premise: () => rows.goToField('#adventure-scenario'),
+        describeMore: () => rows.goToField('#adventure-scenario'),
+        stake: () => rows.goToField(guidedInput('stakes.what'), 'stakes', 'stakes.what'),
+        start: () => rows.goToField(WHO_FIRST_CONTROL, 'who'),
+        opening: () => rows.goToField(guidedInput('opening.scene'), 'opening', 'opening.scene'),
+        antagonist: () => rows.goToField(guidedInput('opposition.antagonist'), 'opposition', 'opposition.antagonist'),
+        cast: () => rows.goToField(WHO_FIRST_CONTROL, 'who'),
+        done: undefined,
+    }
+    // The review gathers what the adventure is missing. Each fix takes the author to the field, like the next step.
+    // The name is proposed from the premise, so a premise is the only thing the essentials can lack.
+    const review = toReviewItems(
+        t,
+        reviewCard(
+            { name: (ownName ? name : '') || proposedName || scenario, description: scenario, triggers, categories: rows.ownCategories() },
+            adventureReview(depthFacts),
+        ),
+        {
+            noName: () => rows.goToField('#adventure-name'),
+            noDescription: stepActions.premise,
+            shortDescription: stepActions.describeMore,
+            broadTrigger: (finding) => setTriggers((current) => current.filter((trigger) => trigger !== finding.ref)),
+            noStakes: stepActions.stake,
+            noOpening: stepActions.opening,
+            noCast: stepActions.cast,
+            emptyCategory: (finding) => rows.goToCategory(finding.ref ?? ''),
+            emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
+        },
+        { what: 'premise', readOnly: creator.readOnly },
+    )
+
+    // Who takes part, as the short line the closed row shows: the size of the cast and the world.
+    const whoSummary = [
+        previewCast.length > 0 ? t('creatorAids.rows.cast', { count: previewCast.length }) : t('creatorAids.rows.noCast'),
+        firstWorld?.name,
+    ].filter(Boolean).join(' · ')
+
+    const { sectionHasData } = rows
+    const { row: depthRow, guidedRow, tail: categoryTail } = rows.list<AdventureRow>({
+        order: ['who', 'opening', 'stakes', 'opposition', 'objectives', 'direction', 'media', 'triggers'],
+        titles: {
+            who: t('creation.adventure.depth.rows.who.title'),
+            opening: sectionById['opening'].title,
+            stakes: sectionById['stakes'].title,
+            opposition: sectionById['opposition'].title,
+            objectives: sectionById['objectives'].title,
+            direction: sectionById['direction'].title,
+            media: t('creation.adventure.depth.rows.media.title'),
+            triggers: sectionById['triggers'].title,
+        },
+        // A category that holds something is never hidden, so each row says whether it does.
+        hasData: {
+            who: scene.cast.length > 0 || Boolean(scene.persona) || scene.worlds.length > 0,
+            opening: sectionHasData(sectionById['opening']),
+            stakes: sectionHasData(sectionById['stakes']),
+            opposition: sectionHasData(sectionById['opposition']),
+            objectives: sectionHasData(sectionById['objectives']) || objectivesCount > 0,
+            direction: sectionHasData(sectionById['direction']),
+            media: Boolean(imageUrl || themeSongUrl),
+            triggers: triggers.length > 0,
+        },
+    })
+
+    // A new adventure is created from the essentials alone, so its create row sits right under them.
+    const formActions = (
+        <FormActions
+            hint={t('creatorAids.essentials.cta.adventure')}
+            submitLabel={t('creation.adventure.actions.createAdventure')}
+            isSubmitting={isSubmitting}
+            disabled={draft.isHistorical || creator.readOnly}
+            error={saveError}
+        />
+    )
+    const draftControls = (part: 'status' | 'actions') => (
+        <CardDraftControls
+            part={part}
+            cardType="adventure_template"
+            cardId={editingTemplate?.id ?? null}
+            cardName={cardTitle}
+            draft={draft}
+            onHydrate={(body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse)}
+            onDraftSaved={(body) => markClean(JSON.stringify(body))}
+            onPublished={() => {
+                void loadData({ silent: true })
+            }}
+            disabled={isSubmitting}
+            workspaceId={creator.cardWorkspaceId}
+            readOnly={creator.readOnly}
+        />
+    )
+    const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
+
+    // The entry has no column: the assistant opens over the page there.
+    const onEntry = template === undefined
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
+            sideHost={onEntry ? undefined : column.sideHost}
+            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
+            onOpenChange={column.onOpenChange}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
             binding={{
                 cardType: 'adventure_template',
                 targetId: editingTemplate?.id ?? null,
-                title: derivedTitle,
+                title: cardTitle,
                 current: buildPayload(),
             }}
             onTarget={applyAssistantCard}
@@ -563,29 +777,34 @@ function AdventureCreatorForm() {
     )
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
-    // gallery → form transition never remounts an in-flight conversation.
-    if (template === undefined) {
+    // entry → form transition never remounts an in-flight conversation.
+    if (onEntry) {
         return (
             <>
-                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.adventure.createTitle')} icon={<Icon icon={MapIcon} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
-                    <TemplateGallery
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creatorAids.bar.newTitle.adventure')} onBack={handleBack} destination={destination}>
+                    <CreatorEntry
+                        heading={t('creatorAids.entry.question.adventure')}
+                        subheading={t('creatorAids.entry.sub.adventure')}
+                        generator={
+                            <ReadOnlyFieldset disabled={creator.readOnly}>
+                                <SavedCardGenerator
+                                    className=""
+                                    cardType="adventure"
+                                    label={t('creatorAids.entry.question.adventure')}
+                                    example={t('creatorAids.entry.example.adventure')}
+                                    generate={(description, options) => creator.newCardClient().createAdventureTemplateAI(description, options)}
+                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
+                                    isAuthenticated={isAuthenticated}
+                                    onAuthRequired={openLoginModal}
+                                />
+                            </ReadOnlyFieldset>
+                        }
+                        // Blank keeps the standard fields ready inside their rows; nothing is filled in.
+                        onBlank={() => setTemplate(null)}
+                        blankHint={t('creation.adventure.entry.blankHint')}
                         templates={ADVENTURE_TEMPLATES}
-                        fields={adventureFields}
-                        noun="adventure"
-                        heading={t(ADVENTURE_GALLERY_HEADING_KEY)}
-                        subheading={t(ADVENTURE_GALLERY_SUBHEADING_KEY)}
                         onPick={pickTemplate}
-                        onSkip={() => setTemplate(null)}
                     />
-                    <ReadOnlyFieldset disabled={creator.readOnly}>
-                        <SavedCardGenerator
-                            cardType="adventure"
-                            generate={(description, options) => creator.newCardClient().createAdventureTemplateAI(description, options)}
-                            onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                            isAuthenticated={isAuthenticated}
-                            onAuthRequired={openLoginModal}
-                        />
-                    </ReadOnlyFieldset>
                 </CreatorIntro>
                 {chatbot}
                 <ConfirmDialog
@@ -604,49 +823,36 @@ function AdventureCreatorForm() {
         <>
         <CreatorStudio
             assistantRef={setAssistantHost}
-            title={editingTemplate ? t('creation.adventure.editTitle') : t('creation.adventure.createTitle')}
-            icon={<Icon icon={MapIcon} size={28} />}
+            side={column.side}
+            title={editingTemplate ? cardTitle.trim() || t('creation.adventure.editTitle') : t('creatorAids.bar.newTitle.adventure')}
             onBack={handleStudioBack}
             isLoading={isSubmitting}
-            destination={editingTemplate ? undefined : <CreationDestination origin={creator.origin} />}
-            nav={<StudioSectionNav items={navItems} />}
-            headerActions={
+            status={editingTemplate ? draftControls('status') : <>
+                <Badge tone="neutral">{t('creatorAids.bar.unsaved')}</Badge>
+                {destination}
+            </>}
+            headerActions={editingTemplate && (
                 <>
-                    <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
-                        {isSubmitting
-                            ? t('common.saving')
-                            : editingTemplate
-                              ? t('cardVersions.draft.saveButton')
-                              : t('creation.adventure.create')}
+                    {/* A new adventure is created from the row under its essentials; a saved one saves its draft here. */}
+                    <Button variant={draft.hasDraft ? 'secondary' : 'primary'} size="sm" className="min-h-11" type="submit" form={FORM_ID}
+                        iconLeft={<Icon icon={Save} size={16} />} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
+                        {isSubmitting ? t('common.saving') : t('cardVersions.draft.saveButton')}
                     </Button>
-                    <CardDraftControls
-                        cardType="adventure_template"
-                        cardId={editingTemplate?.id ?? null}
-                        cardName={derivedTitle}
-                        draft={draft}
-                        onHydrate={(body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse)}
-                        onDraftSaved={(body) => markClean(JSON.stringify(body))}
-                        onPublished={() => {
-                            void loadData({ silent: true })
-                        }}
-                        disabled={isSubmitting}
-                        workspaceId={creator.cardWorkspaceId}
-                        readOnly={creator.readOnly}
-                    />
+                    {draftControls('actions')}
                 </>
-            }
+            )}
+            notices={editingTemplate && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
             preview={
                 <StudioPreviewDock
-                    notice={assistantApplied || organizationWarnings.length > 0 ? (
+                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
                         <>
-                            {assistantApplied && <GeneratedDraftNotice noun="adventure" />}
+                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="adventure" />}
                             <OrganizationWarningNotice warnings={organizationWarnings} />
                         </>
                     ) : undefined}
-                    footer={mediaPanel}
                 >
                     <AdventurePreviewCard
-                        title={derivedTitle}
+                        title={cardTitle}
                         scenario={scenario}
                         cast={previewCast}
                         persona={previewPersona}
@@ -658,9 +864,9 @@ function AdventureCreatorForm() {
                 </StudioPreviewDock>
             }
         >
-            <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-6" onKeyDown={handleKeyDown}>
+            <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
                 {/* Archived workspace: every field and in-form action is read-only. */}
-                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-6">
+                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
                         <HistoricalVersionBanner
                             versionNumber={draft.viewingVersionNumber}
@@ -668,160 +874,193 @@ function AdventureCreatorForm() {
                             busy={draft.busy}
                         />
                     )}
-                    <StudioSection
-                        id={sectionById['scenario'].id}
-                        icon={sectionById['scenario'].icon}
-                        title={sectionById['scenario'].title}
-                        description={sectionById['scenario'].description}
-                    >
+                    {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
+                    {discard.notice}
+                    <CreatorEssentials>
+                        {/* The premise comes first: the name is proposed from it. */}
                         <CreatorField
                             label={t('creation.adventure.fieldsForm.premiseLabel')}
                             htmlFor="adventure-scenario"
-                            required
+                            requirement={editingTemplate ? undefined : 'requiredFeminine'}
                             error={scenarioError}
-                            tooltip={t('creation.adventure.fieldsForm.premiseTooltip')}
                         >
                             <CreatorTextarea
                                 id="adventure-scenario"
                                 value={scenario}
                                 onChange={setScenario}
                                 onBlur={() => setScenarioTouched(true)}
-                                rows={5}
+                                rows={3}
                                 autoFocus
                                 placeholder={firstClass.description ?? PREMISE_GHOST}
-                                className="font-narrative text-base"
+                                className="font-narrative! text-body"
                             />
                             <UseExampleLink value={scenario} hint={firstClass.description} onUse={setScenario} />
-                            {Boolean(scenario.trim()) && !guided.values['opening.scene']?.trim() && (
-                                <QualityHint>
-                                    <Trans
-                                        i18nKey="creation.adventure.premiseHint"
-                                        components={[<a href="#opening" className="underline underline-offset-2" />]}
-                                    />
-                                </QualityHint>
+                            {editingTemplate && !scenario.trim() && (
+                                <QualityHint>{t('creation.adventure.qualityHint.noPremise')}</QualityHint>
                             )}
                         </CreatorField>
-                    </StudioSection>
 
-                    <GuidedSection section={sectionById['opening']} guided={guided} />
-                    <GuidedSection section={sectionById['stakes']} guided={guided} />
-                    <GuidedSection section={sectionById['opposition']} guided={guided} />
+                        <CreatorField
+                            label={t('creation.adventure.fieldsForm.nameLabel')}
+                            htmlFor="adventure-name"
+                            requirement="required"
+                            // Shown while the name still follows the premise.
+                            tooltip={!ownName && proposedName ? t('creation.adventure.fieldsForm.nameProposed') : undefined}
+                        >
+                            <CreatorInput
+                                id="adventure-name"
+                                value={ownName ? name : proposedName}
+                                onChange={(next) => {
+                                    setName(next)
+                                    setOwnName(true)
+                                }}
+                                // Left empty, the name goes back to following the premise.
+                                onBlur={() => {
+                                    if (!name.trim()) setOwnName(false)
+                                }}
+                                placeholder={proposedName || t('creation.adventure.fieldsForm.namePlaceholder')}
+                            />
+                        </CreatorField>
 
-                    <StudioSection
-                        id={sectionById['cast'].id}
-                        icon={sectionById['cast'].icon}
-                        title={sectionById['cast'].title}
-                        description={sectionById['cast'].description}
-                        right={<Badge tone="ember">{t('creation.adventure.cast.chosen', { count: previewCast.length })}</Badge>}
-                    >
-                        <CastSelector
-                            characters={aiCharacters}
-                            selectedIds={selectedCharacters}
-                            onToggle={toggleCharacter}
-                            onCreateCharacter={() => {
-                                setEditingCharacter(null)
-                                setPage('character')
-                            }}
-                            loading={dataLoading}
-                        />
-                        {noCast && (
-                            <p className="font-narrative text-xs italic text-parchment-400">
-                                {t('creation.adventure.cast.noCast')}
-                            </p>
-                        )}
-                    </StudioSection>
+                        {!editingTemplate && formActions}
+                    </CreatorEssentials>
+                </ReadOnlyFieldset>
 
-                    <StudioSection
-                        id={sectionById['persona'].id}
-                        icon={sectionById['persona'].icon}
-                        title={sectionById['persona'].title}
-                        description={sectionById['persona'].description}
-                    >
-                        <PersonaSelector
-                            characters={playableCharacters}
-                            selectedId={selectedPersona}
-                            onSelect={selectPersona}
-                            onCreateCharacter={() => {
-                                setEditingCharacter(null)
-                                setPage('character')
-                            }}
-                            loading={dataLoading}
-                        />
-                    </StudioSection>
-
-                    <StudioSection
-                        id={sectionById['world'].id}
-                        icon={sectionById['world'].icon}
-                        title={sectionById['world'].title}
-                        description={sectionById['world'].description}
-                    >
-                        <WorldSelector
-                            worlds={worldChoices}
-                            selectedId={selectedWorld}
-                            onSelect={selectWorld}
-                            onCreateWorld={() => {
-                                setEditingWorld(null)
-                                setPage('world')
-                            }}
-                            loading={dataLoading}
-                        />
-                    </StudioSection>
-
-                    <GuidedSection
-                        section={sectionById['objectives']}
-                        guided={guided}
-                        footer={
-                            <>
-                                <div className="flex flex-col gap-2.5">
-                                    <Eyebrow tone="muted">{t('creation.adventure.quickAddObjectives')}</Eyebrow>
-                                    <SuggestedAttributes
-                                        presets={OBJECTIVE_PRESETS}
-                                        existingKeys={objectiveKeys}
-                                        onAdd={(preset) =>
-                                            guided.addAttributeWith('objectives', { key: preset.key, value: preset.value ?? '' })
-                                        }
-                                    />
-                                </div>
-                                <AttributeManager
-                                    title={t('creation.adventure.objectiveGroups')}
-                                    categories={guided.categories}
-                                    attributes={guided.attributes}
-                                    onAddCategory={guided.addCategory}
-                                    onDeleteCategory={guided.deleteCategory}
-                                    onAddAttribute={guided.addAttribute}
-                                    onUpdateAttribute={guided.updateAttribute}
-                                    onRemoveAttribute={guided.removeAttribute}
-                                />
-                            </>
-                        }
+                {/* The rows stay outside the archived-workspace fieldset so they still open there. Each row disables its own fields. */}
+                <section aria-labelledby="adventure-depth-heading" className="mt-2 flex flex-col gap-2 border-t border-line-faint pt-3.5">
+                    <CardDepthHeader
+                        headingId="adventure-depth-heading"
+                        level={depth.level}
+                        step={{
+                            text: t(`creation.adventure.depth.next.${depth.next}.text`),
+                            actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.adventure.depth.next.${depth.next}.action`),
+                            onAction: stepActions[depth.next],
+                        }}
+                        review={review}
                     />
 
-                    <GuidedSection section={sectionById['direction']} guided={guided} />
+                    <CategoryRowGrid>
+                    {depthRow(
+                        'who',
+                        whoSummary,
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-7">
+                            <SceneChoice
+                                title={sectionById['cast'].title}
+                                description={sectionById['cast'].description}
+                                right={<Badge tone="ember">{t('creation.adventure.cast.chosen', { count: previewCast.length })}</Badge>}
+                            >
+                                <CastSelector
+                                    characters={aiCharacters}
+                                    selectedIds={selectedCharacters}
+                                    onToggle={toggleCharacter}
+                                    onCreateCharacter={() => {
+                                        setEditingCharacter(null)
+                                        setPage('character')
+                                    }}
+                                    loading={dataLoading}
+                                />
+                                {noCast && (
+                                    <p className="font-narrative text-caption italic text-parchment-400">
+                                        {t('creation.adventure.cast.noCast')}
+                                    </p>
+                                )}
+                            </SceneChoice>
 
-                    <StudioSection
-                        id={sectionById['triggers'].id}
-                        icon={sectionById['triggers'].icon}
-                        title={sectionById['triggers'].title}
-                        description={sectionById['triggers'].description}
-                    >
-                        <TriggersField
-                            values={triggers}
-                            onChange={setTriggers}
-                            label={t('creation.adventure.fieldsForm.triggersLabel')}
-                            helper={t('creation.adventure.fieldsForm.triggersHelper')}
-                            placeholder={t('creation.adventure.fieldsForm.triggersPlaceholder')}
-                        />
-                        <TriggerHints triggers={triggers} hasContent={Boolean(scenario.trim())} />
-                    </StudioSection>
+                            <SceneChoice title={sectionById['persona'].title} description={sectionById['persona'].description}>
+                                <PersonaSelector
+                                    characters={playableCharacters}
+                                    selectedId={selectedPersona}
+                                    onSelect={selectPersona}
+                                    onCreateCharacter={() => {
+                                        setEditingCharacter(null)
+                                        setPage('character')
+                                    }}
+                                    loading={dataLoading}
+                                />
+                            </SceneChoice>
 
-                </ReadOnlyFieldset>
-                <FormActions
-                    onCancel={handleStudioBack}
-                    submitLabel={editingTemplate ? t('cardVersions.draft.saveButton') : t('creation.adventure.actions.createAdventure')}
-                    isSubmitting={isSubmitting}
-                    disabled={draft.isHistorical || creator.readOnly}
-                    error={saveError}
-                />
+                            <SceneChoice title={sectionById['world'].title} description={sectionById['world'].description}>
+                                <WorldSelector
+                                    worlds={worldChoices}
+                                    selectedId={selectedWorld}
+                                    onSelect={selectWorld}
+                                    onCreateWorld={() => {
+                                        setEditingWorld(null)
+                                        setPage('world')
+                                    }}
+                                    loading={dataLoading}
+                                />
+                            </SceneChoice>
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {guidedRow('opening', sectionById['opening'])}
+                    {guidedRow('stakes', sectionById['stakes'])}
+                    {guidedRow('opposition', sectionById['opposition'])}
+
+                    {guidedRow(
+                        'objectives',
+                        sectionById['objectives'],
+                        // The objectives list leads the row: one field of its count.
+                        { total: 1, labels: objectivesCount > 0 ? [t('creation.adventure.preview.objectives', { count: objectivesCount })] : [] },
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                            <div className="flex flex-col gap-2.5">
+                                <Eyebrow tone="muted">{t('creation.adventure.quickAddObjectives')}</Eyebrow>
+                                <SuggestedAttributes
+                                    presets={OBJECTIVE_PRESETS}
+                                    existingKeys={objectiveKeys}
+                                    onAdd={(preset) =>
+                                        guided.addAttributeWith('objectives', { key: preset.key, value: preset.value ?? '' })
+                                    }
+                                />
+                            </div>
+                            {defaultCategories.map((category) => (
+                                <AttributeList
+                                    key={category.id}
+                                    category={category}
+                                    attributes={guided.attributes[category.id] ?? []}
+                                    onAddAttribute={() => guided.addAttribute(category.id)}
+                                    onUpdateAttribute={(index, field, value) => guided.updateAttribute(category.id, index, field, value)}
+                                    onRemoveAttribute={(index) => guided.removeAttribute(category.id, index)}
+                                />
+                            ))}
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {guidedRow('direction', sectionById['direction'])}
+
+                    {depthRow(
+                        'media',
+                        [imageUrl && t('creation.adventure.depth.rows.media.cover'), themeSongUrl && t('creation.adventure.depth.rows.media.theme')]
+                            .filter(Boolean)
+                            .join(', ') || t('creatorAids.rows.noImage'),
+                        mediaPanel,
+                    )}
+
+                    {depthRow(
+                        'triggers',
+                        triggers.length > 0 ? t('creatorAids.rows.triggers', { count: triggers.length }) : t('creatorAids.rows.noTriggers'),
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                            <TriggersField
+                                values={triggers}
+                                onChange={setTriggers}
+                                label={t('creation.adventure.fieldsForm.triggersLabel')}
+                                helper={t('creation.adventure.fieldsForm.triggersHelper')}
+                                placeholder={t('creation.adventure.fieldsForm.triggersPlaceholder')}
+                            />
+                            <TriggerHints triggers={triggers} hasContent={Boolean(scenario.trim())} />
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {/* The author's own categories are rows of the same list, after the recommended ones. */}
+                    {categoryTail([
+                        t('creation.adventure.depth.suggested.clues'),
+                        t('creation.adventure.depth.suggested.rewards'),
+                        t('creation.adventure.depth.suggested.locations'),
+                        t('creation.adventure.depth.suggested.factions'),
+                    ])}
+                    </CategoryRowGrid>
+                </section>
             </form>
         </CreatorStudio>
         {chatbot}
@@ -832,6 +1071,7 @@ function AdventureCreatorForm() {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
+        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"

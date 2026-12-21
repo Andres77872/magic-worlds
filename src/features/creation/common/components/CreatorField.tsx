@@ -4,7 +4,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { Field, Input, Textarea } from '@/ui/primitives';
+import { useTranslation } from 'react-i18next';
+import { Badge, Field, Input, Textarea } from '@/ui/primitives';
 
 export interface CreatorFieldProps {
     label: string;
@@ -14,6 +15,11 @@ export interface CreatorFieldProps {
     tooltip?: string;
     /** Inline validation error — takes priority over the helper text. */
     error?: ReactNode;
+    /**
+     * A tag after the label, as the essential view shows it: «obligatorio», «obligatoria»
+     * (for a feminine noun) or «opcional». It takes the asterisk's place.
+     */
+    requirement?: 'required' | 'requiredFeminine' | 'optional';
     children: ReactNode;
     className?: string;
 }
@@ -24,13 +30,23 @@ export function CreatorField({
     required = false,
     tooltip,
     error,
+    requirement,
     children,
     className = ''
 }: CreatorFieldProps) {
+    const { t } = useTranslation();
     const labelNode = (
         <>
             {label}
-            {required && <span className="ml-1 text-blood-500">*</span>}
+            {requirement ? (
+                <>
+                    {/* The space keeps the label and its tag apart in the field's accessible name. */}
+                    {' '}
+                    <Badge tone={requirement === 'optional' ? 'neutral' : 'ember'} className="ml-1 px-2 py-0.5 align-middle">
+                        {t(`creatorAids.essentials.${requirement}`)}
+                    </Badge>
+                </>
+            ) : required && <span className="ml-1 text-blood-500">*</span>}
         </>
     );
 

@@ -22,7 +22,7 @@ const meta = {
     action: { control: false },
     children: { control: 'text' },
   },
-  args: { tone: 'info', children: 'Metadata extraction uses AI credits.' },
+  args: { tone: 'info', children: 'Metadata extraction counts toward your daily limit.' },
 } satisfies Meta<typeof Callout>
 
 export default meta
@@ -62,7 +62,7 @@ export const AllTones: Story = {
         Saved metadata is out of date — re-sync to refresh it.
       </Callout>
       <Callout tone="info" icon={<Icon icon={Sparkles} size={14} />}>
-        Metadata extraction uses AI credits.
+        Metadata extraction counts toward your daily limit.
       </Callout>
     </div>
   ),

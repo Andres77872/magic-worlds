@@ -78,6 +78,10 @@ export function llmRecoveryCode(error: unknown): string | null {
 
 /** Copy for request-recovery outcomes and refused admissions that tells the user what another try will do; null otherwise. */
 export function llmRecoveryMessage(error: unknown, t: TFunction): string | null {
-    const code = llmRecoveryCode(error)
-    return code ? t(`llmProfiles.recovery.${code}`) : null
+    // Some media jobs return lowercase codes. Normalize only the display lookup.
+    const raw = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    const code = typeof raw === 'string' ? raw.toUpperCase() : ''
+    if (code === 'INSUFFICIENT_CREDITS') return t('llmProfiles.recovery.CREDIT_SOURCE_INSUFFICIENT')
+    if (CODES.has(code)) return t(`llmProfiles.recovery.${code}`)
+    return code.startsWith('CREDIT_') ? t('accountCredits.unavailable') : null
 }

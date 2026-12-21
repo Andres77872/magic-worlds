@@ -554,7 +554,7 @@ describe.each(KINDS)('useAssistant (%s): send + streaming', (kind) => {
         await act(async () => { await result.current.send('Generate it') })
 
         expect(result.current.turns).toHaveLength(0)
-        expect(result.current.notice).toMatchObject({ kind: 'error', message: 'AI generation credit limit reached.', canRetry: false })
+        expect(result.current.notice).toMatchObject({ kind: 'error', message: 'You reached the daily limit for this activity.', canRetry: false })
     })
 
     it('takes back text that was only a preamble, then streams the reply', async () => {
@@ -1320,6 +1320,24 @@ describe('turns the server would refuse', () => {
         expect(second[3].requestId).not.toBe(first[3].requestId)
         expect(first[1]).toMatchObject({ current: { name: 'Saltmarsh lore' } })
         expect(second[1]).toMatchObject({ current: { name: 'Edited' } })
+    })
+
+    it.each([
+        ['CARD_DESCRIPTION_REQUIRED', 'The assistant left the new card without a description, so nothing was created. Ask it to write one, or type it yourself.'],
+        ['CARD_NAME_REQUIRED', 'The assistant left the new card without a name, so nothing was created. Ask it for one, or type it yourself.'],
+    ])('says what the new card lacks when the assistant tries to create it without (%s)', async (code, copy) => {
+        const stream = controllableStream()
+        const { result } = setup('card')
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Make me a world') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        await act(async () => {
+            stream.emit!({ type: 'user_message', user_message: message({ message_id: 9, content: 'Make me a world' }) })
+            stream.emit!({ type: 'error', status_code: 422, error: { code } })
+            stream.resolve!()
+            await sending
+        })
+        expect(result.current.notice).toMatchObject({ kind: 'error', message: copy })
     })
 
     it('keeps the frozen request for an action the model got wrong after the message was accepted', async () => {

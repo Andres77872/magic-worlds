@@ -16,6 +16,8 @@ export interface Adventure {
     draft?: { templateId: string; personaId: string; snapshotEdited?: boolean }
     /** Keeps the mounted interaction stable when the server assigns an id. */
     draftId?: string
+    /** Template only: the title it is saved under. Lists show the premise (`scenario`). */
+    name?: string
     scenario: string
     /** The player's persona (protagonist). Embedded snapshot on templates. */
     persona?: Character

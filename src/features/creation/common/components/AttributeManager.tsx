@@ -71,7 +71,7 @@ export function AttributeManager({
                         </Button>
                     }
                 />
-                {subtitle && <p className="font-narrative text-sm text-parchment-400">{subtitle}</p>}
+                {subtitle && <p className="font-narrative text-label text-parchment-400">{subtitle}</p>}
             </div>
 
             {showAddCategory && (

@@ -23,7 +23,7 @@ export function PortraitReview({ review, run, disabled, inputs }: Props) {
     return <Modal open title={t('imageProfiles.portrait.title')} size="md" onClose={cancel} footer={<>
         <Button variant="ghost" onClick={cancel}>{t('common.cancel')}</Button>
         {valid && <Button variant="arcane" onClick={() => confirm(run)}>
-            {t('imageProfiles.portrait.send', { price: t('accountCredits.price', { amount: estimate.quote?.max_credits }) })}
+            {t('imageProfiles.portrait.send')}
         </Button>}
     </>}>
         {valid ? <div className="space-y-4 text-body text-parchment-200 wrap-anywhere">

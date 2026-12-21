@@ -8,7 +8,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
-        docs: { description: { component: 'One image profile at a glance: catalog model and provider, price per image (credits, or the user’s own key), tuned settings, custom fields and availability. Arcane marks app profiles (platform key); ember marks personal profiles and the default.' } },
+        docs: { description: { component: 'One image profile at a glance: catalog model and provider, key source, tuned settings, custom fields and availability. Arcane marks app profiles (platform key); ember marks personal profiles and the default.' } },
     },
     decorators: [Story => <div className="max-w-sm"><Story /></div>],
     argTypes: { profile: { control: false }, onEdit: { action: 'edit' }, onArchive: { action: 'archive' }, onMakeDefault: { action: 'make default' } },

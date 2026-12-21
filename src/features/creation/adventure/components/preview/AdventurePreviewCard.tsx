@@ -37,7 +37,7 @@ export function AdventurePreviewCard({ title, scenario, cast, persona, world, ob
                 <Portrait name={title} src={resolveMediaUrl(imageUrl)} height={150}>
                     <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-4">
                         <Eyebrow tone="ember">{t('creation.adventure.preview.nowPlaying')}</Eyebrow>
-                        <h3 className="m-0 line-clamp-2 font-display text-xl font-semibold leading-tight text-parchment-50">
+                        <h3 className="m-0 line-clamp-2 font-display text-h3 font-semibold leading-tight text-parchment-50">
                             {title || t('creation.adventure.preview.untitled')}
                         </h3>
                         {world && (
@@ -50,7 +50,7 @@ export function AdventurePreviewCard({ title, scenario, cast, persona, world, ob
                 </Portrait>
 
                 <div className="flex flex-col gap-4 p-4">
-                    <p className="line-clamp-4 font-narrative text-sm leading-relaxed text-parchment-200">
+                    <p className="line-clamp-4 font-narrative text-label leading-relaxed text-parchment-200">
                         {scenario.trim() || <span className="italic text-parchment-400">{t('creation.adventure.preview.setOpeningScene')}</span>}
                     </p>
 
@@ -63,7 +63,7 @@ export function AdventurePreviewCard({ title, scenario, cast, persona, world, ob
                                 <span className="relative inline-flex">
                                     <Avatar name={persona.name} size={36} ring="ember" />
                                     <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2">
-                                        <Badge tone="ember" className="px-1.5 py-0 text-[9px] leading-tight">
+                                        <Badge tone="ember" className="px-1.5 py-0 text-micro leading-tight">
                                             {t('creation.adventure.preview.you')}
                                         </Badge>
                                     </span>
@@ -73,7 +73,7 @@ export function AdventurePreviewCard({ title, scenario, cast, persona, world, ob
                                 <Avatar key={m.id} name={m.name} size={36} />
                             ))}
                             {cast.length === 0 && !persona && (
-                                <span className="font-narrative text-xs italic text-parchment-400">{t('creation.adventure.preview.noCastChosen')}</span>
+                                <span className="font-narrative text-caption italic text-parchment-400">{t('creation.adventure.preview.noCastChosen')}</span>
                             )}
                         </div>
                     </div>

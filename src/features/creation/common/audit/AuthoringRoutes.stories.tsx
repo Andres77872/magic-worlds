@@ -41,6 +41,7 @@ export const AdventureEdit: Story = { args: { route: 'adventure' } }
 export const AdventureNew: Story = { args: { route: 'adventure', editing: false } }
 export const LorebookEdit: Story = { args: { route: 'lorebook' } }
 export const LorebookNew: Story = { args: { route: 'lorebook', editing: false } }
+export const LorebookInAppShell: Story = { args: { route: 'lorebook', inAppShell: true } }
 export const LorebookGallery: Story = { args: { route: 'lorebooks' } }
 export const LorebookGalleryEmpty: Story = { args: { route: 'lorebooks', state: 'empty' } }
 export const LorebookGalleryError: Story = { args: { route: 'lorebooks', state: 'error' } }

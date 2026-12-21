@@ -115,6 +115,22 @@ it('requires a choice when there are several candidates without defaults', async
     expect(startCharacterChat).not.toHaveBeenCalled()
 })
 
+it('asks a new role for its description before it can be saved', async () => {
+    setup()
+    const save = await screen.findByRole('button', { name: 'Save my role' })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Rain' } })
+    fireEvent.change(screen.getByLabelText('Species or ancestry'), { target: { value: 'Human' } })
+    // Name and species were enough before; the server refuses a new card without a description.
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: '   ' } })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A courier who knows every back road.' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        role: 'persona', name: 'Rain', race: 'Human', description: 'A courier who knows every back road.',
+    })))
+})
+
 it('does not confuse a malformed save with a valid role or discard the edited fields', async () => {
     setup([friend])
     createCharacter.mockResolvedValueOnce({ ...friend, id: 'wrong-type' })

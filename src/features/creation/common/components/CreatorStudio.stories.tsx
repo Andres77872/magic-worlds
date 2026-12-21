@@ -1,11 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ScrollText, Tags, User } from 'lucide-react'
-import { Button, Field, Icon, Input, Textarea } from '@/ui/primitives'
+import { Badge, Disclosure, Field, Input, Textarea } from '@/ui/primitives'
 import { Card } from '@/ui/components/lists/Card'
 import { Tag } from '@/ui/primitives'
-import { CreatorStudio } from './CreatorStudio'
-import { StudioSection } from './StudioSection'
-import { StudioSectionNav } from './StudioSectionNav'
+import { CategoryRowGrid } from './CategoryRowGrid'
+import { CreatorEssentials, CreatorStudio } from './CreatorStudio'
+import { FormActions } from './FormActions'
 import { StudioPreviewDock } from './StudioPreviewDock'
 
 const meta = {
@@ -14,61 +13,55 @@ const meta = {
   tags: ['autodocs'],
   parameters: {
     layout: 'fullscreen',
-    docs: { description: { component: 'The shared two-pane shell for every creator: header (eyebrow + title + Back + Save) over an editor column (sticky section nav + the caller\'s form) and a sticky live-preview pane. Entity-agnostic — it does not own the form.' } },
+    docs: {
+      description: {
+        component:
+          'The shared shell of every card creator: the workspace bar Chara Studio and the lorebook studio draw (back, the card, its state, the actions) over the caller\'s form. `CreatorEssentials` puts the live preview beside the essentials; the category rows under them take the whole width. While the copilot is open, its column takes the right side and the preview moves into it, one tab away. Entity-agnostic: it does not own the form.',
+      },
+    },
   },
   argTypes: {
-    eyebrow: { control: 'text' },
     title: { control: 'text' },
     isLoading: { control: 'boolean' },
-    icon: { control: false },
     onBack: { control: false },
+    status: { control: false },
     headerActions: { control: false },
-    nav: { control: false },
+    notices: { control: false },
     preview: { control: false },
+    side: { control: false },
     children: { control: false },
   },
   args: {
-    eyebrow: 'Creation',
-    title: 'Create character',
-    icon: <Icon icon={User} size={28} />,
+    title: 'New character',
     isLoading: false,
     onBack: () => {},
-    headerActions: (
-      <Button variant="primary" form="demo-form" type="submit">
-        Create
-      </Button>
-    ),
-    nav: (
-      <StudioSectionNav
-        items={[
-          { id: 'identity', label: 'Identity', icon: User },
-          { id: 'attributes', label: 'Attributes', icon: Tags },
-          { id: 'backstory', label: 'Backstory', icon: ScrollText },
-        ]}
-      />
-    ),
+    status: <Badge tone="neutral">Not saved</Badge>,
     preview: (
       <StudioPreviewDock>
-        <Card title="Lyra Dawnwhisper" subtitle={<Tag>Half-elf</Tag>}>
-          <div className="font-narrative text-sm italic text-parchment-400">Charisma: 17 • Dexterity: 14</div>
+        <Card title="Isolde Brasa" subtitle={<Tag>Smith</Tag>}>
+          <div className="font-narrative text-caption italic text-parchment-400">A smith with ash-coloured braids.</div>
         </Card>
       </StudioPreviewDock>
     ),
     children: (
-      <form id="demo-form" className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
-        <StudioSection id="identity" icon={User} title="Identity" description="Who steps into the scene?">
-          <Field label="Name"><Input placeholder="Lyra Dawnwhisper" /></Field>
-          <Field label="Race"><Input placeholder="Half-elf" /></Field>
-        </StudioSection>
-        <StudioSection id="attributes" icon={Tags} title="Attributes" description="Details that shape how your character acts.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Strength"><Input placeholder="A practiced swordswoman" /></Field>
-            <Field label="Vulnerability"><Input placeholder="Trust comes slowly" /></Field>
-          </div>
-        </StudioSection>
-        <StudioSection id="backstory" icon={ScrollText} title="Backstory">
-          <Field label="History"><Textarea placeholder="A line that sets the scene…" rows={4} /></Field>
-        </StudioSection>
+      <form id="demo-form" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
+        <CreatorEssentials>
+          <Field label="Name" htmlFor="demo-name"><Input id="demo-name" placeholder="Isolde Brasa" /></Field>
+          <Field label="Description" htmlFor="demo-description">
+            <Textarea id="demo-description" rows={3} placeholder="How they look, how they behave, what they want." />
+          </Field>
+          <FormActions hint="A name and a description are enough to save and chat." submitLabel="Create character" isSubmitting={false} disabled={false} error={null} />
+        </CreatorEssentials>
+        <section className="mt-2 flex flex-col gap-2 border-t border-line-faint pt-3.5">
+          <CategoryRowGrid>
+            <Disclosure title="Motivation" summary={<span className="font-mono">0 of 7</span>}>
+              <Field label="What they want" htmlFor="demo-want"><Input id="demo-want" /></Field>
+            </Disclosure>
+            <Disclosure title="Portrait and theme" summary={<span className="font-mono">no image</span>}>
+              <p className="text-caption text-parchment-300">The portrait and the theme song.</p>
+            </Disclosure>
+          </CategoryRowGrid>
+        </section>
       </form>
     ),
   },

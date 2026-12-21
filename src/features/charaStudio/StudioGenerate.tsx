@@ -128,7 +128,6 @@ export function StudioGenerate({ buttonRef, studio, profile, request, ratio, ins
         <Button ref={buttonRef} variant="arcane" full className="h-auto min-h-11 whitespace-normal" disabled={blocked || !studio.name.trim()} iconLeft={<Icon icon={WandSparkles} size={17} />}
             onClick={() => order.begin(run)}>
             {stage ? t('imageGeneration.stages.' + stage) : !previous && actionLabel ? actionLabel : t(label)}
-            {!stage && amount != null && !profile.blocked && !recovering && ' · ' + t('accountCredits.price', { amount })}
         </Button>
         <div aria-live="polite" className="space-y-1 text-caption text-parchment-300">
             {!stage && amount != null && <span>{ratio} · {count ? t('charaStudio.inputCount', { n: count }) : t('charaStudio.textOnly')}</span>}

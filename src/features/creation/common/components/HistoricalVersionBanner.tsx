@@ -21,10 +21,10 @@ export function HistoricalVersionBanner({ versionNumber, onRestore, busy = false
             <div className="flex min-w-0 items-start gap-2.5">
                 <Icon icon={History} size={18} className="mt-0.5 shrink-0 text-ember-300" />
                 <div className="min-w-0">
-                    <p className="font-ui text-sm font-semibold text-parchment-100">
+                    <p className="font-ui text-label font-semibold text-parchment-100">
                         {t('cardVersions.historical.banner', { number: versionNumber })}
                     </p>
-                    <p className="font-narrative text-xs text-parchment-400">{t('cardVersions.historical.bannerHint')}</p>
+                    <p className="font-narrative text-caption text-parchment-400">{t('cardVersions.historical.bannerHint')}</p>
                 </div>
             </div>
             <Button variant="primary" size="sm" onClick={onRestore} disabled={busy}>

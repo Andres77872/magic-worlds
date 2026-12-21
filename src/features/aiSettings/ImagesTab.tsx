@@ -39,7 +39,7 @@ export function ImagesTab() {
                 <ImageModelPicker variant="field" className="min-w-0 sm:flex-1" />
             </div>
             {list && <p role="status" className="max-w-[72ch] font-ui text-caption text-parchment-300">
-                {inherited && <>{t('chatImages.visual.inherited', { name: inherited.name })} {t(chatReferenceHint(inherited), { count: inherited.reference_scene_credits ?? 0 })} </>}
+                {inherited && <>{t('chatImages.visual.inherited', { name: inherited.name })} {t(chatReferenceHint(inherited))} </>}
                 {t('chatImages.visual.pickPersonal')}
             </p>}
         </section>

@@ -1,7 +1,11 @@
 /**
- * World creator — a guided "Creator Studio": create mode opens on a template
- * gallery (starting frames + empty card), then a two-pane editor of guided
- * scene-setting fields that serialize into the unchanged API payload.
+ * World creator. Create mode opens on three ways in (have the card written from
+ * a sentence, start blank, start from a template). The editor then shows the
+ * essentials — a name and a description are enough to create the world — over a
+ * list of optional categories that stay closed until opened. A recommended
+ * category the author does not use can be hidden and brought back, and
+ * categories of their own are rows of the same list. Everything serializes into
+ * the unchanged API payload.
  *
  * Place type is stored exactly in the `Setting / Place type` category
  * attribute; it is editor state, not a top-level API field.
@@ -10,7 +14,7 @@
 import type { FormEvent, KeyboardEvent } from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Globe, Sparkles } from 'lucide-react'
+import { Save } from 'lucide-react'
 import type { World } from '@/shared'
 import {
     CUSTOM_WORLD_PLACE_TYPE,
@@ -26,17 +30,16 @@ import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { WorldCardResponse } from '@/shared/types/aiCard.types'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
-import { Button, Eyebrow, Icon, Select, SuggestInput } from '@/ui/primitives'
+import { Badge, Button, Callout, Icon, Select, SuggestInput } from '@/ui/primitives'
 import {
     CreatorStudio,
-    StudioSection,
-    StudioSectionNav,
+    CreatorEssentials,
+    CategoryRowGrid,
     StudioPreviewDock,
-    SuggestedAttributes,
+    CardDepthHeader,
     CreatorField,
     CreatorInput,
     CreatorTextarea,
-    AttributeManager,
     AssistantChatbot,
     cardAssistantAdapter,
     SavedCardGenerator,
@@ -51,28 +54,36 @@ import {
     CreationDestination,
     OrganizationWarningNotice,
     ReadOnlyFieldset,
-    type StudioNavItem,
-    type AttributePreset,
+    guidedInput,
+    toReviewItems,
+    useCategoryRows,
+    RestoredCopyNotice,
+    useGeneratedCardDiscard,
+    useAssistantColumn,
 } from '../../common/components'
 import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
-    GuidedSection,
     UseExampleLink,
     readCategoryAttribute,
+    savedNameOwners,
     useCardDraft,
     isDraftChanged,
+    reviewCard,
     useCardEditorRoute,
     useCreatorWorkspace,
+    cardMinimumErrorKey,
+    cardMinimumField,
     workspaceSaveErrorKey,
     useDirtyPayload,
     useGuidedCard,
+    useNewCardJournal,
     type CardTemplate,
 } from '../../common/engine'
-import { buildCardEditHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
-import { CreatorIntro, TemplateGallery } from '../../common/templates'
+import { CreatorEntry, CreatorIntro } from '../../common/templates'
 import {
     PLACE_TYPE_MIRROR,
     getGenreOptions,
@@ -81,27 +92,15 @@ import {
     getWorldSections,
     placeTypeMirror,
 } from '../fields'
-import {
-    WORLD_GALLERY_HEADING_KEY,
-    WORLD_GALLERY_SUBHEADING_KEY,
-    WORLD_TEMPLATE_PLACE_TYPE,
-    WORLD_TEMPLATES,
-} from '../templates'
+import { WORLD_TEMPLATE_PLACE_TYPE, WORLD_TEMPLATES } from '../templates'
+import { worldDepth, worldReview, type WorldNextStep } from '../worldDepth'
 import { WorldPreviewCard } from './WorldPreviewCard'
 
-// One-click presets for the default "Details" category.
-const DETAIL_PRESETS: AttributePreset[] = [
-    { key: 'Climate' },
-    { key: 'Terrain' },
-    { key: 'Government' },
-    { key: 'Magic' },
-    { key: 'Technology' },
-    { key: 'Religion' },
-    { key: 'Laws & Taboos' },
-    { key: 'Currency' },
-]
+/** The recommended categories under the essentials. Each is a row that stays closed until opened. */
+type WorldRow = 'atmosphere' | 'powers' | 'pressure' | 'secrets' | 'ground' | 'media' | 'triggers'
 
 const FORM_ID = 'world-form'
+const NO_DEFAULT_CATEGORIES: AttributeCategory[] = []
 
 const DESCRIPTION_GHOST =
     'A drowned kingdom of a hundred islands where the tide decides the map. Ferrymen are the real nobility, and every island keeps a bell to ring when the fog brings more than weather.'
@@ -131,10 +130,12 @@ function initialPlaceType(world: World | null | undefined): string {
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function WorldCreator() {
     const { workspaceEpoch } = useWorkspace()
-    return <WorldCreatorForm key={workspaceEpoch} />
+    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    const [formEpoch, setFormEpoch] = useState(0)
+    return <WorldCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
 
-function WorldCreatorForm() {
+function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const { t } = useTranslation()
     const { goBack, cardEdit, replaceHash } = useNavigation()
     const { editingWorld, setEditingWorld, loadData } = useData()
@@ -142,13 +143,6 @@ function WorldCreatorForm() {
     // Workspace R1: new cards save to the captured origin; existing ones stay in their own workspace.
     const creator = useCreatorWorkspace(editingWorld)
     const routeHasId = cardEdit?.cardType === 'world' && Boolean(cardEdit.cardId)
-
-    // One minimal default category; users add details here or create more groups.
-    // `id`/`name` are saved-card data; the description is display copy.
-    const defaultCategories = useMemo<AttributeCategory[]>(
-        () => [{ id: 'details', name: 'Details', type: 'detail', description: t('creation.world.detailsCategory.description') }],
-        [t],
-    )
 
     const worldFields = useMemo(() => getWorldFields(t), [t])
     const worldSections = useMemo(() => getWorldSections(t), [t])
@@ -165,18 +159,23 @@ function WorldCreatorForm() {
     // Card id resolved at save time, so theme persistence never races `editingWorld` state.
     const savedIdRef = useRef<string | null>(editingWorld?.id ?? null)
     const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
+    const column = useAssistantColumn()
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [assistantApplied, setAssistantApplied] = useState(false)
+    // The card the AI created in this visit: it is already saved, so it can be discarded.
+    const [generatedId, setGeneratedId] = useState<string | null>(null)
     // Requested initial collections deleted while a generated card was saved (normally empty).
     const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingWorld ? null : undefined)
 
+    // No built-in free-form category: details the author adds are categories of their own, and
+    // a stored "Details" group opens as one.
     const guided = useGuidedCard({
         fields: worldFields,
-        defaults: defaultCategories,
+        defaults: NO_DEFAULT_CATEGORIES,
         entity: editingWorld,
         mirrors: [
             {
@@ -189,29 +188,42 @@ function WorldCreatorForm() {
 
     // Per-field blur tracking gives early feedback; submit (`touched`) still
     // flags every untouched required field at once.
-    const [touchedFields, setTouchedFields] = useState<{ name?: boolean; placeType?: boolean; type?: boolean }>({})
-    const markFieldTouched = (field: 'name' | 'placeType' | 'type') =>
+    const [touchedFields, setTouchedFields] = useState<{ name?: boolean; description?: boolean }>({})
+    const markFieldTouched = (field: 'name' | 'description') =>
         setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
 
+    // A new world needs a name and a description. A world that already exists may have been
+    // saved without a description: it gets a nudge, never a refusal.
     const nameError = (touched || touchedFields.name) && !name.trim() ? t('creation.world.validation.nameRequired') : undefined
-    const placeTypeError = (touched || touchedFields.placeType) && !placeType.trim() ? t('creation.world.validation.placeTypeRequired') : undefined
-    const typeError = (touched || touchedFields.type) && !type.trim() ? t('creation.world.validation.genreRequired') : undefined
+    const descriptionError = !editingWorld && (touched || touchedFields.description) && !description.trim()
+        ? t('creation.world.validation.descriptionRequired')
+        : undefined
     const selectedPlaceTypeOption = worldPlaceTypeOptionValue(placeType)
-
-    const detailKeys = useMemo(
-        () => (guided.attributes['details'] || []).map((row) => row.key.toLowerCase()),
-        [guided.attributes],
-    )
-
-    const navItems = useMemo<StudioNavItem[]>(
-        () => worldSections.map((section) => ({ id: section.id, label: String(section.title), icon: section.icon! })),
-        [worldSections],
-    )
 
     const sectionById = useMemo(() => Object.fromEntries(worldSections.map((s) => [s.id, s])), [worldSections])
 
+    // The names the built-in categories save under, each with the row title the author sees.
+    const nameOwners = useMemo(() => {
+        const owners = savedNameOwners(worldFields, worldSections, NO_DEFAULT_CATEGORIES, '')
+        // The place type is saved in a category of its own.
+        owners.set(PLACE_TYPE_MIRROR.group.toLowerCase(), t('creation.world.fieldsForm.placeTypeLabel'))
+        return owners
+    }, [worldFields, worldSections, t])
+
+    const formRef = useRef<HTMLFormElement>(null)
+    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
+    const rows = useCategoryRows({
+        cardType: 'world',
+        formRef,
+        guided,
+        fields: worldFields,
+        nameOwners,
+        readOnly: creator.readOnly,
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     /** Re-seed the form fields from a card body (published, draft, or restored version). */
-    const hydrateFromCardBody = (card: WorldCardResponse) => {
+    const hydrateFromCardBody = (card: WorldCardResponse, { keepDirty = false }: { keepDirty?: boolean } = {}) => {
         setName(card.name ?? '')
         setPlaceType(readWorldPlaceType(card))
         setType(card.type ?? '')
@@ -221,8 +233,9 @@ function WorldCreatorForm() {
         setThemeSongUrl(card.theme_song_url)
         // The Setting/Place type mirror overrides the place type set above when present.
         guided.hydrateFrom(card, { preserveActive: true })
-        // The hydrated body is the persisted state — re-baseline dirty tracking.
-        markClean()
+        // The hydrated body is the persisted state — re-baseline dirty tracking. A body that was
+        // never saved (what the author had written before a reload) stays unsaved work.
+        if (!keepDirty) markClean()
     }
 
     // Deep-link / refresh: when the URL carries `?card=<id>` but no card is in memory, fetch it and
@@ -239,7 +252,6 @@ function WorldCreatorForm() {
         onDraftLoaded: (body) => hydrateFromCardBody(body as unknown as WorldCardResponse),
         workspaceId: creator.cardWorkspaceId,
     })
-    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
 
     /** Build the create/update payload from current form state. */
     const buildPayload = () => ({
@@ -254,7 +266,22 @@ function WorldCreatorForm() {
 
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
-    const { dirty, markClean } = useDirtyPayload(JSON.stringify(buildPayload()))
+    const payloadJson = JSON.stringify(buildPayload())
+    const { dirty, markClean } = useDirtyPayload(payloadJson)
+    // A card that does not exist yet is kept in the tab, so a reload brings it back.
+    const journal = useNewCardJournal({
+        cardType: 'world',
+        workspaceId: creator.origin?.workspaceId ?? null,
+        active: !editingWorld && !routeHasId && !bootstrapping,
+        dirty,
+        payload: payloadJson,
+        form: { template: template?.id ?? null },
+        onRestore: (copy) => {
+            hydrateFromCardBody(copy.payload as unknown as WorldCardResponse, { keepDirty: true })
+            setTemplate(WORLD_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+        },
+        onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
+    })
     const guard = useUnsavedChangesGuard({ when: dirty })
 
     /**
@@ -268,9 +295,9 @@ function WorldCreatorForm() {
             openLoginModal()
             throw new Error(t('creation.world.validation.loginToContinue'))
         }
-        if (!name.trim() || !type.trim() || !placeType.trim()) {
+        if (!name.trim() || (!editingWorld && !description.trim())) {
             setTouched(true)
-            throw new Error(t('creation.world.validation.fieldsForTheme'))
+            throw new Error(t('creation.world.validation.nameAndDescriptionForTheme'))
         }
         if (editingWorld) {
             // The card already exists — media generation only needs its id. Authored edits stay
@@ -336,10 +363,9 @@ function WorldCreatorForm() {
         }
     }
 
-    // Portrait + theme generators, docked under the live preview card.
+    // Portrait + theme generators, inside the "Portrait and theme" row.
     const mediaPanel = (
         <MediaStudioSection
-            layout="compact"
             cardType="world"
             noun="world"
             template={{
@@ -375,7 +401,11 @@ function WorldCreatorForm() {
             return
         }
         setTouched(true)
-        if (!name || !type || !placeType.trim()) return
+        const nameGiven = Boolean(name.trim())
+        if (!nameGiven || (!editingWorld && !description.trim())) {
+            rows.goToField(nameGiven ? '#world-description' : '#world-name')
+            return
+        }
 
         setIsSubmitting(true)
         setSaveError(null)
@@ -423,8 +453,13 @@ function WorldCreatorForm() {
             // user can retry. Transient backend outages get reassuring copy.
             const transient = error instanceof ApiError && error.isTransient
             const workspaceError = workspaceSaveErrorKey(error)
+            // The server refused the new card for a blank name or description: say which and go there.
+            const missing = cardMinimumField(error)
+            if (missing) rows.goToField(`#world-${missing}`)
             setSaveError(
-                workspaceError
+                missing
+                    ? t(cardMinimumErrorKey(missing))
+                    : workspaceError
                     ? t(workspaceError)
                     : transient
                     ? t('creation.world.save.transient')
@@ -445,6 +480,7 @@ function WorldCreatorForm() {
         setOrganizationWarnings(meta?.organizationWarnings ?? [])
         setEditingWorld(applied)
         const newId = card.id || card.uuid || null
+        if (!editingWorld) setGeneratedId(newId)
         savedIdRef.current = newId
         if (newId) replaceHash(buildCardEditHash('world', newId))
         // An edit of the saved card went into its draft: hold that draft's stamp, or the next
@@ -469,6 +505,27 @@ function WorldCreatorForm() {
         }
     }
 
+    const discard = useGeneratedCardDiscard({
+        cardId: generatedId && generatedId === editingWorld?.id && !draft.isHistorical ? generatedId : null,
+        cardName: name.trim() || t('creation.world.untitled'),
+        readOnly: creator.readOnly,
+        deleteCard: (id) => creator.cardClient().deleteWorld(id),
+        onDiscarded: () => {
+            setEditingWorld(null)
+            // The card is gone: nothing here is left to lose, and its address goes with it.
+            guard.skip(() => replaceHash(pageHash('world')))
+            void loadData({ silent: true })
+            onStartOver()
+        },
+        onError: (message) => setDraftToast({ tone: 'error', message }),
+    })
+    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
+    const startOver = () =>
+        guard.confirm(() => {
+            journal.clear()
+            onStartOver()
+        })
+
     const handleBack = () => {
         guard.confirm(() => {
             setEditingWorld(null)
@@ -477,7 +534,7 @@ function WorldCreatorForm() {
         })
     }
 
-    /** Back from the form: to the gallery while creating, to the library otherwise. */
+    /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingWorld && template !== undefined) {
             setTemplate(undefined)
@@ -502,9 +559,96 @@ function WorldCreatorForm() {
 
     const firstClass = template?.firstClassExamples ?? {}
 
+    const depthFacts = { name, description, values: guided.values }
+    const depth = worldDepth(depthFacts)
+    const stepActions: Record<WorldNextStep, (() => void) | undefined> = {
+        name: () => rows.goToField('#world-name'),
+        description: () => rows.goToField('#world-description'),
+        describeMore: () => rows.goToField('#world-description'),
+        conflict: () => rows.goToField(guidedInput('conflict.active'), 'pressure', 'conflict.active'),
+        ground: () => rows.goToField(guidedInput('scenes.todo'), 'ground', 'scenes.todo'),
+        power: () => rows.goToField(guidedInput('factions.ruling'), 'powers', 'factions.ruling'),
+        secret: () => rows.goToField(guidedInput('secrets.truth'), 'secrets', 'secrets.truth'),
+        done: undefined,
+    }
+    // The review gathers what the card is missing. Each fix takes the author to the field, like the next step.
+    const review = toReviewItems(
+        t,
+        reviewCard({ name, description, triggers, categories: rows.ownCategories() }, worldReview(depthFacts)),
+        {
+            noName: stepActions.name,
+            noDescription: stepActions.description,
+            shortDescription: stepActions.describeMore,
+            broadTrigger: (finding) => setTriggers((current) => current.filter((trigger) => trigger !== finding.ref)),
+            noConflict: stepActions.conflict,
+            nothingToDo: stepActions.ground,
+            emptyCategory: (finding) => rows.goToCategory(finding.ref ?? ''),
+            emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
+        },
+        { what: 'description', readOnly: creator.readOnly },
+    )
+
+    const { sectionHasData } = rows
+    const { row: depthRow, guidedRow, tail: categoryTail } = rows.list<WorldRow>({
+        order: ['atmosphere', 'powers', 'pressure', 'secrets', 'ground', 'media', 'triggers'],
+        titles: {
+            atmosphere: sectionById['atmosphere'].title,
+            powers: sectionById['powers'].title,
+            pressure: sectionById['pressure'].title,
+            secrets: sectionById['secrets'].title,
+            ground: sectionById['ground'].title,
+            media: t('creation.world.depth.rows.media.title'),
+            triggers: sectionById['triggers'].title,
+        },
+        // A category that holds something is never hidden, so each row says whether it does.
+        hasData: {
+            atmosphere: sectionHasData(sectionById['atmosphere']),
+            powers: sectionHasData(sectionById['powers']),
+            pressure: sectionHasData(sectionById['pressure']),
+            secrets: sectionHasData(sectionById['secrets']),
+            ground: sectionHasData(sectionById['ground']),
+            media: Boolean(imageUrl || themeSongUrl),
+            triggers: triggers.length > 0,
+        },
+    })
+
+    // A new world is created from the essentials alone, so its create row sits right under them.
+    const formActions = (
+        <FormActions
+            hint={t('creatorAids.essentials.cta.world')}
+            submitLabel={t('creation.world.actions.createWorld')}
+            isSubmitting={isSubmitting}
+            disabled={draft.isHistorical || creator.readOnly}
+            error={saveError}
+        />
+    )
+    const draftControls = (part: 'status' | 'actions') => (
+        <CardDraftControls
+            part={part}
+            cardType="world"
+            cardId={editingWorld?.id ?? null}
+            cardName={name.trim() || t('creation.world.untitled')}
+            draft={draft}
+            onHydrate={(body) => hydrateFromCardBody(body as unknown as WorldCardResponse)}
+            onDraftSaved={(body) => markClean(JSON.stringify(body))}
+            onPublished={() => {
+                void loadData({ silent: true })
+            }}
+            disabled={isSubmitting}
+            workspaceId={creator.cardWorkspaceId}
+            readOnly={creator.readOnly}
+        />
+    )
+    const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
+
+    // The entry has no column: the assistant opens over the page there.
+    const onEntry = template === undefined && !editingWorld && !routeHasId
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
+            sideHost={onEntry ? undefined : column.sideHost}
+            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
+            onOpenChange={column.onOpenChange}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
@@ -524,7 +668,7 @@ function WorldCreatorForm() {
     )
 
     // Deep-link / refresh: while the card behind `?card=<id>` loads, show a spinner instead of
-    // flashing the "create" template gallery (its useState mounted empty before the fetch lands).
+    // flashing the "create" entry (its useState mounted empty before the fetch lands).
     if (bootstrapping || (routeHasId && !editingWorld)) {
         return (
             <div className="flex min-h-full flex-1 items-center justify-center">
@@ -534,30 +678,35 @@ function WorldCreatorForm() {
     }
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
-    // gallery → form transition never remounts an in-flight conversation.
-    // The template gallery is the true "create" entry — only when there's no card and no route id.
-    if (template === undefined && !editingWorld && !routeHasId) {
+    // entry → form transition never remounts an in-flight conversation.
+    // The entry (three ways in) shows only when there's no card and no route id.
+    if (onEntry) {
         return (
             <>
-                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.world.createTitle')} icon={<Icon icon={Sparkles} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
-                    <TemplateGallery
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creatorAids.bar.newTitle.world')} onBack={handleBack} destination={destination}>
+                    <CreatorEntry
+                        heading={t('creatorAids.entry.question.world')}
+                        subheading={t('creatorAids.entry.sub.world')}
+                        generator={
+                            <ReadOnlyFieldset disabled={creator.readOnly}>
+                                <SavedCardGenerator
+                                    className=""
+                                    cardType="world"
+                                    label={t('creatorAids.entry.question.world')}
+                                    example={t('creatorAids.entry.example.world')}
+                                    generate={(description, options) => creator.newCardClient().createWorldAI(description, options)}
+                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
+                                    isAuthenticated={isAuthenticated}
+                                    onAuthRequired={openLoginModal}
+                                />
+                            </ReadOnlyFieldset>
+                        }
+                        // Blank keeps the standard fields ready inside their rows; nothing is filled in.
+                        onBlank={() => setTemplate(null)}
+                        blankHint={t('creation.world.entry.blankHint')}
                         templates={WORLD_TEMPLATES}
-                        fields={worldFields}
-                        noun="world"
-                        heading={t(WORLD_GALLERY_HEADING_KEY)}
-                        subheading={t(WORLD_GALLERY_SUBHEADING_KEY)}
                         onPick={pickTemplate}
-                        onSkip={() => setTemplate(null)}
                     />
-                    <ReadOnlyFieldset disabled={creator.readOnly}>
-                        <SavedCardGenerator
-                            cardType="world"
-                            generate={(description, options) => creator.newCardClient().createWorldAI(description, options)}
-                            onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                            isAuthenticated={isAuthenticated}
-                            onAuthRequired={openLoginModal}
-                        />
-                    </ReadOnlyFieldset>
                 </CreatorIntro>
                 {chatbot}
                 <ConfirmDialog
@@ -576,46 +725,33 @@ function WorldCreatorForm() {
         <>
         <CreatorStudio
             assistantRef={setAssistantHost}
-            title={editingWorld ? t('creation.world.editTitle') : t('creation.world.createTitle')}
-            icon={<Icon icon={Sparkles} size={28} />}
+            side={column.side}
+            title={editingWorld ? name.trim() || t('creation.world.editTitle') : t('creatorAids.bar.newTitle.world')}
             onBack={handleStudioBack}
             isLoading={isSubmitting}
-            destination={editingWorld ? undefined : <CreationDestination origin={creator.origin} />}
-            nav={<StudioSectionNav items={navItems} />}
-            headerActions={
+            status={editingWorld ? draftControls('status') : <>
+                <Badge tone="neutral">{t('creatorAids.bar.unsaved')}</Badge>
+                {destination}
+            </>}
+            headerActions={editingWorld && (
                 <>
-                    <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
-                        {isSubmitting
-                            ? t('common.saving')
-                            : editingWorld
-                              ? t('cardVersions.draft.saveButton')
-                              : t('creation.world.create')}
+                    {/* A new world is created from the row under its essentials; a saved one saves its draft here. */}
+                    <Button variant={draft.hasDraft ? 'secondary' : 'primary'} size="sm" className="min-h-11" type="submit" form={FORM_ID}
+                        iconLeft={<Icon icon={Save} size={16} />} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
+                        {isSubmitting ? t('common.saving') : t('cardVersions.draft.saveButton')}
                     </Button>
-                    <CardDraftControls
-                        cardType="world"
-                        cardId={editingWorld?.id ?? null}
-                        cardName={name.trim() || t('creation.world.untitled')}
-                        draft={draft}
-                        onHydrate={(body) => hydrateFromCardBody(body as unknown as WorldCardResponse)}
-                        onDraftSaved={(body) => markClean(JSON.stringify(body))}
-                        onPublished={() => {
-                            void loadData({ silent: true })
-                        }}
-                        disabled={isSubmitting}
-                        workspaceId={creator.cardWorkspaceId}
-                        readOnly={creator.readOnly}
-                    />
+                    {draftControls('actions')}
                 </>
-            }
+            )}
+            notices={editingWorld && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
             preview={
                 <StudioPreviewDock
-                    notice={assistantApplied || organizationWarnings.length > 0 ? (
+                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
                         <>
-                            {assistantApplied && <GeneratedDraftNotice noun="world" />}
+                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="world" />}
                             <OrganizationWarningNotice warnings={organizationWarnings} />
                         </>
                     ) : undefined}
-                    footer={mediaPanel}
                 >
                     <WorldPreviewCard
                         name={name}
@@ -630,9 +766,9 @@ function WorldCreatorForm() {
                 </StudioPreviewDock>
             }
         >
-            <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-6" onKeyDown={handleKeyDown}>
+            <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
                 {/* Archived workspace: every field and in-form action is read-only. */}
-                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-6">
+                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
                         <HistoricalVersionBanner
                             versionNumber={draft.viewingVersionNumber}
@@ -640,37 +776,56 @@ function WorldCreatorForm() {
                             busy={draft.busy}
                         />
                     )}
-                    <StudioSection
-                        id="identity"
-                        icon={sectionById['identity'].icon}
-                        title={sectionById['identity'].title}
-                        description={sectionById['identity'].description}
-                    >
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <CreatorField
-                                label={t('creation.world.fieldsForm.nameLabel')}
-                                htmlFor="world-name"
-                                required
-                                error={nameError}
-                                tooltip={t('creation.world.fieldsForm.nameTooltip')}
-                            >
-                                <CreatorInput
-                                    id="world-name"
-                                    value={name}
-                                    onChange={setName}
-                                    onBlur={() => markFieldTouched('name')}
-                                    autoFocus
-                                    className="text-xl font-medium font-display"
-                                    placeholder={firstClass.name ?? t('creation.world.fieldsForm.namePlaceholder')}
-                                />
-                            </CreatorField>
+                    {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
+                    {discard.notice}
+                    <CreatorEssentials>
+                        <CreatorField
+                            label={t('creation.world.fieldsForm.nameLabel')}
+                            htmlFor="world-name"
+                            requirement="required"
+                            error={nameError}
+                        >
+                            <CreatorInput
+                                id="world-name"
+                                value={name}
+                                onChange={setName}
+                                onBlur={() => markFieldTouched('name')}
+                                autoFocus
+                                placeholder={firstClass.name ?? t('creation.world.fieldsForm.namePlaceholder')}
+                            />
+                        </CreatorField>
 
+                        <CreatorField
+                            label={t('creation.world.fieldsForm.descriptionLabel')}
+                            htmlFor="world-description"
+                            requirement={editingWorld ? undefined : 'requiredFeminine'}
+                            error={descriptionError}
+                        >
+                            <CreatorTextarea
+                                id="world-description"
+                                value={description}
+                                onChange={setDescription}
+                                onBlur={() => markFieldTouched('description')}
+                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
+                                rows={3}
+                                className="font-narrative! text-body"
+                            />
+                            <UseExampleLink
+                                value={description}
+                                hint={firstClass.description ?? DESCRIPTION_GHOST}
+                                onUse={setDescription}
+                            />
+                            {editingWorld && !description.trim() && (
+                                <QualityHint>{t('creation.world.qualityHint.noDescription')}</QualityHint>
+                            )}
+                        </CreatorField>
+
+                        {/* Optional: a world saves without a genre, and its place type starts at "World". */}
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <CreatorField
                                 label={t('creation.world.fieldsForm.placeTypeLabel')}
                                 htmlFor="world-place-type"
-                                required
-                                error={placeTypeError}
-                                tooltip={t('creation.world.fieldsForm.placeTypeTooltip')}
+                                requirement="optional"
                             >
                                 <Select
                                     id="world-place-type"
@@ -681,132 +836,100 @@ function WorldCreatorForm() {
                                     options={placeTypeSelectOptions}
                                 />
                             </CreatorField>
+
+                            <CreatorField
+                                label={t('creation.world.fieldsForm.genreLabel')}
+                                htmlFor="world-type"
+                                requirement="optional"
+                            >
+                                <SuggestInput
+                                    id="world-type"
+                                    value={type}
+                                    onChange={setType}
+                                    options={genreOptions}
+                                    placeholder={firstClass.type ?? t('creation.world.fieldsForm.genrePlaceholder')}
+                                />
+                            </CreatorField>
                         </div>
 
                         {selectedPlaceTypeOption === CUSTOM_WORLD_PLACE_TYPE && (
-                            <CreatorField label={t('creation.world.fieldsForm.customPlaceTypeLabel')} htmlFor="world-place-type-custom" required error={placeTypeError}>
+                            <CreatorField
+                                label={t('creation.world.fieldsForm.customPlaceTypeLabel')}
+                                htmlFor="world-place-type-custom"
+                                tooltip={t('creation.world.fieldsForm.customPlaceTypeTooltip')}
+                            >
                                 <CreatorInput
                                     id="world-place-type-custom"
                                     value={placeType}
                                     onChange={setPlaceType}
-                                    onBlur={() => markFieldTouched('placeType')}
                                     placeholder={t('creation.world.fieldsForm.customPlaceTypePlaceholder')}
                                 />
                             </CreatorField>
                         )}
 
-                        <CreatorField
-                            label={t('creation.world.fieldsForm.genreLabel')}
-                            htmlFor="world-type"
-                            required
-                            error={typeError}
-                            tooltip={t('creation.world.fieldsForm.genreTooltip')}
-                        >
-                            <SuggestInput
-                                id="world-type"
-                                value={type}
-                                onChange={setType}
-                                onBlur={() => markFieldTouched('type')}
-                                options={genreOptions}
-                                placeholder={firstClass.type ?? t('creation.world.fieldsForm.genrePlaceholder')}
-                            />
-                        </CreatorField>
-                    </StudioSection>
-
-                    <StudioSection
-                        id="overview"
-                        icon={sectionById['overview'].icon}
-                        title={sectionById['overview'].title}
-                        description={sectionById['overview'].description}
-                    >
-                        <CreatorField
-                            label={t('creation.world.fieldsForm.descriptionLabel')}
-                            htmlFor="world-description"
-                            tooltip={t('creation.world.fieldsForm.descriptionTooltip')}
-                        >
-                            <CreatorTextarea
-                                id="world-description"
-                                value={description}
-                                onChange={setDescription}
-                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
-                                rows={6}
-                            />
-                            <UseExampleLink
-                                value={description}
-                                hint={firstClass.description ?? DESCRIPTION_GHOST}
-                                onUse={setDescription}
-                            />
-                        </CreatorField>
-                    </StudioSection>
-
-                    <GuidedSection section={sectionById['atmosphere']} guided={guided} />
-                    <GuidedSection section={sectionById['powers']} guided={guided} />
-                    <GuidedSection section={sectionById['pressure']} guided={guided} />
-                    <GuidedSection
-                        section={sectionById['secrets']}
-                        guided={guided}
-                        footer={
-                            guided.values['secrets.truth']?.trim() && !guided.values['secrets.reveal']?.trim() ? (
-                                <QualityHint>
-                                    {t('creation.world.secretHint')}
-                                </QualityHint>
-                            ) : undefined
-                        }
-                    />
-                    <GuidedSection section={sectionById['ground']} guided={guided} />
-
-                    <StudioSection
-                        id="details"
-                        icon={sectionById['details'].icon}
-                        title={sectionById['details'].title}
-                        description={sectionById['details'].description}
-                    >
-                        <div className="flex flex-col gap-2.5">
-                            <Eyebrow tone="muted">{t('creation.world.quickAddDetails')}</Eyebrow>
-                            <SuggestedAttributes
-                                presets={DETAIL_PRESETS}
-                                existingKeys={detailKeys}
-                                onAdd={(preset) => guided.addAttributeWith('details', { key: preset.key, value: preset.value ?? '' })}
-                            />
-                        </div>
-
-                        <AttributeManager
-                            title={t('creation.world.detailGroups')}
-                            icon={Globe}
-                            categories={guided.categories}
-                            attributes={guided.attributes}
-                            onAddCategory={guided.addCategory}
-                            onDeleteCategory={guided.deleteCategory}
-                            onAddAttribute={guided.addAttribute}
-                            onUpdateAttribute={guided.updateAttribute}
-                            onRemoveAttribute={guided.removeAttribute}
-                        />
-                    </StudioSection>
-
-                    <StudioSection
-                        id="triggers"
-                        icon={sectionById['triggers'].icon}
-                        title={sectionById['triggers'].title}
-                        description={sectionById['triggers'].description}
-                    >
-                        <TriggersField
-                            values={triggers}
-                            onChange={setTriggers}
-                            label={t('creation.world.fieldsForm.triggersLabel')}
-                            helper={t('creation.world.fieldsForm.triggersHelper')}
-                            placeholder={t('creation.world.fieldsForm.triggersPlaceholder')}
-                        />
-                        <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
-                    </StudioSection>
-
+                        {!editingWorld && formActions}
+                    </CreatorEssentials>
                 </ReadOnlyFieldset>
-                <FormActions
-                    onCancel={handleStudioBack}
-                    submitLabel={editingWorld ? t('cardVersions.draft.saveButton') : t('creation.world.actions.createWorld')}
-                    isSubmitting={isSubmitting}
-                    disabled={draft.isHistorical || creator.readOnly}
-                    error={saveError}
-                />
+
+                {/* The rows stay outside the archived-workspace fieldset so they still open there. Each row disables its own fields. */}
+                <section aria-labelledby="world-depth-heading" className="mt-2 flex flex-col gap-2 border-t border-line-faint pt-3.5">
+                    <CardDepthHeader
+                        headingId="world-depth-heading"
+                        level={depth.level}
+                        step={{
+                            text: t(`creation.world.depth.next.${depth.next}.text`),
+                            actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.world.depth.next.${depth.next}.action`),
+                            onAction: stepActions[depth.next],
+                        }}
+                        review={review}
+                    />
+
+                    <CategoryRowGrid>
+                    {guidedRow('atmosphere', sectionById['atmosphere'])}
+                    {guidedRow('powers', sectionById['powers'])}
+                    {guidedRow('pressure', sectionById['pressure'])}
+                    {guidedRow(
+                        'secrets',
+                        sectionById['secrets'],
+                        undefined,
+                        guided.values['secrets.truth']?.trim() && !guided.values['secrets.reveal']?.trim()
+                            ? <QualityHint>{t('creation.world.secretHint')}</QualityHint>
+                            : undefined,
+                    )}
+                    {guidedRow('ground', sectionById['ground'])}
+
+                    {depthRow(
+                        'media',
+                        [imageUrl && t('creation.world.depth.rows.media.portrait'), themeSongUrl && t('creation.world.depth.rows.media.theme')]
+                            .filter(Boolean)
+                            .join(', ') || t('creatorAids.rows.noImage'),
+                        mediaPanel,
+                    )}
+
+                    {depthRow(
+                        'triggers',
+                        triggers.length > 0 ? t('creatorAids.rows.triggers', { count: triggers.length }) : t('creatorAids.rows.noTriggers'),
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                            <TriggersField
+                                values={triggers}
+                                onChange={setTriggers}
+                                label={t('creation.world.fieldsForm.triggersLabel')}
+                                helper={t('creation.world.fieldsForm.triggersHelper')}
+                                placeholder={t('creation.world.fieldsForm.triggersPlaceholder')}
+                            />
+                            <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {/* The author's own categories are rows of the same list, after the recommended ones. */}
+                    {categoryTail([
+                        t('creation.world.depth.suggested.geography'),
+                        t('creation.world.depth.suggested.history'),
+                        t('creation.world.depth.suggested.customs'),
+                        t('creation.world.depth.suggested.magic'),
+                    ])}
+                    </CategoryRowGrid>
+                </section>
             </form>
         </CreatorStudio>
         {chatbot}
@@ -817,6 +940,7 @@ function WorldCreatorForm() {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
+        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"

@@ -85,7 +85,7 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
                             onNew()
                             close()
                         }}
-                        className="mb-1 flex w-full items-center gap-2 rounded-sm border-b border-parchment-50/[.08] px-2.5 py-2 pb-3 text-left font-ui text-[13px] font-semibold text-ember-300 hover:bg-parchment-50/[.06]"
+                        className="mb-1 flex w-full items-center gap-2 rounded-sm border-b border-parchment-50/[.08] px-2.5 py-2 pb-3 text-left font-ui text-label font-semibold text-ember-300 hover:bg-parchment-50/[.06]"
                     >
                         <Plus size={14} />
                         {t('creation.common.assistant.newChat')}
@@ -93,7 +93,7 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
 
                     <div className="max-h-64 overflow-y-auto">
                         {!conversations.length && (
-                            <p className="px-2.5 py-3 text-center font-ui text-[12px] text-parchment-400">{t('creation.common.assistant.noPreviousChats')}</p>
+                            <p className="px-2.5 py-3 text-center font-ui text-caption text-parchment-400">{t('creation.common.assistant.noPreviousChats')}</p>
                         )}
                         {conversations.map((conversation, index) => {
                             const id = conversationKey(conversation)
@@ -112,12 +112,12 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
                                         }}
                                         className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left"
                                     >
-                                        <span className={cx('truncate font-ui text-[13px]', isActive ? 'text-ember-300' : 'text-parchment-100')}>
+                                        <span className={cx('truncate font-ui text-label', isActive ? 'text-ember-300' : 'text-parchment-100')}>
                                             {title}
                                         </span>
                                         {isActive && <Check size={13} className="shrink-0 text-ember-400" />}
                                         <span
-                                            className="ml-auto shrink-0 font-mono text-[11px] text-parchment-400"
+                                            className="ml-auto shrink-0 font-mono text-meta text-parchment-400"
                                             title={updatedAt}
                                         >
                                             {formatRelativeTime(conversation.updated_at)}
@@ -130,7 +130,7 @@ export function ConversationMenu({ conversations, activeId, disabled, onSelect, 
                                                 onDelete(id)
                                                 close()
                                             }}
-                                            className="shrink-0 rounded-sm px-2 py-1.5 font-ui text-[11px] font-semibold text-blood-500 hover:bg-blood-500/10"
+                                            className="shrink-0 rounded-sm px-2 py-1.5 font-ui text-meta font-semibold text-blood-500 hover:bg-blood-500/10"
                                         >
                                             {t('creation.common.assistant.deleteConfirm')}
                                         </button>

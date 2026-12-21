@@ -61,6 +61,8 @@ export interface GuidedCardApi {
     customCategories: AttributeCategory[]
     attributes: AttrMap
     addCategory: (name: string, description: string) => string
+    /** Renames a category of the author's own; default categories keep the name they are saved under. */
+    renameCategory: (categoryId: string, name: string) => void
     deleteCategory: (categoryId: string) => void
     addAttribute: (categoryId: string) => void
     addAttributeWith: (categoryId: string, row: Partial<AttrRow>) => void
@@ -314,6 +316,10 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
         return category.id
     }
 
+    const renameCategory = (categoryId: string, name: string) => {
+        setCustomCategories((prev) => prev.map((c) => (c.id === categoryId ? { ...c, name } : c)))
+    }
+
     const deleteCategory = (categoryId: string) => {
         if (defaults.some((c) => c.id === categoryId)) return // defaults are permanent
         setCustomCategories((prev) => prev.filter((c) => c.id !== categoryId))
@@ -395,6 +401,7 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
         customCategories,
         attributes,
         addCategory,
+        renameCategory,
         deleteCategory,
         addAttribute,
         addAttributeWith,

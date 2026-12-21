@@ -1,12 +1,6 @@
-import { CreditPanel } from '@/features/credits/CreditPanels'
+import { ActivityLimits } from '@/features/credits/CreditPanels'
 import { useCredits } from '@/features/credits/context'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-/**
- * Profile usage monitor. Daily usage remains a quota view; monthly usage is an
- * accumulated, month-to-date activity view and intentionally has no limit bars.
- * Requests on the user's own provider key (BYOK) are a separate panel: they use
- * no app credits, so they never mix into the credit totals above.
- */
 import { isOperationFeatureEnabled } from '@/shared/featureFlags'
 import { KeyRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -29,7 +23,7 @@ export function UsageSection({ llmUsage }: UsageSectionProps) {
     const { intlLocale } = useLanguage()
     const { balance } = useCredits()
     return <div className="flex flex-col gap-6">
-        <CreditPanel usage />
+        <ActivityLimits />
         {llmUsage && balance && <ByokUsagePanel state={llmUsage} limits={balance.limits} t={t} locale={intlLocale} />}
     </div>
 }

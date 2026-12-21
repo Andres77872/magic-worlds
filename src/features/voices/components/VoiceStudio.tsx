@@ -429,8 +429,6 @@ function SavedVoiceCard({ row, context, appLanguage, switching, deleting, onSwit
             onSwitchVoice={onSwitchVoice}
             onChooseVoice={onChooseVoice}
             previewing={preview.loading}
-            // A render past the free ones costs 1 credit; the voice's own sample never does (AC-P5).
-            previewCostsCredit={costsCredit}
             // Before it plays: once played, the sample's player says it.
             previewFree={!clip && plan.free}
             deleting={deleting}

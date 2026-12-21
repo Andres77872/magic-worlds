@@ -24,13 +24,13 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
 
 async function expand() { fireEvent.click(await screen.findByRole('button', { name: 'Scene narration' })) }
 
-it('shows the explicit credit cost and submits once through attestation', async () => {
+it('offers scene narration and submits once through attestation', async () => {
     const withAttestation = vi.fn(async <T,>(operation: () => Promise<T>) => operation())
     render(<AttestationContext.Provider value={{ gate: 'satisfied', withAttestation: withAttestation as AttestationContextValue['withAttestation'], requestAttestation: vi.fn(), expectSignupAttestation: vi.fn(), cancelSignupAttestation: vi.fn() }}>
         <SceneNarrationPanel {...props} />
     </AttestationContext.Provider>)
     await expand()
-    const create = screen.getByRole('button', { name: 'Create scene · 1 credit' })
+    const create = screen.getByRole('button', { name: 'Create scene' })
     fireEvent.click(create); fireEvent.click(create)
     await screen.findByRole('status')
     expect(generate).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 7, props.turn)
@@ -74,13 +74,13 @@ it('explains an incompatible cast and sends no generation request', async () => 
     expect(generate).not.toHaveBeenCalled()
 })
 
-it('keeps old recordings playable while showing that a changed cast costs another render', async () => {
+it('keeps old recordings playable when a different cast can make a new recording', async () => {
     get.mockResolvedValue({ ...SAVED_SCENE_FIXTURE, matches_current: false, current_identity: 'f'.repeat(64) })
     render(<SceneNarrationPanel {...props} />)
     await expand()
     expect(screen.getByText(/previously saved voices/)).toBeInTheDocument()
     await screen.findByRole('button', { name: 'Play Scene recording' })
-    expect(screen.getByRole('button', { name: 'Create with current voices · 1 credit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create with current voices' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Scene narration' }))
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:scene-fixture')
 })
@@ -121,10 +121,10 @@ it('offers the scene of the latest completed reply, never one that failed or was
     expect(get.mock.calls.every(([, , turn]) => turn.assistant_message_id === 9 && turn.turn_id === 'reply-9')).toBe(true)
 })
 
-it('provides Spanish availability and cost copy', async () => {
+it('offers the action in Spanish', async () => {
     render(<I18nextProvider i18n={i18n.cloneInstance({ lng: 'es' })}><SceneNarrationPanel {...props} /></I18nextProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'Narración de escena' }))
-    expect(screen.getByRole('button', { name: 'Crear escena · 1 crédito' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Crear escena' })).toBeInTheDocument()
 })
 
 it('applies the saved cast gain with the user volume and never starts playback automatically', async () => {

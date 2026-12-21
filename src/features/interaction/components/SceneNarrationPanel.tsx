@@ -158,7 +158,7 @@ export function SceneNarrationPanel({ api, basePath, sessionId, turn, readOnly =
             {failed && <p role="status" className="text-caption text-fg-muted">{t('voices.scene.failed')}</p>}
             {error && <p role="alert" className="text-caption text-blood-300">{t('voices.scene.error')}</p>}
             {canGenerate && <Button size="sm" disabled={saving || reading || uncertain} onClick={() => void generate()}>
-                {t(`voices.scene.${action}`, { count: value.estimated_credits })}
+                {t(`voices.scene.${action}`)}
             </Button>}
             <Button variant="ghost" size="sm" disabled={saving || reading} onClick={() => void refresh()}>{t('voices.scene.refresh')}</Button>
         </div>}

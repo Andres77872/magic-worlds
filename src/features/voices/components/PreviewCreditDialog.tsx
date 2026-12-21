@@ -9,7 +9,7 @@ interface PreviewCreditDialogProps {
 }
 
 /**
- * The one-time "previews now cost 1 credit" confirmation (AC-P5, 05 §6.3),
+ * The one-time preview confirmation (AC-P5, 05 §6.3),
  * driven by `usePreviewCreditConfirm`. Built on the Modal, so it stacks over
  * the editor drawer: Escape closes it alone and focus returns to the button.
  */

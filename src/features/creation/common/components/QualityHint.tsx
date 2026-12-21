@@ -15,7 +15,7 @@ export interface QualityHintProps {
 
 export function QualityHint({ children }: QualityHintProps) {
     return (
-        <p className="flex items-start gap-1.5 font-narrative text-[12.5px] italic leading-snug text-amber-500">
+        <p className="flex items-start gap-1.5 font-narrative text-caption italic leading-snug text-amber-500">
             <Icon icon={Flame} size={13} className="mt-0.5 shrink-0 opacity-80" />
             <span>{children}</span>
         </p>

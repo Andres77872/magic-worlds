@@ -26,6 +26,7 @@ export {
     type TabsVariant,
     type TabsSize,
 } from './Tabs'
+export { Disclosure, type DisclosureProps } from './Disclosure'
 export { Tag } from './Tag'
 export { Badge, type BadgeTone } from './Badge'
 export { Callout, type CalloutTone } from './Callout'

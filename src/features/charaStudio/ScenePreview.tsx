@@ -174,7 +174,7 @@ function RoomPreview({ studio, room, api, cardId, profile, onReference, onBack }
             {failure && <Callout role="alert" tone="warning" action={<Button size="sm" variant="ghost"
                 onClick={() => setVersion(v => v + 1)}>{t('common.tryAgain')}</Button>}>{t(failure)}</Callout>}
             <p role="status" className="text-label text-ember-300">
-                {opts ? t('charaStudio.visibleMax', { n: opts.maxCredits }) : !selection ? t('common.loading')
+                {opts ? t('charaStudio.referenceHint') : !selection ? t('common.loading')
                     : !selection.references.length ? t('charaStudio.labels.needsFace') : t(!picked || !canUseImage(picked, 'image_generation') ? 'chatImages.visual.modelMissing' : 'accountCredits.unavailable')}
             </p>
             {opts?.provider && <p className="text-caption text-parchment-200">{t('chatImages.visual.keyCost')}</p>}

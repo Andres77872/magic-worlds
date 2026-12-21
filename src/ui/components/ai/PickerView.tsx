@@ -15,7 +15,7 @@ export interface PickerViewProps {
     /** What is chosen here ("Image model"): the panel's title and the start of the trigger's name. */
     label: string
     variant?: PickerVariant
-    /** Allow the name, price and state to wrap when all three matter before a purchase. */
+    /** Allow the name, detail and state to wrap together. */
     wrapField?: boolean
     /** `loading`: a skeleton of the trigger's size. `failed`: the list could not be read; the panel offers a retry. */
     status?: 'loading' | 'ready' | 'failed'
@@ -25,7 +25,7 @@ export interface PickerViewProps {
     /** The selected row. */
     value: string | null
     /** What the trigger says: the choice in force, and a short state beside it. */
-    shown: { name: string; price?: string; state?: string; tone?: PickerTone; origin?: string; struck?: boolean }
+    shown: { name: string; detail?: string; state?: string; tone?: PickerTone; origin?: string; struck?: boolean }
     saving?: boolean
     /** Changing is off. The panel still opens, read-only. */
     disabled?: boolean
@@ -124,7 +124,7 @@ export function PickerView({ label, variant = 'field', status = 'ready', icon, g
             setOpen(!open)
         },
         'aria-haspopup': 'dialog' as const, 'aria-expanded': open,
-        'aria-label': [[`${label}: ${shown.name}`, shown.price].filter(Boolean).join(' · '), shown.state].filter(Boolean).join(', '),
+        'aria-label': [[`${label}: ${shown.name}`, shown.detail].filter(Boolean).join(' · '), shown.state].filter(Boolean).join(', '),
         ...fieldProps,
     }
     const trigger = variant === 'chip'
@@ -133,7 +133,7 @@ export function PickerView({ label, variant = 'field', status = 'ready', icon, g
             {saving ? <Loader2 size={13} aria-hidden className="shrink-0 animate-spin" /> : <Icon icon={leading} size={13} className="shrink-0" />}
             {dot}
             <span className="flex min-w-0 flex-1 text-left">{name}</span>
-            {shown.price && <span className="shrink-0 whitespace-nowrap">{shown.price}</span>}
+            {shown.detail && <span className="shrink-0 whitespace-nowrap">{shown.detail}</span>}
             {chevron}
         </button>
         : variant === 'row' ? <button {...common} className={cx('flex items-center justify-between gap-3 border border-line bg-ink-700 px-3 py-2 text-left font-ui transition-colors hover:bg-ink-600',
@@ -155,7 +155,7 @@ export function PickerView({ label, variant = 'field', status = 'ready', icon, g
                 {dot}
                 <span className={wrap ? 'flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 wrap-anywhere' : 'contents'}>
                     {name}
-                    {shown.price && <span className={cx('text-caption', !wrap && 'shrink-0 whitespace-nowrap')}>· {shown.price}</span>}
+                    {shown.detail && <span className={cx('text-caption', !wrap && 'shrink-0 whitespace-nowrap')}>· {shown.detail}</span>}
                     {subtitle && <span className={cx('text-caption text-fg-subtle', !wrap && 'max-w-[45%] shrink-0 truncate')}>· {subtitle}</span>}
                 </span>
             </span>

@@ -47,6 +47,6 @@ function EditScene({ selection, selected, onChoose, profile, onClose }: Props & 
         <SceneReferences selection={selection} selected={choices} onSelect={setChoices} confirmText={count === null} />
         {count === null ? <Callout tone="warning">{t('chatImages.visual.missing')}</Callout>
             : count > imageInputLimit(profile) ? <Callout tone="warning">{t('charaStudio.refLimit', { count, max: imageInputLimit(profile) })}</Callout>
-            : <p className="mt-4 text-label text-ember-300">{terms ? t('charaStudio.max', { n: terms.maxCredits }) : t('accountCredits.unavailable')}</p>}
+            : !terms && <Callout tone="warning">{t('accountCredits.unavailable')}</Callout>}
     </Modal>
 }

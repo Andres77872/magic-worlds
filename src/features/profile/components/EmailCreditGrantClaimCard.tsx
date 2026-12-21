@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Gift, Loader2, MailCheck } from 'lucide-react'
 import { apiService } from '@/infrastructure/api'
 import type { EmailCreditGrantOffer } from '@/shared'
-import { Badge, Button, Card, Icon, IconTile, Toast } from '@/ui/primitives'
+import { Button, Card, Icon, IconTile, Toast } from '@/ui/primitives'
 
 interface EmailCreditGrantClaimCardProps {
     autoClaim?: boolean
@@ -19,7 +19,6 @@ interface Notice {
 export function EmailCreditGrantClaimCard({ autoClaim = false, onClaimed }: EmailCreditGrantClaimCardProps) {
     const { t } = useTranslation()
     const [offers, setOffers] = useState<EmailCreditGrantOffer[]>([])
-    const [totalCredits, setTotalCredits] = useState(0)
     const [loading, setLoading] = useState(true)
     const [claiming, setClaiming] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -32,9 +31,8 @@ export function EmailCreditGrantClaimCard({ autoClaim = false, onClaimed }: Emai
         try {
             const response = await apiService.listEmailCreditGrantOffers()
             setOffers(response.items ?? [])
-            setTotalCredits(response.total_credits ?? 0)
-        } catch (err) {
-            setError(err instanceof Error ? err.message : t('creditDetails.emailCreditGrants.loadError'))
+        } catch {
+            setError(t('creditDetails.emailCreditGrants.loadError'))
         } finally {
             setLoading(false)
         }
@@ -57,13 +55,13 @@ export function EmailCreditGrantClaimCard({ autoClaim = false, onClaimed }: Emai
                     ? t('creditDetails.emailCreditGrants.claimedTitle')
                     : t('creditDetails.emailCreditGrants.noneTitle'),
                 message: result.credits_added > 0
-                    ? t('creditDetails.emailCreditGrants.claimedBody', { count: result.credits_added })
+                    ? t('creditDetails.emailCreditGrants.claimedBody')
                     : t('creditDetails.emailCreditGrants.noneBody'),
             })
             await refresh()
             if (result.credits_added > 0) onClaimed?.()
-        } catch (err) {
-            const message = err instanceof Error ? err.message : t('creditDetails.emailCreditGrants.claimError')
+        } catch {
+            const message = t('creditDetails.emailCreditGrants.claimError')
             setError(message)
             setNotice({ tone: 'error', title: t('creditDetails.emailCreditGrants.claimFailed'), message })
         } finally {
@@ -89,14 +87,9 @@ export function EmailCreditGrantClaimCard({ autoClaim = false, onClaimed }: Emai
                     <div className="flex min-w-0 gap-3">
                         <IconTile icon={MailCheck} tone="ember" size="sm" />
                         <div className="flex min-w-0 flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-ui text-sm font-semibold text-parchment-50">
-                                    {t('creditDetails.emailCreditGrants.cardTitle')}
-                                </p>
-                                {totalCredits > 0 && (
-                                    <Badge tone="ember">{t('creditDetails.emailCreditGrants.creditBadge', { count: totalCredits })}</Badge>
-                                )}
-                            </div>
+                            <p className="font-ui text-sm font-semibold text-parchment-50">
+                                {t('creditDetails.emailCreditGrants.cardTitle')}
+                            </p>
                             {loading ? (
                                 <span className="flex items-center gap-2 font-ui text-[13px] text-parchment-400">
                                     <Icon icon={Loader2} size={14} className="animate-spin" />
@@ -115,7 +108,7 @@ export function EmailCreditGrantClaimCard({ autoClaim = false, onClaimed }: Emai
                                                 key={offer.grant_id}
                                                 className="rounded-md border border-parchment-50/[.08] bg-ink-800/70 px-2 py-1 font-ui text-[12px] text-parchment-300"
                                             >
-                                                {offer.email_masked || t('creditDetails.emailCreditGrants.yourEmail')} - {t('creditDetails.emailCreditGrants.creditCount', { count: offer.credits })}
+                                                {offer.email_masked || t('creditDetails.emailCreditGrants.yourEmail')}
                                             </span>
                                         ))}
                                         {hiddenCount > 0 && (

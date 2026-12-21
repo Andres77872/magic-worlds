@@ -102,13 +102,13 @@ describe('the Voice tab of AI settings', () => {
             pick: { kind: 'model' as const, alias: initial.default_alias }, preference_version: 'f'.repeat(64) } }
         const save = vi.spyOn(apiService, 'setThemeSongPreference').mockResolvedValueOnce(pinned).mockResolvedValueOnce(initial)
         render(<VoiceTab />)
-        fireEvent.click(await screen.findByRole('button', { name: /Music model: Google Lyria 4, following/ }))
+        fireEvent.click(await screen.findByRole('button', { name: /Music model: Google Lyria 4 · 60 s, following/ }))
         expect(screen.getByRole('option', { name: /Follow the app/ })).toHaveAttribute('aria-selected', 'true')
         fireEvent.click(screen.getByRole('option', { name: /^Google Lyria 4/ }))
         fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
         await waitFor(() => expect(save).toHaveBeenNthCalledWith(2, null, pinned.selection.preference_version))
         expect(save).toHaveBeenNthCalledWith(1, 'lyria_4', wire.music.selection.preference_version)
-        expect(await screen.findByRole('button', { name: /Music model: Google Lyria 4, following/ })).toBeEnabled()
+        expect(await screen.findByRole('button', { name: /Music model: Google Lyria 4 · 60 s, following/ })).toBeEnabled()
     })
 
     it.each([null, 'lyria_4'])('restores the actual previous choice %s after switching to ACE-Step', async previous => {
@@ -129,7 +129,7 @@ describe('the Voice tab of AI settings', () => {
         expect(save.mock.calls).toEqual([['ace_step', 'a'.repeat(64)], [previous, 'b'.repeat(64)]])
         await waitFor(() => expect(musicModels.getSnapshot().confirmed).toEqual(restored))
         await act(async () => { await musicModels.refresh() })
-        expect(trigger).toHaveAccessibleName(previous ? /^Music model: Google Lyria 4$/ : /^Music model: Demo Song, following/)
+        expect(trigger).toHaveAccessibleName(previous ? /^Music model: Google Lyria 4 · 60 s$/ : /^Music model: Demo Song · 60 s, following/)
         expect(trigger).toHaveFocus()
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     })

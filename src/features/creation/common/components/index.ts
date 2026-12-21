@@ -3,14 +3,11 @@
  */
 
 
-export { CreatorStudio } from './CreatorStudio';
+export { CreatorStudio, CreatorEssentials } from './CreatorStudio';
 export type { CreatorStudioProps } from './CreatorStudio';
 
 export { StudioSection } from './StudioSection';
 export type { StudioSectionProps } from './StudioSection';
-
-export { StudioSectionNav } from './StudioSectionNav';
-export type { StudioNavItem, StudioSectionNavProps } from './StudioSectionNav';
 
 export { StudioPreviewDock } from './StudioPreviewDock';
 export type { StudioPreviewDockProps } from './StudioPreviewDock';
@@ -69,6 +66,31 @@ export type { FormActionsProps } from './FormActions';
 export { QualityHint, TriggerHints } from './QualityHint';
 export type { QualityHintProps, TriggerHintsProps } from './QualityHint';
 export { findBroadTrigger } from './triggerQuality';
+
+export { CardDepthHeader } from './CardDepthHeader';
+export type { CardDepthHeaderProps, CardDepthStep, CardReviewItem } from './CardDepthHeader';
+export { toReviewItems } from './cardReviewItems';
+export { useAssistantColumn } from './useAssistantColumn';
+export type { AssistantColumnApi, CreatorSideColumn } from './useAssistantColumn';
+export { RestoredCopyNotice } from './CreatorNotices';
+export type { RestoredCopyNoticeProps } from './CreatorNotices';
+export { useGeneratedCardDiscard } from './useGeneratedCardDiscard';
+export type { GeneratedCardDiscardOptions } from './useGeneratedCardDiscard';
+export type { ReviewFixes, ReviewItemOptions } from './cardReviewItems';
+
+export { AddCategoryRow } from './AddCategoryRow';
+export type { AddCategoryRowProps, HiddenCategory } from './AddCategoryRow';
+export { CustomCategoryRow } from './CustomCategoryRow';
+export type { CustomCategoryRowProps } from './CustomCategoryRow';
+export { useCategoryRows, guidedInput } from './useCategoryRows';
+export { CategoryRowGrid } from './CategoryRowGrid';
+export type {
+    CategoryRowLead,
+    CategoryRowList,
+    CategoryRowListApi,
+    CategoryRowsApi,
+    CategoryRowsOptions,
+} from './useCategoryRows';
 
 export { SavedCardGenerator } from './SavedCardGenerator';
 export { CreationDestination } from './CreationDestination';

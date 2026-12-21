@@ -1,11 +1,10 @@
-import { useCredits } from '@/features/credits/context'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Compact content-stat strip for the profile identity header — character, world,
- * item, adventure and credit counts as open inline metrics so the
+ * item and adventure counts as open inline metrics so the
  * always-visible header stays dense. Pure: takes the loaded profile as a prop.
  */
-import { Gem, Globe, Swords, Users, Zap } from 'lucide-react'
+import { Gem, Globe, Swords, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UserProfile } from '@/shared'
@@ -35,15 +34,12 @@ export function ProfileStats({ profile }: { profile: UserProfile }) {
     useFeatureFlags()
     const { t } = useTranslation()
     const { card_counts: counts } = profile
-    const { balance, failed } = useCredits()
-    const available = failed ? null : balance?.included_available
     return (
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
             <StatItem icon={Users} label={t('profile.stats.characters')} value={counts.character} />
             <StatItem icon={Globe} label={t('profile.stats.worlds')} value={counts.world} />
             <StatItem icon={Gem} label={t('profile.stats.items')} value={counts.item ?? 0} />
             {isAdventuresFeatureEnabled() && <StatItem icon={Swords} label={t('profile.stats.adventures')} value={counts.adventure_template} />}
-            {available != null && <StatItem icon={Zap} label={t('accountCredits.available')} value={available} />}
         </dl>
     )
 }

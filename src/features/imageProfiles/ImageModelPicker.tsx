@@ -37,8 +37,6 @@ interface ImageOffer {
 interface ImageModelPickerProps {
     variant?: 'chip' | 'field'
     scene?: ImageModelPickerViewProps['scene']
-    /** Use the host's pricing guidance when the tariff depends on the selected operation and inputs. */
-    priceNote?: string
     label?: string
     /** The pick a host keeps itself. With `onChange`, the picker reads and changes that instead of the saved default. */
     value?: string | null
@@ -55,7 +53,7 @@ interface ImageModelPickerProps {
     className?: string
 }
 
-export function ImageModelPicker({ variant, scene, priceNote, label, value, onChange, onSaved, onNotSaved, offered, disabled, note, extra, className }: ImageModelPickerProps) {
+export function ImageModelPicker({ variant, scene, label, value, onChange, onSaved, onNotSaved, offered, disabled, note, extra, className }: ImageModelPickerProps) {
     const { t } = useTranslation()
     const source = useId()
     const trigger = useRef<HTMLButtonElement>(null)
@@ -81,7 +79,7 @@ export function ImageModelPicker({ variant, scene, priceNote, label, value, onCh
             saved={notice?.value ? t('aiSettings.images.saved', { name }) : t('aiSettings.images.savedFollow')}
             failed={t('aiSettings.images.notSaved')} />}
         <ImageModelPickerView triggerRef={trigger} variant={variant} label={label} className={className} disabled={disabled} isRoot={isRoot} note={note} extra={extra}
-            scene={scene} priceNote={priceNote} refreshFailed={!!list?.selection && refreshFailed}
+            scene={scene} refreshFailed={!!list?.selection && refreshFailed}
             status={supplied || list ? 'ready' : status === 'failed' || status === 'unavailable' ? 'failed' : 'loading'}
             models={scope.models} known={list?.items} keys={keys} saving={!held && saving}
             value={held ? value ?? null : savedPick} defaultId={followed}

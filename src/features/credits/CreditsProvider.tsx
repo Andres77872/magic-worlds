@@ -3,10 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/app/hooks'
 import { apiService } from '@/infrastructure/api'
 import { narrationCost } from '@/shared/ai/narrationCost'
-import { CREDIT_POLICY, type NarrationEstimate, type CreditBalance, type CreditPrompt, type NarrationPrompt, type TaskCredit } from '@/shared/types/credits.types'
+import { CREDIT_POLICY, type NarrationEstimate, type CreditBalance, type CreditPrompt, type NarrationPrompt } from '@/shared/types/credits.types'
 import { Button, Chip, Modal } from '@/ui/primitives'
-import { validCompactCredit } from '@/infrastructure/api/creditsContract'
-import { CreditLine } from './CreditActivity'
 import { CREDIT_REFRESH_CHANNEL, CreditsContext } from './context'
 
 export function CreditsProvider({ children }: { children: ReactNode }) {
@@ -19,7 +17,6 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
     const { t } = useTranslation()
     const [balance, setBalance] = useState<CreditBalance | null>(null)
     const [failed, setFailed] = useState(false)
-    const [lastReceipt, setLastReceipt] = useState<TaskCredit | null>(null)
     const latest = useRef<CreditBalance | null>(null)
     const lastRead = useCallback(() => latest.current, [])
     const [dialog, setDialog] = useState<CreditPrompt | NarrationPrompt | null>(null)
@@ -97,14 +94,12 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
         let refresh: number | undefined
         const schedule = () => {
             // A balance read that began before the operation can no longer
-            // replace the receipt or the preview allowance we just received.
+            // replace the preview allowance we just received.
             generation.current = null
             window.clearTimeout(refresh)
             refresh = window.setTimeout(reload, 250)
         }
-        const changed = (event: Event) => {
-            const receipt = (event as CustomEvent<unknown>).detail
-            if (validCompactCredit(receipt)) setLastReceipt(receipt)
+        const changed = () => {
             // Other tabs may belong to another account. Share only the invalidation.
             if (channel) channel.postMessage('refresh')
             else {
@@ -140,9 +135,6 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
     const included = prompt?.options[0]?.source === 'included'
     return <CreditsContext.Provider value={{ balance, failed, reload, lastRead }}>
         {children}
-        <span className="sr-only" role="status" aria-atomic="true">
-            {balance && !failed && lastReceipt && <CreditLine key={lastReceipt.action_id} credit={lastReceipt} />}
-        </span>
         {dialog && 'segments' in dialog && <NarrationChoice prompt={dialog} />}
         {prompt && <Modal open size="sm" title={t(included ? 'accountCredits.confirmIncluded' : 'accountCredits.confirm')} onClose={() => prompt.resolve(null)}
             footer={<Button variant="ghost" onClick={() => prompt.resolve(null)}>{t('common.cancel')}</Button>}>
@@ -150,28 +142,24 @@ export function AccountCredits({ signedIn, children }: { signedIn: boolean; chil
                 <p className="text-body text-parchment-200">{t(included ? 'accountCredits.includedHint' : 'accountCredits.confirmHint', {
                     name: t(`accountCredits.operations.${prompt.operation}`),
                 })}</p>
-                {prompt.narration ? <NarrationPrice estimate={prompt.narration} /> : prompt.unit === 'characters' && !!prompt.quantity &&
+                {prompt.narration ? <NarrationDetails estimate={prompt.narration} /> : prompt.unit === 'characters' && !!prompt.quantity &&
                     <p className="text-label text-parchment-300">{t('accountCredits.narrationQuantity', { count: prompt.quantity })}</p>}
-                {prompt.options.map(option => <div key={option.source} className="flex flex-col gap-1 text-center">
-                    <Button onClick={() => prompt.resolve(option.quote_id)}>
-                        {t('accountCredits.spend', { amount: option.max_credits, source: t(`accountCredits.${option.source}`) })}
+                {prompt.options.map(option => (
+                    <Button key={option.source} onClick={() => prompt.resolve(option.quote_id)}>
+                        {t(`accountCredits.continueWith.${option.source}`)}
                     </Button>
-                    {Number.isSafeInteger(option.remaining_after) && <span className="text-caption text-parchment-300">
-                        {t('accountCredits.afterSpend', { amount: option.remaining_after })}
-                    </span>}
-                </div>)}
+                ))}
             </div>
         </Modal>}
     </CreditsContext.Provider>
 }
 
-function NarrationPrice({ estimate, chosen }: { estimate: NarrationEstimate; chosen?: number[] }) {
+function NarrationDetails({ estimate, chosen }: { estimate: NarrationEstimate; chosen?: number[] }) {
     const { t } = useTranslation()
-    const cost = narrationCost(estimate, chosen)
-    if (!cost.lines.length) return null
+    const { lines } = narrationCost(estimate, chosen)
+    if (!lines.length) return null
     return <div className="flex flex-col gap-1 font-ui text-label text-parchment-200" aria-live="polite" aria-atomic>
-        <p>{t('accountCredits.narrationEstimate', { amount: cost.credits })}</p>
-        {cost.lines.map(line => <p key={JSON.stringify([line.provider_name, line.model_id, line.unit])}
+        {lines.map(line => <p key={JSON.stringify([line.provider_name, line.model_id, line.unit])}
             className="break-words text-caption text-parchment-300">
             {line.provider_name} · {line.model_name} · {t(line.unit === 'utf8_bytes'
                 ? 'accountCredits.narrationBytes' : 'accountCredits.narrationQuantity', { count: line.units })}
@@ -187,7 +175,7 @@ function NarrationChoice({ prompt }: { prompt: NarrationPrompt }) {
         footer={<>
             <Button variant="ghost" onClick={() => prompt.resolve(null)}>{t('common.cancel')}</Button>
             <Button disabled={!chosen.length} onClick={() => prompt.resolve([...chosen].sort((a, b) => a - b))}>
-                {t('accountCredits.checkPrice')}
+                {t('accountCredits.reviewParts')}
             </Button>
         </>}>
         <div className="flex flex-col gap-4">
@@ -203,7 +191,7 @@ function NarrationChoice({ prompt }: { prompt: NarrationPrompt }) {
                     </Chip>
                 })}
             </div>
-            {prompt.narration && <NarrationPrice estimate={prompt.narration} chosen={chosen} />}
+            {prompt.narration && <NarrationDetails estimate={prompt.narration} chosen={chosen} />}
             <p aria-live="polite" className="text-label text-parchment-200">
                 {t('accountCredits.chars', { used, max: prompt.available })}
             </p>

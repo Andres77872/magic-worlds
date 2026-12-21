@@ -2,7 +2,7 @@
  * The Docs "Chara Studio" view (`#/docs?view=chara-studio`): the complete guide
  * to a character's images. Ways into the studio, the templates and actions of
  * the visual sheet, step-by-step workflows with example directions, and the
- * rules for models, chat scenes and credits.
+ * rules for models and chat scenes.
  *
  * Shares the page search (`useDocsQuery`), highlights matches in place and
  * keeps anchor deep links (`#/docs?view=chara-studio&section=studio-workflows`).

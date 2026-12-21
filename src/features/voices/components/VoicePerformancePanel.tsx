@@ -112,10 +112,10 @@ function PerformancePanel({ voiceKey, language, emotion, value, onChange, modelI
                 {events.map((event, index) => <li key={`e${index}`} className="flex flex-wrap items-center gap-2"><Badge tone="neutral">{key(`events.${event.event}`)} · {event.at}</Badge><Button size="sm" variant="ghost" aria-label={t('voices.performance.remove', { label: key(`events.${event.event}`) })} onClick={() => setEvents(current => current.filter((_, i) => i !== index))}>×</Button></li>)}
             </ul>
             <p className="text-caption text-fg-muted">{key('localOnly')}</p>
-            <p className="text-caption text-fg-muted">{key('cost')}</p>
-            <div className="flex flex-wrap gap-2">{[false, true].map(directed => <Button key={String(directed)} variant="secondary" size="sm" disabled={preview.loading || !text.trim() || Array.from(text).length > capabilities.max_text_chars} onClick={() => run(directed)}>{key(directed ? 'directed' : 'neutral')}{preview.nextCostsCredit ? ` · ${t('voices.preview.costsCredit')}` : ''}</Button>)}</div>
+            <p className="text-caption text-fg-muted">{key('allowance')}</p>
+            <div className="flex flex-wrap gap-2">{[false, true].map(directed => <Button key={String(directed)} variant="secondary" size="sm" disabled={preview.loading || !text.trim() || Array.from(text).length > capabilities.max_text_chars} onClick={() => run(directed)}>{key(directed ? 'directed' : 'neutral')}</Button>)}</div>
             <PreviewAllowanceHint previewsLeft={preview.previewsLeft} loading={preview.loading} />
-            <PreviewProblemNotice problem={preview.problem} creditsInNewTab />
+            <PreviewProblemNotice problem={preview.problem} />
             {clip && <PreviewPlayer src={clip.src} volume={clip.volume} title={key('compare')} transcript={clip.text ?? playedText} lang={clip.language} />}
             {changed && <p role="status" className="font-ui text-caption text-amber-500" data-testid="preview-changed">{t('voices.studio.v2.previewChanged')}</p>}
         </div>

@@ -107,7 +107,7 @@ export const docsMcp = {
                 body: 'Search saved character chats, group chats, adventure sessions, and your prompts in General assistant by title, participant, or message text, then read transcripts in sequence.',
             },
             cardsEdit: {
-                body: 'Create or change a card. Existing cards keep a private draft until you publish. New cards go to your library when saved. For a saved character or persona, send one image from your connected app. In Chara Studio → Image drafts, you can review pending images and save or reject them. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover.',
+                body: 'Create or change a card. Existing cards keep a private draft until you publish. New cards go to your library when saved. For a saved character or persona, send one image from your connected app. In Chara Studio → Image drafts, you can review pending images and save or reject them. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover. Connected apps are told to change only what you ask and to apply their own suggestions only when you accept them or ask them to use their judgment.',
             },
             lorebooksEdit: {
                 body: 'Create a lorebook or propose changes to its metadata and entries. A new lorebook starts with its first published version. Edits to an existing one go to a private draft until you publish it. Deleting entries requires confirmation from you or the app you authorized.',
@@ -139,7 +139,7 @@ export const docsMcp = {
             },
             noMediaOrModels: {
                 title: 'Image generation stays in your app',
-                body: 'Make the image in the connected app. Send a static PNG, JPEG or WebP up to 20 MiB and 16,777,216 pixels. Downloads require a public HTTPS link with no redirects, a longest side up to 4,096 px and an aspect ratio within 3% of the template. The app may charge you. MCP cannot spend Reverie media credits, read keys or switch models.',
+                body: 'Make the image in the connected app. Send a static PNG, JPEG or WebP up to 20 MiB and 16,777,216 pixels. Downloads require a public HTTPS link with no redirects, a longest side up to 4,096 px and an aspect ratio within 3% of the template. The app may charge you. MCP cannot generate images in Reverie, read keys or switch models.',
             },
             humanApproval: {
                 title: 'Choose who approves changes',
@@ -338,7 +338,7 @@ export const docsMcp = {
                 body: 'Busca chats de personaje, chats de grupo, sesiones de aventura y tus mensajes del Asistente general por título, participante o texto, y lee transcripciones en orden.',
             },
             cardsEdit: {
-                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se incorporan a tu biblioteca al guardarse. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen puedes revisar las imágenes pendientes y guardarlas o rechazarlas. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca.',
+                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se incorporan a tu biblioteca al guardarse. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen puedes revisar las imágenes pendientes y guardarlas o rechazarlas. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca. Las apps conectadas tienen la instrucción de cambiar solo lo que pides y de aplicar sus propias sugerencias solo cuando las aceptas o les pides que usen su criterio.',
             },
             lorebooksEdit: {
                 body: 'Crea un lorebook o propón cambios en sus metadatos y entradas. Un lorebook nuevo nace con su primera versión publicada. Las ediciones de uno existente quedan en un borrador privado hasta que lo publiques. Eliminar entradas requiere confirmación tuya o de la app autorizada.',
@@ -370,7 +370,7 @@ export const docsMcp = {
             },
             noMediaOrModels: {
                 title: 'La imagen se genera en tu app',
-                body: 'Crea la imagen en la app conectada. Envía un PNG, JPEG o WebP estático de hasta 20 MiB y 16 777 216 píxeles. Las descargas requieren un enlace HTTPS público sin redirecciones, un lado mayor de hasta 4096 px y un margen del 3 % en la proporción de la plantilla. La app puede cobrarte. MCP no puede gastar créditos multimedia de Reverie, leer claves ni cambiar modelos.',
+                body: 'Crea la imagen en la app conectada. Envía un PNG, JPEG o WebP estático de hasta 20 MiB y 16 777 216 píxeles. Las descargas requieren un enlace HTTPS público sin redirecciones, un lado mayor de hasta 4096 px y un margen del 3 % en la proporción de la plantilla. La app puede cobrarte. MCP no puede generar imágenes en Reverie, leer claves ni cambiar modelos.',
             },
             humanApproval: {
                 title: 'Elige quién aprueba los cambios',

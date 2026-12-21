@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
     generateCardPortrait: vi.fn(),
     getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
     isAuthenticated: true,
+    // An account is what a copy of an unsaved card is filed under; most tests need none.
+    userHash: null as string | null,
     editingTemplate: null as Record<string, unknown> | null,
     cardEdit: null as Record<string, unknown> | null,
     characters: [] as Record<string, unknown>[],
@@ -55,7 +57,7 @@ vi.mock('@/app/hooks', () => ({
         setEditingTemplate: mocks.setEditingTemplate,
         loadData: mocks.loadData,
     }),
-    useAuth: () => ({ isAuthenticated: mocks.isAuthenticated, openLoginModal: mocks.openLoginModal }),
+    useAuth: () => ({ isAuthenticated: mocks.isAuthenticated, openLoginModal: mocks.openLoginModal, userHash: mocks.userHash }),
     useBackgroundTasks: () => ({ tasks: [], registerThemeSongJob: mocks.registerThemeSongJob }),
 }))
 
@@ -145,6 +147,12 @@ function captureFolderOrigin() {
     mocks.origin.origin = { workspaceId: TEST_WORKSPACE_ID, collectionId: TEST_COLLECTION_ID, returnTo: null }
     mocks.origin.isCaptured = true
     mocks.origin.returnToLibrary.mockImplementation(() => true)
+}
+
+/** The optional categories are closed rows under the essentials: open one to reach its fields. */
+function openRow(name: string) {
+    const header = screen.getByRole('button', { name })
+    if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
 }
 
 /** A template the assistant just created: no version published yet and no draft. */
@@ -297,7 +305,8 @@ describe('AdventureCreator cover persistence', () => {
         // Edit the premise first: the cover must not carry this unsaved edit anywhere.
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'An unsaved premise.' } })
 
-        fireEvent.click(screen.getByRole('button', { name: /generate cover image/i }))
+        openRow('Cover and theme')
+        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
 
         await waitFor(() =>
             expect(mocks.setCardMedia).toHaveBeenCalledWith('adventure_template', 'tmpl-1', { image_url: '/generated-images/a.png' }),
@@ -310,6 +319,7 @@ describe('AdventureCreator cover persistence', () => {
         mocks.editingTemplate = { ...mocks.editingTemplate, image_url: '/generated-images/old.png' }
         render(<AdventureCreator />)
 
+        openRow('Cover and theme')
         fireEvent.click(screen.getByRole('button', { name: /remove image/i }))
 
         await waitFor(() => expect(mocks.setCardMedia).toHaveBeenCalledWith('adventure_template', 'tmpl-1', { image_url: null }))
@@ -320,6 +330,7 @@ describe('AdventureCreator cover persistence', () => {
         mocks.editingTemplate = { ...mocks.editingTemplate, image_url: '/generated-images/old.png' }
         render(<AdventureCreator />)
 
+        openRow('Cover and theme')
         fireEvent.click(screen.getByRole('button', { name: /remove image/i }))
 
         expect(await screen.findByText('The image could not be removed from this card. Please try again.')).toBeInTheDocument()
@@ -341,7 +352,7 @@ describe('AdventureCreator navigation', () => {
 
         render(<AdventureCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'The beacons are lit.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
 
@@ -377,12 +388,14 @@ describe('AdventureCreator guided payload', () => {
 
         const { container } = render(<AdventureCreator />)
 
-        // Create mode opens on the template gallery — pick a starting shape.
-        fireEvent.click(screen.getByRole('button', { name: /heroic quest/i }))
+        // Create mode opens on the three ways in — pick a starting shape.
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /heroic quest/i }))
 
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'The beacons are lit.' } })
 
         // Copy the template's ghost into the guided Opening scene field.
+        openRow('Opening')
         const openingRow = container.querySelector('[data-guided-field="opening.scene"]') as HTMLElement
         fireEvent.click(within(openingRow).getByRole('button', { name: /use example/i }))
 
@@ -409,23 +422,90 @@ describe('AdventureCreator name', () => {
         mocks.loadData.mockResolvedValue(undefined)
     })
 
-    it('never saves a name that ends in a space when the premise is cut after one', async () => {
+    const create = async () => {
         const createAdventureTemplate = vi.fn().mockResolvedValue({ id: 'tmpl-2', name: 'Quest' })
         const { apiService } = await import('@/infrastructure/api')
         ;(apiService.createAdventureTemplate as ReturnType<typeof vi.fn>).mockImplementation(createAdventureTemplate)
-        // The 80th character of this premise is the space after "in".
+        return createAdventureTemplate
+    }
+    const premiseField = () => screen.getByRole('textbox', { name: /premise/i })
+    const nameField = () => screen.getByRole('textbox', { name: /^name/i })
+
+    it('proposes the name from the premise: its first sentence, cut between words when it runs long', async () => {
+        const createAdventureTemplate = await create()
         const premise = "A storm-battered lighthouse on the rocky coast of Gull's Reach has gone dark in the middle of the night."
-        expect(premise[79]).toBe(' ')
 
         render(<AdventureCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
-        fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: premise } })
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(premiseField(), { target: { value: 'The beacons are lit. Nobody lit them.' } })
+        expect(nameField()).toHaveValue('The beacons are lit')
+
+        // The proposal follows the premise while the author has not written a name.
+        fireEvent.change(premiseField(), { target: { value: premise } })
+        expect(nameField()).toHaveValue('A storm-battered lighthouse on the rocky coast…')
         fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
 
         await waitFor(() => expect(createAdventureTemplate).toHaveBeenCalledTimes(1))
         const payload = createAdventureTemplate.mock.calls[0][0]
-        expect(payload.name).toBe("A storm-battered lighthouse on the rocky coast of Gull's Reach has gone dark in")
+        // A name with a space at either end cannot be played: the chat refuses the card.
+        expect(payload.name).toBe('A storm-battered lighthouse on the rocky coast…')
         expect(payload.description).toBe(premise)
+    })
+
+    it('says what a new adventure lacks when the server refuses it and goes to the premise', async () => {
+        const createAdventureTemplate = await create()
+        const code = 'CARD_DESCRIPTION_REQUIRED'
+        createAdventureTemplate.mockRejectedValue(Object.assign(new ApiError(422, 'Refused', { code }), { status: 422, code, isTransient: false }))
+
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(premiseField(), { target: { value: 'The beacons are lit. Nobody lit them.' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
+
+        expect(await screen.findByText('A new card needs a description. Add one, then save again.')).toBeInTheDocument()
+        await waitFor(() => expect(premiseField()).toHaveFocus())
+        expect(mocks.goBack).not.toHaveBeenCalled()
+    })
+
+    it('stops proposing once the author writes a name, and proposes again when they clear it', async () => {
+        const createAdventureTemplate = await create()
+
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(premiseField(), { target: { value: 'The beacons are lit.' } })
+        expect(nameField()).toHaveAccessibleDescription('Proposed from the premise. Change it whenever you like.')
+
+        fireEvent.change(nameField(), { target: { value: 'The Long Watch' } })
+        fireEvent.change(premiseField(), { target: { value: 'Something answers the beacons.' } })
+        expect(nameField()).toHaveValue('The Long Watch')
+
+        // Emptied and left, the field goes back to the proposal.
+        fireEvent.change(nameField(), { target: { value: '' } })
+        fireEvent.blur(nameField())
+        expect(nameField()).toHaveValue('Something answers the beacons')
+
+        fireEvent.change(nameField(), { target: { value: '  The Long Watch ' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
+        await waitFor(() => expect(createAdventureTemplate).toHaveBeenCalledTimes(1))
+        expect(createAdventureTemplate.mock.calls[0][0].name).toBe('The Long Watch')
+    })
+
+    it('keeps the name a saved adventure has when its premise changes', async () => {
+        mocks.editingTemplate = { id: 'tmpl-1', name: 'The Volcano Job', scenario: 'A heist into the volcano fortress.', characters: [], triggers: [] }
+        mocks.getCardDraft.mockResolvedValue({
+            id: 'tmpl-1', name: 'The Volcano Job', description: 'A heist into the volcano fortress.', triggers: [], characters: [], world: [],
+            is_draft: false, latest_version_number: 1, draft_stamp: 'stamp-published',
+        })
+        render(<AdventureCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        expect(nameField()).toHaveValue('The Volcano Job')
+
+        fireEvent.change(premiseField(), { target: { value: 'The fortress is already burning.' } })
+        expect(nameField()).toHaveValue('The Volcano Job')
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2]).toMatchObject({ name: 'The Volcano Job', description: 'The fortress is already burning.' })
     })
 })
 
@@ -445,7 +525,7 @@ describe('AdventureCreator workspace origin', () => {
         render(<AdventureCreator />)
         await waitFor(() => expect(screen.getByTestId('creation-destination')).toHaveTextContent('Will be saved in Main library / Heroes'))
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'The beacons are lit.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
 
@@ -514,7 +594,8 @@ describe('AdventureCreator draft and versions', () => {
         await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
         const [cardType, id, body, stamp] = mocks.saveCardDraft.mock.calls[0]
         expect([cardType, id, stamp]).toEqual(['adventure_template', 'tmpl-1', 'stamp-draft'])
-        expect(body).toMatchObject({ name: 'The draft premise, sharper.', description: 'The draft premise, sharper.' })
+        // This draft carries no name, so the name follows the premise.
+        expect(body).toMatchObject({ name: 'The draft premise, sharper', description: 'The draft premise, sharper.' })
         expect(await screen.findByText('Draft saved')).toBeInTheDocument()
         expect(mocks.goBack).not.toHaveBeenCalled()
         expect(mocks.publishCardDraft).not.toHaveBeenCalled()
@@ -548,7 +629,9 @@ describe('AdventureCreator draft and versions', () => {
         render(<AdventureCreator />)
         await waitFor(() => expect(premise()).toHaveValue('The draft premise.'))
 
-        fireEvent.click(screen.getByRole('button', { name: /^Version history$/i }))
+        // Version history is one of the bar's less frequent actions, in its «More actions» menu.
+        fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: /^Version history$/i }))
         fireEvent.click(await screen.findByRole('button', { name: /^Discard draft$/i }))
         const confirm = await screen.findByRole('dialog', { name: 'Discard draft changes?' })
         fireEvent.click(within(confirm).getByRole('button', { name: /^Discard draft$/i }))
@@ -642,11 +725,15 @@ describe('AdventureCreator in an archived workspace', () => {
 
         expect(screen.getByRole('textbox', { name: /premise/i })).toBeDisabled()
         for (const save of screen.getAllByRole('button', { name: /^Save draft/i })) expect(save).toBeDisabled()
-        expect(screen.getByRole('button', { name: /^Publish$/i })).toBeDisabled()
-        expect(screen.getByRole('button', { name: /generate cover/i })).toBeDisabled()
+        // Without a draft there is nothing to publish, so the bar offers no Publish.
+        expect(screen.queryByRole('button', { name: /^Publish$/i })).toBeNull()
+        // The categories still open, with everything in them read-only.
+        openRow('Cover and theme')
+        expect(screen.getByRole('button', { name: /generate portrait/i })).toBeDisabled()
         expect(screen.getAllByRole('button', { name: /^Back$/i })[0]).toBeEnabled()
         // Version history stays viewable.
-        expect(screen.getByRole('button', { name: /^Version history$/i })).toBeEnabled()
+        fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+        expect(await screen.findByRole('menuitem', { name: /^Version history$/i })).toBeEnabled()
 
         fireEvent.submit(screen.getByRole('textbox', { name: /premise/i }).closest('form')!)
         expect(await screen.findByText(/this workspace is archived/i)).toBeInTheDocument()
@@ -697,7 +784,10 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
         ]
         try {
             render(<AdventureCreator />)
-            const cast = within(screen.getByRole('button', { name: /Invented here/ }).closest('section')!)
+            // The row says who takes part while closed.
+            expect(screen.getByRole('button', { name: 'Who takes part' })).toHaveAccessibleDescription('2 characters · Bay')
+            openRow('Who takes part')
+            const cast = within(screen.getByRole('group', { name: 'Cast' }))
             expect(cast.getByRole('button', { name: /A different card/ })).toHaveAttribute('aria-pressed', 'false')
             expect(cast.getByRole('button', { name: /Alma.*The original/ })).toHaveAttribute('aria-pressed', 'true')
             expect(cast.queryByRole('button', { name: /Renamed in library/ })).toBeNull()
@@ -721,6 +811,7 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
         const second = { ...first, description: 'The mirror' }
         mocks.editingTemplate = { ...mocks.editingTemplate, characters: [first, second] }
         render(<AdventureCreator />)
+        openRow('Who takes part')
         fireEvent.click(screen.getByRole('button', { name: /The mirror/ }))
         expect(screen.getByRole('button', { name: /The original/ })).toHaveAttribute('aria-pressed', 'true')
         await saveDraft()
@@ -759,8 +850,10 @@ describe('AdventureCreator voice write refusals (I-36)', () => {
 
         await saveDraft()
 
-        const form = screen.getByRole('textbox', { name: /premise/i }).closest('form')!
-        expect(await within(form).findByRole('alert')).toHaveTextContent(copy)
+        // A saved adventure says why its save failed under the bar, where the save is, and in the toast.
+        const alerts = await screen.findAllByRole('alert')
+        expect(alerts).toHaveLength(2)
+        for (const alert of alerts) expect(alert).toHaveTextContent(copy)
         expect(screen.queryByText('Could not save your draft. Try again.')).toBeNull()
         expect(mocks.goBack).not.toHaveBeenCalled()
     })
@@ -797,5 +890,252 @@ describe('AdventureCreator protagonist compatibility', () => {
             mocks.editingTemplate = previousTemplate
             mocks.characters = previousCharacters
         }
+    })
+})
+
+describe('AdventureCreator essentials and depth', () => {
+    const CLOSED = ['Opening', 'Stakes', 'Opposition', 'Objectives', 'Direction', 'Cover and theme', 'When it enters a scene']
+    const LONG = 'The tavern door bursts open and a hooded courier presses a sealed letter into your hand.'
+    const premise = () => screen.getByRole('textbox', { name: /premise/i })
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingTemplate = null
+        mocks.characters = []
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.loadData.mockResolvedValue(undefined)
+        ;(apiService.createAdventureTemplate as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'tmpl-2', name: 'Quest' })
+    })
+
+    afterEach(() => {
+        mocks.characters = []
+    })
+
+    it('offers three ways in: a sentence for the AI, a blank card or a template', () => {
+        render(<AdventureCreator />)
+
+        expect(screen.getByRole('button', { name: /write the card/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+        // Templates stay folded until asked for.
+        expect(screen.queryByRole('menuitem', { name: /the investigation/i })).toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the investigation/i }))
+
+        // A template opens the same essentials, with its fields waiting inside their rows.
+        expect(premise()).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Stakes' })).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('creates an adventure from its premise alone, starting at who takes part', async () => {
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        // The premise comes first, then the name. A new adventure opens on who takes part; the rest stays closed.
+        const fields = screen.getAllByRole('textbox').map((field) => field.id)
+        expect(fields.indexOf('adventure-scenario')).toBeLessThan(fields.indexOf('adventure-name'))
+        expect(screen.getByRole('button', { name: 'Who takes part' })).toHaveAttribute('aria-expanded', 'true')
+        for (const row of CLOSED) expect(screen.getByRole('button', { name: row })).toHaveAttribute('aria-expanded', 'false')
+
+        fireEvent.change(premise(), { target: { value: 'The beacons are lit.' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
+
+        await waitFor(() => expect(apiService.createAdventureTemplate).toHaveBeenCalledTimes(1))
+        expect((apiService.createAdventureTemplate as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({
+            name: 'The beacons are lit',
+            description: 'The beacons are lit.',
+            persona: null,
+            characters: [],
+            category: [],
+        })
+    })
+
+    it('asks a new adventure for its premise before creating it', () => {
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^Create Adventure$/i }))
+
+        expect(screen.getByText('A premise is required.')).toBeInTheDocument()
+        expect(premise()).toHaveFocus()
+        expect(apiService.createAdventureTemplate).not.toHaveBeenCalled()
+    })
+
+    it('names the level and takes the author to the next step', () => {
+        mocks.characters = [{ id: 'c1', role: 'character', name: 'Lyra', description: 'A firesmith' }]
+        const { container } = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        const guidedField = (id: string) => container.querySelector(`[data-guided-field="${id}"] :is(input, textarea)`) as HTMLElement
+
+        expect(screen.getByRole('img', { name: 'Level 0 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Start with the premise: the pitch in a sentence or two.')).toBeInTheDocument()
+
+        fireEvent.change(premise(), { target: { value: 'A heist at dawn.' } })
+        expect(screen.getByText('Displayable')).toBeInTheDocument()
+        fireEvent.change(premise(), { target: { value: LONG } })
+        expect(screen.getByText('Promptable')).toBeInTheDocument()
+
+        // The step opens the row that holds the field and moves the focus to it.
+        fireEvent.click(screen.getByRole('button', { name: 'Add the stakes' }))
+        expect(screen.getByRole('button', { name: 'Stakes' })).toHaveAttribute('aria-expanded', 'true')
+        expect(guidedField('stakes.what')).toHaveFocus()
+        fireEvent.change(guidedField('stakes.what'), { target: { value: 'The city' } })
+
+        // Something at stake and a cast make it playable.
+        expect(screen.getByText('Choose who takes part, or write the opening scene.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Choose the cast' }))
+        const cast = within(screen.getByRole('group', { name: 'Cast' }))
+        expect(cast.getByRole('button', { name: /Lyra/ })).toHaveFocus()
+        fireEvent.click(cast.getByRole('button', { name: /Lyra/ }))
+        expect(screen.getByText('Playable')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add the opening scene' }))
+        expect(guidedField('opening.scene')).toHaveFocus()
+        fireEvent.change(guidedField('opening.scene'), { target: { value: 'Rain on the docks.' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Add an antagonist' }))
+        fireEvent.change(guidedField('opposition.antagonist'), { target: { value: 'The Serpent Court.' } })
+
+        expect(screen.getByRole('img', { name: 'Level 4 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Ready for a scene. The rest is fine-tuning.')).toBeInTheDocument()
+        // A closed row says what it holds.
+        fireEvent.click(screen.getByRole('button', { name: 'Who takes part' }))
+        expect(screen.getByRole('button', { name: 'Who takes part' })).toHaveAccessibleDescription('1 character')
+        // The level orients; it never took part in what gets saved.
+        expect(apiService.createAdventureTemplate).not.toHaveBeenCalled()
+    })
+
+    it('hides a recommended category and brings it back from "Add category"', () => {
+        render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        openRow('Direction')
+        fireEvent.click(within(screen.getByRole('button', { name: 'Direction' }).closest('section')!).getByRole('button', { name: 'I do not need this: hide it' }))
+        expect(screen.queryByRole('button', { name: 'Direction' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
+
+        openRow('Add category')
+        fireEvent.click(screen.getByRole('button', { name: 'Show Direction again' }))
+        expect(screen.getByRole('button', { name: 'Direction' })).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it("keeps the objectives inside their row and the author's own categories as rows", async () => {
+        mocks.editingTemplate = {
+            id: 'tmpl-1', name: 'The Volcano Job', scenario: LONG, characters: [], triggers: [],
+            category: [
+                { name: 'Objectives', description: '', attributes: [{ 'Primary objective': 'Open the vault' }] },
+                { name: 'Clues', description: '', attributes: [{ Ledger: 'Two pages are missing' }] },
+            ],
+        }
+        render(<AdventureCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+
+        expect(screen.getByRole('button', { name: 'Objectives' })).toHaveAccessibleDescription('1 of 3')
+        expect(screen.getByRole('button', { name: 'Clues yours' })).toHaveAccessibleDescription('1 of 1')
+        // A saved adventure opens with every category closed.
+        expect(screen.getByRole('button', { name: 'Who takes part' })).toHaveAttribute('aria-expanded', 'false')
+
+        openRow('Objectives')
+        expect(screen.getByDisplayValue('Open the vault')).toBeVisible()
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2].category).toEqual([
+            { name: 'Objectives', description: 'Goals the players are working toward — primary, hidden, or personal.', attributes: [{ 'Primary objective': 'Open the vault' }] },
+            { name: 'Clues', description: '', attributes: [{ Ledger: 'Two pages are missing' }] },
+        ])
+    })
+})
+
+describe('AdventureCreator review and unsaved copy', () => {
+    const LONG = 'The tavern door bursts open and a hooded courier presses a sealed letter into your hand.'
+    const premise = () => screen.getByRole('textbox', { name: /premise/i })
+    const nameField = () => screen.getByRole('textbox', { name: /^name/i })
+    /** A reload tears the page down without running anything, so the tab's storage is what survives it. */
+    const reload = (view: { unmount: () => void }) => {
+        const kept = Object.entries(sessionStorage) as [string, string][]
+        view.unmount()
+        for (const [key, value] of kept) sessionStorage.setItem(key, value)
+        return render(<AdventureCreator />)
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        sessionStorage.clear()
+        mocks.isAuthenticated = true
+        mocks.userHash = 'author-1'
+        mocks.editingTemplate = null
+        mocks.characters = [{ id: 'c1', role: 'character', name: 'Lyra', description: 'A firesmith' }]
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.loadData.mockResolvedValue(undefined)
+        ;(apiService.createAdventureTemplate as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'tmpl-2', name: 'Quest' })
+    })
+
+    afterEach(() => {
+        mocks.userHash = null
+        mocks.characters = []
+        sessionStorage.clear()
+    })
+
+    it('reviews the adventure with local rules and takes the author to each thing it finds', () => {
+        const { container } = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+        const review = within(screen.getByRole('region', { name: 'Review' }))
+        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
+
+        // An adventure is read by its premise, and that is the word the review uses.
+        fireEvent.click(fix(/^No premise/))
+        expect(premise()).toHaveFocus()
+        fireEvent.change(premise(), { target: { value: LONG } })
+        expect(review.getByText('The premise has enough to work with.')).toBeInTheDocument()
+        // The name proposed from the premise is a name.
+        expect(review.queryByText(/^No name yet/)).toBeNull()
+
+        fireEvent.click(fix(/^It does not say what is at stake/))
+        expect(screen.getByRole('button', { name: 'Stakes' })).toHaveAttribute('aria-expanded', 'true')
+        const stakes = container.querySelector('[data-guided-field="stakes.what"] :is(input, textarea)') as HTMLElement
+        expect(stakes).toHaveFocus()
+        fireEvent.change(stakes, { target: { value: 'The city' } })
+
+        fireEvent.click(fix(/^No cast/))
+        const cast = within(screen.getByRole('group', { name: 'Cast' }))
+        expect(cast.getByRole('button', { name: /Lyra/ })).toHaveFocus()
+        fireEvent.click(cast.getByRole('button', { name: /Lyra/ }))
+        expect(review.queryByText(/^No cast/)).toBeNull()
+
+        expect(review.getByText('1 thing to look at')).toBeInTheDocument()
+        expect(fix(/^No opening scene/)).toHaveAccessibleName('Add one')
+        expect(apiService.createAdventureTemplate).not.toHaveBeenCalled()
+    })
+
+    it('brings back an unsaved adventure when the page reloads, its name still following the premise', () => {
+        const view = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(premise(), { target: { value: 'The beacons are lit. Nobody lit them.' } })
+        fireEvent.click(within(screen.getByRole('group', { name: 'Cast' })).getByRole('button', { name: /Lyra/ }))
+        expect(nameField()).toHaveValue('The beacons are lit')
+
+        reload(view)
+
+        expect(premise()).toHaveValue('The beacons are lit. Nobody lit them.')
+        expect(screen.getByText(/what you had written before the page reloaded/i)).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Who takes part' }))
+        expect(screen.getByRole('button', { name: 'Who takes part' })).toHaveAccessibleDescription('1 character')
+        // The name was a proposal, not the author's: it keeps following the premise.
+        fireEvent.change(premise(), { target: { value: 'The lighthouse went dark. Nobody knows why.' } })
+        expect(nameField()).toHaveValue('The lighthouse went dark')
+    })
+
+    it("keeps the author's own name across a reload", () => {
+        const view = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(premise(), { target: { value: 'The beacons are lit. Nobody lit them.' } })
+        fireEvent.change(nameField(), { target: { value: 'Fire on the ridge' } })
+
+        reload(view)
+
+        expect(nameField()).toHaveValue('Fire on the ridge')
+        fireEvent.change(premise(), { target: { value: 'The lighthouse went dark. Nobody knows why.' } })
+        expect(nameField()).toHaveValue('Fire on the ridge')
     })
 })

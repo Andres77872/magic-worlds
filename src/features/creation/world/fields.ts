@@ -6,7 +6,7 @@
  * and are never localized; option `description`s, field labels/helpers, and
  * section copy resolve through the threaded `t`.
  */
-import { CloudMoon, Crown, Flame, Globe, KeyRound, Layers, Map, ScrollText, Tags } from 'lucide-react'
+import { CloudMoon, Crown, Flame, KeyRound, Map, Tags } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { SelectOption } from '@/ui/primitives'
 import { CUSTOM_WORLD_PLACE_TYPE, WORLD_PLACE_TYPE_OPTIONS } from '@/shared'
@@ -237,20 +237,6 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
 export function getWorldSections(t: TFunction): GuidedSectionDefinition[] {
     return [
         {
-            id: 'identity',
-            icon: Globe,
-            title: t('creation.world.sections.identity.title'),
-            description: t('creation.world.sections.identity.description'),
-            fieldIds: [],
-        },
-        {
-            id: 'overview',
-            icon: ScrollText,
-            title: t('creation.world.sections.overview.title'),
-            description: t('creation.world.sections.overview.description'),
-            fieldIds: [],
-        },
-        {
             id: 'atmosphere',
             icon: CloudMoon,
             title: t('creation.world.sections.atmosphere.title'),
@@ -284,13 +270,6 @@ export function getWorldSections(t: TFunction): GuidedSectionDefinition[] {
             title: t('creation.world.sections.ground.title'),
             description: t('creation.world.sections.ground.description'),
             fieldIds: ['scenes.todo', 'scenes.landmarks', 'scenes.dangers'],
-        },
-        {
-            id: 'details',
-            icon: Layers,
-            title: t('creation.world.sections.details.title'),
-            description: t('creation.world.sections.details.description'),
-            fieldIds: [],
         },
         {
             id: 'triggers',

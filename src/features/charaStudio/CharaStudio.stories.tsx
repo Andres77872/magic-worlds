@@ -113,7 +113,7 @@ const meta = {
     args: { state: 'ready' },
     parameters: {
         layout: 'fullscreen',
-        docs: { description: { component: 'The private visual sheet and editor. Ember marks the current choice, violet the image action. The original Mara illustrations, model and estimate are local fixtures. The proposal uses a prepared blue coat and spends no credits.' } },
+        docs: { description: { component: 'The private visual sheet and editor. Ember marks the current choice, violet the image action. The original Mara illustrations, model and estimate are local fixtures. The proposal uses a prepared blue coat.' } },
     },
     beforeEach() {
         const fetchBlob = apiService.fetchProtectedMediaBlob

@@ -25,6 +25,9 @@ export const controlBaseClass =
 
 export const controlClass = controlBaseClass + ' px-3.5 py-2.5 text-body'
 
+/** The compact control of a dense panel (a list's search, a filter): the height of a small Select and a small Button. */
+export const controlClassSm = controlBaseClass + ' px-3 py-2 text-label'
+
 interface FieldProps extends HTMLAttributes<HTMLDivElement> {
     label?: ReactNode
     error?: ReactNode
@@ -59,14 +62,19 @@ export function Field({ label, error, helper, htmlFor, className, children, ...r
     )
 }
 
-export function Input({ className, id, ...rest }: ComponentPropsWithRef<'input'>) {
+interface InputProps extends ComponentPropsWithRef<'input'> {
+    /** `sm` lines up with a small Select and a small Button in a dense panel. Named so it never shadows the native `size`. */
+    controlSize?: 'sm' | 'md'
+}
+
+export function Input({ className, id, controlSize = 'md', ...rest }: InputProps) {
     const ctx = useFieldContext()
     return (
         <input
             id={id ?? ctx?.id}
             aria-invalid={ctx?.invalid || undefined}
             aria-describedby={ctx?.describedById}
-            className={cx(controlClass, className)}
+            className={cx(controlSize === 'sm' ? controlClassSm : controlClass, className)}
             {...rest}
         />
     )

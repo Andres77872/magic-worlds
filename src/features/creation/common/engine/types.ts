@@ -48,7 +48,7 @@ export interface CardFieldDefinition {
 }
 
 export interface GuidedSectionDefinition {
-    /** StudioSection anchor id — drives StudioSectionNav. */
+    /** The section's id: its category row and the fields' anchors use it. */
     id: string
     title: string
     description?: string

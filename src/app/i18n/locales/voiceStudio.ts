@@ -145,19 +145,12 @@ export const voiceStudioPageEn = {
     keepEditing: 'Keep editing',
     /** 05 §6.4: the action next to a preview's 409 `voice_unavailable`. */
     pickAnotherVoice: 'Pick another voice',
-    /** 05 §6.4: the credits page link next to "Not enough credits for another preview." */
-    viewCredits: 'View credits',
-    /** Screen-reader suffix of a link the editor opens in a new tab (it keeps the unsaved draft). */
-    opensInNewTab: '(opens in a new tab)',
     /**
      * 05 §10 audio controls: a card's Preview button names the saved voice, its voice and, when the card can
      * tell, the language heard ("Preview Harbour master, Eldrin, English"). The visible text stays "Preview".
      */
     previewNamed: 'Preview {{name}}, {{voice}}, {{language}}',
     previewNamedVoice: 'Preview {{name}}, {{voice}}',
-    /** WCAG 2.5.3: a paid preview's name starts with its visible text (`label`, "Preview · 1 credit"). */
-    previewNamedCredit: '{{label}}: {{name}}, {{voice}}, {{language}}',
-    previewNamedVoiceCredit: '{{label}}: {{name}}, {{voice}}',
     stopNamed: 'Stop the preview of {{name}}',
 }
 
@@ -204,12 +197,8 @@ export const voiceStudioPageEs = {
     discardConfirm: 'Descartar cambios',
     keepEditing: 'Seguir editando',
     pickAnotherVoice: 'Elegir otra voz',
-    viewCredits: 'Ver créditos',
-    opensInNewTab: '(se abre en una pestaña nueva)',
     previewNamed: 'Escuchar {{name}}, {{voice}}, {{language}}',
     previewNamedVoice: 'Escuchar {{name}}, {{voice}}',
-    previewNamedCredit: '{{label}}: {{name}}, {{voice}}, {{language}}',
-    previewNamedVoiceCredit: '{{label}}: {{name}}, {{voice}}',
     stopNamed: 'Detener la vista previa de {{name}}',
 }
 

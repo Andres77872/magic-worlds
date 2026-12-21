@@ -11,7 +11,7 @@ vi.mock('@/shared/featureFlags', async (importOriginal) => ({
 }))
 
 /** Warning bullets, in order (the voice bullet last, behind its feature flag). */
-const BASE_KEYS = ['ageRequirement', 'contentSaved', 'localOnly', 'authRequired', 'wipe', 'nsfw', 'aiContent', 'noPersonalData', 'credits']
+const BASE_KEYS = ['ageRequirement', 'contentSaved', 'localOnly', 'authRequired', 'wipe', 'nsfw', 'aiContent', 'noPersonalData', 'limits']
 
 function bullets(): string[] {
     const details = screen.getByText(i18n.t('warning.details')).parentElement as HTMLDetailsElement

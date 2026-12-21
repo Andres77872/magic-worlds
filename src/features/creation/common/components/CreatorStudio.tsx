@@ -1,138 +1,158 @@
 /**
- * CreatorStudio — the shared two-pane shell for every creator (character /
- * world / item / adventure). It owns the shared page wrapper.
+ * CreatorStudio — the shared shell of every card creator (character, world,
+ * item, adventure). On top, the bar Chara Studio and the lorebook studio draw:
+ * back, the card's name, its state and the actions. Under it, the form scrolls
+ * on its own, and the copilot's column, while open, takes the right side.
  *
- * Layout: a header (eyebrow + title + Back + primary Save) over a responsive
- * grid — left = the editor column (a sticky section nav + the caller's <form>),
- * right = a sticky live preview. On mobile the preview moves to the top (as a
- * collapsible dock) and the nav scrolls horizontally.
+ * The essentials of the form (`CreatorEssentials`) sit beside the live preview;
+ * the categories under them take the whole width. With the copilot open, the
+ * preview moves into its column, one tab away.
  *
  * The studio does NOT own the <form>; the caller renders `<form id="…-form">`
- * as `children` and wires the header's Save button to it via `form="…-form"`.
- * This keeps the shell entity-agnostic while submit/keydown stay with the state.
+ * as `children` and wires its submit buttons to it via `form="…-form"`.
  */
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createContext, useContext, useId, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft } from 'lucide-react'
-import { Button, Icon, PageHeader, cx } from '@/ui/primitives'
+import { Sparkles } from 'lucide-react'
+import { Icon, Tabs, cx, tabId, tabPanelId } from '@/ui/primitives'
+import type { CreatorSideColumn } from './useAssistantColumn'
+import { WorkspaceBar } from './WorkspaceBar'
+
+type SideTab = 'assistant' | 'preview'
+
+/** The preview the essentials show at their right; null while the copilot's column holds it. */
+const EssentialsPreview = createContext<ReactNode>(null)
+
+/** The essentials of a creator's form, with the live preview at their right on a wide screen. */
+export function CreatorEssentials({ children }: { children: ReactNode }) {
+    const { t } = useTranslation()
+    const preview = useContext(EssentialsPreview)
+    if (!preview) return <div className="flex min-w-0 flex-col gap-4">{children}</div>
+    return (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
+            <div className="flex min-w-0 flex-col gap-4">{children}</div>
+            {/* On a narrow screen the preview is a bar above the fields that opens on demand. */}
+            <aside aria-label={t('creatorAids.side.preview')} className="order-first min-w-0 lg:order-none">{preview}</aside>
+        </div>
+    )
+}
+
+/**
+ * The column while the copilot is open: the copilot, with the live preview one tab away.
+ * It opens on the copilot every time. One row tops it: the two tabs, then the copilot's
+ * own buttons (new chat, conversations, close), which it draws into the row's end.
+ */
+function AssistantSideColumn({ onHost, onActionsHost, preview }: Omit<CreatorSideColumn, 'open'> & { preview: ReactNode }) {
+    const { t } = useTranslation()
+    const [tab, setTab] = useState<SideTab>('assistant')
+    const id = useId()
+
+    return (
+        <aside aria-label={t('creatorAids.side.assistant')} className="flex min-h-0 min-w-0 flex-col border-l border-line">
+            <div className="flex shrink-0 items-end gap-2 border-b border-line-faint pr-1.5 pl-3 pt-1">
+                <Tabs<SideTab>
+                    idBase={id}
+                    aria-label={t('creatorAids.side.tabs')}
+                    size="sm"
+                    className="min-w-0 flex-1 shadow-none!"
+                    options={[
+                        { value: 'assistant', label: t('creatorAids.side.assistant'), icon: <Icon icon={Sparkles} size={14} /> },
+                        { value: 'preview', label: t('creatorAids.side.preview') },
+                    ]}
+                    value={tab}
+                    onChange={setTab}
+                />
+                {/* `data-tab` lets the copilot hide its chat buttons while the preview shows; close stays. */}
+                <div ref={onActionsHost} data-tab={tab} className="group/side flex shrink-0 items-center self-center" />
+            </div>
+            {/* The copilot stays mounted under the preview tab: a reply keeps arriving. */}
+            <div
+                ref={onHost}
+                id={tabPanelId(id, 'assistant')}
+                role="tabpanel"
+                aria-labelledby={tabId(id, 'assistant')}
+                hidden={tab !== 'assistant'}
+                className="min-h-0 flex-1"
+            />
+            {tab === 'preview' && (
+                <div
+                    id={tabPanelId(id, 'preview')}
+                    role="tabpanel"
+                    aria-labelledby={tabId(id, 'preview')}
+                    className="min-h-0 flex-1 overflow-y-auto p-4"
+                >
+                    {preview}
+                </div>
+            )}
+        </aside>
+    )
+}
 
 export interface CreatorStudioProps {
-    eyebrow?: string
+    /** The card's name in the bar: «New character», or what the card is called. */
     title: string
-    /** Display icon — emoji string or an <Icon> element. */
-    icon?: ReactNode
     onBack: () => void
     isLoading?: boolean
-    /** The primary Save/Update button — rendered in the header (use form="…"). */
+    /** Where the copilot's launcher is drawn, first among the actions. */
     assistantRef?: Ref<HTMLDivElement>
+    /** The card's state after its name: not saved yet, saved, or a draft. */
+    status?: ReactNode
+    /** The actions at the right of the bar, after the copilot. */
     headerActions?: ReactNode
-    /** Optional StudioSectionNav, shown sticky atop the editor column on desktop. */
-    nav?: ReactNode
-    /** The sticky live-preview pane (typically a StudioPreviewDock). */
+    /** What the author must read before going on (a failed save), between the bar and the form. */
+    notices?: ReactNode
+    /** The live preview (typically a StudioPreviewDock). */
     preview: ReactNode
-    /** The editor column — the caller's <form> with its StudioSections. */
+    /** The copilot's column (`useAssistantColumn`). While open it takes the preview's place. */
+    side?: CreatorSideColumn
+    /** The caller's <form>: `CreatorEssentials`, then the categories. */
     children: ReactNode
-    /** Workspace R1: where a new card will be saved (a `CreationDestination`), shown before any submission. */
-    destination?: ReactNode
 }
 
 export function CreatorStudio({
-    eyebrow,
     title,
-    icon,
     onBack,
     isLoading = false,
     assistantRef,
+    status,
     headerActions,
-    nav,
+    notices,
     preview,
+    side,
     children,
-    destination,
 }: CreatorStudioProps) {
     const { t } = useTranslation()
-    const navStart = useRef<HTMLDivElement>(null)
-    const navContainer = useRef<HTMLDivElement>(null)
-    const [navPinned, setNavPinned] = useState(false)
-    const hasNav = nav != null
-
-    useEffect(() => {
-        const marker = navStart.current
-        const navigation = navContainer.current
-        if (!marker || !navigation) return
-        const updateClearance = () => {
-            const inset = Number.parseFloat(getComputedStyle(navigation).top) || 0
-            // The wrapped navigation can gain rows at intermediate widths or
-            // with longer translated labels. Anchors must clear its real size.
-            navigation.parentElement?.style.setProperty('--studio-nav-clearance', `${navigation.getBoundingClientRect().height + inset}px`)
-            return inset
-        }
-        let observer: IntersectionObserver | undefined
-        const observe = () => {
-            observer?.disconnect()
-            const root = marker.closest('[data-app-main]')
-            const inset = updateClearance()
-            observer = new IntersectionObserver(([entry]) => {
-                // Compare with the same boundary that determines intersection.
-                // A negative margin can be crossed while the marker is still
-                // below viewport zero, especially during slow scrolling.
-                setNavPinned(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? inset))
-            }, { root, rootMargin: `-${inset}px 0px 0px` })
-            observer.observe(marker)
-        }
-        observe()
-        const sizeObserver = new ResizeObserver(updateClearance)
-        sizeObserver.observe(navigation)
-        window.addEventListener('resize', observe)
-        return () => {
-            observer?.disconnect()
-            sizeObserver.disconnect()
-            window.removeEventListener('resize', observe)
-        }
-    }, [hasNav])
+    const sideOpen = side?.open === true
 
     return (
-        <div
-            className={cx(
-                'mx-auto my-6 w-full max-w-[1180px] px-4 text-parchment-50 sm:px-6',
-                isLoading && 'pointer-events-none opacity-70',
-            )}
-        >
-            <PageHeader
-                className="mb-6"
-                eyebrow={eyebrow ?? t('creation.common.creationEyebrow')}
+        <section className={cx('flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50 lg:min-h-0', isLoading && 'pointer-events-none opacity-70')}>
+            {/* Back leads to the entry while creating and to where the creator was opened otherwise, so it says only «Back». */}
+            <WorkspaceBar
+                backText={t('creatorAids.bar.back')}
+                backLabel={t('creatorAids.bar.back')}
+                onBack={onBack}
                 title={title}
-                subtitle={destination}
-                icon={icon ? <span className="text-[28px] leading-none max-sm:text-2xl">{icon}</span> : undefined}
-                divider
-                actions={
-                    <>
-                        <Button variant="ghost" onClick={onBack} iconLeft={<Icon icon={ArrowLeft} size={16} />}>
-                            {t('creation.common.back')}
-                        </Button>
-                        {assistantRef && <div ref={assistantRef} />}
-                        {headerActions}
-                    </>
-                }
+                status={status}
+                actions={<>
+                    {assistantRef && <div ref={assistantRef} className="contents" />}
+                    {headerActions}
+                </>}
             />
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
-                <div className="order-last min-w-0 lg:order-none">
-                    {nav && (
-                        <>
-                            <div ref={navStart} aria-hidden="true" className="h-px" />
-                            <div ref={navContainer} className={cx(
-                                'sticky top-14 z-10 mb-6 min-w-0 border-b border-line-faint lg:top-4',
-                                navPinned && 'bg-ink-900/95 backdrop-blur',
-                            )}>
-                                {nav}
-                            </div>
-                        </>
-                    )}
-                    {children}
+            {notices && <div className="flex shrink-0 flex-col gap-2 px-2 pt-3 sm:px-6 lg:px-8">{notices}</div>}
+            <div className={cx(
+                'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]',
+                sideOpen && 'xl:grid-cols-[minmax(0,1fr)_400px]',
+            )}>
+                <div className="min-w-0 px-4 pb-10 pt-4 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-8">
+                    <div className="mx-auto w-full max-w-6xl">
+                        <EssentialsPreview.Provider value={side && sideOpen ? null : preview}>
+                            {children}
+                        </EssentialsPreview.Provider>
+                    </div>
                 </div>
-                <aside className="order-first self-start lg:order-none lg:sticky lg:top-4">{preview}</aside>
+                {side && sideOpen && <AssistantSideColumn onHost={side.onHost} onActionsHost={side.onActionsHost} preview={preview} />}
             </div>
-        </div>
+        </section>
     )
 }

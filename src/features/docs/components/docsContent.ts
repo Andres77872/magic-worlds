@@ -343,6 +343,7 @@ const LIBRARY_GUIDE_SOURCES: readonly GuideItemSource[] = [
 ]
 
 const CARD_GUIDE_SOURCES: readonly GuideItemSource[] = [
+    { key: 'entry', icon: Sparkles, tone: 'arcane' },
     { key: 'identity', icon: UserCircle },
     { key: 'prose', icon: BookOpenText },
     { key: 'charaStudio', icon: Images },
@@ -431,6 +432,7 @@ const MEDIA_GUIDE_SOURCES: readonly GuideItemSource[] = [
 
 const BEST_PRACTICE_KEYS = [
     'strongFoundation',
+    'aiScope',
     'specificTriggers',
     'reusablePersonas',
     'reusableFacts',

@@ -4,22 +4,26 @@ import { AI_CARD_DESCRIPTION_MAX_CHARS } from '@/shared'
 import { AiGeneratePanel } from './AiGeneratePanel'
 
 describe('AiGeneratePanel', () => {
-    it('blocks blank, too-short, and over-limit descriptions with visible guidance', () => {
+    it('says what a blank, too-short or over-limit idea needs when asked to write the card', () => {
         const onGenerate = vi.fn()
         render(<AiGeneratePanel noun="character" onGenerate={onGenerate} />)
         const textarea = screen.getByRole('textbox')
-        const button = screen.getByRole('button', { name: /generate character/i })
+        const button = screen.getByRole('button', { name: /write the card/i })
 
-        expect(button).toBeDisabled()
-        expect(screen.getByText(/write at least 5 characters/i)).toBeInTheDocument()
+        // Nothing is said before the author asks.
+        expect(button).toBeEnabled()
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        fireEvent.click(button)
+        expect(screen.getByRole('alert')).toHaveTextContent(/write at least 5 characters/i)
 
         fireEvent.change(textarea, { target: { value: 'abcd' } })
-        expect(button).toBeDisabled()
-        expect(screen.getByText(/at least 5 characters/i)).toBeInTheDocument()
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        fireEvent.click(button)
+        expect(screen.getByRole('alert')).toHaveTextContent(/at least 5 characters/i)
 
+        // An idea over the limit is said at once.
         fireEvent.change(textarea, { target: { value: 'x'.repeat(AI_CARD_DESCRIPTION_MAX_CHARS + 1) } })
-        expect(button).toBeDisabled()
-        expect(screen.getByText(/keep it under 4000 characters/i)).toBeInTheDocument()
+        expect(screen.getByRole('alert')).toHaveTextContent(/keep it under 4000 characters/i)
 
         fireEvent.click(button)
         expect(onGenerate).not.toHaveBeenCalled()
@@ -30,7 +34,7 @@ describe('AiGeneratePanel', () => {
         render(<AiGeneratePanel noun="world" onGenerate={onGenerate} />)
 
         fireEvent.change(screen.getByRole('textbox'), { target: { value: '  Create a glass desert  ' } })
-        fireEvent.click(screen.getByRole('button', { name: /generate world/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
 
         await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(1))
         const [description, options] = onGenerate.mock.calls[0]
@@ -46,7 +50,7 @@ describe('AiGeneratePanel', () => {
         render(<AiGeneratePanel noun="character" onGenerate={onGenerate} />)
 
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'A grumpy dwarf blacksmith\r\n\twho secretly\n\nwrites poetry ' } })
-        fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
 
         await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(1))
         expect(onGenerate.mock.calls[0][0]).toBe('A grumpy dwarf blacksmith who secretly writes poetry')
@@ -62,7 +66,7 @@ describe('AiGeneratePanel', () => {
         render(<AiGeneratePanel noun="character" onGenerate={onGenerate} />)
 
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a moon scout' } })
-        fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
 
         expect(await screen.findByText(/today's ai generation limit/i)).toBeInTheDocument()
         expect(screen.getByText(/support id: req-quota/i)).toBeInTheDocument()
@@ -79,7 +83,7 @@ describe('AiGeneratePanel', () => {
         render(<AiGeneratePanel noun="adventure" onGenerate={onGenerate} />)
 
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a volcano heist' } })
-        fireEvent.click(screen.getByRole('button', { name: /generate adventure/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
         fireEvent.click(await screen.findByRole('button', { name: /cancel/i }))
 
         await waitFor(() => expect(capturedSignal?.aborted).toBe(true))
@@ -94,10 +98,10 @@ describe('AiGeneratePanel', () => {
 
         render(<AiGeneratePanel noun="character" onGenerate={onGenerate} />)
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a moon scout' } })
-        fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
         await screen.findByText(/local waiting timed out/i)
 
-        fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
         await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(2))
 
         expect(onGenerate.mock.calls[1][1].idempotencyKey).toBe(onGenerate.mock.calls[0][1].idempotencyKey)
@@ -113,10 +117,10 @@ it('creates fresh request IDs on the next click only for a confirmed terminal at
     const onGenerate = vi.fn().mockRejectedValueOnce(failed).mockResolvedValueOnce(undefined)
     render(<AiGeneratePanel noun="character" onGenerate={onGenerate} />)
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a moon scout' } })
-    fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /generate character/i })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /write the card/i })).toBeEnabled())
     expect(onGenerate).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: /generate character/i }))
+    fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
     await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(2))
     expect(onGenerate.mock.calls[1][1].requestId).not.toBe(onGenerate.mock.calls[0][1].requestId)
     expect(onGenerate.mock.calls[1][1].idempotencyKey).not.toBe(onGenerate.mock.calls[0][1].idempotencyKey)

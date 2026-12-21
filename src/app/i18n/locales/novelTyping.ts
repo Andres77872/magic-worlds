@@ -5,7 +5,7 @@ export const novelTyping={
         punctuation:'Dashes and ellipses',punctuationHelp:'Convert -- to an em dash and ... to an ellipsis while typing.',symbols:'Symbols and fractions',symbolsHelp:'Convert shortcuts such as (c), -> and 1/2 using the editor’s typography rules.',
         plain:'Keep all typing literal',reset:'Reset typing preferences',done:'Done',unavailable:'Your choices work in this open room. This browser could not retain them for reopening.',
         completions:{heading:'Completions',label:'Completion shortcut',
-            help:'Off until you turn it on. Then Ctrl+Shift+Enter (⌘+Shift+Return on a Mac) asks the Novel writing profile to continue from the cursor, using the same context as Continue in the / menu, and each request is billed like any generation. The suggestion appears in place with Accept and Decline; Esc also declines it.',
+            help:'Off until you turn it on. Then Ctrl+Shift+Enter (⌘+Shift+Return on a Mac) asks the Novel writing profile to continue from the cursor, using the same context as Continue in the / menu. The suggestion appears in place with Accept and Decline; Esc also declines it.',
             length:'Completion length',lengths:{sentence:'A sentence or two',paragraph:'About a paragraph'}}},
     es:{title:'Preferencias de escritura',help:'Las sustituciones de texto afectan solo a lo que escribas a partir de ahora, en este dispositivo y para esta novela. Se conservan el texto existente, lo pegado, la selección y el historial de deshacer.',quotes:'Sustitución de comillas rectas',
         styles:{manuscript:'Seguir el idioma del manuscrito',curly:'Comillas curvas “…” y ‘…’',angle:'Comillas angulares «…» y ‘…’',straight:'Conservar comillas rectas'},
@@ -13,6 +13,6 @@ export const novelTyping={
         punctuation:'Rayas y puntos suspensivos',punctuationHelp:'Convierte -- en una raya y ... en puntos suspensivos al escribir.',symbols:'Símbolos y fracciones',symbolsHelp:'Convierte atajos como (c), -> y 1/2 con las reglas tipográficas del editor.',
         plain:'Conservar toda la escritura literal',reset:'Restablecer preferencias de escritura',done:'Listo',unavailable:'Tus opciones funcionan en esta sala abierta. El navegador no pudo conservarlas para volver a abrirla.',
         completions:{heading:'Autocompletado',label:'Atajo de autocompletado',
-            help:'Desactivado hasta que lo actives. Entonces Ctrl+Mayús+Intro (⌘+Mayús+Retorno en Mac) pide al perfil de escritura de novela que continúe desde el cursor, con el mismo contexto que Continuar en el menú /, y cada petición se cobra como cualquier generación. La sugerencia aparece en su sitio con Aceptar y Rechazar; Esc también la rechaza.',
+            help:'Desactivado hasta que lo actives. Entonces Ctrl+Mayús+Intro (⌘+Mayús+Retorno en Mac) pide al perfil de escritura de novela que continúe desde el cursor, con el mismo contexto que Continuar en el menú /. La sugerencia aparece en su sitio con Aceptar y Rechazar; Esc también la rechaza.',
             length:'Extensión del autocompletado',lengths:{sentence:'Una o dos frases',paragraph:'Un párrafo aproximadamente'}}},
 }

@@ -89,7 +89,7 @@ vi.mock('@/infrastructure/api', () => ({
     },
 }))
 
-import { apiService } from '@/infrastructure/api'
+import { ApiError, apiService } from '@/infrastructure/api'
 import {
     createWorkspaceTestState,
     TEST_COLLECTION_ID,
@@ -121,6 +121,20 @@ function captureFolderOrigin() {
     mocks.origin.returnToLibrary.mockImplementation(() => true)
 }
 
+/** The optional categories are closed rows under the essentials: open one to reach its fields. */
+function openRow(name: string) {
+    const header = screen.getByRole('button', { name })
+    if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
+}
+
+const DESCRIPTION = 'A brass compass whose needle ignores north and points to whatever its bearer has lost.'
+
+/** A new item needs a name and a description; everything else is optional. */
+function fillEssentials(name: string, description = DESCRIPTION) {
+    fireEvent.change(screen.getByRole('textbox', { name: /^name/i }), { target: { value: name } })
+    fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: description } })
+}
+
 describe('ItemCreator guided payload', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -134,18 +148,21 @@ describe('ItemCreator guided payload', () => {
     it('creates an item with guided Use/Whereabouts fields serialized into category', async () => {
         const { container } = render(<ItemCreator />)
 
-        // Create mode opens on the template gallery — pick a starting shape.
-        fireEvent.click(screen.getByRole('button', { name: /the key/i }))
+        // Create mode opens on the three ways in — pick a starting shape.
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the key/i }))
 
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Silver Gate Key' } })
         fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A narrow silver key.' } })
 
         // Copy the template's ghost example into the guided Cost field.
+        openRow('Use & limits')
         const costRow = container.querySelector('[data-guided-field="use.cost"]') as HTMLElement
         expect(within(costRow).getByRole('textbox')).toHaveAttribute('placeholder', 'Works once per moonrise.')
         fireEvent.click(within(costRow).getByRole('button', { name: /use example/i }))
 
         // Type into the guided Location field directly.
+        openRow('Whereabouts')
         const locationRow = container.querySelector('[data-guided-field="whereabouts.location"]') as HTMLElement
         fireEvent.change(within(locationRow).getByRole('textbox'), { target: { value: 'Sewn into a coat lining.' } })
 
@@ -185,11 +202,15 @@ describe('ItemCreator guided payload', () => {
         }
         const { container } = render(<ItemCreator />)
 
+        // A closed row says what it holds.
+        expect(screen.getByRole('button', { name: 'Use & limits' })).toHaveAccessibleDescription('1 of 5')
+        openRow('Use & limits')
         const costRow = container.querySelector('[data-guided-field="use.cost"]') as HTMLElement
         expect(within(costRow).getByRole('textbox')).toHaveValue('The ringer must confess one true guilt aloud.')
-        // The Traits row stays in the quick-add category, not a duplicate group.
-        expect(screen.getByDisplayValue('Material')).toBeInTheDocument()
-        expect(screen.getByDisplayValue('Blackened silver')).toBeInTheDocument()
+        // Free traits are a category of the author's own, not a duplicate of a guided group.
+        fireEvent.click(screen.getByRole('button', { name: 'Traits yours' }))
+        expect(screen.getByLabelText('Field name 1')).toHaveValue('Material')
+        expect(screen.getByLabelText('What it says 1')).toHaveValue('Blackened silver')
     })
 })
 
@@ -206,7 +227,7 @@ describe('ItemCreator navigation', () => {
     it('stays in the editor after creating a new item (draft/publish from here)', async () => {
         render(<ItemCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
         fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
@@ -254,7 +275,7 @@ describe('ItemCreator workspace origin', () => {
         render(<ItemCreator />)
         await waitFor(() => expect(screen.getByTestId('creation-destination')).toHaveTextContent('Will be saved in Main library / Heroes'))
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
         fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
@@ -264,17 +285,266 @@ describe('ItemCreator workspace origin', () => {
         expect(mocks.setEditingItem).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'item-1' }))
     })
 
+    it.each([
+        ['CARD_DESCRIPTION_REQUIRED', 'A new card needs a description. Add one, then save again.', /^description/i],
+        ['CARD_NAME_REQUIRED', 'A new card needs a name. Add one, then save again.', /^name/i],
+    ])('says what a new item lacks when the server refuses it (%s) and goes to that field', async (code, message, field) => {
+        mocks.createItem.mockRejectedValue(Object.assign(new ApiError(422, 'Refused', { code }), { status: 422, code, isTransient: false }))
+        render(<ItemCreator />)
+
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Moonlit Compass')
+        fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
+
+        expect(await screen.findByText(message)).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByRole('textbox', { name: field })).toHaveFocus())
+        expect(mocks.setEditingItem).not.toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }))
+    })
+
     it('reports a deleted origin collection instead of a generic failure', async () => {
         captureFolderOrigin()
         mocks.createItem.mockRejectedValue(Object.assign(new Error('gone'), { code: 'COLLECTION_NOT_FOUND' }))
         render(<ItemCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
         fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
 
         expect(await screen.findByText(/collection this card was going into no longer exists/i)).toBeInTheDocument()
         expect(mocks.origin.returnToLibrary).not.toHaveBeenCalled()
+    })
+})
+
+describe('ItemCreator essentials and depth', () => {
+    const ROWS = ['Effects', 'Use & limits', 'Whereabouts', 'Story', 'Portrait and theme', 'When it enters a scene']
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingItem = null
+        mocks.createItem.mockResolvedValue({ id: 'item-1', name: 'Moonlit Compass' })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+    })
+
+    it('offers three ways in: a sentence for the AI, a blank card or a template', () => {
+        render(<ItemCreator />)
+
+        expect(screen.getByRole('button', { name: /write the card/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+        // Templates stay folded until asked for.
+        expect(screen.queryByRole('menuitem', { name: /the artifact/i })).toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the artifact/i }))
+
+        // A template opens the same essentials, with its fields waiting inside their rows.
+        expect(screen.getByRole('textbox', { name: /^name/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Use & limits' })).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('creates an item from a name and a description alone', async () => {
+        render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        // Every optional category starts closed, and the alias waits behind its chip.
+        for (const row of ROWS) expect(screen.getByRole('button', { name: row })).toHaveAttribute('aria-expanded', 'false')
+        expect(screen.queryByRole('textbox', { name: /^alias/i })).toBeNull()
+
+        fillEssentials('Moonlit Compass')
+        fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
+
+        await waitFor(() => expect(mocks.createItem).toHaveBeenCalledTimes(1))
+        expect(mocks.createItem.mock.calls[0][0]).toMatchObject({
+            name: 'Moonlit Compass',
+            alias: null,
+            type: null,
+            rarity: null,
+            description: DESCRIPTION,
+            effects: [],
+            category: [],
+        })
+    })
+
+    it('asks a new item for its description before creating it', () => {
+        render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        fireEvent.change(screen.getByRole('textbox', { name: /^name/i }), { target: { value: 'Moonlit Compass' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
+
+        expect(screen.getByText('A description is required to create the card.')).toBeInTheDocument()
+        expect(screen.getByRole('textbox', { name: /^description/i })).toHaveFocus()
+        expect(mocks.createItem).not.toHaveBeenCalled()
+    })
+
+    it('adds an alias only when asked, and shows the one a saved item has', async () => {
+        const first = render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Moonlit Compass')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Alias' }))
+        expect(screen.getByRole('textbox', { name: /^alias/i })).toHaveFocus()
+        fireEvent.change(screen.getByRole('textbox', { name: /^alias/i }), { target: { value: 'The Wayfinder' } })
+        fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
+        await waitFor(() => expect(mocks.createItem).toHaveBeenCalledWith(expect.objectContaining({ alias: 'The Wayfinder' })))
+
+        first.unmount()
+        mocks.editingItem = {
+            id: 'item-2', name: 'Saint Orven Bell', alias: 'The Liar’s Bell', description: DESCRIPTION,
+            effects: [], requirements: [], limitations: [], triggers: [],
+        }
+        render(<ItemCreator />)
+        expect(screen.getByRole('textbox', { name: /^alias/i })).toHaveValue('The Liar’s Bell')
+    })
+
+    it('names the level and takes the author to the next step', () => {
+        render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        expect(screen.getByRole('img', { name: 'Level 0 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Start with the name.')).toBeInTheDocument()
+
+        fillEssentials('Moonlit Compass', 'A brass compass.')
+        expect(screen.getByText('Displayable')).toBeInTheDocument()
+        fillEssentials('Moonlit Compass')
+        expect(screen.getByText('Promptable')).toBeInTheDocument()
+
+        // The step opens the row that holds the field and moves the focus to it.
+        fireEvent.click(screen.getByRole('button', { name: 'Add an effect' }))
+        expect(screen.getByRole('button', { name: 'Effects' })).toHaveAttribute('aria-expanded', 'true')
+        const effect = screen.getByPlaceholderText(/what it does when it works/i)
+        expect(effect).toHaveFocus()
+        fireEvent.change(effect, { target: { value: 'Points to what was lost' } })
+        fireEvent.keyDown(effect, { key: 'Enter' })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add how it is used' }))
+        expect(screen.getByLabelText("How it's used")).toHaveFocus()
+        fireEvent.change(screen.getByLabelText("How it's used"), { target: { value: 'Held flat in an open palm.' } })
+        expect(screen.getByText('Playable')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }))
+        fireEvent.change(screen.getByLabelText('Cost'), { target: { value: 'A small true memory.' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Add an owner' }))
+        expect(screen.getByRole('button', { name: 'Whereabouts' })).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'Mara.' } })
+
+        expect(screen.getByRole('img', { name: 'Level 4 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Ready for a scene. The rest is fine-tuning.')).toBeInTheDocument()
+        // A closed row says what it holds.
+        fireEvent.click(screen.getByRole('button', { name: 'Effects' }))
+        expect(screen.getByRole('button', { name: 'Effects' })).toHaveAccessibleDescription('1 effect')
+        // The level orients; it never took part in what gets saved.
+        expect(mocks.createItem).not.toHaveBeenCalled()
+    })
+
+    it('reviews the item with local rules, a custom category included', () => {
+        render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Moonlit Compass')
+        openRow('Add category')
+        fireEvent.change(screen.getByLabelText('Name of a new category'), { target: { value: 'Legends' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create category' }))
+
+        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+        const review = within(screen.getByRole('region', { name: 'Review' }))
+        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
+        expect(review.getByText('3 things to look at')).toBeInTheDocument()
+
+        fireEvent.click(fix(/^No effects/))
+        const effect = screen.getByPlaceholderText(/what it does when it works/i)
+        expect(effect).toHaveFocus()
+        fireEvent.change(effect, { target: { value: 'Points to what was lost' } })
+        fireEvent.keyDown(effect, { key: 'Enter' })
+
+        fireEvent.click(fix(/^No cost or limits/))
+        fireEvent.change(screen.getByLabelText('Cost'), { target: { value: 'A small true memory.' } })
+        expect(review.getByText('It has an effect and a limit.')).toBeInTheDocument()
+
+        // A new category opens with a field waiting. Left blank it is not saved: the review says so and opens it.
+        expect(review.getByText('The category “Legends” has fields left empty. Only a field with a name and a value is saved.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Legends yours' }))
+        expect(screen.getByRole('button', { name: 'Legends yours' })).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.click(fix(/^The category “Legends”/))
+        expect(screen.getByRole('button', { name: 'Legends yours' })).toHaveAttribute('aria-expanded', 'true')
+        expect(mocks.createItem).not.toHaveBeenCalled()
+    })
+
+    it('saves an item that already exists without a description, with a nudge to add one', async () => {
+        mocks.editingItem = { id: 'item-2', name: 'Saint Orven Bell', description: '', effects: [], requirements: [], limitations: [], triggers: [] }
+        mocks.getCardDraft.mockResolvedValue({ id: 'item-2', is_draft: false, latest_version_number: 1 })
+        mocks.saveCardDraft.mockResolvedValue({ id: 'item-2', is_draft: true, latest_version_number: 1 })
+        render(<ItemCreator />)
+
+        expect(screen.getByText(/this card has no description/i)).toBeInTheDocument()
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledTimes(1))
+        expect(screen.queryByText(/a description is required/i)).toBeNull()
+    })
+})
+
+describe('ItemCreator categories', () => {
+    const HIDE = 'I do not need this: hide it'
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingItem = null
+        mocks.createItem.mockResolvedValue({ id: 'item-1', name: 'Moonlit Compass' })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.getCardDraft.mockResolvedValue({ id: 'item-2', is_draft: false, latest_version_number: 1 })
+    })
+
+    it('hides a recommended category and brings it back from "Add category"', () => {
+        render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        openRow('Story')
+        fireEvent.click(screen.getByRole('button', { name: HIDE }))
+        expect(screen.queryByRole('button', { name: 'Story' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
+
+        openRow('Add category')
+        fireEvent.click(screen.getByRole('button', { name: 'Show Story again' }))
+        expect(screen.getByRole('button', { name: 'Story' })).toHaveAttribute('aria-expanded', 'true')
+
+        // A category that holds something offers nothing to hide: here, a field of its own.
+        fireEvent.change(screen.getByRole('textbox', { name: /^origin/i }), { target: { value: 'Forged from a fallen star' } })
+        expect(screen.queryByRole('button', { name: HIDE })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Story' }))
+        expect(screen.getByRole('button', { name: 'Story' })).toHaveAccessibleDescription('1 of 6')
+    })
+
+    it("keeps the free traits of a saved item as a category of the author's own and saves them back", async () => {
+        mocks.editingItem = {
+            id: 'item-2',
+            name: 'Saint Orven Bell',
+            description: DESCRIPTION,
+            effects: ['Silences a room'],
+            requirements: [],
+            limitations: [],
+            triggers: [],
+            category: [{ name: 'Traits', description: 'Free-form item traits.', attributes: [{ Material: 'Blackened silver' }] }],
+        }
+        mocks.saveCardDraft.mockResolvedValue({ id: 'item-2', is_draft: true, latest_version_number: 1 })
+        render(<ItemCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+
+        const row = screen.getByRole('button', { name: 'Traits yours' })
+        expect(row).toHaveAccessibleDescription('1 of 1')
+        fireEvent.click(row)
+        fireEvent.click(screen.getByRole('button', { name: 'Add field' }))
+        fireEvent.change(screen.getByLabelText('Field name 2'), { target: { value: 'Weight' } })
+        fireEvent.change(screen.getByLabelText('What it says 2'), { target: { value: 'Heavier than it looks' } })
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledTimes(1))
+        expect(mocks.saveCardDraft.mock.calls[0][2].category).toEqual([
+            { name: 'Traits', description: 'Free-form item traits.', attributes: [{ Material: 'Blackened silver' }, { Weight: 'Heavier than it looks' }] },
+        ])
     })
 })

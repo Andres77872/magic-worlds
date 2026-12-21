@@ -10,7 +10,7 @@ import { cx } from './cx'
 import { IconButton } from './IconButton'
 import { useDismissableLayer, useScrimDismiss } from './useDismissableLayer'
 
-export type ModalSize = 'sm' | 'md' | 'lg'
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 
 interface ModalProps {
     open: boolean
@@ -30,6 +30,8 @@ const MAX: Record<ModalSize, string> = {
     sm: 'max-w-sm',
     md: 'max-w-md',
     lg: 'max-w-lg',
+    /** Two columns side by side, such as a text and what it becomes. */
+    xl: 'max-w-4xl',
 }
 
 export function Modal({

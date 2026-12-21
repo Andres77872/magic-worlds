@@ -35,6 +35,7 @@ import { isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { Bot, Loader2, Pause, Play, RotateCcw, ShieldCheck, Volume2, VolumeX } from 'lucide-react'
 import type { ChatTtsError, ChatTtsSegmentClip, TtsLifecycleStatus } from '../../../shared'
 import { AudioPlaylistContext } from '../../../app/providers/audioPlaylistContext'
@@ -150,7 +151,7 @@ function errorName(error: unknown): string | undefined {
 /** Localized copy for a narration error: known codes get their own line, others the server's detail. */
 function errorCopy(error: ChatTtsError | null | undefined, t: TFunction): string | undefined {
     const key = narrationErrorKey(error)
-    return key ? t(key) : error?.detail || undefined
+    return key ? t(key) : llmRecoveryMessage(error, t) || error?.detail || undefined
 }
 
 function AiVoiceBadge() {

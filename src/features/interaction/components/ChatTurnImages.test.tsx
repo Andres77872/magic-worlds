@@ -130,7 +130,7 @@ describe('ChatTurnImages', () => {
         expect(actions.openScene).toHaveBeenCalledWith(101)
     })
 
-    it('paints a completed image with its overlay actions, the regenerate cost and details', () => {
+    it('paints a completed image with its overlay actions, regeneration and details', () => {
         const openDetails = vi.fn()
         renderImages(
             <ChatTurnImages messageId={101} images={view([{ job_id: 'img-1', status: 'completed', assets: [asset('a1')], credit_cost: 2, image_profile_id: 'prof-1' }])} />,
@@ -143,7 +143,7 @@ describe('ChatTurnImages', () => {
         expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
         const toolbar = screen.getByRole('toolbar', { name: 'Scene image actions' })
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (3 credits)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
         expect(actions.regenerate).toHaveBeenCalledWith(101, {
             imageProfileId: 'prof-1', maxCredits: 3, profileVersion: 4, sourceJobId: 'img-1',
         })

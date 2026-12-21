@@ -80,7 +80,7 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
     return (
         <div data-guided-field={field.id}>
             <div className="mb-2 flex items-center justify-between gap-2">
-                <label htmlFor={inputId} className="block font-ui text-[13px] font-semibold text-parchment-50">
+                <label htmlFor={inputId} className="block font-ui text-label font-semibold text-parchment-50">
                     {field.label}
                     {offRole && (
                         <span className="ml-2 font-normal italic text-parchment-400">{t('creation.common.fieldRow.offRole')}</span>
@@ -98,12 +98,12 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
             </div>
             {control}
             <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                {field.helper && <span className="block text-[12px] text-parchment-200">{field.helper}</span>}
+                {field.helper && <span className="block text-caption text-parchment-200">{field.helper}</span>}
                 {!value.trim() && hint && onUseExample && (
                     <button
                         type="button"
                         onClick={onUseExample}
-                        className="inline-flex shrink-0 items-center gap-1 font-narrative text-[12px] italic text-arcane-300 transition-colors hover:text-arcane-400"
+                        className="inline-flex shrink-0 items-center gap-1 font-narrative text-caption italic text-arcane-300 transition-colors hover:text-arcane-400"
                         title={t('creation.common.fieldRow.useExampleTitle')}
                     >
                         <Icon icon={Feather} size={12} />
