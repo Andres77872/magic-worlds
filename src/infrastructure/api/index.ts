@@ -104,9 +104,14 @@ import {
     verifyMembershipResult,
     verifyWorkspace,
     verifyWorkspaceList,
+    predatesCardMediaFilter,
+    verifyCardDraftNamePage,
+    verifyCardMediaPage,
     verifyWorkspaceMediaPage,
 } from './workspaceContract'
 import type {
+    CardDraftName,
+    CardDraftNamePage,
     Collection,
     CollectionCreate,
     CollectionList,
@@ -124,6 +129,7 @@ import type {
     WorkspaceCreate,
     WorkspaceErrorCode,
     WorkspaceList,
+    WorkspaceCardType,
     WorkspaceMediaPage,
     WorkspaceMediaQuery,
     WorkspaceScopeOptions,
@@ -2223,6 +2229,45 @@ class ApiService {
             { signal: options.signal })
         this.assertWorkspaceContract(verifyWorkspaceMediaPage(value, workspaceId, mediaKind), 'workspace media')
         return value as WorkspaceMediaPage
+    }
+
+    /**
+     * The images a card holds as its cover or in its visual library and that no
+     * job made for it: uploads, images a connected app sent, and images made
+     * for no card or another one. `GET /images/jobs` lists the rest of a card's
+     * images, so the two never repeat one. Name a card type alone for every
+     * card of that type. `null` when the server predates the filter.
+     */
+    async listCardHeldImages(workspaceId: string, card: { card_type: CardMediaTargetType; card_id?: string },
+        page: { limit?: number; offset?: number } = {}, options: { signal?: AbortSignal } = {}): Promise<WorkspaceMediaPage | null> {
+        const params = new URLSearchParams({ media_kind: 'image', card_type: card.card_type })
+        if (card.card_id !== undefined) params.set('card_id', card.card_id)
+        if (page.limit !== undefined) params.set('limit', String(page.limit))
+        if (page.offset !== undefined) params.set('offset', String(page.offset))
+        const value = await this.workspaceRequest<unknown>(this.workspacePath(workspaceId, `/media?${params.toString()}`),
+            { signal: options.signal })
+        if (predatesCardMediaFilter(value)) return null
+        this.assertWorkspaceContract(verifyCardMediaPage(value, workspaceId, card), 'workspace media')
+        return value as WorkspaceMediaPage
+    }
+
+    /**
+     * The name each saved draft gives one of the owner's cards of a type, when
+     * it differs from the card's saved name. The card lists carry the saved
+     * name; a search reads this to find the same card by either. Reads every page.
+     */
+    async listCardDraftNames(workspaceId: string, cardType: WorkspaceCardType, options: { signal?: AbortSignal } = {}): Promise<CardDraftName[]> {
+        const names: CardDraftName[] = []
+        for (;;) {
+            // 100 is the largest page the server gives.
+            const params = new URLSearchParams({ card_type: cardType, limit: '100', offset: String(names.length) })
+            const value = await this.workspaceRequest<unknown>(
+                this.workspacePath(workspaceId, `/cards/draft-names?${params.toString()}`), { signal: options.signal })
+            this.assertWorkspaceContract(verifyCardDraftNamePage(value, cardType), 'card draft names')
+            const page = value as CardDraftNamePage
+            names.push(...page.items)
+            if (!page.items.length || names.length >= page.total) return names
+        }
     }
 
     /**

@@ -122,8 +122,8 @@ describe('Chatroom group chooser', () => {
 
         fireEvent.click(startButton())
         const dialog = await screen.findByRole('dialog', { name: 'Choose your persona' })
-        // The picker reads personas from the whole character catalog.
-        expect(data.ensurePlayCatalog).toHaveBeenCalledWith('characters')
+        // The picker reads personas from the whole character catalog, again as it opens.
+        expect(data.ensurePlayCatalog).toHaveBeenCalledWith('characters', { fresh: true })
         fireEvent.click(within(dialog).getByRole('button', { name: 'Start group chat' }))
 
         await waitFor(() => expect(data.startCharacterGroupChat).toHaveBeenCalledWith(

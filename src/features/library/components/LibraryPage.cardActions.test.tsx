@@ -5,7 +5,7 @@
  * feed from the same fixtures.
  */
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     createWorkspaceTestState,
@@ -50,6 +50,7 @@ const data = vi.hoisted(() => ({
     deleteTemplateById: vi.fn(),
     createStory: vi.fn(),
     loadData: vi.fn(),
+    ensurePlayCatalog: vi.fn(),
 }))
 
 const openLoginModal = vi.hoisted(() => vi.fn())
@@ -279,6 +280,7 @@ describe('LibraryPage card actions', () => {
         data.startTemplate.mockResolvedValue(undefined)
         data.deleteTemplateById.mockResolvedValue(undefined)
         data.loadData.mockResolvedValue(undefined)
+        data.ensurePlayCatalog.mockResolvedValue(undefined)
         library([LYRA, DORN, ARIA], OTHER_CARDS)
         workspace = createWorkspaceTestState({ api: apiService as unknown as ApiService })
         Element.prototype.scrollIntoView = vi.fn()
@@ -706,6 +708,34 @@ describe('LibraryPage card actions', () => {
 
         expect(data.setEditingCharacter).toHaveBeenCalledWith(null)
         expect(nav.setPage).toHaveBeenCalledWith('character', { hash: '#/character?role=persona' })
+    })
+
+    it('reads the personas again when the picker opens, so one saved from another client starts the chat', async () => {
+        library([{ id: 'c1', name: 'Lyra', race: 'Half-elf', role: 'character' }])
+        // This tab read its list before a connected app saved the persona.
+        let arrive = () => {}
+        data.ensurePlayCatalog.mockImplementation(() => new Promise<void>((resolve) => {
+            arrive = () => {
+                data.characters = [...data.characters, { id: 'p9', name: 'Teo', race: 'Human', role: 'persona' }]
+                resolve()
+            }
+        }))
+        renderLibrary()
+        await screen.findByText('Lyra')
+
+        fireEvent.click(within(cardNamed('Lyra')).getByRole('button', { name: 'New chat' }))
+        const dialog = await screen.findByRole('dialog', { name: 'Choose your persona' })
+        expect(data.ensurePlayCatalog).toHaveBeenCalledWith('characters', { fresh: true })
+        // Until that read settles the picker neither reports none nor offers to create another.
+        expect(within(dialog).getByRole('status')).toHaveTextContent('Loading personas…')
+        expect(within(dialog).queryByRole('button', { name: 'Create persona' })).not.toBeInTheDocument()
+
+        await act(async () => { arrive() })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat' }))
+        expect(data.startCharacterChat).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'c1' }),
+            expect.objectContaining({ id: 'p9' }),
+        )
     })
 
     it('starts a new character chat with the card-specific default persona before the global default', async () => {

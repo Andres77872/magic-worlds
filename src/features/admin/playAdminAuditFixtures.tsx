@@ -126,7 +126,9 @@ export function PlayAdminAuditProviders({ children, state = 'populated' }: { chi
         inProgressAdventures: empty ? [] : [auditAdventure], characterChats: empty ? [] : characterChats,
         editingInProgress: auditAdventure, activeCharacterChat: { ...characterChats[0], turns: state === 'empty' ? [] : characterChats[0].turns, id: '90002', persona: { ...characters[3], role: 'persona' }, codexCards: [] }, activeCharacterChatMode: 'text',
         loadingState: { isLoading: state === 'loading', error: state === 'error' ? 'Service unavailable' : null },
-        loadData: async () => { if (state === 'loading') await new Promise<void>(() => {}) }, editInProgress: noop, deleteInProgress: blocked, saveInProgressSnapshot: blocked,
+        loadData: async () => { if (state === 'loading') await new Promise<void>(() => {}) }, editInProgress: noop,
+        // Persona and character pickers read the list again as they open.
+        ensurePlayCatalog: async () => {}, setEditingCharacter: noop, deleteInProgress: blocked, saveInProgressSnapshot: blocked,
         editCharacter: noop, resumeCharacterChat: noop, startCharacterChat: blocked, deleteCharacterChat: blocked,
         addCharacterChatCodexCards: blocked, toggleCharacterChatCodexCard: blocked, removeCharacterChatCodexCard: blocked,
     } as unknown as DataValue

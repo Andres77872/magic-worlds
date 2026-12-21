@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Maximize2, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { AssistantPageControls } from '@/features/appAssistant/components/AssistantPageControls'
 import { McpIntent, McpReviewJson, McpReviewStatus } from '@/features/appAssistant/components/McpReviewSummary'
 import { useAssistantPages } from '@/features/appAssistant/hooks/useAssistantPages'
@@ -8,42 +8,13 @@ import type { ApiService } from '@/infrastructure/api'
 import { studioReview } from '@/infrastructure/api/appAssistantToolsContract'
 import { useAuthenticatedMediaUrl } from '@/infrastructure/api/useAuthenticatedMediaUrl'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
-import type { VisualKind, VisualResource } from '@/shared/types/characterVisual.types'
-import { Button, Callout, Chip, Drawer, Icon, IconButton, ImageLightbox, SwitchRow } from '@/ui/primitives'
+import type { VisualResource } from '@/shared/types/characterVisual.types'
+import { Button, Callout, Chip, Drawer, Icon, IconButton } from '@/ui/primitives'
 import { nextSheetLabel } from './editorDraft'
-import { belongsTo, canvasRatio, preset, resourcesOf, resourceUrl, withImage, type StudioApi, type StudioProps } from './studioModel'
+import { belongsTo, preset, resourcesOf, resourceUrl, withImage, type StudioApi, type StudioProps } from './studioModel'
+import { StudioImagePreview } from './StudioImagePreview'
 
 type PreviewApi = Pick<ApiService, 'getMcpStudioPreview'>
-
-function ImageReview({ src, kind }: { src: string; kind: VisualKind }) {
-    const { t } = useTranslation()
-    const [expanded, setExpanded] = useState(false)
-    const [guides, setGuides] = useState(true)
-    const slot = preset(kind, t)
-    const { columns, rows, label } = slot
-    const sheet = columns * rows > 1
-    return <div className="space-y-2">
-        <p className="text-caption text-parchment-300">
-            {t(sheet ? 'charaStudio.imports.sheet' : 'charaStudio.imports.single', { ratio: canvasRatio(slot), columns, rows })}
-        </p>
-        <div className="flex justify-center rounded-lg bg-ink-900">
-            <button type="button" className="relative overflow-hidden rounded-lg" aria-label={t('charaStudio.imports.enlarge')}
-                onClick={() => setExpanded(true)}>
-                <img src={src} alt={label} className="block max-h-[50dvh] max-w-full object-contain" />
-                {sheet && guides && <span aria-hidden className="pointer-events-none absolute inset-0 grid"
-                    style={{ gridTemplateColumns: 'repeat(' + columns + ', 1fr)', gridTemplateRows: 'repeat(' + rows + ', 1fr)' }}>
-                    {Array.from({ length: columns * rows }, (_, index) =>
-                        <span key={index} className="border border-ink-900/60 p-1 text-left ring-1 ring-inset ring-parchment-50/60">
-                            <span className="rounded-xs bg-ink-900/80 px-1 font-mono text-caption text-parchment-50">{index + 1}</span>
-                        </span>)}
-                </span>}
-                <Icon icon={Maximize2} size={18} className="absolute right-2 bottom-2 rounded-xs bg-ink-900/80 text-parchment-50" />
-            </button>
-        </div>
-        {sheet && <SwitchRow label={t('charaStudio.imports.guides')} checked={guides} onChange={setGuides} />}
-        <ImageLightbox open={expanded} src={src} alt={label} onClose={() => setExpanded(false)} />
-    </div>
-}
 
 /** Only the owner's scoped session can read pending bytes. Never render a sender-provided link. */
 export function PendingImage({ api, item }: { api: PreviewApi; item: McpOperation }) {
@@ -65,7 +36,7 @@ export function PendingImage({ api, item }: { api: PreviewApi; item: McpOperatio
     }, [api, item])
     if (!details) return null
     if (preview?.item !== item) return <p role="status">{t('charaStudio.loadingPreview')}</p>
-    return preview.url ? <ImageReview src={preview.url} kind={details.kind} />
+    return preview.url ? <StudioImagePreview src={preview.url} kind={details.kind} />
         : <Callout tone="warning" role="alert">{t('charaStudio.imports.previewFailed')}</Callout>
 }
 
@@ -75,7 +46,7 @@ function SavedImage({ draft }: { draft: VisualResource }) {
     if (image.error) return <Callout tone="warning" role="alert">
         {t('charaStudio.imports.previewFailed')} <Button size="sm" onClick={image.retry}>{t('common.tryAgain')}</Button>
     </Callout>
-    return image.src ? <ImageReview src={image.src} kind={draft.kind} /> : <p role="status">{t('charaStudio.loadingPreview')}</p>
+    return image.src ? <StudioImagePreview src={image.src} kind={draft.kind} /> : <p role="status">{t('charaStudio.loadingPreview')}</p>
 }
 
 interface DraftProps {

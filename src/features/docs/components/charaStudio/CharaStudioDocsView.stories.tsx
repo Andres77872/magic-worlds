@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { useTranslation } from 'react-i18next'
+import { inspectFaceSheet } from '@/features/charaStudio/faceLayout'
 import { DocsQueryContext, docsNeedles, foldDocsText } from '../docsQuery'
 import { charaStudioSearchBlocks, getCharaStudioContent } from '../charaStudioContent'
 import { CharaStudioDocsView } from './CharaStudioDocsView'
@@ -16,6 +18,7 @@ function CharaStudioDocsDemo({ query = '', canOpen = true }: { query?: string; c
                     guide={guide}
                     onJump={(anchor) => document.getElementById(anchor)?.scrollIntoView()}
                     onOpenStudio={canOpen ? () => {} : undefined}
+                    onOpenMcp={() => {}}
                 />
             </div>
         </DocsQueryContext.Provider>
@@ -31,7 +34,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The Docs Chara Studio view (#/docs?view=chara-studio): where the studio lives, the ways into it, the templates and actions of the visual sheet, what it does not do, step-by-step workflows with a copyable example direction, and the rules for models, chat scenes and credits. Ember carries the view; arcane marks the actions that order an image from a model and the assistant workflow. Copy follows the locale toolbar.',
+                    'Explore nine downloadable images of Mara, check the crop guides and copy prompts or MCP requests for all eight templates. The locale toolbar switches the guide between English and Spanish.',
             },
         },
     },
@@ -46,6 +49,21 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Overview: Story = {}
+
+export const Mara: Story = { args: { query: 'Mara' } }
+/** Check the original WebP with Studio's face detection in a real browser. */
+export const ExpressionsLayout: Story = {
+    args: { query: '4x2' },
+    play: async ({ canvasElement }) => {
+        const panel = within(canvasElement).getByRole('tabpanel')
+        const original = within(panel).getByRole<HTMLImageElement>('img')
+        await original.decode()
+        const layout = inspectFaceSheet(original)
+        await expect(layout?.cells).toHaveLength(8)
+        await expect(layout?.tightPairs).toEqual([])
+    },
+}
+export const McpSkill: Story = { args: { query: 'stage_image' } }
 
 /** The shared page search narrows every group to its matching entries and highlights them in place. */
 export const Searching: Story = { args: { query: 'expression' } }

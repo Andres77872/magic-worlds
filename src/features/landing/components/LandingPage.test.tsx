@@ -300,12 +300,13 @@ describe('LandingPage (returning dashboard)', () => {
         expect(screen.queryByRole('dialog', { name: 'Choose your persona' })).toBeNull()
     })
 
-    it('offers persona creation from the cast rail when the library has no persona cards', () => {
+    it('offers persona creation from the cast rail when the library has no persona cards', async () => {
         characters = [CHARACTERS[1]]
         render(<LandingPage />)
         fireEvent.click(within(screen.getByTestId('cast-rail')).getByRole('button', { name: 'Start chat' }))
         expect(startCharacterChat).not.toHaveBeenCalled()
-        fireEvent.click(screen.getByRole('button', { name: 'Create persona' }))
+        // Offered once the list read again for this pick confirms there is none.
+        fireEvent.click(await screen.findByRole('button', { name: 'Create persona' }))
         expect(setEditingCharacter).toHaveBeenCalledWith(null)
         expect(setPage).toHaveBeenCalledWith('character', { hash: '#/character?role=persona' })
     })

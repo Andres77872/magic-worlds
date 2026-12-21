@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Circle, Loader2, UserCircle } from 'lucide-react'
 import type { Character } from '@/shared'
@@ -14,6 +14,8 @@ interface PersonaPickerDialogProps {
     description?: string
     error?: string | null
     isConfirming?: boolean
+    /** The list is being read again: with no persona to show yet, wait instead of reporting none. */
+    loading?: boolean
     characters: Character[]
     onConfirm: (persona: Character) => void | Promise<void>
     onClose: () => void
@@ -27,6 +29,7 @@ export function PersonaPickerDialog({
     description,
     error,
     isConfirming = false,
+    loading = false,
     characters,
     onConfirm,
     onClose,
@@ -35,11 +38,16 @@ export function PersonaPickerDialog({
     const { t } = useTranslation()
     const candidates = useMemo(() => sessionPersonaCandidates(characters), [characters])
     const preferred = useMemo(() => defaultPersona(candidates) ?? candidates[0], [candidates])
-    const [selectedId, setSelectedId] = useState<string | undefined>(preferred?.id)
-
-    useEffect(() => {
-        if (open) setSelectedId(preferred?.id)
-    }, [open, preferred?.id])
+    // The author's own pick, cleared each time the picker opens or closes. Until they pick, the preferred
+    // persona of the list held now is selected: a list read again while the picker is open may change it,
+    // but must not move a pick the author already made.
+    const [picked, setPicked] = useState<string>()
+    const [wasOpen, setWasOpen] = useState(open)
+    if (wasOpen !== open) {
+        setWasOpen(open)
+        setPicked(undefined)
+    }
+    const selectedId = picked ?? preferred?.id
 
     const selected = candidates.find((candidate) => candidate.id === selectedId)
 
@@ -76,7 +84,12 @@ export function PersonaPickerDialog({
                     )}
                 </div>
             )}
-            {candidates.length === 0 ? (
+            {candidates.length === 0 && loading ? (
+                <div role="status" className="flex items-center justify-center gap-2 py-6 text-parchment-300">
+                    <Icon icon={Loader2} size={18} className="animate-spin" />
+                    {t('ui.personaPicker.loading')}
+                </div>
+            ) : candidates.length === 0 ? (
                 <EmptyState
                     icon={<Icon icon={UserCircle} size={32} />}
                     message={t('ui.personaPicker.noPersonas')}
@@ -98,7 +111,7 @@ export function PersonaPickerDialog({
                                 type="button"
                                 aria-pressed={selectedRow}
                                 disabled={isConfirming}
-                                onClick={() => setSelectedId(character.id)}
+                                onClick={() => setPicked(character.id)}
                                 className={cx(
                                     'flex w-full items-start gap-3 rounded-md px-2 py-4 text-left transition-colors disabled:pointer-events-none disabled:opacity-70',
                                     selectedRow

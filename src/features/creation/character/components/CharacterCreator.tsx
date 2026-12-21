@@ -335,6 +335,8 @@ function CharacterCreatorForm() {
         url: imageUrl, set: next => {
             setImageUrl(next)
             if (editingCharacter) {
+                // The visual sheet saved this cover through the same media route as the portrait panel.
+                void draft.trackMediaWrite(Promise.resolve(), ['image_url'])
                 setEditingCharacter({ ...editingCharacter, image_url: next })
                 if (!dirty) markClean()
                 void loadData({ silent: true })
@@ -425,7 +427,7 @@ function CharacterCreatorForm() {
         if (id) {
             // Media is a published-body property persisted immediately (not part of the draft),
             // so the portrait shows in the gallery without a publish and never stages authored text.
-            void creator.cardClient().setCardMedia('character', id, { image_url: url ?? null }).catch(() => {
+            void draft.trackMediaWrite(creator.cardClient().setCardMedia('character', id, { image_url: url ?? null }), ['image_url']).catch(() => {
                 setDraftToast({
                     tone: 'error',
                     message: t(url ? 'creation.common.media.errors.imageSaveFailed' : 'creation.common.media.errors.imageRemoveFailed'),
@@ -446,7 +448,7 @@ function CharacterCreatorForm() {
             // Persist the link only — do NOT loadData() here. A refresh flips isLoading,
             // which makes AppRouter unmount the whole creator (discarding in-progress edits)
             // and re-run the theme effect. The gallery refreshes on Save / next navigation.
-            void creator.cardClient().setCardMedia('character', id, { theme_song_url: url ?? null }).catch(() => {
+            void draft.trackMediaWrite(creator.cardClient().setCardMedia('character', id, { theme_song_url: url ?? null }), ['theme_song_url']).catch(() => {
                 setDraftToast({ tone: 'error', message: t('creation.common.media.errors.themeSaveFailed') })
             })
         }

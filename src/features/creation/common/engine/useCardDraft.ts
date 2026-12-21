@@ -13,6 +13,10 @@
  * novel changed meanwhile (a staged fact) is refused instead of overwritten, published unseen or
  * thrown away: the hook records the refused action as `conflict` until the author loads the newer
  * draft or chooses to keep their own.
+ *
+ * Cover and theme are saved at once through `PATCH /media`, outside the draft, and they are part of the
+ * stamp. After such a write of its own the editor reads the body again and holds the new stamp only when
+ * nothing but that media changed (`trackMediaWrite`), so its next save is not refused as a foreign change.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -45,6 +49,22 @@ export function isDraftChanged(cause: unknown): boolean {
 }
 
 type WriteOptions = { onError?: (error: unknown) => void }
+
+/** The card fields `PATCH /media` writes. */
+export type CardMediaField = 'image_url' | 'theme_song_url'
+
+// The stamp itself, and the times a media write moves.
+const UNSTABLE_BODY_KEYS = new Set(['draft_stamp', 'draft_updated_at', 'updated_at'])
+
+/**
+ * True when `now` is the body the editor holds apart from the media the editor wrote itself. Only the
+ * fields both documents carry are compared: every read returns the authored fields and the draft markers,
+ * while a save, a publish and a read each add markers of their own.
+ */
+function onlyOwnMediaChanged(held: CardDraftDocument, now: CardDraftDocument, written: ReadonlySet<string>): boolean {
+    return Object.keys(held).every(key => !(key in now) || UNSTABLE_BODY_KEYS.has(key) || written.has(key)
+        || JSON.stringify(held[key]) === JSON.stringify(now[key]))
+}
 
 export interface UseCardDraftOptions {
     cardType: VersionableCardType
@@ -103,6 +123,12 @@ export interface UseCardDraftApi {
      */
     adoptLatest: () => Promise<boolean>
     dismissConflict: () => void
+    /**
+     * Tell the hook about a cover or theme write the editor made itself; returns `write` unchanged. When it
+     * succeeds and the card is otherwise as the editor holds it, the hook takes the new stamp; a card that
+     * also changed elsewhere keeps the old one, so the next write is still refused. Editor writes wait for it.
+     */
+    trackMediaWrite: <T>(write: Promise<T>, fields: readonly CardMediaField[]) => Promise<T>
 }
 
 function toState(doc: CardDraftDocument): CardDraftState {
@@ -125,6 +151,19 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
     const [conflict, setConflict] = useState<CardDraftConflict | null>(null)
     // The stamp of the body this editor loaded or last wrote; every write sends it back as If-Match.
     const stampRef = useRef<string | null>(null)
+    // The body that stamp names, as the server returned it; null when it is not known.
+    const bodyRef = useRef<CardDraftDocument | null>(null)
+    // The editor's own media writes since that body, and the last of their checks still running.
+    const writtenMedia = useRef(new Set<CardMediaField>())
+    const mediaCheck = useRef(0)
+    const mediaSettled = useRef<Promise<void>>(Promise.resolve())
+    /** Hold a body the server returned, and its stamp, as what the editor's next write names. */
+    const hold = useCallback((doc: CardDraftDocument, stamp = doc.draft_stamp) => {
+        stampRef.current = stamp ?? null
+        bodyRef.current = stamp ? doc : null
+        writtenMedia.current.clear()
+        mediaCheck.current++
+    }, [])
     // Changing the callback must not restart a load or overwrite ongoing edits.
     // The effect dependencies already limit hydration to card/version transitions.
     const onDraftLoadedRef = useRef(onDraftLoaded)
@@ -144,6 +183,10 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
     // badges); the hydrated body depends on the version selector.
     useEffect(() => {
         stampRef.current = null
+        bodyRef.current = null
+        writtenMedia.current.clear()
+        mediaCheck.current++
+        mediaSettled.current = Promise.resolve()
         setConflict(null)
         if (!cardId || !api) {
             setDraftState(null)
@@ -159,7 +202,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             if (cancelled) return
             if (doc) {
                 setDraftState(toState(doc))
-                stampRef.current = doc.draft_stamp ?? null
+                hold(doc)
             }
 
             if (typeof version === 'number') {
@@ -194,7 +237,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         return () => {
             cancelled = true
         }
-    }, [api, cardId, version, cardType, fetchDraft])
+    }, [api, cardId, version, cardType, fetchDraft, hold])
 
     const refresh = useCallback(async () => {
         const doc = await fetchDraft()
@@ -218,9 +261,10 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             setSaving(true)
             setError(null)
             try {
+                await mediaSettled.current
                 const doc = await api.saveCardDraft(cardType, cardId, body, stampRef.current ?? undefined)
                 setDraftState(toState(doc))
-                stampRef.current = doc.draft_stamp ?? null
+                hold(doc)
                 setConflict(null)
                 return true
             } catch (cause) {
@@ -230,7 +274,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
                 setSaving(false)
             }
         },
-        [api, cardType, cardId, refuse],
+        [api, cardType, cardId, refuse, hold],
     )
 
     const publish = useCallback(
@@ -239,8 +283,9 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             setPublishing(true)
             setError(null)
             try {
+                await mediaSettled.current
                 const result = await api.publishCardDraft(cardType, cardId, label, stampRef.current ?? undefined)
-                stampRef.current = result.draft_stamp ?? null
+                hold(result.card, result.draft_stamp)
                 setConflict(null)
                 // Publish changes the live card (latest bumps, draft cleared); usage display
                 // for this card may now be stale in the shared cache.
@@ -258,7 +303,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
                 setPublishing(false)
             }
         },
-        [api, cardType, cardId, refuse],
+        [api, cardType, cardId, refuse, hold],
     )
 
     const discard = useCallback(async (options?: WriteOptions): Promise<CardDraftDocument | null> => {
@@ -266,11 +311,12 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         setSaving(true)
         setError(null)
         try {
+            await mediaSettled.current
             await api.discardCardDraft(cardType, cardId, stampRef.current ?? undefined)
             // No draft now → getCardDraft returns the published body the form should reset to.
             const published = await api.getCardDraft(cardType, cardId)
             setDraftState(toState(published))
-            stampRef.current = published.draft_stamp ?? null
+            hold(published)
             setConflict(null)
             return published
         } catch (cause) {
@@ -279,7 +325,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         } finally {
             setSaving(false)
         }
-    }, [api, cardType, cardId, refuse])
+    }, [api, cardType, cardId, refuse, hold])
 
     const restoreIntoDraft = useCallback(
         async (versionNumber: number, options?: WriteOptions): Promise<CardDraftDocument | null> => {
@@ -287,9 +333,10 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             setSaving(true)
             setError(null)
             try {
+                await mediaSettled.current
                 const doc = await api.restoreVersionIntoDraft(cardType, cardId, versionNumber, stampRef.current ?? undefined)
                 setDraftState(toState(doc))
-                stampRef.current = doc.draft_stamp ?? null
+                hold(doc)
                 setConflict(null)
                 // Restore stages the version into the draft → we're now editing a draft, not viewing history.
                 setIsHistorical(false)
@@ -302,7 +349,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
                 setSaving(false)
             }
         },
-        [api, cardType, cardId, refuse],
+        [api, cardType, cardId, refuse, hold],
     )
 
     const loadLatest = useCallback(async (): Promise<CardDraftDocument | null> => {
@@ -314,11 +361,11 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             return null
         }
         setDraftState(toState(doc))
-        stampRef.current = doc.draft_stamp ?? null
+        hold(doc)
         setConflict(null)
         setError(null)
         return doc
-    }, [fetchDraft])
+    }, [fetchDraft, hold])
 
     const adoptLatest = useCallback(async (): Promise<boolean> => {
         const doc = await fetchDraft()
@@ -327,9 +374,32 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
             return false
         }
         setDraftState(toState(doc))
-        stampRef.current = doc.draft_stamp ?? null
+        hold(doc)
         return true
-    }, [fetchDraft])
+    }, [fetchDraft, hold])
+
+    const trackMediaWrite = useCallback(<T>(write: Promise<T>, fields: readonly CardMediaField[]): Promise<T> => {
+        for (const field of fields) writtenMedia.current.add(field)
+        const check = ++mediaCheck.current
+        const earlier = mediaSettled.current
+        mediaSettled.current = (async () => {
+            await earlier
+            try {
+                await write
+            } catch {
+                // Nothing was written: these fields are again compared like any other.
+                if (check === mediaCheck.current) for (const field of fields) writtenMedia.current.delete(field)
+                return
+            }
+            const now = await fetchDraft()
+            const held = bodyRef.current
+            // A later media write reads again; a body that also changed elsewhere keeps the stamp the editor loaded.
+            if (!now || !held || check !== mediaCheck.current || !onlyOwnMediaChanged(held, now, writtenMedia.current)) return
+            setDraftState(toState(now))
+            hold(now)
+        })()
+        return write
+    }, [fetchDraft, hold])
 
     return {
         draftState,
@@ -351,5 +421,6 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         loadLatest,
         adoptLatest,
         dismissConflict: useCallback(() => setConflict(null), []),
+        trackMediaWrite,
     }
 }

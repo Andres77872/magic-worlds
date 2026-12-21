@@ -42,6 +42,14 @@ El estudio prepara las imágenes que guían la ilustración del rol. Se propone 
 
 ## Chara Studio en la aplicación
 
+**[Guía ilustrada de Mara · MW-43](https://arz.youtrack.cloud/issue/MW-43)** · [Ejercicio paso a paso](http://localhost:5173/#/docs?view=chara-studio&section=studio-mara) · [Ocho layouts y prompts](http://localhost:5173/#/docs?view=chara-studio&section=studio-layouts) · [Instalación y uso por MCP](http://localhost:5173/#/docs?view=chara-studio&section=studio-skill)
+
+[**Descargar las nueve imágenes de Mara**](../../public/chara-studio/mara.zip) · [Originales por plantilla, medidas, envío por MCP y prompts finales](25_recursos_mara.md). Las dos versiones de la portada usan `portrait`. Cada lámina se envía completa como un único WebP.
+
+La [skill descargable](magic-worlds-chara-studio.zip) contiene las [instrucciones](magic-worlds-chara-studio/SKILL.md) y la [referencia al servidor MCP](magic-worlds-chara-studio/agents/openai.yaml). La conexión y los permisos se configuran aparte. En [ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt), la opción de subir una skill depende de la cuenta y del espacio. Para probar sin guardar cambios, pide «Consulta la plantilla de expresiones de mi personaje en este espacio y prepara el prompt sin generar ni enviar nada».
+
+Si cambia la skill, actualiza el ZIP desde este directorio con `zip -0 -X magic-worlds-chara-studio.zip magic-worlds-chara-studio/SKILL.md magic-worlds-chara-studio/agents/openai.yaml`. Si cambia la guía, ejecuta `pnpm assistant:guide` en la raíz de la web para sincronizar la búsqueda del asistente.
+
 [**Imágenes del cliente por MCP · MWA-26**](../mcp_server/15_chara_studio.md) · Entrega independiente de los asistentes. En una ficha guardada, abre **Borradores de imagen** para comprobar la lámina con guías de recorte y guardarla en privado.
 
 **19 de diciembre de 2026 · [MW-38](https://arz.youtrack.cloud/issue/MW-38) · Uso desde el asistente general y el de ficha.**
@@ -52,7 +60,7 @@ El estudio prepara las imágenes que guían la ilustración del rol. Se propone 
 
 Desde el asistente general, activa **Biblioteca**, **Leer y buscar tarjetas** y **Crear y editar tarjetas** en Contexto. En el asistente de personaje o persona ya tienes la ficha abierta. Escribe «Cambia el gesto 5 por una sonrisa» y pulsa **Chara Studio** para preparar el cambio sin enviar un turno de texto. También puedes enviar la petición y revisar la propuesta en la conversación. Comprueba el recorte y el precio antes de generar.
 
-Abre **Recursos → Chara Studio** en la barra lateral. En inglés es **Assets → Chara Studio**. El enlace directo es [`#/chara-studio`](http://localhost:5173/#/chara-studio). Desde **Editar personaje** también puedes pulsar **Chara Studio** sin perder el borrador narrativo.
+Abre **Crear → Chara Studio** en la barra lateral. En inglés es **Create → Chara Studio**. El enlace directo es [`#/chara-studio`](http://localhost:5173/#/chara-studio). Desde **Editar personaje** también puedes pulsar **Chara Studio** sin perder el borrador narrativo.
 
 La guía de uso dentro de la aplicación está en **Docs → Chara Studio** ([`#/docs?view=chara-studio`](http://localhost:5173/#/docs?view=chara-studio)). La sección **Chara Studio** de la Guía ([`#/docs?section=character-images`](http://localhost:5173/#/docs?section=character-images)) la resume y enlaza a cada parte.
 

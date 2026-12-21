@@ -27,6 +27,7 @@ vi.mock('@/infrastructure/api', () => ({
         listImageJobs: vi.fn(),
         listUserThemeSongs: vi.fn(),
         listWorkspaceMedia: vi.fn(),
+        listCardHeldImages: vi.fn(),
     },
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
 }))
@@ -36,6 +37,8 @@ function scopedClient() {
         listImageJobs: vi.fn<(opts: Record<string, unknown>) => Promise<ImageJobListResponse>>(),
         listUserThemeSongs: vi.fn<(opts: Record<string, unknown>) => Promise<UserThemeSongListResponse>>(),
         listWorkspaceMedia: vi.fn<(workspaceId: string, query: WorkspaceMediaQuery) => Promise<WorkspaceMediaPage>>(),
+        listCardHeldImages: vi.fn<(workspaceId: string, card: { card_type: string; card_id?: string },
+            page: { limit?: number; offset?: number }) => Promise<WorkspaceMediaPage | null>>(),
     }
 }
 
@@ -45,6 +48,7 @@ const api = clients[TEST_WORKSPACE_ID]
 const listImageJobs = api.listImageJobs
 const listUserThemeSongs = api.listUserThemeSongs
 const listWorkspaceMedia = api.listWorkspaceMedia
+const listCardHeldImages = api.listCardHeldImages
 
 let workspace: WorkspaceTestState
 const wrapper = ({ children }: { children: ReactNode }) => createElement(WorkspaceTestProvider, { state: workspace, children })
@@ -127,6 +131,11 @@ function mediaPage(items: WorkspaceMediaItem[], total: number, offset = 0): Work
     return { items, total, limit: PAGE_SIZE, offset }
 }
 
+/** An image a card holds without a job of its own, as the card-filtered media page lists it. */
+function heldMedia(id: string, associatedAt: string, card = { card_id: 'card-1', name: 'Mara' }, jobId: string | null = null): WorkspaceMediaItem {
+    return { ...imageMedia(id), job_id: jobId, card: { card_type: 'character', ...card }, associated_at: associatedAt }
+}
+
 /** The workspace media of one kind, served from `pages` by offset. */
 function serveMedia(client: ReturnType<typeof scopedClient>, pages: { image?: WorkspaceMediaPage[]; theme_song?: WorkspaceMediaPage[] }) {
     client.listWorkspaceMedia.mockImplementation(async (_workspaceId, query) => {
@@ -148,6 +157,8 @@ beforeEach(() => {
         client.listImageJobs.mockReset()
         client.listUserThemeSongs.mockReset()
         client.listWorkspaceMedia.mockReset()
+        client.listCardHeldImages.mockReset()
+        client.listCardHeldImages.mockResolvedValue(mediaPage([], 0))
         client.listImageJobs.mockResolvedValue(imagesResponse([], null))
         client.listUserThemeSongs.mockResolvedValue(themesResponse([], null))
         client.listWorkspaceMedia.mockResolvedValue(mediaPage([], 0))
@@ -179,6 +190,7 @@ describe('useMediaGallery workspace discovery', () => {
         expect(listWorkspaceMedia).toHaveBeenCalledWith(TEST_WORKSPACE_ID, { media_kind: 'theme_song', limit: PAGE_SIZE, offset: 0 })
         expect(listImageJobs).not.toHaveBeenCalled()
         expect(listUserThemeSongs).not.toHaveBeenCalled()
+        expect(listCardHeldImages).not.toHaveBeenCalled()
         expect(apiService.listWorkspaceMedia).not.toHaveBeenCalled()
 
         const [image, theme] = result.current.items
@@ -191,6 +203,18 @@ describe('useMediaGallery workspace discovery', () => {
         await waitFor(() => expect(result.current.loadingMore).toBe(false))
         expect(result.current.items.map((item) => item.id)).toEqual(['img-1', 'theme-1', 'img-2', 'theme-2', 'img-3'])
         expect(result.current.hasMore).toBe(false)
+    })
+
+    it('marks an image that no job generated as uploaded or imported', async () => {
+        serveMedia(api, { image: [mediaPage([{ ...imageMedia('1'), job_id: null }, imageMedia('2')], 2)] })
+
+        const { result } = renderHook(() => useMediaGallery(PAGE_SIZE), { wrapper })
+        await waitFor(() => expect(result.current.loading).toBe(false))
+
+        expect(result.current.items).toEqual([
+            { kind: 'image', id: 'img-1', jobId: 'img-1', url: '/images/assets/img-1', imported: true },
+            { kind: 'image', id: 'img-2', jobId: 'job-2', url: '/images/assets/img-2' },
+        ])
     })
 
     it('continues a kind from its offset until the server total is reached', async () => {
@@ -412,12 +436,78 @@ describe('useMediaGallery card-filtered job histories', () => {
         const { result } = await renderFiltered()
         listImageJobs.mockClear()
         listUserThemeSongs.mockClear()
+        listCardHeldImages.mockClear()
 
         act(() => result.current.setMediaType('themes'))
         await waitFor(() => expect(result.current.loading).toBe(false))
 
         expect(listUserThemeSongs).toHaveBeenCalledTimes(1)
         expect(listImageJobs).not.toHaveBeenCalled()
+        expect(listCardHeldImages).not.toHaveBeenCalled()
+    })
+
+    it('joins the images the cards hold without a job into the same newest-first feed', async () => {
+        listImageJobs.mockResolvedValueOnce(
+            imagesResponse([imageJob('i1', '2026-06-10T10:00:00'), imageJob('i2', '2026-06-10T07:00:00')], null),
+        )
+        listUserThemeSongs.mockResolvedValueOnce(themesResponse([themeJob('t1', '2026-06-10T08:00:00')], null))
+        listCardHeldImages.mockResolvedValueOnce(mediaPage([
+            heldMedia('h1', '2026-06-10T09:00:00'),
+            heldMedia('h2', '2026-06-10T06:00:00', { card_id: 'card-2', name: 'Teo' }, 'job-elsewhere'),
+        ], 2))
+
+        const { result } = await renderFiltered()
+
+        expect(result.current.items.map((i) => i.id)).toEqual(['img-i1', 'img-h1', 'theme-t1', 'img-i2'])
+        expect(result.current.hasMore).toBe(true)
+        expect(listCardHeldImages).toHaveBeenCalledWith(TEST_WORKSPACE_ID, { card_type: 'character', card_id: undefined },
+            { limit: PAGE_SIZE, offset: 0 })
+        expect(apiService.listCardHeldImages).not.toHaveBeenCalled()
+        // An upload or an import says so and names its card; an image a job made elsewhere keeps that job.
+        expect(result.current.items[1]).toEqual({
+            kind: 'image', id: 'img-h1', jobId: 'img-h1', url: '/images/assets/img-h1', imported: true,
+            createdAt: '2026-06-10T09:00:00', card: { type: 'character', id: 'card-1', name: 'Mara' },
+        })
+
+        act(() => result.current.loadMore())
+        await waitFor(() => expect(result.current.loadingMore).toBe(false))
+        expect(result.current.items[4]).toEqual({
+            kind: 'image', id: 'img-h2', jobId: 'job-elsewhere', url: '/images/assets/img-h2',
+            createdAt: '2026-06-10T06:00:00', card: { type: 'character', id: 'card-2', name: 'Teo' },
+        })
+        expect(result.current.hasMore).toBe(false)
+    })
+
+    it('pages the images one card holds by offset until the server total', async () => {
+        listCardHeldImages.mockImplementation(async (_workspaceId, _card, page) => (page.offset ?? 0) === 0
+            ? mediaPage(['1', '2', '3', '4'].map((id, n) => heldMedia(id, `2026-06-10T1${9 - n}:00:00`)), 5)
+            : mediaPage([heldMedia('5', '2026-06-10T10:00:00')], 5, 4))
+        const hook = renderHook(() => useMediaGallery(PAGE_SIZE), { wrapper })
+        act(() => hook.result.current.setCard({ type: 'character', id: 'card-1', name: 'Mara' }))
+        await waitFor(() => expect(hook.result.current.items).toHaveLength(4))
+        expect(hook.result.current.hasMore).toBe(true)
+
+        act(() => hook.result.current.loadMore())
+        await waitFor(() => expect(hook.result.current.loadingMore).toBe(false))
+
+        expect(hook.result.current.items.map((i) => i.id)).toEqual(['img-1', 'img-2', 'img-3', 'img-4', 'img-5'])
+        expect(hook.result.current.hasMore).toBe(false)
+        expect(listCardHeldImages.mock.calls.map(([, card, page]) => [card, page])).toEqual([
+            [{ card_type: 'character', card_id: 'card-1' }, { limit: PAGE_SIZE, offset: 0 }],
+            [{ card_type: 'character', card_id: 'card-1' }, { limit: PAGE_SIZE, offset: 4 }],
+        ])
+    })
+
+    it('shows the job histories alone when the server predates the card filter', async () => {
+        listImageJobs.mockResolvedValueOnce(imagesResponse([imageJob('i1', '2026-06-10T10:00:00')], null))
+        listCardHeldImages.mockResolvedValue(null)
+
+        const { result } = await renderFiltered()
+
+        expect(result.current.items.map((i) => i.id)).toEqual(['img-i1'])
+        expect(result.current.error).toBeNull()
+        expect(result.current.hasMore).toBe(false)
+        expect(listCardHeldImages).toHaveBeenCalledTimes(1)
     })
 
     it('card-type and specific-card filters reach both sources as server params', async () => {
@@ -517,5 +607,19 @@ describe('useMediaGallery card-filtered job histories', () => {
         act(() => result.current.loadMore())
         await waitFor(() => expect(result.current.loadingMore).toBe(false))
         expect(result.current.items.map((i) => i.id)).toEqual(['img-i1', 'img-i3', 'img-i4'])
+    })
+
+    it('removeItem also purges a held image that is still buffered', async () => {
+        listImageJobs.mockResolvedValueOnce(imagesResponse(
+            ['1', '2', '3', '4'].map((id, n) => imageJob(id, `2026-06-10T1${9 - n}:00:00`)), null))
+        listCardHeldImages.mockResolvedValueOnce(mediaPage([heldMedia('h1', '2026-06-10T08:00:00')], 1))
+
+        const { result } = await renderFiltered()
+        expect(result.current.hasMore).toBe(true)
+
+        act(() => result.current.removeItem('img-h1'))
+        act(() => result.current.loadMore())
+        await waitFor(() => expect(result.current.loadingMore).toBe(false))
+        expect(result.current.items.map((i) => i.id)).toEqual(['img-1', 'img-2', 'img-3', 'img-4'])
     })
 })

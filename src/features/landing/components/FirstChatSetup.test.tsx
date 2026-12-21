@@ -45,7 +45,7 @@ afterEach(() => vi.resetAllMocks())
 it('saves each chosen role explicitly and only prepares the confirmed draft', async () => {
     setup()
     expect(await screen.findByRole('button', { name: 'Save my role' })).toBeDisabled()
-    expect(ensurePlayCatalog).toHaveBeenCalledWith('characters')
+    expect(ensurePlayCatalog).toHaveBeenCalledWith('characters', { fresh: true })
     fireEvent.click(screen.getByRole('button', { name: 'Use an editable example' }))
     expect(screen.getByLabelText('Name')).toHaveFocus()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Rain' } })

@@ -164,8 +164,10 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         setDraftVersion(newDraftVersion())
         return next
     }, [])
-    const [candidate, setCandidate] = useState<Lorebook | null>(() => initial.dirty && editingLorebook?.id === initial.base.id
-        && editingLorebook.writeStamp !== initial.base.writeStamp ? editingLorebook : null)
+    const [candidate, setCandidate] = useState<Lorebook | null>(null)
+    // Edits restored from this tab's journal were made on the book as it was then. The library hands over the
+    // published lorebook, which is never the draft those edits started from: read what the editor opens now.
+    const [restored, setRestored] = useState(() => Boolean(initial.dirty && initial.base.id))
     const [storageError, setStorageError] = useState(false)
     const [compare, setCompare] = useState(false)
     const mounted = useRef(false)
@@ -310,13 +312,14 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     // author has started typing.
     const draftState = base.isDraft
     useEffect(() => {
-        if (!api || !base.id || base.writeStamp && draftState !== undefined) return
+        if (!api || !base.id || base.writeStamp && draftState !== undefined && !restored) return
         let live = true
         const version = generation.current
         const owner = authSession.getSnapshot(), scope = capture()
         const current = () => live && authSession.isCurrent(owner) && isCurrent(scope)
         void api.getLorebookDraft(base.id).then(raw => {
             if (!current()) return
+            setRestored(false)
             const head = readSavedLorebook(raw, base.id)
             // The same book the form holds: only its draft state is new.
             if (head.writeStamp === base.writeStamp) setBase(head)
@@ -324,7 +327,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
             else stageHead(head)
         }).catch(() => { if (current()) setSaveError(t('lorebookStudio.review.loadFailed')) })
         return () => { live = false }
-    }, [api, base.id, base.writeStamp, draftState, capture, dirty, isCurrent, t, acceptHead, stageHead])
+    }, [api, base.id, base.writeStamp, draftState, restored, capture, dirty, isCurrent, t, acceptHead, stageHead])
 
     const compareLatest = async () => {
         const id = draft.id || candidate?.id
@@ -337,6 +340,12 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
             setCandidate(next)
             setCompare(true)
         } catch { if (ticket === lastCompare.current && mounted.current && isCurrent(scope) && authSession.isCurrent(owner)) setSaveError(t('lorebookStudio.review.loadFailed')) }
+    }
+    // Comparing is a read. Closing it on the very book the editor already holds leaves nothing to resolve,
+    // so it must not keep Save and Publish waiting for a choice.
+    const closeCompare = () => {
+        setCompare(false)
+        if (candidate && candidate.id === base.id && candidate.writeStamp === base.writeStamp) setCandidate(null)
     }
 
     const resourceFeaturesEnabled = isLorebookResourcesFeatureEnabled()
@@ -793,7 +802,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                 onConfirm={() => void discardDraft()}
                 onCancel={() => setConfirmDiscard(false)}
             />
-            {candidate && <Modal open={compare} title={t('lorebookStudio.review.compare')} onClose={() => setCompare(false)}
+            {candidate && <Modal open={compare} title={t('lorebookStudio.review.compare')} onClose={closeCompare}
                 footer={<><Button variant="secondary" onClick={() => { acceptHead(candidate); publishLorebook(candidate, capture()) }}>
                     {t('lorebookStudio.review.useLatest')}</Button>
                     {dirty && mergedDraft && <Button onClick={() => {

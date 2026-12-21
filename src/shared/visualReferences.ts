@@ -16,11 +16,16 @@ export function visualIdentity(visual?: Library, cover?: string | null) {
 const poses = ['walking', 'map', 'trail']
 const expressions = ['emotionCalm', 'emotionJoy', 'emotionSad', 'emotionAngry', 'emotionSurprise', 'emotionFear', 'emotionDisgust', 'emotionMischief']
 
+export function defaultViewLabels(kind: SceneView['kind'], t: TFunction) {
+    if (kind === 'expressions') return expressions.map(key => t('charaStudio.' + key))
+    if (kind === 'poses') return poses.map(key => t('charaStudio.labels.' + key))
+    return []
+}
+
 export function viewLabels(view: SceneView, t: TFunction) {
     const count = view.cells?.length
     if (!count) return []
     if (view.reference_labels?.length === count) return view.reference_labels
-    if (view.kind === 'expressions' && count === expressions.length) return expressions.map(key => t('charaStudio.' + key))
-    if (view.kind === 'poses' && count === poses.length) return poses.map(key => t('charaStudio.labels.' + key))
-    return []
+    const defaults = defaultViewLabels(view.kind, t)
+    return defaults.length === count ? defaults : []
 }

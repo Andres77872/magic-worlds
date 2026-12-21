@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/infrastructure/api'
 import type { McpAccess, McpOperation } from '@/shared/types/appAssistantTools.types'
 import { allSourceTools, toolCapabilities } from '../appAssistantTools.fixtures'
-import { AssistantMcp } from './AssistantMcp'
+import { AssistantMcp, REVIEW_REFRESH_MS } from './AssistantMcp'
 
 const access: McpAccess = { workspace_id: 'first', groups: [], version: 0, novel_scope: null, mixed: false }
 const policy = { ...allSourceTools, toolsets: { ...allSourceTools.toolsets, cards_edit: true, lorebooks_edit: true } }
@@ -96,6 +96,109 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
         expect(await screen.findByRole('heading', { name: 'a' })).toBeVisible()
     })
+    describe('while the list of changes is open', () => {
+        const staged = (title: string): McpOperation => ({
+            title, group: 'cards_edit', preparation_id: title, state: 'pending', review_hash: title.repeat(64),
+            target: { kind: 'world', id: title }, changes: [{ field: 'name', before: 'Before', after: 'After' }],
+        })
+        const editing: McpAccess = { ...access, groups: ['cards_read', 'cards_edit'] }
+        const comeBack = () => act(() => { window.dispatchEvent(new Event('focus')) })
+
+        afterEach(() => {
+            vi.useRealTimers()
+            vi.restoreAllMocks()
+        })
+
+        it('reads the page on screen again when the author comes back and stops offering what an app already saved', async () => {
+            const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(staged)
+            const api = service(editing)
+            api.listMcpOperations.mockResolvedValueOnce({ operations: [a], next_cursor: 'second' })
+                .mockResolvedValueOnce({ operations: [b, c], next_cursor: null })
+                // Meanwhile the app saved b and prepared d.
+                .mockResolvedValueOnce({ operations: [c, d], next_cursor: null })
+            render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+            fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+            fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+            const open = within((await screen.findByRole('heading', { name: 'b' })).closest('article')!)
+            fireEvent.click(open.getByRole('button', { name: 'Review' }))
+            expect(open.getByRole('button', { name: 'Reject' })).toBeEnabled()
+
+            comeBack()
+
+            expect(await screen.findByRole('heading', { name: 'd' })).toBeVisible()
+            expect(api.listMcpOperations).toHaveBeenCalledTimes(3)
+            expect(api.listMcpOperations).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'second', { pendingOnly: true })
+            expect(screen.queryByRole('heading', { name: 'b' })).not.toBeInTheDocument()
+            expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+            expect(screen.getByText(/The change you had open is no longer waiting here/)).toBeVisible()
+            // Still the second page, with the rest of it.
+            expect(screen.getByRole('heading', { name: 'c' })).toBeVisible()
+            expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
+            expect(api.decideMcpOperation).not.toHaveBeenCalled()
+        })
+
+        it('reads it again every minute while the tab shows, and keeps the list when that read fails', async () => {
+            vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+            const [a, b] = ['a', 'b'].map(staged)
+            const api = service(editing)
+            api.listMcpOperations.mockResolvedValueOnce({ operations: [a], next_cursor: null })
+                .mockRejectedValueOnce(new Error('offline'))
+                .mockResolvedValueOnce({ operations: [a, b], next_cursor: null })
+            render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+            fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+            await screen.findByRole('heading', { name: 'a' })
+
+            const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+            act(() => { vi.advanceTimersByTime(REVIEW_REFRESH_MS) })
+            expect(api.listMcpOperations).toHaveBeenCalledTimes(1)
+            hidden.mockRestore()
+
+            act(() => { vi.advanceTimersByTime(REVIEW_REFRESH_MS) })
+            await waitFor(() => expect(api.listMcpOperations).toHaveBeenCalledTimes(2))
+            expect(screen.getByRole('heading', { name: 'a' })).toBeVisible()
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+            act(() => { vi.advanceTimersByTime(REVIEW_REFRESH_MS) })
+            expect(await screen.findByRole('heading', { name: 'b' })).toBeVisible()
+            expect(screen.getByRole('heading', { name: 'a' })).toBeVisible()
+        })
+
+        it('keeps unsaved permission edits when the list is read again', async () => {
+            const api = service(editing, [staged('a')])
+            render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+            fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+            await screen.findByRole('heading', { name: 'a' })
+            fireEvent.click(screen.getByRole('radio', { name: 'Permissions' }))
+            fireEvent.click(screen.getByRole('switch', { name: 'Read and search novels' }))
+            fireEvent.click(screen.getByRole('radio', { name: 'Changes' }))
+            await screen.findByRole('heading', { name: 'a' })
+            const reads = api.listMcpOperations.mock.calls.length
+
+            comeBack()
+
+            await waitFor(() => expect(api.listMcpOperations).toHaveBeenCalledTimes(reads + 1))
+            expect(screen.getByText('Save or discard your permission changes before reviewing proposals.')).toBeVisible()
+            fireEvent.click(screen.getByRole('radio', { name: 'Permissions' }))
+            expect(screen.getByRole('switch', { name: 'Read and search novels' })).toBeChecked()
+            expect(screen.getByRole('button', { name: 'Discard edits' })).toBeEnabled()
+            expect(api.getMcpAccess).toHaveBeenCalledTimes(1)
+            expect(api.saveMcpAccess).not.toHaveBeenCalled()
+        })
+
+        it('says that a change is already saved when a rejection arrives too late', async () => {
+            const api = service(editing, [staged('a')])
+            api.decideMcpOperation.mockRejectedValueOnce(new ApiError(409, 'Conflict', { code: 'MCP_CHANGE_ALREADY_SAVED' }))
+            render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+            fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+            fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+            expect(await screen.findByRole('alert')).toHaveTextContent(
+                'This change is already saved in this workspace, from the connected app or another tab, so it can no longer be rejected.')
+            expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+            expect(screen.queryByText(/Nothing was saved/)).not.toBeInTheDocument()
+            expect(screen.queryByText('Proposal rejected. The app can no longer apply it.')).not.toBeInTheDocument()
+        })
+    })
+
     it('shows a single workspace selection and can revoke inherited access without choosing an app', async () => {
         const api = service({ ...access, groups: ['guide_read', 'cards_read'] })
         render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
@@ -161,6 +264,24 @@ describe('Assistant MCP connections', () => {
         fireEvent.click(dialog.getByRole('radio', { name: 'Permissions' }))
         fireEvent.click(dialog.getByRole('button', { name: 'Revoke access' }))
         await waitFor(() => expect(api.saveMcpAccess).toHaveBeenLastCalledWith({ ...access, version: 1 }))
+    })
+
+    it('says after a save how a connected app gets the new tools, and that saving again does not do it', async () => {
+        const api = service()
+        render(<AssistantMcp api={api} policy={allSourceTools} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const dialog = within(screen.getByRole('dialog'))
+        fireEvent.click(await dialog.findByRole('switch', { name: 'Read and search cards' }))
+        expect(dialog.queryByText(/keep the list of tools/)).not.toBeInTheDocument()
+        fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+        const saved = await dialog.findByRole('status')
+        expect(saved).toHaveTextContent('Permissions saved.')
+        expect(saved).toHaveTextContent('refresh its tools, reconnect it or start a new session in that app')
+        expect(saved).toHaveTextContent('Saving again does not update the app, and it discards the open proposals.')
+        // The next edit starts a new change: the notice of the last save leaves.
+        fireEvent.click(dialog.getByRole('switch', { name: 'Read and search cards' }))
+        expect(dialog.queryByRole('status')).not.toBeInTheDocument()
+        expect(api.saveMcpAccess).toHaveBeenCalledTimes(1)
     })
 
     it('shares collection tools only on top of card reading and drops what depends on a removed group', async () => {

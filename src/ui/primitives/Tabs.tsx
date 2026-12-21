@@ -4,12 +4,13 @@
  * with {@link TabPanel} for the panels so the consumer owns panel mounting
  * (e.g. keep every panel mounted to preserve on-mount fetches/effects).
  *
- * Both orientations are supported: `horizontal` (an underline or pill bar) and
+ * Both orientations are supported: `horizontal` (underline, pills or cards) and
  * `vertical` (a left-aligned sidebar nav). The active tab lights ember; the
  * global focus-visible ring is preserved. Roving tabindex with arrow/Home/End
  * keys — selection follows focus, mirroring {@link SegmentedControl}.
  */
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { SelectionCheck } from './SelectionCheck'
 import { cx } from './cx'
 
 export interface TabOption<T extends string> {
@@ -24,7 +25,7 @@ export interface TabOption<T extends string> {
 }
 
 export type TabsOrientation = 'horizontal' | 'vertical'
-export type TabsVariant = 'underline' | 'pill'
+export type TabsVariant = 'underline' | 'pill' | 'cards'
 export type TabsSize = 'sm' | 'md'
 
 interface TabsProps<T extends string> {
@@ -73,6 +74,7 @@ export function Tabs<T extends string>({
     const containerRef = useRef<HTMLDivElement>(null)
     const vertical = orientation === 'vertical'
     const isPill = !vertical && variant === 'pill'
+    const cards = !vertical && variant === 'cards'
 
     useEffect(() => {
         if (vertical) return
@@ -119,14 +121,13 @@ export function Tabs<T extends string>({
         moveTo(enabledIndexes[nextPos])
     }
 
-    const containerClass = vertical
-        ? cx('flex flex-col gap-0.5', isPill && 'rounded-lg border border-line-faint bg-surface-raised p-1')
-        : isPill
-          ? 'flex items-center gap-1 rounded-lg border border-line-faint bg-surface-raised p-1'
-          : // The baseline is an inset hairline rather than a border, so the active
-            // underline sits on it without a negative margin. A tab that hangs past
-            // the bar would give a scrollable bar (`overflow-x-auto`) a vertical scrollbar.
-            'flex items-center gap-1 shadow-[inset_0_-1px_0_var(--color-line-faint)]'
+    // Use an inset hairline under the underline bar so overflowing tabs scroll only horizontally.
+    const containerClass = {
+        vertical: 'flex flex-col gap-0.5',
+        cards: 'grid gap-3',
+        pill: 'flex items-center gap-1 rounded-lg border border-line-faint bg-surface-raised p-1',
+        underline: 'flex items-center gap-1 shadow-[inset_0_-1px_0_var(--color-line-faint)]',
+    }[vertical ? 'vertical' : variant]
 
     return (
         <div
@@ -146,6 +147,11 @@ export function Tabs<T extends string>({
                     state = selected
                         ? 'bg-ember-500/12 text-ember-300'
                         : 'text-parchment-400 hover:text-parchment-200 hover:bg-parchment-50/[.04]'
+                } else if (cards) {
+                    layout = '@container/tab relative min-w-0 cursor-pointer flex-col gap-2 rounded-lg border p-2 text-center wrap-anywhere'
+                    state = selected
+                        ? 'border-ember-400 bg-ember-500/10 text-ember-300 ring-1 ring-ember-400'
+                        : 'border-line-strong bg-surface-raised text-fg hover:border-ember-400 hover:bg-ink-600'
                 } else if (isPill) {
                     layout = 'justify-center rounded-md px-3 py-2'
                     state = selected
@@ -173,15 +179,28 @@ export function Tabs<T extends string>({
                         onClick={() => onChange(option.value)}
                         onKeyDown={(event) => handleKeyDown(event, index)}
                         className={cx(
-                            'inline-flex shrink-0 items-center gap-2 whitespace-nowrap font-ui font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                            'inline-flex shrink-0 items-center font-ui font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                            !cards && 'gap-2 whitespace-nowrap',
                             SIZE[size],
                             layout,
                             state,
                         )}
                     >
                         {option.icon}
-                        <span>{option.label}</span>
-                        {option.trailing != null && <span className="ml-auto pl-2">{option.trailing}</span>}
+                        {cards ? (
+                            <>
+                                <span className="flex w-full flex-1 flex-col items-center justify-between gap-1 @3xs/tab:flex-row @3xs/tab:gap-2 @3xs/tab:text-left">
+                                    <span className="text-body leading-tight">{option.label}</span>
+                                    {option.trailing}
+                                </span>
+                                <SelectionCheck selected={selected} className="absolute top-1 right-1" />
+                            </>
+                        ) : (
+                            <>
+                                <span>{option.label}</span>
+                                {option.trailing != null && <span className="ml-auto pl-2">{option.trailing}</span>}
+                            </>
+                        )}
                     </button>
                 )
             })}

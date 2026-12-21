@@ -5,7 +5,7 @@ import { transformCharacters, transformWorlds } from '@/utils/cardTransforms'
 import { verifyAssistantTurn } from '../assistantContract'
 import { verifyCardGeneration } from '../cardContract'
 import { verifyThemeSongJob } from '../themeSongContract'
-import { verifyWorkspaceMediaPage } from '../workspaceContract'
+import { predatesCardMediaFilter, verifyCardMediaPage, verifyWorkspaceMediaPage } from '../workspaceContract'
 import {
     canonicalInitialCollectionIds,
     classifyWorkspaceCapabilities,
@@ -122,6 +122,35 @@ describe('server-owned organization on private read DTOs', () => {
         }
         expect(verifyThemeSongJob({ ...job, organization: { workspace_id: WS } })).toBe(true)
         expect(verifyThemeSongJob({ ...job, organization: { workspace_id: 'nope' } })).toBe(false)
+    })
+
+    it('accepts a card-filtered media page only when every image names a card the filter asked for', () => {
+        const image = (extra: Record<string, unknown> = {}) => ({
+            organization: { workspace_id: WS }, asset_id: 'image-1', media_kind: 'image', job_id: null,
+            asset: { asset_id: 'image-1', url: '/images/assets/image-1' }, ...extra,
+        })
+        const page = (...items: unknown[]) => ({ total: items.length, offset: 0, limit: 24, items })
+        const card = { card_type: 'character', card_id: 'card-1', name: 'Mara' }
+        const held = image({ card, associated_at: '2026-12-20T07:04:25' })
+
+        expect(verifyCardMediaPage(page(held), WS, { card_type: 'character' })).toBe(true)
+        expect(verifyCardMediaPage(page(held), WS, { card_type: 'character', card_id: 'card-1' })).toBe(true)
+        expect(verifyCardMediaPage(page(), WS, { card_type: 'character', card_id: 'card-1' })).toBe(true)
+        // Another card, another type, another workspace, or a missing date is not the page that was asked for.
+        expect(verifyCardMediaPage(page(held), WS, { card_type: 'character', card_id: 'card-2' })).toBe(false)
+        expect(verifyCardMediaPage(page(held), WS, { card_type: 'world' })).toBe(false)
+        expect(verifyCardMediaPage(page(held), OTHER, { card_type: 'character' })).toBe(false)
+        expect(verifyCardMediaPage(page(image({ card })), WS, { card_type: 'character' })).toBe(false)
+        expect(verifyCardMediaPage(page(held, image()), WS, { card_type: 'character' })).toBe(false)
+        // The unfiltered listing keeps its exact shape: it never carries a card.
+        expect(verifyWorkspaceMediaPage(page(image()), WS, 'image')).toBe(true)
+        expect(verifyWorkspaceMediaPage(page(held), WS, 'image')).toBe(false)
+
+        // An earlier server ignores the filter: a page of images, none with a card.
+        expect(predatesCardMediaFilter(page(image(), image({ asset_id: 'image-2' })))).toBe(true)
+        expect(predatesCardMediaFilter(page(held))).toBe(false)
+        expect(predatesCardMediaFilter(page(held, image()))).toBe(false)
+        expect(predatesCardMediaFilter(page())).toBe(false)
     })
 
     it('keeps a valid organization through card and resource normalizers and drops malformed ones', () => {

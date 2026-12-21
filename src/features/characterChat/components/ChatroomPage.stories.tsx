@@ -17,14 +17,28 @@ const persona: Character = {
     is_default_persona: true,
 }
 
-function ChatroomDemo({ empty = false }: { empty?: boolean }) {
+// Long enough to see the New chat dialog wait for the list it reads again as it opens.
+const READ_DELAY_MS = 900
+
+function ChatroomDemo({ empty = false, personaSavedElsewhere = false }: { empty?: boolean; personaSavedElsewhere?: boolean }) {
     const [chats, setChats] = useState<CharacterChatSession[]>(empty ? [] : characterChats)
+    // With `personaSavedElsewhere` this tab read its list before a connected app saved the persona.
+    const [cards, setCards] = useState<Character[]>(personaSavedElsewhere ? characters : [...characters, persona])
     // Only the fields this page consumes are mocked; no authenticated API is used.
     const data = {
-        characters: [...characters, persona],
+        characters: cards,
         characterChats: chats,
         loadingState: { isLoading: false },
         loadData: async () => {},
+        // New chat reads the character list again as it opens; the read brings the persona saved elsewhere.
+        ensurePlayCatalog: (only?: 'characters' | 'chats', options?: { fresh?: boolean }) => new Promise<void>((resolve) => {
+            if (only !== 'characters' || !options?.fresh) return resolve()
+            window.setTimeout(() => {
+                setCards([...characters, persona])
+                resolve()
+            }, READ_DELAY_MS)
+        }),
+        setEditingCharacter: () => {},
         resumeCharacterChat: () => {},
         deleteCharacterChat: async (id: string) => setChats((previous) => previous.filter((chat) => chat.id !== id)),
         startCharacterChat: async (character: Character, selectedPersona: Character) => {
@@ -39,7 +53,7 @@ function ChatroomDemo({ empty = false }: { empty?: boolean }) {
             setChats((previous) => [chat, ...previous])
             return chat
         },
-    } satisfies Pick<DataValue, 'characters' | 'characterChats' | 'loadingState' | 'loadData' | 'resumeCharacterChat' | 'deleteCharacterChat' | 'startCharacterChat'>
+    } satisfies Pick<DataValue, 'characters' | 'characterChats' | 'loadingState' | 'loadData' | 'ensurePlayCatalog' | 'setEditingCharacter' | 'resumeCharacterChat' | 'deleteCharacterChat' | 'startCharacterChat'>
 
     return (
         <NavigationProvider>
@@ -61,7 +75,7 @@ const meta = {
         layout: 'fullscreen',
         docs: {
             description: {
-                component: 'Character conversations with an ember New chat action, arcane saved chats, and a searchable character/persona picker. Preview creation adds a local fixture; no server data is changed.',
+                component: 'Character conversations with an ember New chat action, arcane saved chats, and a searchable character/persona picker. New chat reads the character list again as it opens, so a persona saved in another tab or by a connected app is offered without a reload. Preview creation adds a local fixture; no server data is changed.',
             },
         },
     },
@@ -72,3 +86,5 @@ type Story = StoryObj<typeof meta>
 
 export const SavedConversations: Story = { render: () => <ChatroomDemo /> }
 export const FirstConversation: Story = { render: () => <ChatroomDemo empty /> }
+/** Open New chat and choose a character: the persona a connected app saved arrives with the list read again. */
+export const PersonaSavedElsewhere: Story = { render: () => <ChatroomDemo personaSavedElsewhere /> }

@@ -10,21 +10,25 @@
  * the assistant workflow.
  */
 import { useMemo } from 'react'
-import { ArrowDown, ArrowUpRight, LayoutGrid, MapPin, MousePointerClick, Palette } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, MapPin, MousePointerClick, Palette } from 'lucide-react'
 import { Badge, Button, Callout, Card, Eyebrow, Icon, IconTile, PageHeader, Tag } from '@/ui/primitives'
 import { CopyableBlock } from '../CopyableBlock'
 import { HighlightText } from '../HighlightText'
 import { matchesDocsQuery, useDocsQuery } from '../docsQuery'
+import { CharaStudioExamples } from './CharaStudioExamples'
+import { CharaStudioLayouts } from './CharaStudioLayouts'
+import { CharaStudioSkill } from './CharaStudioSkill'
 import {
     CHARA_STUDIO_ANCHORS,
+    STUDIO_SECTION_IDS,
     charaStudioEntrySearchText,
     charaStudioHeaderSearchText,
     charaStudioNoteSearchText,
     charaStudioTemplateSearchText,
+    charaStudioTopicSearchText,
     charaStudioWorkflowSearchText,
     type CharaStudioAction,
     type CharaStudioEntry,
-    type CharaStudioTemplate,
     type CharaStudioWorkflow,
     type DocsCharaStudioGuide,
 } from '../charaStudioContent'
@@ -35,6 +39,7 @@ interface CharaStudioDocsViewProps {
     onJump: (anchor: string) => void
     /** Open the studio, at a route inside it when given. Absent when the account cannot open it. */
     onOpenStudio?: (hash?: string) => void
+    onOpenMcp?: (anchor: string) => void
 }
 
 function SectionHeading({ anchor, section }: {
@@ -85,31 +90,6 @@ function EntryCard({ entry, hidden, onOpenStudio }: {
                     </div>
                 )}
             </Card>
-        </li>
-    )
-}
-
-function TemplateCard({ template, hidden }: { template: CharaStudioTemplate; hidden?: boolean }) {
-    return (
-        <li
-            hidden={hidden}
-            data-chara-template={template.id}
-            className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-line-faint bg-surface-raised p-4 sm:p-5"
-        >
-            <div className="flex flex-wrap items-start gap-3">
-                <IconTile icon={template.icon} tone="ember" size="sm" />
-                <div className="min-w-0 flex-1">
-                    <h5 className="m-0 font-display text-xl font-semibold leading-snug text-fg">
-                        <HighlightText text={template.title} />
-                    </h5>
-                    <p className="m-0 mt-0.5 font-mono text-caption text-fg-subtle">
-                        <HighlightText text={template.detail} />
-                    </p>
-                </div>
-            </div>
-            <p className="m-0 font-ui text-body leading-relaxed text-fg-muted">
-                <HighlightText text={template.body} />
-            </p>
         </li>
     )
 }
@@ -209,7 +189,7 @@ function WorkflowCard({ workflow, labels, hidden }: {
     )
 }
 
-export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudioDocsViewProps) {
+export function CharaStudioDocsView({ guide, onJump, onOpenStudio, onOpenMcp }: CharaStudioDocsViewProps) {
     const needles = useDocsQuery()
     const searching = needles.length > 0
 
@@ -218,7 +198,7 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
             new Set(items.filter((item) => !searching || matchesDocsQuery(text(item), needles)).map((item) => item.id))
         return {
             entries: ids(guide.entries, charaStudioEntrySearchText),
-            templates: ids(guide.templates, charaStudioTemplateSearchText),
+            templates: ids([...guide.templates, guide.bluePortrait], charaStudioTemplateSearchText),
             actions: ids(guide.actions, charaStudioNoteSearchText),
             limits: ids(guide.limits, charaStudioNoteSearchText),
             workflows: ids(guide.workflows, charaStudioWorkflowSearchText),
@@ -226,23 +206,22 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
         }
     }, [guide, needles, searching])
 
-    const showStart = visible.entries.size > 0
-    const showTemplates = visible.templates.size > 0
     const showActions = visible.actions.size > 0
     const showLimits = visible.limits.size > 0
-    const showSheet = showTemplates || showActions || showLimits
-    const showWorkflows = visible.workflows.size > 0
-    const showRules = visible.rules.size > 0
-
+    const topicMatches = (topic: 'examples' | 'layouts' | 'skill') =>
+        !searching || matchesDocsQuery(charaStudioTopicSearchText(guide, topic), needles)
+    const show = {
+        start: visible.entries.size > 0,
+        examples: topicMatches('examples'),
+        layouts: visible.templates.size > 0 || topicMatches('layouts'),
+        skill: topicMatches('skill'),
+        sheet: showActions || showLimits,
+        workflows: visible.workflows.size > 0,
+        rules: visible.rules.size > 0,
+    }
+    const jumps = STUDIO_SECTION_IDS.filter(id => show[id])
     const headerMatched = !searching || matchesDocsQuery(charaStudioHeaderSearchText(guide), needles)
-    const nothing = searching && !headerMatched && !showStart && !showSheet && !showWorkflows && !showRules
-
-    const jumps = [
-        ...(showStart ? [{ anchor: CHARA_STUDIO_ANCHORS.start, label: guide.sections.start.jump }] : []),
-        ...(showSheet ? [{ anchor: CHARA_STUDIO_ANCHORS.sheet, label: guide.sections.sheet.jump }] : []),
-        ...(showWorkflows ? [{ anchor: CHARA_STUDIO_ANCHORS.workflows, label: guide.sections.workflows.jump }] : []),
-        ...(showRules ? [{ anchor: CHARA_STUDIO_ANCHORS.rules, label: guide.sections.rules.jump }] : []),
-    ]
+    const nothing = searching && !headerMatched && !jumps.length
 
     const openButton = onOpenStudio && (
         <Button variant="secondary" size="sm" iconRight={<Icon icon={ArrowUpRight} size={15} />} onClick={() => onOpenStudio()}>
@@ -277,15 +256,15 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
                 {jumps.length > 0 && (
                     <nav aria-label={guide.jump} className="flex flex-wrap items-center gap-x-1 gap-y-2">
                         <span className="mr-2 font-ui text-eyebrow font-semibold uppercase text-fg-subtle">{guide.jump}</span>
-                        {jumps.map((jump) => (
+                        {jumps.map((id) => (
                             <button
-                                key={jump.anchor}
+                                key={id}
                                 type="button"
-                                onClick={() => onJump(jump.anchor)}
+                                onClick={() => onJump(CHARA_STUDIO_ANCHORS[id])}
                                 className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 font-ui text-label font-semibold text-ember-300 transition-colors hover:bg-ember-500/10 hover:text-ember-200"
                             >
                                 <Icon icon={ArrowDown} size={14} />
-                                {jump.label}
+                                {guide.sections[id].jump}
                             </button>
                         ))}
                     </nav>
@@ -302,7 +281,7 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
             <section
                 id={CHARA_STUDIO_ANCHORS.start}
                 aria-labelledby={`${CHARA_STUDIO_ANCHORS.start}-title`}
-                hidden={!showStart}
+                hidden={!show.start}
                 className="flex min-w-0 scroll-mt-8 flex-col gap-5"
             >
                 <SectionHeading anchor={CHARA_STUDIO_ANCHORS.start} section={guide.sections.start} />
@@ -313,30 +292,28 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
                 </ul>
             </section>
 
+            {(['examples', 'layouts', 'skill'] as const).map(id => (
+                <section
+                    key={id}
+                    id={CHARA_STUDIO_ANCHORS[id]}
+                    aria-labelledby={`${CHARA_STUDIO_ANCHORS[id]}-title`}
+                    hidden={!show[id]}
+                    className="flex min-w-0 scroll-mt-8 flex-col gap-5"
+                >
+                    <SectionHeading anchor={CHARA_STUDIO_ANCHORS[id]} section={guide.sections[id]} />
+                    {show[id] && id === 'examples' && <CharaStudioExamples guide={guide} />}
+                    {show[id] && id === 'layouts' && <CharaStudioLayouts guide={guide} matches={visible.templates} />}
+                    {show[id] && id === 'skill' && <CharaStudioSkill guide={guide} onOpenMcp={onOpenMcp} />}
+                </section>
+            ))}
+
             <section
                 id={CHARA_STUDIO_ANCHORS.sheet}
                 aria-labelledby={`${CHARA_STUDIO_ANCHORS.sheet}-title`}
-                hidden={!showSheet}
+                hidden={!show.sheet}
                 className="flex min-w-0 scroll-mt-8 flex-col gap-6"
             >
                 <SectionHeading anchor={CHARA_STUDIO_ANCHORS.sheet} section={guide.sections.sheet} />
-
-                {showTemplates && (
-                    <div className="flex flex-col gap-3">
-                        <h4 className="m-0 flex items-center gap-2 font-ui text-label font-semibold uppercase tracking-[0.12em] text-fg-muted">
-                            <Icon icon={LayoutGrid} size={15} className="text-ember-300" />
-                            {guide.labels.templatesGroup}
-                            <span className="font-mono text-caption font-normal normal-case tracking-normal text-fg-subtle">
-                                {visible.templates.size}
-                            </span>
-                        </h4>
-                        <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 xl:grid-cols-3">
-                            {guide.templates.map((template) => (
-                                <TemplateCard key={template.id} template={template} hidden={!visible.templates.has(template.id)} />
-                            ))}
-                        </ul>
-                    </div>
-                )}
 
                 {showActions && (
                     <div className="flex flex-col gap-3">
@@ -387,7 +364,7 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
             <section
                 id={CHARA_STUDIO_ANCHORS.workflows}
                 aria-labelledby={`${CHARA_STUDIO_ANCHORS.workflows}-title`}
-                hidden={!showWorkflows}
+                hidden={!show.workflows}
                 className="flex min-w-0 scroll-mt-8 flex-col gap-5"
             >
                 <SectionHeading anchor={CHARA_STUDIO_ANCHORS.workflows} section={guide.sections.workflows} />
@@ -406,7 +383,7 @@ export function CharaStudioDocsView({ guide, onJump, onOpenStudio }: CharaStudio
             <section
                 id={CHARA_STUDIO_ANCHORS.rules}
                 aria-labelledby={`${CHARA_STUDIO_ANCHORS.rules}-title`}
-                hidden={!showRules}
+                hidden={!show.rules}
                 className="flex min-w-0 scroll-mt-8 flex-col gap-5"
             >
                 <SectionHeading anchor={CHARA_STUDIO_ANCHORS.rules} section={guide.sections.rules} />

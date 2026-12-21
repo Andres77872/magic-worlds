@@ -66,7 +66,7 @@ interface Props {
     decisionBar?: HTMLDivElement | null
 }
 
-type DecisionError = 'failedDecision' | 'stale'
+type DecisionError = 'failedDecision' | 'stale' | 'savedElsewhere'
 
 /** Mount only the chosen review. Leaving it drops its deletion consent and private preview. */
 function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError, decisionBar }: Props & {
@@ -90,7 +90,9 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
             const next = await api.decideMcpOperation(item, approve, approve && confirmed)
             onDecision(next)
         } catch (cause) {
-            onError(cause instanceof ApiError && [403, 404, 409].includes(cause.status) ? 'stale' : 'failedDecision')
+            // A review can stay open while its change is saved from the app or another tab.
+            onError(!(cause instanceof ApiError) ? 'failedDecision' : cause.code === 'MCP_CHANGE_ALREADY_SAVED' ? 'savedElsewhere'
+                : [403, 404, 409].includes(cause.status) ? 'stale' : 'failedDecision')
             setConfirmed(false)
         } finally {
             setSubmitting(false)

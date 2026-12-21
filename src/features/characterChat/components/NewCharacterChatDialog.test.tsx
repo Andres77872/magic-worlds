@@ -194,6 +194,23 @@ describe('NewCharacterChatDialog', () => {
         expect(screen.getByRole('button', { name: 'Choose persona' })).toBeDisabled()
     })
 
+    it('waits for personas read again as it opens, then preselects the one that arrives', () => {
+        const { onStart, onCreatePersona, rerender } = setup({ characters: [lyra, sable], refreshing: true })
+        // The characters it holds stay choosable while the list is read again.
+        selectCharacter('Sable')
+        expect(screen.getByRole('status')).toHaveTextContent('Loading your characters…')
+        expect(screen.queryByRole('button', { name: 'Create persona' })).not.toBeInTheDocument()
+        expect(onCreatePersona).not.toHaveBeenCalled()
+
+        // A persona another client saved arrives with that read.
+        rerender(<NewCharacterChatDialog characters={[lyra, sable, aria]} onStart={onStart} onClose={vi.fn()}
+            onRetry={vi.fn()} onBrowseCharacters={vi.fn()} onCreatePersona={onCreatePersona} />)
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Play as Aria' })).toHaveAttribute('aria-pressed', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Start chat' }))
+        expect(onStart).toHaveBeenCalledExactlyOnceWith(sable, aria)
+    })
+
     it('shows a localized load failure and offers both retry and browsing characters', () => {
         const { onRetry, onBrowseCharacters } = setup({ loadError: 'Network error' })
         expect(screen.getByRole('alert')).toHaveTextContent('Your library could not finish loading. Try again or browse characters.')

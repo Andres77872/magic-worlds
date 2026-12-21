@@ -1434,7 +1434,7 @@ export const en = {
                         label: 'MCP connections',
                         eyebrow: 'Connected apps',
                         title: 'Connect Reverie to another app',
-                        intro: 'Connect Claude, Codex, ChatGPT, or Gemini to your Reverie workspace over MCP. Sign in with your Reverie account and approve edits in the app — no API keys required.',
+                        intro: 'Connect Claude, Codex, ChatGPT, or Gemini to your Reverie workspace over MCP. Sign in without API keys and choose whether to review changes yourself or let the app approve and save its own changes.',
                     },
                     voicePresets: {
                         label: 'Saved voices',
@@ -2165,7 +2165,7 @@ export const en = {
                         },
                         review: {
                             title: 'Review a suggested edit',
-                            body: 'Enable reading and editing for cards or lorebooks in General assistant and share those tools in MCP connections. Ask for a change in your chat. In MCP connections, select Refresh to browse pending changes with Previous / Next, confirm deletions if required, and Approve or Reject. Approving saves the change; the chat does not need to apply it.',
+                            body: 'Share the read and edit tools you need in MCP connections. By default, the app waits for you to approve and save each change. Turn on Accept its own changes to let the app approve and save its proposals without waiting.',
                         },
                     },
                     voicePresets: {
@@ -2597,6 +2597,7 @@ export const en = {
                 },
                 tile: {
                     generatedImage: 'Generated image',
+                    importedImage: 'Uploaded or imported image',
                     imageFor: 'Image for {{name}}',
                     imageUnavailable: 'Image unavailable',
                     imageUnavailableFor: 'Image for {{name}} unavailable',
@@ -2614,6 +2615,8 @@ export const en = {
                 lightbox: {
                     promptTitle: 'Prompt',
                     promptUnavailable: 'Prompt was not recorded for this image.',
+                    sourceTitle: 'Source',
+                    imported: 'You uploaded this image or a connected app sent it. It has no generation prompt.',
                 },
                 deleteDialog: {
                     imageTitle: 'Delete image',
@@ -3596,6 +3599,7 @@ export const en = {
                 },
                 personaPicker: {
                     starting: 'Starting...',
+                    loading: 'Loading personas…',
                     noPersonas: 'No persona cards available',
                     noPersonasHint: 'Create a persona card to choose who you play before starting.',
                     createCharacter: 'Create persona',

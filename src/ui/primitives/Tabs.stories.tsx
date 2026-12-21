@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { CreditCard, Activity, Share2, Mail, ShieldCheck } from 'lucide-react'
 import { Icon } from './Icon'
 import { Badge } from './Badge'
-import { Tabs, TabPanel, type TabOption } from './Tabs'
+import { Tabs, TabPanel, type TabOption, type TabsVariant } from './Tabs'
 
 type Section = 'credits' | 'usage' | 'sharing' | 'account' | 'security'
 
@@ -24,7 +24,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Accessible text-label tab bar (WAI-ARIA tabs pattern). The active tab lights ember; roving arrow/Home/End keys move focus and select. Renders the `role="tablist"` only — pair with `TabPanel` so you control panel mounting. Supports `horizontal` (underline/pill) and `vertical` (sidebar nav) orientations.',
+          'Pair Tabs with TabPanel for accessible panels. Arrow, Home and End keys move focus and select. Horizontal tabs support underlines, pills and cards. Vertical tabs form a sidebar.',
       },
     },
   },
@@ -33,7 +33,7 @@ const meta = {
     value: { control: false },
     onChange: { action: 'changed' },
     orientation: { control: 'inline-radio', options: ['horizontal', 'vertical'] },
-    variant: { control: 'inline-radio', options: ['underline', 'pill'] },
+    variant: { control: 'inline-radio', options: ['underline', 'pill', 'cards'] },
     size: { control: 'inline-radio', options: ['sm', 'md'] },
   },
   args: {
@@ -54,7 +54,7 @@ function TabsDemo({
   options = sections,
 }: {
   orientation?: 'horizontal' | 'vertical'
-  variant?: 'underline' | 'pill'
+  variant?: TabsVariant
   options?: TabOption<Section>[]
 }) {
   const [value, setValue] = useState<Section>('credits')
@@ -74,6 +74,7 @@ function TabsDemo({
       onChange={setValue}
       orientation={orientation}
       variant={variant}
+      className={variant === 'cards' ? 'grid-cols-2 md:grid-cols-5' : undefined}
     />
   )
   const panels = options.map((option) => (
@@ -111,6 +112,11 @@ export const VerticalSidebar: Story = {
 /** Pill variant — segmented look inside a bordered track. */
 export const Pill: Story = {
   render: () => <TabsDemo orientation="horizontal" variant="pill" />,
+}
+
+/** The caller sets the grid columns. Every option has its own border and a selected check. */
+export const Cards: Story = {
+  render: () => <TabsDemo variant="cards" />,
 }
 
 /** Trailing slot — e.g. a count badge beside the label. */

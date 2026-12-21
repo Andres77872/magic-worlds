@@ -304,7 +304,7 @@ export function DocsPage() {
                     <McpView mcp={docs.mcpGuide} onJump={jumpInMcp} onOpenAssistant={() => goToPage('assistant', true)} />
                 </TabPanel>
                 <TabPanel value="chara-studio" idBase={VIEW_ID} active={view}>
-                    <CharaStudioDocsView guide={docs.charaStudioGuide} onJump={jumpInCharaStudio} onOpenStudio={openCharaStudio} />
+                    <CharaStudioDocsView guide={docs.charaStudioGuide} onJump={jumpInCharaStudio} onOpenStudio={openCharaStudio} onOpenMcp={openMcp} />
                 </TabPanel>
                 <TabPanel value="roadmap" idBase={VIEW_ID} active={view}>
                     <RoadmapView roadmap={docs.roadmap} onJump={jumpInRoadmap} />

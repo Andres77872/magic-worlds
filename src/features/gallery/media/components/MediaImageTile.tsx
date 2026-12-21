@@ -30,7 +30,7 @@ export function MediaImageTile({ item, deleting = false, onView, onDelete, readO
     const cardName = item.card?.name
     const imageLabel = cardName
         ? t('mediaGallery.tile.imageFor', { name: cardName })
-        : t('mediaGallery.tile.generatedImage')
+        : t(item.imported ? 'mediaGallery.tile.importedImage' : 'mediaGallery.tile.generatedImage')
     const viewLabel = imageFailed
         ? cardName
             ? t('mediaGallery.tile.imageUnavailableFor', { name: cardName })

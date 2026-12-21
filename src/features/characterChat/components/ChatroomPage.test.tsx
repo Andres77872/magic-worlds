@@ -279,7 +279,8 @@ describe('ChatroomPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Chat with Lyra' }))
         fireEvent.click(screen.getByRole('button', { name: 'Choose persona' }))
         expect(screen.getByRole('button', { name: 'Start chat' })).toBeDisabled()
-        fireEvent.click(screen.getByRole('button', { name: 'Create persona' }))
+        // Offered once the list read again for this dialog confirms there is none.
+        fireEvent.click(await screen.findByRole('button', { name: 'Create persona' }))
         expect(setEditingCharacter).toHaveBeenCalledWith(null)
         expect(setPage).toHaveBeenCalledWith('character', { hash: '#/character?role=persona' })
         expect(startCharacterChat).not.toHaveBeenCalled()

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCheck, Clock3, Inbox, Layers, Plug, RefreshCw, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { isPageVisible } from '@/app/hooks/usePageFocus'
 import { Button, Callout, Chip, Icon, IconButton, Modal, SegmentedControl } from '@/ui/primitives'
 import type { ApiService } from '@/infrastructure/api'
 import { McpReviewCard } from './McpReviewCard'
@@ -17,6 +18,9 @@ type Props = { api: Api; policy: AppAssistantTools; capabilities: AppToolCapabil
 
 const groups = Object.keys(TOOLSET_SOURCES) as Group[]
 const collectionGroups = ['collections_read', 'collections_edit', 'collection_members_edit'] as const
+// A connected app can stage, apply or withdraw changes while this list is open. Bounds its
+// background reads to one small page a minute for each open list, and only while the tab shows.
+export const REVIEW_REFRESH_MS = 60_000
 const isMcpOnly = (group: McpGroup): group is typeof MCP_ONLY_GROUPS[number] => (MCP_ONLY_GROUPS as readonly string[]).includes(group)
 
 function useCopy() {
@@ -149,7 +153,10 @@ function Connections({ api, policy, capabilities, disabled, workspaceName, onClo
                     <Icon icon={Layers} size={15} className="shrink-0" /><bdi className="wrap-anywhere">{workspaceName}</bdi>
                 </p>}
             </div>
-            {saved && <p role="status" className="text-verdant-500">{copy('saved')}</p>}
+            {saved && <Callout tone="success" role="status" icon={<Icon icon={CheckCheck} />}>
+                <p className="font-semibold text-parchment-50">{copy('saved')}</p>
+                <p>{copy('savedNext')}</p>
+            </Callout>}
             {!current && !error ? <p role="status">{t('appAssistantTools.loading')}</p>
                 : section === 'permissions' ? permissions : <>
                     {draft && <Callout tone="warning">{copy('unsaved')}</Callout>}
@@ -164,6 +171,7 @@ function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBus
     const [pendingOnly, setPendingOnly] = useState(true)
     const [expanded, setExpanded] = useState<string>()
     const [notice, setNotice] = useState<string>()
+    const [deciding, setDeciding] = useState(false)
     const feedback = useRef<HTMLParagraphElement>(null)
     const load = useCallback((signal: AbortSignal, cursor?: string) =>
         api.listMcpOperations(signal, cursor, { pendingOnly }), [api, pendingOnly])
@@ -171,10 +179,29 @@ function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBus
     const rows = page.value?.operations
     const active = expanded ?? (rows?.length === 1 ? rows[0].review_hash : undefined)
     const blocked = disabled || page.loading
+    // Only a background read takes the open change away: every action here closes it first.
+    const gone = !!expanded && !!rows && !page.loading && !rows.some(row => row.review_hash === expanded)
 
     useEffect(() => {
         if (notice) feedback.current?.focus()
     }, [notice])
+
+    // Read the page on screen again when the author comes back and while they watch. It never
+    // interrupts a decision, and unsaved permission edits live outside this list.
+    const live = !!rows && !page.loading && !deciding
+    const { refresh } = page
+    useEffect(() => {
+        if (!live) return
+        const update = () => { if (isPageVisible()) refresh() }
+        const timer = window.setInterval(update, REVIEW_REFRESH_MS)
+        window.addEventListener('focus', update)
+        document.addEventListener('visibilitychange', update)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('focus', update)
+            document.removeEventListener('visibilitychange', update)
+        }
+    }, [live, refresh])
 
     const reset = () => { setExpanded(undefined); setNotice(undefined) }
     const decided = (item: McpOperation, next: McpOperation | 'saved' | null) => {
@@ -200,6 +227,7 @@ function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBus
         {notice && <Callout tone="success" icon={<Icon icon={CheckCheck} />}>
             <p role="status" ref={feedback} tabIndex={-1}>{copy(notice)}</p>
         </Callout>}
+        {gone && <Callout tone="info" role="status">{copy('goneElsewhere')}</Callout>}
         {page.failed && <Callout tone="warning" role="alert">{copy('failedLoad')}</Callout>}
         {page.loading && <p role="status">{copy('loading')}</p>}
         {rows?.length === 0 && !page.loading && !page.failed && <div className="rounded-xl bg-ink-800 p-6 text-center">
@@ -209,7 +237,8 @@ function Reviews({ api, disabled, onBusy }: { api: Api; disabled: boolean; onBus
         </div>}
         {!page.loading && !!rows?.length && <div className="divide-y divide-line-faint border-y border-line-faint">
             {rows.map(item => <McpReviewCard key={item.preparation_id + item.review_hash}
-                api={api} item={item} disabled={blocked || !!page.failed} onBusy={onBusy} onDecision={next => decided(item, next)}
+                api={api} item={item} disabled={blocked || !!page.failed} onDecision={next => decided(item, next)}
+                onBusy={busy => { setDeciding(busy); onBusy(busy) }}
                 expanded={!page.failed && active === item.review_hash} onToggle={() => {
                     setNotice(undefined)
                     setExpanded(active === item.review_hash ? '' : item.review_hash)

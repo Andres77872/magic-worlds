@@ -1444,7 +1444,7 @@ export const es = {
                         label: 'Conexiones MCP',
                         eyebrow: 'Apps conectadas',
                         title: 'Conecta Reverie a otra app',
-                        intro: 'Conecta Claude, Codex, ChatGPT o Gemini a tu espacio de trabajo de Reverie mediante MCP. Inicia sesión con tu cuenta de Reverie y aprueba los cambios en la app, sin claves de API.',
+                        intro: 'Conecta Claude, Codex, ChatGPT o Gemini a tu espacio de trabajo de Reverie mediante MCP. Inicia sesión sin claves de API y elige si revisas los cambios o permites que la app apruebe y guarde sus propias propuestas.',
                     },
                     voicePresets: {
                         label: 'Voces guardadas',
@@ -2175,7 +2175,7 @@ export const es = {
                         },
                         review: {
                             title: 'Revisa los cambios propuestos',
-                            body: 'Activa la lectura y la edición de cartas o lorebooks en el Asistente general y comparte esas herramientas en Conexiones MCP. Pide un cambio en el chat. En Conexiones MCP, pulsa Actualizar para recorrer cambios pendientes con Anterior / Siguiente, confirma eliminaciones si hace falta y aprueba o rechaza. Al aprobar, el cambio se guarda; el chat no tiene que aplicarlo.',
+                            body: 'Comparte las herramientas de lectura y edición en Conexiones MCP. Por defecto, la app espera a que apruebes y guardes cada cambio. Activa Aceptar sus propios cambios para que la app apruebe y guarde sus propuestas sin esperarte.',
                         },
                     },
                     voicePresets: {
@@ -2607,6 +2607,7 @@ export const es = {
                 },
                 tile: {
                     generatedImage: 'Imagen generada',
+                    importedImage: 'Imagen subida o importada',
                     imageFor: 'Imagen de {{name}}',
                     imageUnavailable: 'Imagen no disponible',
                     imageUnavailableFor: 'Imagen de {{name}} no disponible',
@@ -2624,6 +2625,8 @@ export const es = {
                 lightbox: {
                     promptTitle: 'Prompt',
                     promptUnavailable: 'No se registró el prompt de esta imagen.',
+                    sourceTitle: 'Origen',
+                    imported: 'Subiste esta imagen o la envió una app conectada. No tiene prompt de generación.',
                 },
                 deleteDialog: {
                     imageTitle: 'Eliminar imagen',
@@ -3606,6 +3609,7 @@ export const es = {
                 },
                 personaPicker: {
                     starting: 'Iniciando...',
+                    loading: 'Cargando personas…',
                     noPersonas: 'No hay cartas de persona disponibles',
                     noPersonasHint: 'Crea una carta de persona para elegir a quién interpretar antes de empezar.',
                     createCharacter: 'Crear persona',

@@ -34,6 +34,7 @@ function draftWith(conflict: CardDraftConflict | null, patch: Partial<UseCardDra
         loading: false, saving: false, publishing: false, busy: false, error: null, clearError: vi.fn(),
         saveDraft: vi.fn().mockResolvedValue(true), publish: vi.fn(), discard: vi.fn(), restoreIntoDraft: vi.fn(),
         refresh: vi.fn(), conflict, loadLatest: vi.fn(), adoptLatest: vi.fn().mockResolvedValue(true), dismissConflict: vi.fn(),
+        trackMediaWrite: write => write,
         ...patch,
     }
 }

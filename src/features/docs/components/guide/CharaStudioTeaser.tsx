@@ -6,7 +6,7 @@
 import { ArrowRight, ArrowUpRight, Palette, Search } from 'lucide-react'
 import { Badge, Button, Card, Icon, IconTile, Tag } from '@/ui/primitives'
 import { HighlightText } from '../HighlightText'
-import { CHARA_STUDIO_ANCHORS, type DocsCharaStudioGuide } from '../charaStudioContent'
+import { CHARA_STUDIO_ANCHORS, STUDIO_SECTION_IDS, type DocsCharaStudioGuide } from '../charaStudioContent'
 
 interface CharaStudioTeaserProps {
     guide: DocsCharaStudioGuide
@@ -18,13 +18,6 @@ interface CharaStudioTeaserProps {
 }
 
 export function CharaStudioTeaser({ guide, matches, onOpenGuide, onOpenStudio }: CharaStudioTeaserProps) {
-    const shortcuts = [
-        { anchor: CHARA_STUDIO_ANCHORS.start, label: guide.sections.start.jump },
-        { anchor: CHARA_STUDIO_ANCHORS.sheet, label: guide.sections.sheet.jump },
-        { anchor: CHARA_STUDIO_ANCHORS.workflows, label: guide.sections.workflows.jump },
-        { anchor: CHARA_STUDIO_ANCHORS.rules, label: guide.sections.rules.jump },
-    ]
-
     return (
         <div className="@container flex min-w-0 flex-col gap-5">
             {matches && (
@@ -58,15 +51,15 @@ export function CharaStudioTeaser({ guide, matches, onOpenGuide, onOpenStudio }:
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-line-faint pt-4">
-                    {shortcuts.map((shortcut) => (
+                    {STUDIO_SECTION_IDS.map((id) => (
                         <Button
-                            key={shortcut.anchor}
+                            key={id}
                             variant="ghost"
                             size="sm"
                             iconRight={<Icon icon={ArrowRight} size={14} />}
-                            onClick={() => onOpenGuide(shortcut.anchor)}
+                            onClick={() => onOpenGuide(CHARA_STUDIO_ANCHORS[id])}
                         >
-                            {shortcut.label}
+                            {guide.sections[id].jump}
                         </Button>
                     ))}
                 </div>

@@ -34,6 +34,7 @@ const startCharacterChat = vi.fn<(character: Character, persona: Character) => P
 const getRecentVoiceCalls = vi.fn()
 const getVoiceCallTranscript = vi.fn()
 const loadData = vi.fn()
+const ensurePlayCatalog = vi.fn(async () => {})
 const getVoiceCapabilities = vi.fn()
 
 let authed = true
@@ -62,7 +63,7 @@ function fishCapabilities(fishCalls: boolean) {
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: authed, openLoginModal }),
     useNavigation: () => ({ setPage }),
-    useData: () => ({ characters, characterChats, startCharacterChat, resumeCharacterChat, loadingState: libraryState, loadData, setEditingCharacter }),
+    useData: () => ({ characters, characterChats, startCharacterChat, resumeCharacterChat, loadingState: libraryState, loadData, ensurePlayCatalog, setEditingCharacter }),
 }))
 
 // GalleryCard reaches for the playlist (theme-song button); stub the deep import.
