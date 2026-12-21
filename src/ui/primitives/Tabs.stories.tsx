@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { CreditCard, Activity, Share2, Mail, ShieldCheck } from 'lucide-react'
+import { Gift, Activity, Share2, Mail, ShieldCheck } from 'lucide-react'
 import { Icon } from './Icon'
 import { Badge } from './Badge'
 import { Tabs, TabPanel, type TabOption, type TabsVariant } from './Tabs'
 
-type Section = 'credits' | 'usage' | 'sharing' | 'account' | 'security'
+type Section = 'promotions' | 'usage' | 'sharing' | 'account' | 'security'
 
 const sections: TabOption<Section>[] = [
-  { value: 'credits', label: 'Credits', icon: <Icon icon={CreditCard} size={16} /> },
+  { value: 'promotions', label: 'Promotions', icon: <Icon icon={Gift} size={16} /> },
   { value: 'usage', label: 'Usage', icon: <Icon icon={Activity} size={16} /> },
   { value: 'sharing', label: 'Shared cards', icon: <Icon icon={Share2} size={16} /> },
   { value: 'account', label: 'Account', icon: <Icon icon={Mail} size={16} /> },
@@ -40,7 +40,7 @@ const meta = {
     'aria-label': 'Profile sections',
     idBase: 'demo',
     options: sections,
-    value: 'credits',
+    value: 'promotions',
     onChange: () => {},
   },
 } satisfies Meta<typeof Tabs<Section>>
@@ -57,9 +57,9 @@ function TabsDemo({
   variant?: TabsVariant
   options?: TabOption<Section>[]
 }) {
-  const [value, setValue] = useState<Section>('credits')
+  const [value, setValue] = useState<Section>('promotions')
   const labels: Record<Section, string> = {
-    credits: 'Plan tiers, pay-as-you-go wallet and credit redemption.',
+    promotions: 'Codes and promotions sent by email.',
     usage: "Today's quota meters and the month-to-date breakdown.",
     sharing: 'Public cards and unlisted share links you control.',
     account: 'The email addresses linked to your account.',
@@ -124,7 +124,7 @@ export const WithTrailingCount: Story = {
   parameters: { controls: { disable: true } },
   render: () => {
     const withCounts: TabOption<Section>[] = [
-      { value: 'credits', label: 'Credits', icon: <Icon icon={CreditCard} size={16} /> },
+      { value: 'promotions', label: 'Promotions', icon: <Icon icon={Gift} size={16} /> },
       { value: 'sharing', label: 'Shared cards', icon: <Icon icon={Share2} size={16} />, trailing: <Badge tone="neutral">12</Badge> },
       { value: 'account', label: 'Account', icon: <Icon icon={Mail} size={16} />, trailing: <Badge tone="ember">2</Badge> },
     ]

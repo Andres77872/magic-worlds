@@ -110,6 +110,7 @@ export function AssistantComposer({ streaming, stopping, disabled, readOnly, thr
                     enterKeyHint={streaming ? 'enter' : 'send'}
                     placeholder={resolvedPlaceholder}
                     aria-label={resolvedPlaceholder}
+                    // 16px, as in the chat composer: iOS Safari zooms the page into a focused field under 16px.
                     className={cx(
                         'block min-h-11 max-h-[min(10rem,30dvh)] min-w-0 flex-1 field-sizing-content resize-none overflow-y-auto',
                         'border-0 bg-transparent py-2.5 font-ui text-base leading-6 text-fg placeholder:text-fg-faint',

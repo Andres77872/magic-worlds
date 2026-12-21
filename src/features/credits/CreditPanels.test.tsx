@@ -4,8 +4,7 @@ import { apiService } from '@/infrastructure/api'
 import { authorizeAdditional, chooseFunding, chooseNarration } from '@/infrastructure/api/creditTransport'
 import { CREDIT_POLICY, type CreditBalance } from '@/shared/types/credits.types'
 import { CreditsProvider } from './CreditsProvider'
-import { CreditPanel } from './CreditPanels'
-import { CreditActivity } from './CreditActivity'
+import { ActivityLimits, BalanceCard } from './CreditPanels'
 import { AdminCreditDialog } from './AdminCreditDialog'
 import { members } from '@/features/admin/accounts/accounts.fixtures'
 
@@ -31,65 +30,59 @@ afterEach(() => {
     vi.restoreAllMocks()
 })
 
-it('labels the scene receipt without exposing the profile, prompt or private reference', async () => {
-    vi.spyOn(apiService, 'getCreditHistory').mockResolvedValue({ next_before: null, items: [{
-        request_id: 'scene', operation: 'image_generation', variant: 'openai/gpt-image-2.6/flare/edit/16:9',
-        with_character_reference: true, policy_revision: CREDIT_POLICY, status: 'settled', as_of: balance.as_of,
-        action_id: '25', job_id: 'job-2', sources: ['included'], max_credits: 4, net_credits: 4, held_credits: 0,
-        released_credits: 0, refunded_credits: 0, settled_credits: 4, quantity: 0, unit: null,
-        account_sequence: 3, erased: false,
-    }] })
-    render(<CreditActivity sequence={3} />)
-    expect(await screen.findByText('Scene with a reference')).toBeVisible()
-    expect(screen.getByText(/4 cr used · Included credits/)).toBeVisible()
-    expect(screen.queryByText(/openai\//)).toBeNull()
-})
-
-it('shows the two independent periods and asks before spending a whole test package charge', async () => {
-    vi.spyOn(apiService, 'getCredits').mockResolvedValue(balance)
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    expect(await screen.findByText('60 cr')).toBeInTheDocument()
+it('shows the two independent periods to the account administrator', () => {
+    render(<BalanceCard data={balance} />)
+    expect(screen.getByText('60 cr')).toBeInTheDocument()
     expect(screen.getByText('70 cr')).toBeInTheDocument()
     expect(screen.getAllByRole('meter').map(row => row.getAttribute('aria-valuenow'))).toEqual(['60', '960'])
     expect(screen.queryByText('130 cr')).not.toBeInTheDocument()
+})
+
+it('keeps the choice explicit without displaying the charge or remaining balance', async () => {
+    vi.spyOn(apiService, 'getCredits').mockResolvedValue(balance)
+    const history = vi.spyOn(apiService, 'getCreditHistory')
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    await screen.findByText('Activity in December 2026')
+    expect(history).not.toHaveBeenCalled()
     const offer = () => Response.json({ detail: {
         policy_revision: CREDIT_POLICY, code: 'CREDIT_DAY_EXHAUSTED', operation: 'theme_song_generation',
         funding_options: [{ source: 'dev_pack', max_credits: 67, remaining_after: 3, quote_id: 'signed', expires_at: Math.floor(Date.now()/1000)+300 }],
     } }, { status: 402 })
     const cancelled = authorizeAdditional(offer())
-    expect(await screen.findByText('3 cr would remain')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Theme songs')
+    expect(document.body).not.toHaveTextContent(/credits|\d+ cr\b/i)
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(await cancelled).toBeNull()
     const chosen = authorizeAdditional(offer())
-    fireEvent.click(await screen.findByRole('button', { name: 'Use 67 · Test credits' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use test access' }))
     expect(await chosen).toBe('signed')
 })
 
-it('clears amounts on account change and ignores an earlier response', async () => {
+it('refreshes activity on account change and ignores an earlier response', async () => {
     let resolve!: (value: CreditBalance) => void
     const read = vi.spyOn(apiService, 'getCredits').mockImplementationOnce(() => new Promise(done => { resolve = done }))
-        .mockResolvedValue({ ...balance, day: { ...period, remaining: 10, used: 86 }, included_available: 10 })
-    const view = render(<CreditsProvider><CreditPanel /></CreditsProvider>)
+        .mockResolvedValue({ ...balance, usage: { ...balance.usage, month: '2027-01' } })
+    const view = render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
     session.user.user_hash = 'bob'
-    view.rerender(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    expect(await screen.findByText('10 cr')).toBeInTheDocument()
+    view.rerender(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    expect(await screen.findByText('Activity in January 2027')).toBeInTheDocument()
     await act(async () => resolve(balance))
-    expect(screen.queryByText('60 cr')).not.toBeInTheDocument()
+    expect(screen.queryByText('Activity in December 2026')).not.toBeInTheDocument()
     read.mockRejectedValueOnce(new Error('offline'))
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('unavailable'))
-    expect(screen.queryByText('10 cr')).not.toBeInTheDocument()
+    expect(screen.queryByText('Activity in January 2027')).not.toBeInTheDocument()
 })
 
-it('shows a paused balance and hides stale amounts when the service becomes unavailable', async () => {
+it('shows paused requests and hides stale limits when the service becomes unavailable', async () => {
     const read = vi.spyOn(apiService, 'getCredits').mockResolvedValueOnce(balance)
         .mockResolvedValueOnce({ ...balance, mode: 'paused' })
         .mockRejectedValue(new Error('offline'))
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    expect(await screen.findByText('60 cr')).toBeInTheDocument()
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    expect(await screen.findByText('Activity in December 2026')).toBeInTheDocument()
     fireEvent.focus(window)
-    expect(await screen.findByText(/New spending is paused/)).toBeInTheDocument()
+    expect(await screen.findByText(/New requests are paused/)).toBeInTheDocument()
     fireEvent.focus(window)
     expect(await screen.findByRole('alert')).toHaveTextContent('unavailable')
     expect(read).toHaveBeenCalledTimes(3)
@@ -97,10 +90,10 @@ it('shows a paused balance and hides stale amounts when the service becomes unav
 
 it('recovers after a failed initial balance read', async () => {
     vi.spyOn(apiService, 'getCredits').mockRejectedValueOnce({ status: 404 }).mockResolvedValueOnce(balance)
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
     const error = await screen.findByRole('alert')
     fireEvent.click(error.querySelector('button')!)
-    expect(await screen.findByText('60 cr')).toBeInTheDocument()
+    expect(await screen.findByText('Activity in December 2026')).toBeInTheDocument()
 })
 
 it('previews actor, recipient and financial effect before applying an idempotent grant', async () => {
@@ -133,23 +126,23 @@ it('previews actor, recipient and financial effect before applying an idempotent
 it('rejects an incompatible policy on revalidation', async () => {
     vi.spyOn(apiService, 'getCredits').mockResolvedValueOnce(balance)
         .mockResolvedValueOnce({ ...balance, policy_revision: 'invalid' })
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    expect(await screen.findByText('60 cr')).toBeInTheDocument()
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    expect(await screen.findByText('Activity in December 2026')).toBeInTheDocument()
     fireEvent.focus(window)
     expect(await screen.findByRole('alert')).toHaveTextContent('unavailable')
 })
 
 it('chooses complete narration parts without authorizing any credit charge', async () => {
     vi.spyOn(apiService, 'getCredits').mockResolvedValue(balance)
-    const view = render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    await screen.findByText('60 cr')
+    const view = render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    await screen.findByText('Activity in December 2026')
     const controller = new AbortController()
     const offer = {
         operation: 'tts_generation', code: 'CREDIT_QUANTITY_LIMIT', policy_revision: CREDIT_POLICY,
         available: 150, max_segments: 12, segments: [{ index: 0, characters: 80 }, { index: 2, characters: 100 }],
     }
     const decision = chooseNarration(offer, controller.signal)
-    const next = await screen.findByRole('button', { name: 'Check price' })
+    const next = await screen.findByRole('button', { name: 'Review selection' })
     expect(next).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Part 3 · 100 characters' }))
     expect(screen.getByRole('button', { name: 'Part 1 · 80 characters' })).toBeDisabled()
@@ -165,17 +158,17 @@ it('chooses complete narration parts without authorizing any credit charge', asy
 it('retains a newer pause when a stale active snapshot arrives with a later timestamp', async () => {
     const read = vi.spyOn(apiService, 'getCredits').mockResolvedValueOnce({ ...balance, mode: 'paused', activation_revision: 4 })
         .mockResolvedValueOnce({ ...balance, activation_revision: 3, as_of: '2026-12-16T14:05:00Z' })
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    await screen.findByText(/New spending is paused/)
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    await screen.findByText(/New requests are paused/)
     fireEvent(window, new Event('online'))
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-    expect(screen.getByText(/New spending is paused/)).toBeInTheDocument()
+    expect(screen.getByText(/New requests are paused/)).toBeInTheDocument()
 })
 
 it('prices mixed models in one turn and never treats a byte count as a character quota', async () => {
     vi.spyOn(apiService, 'getCredits').mockResolvedValue(balance)
-    render(<CreditsProvider><CreditPanel /></CreditsProvider>)
-    await screen.findByText('60 cr')
+    render(<CreditsProvider><ActivityLimits /></CreditsProvider>)
+    await screen.findByText('Activity in December 2026')
     const controller = new AbortController()
     const narration = { payer: 'platform', micros_per_credit: 7500, parts: [
         { index: 1, provider_name: 'Fish Audio', model_id: 'drama-3', model_name: 'Drama 3', unit: 'utf8_bytes', units: 208, micros_per_unit: 10 },
@@ -192,8 +185,8 @@ it('prices mixed models in one turn and never treats a byte count as a character
     fireEvent.click(screen.getByRole('button', { name: 'Part 5 · 60 characters' }))
     expect(screen.getByText('ElevenLabs · v4 · 60 new characters')).toBeInTheDocument()
     expect(screen.getByText('112 of 140 characters')).toBeInTheDocument()
-    expect(screen.getByText('Estimated for new audio · 1 cr')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Check price' }))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/credits|\d+ cr\b/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Review selection' }))
     expect(await choice).toEqual([1, 4])
     const price = { ...offer, code: 'CREDIT_AUTH_REQUIRED', funding_options: [{
         source: 'included' as const, max_credits: 1, quote_id: 'one', expires_at: Math.ceil(Date.now() / 1000) + 60,
@@ -201,7 +194,7 @@ it('prices mixed models in one turn and never treats a byte count as a character
     expect(chooseFunding({ ...price, narration: { ...narration, payer: 'user_byok' } })).toBeNull()
     expect(chooseFunding({ ...price, narration: { ...narration, micros_per_credit: 500 } })).toBeNull()
     const authorization = chooseFunding(price, controller.signal)
-    expect(await screen.findByText('Estimated for new audio · 1 cr')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Use 1 · Included credits' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Narration')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await authorization).toBe('one')
 })

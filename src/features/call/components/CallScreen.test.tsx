@@ -199,15 +199,20 @@ describe('CallScreenView', () => {
         expect(screen.queryByRole('button', { name: 'End call' })).not.toBeInTheDocument()
     })
 
-    it('shows the starting balance and audio rate only when the server provided both', () => {
-        const limits = { max_call_seconds: 600, idle_timeout_seconds: 30, remaining_daily_seconds: 300 }
-        const { rerender } = render(<CallScreenView {...baseProps({ limits })} />)
-        expect(screen.queryByText(/credits at the start/)).not.toBeInTheDocument()
-        rerender(<CallScreenView {...baseProps({ limits: { ...limits, remaining_voice_credits: 37, seconds_per_credit: 10 } })} />)
-        expect(screen.getByText('37 credits at the start')).toBeInTheDocument()
-        expect(screen.getByText(/1 credit per 10 seconds of audio/)).toBeInTheDocument()
-        rerender(<CallScreenView {...baseProps({ limits: { ...limits, remaining_voice_credits: 1, seconds_per_credit: 10 } })} />)
-        expect(screen.getByText('1 credit at the start')).toBeInTheDocument()
+    it('explains a call limit without exposing the billing code', () => {
+        render(<CallScreenView {...baseProps({ state: 'error', error: { category: 'quota_exceeded',
+            code: 'CREDIT_CALL_LIMIT', message: 'No credits', fatal: true } })} />)
+        expect(screen.getByText('This call reached its time limit.')).toBeVisible()
+        expect(document.body).not.toHaveTextContent(/credit/i)
+    })
+
+    it('shows audio time without the starting balance, rates or settlement', () => {
+        const limits = { max_call_seconds: 600, idle_timeout_seconds: 30, remaining_daily_seconds: 300,
+            remaining_voice_credits: 37, seconds_per_credit: 10,
+            credit_usage: { billable_ms: 14339, credits: 2, held_credits: 1, max_credits: 5 } }
+        render(<CallScreenView {...baseProps({ limits })} />)
+        expect(screen.getByText('14.339 s of audio')).toBeVisible()
+        expect(document.body).not.toHaveTextContent(/credits?|\d+ cr\b/i)
     })
 
     it('warns in the final minute of the call', () => {

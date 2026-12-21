@@ -35,6 +35,8 @@ interface AttributeListProps {
   keyPlaceholder?: string;
   valuePlaceholder?: string;
   addButtonLabel?: string;
+  /** Only the rows: the caller owns the heading, the add control and the empty state. */
+  bare?: boolean;
 }
 
 export const AttributeList = ({
@@ -48,7 +50,8 @@ export const AttributeList = ({
   valueIsTextarea = false,
   keyPlaceholder,
   valuePlaceholder,
-  addButtonLabel
+  addButtonLabel,
+  bare = false
 }: AttributeListProps) => {
   const {t} = useTranslation();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -70,6 +73,53 @@ export const AttributeList = ({
   const defaultKeyPlaceholder = t('ui.attributeList.namePlaceholder', {name: singularName});
   const defaultValuePlaceholder = t('ui.attributeList.valuePlaceholder');
   const defaultAddButtonLabel = t('ui.attributeList.add', {name: singularName});
+
+  const rows = attributes.map((attr, index) => (
+    <div
+      key={index}
+      data-attribute-row
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line-faint pb-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:border-b-0 sm:pb-0"
+    >
+      <Input
+        className="col-start-1 min-w-0 w-full"
+        type="text"
+        placeholder={keyPlaceholder || defaultKeyPlaceholder}
+        aria-label={`${keyPlaceholder || defaultKeyPlaceholder} ${index + 1}`}
+        value={attr.key}
+        onChange={(e) => onUpdateAttribute(index, 'key', e.target.value)}
+      />
+      {valueIsTextarea ? (
+        <Textarea
+          className="col-start-1 row-start-2 min-h-16 min-w-0 w-full sm:col-start-2 sm:row-start-1"
+          placeholder={valuePlaceholder || defaultValuePlaceholder}
+          aria-label={`${valuePlaceholder || defaultValuePlaceholder} ${index + 1}`}
+          value={attr.value}
+          onChange={(e) => onUpdateAttribute(index, 'value', e.target.value)}
+          rows={2}
+        />
+      ) : (
+        <Input
+          className="col-start-1 row-start-2 min-w-0 w-full sm:col-start-2 sm:row-start-1"
+          type="text"
+          placeholder={valuePlaceholder || defaultValuePlaceholder}
+          aria-label={`${valuePlaceholder || defaultValuePlaceholder} ${index + 1}`}
+          value={attr.value}
+          onChange={(e) => onUpdateAttribute(index, 'value', e.target.value)}
+        />
+      )}
+      <IconButton
+        tone="danger"
+        size="sm"
+        className="col-start-2 row-start-1 sm:col-start-3"
+        onClick={() => onRemoveAttribute(index)}
+        label={t('ui.attributeList.remove')}
+      >
+        <Icon icon={X} size={14} />
+      </IconButton>
+    </div>
+  ));
+
+  if (bare) return <div className="flex min-w-0 flex-col gap-2">{rows}</div>;
 
   return (
     <section aria-labelledby={headingId} className="min-w-0 border-t border-line-faint py-5 first:border-t-0 first:pt-0">
@@ -111,49 +161,7 @@ export const AttributeList = ({
           <p className="m-0 py-3 text-body text-fg-subtle">{t('ui.attributeList.emptyHint', {name: category.name.toLowerCase()})}</p>
         )}
 
-        {attributes.map((attr, index) => (
-          <div
-            key={index}
-            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line-faint pb-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:border-b-0 sm:pb-0"
-          >
-            <Input
-              className="col-start-1 min-w-0 w-full"
-              type="text"
-              placeholder={keyPlaceholder || defaultKeyPlaceholder}
-              aria-label={`${keyPlaceholder || defaultKeyPlaceholder} ${index + 1}`}
-              value={attr.key}
-              onChange={(e) => onUpdateAttribute(index, 'key', e.target.value)}
-            />
-            {valueIsTextarea ? (
-              <Textarea
-                className="col-start-1 row-start-2 min-h-16 min-w-0 w-full sm:col-start-2 sm:row-start-1"
-                placeholder={valuePlaceholder || defaultValuePlaceholder}
-                aria-label={`${valuePlaceholder || defaultValuePlaceholder} ${index + 1}`}
-                value={attr.value}
-                onChange={(e) => onUpdateAttribute(index, 'value', e.target.value)}
-                rows={2}
-              />
-            ) : (
-              <Input
-                className="col-start-1 row-start-2 min-w-0 w-full sm:col-start-2 sm:row-start-1"
-                type="text"
-                placeholder={valuePlaceholder || defaultValuePlaceholder}
-                aria-label={`${valuePlaceholder || defaultValuePlaceholder} ${index + 1}`}
-                value={attr.value}
-                onChange={(e) => onUpdateAttribute(index, 'value', e.target.value)}
-              />
-            )}
-            <IconButton
-              tone="danger"
-              size="sm"
-              className="col-start-2 row-start-1 sm:col-start-3"
-              onClick={() => onRemoveAttribute(index)}
-              label={t('ui.attributeList.remove')}
-            >
-              <Icon icon={X} size={14} />
-            </IconButton>
-          </div>
-        ))}
+        {rows}
       </div>
 
       {/* Confirmation dialog */}

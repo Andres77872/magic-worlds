@@ -144,7 +144,7 @@ export function SheetRegenerateDialog({ studio, slot, image, portrait, profile, 
                     <Textarea rows={2} disabled={disabled} value={initial.direction} placeholder={t('charaStudio.directionExample')}
                         onChange={event => update({ direction: event.target.value })} />
                 </Field>
-                <ImageModelPicker variant="chip" priceNote={t('charaStudio.priceAtAction')} value={profile.chosen} onChange={profile.select} disabled={disabled} />
+                <ImageModelPicker variant="chip" value={profile.chosen} onChange={profile.select} disabled={disabled} />
                 <details>
                     <summary className="cursor-pointer text-label text-parchment-200">{t('charaStudio.settings')} · {initial.ratio}</summary>
                     <div className="mt-2 space-y-3">

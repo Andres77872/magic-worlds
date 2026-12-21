@@ -18,7 +18,7 @@ import { useProfileSharedCards } from '../hooks/useProfileSharedCards'
 import { useLlmCapacityUsage } from '../hooks/useLlmCapacityUsage'
 import { ProfileView, type ProfileTab } from './ProfileView'
 
-const PROFILE_TABS: readonly ProfileTab[] = ['credits', 'usage', 'sharing', 'archived', 'account', 'security']
+const PROFILE_TABS: readonly ProfileTab[] = ['promotions', 'usage', 'sharing', 'archived', 'account', 'security']
 
 function hasEmailCreditGrantClaimIntent(): boolean {
     if (typeof window === 'undefined') return false
@@ -26,7 +26,7 @@ function hasEmailCreditGrantClaimIntent(): boolean {
     return new URLSearchParams(query).get('claimEmailCredits') === '1'
 }
 
-/** The active section from `#/profile?tab=…`, or null for the default (Credits). */
+/** The active section from `#/profile?tab=…`, or null for the default (Promotions). */
 function tabFromHash(hash: string): ProfileTab | null {
     const [, query = ''] = hash.split('?')
     const value = new URLSearchParams(query).get('tab')
@@ -44,9 +44,9 @@ export function ProfilePage() {
     const communityCardsEnabled = isCommunityCardsFeatureEnabled()
     // The active section is derived from the URL hash so it's deep-linkable and the
     // browser Back button steps through sections. Grant links carry no
-    // `?tab=` and fall through to Credits, where their content lives.
+    // `?tab=`. These and legacy `?tab=credits` links open Promotions by default.
     const requestedTab = tabFromHash(currentHash)
-    const activeTab = requestedTab === 'sharing' && !communityCardsEnabled ? 'credits' : requestedTab ?? 'credits'
+    const activeTab = requestedTab === 'sharing' && !communityCardsEnabled ? 'promotions' : requestedTab ?? 'promotions'
     // Own-key counts load only while the Usage tab is open and re-load with /user/me.
     const llmUsage = useLlmCapacityUsage(profile?.user_hash ?? null, isAuthenticated && activeTab === 'usage', profile)
     const handleTabChange = (tab: ProfileTab) => {

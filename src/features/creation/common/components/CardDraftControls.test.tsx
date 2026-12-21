@@ -98,8 +98,10 @@ it('views and restores an adventure template’s versions on the adventure edito
     const draft = draftWith(null, { restoreIntoDraft: vi.fn().mockResolvedValue(restored) })
     const onHydrate = vi.fn()
     render(<CardDraftControls cardType="adventure_template" cardId="tpl-1" cardName="The beacons" draft={draft} onHydrate={onHydrate} />, { wrapper })
+    // Version history is one of the bar's less frequent actions, in its «More actions» menu.
     const versionRow = async (label: string) => {
-        fireEvent.click(screen.getByRole('button', { name: 'Version history' }))
+        fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Version history' }))
         return within((await screen.findByText(label)).closest('li')!)
     }
 

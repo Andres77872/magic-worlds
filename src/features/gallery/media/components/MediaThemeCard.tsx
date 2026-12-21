@@ -8,7 +8,6 @@
  */
 
 import { useState } from 'react'
-import { CreditLine } from '@/features/credits/CreditActivity'
 import { useTranslation } from 'react-i18next'
 import { Download, Loader2, Trash2 } from 'lucide-react'
 import { Badge, cx, IconButton } from '@/ui/primitives'
@@ -89,7 +88,6 @@ export function MediaThemeCard({ item, artworkUrl, deleting = false, onDelete, r
                 <h3 className="line-clamp-2 font-display text-base font-semibold leading-snug text-parchment-50">
                     {item.title}
                 </h3>
-                {item.credit && <CreditLine credit={item.credit} compact />}
                 {item.createdAt && <span className="font-mono text-micro text-fg-subtle">{formatWhen(item.createdAt)}</span>}
             </div>
 

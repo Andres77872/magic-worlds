@@ -1,14 +1,10 @@
 /**
- * Character templates — starting shapes for the create-mode gallery. A
+ * Character templates — starting shapes offered on the create entry. A
  * template only activates guided fields and installs ghost examples; every
  * field starts empty and stays removable.
  */
 import { BookOpen, Compass, HeartHandshake, Lamp, Skull, UserRound } from 'lucide-react'
 import type { CardTemplate } from '../common/engine'
-
-/** i18n keys for the gallery masthead — resolved at the CharacterCreator. */
-export const CHARACTER_GALLERY_HEADING_KEY = 'creation.character.galleryHeading'
-export const CHARACTER_GALLERY_SUBHEADING_KEY = 'creation.character.gallerySubheading'
 
 export const CHARACTER_TEMPLATES: CardTemplate[] = [
     {

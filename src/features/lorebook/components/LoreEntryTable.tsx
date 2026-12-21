@@ -1,10 +1,18 @@
-import { useState } from 'react'
+/**
+ * The entries of a lorebook as a list to pick from, grouped by type, one line each: whether the entry is active,
+ * its title, whether it has something to fix and what its text weighs.
+ *
+ * New adds a blank entry or several from a pasted text. The checklist button turns the rows into a checklist to
+ * turn several entries on or off, or delete them, at once.
+ */
+import { useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KeyRound, Plus, ScrollText, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckSquare, ChevronDown, FilePlus2, ListPlus, Plus, ScrollText, Trash2 } from 'lucide-react'
 import type { LorebookEntry } from '@/shared'
-import { Badge, Button, Input, Select, Icon, IconButton, cx } from '@/ui/primitives'
+import { CardActionMenu, type CardMenuAnchor } from '@/ui/components'
+import { Button, Chip, Icon, IconButton, Input, cx } from '@/ui/primitives'
 import { estimateTokens } from '../lorebookTransforms'
-import { entryTypeLabelKey } from '../lorebookCopy'
+import { ENTRY_TYPE_OPTIONS, entryTypeLabelKey } from '../lorebookCopy'
 
 interface LoreEntryTableProps {
     entries: LorebookEntry[]
@@ -12,105 +20,237 @@ interface LoreEntryTableProps {
     selectedId?: string
     onSelect: (entry: LorebookEntry) => void
     onAdd: () => void
-    onDelete: (entryId: string) => void
+    /** Opens the dialog that makes several entries from a pasted text. */
+    onAddFromText?: () => void
+    /** Turns several entries on or off at once. */
+    onSetEnabled?: (entryIds: string[], enabled: boolean) => void
+    /** Asks to delete several entries at once. */
+    onDeleteMany?: (entryIds: string[]) => void
     /** Archived workspace: entries stay selectable for reading; add and delete are disabled. */
     readOnly?: boolean
+    className?: string
 }
 
-export function LoreEntryTable({ entries, flagged = [], selectedId, onSelect, onAdd, onDelete, readOnly = false }: LoreEntryTableProps) {
+// The width the New menu opens with, so it lines up under the right edge of its button.
+const MENU_WIDTH = 216
+
+export function LoreEntryTable({
+    entries, flagged = [], selectedId, onSelect, onAdd, onAddFromText, onSetEnabled, onDeleteMany, readOnly = false, className,
+}: LoreEntryTableProps) {
     const { t } = useTranslation()
     const [q, setQuery] = useState('')
-    const [filter, setFilter] = useState('all')
-    const visible = entries.filter(row => (filter === 'all' || (filter === 'off' ? !row.enabled : flagged.includes(row.id)))
+    const [onlyIssues, setOnlyIssues] = useState(false)
+    const [menu, setMenu] = useState<CardMenuAnchor | null>(null)
+    // Button doesn't take a ref: anchor on its wrapper and return focus to the button inside.
+    const menuWrapper = useRef<HTMLDivElement>(null)
+    const menuButton = useRef<HTMLButtonElement | null>(null)
+    const menuId = useId()
+    const [selecting, setSelecting] = useState(false)
+    const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+    // An entry deleted meanwhile is no longer picked.
+    const pickedIds = entries.filter((entry) => picked.has(entry.id)).map((entry) => entry.id)
+    const canSelect = !readOnly && Boolean(onSetEnabled || onDeleteMany) && entries.length > 0
+    // With nothing left to pick (the last entries deleted), the list goes back to how it was.
+    if (selecting && !canSelect) {
+        setSelecting(false)
+        setPicked(new Set())
+    }
+    const choosing = selecting && canSelect
+
+    const needle = q.trim().toLocaleLowerCase()
+    const visible = entries.filter(row => (!onlyIssues || flagged.includes(row.id))
         && [row.title, row.content, ...row.keys, ...row.secondaryKeys, t(entryTypeLabelKey(row.entryType))]
-            .some(value => value.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase())))
+            .some(value => value.toLocaleLowerCase().includes(needle)))
+    const groups = ENTRY_TYPE_OPTIONS
+        .map(({ value }) => ({ type: value, rows: visible.filter((entry) => entry.entryType === value) }))
+        .filter((group) => group.rows.length > 0)
+    const pick = (entryId: string, value: boolean) =>
+        setPicked(value ? new Set([...picked, entryId]) : new Set([...picked].filter((id) => id !== entryId)))
+    const stopSelecting = () => {
+        setSelecting(false)
+        setPicked(new Set())
+    }
+    const openMenu = () => {
+        if (menu) {
+            setMenu(null)
+            return
+        }
+        menuButton.current = menuWrapper.current?.querySelector('button') ?? null
+        const rect = menuButton.current?.getBoundingClientRect()
+        if (rect) setMenu({ top: rect.bottom + 8, left: Math.max(8, rect.right - MENU_WIDTH) })
+    }
+    const choose = (action: () => void) => () => {
+        setMenu(null)
+        action()
+    }
+
     return (
-        <section aria-label={t('lorebookStudio.entryTable.heading')} className="border-t border-line pt-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-                <div>
-                    <h3 className="font-display text-xl font-semibold text-parchment-50">{t('lorebookStudio.entryTable.heading')}</h3>
-                    <p className="font-ui text-xs text-parchment-300">{t('lorebookStudio.entryTable.subtitle', { count: entries.length })}</p>
-                </div>
-                <Button size="sm" variant="secondary" iconLeft={<Icon icon={Plus} size={15} />} onClick={onAdd} disabled={readOnly}>
-                    {t('lorebookStudio.entryTable.addEntry')}
-                </Button>
-            </div>
-            {entries.length > 0 && <div className="my-3 grid gap-2 sm:grid-cols-2">
-                <Input type="search" aria-label={t('lorePlan.search')} placeholder={t('lorePlan.search')} value={q} onChange={e => setQuery(e.target.value)} />
-                <Select size="sm" aria-label={t('lorePlan.filter')} value={filter} onChange={setFilter}
-                    options={['all', 'off', 'issues'].map(value => ({ value, label: t(`lorePlan.${value}`) }))} />
-                {!visible.length && <p role="status" className="text-sm text-parchment-300">{t('lorePlan.empty')}</p>}
-            </div>}
-            <div className="max-h-96 overflow-y-auto">
-                {entries.length === 0 ? (
-                    <button
-                        type="button"
-                        onClick={onAdd}
-                        disabled={readOnly}
-                        className="flex min-h-48 w-full flex-col items-center justify-center gap-3 px-6 py-6 text-center text-parchment-300 transition-colors enabled:hover:bg-parchment-50/[.03] enabled:hover:text-parchment-100 disabled:cursor-not-allowed"
-                    >
-                        <Icon icon={ScrollText} size={34} className="text-arcane-300" />
-                        <span className="font-display text-xl text-parchment-50">{t('lorebookStudio.entryTable.empty.title')}</span>
-                        <span className="max-w-[34ch] font-narrative text-sm">
-                            {t('lorebookStudio.entryTable.empty.description')}
-                        </span>
-                    </button>
-                ) : (
-                    <div className="divide-y divide-parchment-50/[.06]">
-                        {visible.map((entry) => {
-                            const active = entry.id === selectedId
-                            return (
-                                <div
-                                    key={entry.id}
-                                    className={cx(
-                                        'group grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-4 py-3 transition-colors',
-                                        active ? 'bg-ember-500/10' : 'hover:bg-parchment-50/[.035]',
-                                    )}
+        <section aria-label={t('lorebookStudio.entryTable.heading')} className={cx('flex min-w-0 flex-col', className)}>
+            <div className="flex shrink-0 flex-col gap-2 px-3.5 pb-2 pt-3">
+                {choosing ? (<>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <p role="status" className="min-w-0 flex-1 font-ui text-label font-semibold text-parchment-50">
+                            {t('loreStudio.list.selected', { count: pickedIds.length })}
+                        </p>
+                        <Button size="xs" variant="ghost" onClick={() => setPicked(new Set(visible.map((entry) => entry.id)))}>
+                            {t('loreStudio.list.selectAll')}
+                        </Button>
+                        <Button size="xs" variant="secondary" onClick={stopSelecting}>{t('loreStudio.list.done')}</Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        {onSetEnabled && <>
+                            <Button size="xs" variant="secondary" disabled={!pickedIds.length} onClick={() => onSetEnabled(pickedIds, true)}>
+                                {t('loreStudio.list.turnOn')}
+                            </Button>
+                            <Button size="xs" variant="secondary" disabled={!pickedIds.length} onClick={() => onSetEnabled(pickedIds, false)}>
+                                {t('loreStudio.list.turnOff')}
+                            </Button>
+                        </>}
+                        {onDeleteMany && (
+                            <Button size="xs" variant="danger-ghost" iconLeft={<Icon icon={Trash2} size={13} />} disabled={!pickedIds.length}
+                                onClick={() => onDeleteMany(pickedIds)}>
+                                {t('loreStudio.list.remove')}
+                            </Button>
+                        )}
+                    </div>
+                </>) : (
+                    <div className="flex items-center gap-1.5">
+                        <p className="min-w-0 flex-1 truncate font-ui text-label font-semibold text-parchment-50">
+                            {t('lorebookStudio.shell.summary.entries', { count: entries.length })}
+                        </p>
+                        {canSelect && (
+                            <IconButton size="sm" label={t('loreStudio.list.select')} onClick={() => setSelecting(true)}>
+                                <Icon icon={CheckSquare} size={15} />
+                            </IconButton>
+                        )}
+                        {onAddFromText ? (
+                            <div ref={menuWrapper} className="relative">
+                                <Button
+                                    size="xs"
+                                    variant="secondary"
+                                    iconLeft={<Icon icon={Plus} size={14} />}
+                                    iconRight={<Icon icon={ChevronDown} size={12} />}
+                                    aria-haspopup="menu"
+                                    aria-expanded={Boolean(menu)}
+                                    aria-controls={menuId}
+                                    id={`${menuId}-trigger`}
+                                    onClick={openMenu}
+                                    disabled={readOnly}
                                 >
-                                    <button
-                                        type="button"
-                                        onClick={() => onSelect(entry)}
-                                        aria-pressed={active}
-                                        className="min-w-0 rounded-md text-left focus-visible:bg-parchment-50/[.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember-500/60"
-                                    >
-                                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                            <span className="truncate font-ui text-sm font-semibold text-parchment-50">
-                                                {entry.title || t('lorebookStudio.entryTable.untitled')}
-                                            </span>
-                                            {!entry.enabled && <Badge tone="neutral">{t('lorebookStudio.entryTable.badges.disabled')}</Badge>}
-                                        </div>
-                                        <p className="mt-1 line-clamp-2 font-narrative text-sm leading-snug text-parchment-300">
-                                            {entry.content || t('lorebookStudio.entryTable.noContent')}
-                                        </p>
-                                        <div className="mt-2 flex flex-wrap items-center gap-2 font-ui text-meta text-parchment-400">
-                                            <span>{t(entryTypeLabelKey(entry.entryType))}</span>
-                                            <span>{t('lorebookStudio.entryTable.tokens', { count: estimateTokens(entry.content) })}</span>
-                                            {entry.keys.slice(0, 3).map((key) => (
-                                                <span key={key} className="inline-flex items-center gap-1 rounded-full bg-ink-900/50 px-2 py-0.5">
-                                                    <Icon icon={KeyRound} size={10} />
-                                                    {key}
-                                                </span>
-                                            ))}
-                                            {entry.keys.length > 3 && (
-                                                <span className="rounded-full bg-ink-900/50 px-2 py-0.5">+{entry.keys.length - 3}</span>
-                                            )}
-                                        </div>
-                                    </button>
-                                    <IconButton
-                                        size="sm"
-                                        tone="danger"
-                                        label={t('lorebookStudio.entryTable.deleteEntry', { title: entry.title || t('lorebookStudio.entryTable.entryFallback') })}
-                                        onClick={() => onDelete(entry.id)}
-                                        disabled={readOnly}
-                                        className="opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100"
-                                    >
-                                        <Icon icon={Trash2} size={14} />
-                                    </IconButton>
-                                </div>
-                            )
-                        })}
+                                    {t('loreStudio.list.new')}
+                                </Button>
+                                <CardActionMenu
+                                    open={Boolean(menu)}
+                                    anchor={menu}
+                                    menuId={menuId}
+                                    labelledBy={`${menuId}-trigger`}
+                                    menuTestId="lore-entry-new-menu"
+                                    optionTestIdPrefix="lore-entry-new"
+                                    excludeRefs={[menuWrapper as RefObject<HTMLElement>]}
+                                    returnFocusRef={menuButton as RefObject<HTMLElement>}
+                                    onClose={() => setMenu(null)}
+                                    options={[
+                                        { type: 'custom', icon: <Icon icon={FilePlus2} size={15} />, label: t('loreStudio.list.blank'), onClick: choose(onAdd) },
+                                        {
+                                            type: 'custom', icon: <Icon icon={ListPlus} size={15} />, label: t('loreStudio.list.fromText'),
+                                            description: t('loreStudio.list.fromTextHint'), onClick: choose(onAddFromText),
+                                        },
+                                    ]}
+                                />
+                            </div>
+                        ) : (
+                            <Button size="xs" variant="secondary" iconLeft={<Icon icon={Plus} size={14} />} onClick={onAdd} disabled={readOnly}>
+                                {t('loreStudio.list.blank')}
+                            </Button>
+                        )}
                     </div>
                 )}
+                {entries.length > 0 && <>
+                    <Input type="search" controlSize="sm" aria-label={t('loreStudio.list.search')} placeholder={t('loreStudio.list.searchPlaceholder')}
+                        value={q} onChange={e => setQuery(e.target.value)} />
+                    <div>
+                        <Chip active={onlyIssues} aria-pressed={onlyIssues} onClick={() => setOnlyIssues(!onlyIssues)}>
+                            {t('loreStudio.list.onlyIssues')}
+                        </Chip>
+                    </div>
+                </>}
+            </div>
+            <div className="px-2 pb-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                {entries.length === 0 ? (
+                    <div className="px-1.5 pt-1">
+                        <button
+                            type="button"
+                            onClick={onAdd}
+                            disabled={readOnly}
+                            className="flex w-full cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-parchment-300 transition-colors enabled:hover:border-ember-500/45 enabled:hover:text-parchment-100 disabled:cursor-not-allowed"
+                        >
+                            <Icon icon={ScrollText} size={24} className="text-arcane-300" />
+                            <span className="font-ui text-body font-semibold text-parchment-50">{t('lorebookStudio.entryTable.empty.title')}</span>
+                            <span className="font-ui text-caption">{t('lorebookStudio.entryTable.empty.description')}</span>
+                        </button>
+                        {onAddFromText && !readOnly && (
+                            <Button size="xs" variant="ghost" full className="mt-2" iconLeft={<Icon icon={ListPlus} size={14} />} onClick={onAddFromText}>
+                                {t('loreStudio.list.fromText')}
+                            </Button>
+                        )}
+                    </div>
+                ) : !visible.length ? (
+                    <p role="status" className="px-2 py-3 font-ui text-caption text-parchment-300">{t('loreStudio.list.noMatch')}</p>
+                ) : groups.map(({ type, rows }) => (
+                    <div key={type}>
+                        <h3 className="px-2 pb-1.5 pt-3 font-ui text-eyebrow font-semibold uppercase text-parchment-400">
+                            {t('loreStudio.list.group', { type: t(`loreStudio.list.types.${type}`), count: rows.length })}
+                        </h3>
+                        <ul>
+                            {rows.map((entry) => {
+                                const active = entry.id === selectedId
+                                const hasIssues = flagged.includes(entry.id)
+                                const isPicked = picked.has(entry.id)
+                                const title = entry.title || t('lorebookStudio.entryTable.untitled')
+                                const body = <>
+                                    <span
+                                        className={cx('size-2 shrink-0 rounded-full border', entry.enabled ? 'border-verdant-500 bg-verdant-500' : 'border-parchment-400')}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="sr-only">{t(entry.enabled ? 'loreStudio.list.active' : 'loreStudio.list.inactive')}</span>{' '}
+                                    <span className="min-w-0 flex-1 truncate">{title}</span>{' '}
+                                    {hasIssues && <>
+                                        <Icon icon={AlertTriangle} size={14} className="shrink-0 text-amber-500" />
+                                        <span className="sr-only">{t('loreStudio.list.hasIssues')}</span>{' '}
+                                    </>}
+                                    <span className="shrink-0 font-mono text-caption text-parchment-400">
+                                        <span aria-hidden="true">{estimateTokens(entry.content)}</span>
+                                        <span className="sr-only">{t('lorebookStudio.entryTable.tokens', { count: estimateTokens(entry.content) })}</span>
+                                    </span>
+                                </>
+                                const row = cx(
+                                    'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm p-2 text-left font-ui text-label font-medium transition-colors',
+                                    (choosing ? isPicked : active) ? 'bg-ember-500/15 text-ember-300' : 'text-parchment-200 hover:bg-parchment-50/5 hover:text-parchment-50',
+                                )
+                                return (
+                                    <li key={entry.id}>
+                                        {choosing ? (
+                                            <label className={row}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isPicked}
+                                                    onChange={(event) => pick(entry.id, event.target.checked)}
+                                                    aria-label={t('loreStudio.list.pick', { title })}
+                                                    className="size-4 shrink-0 cursor-pointer accent-ember-500"
+                                                />
+                                                {body}
+                                            </label>
+                                        ) : (
+                                            <button type="button" onClick={() => onSelect(entry)} aria-current={active ? 'true' : undefined} className={row}>
+                                                {body}
+                                            </button>
+                                        )}
+                                    </li>
+                                )
+                            })}
+                        </ul>
+                    </div>
+                ))}
             </div>
         </section>
     )

@@ -16,7 +16,7 @@ export function OrganizationWarningNotice({ warnings }: { warnings: readonly Org
     return (
         <div
             role="status"
-            className="flex items-start gap-2 rounded-lg border border-ember-500/30 bg-ember-500/[.08] px-3 py-2 text-xs text-parchment-200"
+            className="flex items-start gap-2 rounded-lg border border-ember-500/30 bg-ember-500/[.08] px-3 py-2 text-caption text-parchment-200"
             data-testid="organization-warning"
         >
             <Icon icon={FolderX} size={14} className="mt-px shrink-0 text-ember-400" />

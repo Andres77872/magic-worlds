@@ -209,7 +209,7 @@ describe('DocsPage', () => {
         await waitFor(() => expect(workflowsTitle).toHaveFocus())
     })
 
-    it('documents the saved-voice controls and preview costs', () => {
+    it('documents the saved-voice controls and preview limits', () => {
         const t = i18n.getFixedT('en')
         render(<DocsPage />)
         const pageText = document.getElementById('voice-presets')!.textContent ?? ''
@@ -219,7 +219,7 @@ describe('DocsPage', () => {
             t('voices.studio.newPreset'),
             t('voices.picker.allSide'),
             'stability and similarity',
-            'Generated previews can cost a credit',
+            'Generated previews count toward your daily preview limit',
             'Narration voice',
             t('voices.picker.clearVoice'),
         ]) {

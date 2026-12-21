@@ -7,7 +7,7 @@
  * and are never localized; option `description`s, field labels/helpers, and
  * section copy resolve through the threaded `t`.
  */
-import { BookOpen, Gem, Layers, MapPin, ScrollText, Sparkles, Tags, Zap } from 'lucide-react'
+import { BookOpen, MapPin, Sparkles, Tags, Zap } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { SelectOption } from '@/ui/primitives'
 import type { CardFieldDefinition, GuidedSectionDefinition } from '../common/engine'
@@ -181,20 +181,6 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
 export function getItemSections(t: TFunction): GuidedSectionDefinition[] {
     return [
         {
-            id: 'identity',
-            icon: Gem,
-            title: t('creation.item.sections.identity.title'),
-            description: t('creation.item.sections.identity.description'),
-            fieldIds: [],
-        },
-        {
-            id: 'overview',
-            icon: ScrollText,
-            title: t('creation.item.sections.overview.title'),
-            description: t('creation.item.sections.overview.description'),
-            fieldIds: [],
-        },
-        {
             id: 'effects',
             icon: Sparkles,
             title: t('creation.item.sections.effects.title'),
@@ -221,13 +207,6 @@ export function getItemSections(t: TFunction): GuidedSectionDefinition[] {
             title: t('creation.item.sections.story.title'),
             description: t('creation.item.sections.story.description'),
             fieldIds: ['story.truth', 'story.reveal', 'story.seekers', 'story.complication'],
-        },
-        {
-            id: 'traits',
-            icon: Layers,
-            title: t('creation.item.sections.traits.title'),
-            description: t('creation.item.sections.traits.description'),
-            fieldIds: [],
         },
         {
             id: 'triggers',

@@ -43,6 +43,12 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     readOnly?: boolean
     evidence?: { text: string }
     launcherHost?: HTMLElement | null
+    /** A column of the page for the open panel; see `AssistantShell`. */
+    sideHost?: HTMLElement | null
+    /** The end of that column's top row, for the panel's buttons; see `AssistantHeader`. */
+    sideActionsHost?: HTMLElement | null
+    /** Told when the panel opens or closes, so the page can make room for it. */
+    onOpenChange?: (open: boolean) => void
     onStudio?: (idea: VisualSuggestion) => void
     studio?: {
         host: HTMLElement | null
@@ -117,7 +123,7 @@ export function AssistantPendingTargetBanner({
     return (
         <div className="flex items-center gap-2 border-b border-parchment-50/[.08] bg-arcane-500/10 px-3.5 py-2">
             <Layers size={14} className="shrink-0 text-arcane-300" />
-            <p className="min-w-0 flex-1 font-ui text-[12px] leading-snug text-parchment-200">
+            <p className="min-w-0 flex-1 font-ui text-caption leading-snug text-parchment-200">
                 {t('creation.common.assistant.pendingSnapshot', { label })}
                 {dirty && ' ' + t('assistantChat.replaceLocal')}
             </p>
@@ -186,6 +192,10 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
         ? studio?.onPrepare ?? props.onStudio : undefined
     const inlineHost = studio?.host
     const { openPanel, closePanel } = assistant
+    const { onOpenChange } = props
+    useEffect(() => {
+        onOpenChange?.(assistant.open)
+    }, [assistant.open, onOpenChange])
     useEffect(() => {
         if (inlineHost) openPanel()
     }, [inlineHost, openPanel])
@@ -220,6 +230,7 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
             onOpen={assistant.openPanel}
             launcherHost={props.launcherHost}
             inlineHost={inlineHost}
+            sideHost={props.sideHost}
             onClose={assistant.closePanel}
             launcherLabel={[t(copy.fabLabel), persona ? t('assistantChat.persona') : null, binding.title].filter(Boolean).join(' · ')}
             dialogLabel={t(copy.dialogLabel)}
@@ -230,6 +241,7 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                 streaming={streaming}
                 onClose={studio?.onClose ?? assistant.closePanel}
                 closeLabel={t(copy.close)}
+                actionsHost={inlineHost === undefined && props.sideHost !== undefined ? props.sideActionsHost : undefined}
                 onNewChat={newChat}
                 newChatDisabled={busy}
                 menu={(

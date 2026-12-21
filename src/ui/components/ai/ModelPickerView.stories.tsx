@@ -20,7 +20,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'Choose the model for an activity. Use `chip` in composer toolbars, `row` in settings lists and `field` under a form label. All three open the same panel. A built-in model field wraps its name and price on narrow screens. Pending picks show the applied model until the server confirms the change.',
+                    'Choose the model for an activity. Use `chip` in composer toolbars, `row` in settings lists and `field` under a form label. All three open the same panel. A built-in model field wraps its name and provider on narrow screens. Pending picks show the applied model until the server confirms the change.',
             },
         },
     },

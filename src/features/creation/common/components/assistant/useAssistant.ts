@@ -180,6 +180,9 @@ const NOTICE_KEYS: Record<string, string> = {
     [STALE_TARGET]: 'creation.common.assistant.notices.stale',
     [ASSISTANT_UNSAVED_TARGET]: 'creation.common.assistant.notices.unsaved',
     [ACTION_INVALID]: 'creation.common.assistant.notices.invalid',
+    // The assistant tried to create a card with a blank name or description: nothing was created.
+    CARD_NAME_REQUIRED: 'creatorAids.minimum.assistantName',
+    CARD_DESCRIPTION_REQUIRED: 'creatorAids.minimum.assistantDescription',
 }
 
 /** Copy for the assistant's own failure codes; null for codes without one. */
@@ -209,6 +212,7 @@ function assistantErrorMessage(error: unknown, t: TFunction, turn?: AssistantTur
     const coded = error instanceof ApiError ? assistantCodeMessage(error.code, t, turn) : null
     if (coded) return coded
     if (error instanceof ApiError) {
+        if (error.category === 'quota_exceeded') return t('llmProfiles.recovery.CREDIT_OPERATION_LIMIT')
         if (error.isTransient) return t('creation.common.assistant.notices.transient')
         // A failure that only carries a code has no sentence of its own to show.
         if (error.message && error.message !== error.code) return error.message
@@ -871,6 +875,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         else if (!isLlmRequestSpent(event.error)) keepForRetry()
                         if (refused) refuse(code)
                         const message = llmRecoveryMessage(event.error, tRef.current) || assistantCodeMessage(code, tRef.current, turnBody)
+                            || (event.error?.category === 'quota_exceeded' && tRef.current('llmProfiles.recovery.CREDIT_OPERATION_LIMIT'))
                             || event.detail || event.error?.message || tRef.current('creation.common.assistant.notices.generic')
                         keepPartial('failed')
                         setStreamingMessageId(null)

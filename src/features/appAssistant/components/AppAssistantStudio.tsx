@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog } from '@/ui/components'
 import type { StudioProposal } from '@/shared/types/characterVisual.types'
 import { useCharacterVisual } from '@/features/creation/character/useCharacterVisual'
+import { cardMinimumErrorKey, cardMinimumField } from '@/features/creation/common/engine/cardMinimum'
 import AssistantStudioDialog from '@/features/charaStudio/AssistantStudioDialog'
 import type { Identity } from '@/features/charaStudio/studioModel'
 import { AuthenticatedImage, Button, Callout, Icon, Input, Modal } from '@/ui/primitives'
@@ -82,7 +83,8 @@ function CharacterSession({ request, workspaceId, target, onClose }: Props & { t
     }
     const save = async (next: Identity) => {
         // Existing characters only use Studio's revisioned media writes. Never save a narrative over a draft.
-        if (id || submitting || !visual.api || !next.name.trim() || !next.race.trim()) return
+        // A new card needs its description too (the server refuses it without one); Studio's dialog asks for it.
+        if (id || submitting || !visual.api || !next.name.trim() || !next.race.trim() || !next.description.trim()) return
         const origin = capture()
         setSubmitting(true)
         setError(undefined)
@@ -96,8 +98,9 @@ function CharacterSession({ request, workspaceId, target, onClose }: Props & { t
             if (!isCurrent(origin)) return
             setId(newId)
             refresh(newId)
-        } catch {
-            if (isCurrent(origin)) setError(t('creation.character.save.createFailed'))
+        } catch (cause) {
+            const missing = cardMinimumField(cause)
+            if (isCurrent(origin)) setError(t(missing ? cardMinimumErrorKey(missing) : 'creation.character.save.createFailed'))
         } finally {
             if (isCurrent(origin)) setSubmitting(false)
         }

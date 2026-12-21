@@ -5,14 +5,13 @@
  *
  * Follows the studio as it ships (`src/features/charaStudio`): the ways in, the
  * templates and actions of the visual sheet, step-by-step workflows and the
- * rules for models, chat scenes and credits. Tags that name a control resolve
+ * rules for models and chat scenes. Tags that name a control resolve
  * the control's own i18n key, so they follow the interface in both languages.
  */
 import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
 import {
     Bot,
-    Coins,
     Columns2,
     Footprints,
     History,
@@ -24,7 +23,6 @@ import {
     MessagesSquare,
     PanelLeft,
     Pencil,
-    Receipt,
     RefreshCw,
     Save,
     Send,
@@ -76,7 +74,7 @@ export type CharaStudioTemplate = ReturnType<typeof getTemplate>
 export interface CharaStudioAction {
     id: string
     icon: LucideIcon
-    /** `generates` orders an image and shows a price; `free` only organizes what exists. */
+    /** `generates` orders an image; `free` only organizes what exists. */
     cost: 'free' | 'generates'
     title: string
     body: string
@@ -328,9 +326,7 @@ const RULE_SOURCES: readonly { id: string; icon: LucideIcon }[] = [
     { id: 'automatic', icon: Wand2 },
     { id: 'manual', icon: Image },
     { id: 'sent', icon: Send },
-    { id: 'price', icon: Coins },
     { id: 'free', icon: Columns2 },
-    { id: 'billing', icon: Receipt },
     { id: 'ownKey', icon: KeyRound },
 ]
 

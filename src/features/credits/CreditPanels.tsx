@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { RefreshCw, WalletCards } from 'lucide-react'
+import { Activity, RefreshCw, WalletCards } from 'lucide-react'
 import { useLanguage } from '@/app/hooks'
 import type { CreditPeriod, CreditSnapshot } from '@/shared/types/credits.types'
-import { Badge, Button, Callout, Card, Icon, SectionHeader } from '@/ui/primitives'
-import { CreditActivity } from './CreditActivity'
+import { Button, Callout, Card, Icon, SectionHeader } from '@/ui/primitives'
 import { useCredits } from './context'
 
 function Period({ period, label }: { period: CreditPeriod; label: string }) {
@@ -60,7 +59,7 @@ export function BalanceCard({ data }: { data: CreditSnapshot }) {
     </div>
 }
 
-export function CreditPanel({ usage = false }: { usage?: boolean }) {
+export function ActivityLimits() {
     const { balance, failed, reload } = useCredits()
     const { t } = useTranslation()
     const { intlLocale } = useLanguage()
@@ -69,12 +68,11 @@ export function CreditPanel({ usage = false }: { usage?: boolean }) {
         {t('accountCredits.failed')}
     </Callout>
     if (!balance) return <p role="status">{t('accountCredits.loading')}</p>
-    if (!usage) return <BalanceCard data={balance} />
     const month = new Intl.DateTimeFormat(intlLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
         .format(new Date(balance.usage.month + '-01T00:00:00Z'))
     return <section className="flex flex-col gap-4">
-        <SectionHeader icon={WalletCards} title={t('accountCredits.month', { month })}
-            right={<Badge tone="ember">{balance.usage.credits_used} cr</Badge>} />
+        <SectionHeader icon={Activity} title={t('accountCredits.month', { month })} />
+        {balance.mode === 'paused' && <Callout role="status" tone="warning">{t('accountCredits.paused')}</Callout>}
         <ul className="flex flex-col divide-y divide-line-faint">
             {Object.entries(balance.limits).map(([key, limit]) => {
                 const record = balance.usage.operations[key]
@@ -84,8 +82,8 @@ export function CreditPanel({ usage = false }: { usage?: boolean }) {
                     <div className="flex flex-col gap-1">
                         <h3 className="font-semibold text-parchment-50">{t(`accountCredits.operations.${key}`)}</h3>
                         <p className="text-label text-parchment-300">
-                            {t('accountCredits.today')} {limit.used + limit.pending}/{limit.daily_limit}{voice && ' cr'}
-                            {' · '}{t('accountCredits.inFlight')} {limit.in_flight}/{limit.max_in_flight}
+                            {!voice && <>{t('accountCredits.today')} {limit.used + limit.pending}/{limit.daily_limit} · </>}
+                            {t('accountCredits.inFlight')} {limit.in_flight}/{limit.max_in_flight}
                         </p>
                         {limit.quantity_limit !== null && <p className="text-label text-parchment-300">
                             {t(voice ? 'accountCredits.seconds' : 'accountCredits.chars', {
@@ -93,27 +91,13 @@ export function CreditPanel({ usage = false }: { usage?: boolean }) {
                                 max: voice ? limit.quantity_limit / 1000 : limit.quantity_limit,
                             })}
                         </p>}
-                        {key === 'voice_preview' && <p className="text-label text-parchment-300">
-                            {t('accountCredits.free', { amount: balance.free_previews_left })}
-                        </p>}
-                        {voice && <p className="text-label text-parchment-300">
-                            {t('accountCredits.audio', { seconds: balance.prices.audio_ms_per_credit / 1000 })}
-                        </p>}
                     </div>
-                    <dl className="text-end text-label text-parchment-200">
-                        <dt>{t('accountCredits.used')}</dt>
-                        <dd className="font-mono text-ember-300">{record.credits_used} cr</dd>
-                        {record.included_credits_used > 0 && <><dt>{t('accountCredits.included')}</dt><dd>{record.included_credits_used} cr</dd></>}
-                        {record.byok_used > 0 && <><dt>{t('accountCredits.user_byok')}</dt><dd>{record.byok_used} · 0 cr</dd></>}
-                        {record.refunded_credits > 0 && <><dt>{t('accountCredits.corrections')}</dt><dd>{record.refunded_credits} cr</dd></>}
-                        {record.historical_paid_credits_used > 0 && <><dt>{t('accountCredits.historical')}</dt><dd>{record.historical_paid_credits_used} cr</dd></>}
-                        {record.released_credits > 0 && <><dt>{t('accountCredits.released')}</dt><dd>{record.released_credits} cr</dd></>}
-                        {record.promotional_credits_used > 0 && <><dt>{t('accountCredits.promotional')}</dt><dd>{record.promotional_credits_used} cr</dd></>}
-                        {record.dev_pack_credits_used > 0 && <><dt>{t('accountCredits.dev_pack')}</dt><dd>{record.dev_pack_credits_used} cr</dd></>}
-                    </dl>
+                    {record && <p className="text-end text-label text-parchment-200">
+                        {voice ? t('accountCredits.monthlyAudio', { seconds: record.billable_ms / 1000 })
+                            : t('accountCredits.monthlyRequests', { count: record.used })}
+                    </p>}
                 </li>
             })}
         </ul>
-        <CreditActivity sequence={balance.account_sequence} />
     </section>
 }

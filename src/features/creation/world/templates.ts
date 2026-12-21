@@ -1,14 +1,10 @@
 /**
- * World templates — starting shapes for the create-mode gallery. Templates
+ * World templates — starting shapes offered on the create entry. Templates
  * activate guided fields and install ghost examples; values start empty.
  * `placeType`/genre ghosts are structural suggestions the creator applies.
  */
 import { Castle, Ghost, Landmark, Rocket } from 'lucide-react'
 import type { CardTemplate } from '../common/engine'
-
-/** i18n keys for the gallery masthead — resolved at the WorldCreator. */
-export const WORLD_GALLERY_HEADING_KEY = 'creation.world.galleryHeading'
-export const WORLD_GALLERY_SUBHEADING_KEY = 'creation.world.gallerySubheading'
 
 /** Place-type the template frames scenes at — applied on pick (still editable). */
 export const WORLD_TEMPLATE_PLACE_TYPE: Record<string, string> = {

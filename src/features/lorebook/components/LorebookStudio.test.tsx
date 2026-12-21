@@ -38,7 +38,7 @@ vi.mock('./LorebookAttachPanel', () => ({ LorebookAttachPanel: (props: { workspa
 // The preview is a read: it renders outside every read-only fieldset.
 vi.mock('./ActivationPreviewPanel', () => ({ ActivationPreviewPanel: (props: { workspaceId?: string | null }) => { mocks.panelProps('preview', props.workspaceId); return <button>Run preview</button> } }))
 vi.mock('./LorebookResourcePickerDrawer', () => ({ LorebookResourcePickerDrawer: (props: { workspaceId?: string | null; open: boolean }) => { mocks.panelProps('picker', props.workspaceId); mocks.readOnly('picker-open', props.open); return null } }))
-vi.mock('./LoreEntryEditor', () => ({ LoreEntryEditor: () => <input aria-label="Entry title" /> }))
+vi.mock('./LoreEntryEditor', () => ({ LoreEntryEditor: ({ readOnly }: { readOnly?: boolean }) => <input aria-label="Entry title" disabled={readOnly} /> }))
 vi.mock('./LoreEntryTable', () => ({ LoreEntryTable: (props: { readOnly?: boolean }) => { mocks.readOnly('table', props.readOnly); return null } }))
 vi.mock('./LorebookResourcePanel', () => ({ LorebookResourcePanel: ({ resources, onExtractMetadataOnSaveChange, onImportingChange, readOnly }: { resources: LorebookResource[]; onExtractMetadataOnSaveChange: (value: boolean) => void; onImportingChange: (value: boolean) => void; readOnly?: boolean }) => <div data-testid="lorebook-resource-panel-mock" data-read-only={readOnly}>
     <button onClick={() => onImportingChange(true)}>Start importing</button>
@@ -57,6 +57,8 @@ const SAVE = /^(common\.save|lorebookStudio\.drafts\.save)$/
 const workspacesOf = (mock: Mock) => mock.mock.contexts.map((client) => (client as { workspaceScope: { workspaceId: string } }).workspaceScope.workspaceId)
 let workspace: WorkspaceTestState
 const studio = () => <WorkspaceTestProvider state={workspace}><LorebookStudio /></WorkspaceTestProvider>
+/** The book's resources and its test sit under their own tabs. */
+const openTab = (tab: 'resources' | 'test') => fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^loreStudio\\.tabs\\.${tab}`) }))
 
 function source(id: string): LorebookResource {
     return { id, title: 'Archive', description: null, triggers: [], fileName: 'archive.md', fileType: 'md', content: 'Court facts.', evaluationHash: HASH, extractionStatus: 'pending', extraction: null }
@@ -86,6 +88,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
 
     it('waits for resource file conversion before allowing a source save', () => {
         render(studio())
+        openTab('resources')
         fireEvent.click(screen.getByRole('button', { name: 'Start importing' }))
         const save = screen.getByRole('button', { name: SAVE })
         expect(save).toBeDisabled()
@@ -98,6 +101,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
     it('keeps an embedded resource and offers model recovery for a known 422 after saving', async () => {
         mocks.extract.mockRejectedValueOnce(new ApiError(422, 'private detail', { code: 'PROVIDER_MODEL_UNAVAILABLE' }))
         render(studio())
+        openTab('resources')
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
         fireEvent.click(screen.getByRole('button', { name: SAVE }))
         const alert = await screen.findByRole('alert')
@@ -122,6 +126,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
             return extractionResult({ lorebook_id: 'book-1' })
         }).mockRejectedValueOnce(new ApiError(0, 'Unknown'))
         render(studio())
+        openTab('resources')
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
         fireEvent.click(screen.getByRole('button', { name: SAVE }))
         expect(await screen.findByRole('alert')).toHaveTextContent('lorebookStudio.resources.errors.extractionAfterSave')
@@ -152,6 +157,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         mocks.extract.mockResolvedValueOnce(extractionResult({ lorebook_id: 'book-1' }))
             .mockResolvedValueOnce(extractionResult({ resource_id: 'resource-2', lorebook_id: 'book-1' }))
         render(studio())
+        openTab('resources')
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
         fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(screen.getByText('resource-2:completed')).toBeInTheDocument())
@@ -183,6 +189,7 @@ describe('LorebookStudio source save and explicit extraction', () => {
         let finish!: (value: Lorebook) => void
         mocks.create.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
         const { rerender } = render(studio())
+        openTab('resources')
         fireEvent.click(screen.getByRole('button', { name: 'Extract metadata' }))
         fireEvent.click(screen.getByRole('button', { name: SAVE }))
         await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce())
@@ -217,8 +224,8 @@ describe('LorebookStudio in an archived workspace', () => {
         initial = { ...book('book-1'), organization: { workspace_id: OTHER_WORKSPACE_ID } }
         render(studio())
 
-        expect(screen.getByLabelText('lorebookStudio.shell.fields.name.label')).toBeDisabled()
-        expect(screen.getByLabelText('lorebookStudio.shell.fields.scanDepth.label')).toBeDisabled()
+        expect(screen.getByLabelText('loreStudio.settings.name')).toBeDisabled()
+        expect(screen.getByLabelText('loreStudio.settings.scanDepth')).toBeDisabled()
         expect(screen.getByLabelText('Entry title')).toBeDisabled()
 
         const save = screen.getByRole('button', { name: SAVE })
@@ -232,6 +239,7 @@ describe('LorebookStudio in an archived workspace', () => {
         expect(screen.getByTestId('lorebook-resource-panel-mock')).toHaveAttribute('data-read-only', 'true')
         expect(mocks.readOnly).not.toHaveBeenCalledWith('picker-open', true)
 
+        openTab('test')
         expect(screen.getByRole('button', { name: 'Run preview' })).toBeEnabled()
         // The shell banner only covers the selected workspace, so the studio explains itself.
         expect(screen.getByTestId('lorebook-archived-notice')).toHaveTextContent('workspaceContent.saveErrors.archived')

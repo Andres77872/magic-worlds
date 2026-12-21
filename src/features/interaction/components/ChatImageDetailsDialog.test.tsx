@@ -60,32 +60,28 @@ describe('ChatImageDetailsDialog', () => {
     const receipt = { action_id: '42', source: 'included' as const, status: 'released' as const,
         net_credits: 0, held_credits: 0, released_credits: 1, refunded_credits: 0 }
 
-    it.each(['en', 'es'])('shows the released amount and zero spent independently of the next price (%s)', async language => {
+    it.each(['en', 'es'])('offers regeneration without a charge, receipt or original price (%s)', async language => {
         await i18n.changeLanguage(language)
         const handlers = renderDialog({ generation: { ...generation, status: 'failed', assets: [], credit: receipt } })
-        const cost = screen.getByText(language === 'es' ? 'Coste' : 'Cost').nextElementSibling
-        expect(cost).toHaveTextContent(language === 'es' ? '0 cr usados' : '0 cr used')
-        expect(cost).toHaveTextContent(language === 'es' ? '1 cr liberado' : '1 cr released')
-        expect(screen.getByRole('button', { name: /Regener.*2 cr/ })).toBeVisible()
+        expect(screen.getByRole('button', { name: language === 'es' ? 'Regenerar' : 'Regenerate' })).toBeVisible()
+        expect(screen.getByRole('dialog')).not.toHaveTextContent(/\bcr\b|cr[eé]dit|coste?|original price|tarifa/i)
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
     })
 
     it.each([
-        ['held', 0, 2, 0, '2 cr reserved'], ['running', 0, 2, 0, '2 cr reserved'],
-        ['reconciling', 0, 2, 0, '2 cr under review'], ['settled', 3, 0, 0, '3 cr used'],
-        ['settled', 0, 0, 2, '2 cr refunded'],
-    ] as const)('uses the receipt for %s with net %s', (status, net, held, refunded, expected) => {
+        ['held', 0, 2, 0], ['running', 0, 2, 0], ['reconciling', 0, 2, 0],
+        ['settled', 3, 0, 0], ['settled', 0, 0, 2],
+    ] as const)('keeps image metadata independent of %s receipts with net %s', (status, net, held, refunded) => {
         renderDialog({ generation: { ...generation, credit: { ...receipt, status, net_credits: net,
             held_credits: held, refunded_credits: refunded, released_credits: 0 } } })
-        const cost = screen.getByText('Cost').nextElementSibling
-        expect(cost).toHaveTextContent(expected)
-        if (refunded) expect(cost).toHaveTextContent('0 cr used')
+        expect(screen.getByRole('dialog')).toHaveTextContent('Krea 2 Turbo')
+        expect(screen.getByRole('dialog')).not.toHaveTextContent(/credits?|\d+ cr\b|original price/i)
     })
 
-    it('labels the old list price when history has no receipt', () => {
+    it('keeps the old list price out of history even without a receipt', () => {
         renderDialog()
-        expect(screen.getByText('Original price (no receipt)').nextElementSibling).toHaveTextContent('1 credit')
-        expect(screen.queryByText('Cost')).not.toBeInTheDocument()
+        expect(screen.getByRole('dialog')).toHaveTextContent('Krea 2 Turbo')
+        expect(screen.getByRole('dialog')).not.toHaveTextContent(/credits?|cost|original price/i)
     })
 
     it.each(['cancel', 'confirm'])('reviews GPT Image to Krea with the exact new quote before %s', async action => {
@@ -100,9 +96,9 @@ describe('ChatImageDetailsDialog', () => {
         })
         expect(screen.getByText(/No previous reference will be shared/)).toBeVisible()
         expect(screen.queryByText(/won’t use character references/)).toBeNull()
-        expect(screen.getByText('Krea 2 Turbo · fal.ai · 2 cr for this illustration')).toBeVisible()
-        const submit = screen.getByRole('button', { name: 'Regenerate · 2 credits' })
-        expect(submit).toHaveAccessibleDescription(/No previous reference will be shared.*Krea 2 Turbo.*2 cr/)
+        expect(screen.getByText('Krea 2 Turbo · fal.ai')).toBeVisible()
+        const submit = screen.getByRole('button', { name: 'Regenerate' })
+        expect(submit).toHaveAccessibleDescription(/No previous reference will be shared.*Krea 2 Turbo.*fal.ai/)
         expect(submit).toBeDisabled()
         await waitFor(() => expect(submit).toBeEnabled())
         expect(quote).toHaveBeenCalledExactlyOnceWith({
@@ -137,7 +133,7 @@ describe('ChatImageDetailsDialog', () => {
         const follow = await screen.findByRole('option', { name: /The app's choice.*Krea 2 Turbo/ })
         expect(follow).not.toHaveAttribute('aria-selected', 'true')
         fireEvent.click(follow)
-        await waitFor(() => expect(screen.getByRole('button', { name: /Regenerate · 2/ })).toBeEnabled())
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate' })).toBeEnabled())
         expect(prompt).toHaveValue('Keep the whole new scene.')
         expect(quote).toHaveBeenCalledOnce()
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
@@ -154,11 +150,11 @@ describe('ChatImageDetailsDialog', () => {
             })
             const handlers = renderDialog({ profiles: [model], chatProfileId: model.profile_id })
             await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-            const submit = screen.getByRole('button', { name: /Regenerate · 2/ })
+            const submit = screen.getByRole('button', { name: 'Regenerate' })
             expect(submit).toBeEnabled()
             await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
             expect(submit).toBeDisabled()
-            expect(screen.getByText(/The estimate has changed/)).toBeVisible()
+            expect(screen.getByText(/The request has changed/)).toBeVisible()
             expect(quote).toHaveBeenCalledOnce()
             expect(handlers.onRegenerate).not.toHaveBeenCalled()
         } finally {
@@ -170,14 +166,14 @@ describe('ChatImageDetailsDialog', () => {
         const quote = vi.spyOn(apiService, 'quoteMedia').mockResolvedValue(referenceQuote(2))
         const handlers = renderDialog({ generation: null, scene: { messageId: 101, prompt: 'Mara at the docks.' },
             visual: room, chatProfileId: null, defaultId: gptProfile.profile_id })
-        const create = screen.getByRole('button', { name: 'Create image · 2 credits' })
+        const create = screen.getByRole('button', { name: 'Create scene image' })
         expect(create).toBeDisabled()
-        expect(screen.getByText('With reference · 2 cr. Text only · 1 cr.')).toBeVisible()
-        expect(await screen.findByText('2 cr would remain')).toBeVisible()
+        await waitFor(() => expect(create).toBeEnabled())
+        expect(screen.getByRole('dialog')).not.toHaveTextContent(/credits?|\d+ cr\b/i)
         expect(quote).toHaveBeenCalledWith({ activity: 'image_generation', profile_id: gptProfile.profile_id,
             expected_row_version: 1, with_character_reference: true }, expect.any(AbortSignal))
         fireEvent.click(screen.getByRole('button', { name: 'Text only' }))
-        expect(screen.getByRole('button', { name: 'Create image · 1 credit' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Create scene image' })).toBeEnabled()
         expect(screen.queryByText('2 cr would remain')).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: /Mara/ }))
         await waitFor(() => expect(create).toBeEnabled())
@@ -191,8 +187,8 @@ describe('ChatImageDetailsDialog', () => {
     it('requires a matching platform estimate before regenerating and never switches payer', async () => {
         vi.spyOn(apiService, 'quoteMedia').mockResolvedValue(referenceQuote(4))
         const handlers = renderDialog({ visual: room, chatProfileId: gptProfile.profile_id })
-        expect(await screen.findByText(/The estimate has changed/)).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Regenerate · 2 credits' })).toBeDisabled()
+        expect(await screen.findByText(/The request has changed/)).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
     })
 
@@ -200,7 +196,7 @@ describe('ChatImageDetailsDialog', () => {
         vi.spyOn(apiService, 'quoteMedia').mockRejectedValue({ code: 'PLATFORM_CONNECTION_UNAVAILABLE' })
         const handlers = renderDialog({ visual: room, chatProfileId: gptProfile.profile_id })
         expect(await screen.findByText(/app’s connection to this provider is unavailable/)).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Regenerate · 2 credits' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
         expect(screen.getByRole('button', { name: /Mara/ })).toHaveAttribute('aria-pressed', 'true')
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
     })
@@ -215,10 +211,10 @@ describe('ChatImageDetailsDialog', () => {
             <ChatImageDetailsDialog generation={generation} profiles={profiles} chatProfileId={gptProfile.profile_id}
                 defaultId={gptProfile.profile_id} visual={room} canGenerate onClose={vi.fn()} onRegenerate={regenerate} />
         </CreditsContext.Provider>)
-        expect(await screen.findByText(/don’t have enough included credits/)).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Regenerate · 2 credits' })).toBeDisabled()
+        expect(await screen.findByText(/exceeds your remaining daily limit/)).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
         fireEvent.click(screen.getByRole('button', { name: 'Text only' }))
-        expect(screen.getByRole('button', { name: 'Regenerate · 1 credit' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Regenerate' })).toBeEnabled()
         expect(regenerate).not.toHaveBeenCalled()
     })
 
@@ -228,9 +224,9 @@ describe('ChatImageDetailsDialog', () => {
             funding_options: [{ source: 'promotional', max_credits: 2, requires_confirmation: true, remaining_after: 3 }],
         })
         const handlers = renderDialog({ visual: room, chatProfileId: gptProfile.profile_id })
-        expect(await screen.findByText(/This needs additional credits/)).toBeVisible()
+        expect(await screen.findByText(/need to confirm this request/)).toBeVisible()
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 2 credits' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
         expect(handlers.onRegenerate).toHaveBeenCalledExactlyOnceWith({ sourceJobId: 'chat-img-1',
             subject: { card_id: 'mara', revision: 4 }, imageProfileId: gptProfile.profile_id, maxCredits: 2, profileVersion: 1 })
     })
@@ -254,8 +250,7 @@ describe('ChatImageDetailsDialog', () => {
         expect(screen.getByText(/previous reference is no longer/)).toBeVisible()
         expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
         fireEvent.click(screen.getByRole('button', { name: 'Text only' }))
-        const name = profile.credential_mode === 'platform' ? 'Regenerate · 1 credit' : 'Regenerate'
-        expect(screen.getByRole('button', { name })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Regenerate' })).toBeEnabled()
         expect(handlers.onRegenerate).not.toHaveBeenCalled()
     })
 
@@ -299,10 +294,10 @@ describe('ChatImageDetailsDialog', () => {
             profiles: [{ ...gptProfile, supports_character_reference: true, reference_scene_credits: null }, kreaProfile],
         })
         expect(screen.getByText('References used')).toBeVisible()
-        expect(screen.getByText(/This profile has no price for references/)).toBeVisible()
+        expect(screen.getByText(/This profile can’t use references right now/)).toBeVisible()
         expect(screen.getByRole('button', { name: 'Regenerate' })).toBeDisabled()
         fireEvent.click(screen.getByRole('button', { name: 'Text only' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 1 credit' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
         expect(handlers.onRegenerate).toHaveBeenCalledExactlyOnceWith({ sourceJobId: 'chat-img-1',
             imageProfileId: gptProfile.profile_id, maxCredits: 1, profileVersion: 1 })
     })
@@ -361,7 +356,7 @@ describe('ChatImageDetailsDialog', () => {
 
     it('regenerates on the same model without resending an unchanged prompt', async () => {
         const handlers = renderDialog()
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 2 credits' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
         expect(handlers.onRegenerate).toHaveBeenCalledWith({ sourceJobId: generation.job_id, imageProfileId: kreaProfile.profile_id, maxCredits: 2, profileVersion: 3 })
         await waitFor(() => expect(handlers.onClose).toHaveBeenCalled())
     })
@@ -376,7 +371,7 @@ describe('ChatImageDetailsDialog', () => {
         fireEvent.change(prompt, { target: { value: '  A storm breaks over the harbor.  ' } })
         fireEvent.click(screen.getByRole('button', { name: /^Model: Krea/ }))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 1 credit' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
 
         expect(handlers.onRegenerate).toHaveBeenCalledWith({ sourceJobId: generation.job_id, prompt: 'A storm breaks over the harbor.', imageProfileId: gptProfile.profile_id, maxCredits: 1, profileVersion: 1 })
     })

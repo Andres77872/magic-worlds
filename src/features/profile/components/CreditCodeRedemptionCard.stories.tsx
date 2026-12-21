@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'End-user redemption affordance in the credits section. The button opens a modal that redeems a credit code via `POST /user/credits/codes/redeem`, then asks the profile to refresh so the wallet balance updates.',
+                    'Redeem a promo code in a dialog and refresh the account after the server confirms it.',
             },
         },
     },

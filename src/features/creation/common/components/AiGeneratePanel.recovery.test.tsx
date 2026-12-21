@@ -7,7 +7,7 @@ async function generateTwice(first: unknown, between: () => Promise<void> = asyn
     const onGenerate = vi.fn().mockRejectedValueOnce(first).mockResolvedValueOnce(undefined)
     render(<AiGeneratePanel noun="world" onGenerate={onGenerate} />)
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Create a glass desert' } })
-    const button = screen.getByRole('button', { name: /generate world/i })
+    const button = screen.getByRole('button', { name: /write the card/i })
     fireEvent.click(button)
     await waitFor(() => expect(button).not.toBeDisabled())
     await between()

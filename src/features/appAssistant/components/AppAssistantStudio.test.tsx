@@ -119,12 +119,15 @@ describe('General assistant visual actions', () => {
         expect(create).not.toHaveBeenCalled()
         fireEvent.click(button('Save character'))
         const dialog = within(screen.getByRole('dialog', { name: i18n.t('charaStudio.editIdentity') }))
-        const [name, race] = dialog.getAllByRole('textbox')
+        const [name, race, description] = dialog.getAllByRole('textbox')
         fireEvent.change(name, { target: { value: 'Mara' } })
         fireEvent.change(race, { target: { value: 'Elf' } })
+        // A card that does not exist yet needs its description: name and species are not enough to save.
+        expect(dialog.getByRole('button', { name: 'Save character' })).toBeDisabled()
+        fireEvent.change(description, { target: { value: 'A mapmaker who never sleeps on land.' } })
         fireEvent.click(dialog.getByRole('button', { name: 'Save character' }))
         await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            role: 'persona', name: 'Mara', race: 'Elf',
+            role: 'persona', name: 'Mara', race: 'Elf', description: 'A mapmaker who never sleeps on land.',
         })))
         await waitFor(() => expect(read).toHaveBeenCalledWith('new-id'))
         await screen.findByRole('heading', { name: 'Mara' })
@@ -142,9 +145,10 @@ describe('General assistant visual actions', () => {
         fireEvent.click(button('Create · Review in editor'))
         fireEvent.click(button(i18n.t('charaStudio.emptyName')))
         const identity = within(screen.getByRole('dialog', { name: i18n.t('charaStudio.editIdentity') }))
-        const [name, race] = identity.getAllByRole('textbox')
+        const [name, race, description] = identity.getAllByRole('textbox')
         fireEvent.change(name, { target: { value: 'Mara' } })
         fireEvent.change(race, { target: { value: 'Elf' } })
+        fireEvent.change(description, { target: { value: 'A mapmaker who never sleeps on land.' } })
         fireEvent.click(identity.getByRole('button', { name: 'Apply' }))
         await waitFor(() => expect(button(/Create image/)).toBeEnabled())
         fireEvent.click(button(/Create image/))

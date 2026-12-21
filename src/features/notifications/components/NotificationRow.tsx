@@ -48,6 +48,8 @@ export function NotificationRow({ item, targetName, origin, today, unreadOnly, d
     const [expanded, setExpanded] = useState(false)
     const anchor = useRef<HTMLButtonElement>(null)
     const description = useId()
+    const grant = item.type === 'credit_grant_available'
+    const promotion = grant || item.type === 'credits_added' || item.category === 'credits'
     const isReview = item.type === 'mcp.review_requested'
     const proposal = isReview && isMcpReviewNotice(item.metadata) ? item.metadata : null
     const workspace = activeWorkspaces.find(w => w.id === proposal?.workspace_id)
@@ -60,7 +62,8 @@ export function NotificationRow({ item, targetName, origin, today, unreadOnly, d
     const job = item.type === 'job_failed' ? item.metadata?.job_kind : null
     const mediaIcon = job === 'image' ? Image : job === 'theme_song' ? Music : job === 'tts' ? Volume2 : null
     const title = isReview ? targetName && reviewable ? t(key + 'action.' + action, { name: targetName })
-        : intent || t('appAssistantTools.mcp.reviewTitle') : mediaIcon ? t(key + 'failure.' + job) : item.title
+        : intent || t('appAssistantTools.mcp.reviewTitle') : mediaIcon ? t(key + 'failure.' + job)
+        : promotion ? t(grant ? 'creditDetails.emailCreditGrants.cardTitle' : 'profile.tabs.promotions') : item.title
     const date = formatApiDateTime(item.created_at, { dateStyle: 'medium', timeStyle: 'short' }, i18n.language)
     const read = !!item.read_at
     const warning = item.severity === 'warning' || item.severity === 'error'
@@ -68,11 +71,12 @@ export function NotificationRow({ item, targetName, origin, today, unreadOnly, d
     const detail = unavailable ? t('workspaceActivity.notifications.unavailable')
         : isReview && !reviewable && status !== 'loading' ? t(key + 'reviewUnavailable')
         : isReview ? ['MCP', subject, workspace?.name].filter(Boolean).join(' · ')
-        : mediaIcon ? t(key + 'jobHint') : item.body
+        : mediaIcon ? t(key + 'jobHint')
+        : promotion ? t(grant ? 'creditDetails.promotionNotice' : 'creditDetails.redeem.successBody') : item.body
     const when = today ? formatApiTime(item.created_at, undefined, i18n.language) :
         formatApiDateTime(item.created_at, { day: 'numeric', month: 'short' }, i18n.language)
     const primary = isReview ? t(key + 'review') : onOpen && !blocked
-        ? mediaIcon ? t(key + 'jobHint') : item.action_label || t(key + 'open') : title
+        ? mediaIcon ? t(key + 'jobHint') : promotion ? t(key + 'open') : item.action_label || t(key + 'open') : title
     const toggle = () => {
         setExpanded(value => !value)
         // In Unread a read receipt removes the row. Keep the full message

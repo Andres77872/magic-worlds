@@ -10,10 +10,9 @@ export function MediaCreditHint({ estimate, onRetry }: { estimate: MediaEstimate
         <p role="status" className="text-caption text-amber-500">{t('accountCredits.quoteChanged')}</p>
         {onRetry && <Button size="sm" variant="secondary" onClick={onRetry}>{t('common.tryAgain')}</Button>}
     </>
-    if (!quote && !refusal) return null
-    const message = !quote ? llmRecoveryMessage({ code: refusal }, t) ?? t('accountCredits.unavailable')
-        : quote.payer === 'user_byok' ? t('accountCredits.keyUsage')
-            : quote.requires_confirmation ? t('accountCredits.needsExtra')
-                : t('accountCredits.afterSpend', { amount: quote.funding_options[0].remaining_after })
+    const message = refusal ? llmRecoveryMessage({ code: refusal }, t) ?? t('accountCredits.unavailable')
+        : quote?.payer === 'user_byok' ? t('accountCredits.keyUsage')
+        : quote?.requires_confirmation ? t('accountCredits.needsExtra') : null
+    if (!message) return null
     return <p role="status" className="text-caption text-parchment-300">{message}</p>
 }

@@ -53,21 +53,19 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
     const current = list?.models.find(model => model.alias === list.default_alias)
     const { balance } = useCredits()
     const problem = musicProblem(chosen, balance)
-    const price = (model: ThemeSongModel) => {
-        const song = musicTariff(model, balance)
-        const duration = model.offer?.duration_seconds ?? song?.seconds
-        const cost = song ? t('accountCredits.price', { amount: song.credits }) : balance ? t('accountCredits.unavailable') : ''
-        const length = model.offer?.duration_mode === 'maximum'
-            ? t('aiModels.music.upTo', { seconds: duration }) : duration && duration + ' s'
-        return [length, cost].filter(Boolean).join(' · ')
+    const durationLabel = (model: ThemeSongModel) => {
+        const duration = model.offer?.duration_seconds ?? musicTariff(model, balance)?.seconds
+        if (!duration) return undefined
+        return model.offer?.duration_mode === 'maximum'
+            ? t('aiModels.music.upTo', { seconds: duration }) : duration + ' s'
     }
-    const labelWithPrice = (model: ThemeSongModel) => [model.name, price(model)].filter(Boolean).join(' · ')
+    const labelWithDuration = (model: ThemeSongModel) => [model.name, durationLabel(model)].filter(Boolean).join(' · ')
 
     const groups: ComboboxGroup[] = []
     if (list?.selection && current) groups.push({
         id: 'follow', options: [{
             value: '', label: t('aiModels.selection.follow'),
-            description: labelWithPrice(current), keywords: [current.name],
+            description: labelWithDuration(current), keywords: [current.name],
         }],
     })
     if (list) groups.push({
@@ -75,13 +73,13 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
         options: list.models.map(model => {
             const reason = musicProblem(model, balance)
             return {
-                value: model.alias, label: labelWithPrice(model),
+                value: model.alias, label: labelWithDuration(model),
                 keywords: [model.alias, model.offer?.provider_name ?? ''],
                 disabled: !!reason,
                 description: model.unavailable_reason && !model.offer ? t(`aiModels.music.${model.unavailable_reason}`)
                     : reason ? t(`aiModels.selection.${reason}`)
                     : [model.offer?.provider_name, !model.supports_instrumental && t('aiModels.music.vocalsOnly'),
-                        model.description, model.offer?.duration_mode === 'maximum' && t('aiModels.music.fixedPrice')].filter(Boolean).join(' · '),
+                        model.description].filter(Boolean).join(' · '),
                 trailing: !reason && model.alias === list.default_alias
                     ? <Badge tone="neutral">{t('aiModels.recommended')}</Badge> : undefined,
             }
@@ -89,13 +87,12 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
     })
 
     const savedAlias = list?.selection?.pick.kind === 'model' ? list.selection.pick.alias : undefined
-    const amount = musicTariff(chosen, balance)?.credits
     const warning = retired ? t('aiModels.selection.retired') : stale ? t('aiModels.selection.stale')
         : problem ? t(`aiModels.selection.${problem}`) : undefined
-    const shown: { name: string; price?: string; state?: string; tone?: PickerTone } = failed
+    const shown: { name: string; detail?: string; state?: string; tone?: PickerTone } = failed
         ? { name: t('aiModels.trigger.fallback'), state: t(unavailable ? 'aiModels.music.state.unavailable' : 'aiModels.music.state.failed'), tone: 'muted' }
-        : { name: retired ? t('aiModels.selection.retiredLabel') : chosen ? chosen.offer ? chosen.name : labelWithPrice(chosen) : list?.selected_alias ?? '',
-            price: chosen?.offer && amount && !warning ? price(chosen) : undefined,
+        : { name: retired ? t('aiModels.selection.retiredLabel') : chosen ? chosen.offer ? chosen.name : labelWithDuration(chosen) : list?.selected_alias ?? '',
+            detail: chosen?.offer && !warning ? durationLabel(chosen) : undefined,
             state: saving ? t('aiModels.music.state.saving') : notSaved ? t('aiModels.music.state.notSaved')
                 : warning ? t('aiModels.selection.blocked') : follow ? t('aiModels.selection.following') : undefined,
             tone: (notSaved || problem || retired || stale) && !saving ? 'amber' : 'model' }

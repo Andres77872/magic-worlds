@@ -2049,14 +2049,13 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                     : visualMode ? <p role="status">{t(roomImages.references.length
                                         ? 'charaStudio.autoHelp' : 'charaStudio.labels.needsFace')}</p>
                                     : !roomImages && supportsReference(autoProfile) ? <p role="status">{t('chatImages.visual.loading')}</p>
-                                    : <p role="status">{t(chatReferenceHint(autoProfile), { count: autoProfile.reference_scene_credits ?? 0 })}</p>}
+                                    : <p role="status">{t(chatReferenceHint(autoProfile))}</p>}
                                 {stalePrepared && <p role="alert">{t('charaStudio.stale')}</p>}
                                 {prepared && (!visualMode || stalePrepared) && <Button size="sm" variant="ghost" onClick={() => setPrepared(undefined)}>{t('charaStudio.resetScene')}</Button>}
                             </div>}
-                        {showImageControl && requestedImage?.generate && !(config.kind === 'character' && (!roomImages || isLoading)) &&
+                        {showImageControl && requestedImage?.generate && (scenePrice === undefined || subjects.length > 0) && !(config.kind === 'character' && (!roomImages || isLoading)) &&
                             <p role="status" className="mb-1 text-caption text-parchment-300">
-                                {scenePrice === undefined ? t('chatImages.visual.autoOmitted') : subjects.length
-                                    ? t('charaStudio.visibleMax', { n: scenePrice }) : t('accountCredits.autoImage', { amount: scenePrice })}
+                                {scenePrice === undefined ? t('chatImages.visual.autoOmitted') : t('charaStudio.referenceHint')}
                             </p>}
                         {creditBalance && autoNarrate && voicesEnabled &&
                             <div className="mb-2">

@@ -1,7 +1,7 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, ArrowLeft, BookOpen, Library, Save, Search, Settings2, Tags, Upload } from 'lucide-react'
+import { AlertTriangle, Archive, ArrowLeft, CheckCircle2, GitCompare, RotateCcw, Save, Sparkles, Upload } from 'lucide-react'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { useWorkspace, type WorkspaceScopeCapture } from '@/app/hooks/useWorkspace'
 import { authSession } from '@/infrastructure/api/authSession'
@@ -10,18 +10,22 @@ import { ARCHIVED_WORKSPACE_MESSAGE_KEY, useWorkspaceReadOnly } from '@/shared/h
 import { useLorebookExtraction } from '../hooks/useLorebookExtraction'
 import { applyLorebookExtraction } from '../lorebookExtractionSession'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
+import { scrollBehavior } from '@/utils/motion'
 import { generateUUID } from '@/utils/uuid'
 import { buildLinkedEditorHash, pageHash } from '@/features/gallery/galleryLinks'
 import { ApiError } from '@/infrastructure/api'
-import type { Lorebook, LorebookEntry } from '@/shared'
+import type { Lorebook, LorebookEntry, LorebookIssue } from '@/shared'
 import { isLorebookResourcesFeatureEnabled } from '@/shared/featureFlags'
 import { ConfirmDialog } from '@/ui/components'
-import { Badge, Button, Callout, Field, Icon, IconTile, Input, Modal, PageHeader, SwitchRow, Textarea, Toast } from '@/ui/primitives'
+import { Badge, Button, Callout, Field, Icon, Input, Modal, Switch, TabPanel, Tabs, Textarea, Toast, cx, type TabOption } from '@/ui/primitives'
 import { TriggersField } from '@/features/creation/common/components'
 import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnlyFieldset'
+import { WorkspaceBar, WorkspaceMenu } from '@/features/creation/common/components/WorkspaceBar'
+import { useAssistantColumn, type CreatorSideColumn } from '@/features/creation/common/components/useAssistantColumn'
 import { AssistantChatbot } from '@/features/creation/common/components/assistant/AssistantChatbot'
 import { lorebookAssistantAdapter } from '../lorebookAssistantAdapter'
 import { mergeLorebookDraft, sameAuthoredLorebook } from '../mergeLorebookDraft'
+import { sectionsForIssue, type EntrySections } from '../entryNotices'
 import { chatOwnsAnotherDraft, draftStorageScope, finishLorebookDraft, newDraftVersion, openLorebookDraft, saveLorebookDraft, type PendingCreation } from '../lorebookDraftJournal'
 import {
     blankEntryDraft,
@@ -34,10 +38,10 @@ import {
     validateLorebookLocally,
 } from '../lorebookTransforms'
 import { ActivationPreviewPanel } from './ActivationPreviewPanel'
+import { EntriesFromTextDialog } from './EntriesFromTextDialog'
 import { LorebookAttachPanel } from './LorebookAttachPanel'
 import { LoreEntryEditor } from './LoreEntryEditor'
 import { LoreEntryTable } from './LoreEntryTable'
-import { LorebookIssueList } from './LorebookIssueList'
 import { LorebookResourcePanel } from './LorebookResourcePanel'
 import { LorebookResourcePickerDrawer } from './LorebookResourcePickerDrawer'
 import {
@@ -51,6 +55,7 @@ import {
     withoutLorebookResourceMetadata,
     withLorebookResources,
 } from '../lorebookResources'
+import type { TextEntry } from '../textToEntries'
 
 function newLorebook(): Lorebook {
     const draft = blankLorebookDraft()
@@ -80,14 +85,16 @@ function inherit(book: Lorebook, ids: string[]): Lorebook {
     }
 }
 
-function newEntry(lorebookId: string, order: number): LorebookEntry {
+function newEntry(lorebookId: string, order: number, id = generateUUID()): LorebookEntry {
     const draft = blankEntryDraft(order)
     return {
         ...draft,
-        id: generateUUID(),
+        id,
         lorebookId,
     }
 }
+
+const isBlankEntry = (entry: LorebookEntry) => !entry.title.trim() && !entry.content.trim() && entry.keys.length === 0
 
 function upsertLorebook(list: Lorebook[], next: Lorebook): Lorebook[] {
     const index = list.findIndex((item) => item.id === next.id)
@@ -112,6 +119,25 @@ function savedBookPayload(book: Lorebook, known: ReadonlySet<string>) {
             return row
         }),
     }
+}
+
+type StudioTab = 'entries' | 'usage' | 'resources' | 'test' | 'settings'
+
+const TAB_ID = 'lorebook-studio'
+const SCAN_DEPTH_ID = 'lorebook-scan-depth'
+const TOKEN_BUDGET_ID = 'lorebook-token-budget'
+// The panels that move under a tab bring their own rule above them; the tab bar already draws one.
+const TAB_PANEL = '[&>section]:border-t-0 [&>section]:pt-0'
+// A tab other than the entries: one column of reading width that scrolls on its own beside the copilot.
+const TAB_BODY = 'min-w-0 flex-1 px-4 py-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-8'
+
+/** Where the author goes to deal with a notice: an entry, the name, or one of the tabs. */
+function issuePlace(issue: LorebookIssue): string {
+    if (issue.entryId) return `entry:${issue.entryId}`
+    if (issue.code.startsWith('name_')) return 'name'
+    if (issue.code === 'scan_depth_invalid' || issue.code === 'token_budget_invalid') return 'settings'
+    if (issue.code.startsWith('resource_')) return 'resources'
+    return 'entries'
 }
 
 export function LorebookStudio() {
@@ -157,6 +183,8 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     const checkPoint = useRef(initial)
     const [evidence, setEvidence] = useState<{ text: string }>()
     const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
+    // On a wide screen the copilot opens in a column beside the book, as in the card creators.
+    const column = useAssistantColumn()
     const generation = useRef(0)
     const [draftVersion, setDraftVersion] = useState(initial.version)
     const advance = useCallback(() => {
@@ -240,10 +268,25 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     const [saveError, setSaveError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
+    const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null)
+    const [fromText, setFromText] = useState(false)
     const [resourcePickerOpen, setResourcePickerOpen] = useState(false)
     const [extractResourceMetadata, setExtractResourceMetadata] = useState(false)
     const extractResource = useLorebookExtraction()
-    const editorRef = useRef<HTMLElement>(null)
+    const editorRef = useRef<HTMLDivElement>(null)
+    const nameRef = useRef<HTMLInputElement>(null)
+    const [tab, setTab] = useState<StudioTab>('entries')
+    // Below the two-column width the list and the editor take turns on screen.
+    const [narrowPane, setNarrowPane] = useState<'list' | 'editor'>('list')
+    const [entrySections, setEntrySections] = useState<EntrySections>({ options: false, experts: false })
+    const [focusPlace, setFocusPlace] = useState<{ place: string } | null>(null)
+    useEffect(() => {
+        if (!focusPlace) return
+        const { place } = focusPlace
+        if (place === 'name') nameRef.current?.focus()
+        else if (place === 'settings') (document.querySelector<HTMLElement>(`#${SCAN_DEPTH_ID}[aria-invalid], #${TOKEN_BUDGET_ID}[aria-invalid]`))?.focus()
+        else if (place.startsWith('entry:')) editorRef.current?.focus({ preventScroll: true })
+    }, [focusPlace])
 
     // A committed switch closes the studio's pickers and dialogs.
     const [studioEpoch, setStudioEpoch] = useState(workspaceEpoch)
@@ -374,6 +417,65 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     const staleDraft = serverDraft && isStaleLorebookDraft(base)
     const draftBusy = saving || publishing || applying || checkingCreation || importingResources
 
+    const activeTab: StudioTab = tab === 'resources' && !resourceFeaturesEnabled ? 'entries' : tab
+    const entryIssues = useMemo(() => issues.filter((issue) => issue.entryId === selectedId), [issues, selectedId])
+    const flaggedEntries = useMemo(() => issues.flatMap((issue) => issue.entryId ? [issue.entryId] : []), [issues])
+    const hasIssue = (code: string) => issues.some((issue) => issue.code === code)
+    const invalidResource = resourceFeaturesEnabled ? findInvalidLorebookResource(resources) : null
+    // Attachments decide where a book is active: with none, no chat reads it.
+    const unused = saved && draft.attachments.length === 0
+
+    /** Leads to the next place that has a notice, after the one the author is on. */
+    const goToNextIssue = () => {
+        const places = [...new Set(issues.map(issuePlace))]
+        if (!places.length) return
+        const here = document.activeElement === nameRef.current ? 'name'
+            : activeTab === 'entries' ? (selectedId ? `entry:${selectedId}` : 'entries') : activeTab
+        const place = places[(places.indexOf(here) + 1) % places.length]
+        if (place.startsWith('entry:')) {
+            const entryId = place.slice('entry:'.length)
+            const entry = visibleDraft.entries.find((candidate) => candidate.id === entryId)
+            if (entry) {
+                const open = issues.filter((issue) => issue.entryId === entryId)
+                    .reduce<Partial<EntrySections>>((all, issue) => ({ ...all, ...sectionsForIssue(issue, entry) }), {})
+                setEntrySections((current) => ({ ...current, ...open }))
+            }
+            selectEntry(entryId)
+        } else if (place !== 'name') {
+            setTab(place as StudioTab)
+            if (place === 'entries') setNarrowPane('list')
+        }
+        setFocusPlace({ place })
+    }
+
+    const tabMark = (label: string) => (
+        <>
+            <Icon icon={AlertTriangle} size={13} className="text-amber-500" />
+            <span className="sr-only">{` ${label}`}</span>
+        </>
+    )
+    // The leading space keeps the tab's accessible name in words: "Entries 3".
+    const tabCount = (count: number) => <span className="font-mono text-caption text-parchment-400">{` ${count}`}</span>
+    const tabOptions: TabOption<StudioTab>[] = [
+        { value: 'entries', label: t('loreStudio.tabs.entries'), trailing: tabCount(draft.entries.length) },
+        {
+            value: 'usage',
+            label: t('loreStudio.tabs.usage'),
+            trailing: unused ? tabMark(t('loreStudio.tabs.unused')) : draft.attachments.length ? tabCount(draft.attachments.length) : undefined,
+        },
+        ...(resourceFeaturesEnabled ? [{
+            value: 'resources' as const,
+            label: t('loreStudio.tabs.resources'),
+            trailing: invalidResource ? tabMark(t('loreStudio.tabs.needsFix')) : resourceStats.total ? tabCount(resourceStats.total) : undefined,
+        }] : []),
+        { value: 'test', label: t('loreStudio.tabs.test') },
+        {
+            value: 'settings',
+            label: t('loreStudio.tabs.settings'),
+            trailing: hasIssue('scan_depth_invalid') || hasIssue('token_budget_invalid') ? tabMark(t('loreStudio.tabs.needsFix')) : undefined,
+        },
+    ]
+
     const patchDraft = (changes: Partial<Lorebook>) => {
         editDraft((current) => ({ ...current, ...changes }))
     }
@@ -392,17 +494,21 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         }))
     }
 
-    // Below the 2xl breakpoint the editor pane stacks beneath the entry
-    // table, so bring it into view when an entry is picked.
-    const focusEditor = () => {
-        if (typeof window === 'undefined' || window.matchMedia('(min-width: 1536px)').matches) return
-        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }))
+    // The editor sits beside the list, so picking an entry leaves the page where it is. Only when the top of
+    // the editor is above the screen (a long entry scrolled down, or the list on a narrow screen) is it brought back.
+    const revealEditor = () => {
+        if (typeof window === 'undefined') return
+        requestAnimationFrame(() => {
+            const pane = editorRef.current
+            if (pane && pane.getBoundingClientRect().top < 0) pane.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' })
+        })
     }
 
     const selectEntry = (entryId: string) => {
         setSelectedId(entryId)
-        focusEditor()
+        setTab('entries')
+        setNarrowPane('editor')
+        revealEditor()
     }
 
     const addEntry = () => {
@@ -411,7 +517,65 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
             setSelectedId(entry.id)
             return inherit({ ...current, entries: [...current.entries, entry] }, [...defaultIds(current), entry.id])
         })
-        focusEditor()
+        setNarrowPane('editor')
+        revealEditor()
+    }
+
+    /** The entries a pasted text was split into, added at the end of the book; the first one opens. */
+    const addEntriesFromText = (items: readonly TextEntry[]) => {
+        setFromText(false)
+        if (blockedByArchive() || items.length === 0) return
+        const ids = items.map(() => generateUUID())
+        editDraft((current) => {
+            const added = items.map((item, index) => ({
+                ...newEntry(current.id, (current.entries.length + index) * 10, ids[index]),
+                title: item.title,
+                content: item.content,
+                keys: item.keys,
+            }))
+            return inherit({ ...current, entries: [...current.entries, ...added] }, [...defaultIds(current), ...ids])
+        })
+        setSelectedId(ids[0])
+        setNarrowPane('editor')
+        revealEditor()
+        setNotice(t('loreStudio.fromText.added', { count: items.length }))
+    }
+
+    /** A copy of an entry right after it, with its own id, that opens in the editor. */
+    const duplicateEntry = (entryId: string) => {
+        if (blockedByArchive()) return
+        const id = generateUUID()
+        editDraft((current) => {
+            const index = current.entries.findIndex((entry) => entry.id === entryId)
+            if (index < 0) return current
+            const source = current.entries[index]
+            const copy: LorebookEntry = {
+                ...source,
+                id,
+                title: source.title.trim() ? t('loreStudio.editor.copyTitle', { title: source.title }) : source.title,
+                keys: [...source.keys],
+                secondaryKeys: [...source.secondaryKeys],
+            }
+            delete copy.createdAt
+            delete copy.updatedAt
+            const entries = [...current.entries.slice(0, index + 1), copy, ...current.entries.slice(index + 1)]
+            return defaultIds(current).includes(entryId)
+                ? inherit({ ...current, entries }, [...defaultIds(current), id])
+                : { ...current, entries }
+        })
+        setSelectedId(id)
+        setNarrowPane('editor')
+        revealEditor()
+    }
+
+    const setEntriesEnabled = (entryIds: readonly string[], enabled: boolean) => {
+        if (blockedByArchive()) return
+        const chosen = new Set(entryIds)
+        if (!draft.entries.some((entry) => chosen.has(entry.id) && entry.enabled !== enabled)) return
+        editDraft((current) => ({
+            ...current,
+            entries: current.entries.map((entry) => (chosen.has(entry.id) ? { ...entry, enabled } : entry)),
+        }))
     }
 
     const updateEntry = (entry: LorebookEntry) => {
@@ -427,20 +591,26 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         return readOnly
     }
 
-    const deleteEntry = (entryId: string) => {
+    const deleteEntries = (entryIds: readonly string[]) => {
         if (blockedByArchive()) return
+        const gone = new Set(entryIds)
         setChipInputs(previous => {
             const next = { ...previous }
-            delete next[`keys:${entryId}`]
-            delete next[`secondaryKeys:${entryId}`]
+            for (const entryId of gone) {
+                delete next[`keys:${entryId}`]
+                delete next[`secondaryKeys:${entryId}`]
+            }
             return next
         })
         editDraft((current) => {
-            const nextEntries = current.entries.filter((entry) => entry.id !== entryId)
-            if (selectedId === entryId) setSelectedId(nextEntries[0]?.id)
+            const nextEntries = current.entries.filter((entry) => !gone.has(entry.id))
+            if (selectedId && gone.has(selectedId)) {
+                setSelectedId(nextEntries[0]?.id)
+                setNarrowPane('list')
+            }
             const metadata = { ...current.metadata }
-            if (Array.isArray(metadata.examples)) metadata.examples = metadata.examples.filter(x => x.entryId !== entryId)
-            if (metadata.matchingDefaults) metadata.matchingDefaults = defaultIds(current).filter(id => id !== entryId)
+            if (Array.isArray(metadata.examples)) metadata.examples = metadata.examples.filter(x => !gone.has(x.entryId))
+            if (metadata.matchingDefaults) metadata.matchingDefaults = defaultIds(current).filter(id => !gone.has(id))
             return { ...current, metadata, entries: nextEntries }
         })
     }
@@ -449,12 +619,22 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         if (blockedByArchive()) return
         const entry = draft.entries.find((candidate) => candidate.id === entryId)
         if (!entry) return
-        const blank = !entry.title.trim() && !entry.content.trim() && entry.keys.length === 0
-        if (blank) {
-            void deleteEntry(entryId)
+        if (isBlankEntry(entry)) {
+            deleteEntries([entryId])
             return
         }
         setPendingDeleteId(entryId)
+    }
+
+    /** Several entries at once: blank ones go without asking, like one blank entry does. */
+    const requestEntriesDelete = (entryIds: string[]) => {
+        if (blockedByArchive() || entryIds.length === 0) return
+        const chosen = draft.entries.filter((entry) => entryIds.includes(entry.id))
+        if (chosen.every(isBlankEntry)) {
+            deleteEntries(entryIds)
+            return
+        }
+        setPendingDeleteIds(entryIds)
     }
 
     const saveLorebook = async () => {
@@ -721,69 +901,96 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
         }
     }
 
+    const nameInvalid = hasIssue('name_size') || Boolean(saveError && !draft.name.trim())
+    const copilotOpen = column.side?.open === true
+    const callouts = [
+        showArchivedNotice && saveError !== t(ARCHIVED_WORKSPACE_MESSAGE_KEY) && (
+            <Callout key="archived" tone="warning" role="status" icon={<Icon icon={Archive} size={16} />} data-testid="lorebook-archived-notice">
+                {t(ARCHIVED_WORKSPACE_MESSAGE_KEY)}
+            </Callout>
+        ),
+        saveError && <Callout key="error" tone="danger" role="alert">{saveError}</Callout>,
+        storageError && <Callout key="storage" tone="warning">{t('lorePlan.storage')}</Callout>,
+        initial.dirty && draft.id && dirty && <Callout key="recovered" tone="info">{t('lorePlan.recovered')}</Callout>,
+        candidate && !compare && <Callout key="kept" tone="warning">{t('lorebookStudio.review.keptDraft')}</Callout>,
+        serverDraft && !staleDraft && <Callout key="pending" tone="info" role="status">{t('lorebookStudio.drafts.pending')}</Callout>,
+        staleDraft && (
+            <Callout key="stale" tone="warning" role="status" data-testid="lorebook-stale-draft" action={
+                <Button size="sm" variant="secondary" disabled={draftBusy || readOnly || Boolean(candidate)} onClick={() => void updateStaleDraft()}>
+                    {t('lorebookStudio.drafts.update')}
+                </Button>
+            }>
+                {t('lorebookStudio.drafts.stale')}
+            </Callout>
+        ),
+    ].filter(Boolean)
+
     return (
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-5 py-8 sm:px-8 sm:py-10">
-            <PageHeader
-                eyebrow={t('lorebookStudio.shell.header.eyebrow')}
-                title={draft.name.trim() || t('lorebookStudio.shell.header.untitled')}
-                subtitle={t('lorebookStudio.shell.header.subtitle')}
-                icon={<IconTile icon={BookOpen} tone="arcane" size="md" />}
-                divider
-                actions={
-                    <>
-                        <Button variant="ghost" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={() => setPage('gallery-lorebooks')}>
-                            {t('common.back')}
-                        </Button>
-                        <div ref={setAssistantHost} />
-                        {(draft.id || candidate) && <Button variant="ghost" disabled={saving || applying || publishing} onClick={() => void compareLatest()}>{t('lorebookStudio.review.compare')}</Button>}
-                        {serverDraft && (
-                            <Button variant="ghost" disabled={draftBusy || readOnly} onClick={() => setConfirmDiscard(true)}>
-                                {t('lorebookStudio.drafts.discard')}
-                            </Button>
-                        )}
-                        <Button variant={serverDraft ? 'secondary' : 'primary'} iconLeft={<Icon icon={Save} size={16} />} onClick={saveLorebook}
-                            disabled={draftBusy || readOnly || Boolean(candidate) || Boolean(draft.id && (!base.writeStamp || base.isDraft === undefined))}>
-                            {saving
-                                ? extractResourceMetadata && pendingExtractionCount > 0
-                                    ? t('lorebookStudio.resources.savingButton', { count: pendingExtractionCount })
-                                    : t('common.saving')
-                                : draft.id ? t('lorebookStudio.drafts.save') : t('common.save')}
-                        </Button>
-                        {serverDraft && (
-                            <Button variant="primary" iconLeft={<Icon icon={Upload} size={16} />} onClick={() => void publishDraft()}
-                                disabled={draftBusy || readOnly || dirty || staleDraft || Boolean(candidate)}
-                                title={dirty ? t('lorebookStudio.drafts.saveFirst') : undefined}>
-                                {publishing ? t('lorebookStudio.drafts.publishing') : t('lorebookStudio.drafts.publish')}
-                            </Button>
-                        )}
-                    </>
+        <section aria-label={t('lorebookStudio.shell.header.eyebrow')} className="flex min-w-0 flex-1 flex-col bg-ink-800 font-ui text-parchment-50 lg:min-h-0">
+            <WorkspaceBar
+                backText={t('loreStudio.bar.back')}
+                backLabel={t('loreStudio.bar.backLabel')}
+                onBack={() => setPage('gallery-lorebooks')}
+                title={
+                    // The book's name is written where it shows: a text box that reads as the title until it is pointed at.
+                    <input
+                        ref={nameRef}
+                        required
+                        aria-label={t('loreStudio.settings.name')}
+                        aria-invalid={nameInvalid || undefined}
+                        title={nameInvalid ? t(hasIssue('name_size') ? 'lorebookStudio.issues.message.name_size' : 'lorebookStudio.issues.message.name_required') : undefined}
+                        disabled={readOnly}
+                        value={draft.name}
+                        onChange={(event) => patchDraft({ name: event.target.value })}
+                        placeholder={t('lorebookStudio.shell.header.untitled')}
+                        className="field-sizing-content min-w-32 max-w-full rounded-md border border-transparent bg-transparent px-1.5 text-parchment-50 transition-colors placeholder:text-parchment-400 enabled:hover:border-line focus-visible:border-ember-500 focus-visible:shadow-input-focus focus-visible:outline-none aria-invalid:border-blood-500/60"
+                    />
                 }
+                status={<>
+                    <Badge tone={saved && !dirty ? 'live' : 'neutral'}>{t(saved && !dirty ? 'loreStudio.bar.saved' : 'loreStudio.bar.draft')}</Badge>
+                    {issues.length === 0 ? (
+                        <Badge tone="live" icon={<Icon icon={CheckCircle2} size={12} />}>{t('lorebookStudio.issues.empty')}</Badge>
+                    ) : (
+                        <button type="button" onClick={goToNextIssue} title={t('loreStudio.issues.next')}
+                            className="cursor-pointer rounded-full transition-opacity hover:opacity-85">
+                            <Badge tone={errorCount > 0 ? 'danger' : 'warning'} icon={<Icon icon={AlertTriangle} size={12} />}>
+                                {t('lorebookStudio.shell.summary.issues', { count: issues.length })}
+                            </Badge>
+                        </button>
+                    )}
+                </>}
+                actions={<>
+                    <div ref={setAssistantHost} className="contents" />
+                    <Button size="sm" className="min-h-11" variant={serverDraft ? 'secondary' : 'primary'} iconLeft={<Icon icon={Save} size={16} />} onClick={saveLorebook}
+                        disabled={draftBusy || readOnly || Boolean(candidate) || Boolean(draft.id && (!base.writeStamp || base.isDraft === undefined))}>
+                        {saving
+                            ? extractResourceMetadata && pendingExtractionCount > 0
+                                ? t('lorebookStudio.resources.savingButton', { count: pendingExtractionCount })
+                                : t('common.saving')
+                            : draft.id ? t('lorebookStudio.drafts.save') : t('common.save')}
+                    </Button>
+                    {serverDraft && (
+                        <Button size="sm" className="min-h-11" variant="primary" iconLeft={<Icon icon={Upload} size={16} />} onClick={() => void publishDraft()}
+                            disabled={draftBusy || readOnly || dirty || staleDraft || Boolean(candidate)}
+                            title={dirty ? t('lorebookStudio.drafts.saveFirst') : undefined}>
+                            {publishing ? t('lorebookStudio.drafts.publishing') : t('lorebookStudio.drafts.publish')}
+                        </Button>
+                    )}
+                    {/* What the bar keeps one click away: the actions that are not used every time. */}
+                    <WorkspaceMenu label={t('loreStudio.bar.more')} options={[
+                        ...(draft.id || candidate ? [{
+                            type: 'custom' as const, icon: <Icon icon={GitCompare} size={15} />, label: t('lorebookStudio.review.compare'),
+                            disabled: saving || applying || publishing, onClick: () => void compareLatest(),
+                        }] : []),
+                        ...(serverDraft ? [{
+                            type: 'custom' as const, icon: <Icon icon={RotateCcw} size={15} />, label: t('lorebookStudio.drafts.discard'), danger: true,
+                            disabled: draftBusy || readOnly, onClick: () => setConfirmDiscard(true),
+                        }] : []),
+                    ]} />
+                </>}
             />
 
-            {showArchivedNotice && saveError !== t(ARCHIVED_WORKSPACE_MESSAGE_KEY) && (
-                <Callout tone="warning" role="status" icon={<Icon icon={Archive} size={16} />} data-testid="lorebook-archived-notice">
-                    {t(ARCHIVED_WORKSPACE_MESSAGE_KEY)}
-                </Callout>
-            )}
-
-            {saveError && (
-                <div className="rounded-lg border border-blood-500/30 bg-blood-500/10 px-4 py-3 font-ui text-sm text-parchment-200" role="alert">
-                    {saveError}
-                </div>
-            )}
-            {storageError && <Callout tone="warning">{t('lorePlan.storage')}</Callout>}
-            {initial.dirty && draft.id && dirty && <Callout tone="info">{t('lorePlan.recovered')}</Callout>}
-            {candidate && !compare && <Callout tone="warning">{t('lorebookStudio.review.keptDraft')}</Callout>}
-            {serverDraft && !staleDraft && <Callout tone="info" role="status">{t('lorebookStudio.drafts.pending')}</Callout>}
-            {staleDraft && (
-                <Callout tone="warning" role="status" data-testid="lorebook-stale-draft" action={
-                    <Button size="sm" variant="secondary" disabled={draftBusy || readOnly || Boolean(candidate)} onClick={() => void updateStaleDraft()}>
-                        {t('lorebookStudio.drafts.update')}
-                    </Button>
-                }>
-                    {t('lorebookStudio.drafts.stale')}
-                </Callout>
-            )}
+            {callouts.length > 0 && <div className="flex shrink-0 flex-col gap-2 px-2 pt-3 sm:px-6 lg:px-8">{callouts}</div>}
             {staleConflict && <Modal open title={t('lorebookStudio.drafts.conflictTitle')} onClose={() => setStaleConflict(null)}
                 footer={<><Button variant="secondary" disabled={draftBusy} onClick={() => setConfirmDiscard(true)}>{t('lorebookStudio.drafts.discard')}</Button>
                     <Button disabled={draftBusy} onClick={() => void updateStaleDraft(true)}>{t('lorebookStudio.drafts.keepMine')}</Button></>}>
@@ -815,163 +1022,170 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                 </section>)}
             </Modal>}
 
-            <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)_400px]">
-                <aside className="flex min-w-0 flex-col gap-6 lg:self-start lg:border-r lg:border-parchment-50/10 lg:pr-6">
-                    <section aria-label={t('lorebookStudio.shell.sections.profile')} className="border-t border-parchment-50/10 pt-6 first:border-t-0 first:pt-0">
-                        <div className="mb-4 flex items-center gap-2 font-ui text-sm font-semibold text-parchment-50">
-                            <Icon icon={Library} size={16} className="text-arcane-300" />
-                            {t('lorebookStudio.shell.sections.profile')}
-                        </div>
-                        <ReadOnlyFieldset disabled={readOnly} className="flex flex-col gap-4">
-                            <Field
-                                label={t('lorebookStudio.shell.fields.name.label')}
-                                error={saveError && !draft.name.trim() ? t('lorebookStudio.issues.message.name_required') : undefined}
-                            >
-                                <Input required value={draft.name} onChange={(event) => patchDraft({ name: event.target.value })} placeholder={t('lorebookStudio.shell.fields.name.placeholder')} />
-                            </Field>
-                            <Field label={t('lorebookStudio.shell.fields.description.label')}>
-                                <Textarea
-                                    value={draft.description ?? ''}
-                                    onChange={(event) => patchDraft({ description: event.target.value })}
-                                    placeholder={t('lorebookStudio.shell.fields.description.placeholder')}
-                                    className="min-h-[110px]"
-                                />
-                            </Field>
-                            <TriggersField
-                                values={draft.tags}
-                                draftValue={chipInputs.tags ?? ''}
-                                onDraftChange={value => changeChip('tags', value)}
-                                onChange={(tags) => patchDraft({ tags })}
-                                label={t('lorebookStudio.shell.fields.tags.label')}
-                                helper={t('lorebookStudio.shell.fields.tags.helper')}
-                                placeholder={t('lorebookStudio.shell.fields.tags.placeholder')}
-                            />
-                            <SwitchRow
-                                variant="plain"
-                                label={t('lorebookStudio.shell.toggles.enabled.label')}
-                                description={t('lorebookStudio.shell.toggles.enabled.description')}
-                                checked={draft.enabled}
-                                onChange={(enabled) => patchDraft({ enabled })}
-                            />
-                        </ReadOnlyFieldset>
-                    </section>
+            <p className="shrink-0 px-2 pt-3 font-ui text-label text-parchment-200 sm:px-6 lg:px-8">{t('lorebookStudio.shell.header.subtitle')}</p>
+            <Tabs
+                idBase={TAB_ID}
+                aria-label={t('loreStudio.tabs.label')}
+                options={tabOptions}
+                value={activeTab}
+                onChange={setTab}
+                size="sm"
+                className="mt-1 shrink-0 overflow-x-auto overflow-y-hidden px-2 sm:px-4 lg:px-6"
+            />
 
-                    <section aria-label={t('lorebookStudio.shell.sections.defaults')} className="border-t border-parchment-50/10 pt-6 first:border-t-0 first:pt-0">
-                        <div className="mb-4 flex items-center gap-2 font-ui text-sm font-semibold text-parchment-50">
-                            <Icon icon={Settings2} size={16} className="text-arcane-300" />
-                            {t('lorebookStudio.shell.sections.defaults')}
+            <div className={cx('grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]', copilotOpen && 'xl:grid-cols-[minmax(0,1fr)_400px]')}>
+                <div className="flex min-w-0 flex-col lg:min-h-0">
+                    <TabPanel value="entries" idBase={TAB_ID} active={activeTab}
+                        className={cx('grid min-w-0 flex-1 lg:min-h-0 lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]',
+                            copilotOpen && 'xl:grid-cols-[16.5rem_minmax(0,1fr)]')}>
+                        <div className={cx('flex min-w-0 flex-col border-line lg:min-h-0 lg:border-r', narrowPane === 'editor' && 'max-lg:hidden')}>
+                            <LoreEntryTable
+                                className="lg:min-h-0 lg:flex-1"
+                                flagged={flaggedEntries}
+                                entries={draft.entries}
+                                selectedId={selectedId}
+                                onSelect={(entry) => selectEntry(entry.id)}
+                                onAdd={addEntry}
+                                onAddFromText={() => setFromText(true)}
+                                onSetEnabled={setEntriesEnabled}
+                                onDeleteMany={requestEntriesDelete}
+                                readOnly={readOnly}
+                            />
                         </div>
-                        <ReadOnlyFieldset disabled={readOnly} className="grid gap-4">
-                            <Field label={t('lorebookStudio.shell.fields.scanDepth.label')}>
-                                <Input type="number" min={1} max={2_147_483_647} value={draft.settings.scanDepth} onChange={(event) => patchSettings({ scanDepth: Number(event.target.value) })} />
-                            </Field>
-                            <Field label={t('lorebookStudio.shell.fields.tokenBudget.label')}>
-                                <Input type="number" min={1} max={2_147_483_647} value={draft.settings.tokenBudget} onChange={(event) => patchSettings({ tokenBudget: Number(event.target.value) })} />
-                            </Field>
-                            <SwitchRow
-                                variant="plain"
-                                label={t('lorebookStudio.shell.toggles.wholeWord.label')}
-                                description={t('lorebookStudio.shell.toggles.wholeWord.description')}
-                                checked={draft.settings.matchWholeWords}
-                                onChange={(matchWholeWords) => patchSettings({ matchWholeWords })}
+                        <div
+                            ref={editorRef}
+                            tabIndex={-1}
+                            className={cx('min-w-0 scroll-mt-4 px-4 pb-8 pt-4 sm:px-6 lg:min-h-0 lg:overflow-y-auto', narrowPane === 'list' && 'max-lg:hidden')}
+                        >
+                            <Button size="sm" variant="ghost" className="mb-3 lg:hidden" iconLeft={<Icon icon={ArrowLeft} size={15} />} onClick={() => setNarrowPane('list')}>
+                                {t('loreStudio.list.back')}
+                            </Button>
+                            <LoreEntryEditor
+                                key={selectedEntry?.id}
+                                entry={selectedEntry}
+                                readOnly={readOnly}
+                                test={{ book: visibleDraft, workspaceId }}
+                                issues={entryIssues}
+                                sections={entrySections}
+                                onSections={setEntrySections}
+                                triggerInput={selectedEntry && {
+                                    keys: chipInputs[`keys:${selectedEntry.id}`] ?? '',
+                                    secondaryKeys: chipInputs[`secondaryKeys:${selectedEntry.id}`] ?? '',
+                                    change: (field, value) => changeChip(`${field}:${selectedEntry.id}`, value),
+                                }}
+                                inherited={Boolean(selectedEntry && defaultIds(draft).includes(selectedEntry.id))}
+                                onInherit={checked => selectedEntry && editDraft(current => inherit(current,
+                                    checked ? [...defaultIds(current), selectedEntry.id] : defaultIds(current).filter(id => id !== selectedEntry.id)))}
+                                onChange={updateEntry}
+                                onDuplicate={duplicateEntry}
+                                onDelete={requestEntryDelete}
                             />
-                            <SwitchRow
-                                variant="plain"
-                                label={t('lorebookStudio.shell.toggles.caseSensitive.label')}
-                                description={t('lorebookStudio.shell.toggles.caseSensitive.description')}
-                                checked={draft.settings.caseSensitive}
-                                onChange={(caseSensitive) => patchSettings({ caseSensitive })}
-                            />
-                            <SwitchRow
-                                variant="plain"
-                                label={t('lorebookStudio.shell.toggles.recursive.label')}
-                                description={t('lorebookStudio.shell.toggles.recursive.description')}
-                                checked={draft.settings.recursiveScanning}
-                                onChange={(recursiveScanning) => patchSettings({ recursiveScanning })}
-                            />
-                        </ReadOnlyFieldset>
-                    </section>
+                        </div>
+                    </TabPanel>
 
-                    <section aria-label={t('lorebookStudio.shell.sections.summary')} className="border-t border-parchment-50/10 pt-6 first:border-t-0 first:pt-0">
-                        <div className="mb-3 flex items-center gap-2 font-ui text-sm font-semibold text-parchment-50">
-                            <Icon icon={Tags} size={16} className="text-arcane-300" />
-                            {t('lorebookStudio.shell.sections.summary')}
+                    <TabPanel value="usage" idBase={TAB_ID} active={activeTab} className={TAB_BODY}>
+                        <div className={cx('max-w-3xl', TAB_PANEL)}>
+                <LorebookAttachPanel lorebook={draft} workspaceId={workspaceId} dirty={dirty}
+                    onChange={attachments => {
+                        setDraft(current => ({ ...current, attachments }))
+                        setBase(current => ({ ...current, attachments }))
+                        publishLorebook({ ...base, attachments }, capture())
+                    }} readOnly={readOnly} />
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Badge tone="arcane">{t('lorebookStudio.shell.summary.entries', { count: draft.entries.length })}</Badge>
-                            <Badge tone="arcane">{t('lorebookStudio.shell.summary.keys', { count: draft.entries.reduce((sum, entry) => sum + entry.keys.length, 0) })}</Badge>
-                            {resourceFeaturesEnabled && (
-                                <Badge tone="arcane">{t('lorebookStudio.shell.summary.resources', { count: resourceStats.total })}</Badge>
-                            )}
-                            <Badge tone={errorCount > 0 ? 'danger' : 'live'}>{t('lorebookStudio.shell.summary.issues', { count: issues.length })}</Badge>
-                            <Badge tone={saved && !dirty ? 'live' : 'neutral'}>{saved && !dirty ? t('lorebookStudio.shell.summary.saved') : t('lorebookStudio.shell.summary.draft')}</Badge>
-                        </div>
-                    </section>
-                </aside>
+                    </TabPanel>
 
-                <main className="flex min-w-0 flex-col gap-6">
-                    {resourceFeaturesEnabled && (
-                        <LorebookResourcePanel
-                            workspaceId={workspaceId}
-                            resources={embeddedResources}
-                            onChange={updateResources}
-                            linkedResources={linkedResources}
-                            onAddFromLibrary={saved ? () => { resourceVersion.current = generation.current; setResourcePickerOpen(true) } : undefined}
-                            onDetachResource={(resource) => void detachSharedResource(resource.id)}
-                            saving={saving}
-                            onImportingChange={setImportingResources}
-                            pendingExtractionCount={pendingExtractionCount}
-                            extractMetadataOnSave={extractResourceMetadata}
-                            onExtractMetadataOnSaveChange={setExtractResourceMetadata}
-                            readOnly={readOnly}
-                        />
+            {resourceFeaturesEnabled && (
+                <TabPanel value="resources" idBase={TAB_ID} active={activeTab} className={TAB_BODY}>
+                    <div className="flex max-w-3xl flex-col gap-4">
+                    {invalidResource && (
+                        <Callout tone="danger" role="alert">
+                            {t(`lorebookStudio.resources.errors.${invalidResource.type}`, {
+                                name: invalidResource.type === 'total' ? '' : invalidResource.resource.fileName,
+                                count: invalidResource.type === 'total' ? LOREBOOK_RESOURCES_MAX_TOTAL_CHARS : LOREBOOK_RESOURCE_MAX_CHARS,
+                            })}
+                        </Callout>
                     )}
-                    <LoreEntryTable
-                        flagged={issues.flatMap(i => i.entryId ? [i.entryId] : [])}
-                        entries={draft.entries}
-                        selectedId={selectedId}
-                        onSelect={(entry) => selectEntry(entry.id)}
-                        onAdd={addEntry}
-                        onDelete={requestEntryDelete}
+                    <LorebookResourcePanel
+                        workspaceId={workspaceId}
+                        resources={embeddedResources}
+                        onChange={updateResources}
+                        linkedResources={linkedResources}
+                        onAddFromLibrary={saved ? () => { resourceVersion.current = generation.current; setResourcePickerOpen(true) } : undefined}
+                        onDetachResource={(resource) => void detachSharedResource(resource.id)}
+                        saving={saving}
+                        onImportingChange={setImportingResources}
+                        pendingExtractionCount={pendingExtractionCount}
+                        extractMetadataOnSave={extractResourceMetadata}
+                        onExtractMetadataOnSaveChange={setExtractResourceMetadata}
                         readOnly={readOnly}
                     />
-                    <div className="grid gap-6">
-                        <section aria-label={t('lorebookStudio.shell.sections.validation')} className="flex flex-col gap-4 border-t border-parchment-50/10 pt-6">
-                            <div className="flex items-center gap-2">
-                                <Icon icon={Search} size={16} className="text-arcane-300" />
-                                <h3 className="font-display text-h3 font-semibold text-parchment-50">{t('lorebookStudio.shell.sections.validation')}</h3>
-                            </div>
-                            <LorebookIssueList issues={issues} onSelect={selectEntry} />
-                        </section>
-                        <LorebookAttachPanel lorebook={draft} workspaceId={workspaceId} dirty={dirty}
-                            onChange={attachments => {
-                                setDraft(current => ({ ...current, attachments }))
-                                setBase(current => ({ ...current, attachments }))
-                                publishLorebook({ ...base, attachments }, capture())
-                            }} readOnly={readOnly} />
                     </div>
-                    <ActivationPreviewPanel onEntry={selectEntry} onExamples={readOnly ? undefined : examples => patchDraft({ metadata: { ...draft.metadata, examples } })}
-                        onEvidence={readOnly ? undefined : text => setEvidence({ text })} lorebook={visibleDraft} unchanged={saved && !dirty} workspaceId={workspaceId} />
-                </main>
+                </TabPanel>
+            )}
 
-                <aside ref={editorRef} className="min-w-0 scroll-mt-4 border-t border-parchment-50/10 pt-6 lg:col-start-2 2xl:col-start-auto 2xl:self-start 2xl:border-l 2xl:border-t-0 2xl:pl-6 2xl:pt-0">
-                    <ReadOnlyFieldset disabled={readOnly}>
-                        <LoreEntryEditor
-                            key={selectedEntry?.id}
-                            entry={selectedEntry}
-                            triggerInput={selectedEntry && {
-                                keys: chipInputs[`keys:${selectedEntry.id}`] ?? '',
-                                secondaryKeys: chipInputs[`secondaryKeys:${selectedEntry.id}`] ?? '',
-                                change: (field, value) => changeChip(`${field}:${selectedEntry.id}`, value),
-                            }}
-                            inherited={Boolean(selectedEntry && defaultIds(draft).includes(selectedEntry.id))}
-                            onInherit={checked => selectedEntry && editDraft(current => inherit(current,
-                                checked ? [...defaultIds(current), selectedEntry.id] : defaultIds(current).filter(id => id !== selectedEntry.id)))}
-                            onChange={updateEntry}
-                            onDelete={requestEntryDelete}
-                        />
-                    </ReadOnlyFieldset>
-                </aside>
+                    <TabPanel value="test" idBase={TAB_ID} active={activeTab} className={TAB_BODY}>
+                        <div className={cx('max-w-3xl', TAB_PANEL)}>
+                <ActivationPreviewPanel onEntry={selectEntry} onExamples={readOnly ? undefined : examples => patchDraft({ metadata: { ...draft.metadata, examples } })}
+                    onEvidence={readOnly ? undefined : text => setEvidence({ text })} lorebook={visibleDraft} unchanged={saved && !dirty} workspaceId={workspaceId} />
+                        </div>
+                    </TabPanel>
+
+                    <TabPanel value="settings" idBase={TAB_ID} active={activeTab} className={TAB_BODY}>
+                        <div className="max-w-3xl">
+                            <h3 className="font-display text-h3 font-semibold text-parchment-50">{t('loreStudio.settings.title')}</h3>
+                            <p className="mt-1.5 font-ui text-body text-parchment-200">{t('loreStudio.settings.intro')}</p>
+                            <ReadOnlyFieldset disabled={readOnly} className="mt-5 flex flex-col gap-4">
+                                <Field label={t('lorebookStudio.shell.fields.description.label')}>
+                                    <Textarea
+                                        rows={3}
+                                        value={draft.description ?? ''}
+                                        onChange={(event) => patchDraft({ description: event.target.value })}
+                                        placeholder={t('lorebookStudio.shell.fields.description.placeholder')}
+                                    />
+                                </Field>
+                                <TriggersField
+                                    values={draft.tags}
+                                    draftValue={chipInputs.tags ?? ''}
+                                    onDraftChange={value => changeChip('tags', value)}
+                                    onChange={(tags) => patchDraft({ tags })}
+                                    label={t('lorebookStudio.shell.fields.tags.label')}
+                                    helper={t('lorebookStudio.shell.fields.tags.helper')}
+                                    placeholder={t('lorebookStudio.shell.fields.tags.placeholder')}
+                                />
+                            </ReadOnlyFieldset>
+                            <ReadOnlyFieldset disabled={readOnly} className="mt-6 divide-y divide-line-faint border-y border-line-faint">
+                                <SettingRow label={t('lorebookStudio.shell.toggles.enabled.label')} description={t('lorebookStudio.shell.toggles.enabled.description')}>
+                                    <Switch checked={draft.enabled} onChange={(enabled) => patchDraft({ enabled })} aria-label={t('lorebookStudio.shell.toggles.enabled.label')} />
+                                </SettingRow>
+                                <SettingRow label={t('loreStudio.settings.tokenBudget')} term={t('loreStudio.settings.terms.tokenBudget')} htmlFor={TOKEN_BUDGET_ID}
+                                    error={hasIssue('token_budget_invalid') ? t('lorebookStudio.issues.message.token_budget_invalid') : undefined}>
+                                    <Input id={TOKEN_BUDGET_ID} controlSize="sm" type="number" min={1} max={2_147_483_647} className="w-28"
+                                        aria-invalid={hasIssue('token_budget_invalid') || undefined}
+                                        value={draft.settings.tokenBudget} onChange={(event) => patchSettings({ tokenBudget: Number(event.target.value) })} />
+                                </SettingRow>
+                                <SettingRow label={t('loreStudio.settings.recursive')} term={t('loreStudio.settings.terms.recursive')}>
+                                    <Switch checked={draft.settings.recursiveScanning} onChange={(recursiveScanning) => patchSettings({ recursiveScanning })}
+                                        aria-label={t('loreStudio.settings.recursive')} />
+                                </SettingRow>
+                                <SettingRow label={t('loreStudio.settings.scanDepth')} term={t('loreStudio.settings.terms.scanDepth')} htmlFor={SCAN_DEPTH_ID}
+                                    error={hasIssue('scan_depth_invalid') ? t('lorebookStudio.issues.message.scan_depth_invalid') : undefined}>
+                                    <Input id={SCAN_DEPTH_ID} controlSize="sm" type="number" min={1} max={2_147_483_647} className="w-28"
+                                        aria-invalid={hasIssue('scan_depth_invalid') || undefined}
+                                        value={draft.settings.scanDepth} onChange={(event) => patchSettings({ scanDepth: Number(event.target.value) })} />
+                                </SettingRow>
+                                <SettingRow label={t('loreStudio.settings.wholeWords')} term={t('loreStudio.settings.terms.wholeWords')}>
+                                    <Switch checked={draft.settings.matchWholeWords} onChange={(matchWholeWords) => patchSettings({ matchWholeWords })}
+                                        aria-label={t('loreStudio.settings.wholeWords')} />
+                                </SettingRow>
+                                <SettingRow label={t('loreStudio.settings.caseSensitive')} term={t('loreStudio.settings.terms.caseSensitive')}>
+                                    <Switch checked={draft.settings.caseSensitive} onChange={(caseSensitive) => patchSettings({ caseSensitive })}
+                                        aria-label={t('loreStudio.settings.caseSensitive')} />
+                                </SettingRow>
+                            </ReadOnlyFieldset>
+                        </div>
+                    </TabPanel>
+                </div>
+                {copilotOpen && column.side && <CopilotColumn onHost={column.side.onHost} onActionsHost={column.side.onActionsHost} />}
             </div>
             <ConfirmDialog
                 visible={pendingDeleteId !== null}
@@ -986,10 +1200,25 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                 onConfirm={() => {
                     const entryId = pendingDeleteId
                     setPendingDeleteId(null)
-                    if (entryId) void deleteEntry(entryId)
+                    if (entryId) deleteEntries([entryId])
                 }}
                 onCancel={() => setPendingDeleteId(null)}
             />
+            <ConfirmDialog
+                visible={pendingDeleteIds !== null}
+                title={t('loreStudio.list.removeTitle')}
+                message={t(saved ? 'loreStudio.list.removeSaved' : 'loreStudio.list.removeUnsaved', { count: pendingDeleteIds?.length ?? 0 })}
+                confirmLabel={t('common.delete')}
+                cancelLabel={t('lorebookStudio.shell.delete.keep')}
+                variant="danger"
+                onConfirm={() => {
+                    const entryIds = pendingDeleteIds
+                    setPendingDeleteIds(null)
+                    if (entryIds) deleteEntries(entryIds)
+                }}
+                onCancel={() => setPendingDeleteIds(null)}
+            />
+            {fromText && <EntriesFromTextDialog onClose={() => setFromText(false)} onAdd={addEntriesFromText} />}
             <Toast
                 open={Boolean(notice)}
                 tone="success"
@@ -999,6 +1228,9 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
             />
             <AssistantChatbot
                 launcherHost={assistantHost}
+                sideHost={column.sideHost}
+                sideActionsHost={column.sideActionsHost}
+                onOpenChange={column.onOpenChange}
                 contextNotice={draft.id && dirty ? t('assistantChat.bookSaved') : !draft.id && embeddedResources.length
                     ? t('assistantChat.bookResources') : undefined}
                 evidence={evidence}
@@ -1054,6 +1286,40 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
                     onAttached={(lorebook) => applyResourceLorebook(lorebook, capture())}
                 />
             )}
+        </section>
+    )
+}
+
+/** The copilot's column beside the book, on a wide screen: the assistant panel is drawn into it. */
+/** The copilot's column: one row with its name and, at the end, its own buttons; then the copilot. */
+function CopilotColumn({ onHost, onActionsHost }: Omit<CreatorSideColumn, 'open'>) {
+    const { t } = useTranslation()
+    return (
+        <aside aria-label={t('creatorAids.side.assistant')} className="flex min-w-0 flex-col border-line max-xl:border-t xl:min-h-0 xl:border-l">
+            <div className="flex shrink-0 items-center gap-2 border-b border-line-faint pr-1.5 pl-4 pt-1">
+                <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 py-2.5 font-ui text-label font-semibold text-arcane-300">
+                    <Icon icon={Sparkles} size={14} />{t('creatorAids.side.assistant')}
+                </span>
+                <div ref={onActionsHost} className="flex shrink-0 items-center" />
+            </div>
+            <div ref={onHost} className="flex min-h-0 flex-1 flex-col" />
+        </aside>
+    )
+}
+
+/** One setting of the book: what it does on the left, with its usual name under it, and the control on the right. */
+function SettingRow({ label, term, description, htmlFor, error, children }: {
+    label: string; term?: string; description?: string; htmlFor?: string; error?: string; children: ReactNode
+}) {
+    return (
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 py-3">
+            <div className="font-ui text-body text-parchment-100">
+                {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}
+                {term && <span className="mt-0.5 block font-mono text-meta text-parchment-400">{term}</span>}
+                {description && <span className="mt-0.5 block font-ui text-caption text-parchment-300">{description}</span>}
+            </div>
+            <div>{children}</div>
+            {error && <p className="col-span-2 font-ui text-caption text-blood-300">{error}</p>}
         </div>
     )
 }

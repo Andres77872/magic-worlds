@@ -67,7 +67,7 @@ export const Queued: Story = { args: { images: view([{ job_id: 'img-1', status: 
 
 export const Generating: Story = { args: { images: view([{ job_id: 'img-1', status: 'in_progress', assets: [], aspect_ratio: '3:2' }]) } }
 
-/** Hover or focus the image for Details, Regenerate (with its cost) and Full size. */
+/** Hover or focus the image for Details, Regenerate and Full size. */
 export const Completed: Story = { args: { images: view([completed('img-1')]) } }
 
 function PagedImages() {

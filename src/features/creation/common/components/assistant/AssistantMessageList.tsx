@@ -51,8 +51,8 @@ function EmptyState({
     return (
         <div className="flex flex-col items-center gap-3 px-4 py-4 text-center [@media(min-height:720px)]:py-8">
             <IconTile icon={Sparkles} tone="arcane" size="md" className="[@media(max-height:680px)]:hidden" />
-            <h3 className="font-display text-[20px] font-semibold text-parchment-50">{title}</h3>
-            <p className="max-w-[280px] font-narrative text-[14px] leading-relaxed text-parchment-300">
+            <h3 className="font-display text-h3 font-semibold text-parchment-50">{title}</h3>
+            <p className="max-w-[280px] font-narrative text-label leading-relaxed text-parchment-300">
                 {description}
             </p>
             <div className="mt-1 flex w-full flex-col items-stretch gap-2">

@@ -12,7 +12,6 @@ import {
     Clapperboard,
     Globe,
     Hourglass,
-    ScrollText,
     Sunrise,
     Swords,
     Tags,
@@ -248,13 +247,6 @@ export function getAdventureFields(t: TFunction): CardFieldDefinition[] {
 
 export function getAdventureSections(t: TFunction): GuidedSectionDefinition[] {
     return [
-        {
-            id: 'scenario',
-            icon: ScrollText,
-            title: t('creation.adventure.sections.scenario.title'),
-            description: t('creation.adventure.sections.scenario.description'),
-            fieldIds: [],
-        },
         {
             id: 'opening',
             icon: Sunrise,

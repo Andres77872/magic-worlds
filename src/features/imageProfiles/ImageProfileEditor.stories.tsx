@@ -21,7 +21,7 @@ const meta = {
     tags: ['autodocs'],
     parameters: {
         layout: 'fullscreen',
-        docs: { description: { component: 'The image profile drawer: provider and catalog model, the model’s own settings (left on their defaults unless changed), the price for app profiles and custom provider fields that may not shadow a setting or a field the app sets.' } },
+        docs: { description: { component: 'The image profile drawer: provider and catalog model, the model’s own settings (left on their defaults unless changed), and custom provider fields that may not shadow a setting or a field the app sets.' } },
     },
     render: args => <EditorDemo {...args} />,
     argTypes: { catalog: { control: false }, draft: { control: false }, onSave: { action: 'save' }, onArchive: { action: 'archive' },
@@ -35,7 +35,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Root creates an app profile: the first catalog model, 1 credit per image. */
+/** Root creates an app profile: the first catalog model. */
 export const CreateAppProfile: Story = {}
 /** Root edits a GPT Image profile with quality raised to medium. */
 export const EditAppProfile: Story = { args: { mode: 'edit', draft: gptDraft, onArchive: () => {} } }

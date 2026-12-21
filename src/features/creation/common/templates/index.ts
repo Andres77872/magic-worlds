@@ -1,4 +1,3 @@
-/** Template gallery — the create-mode intro step for every creator. */
-export { TemplateCard, EmptyCardTile, type TemplateCardProps } from './TemplateCard'
-export { TemplateGallery, type TemplateGalleryProps } from './TemplateGallery'
+/** The create entry of every creator: its bar and its three ways in. */
 export { CreatorIntro, type CreatorIntroProps } from './CreatorIntro'
+export { CreatorEntry, type CreatorEntryProps } from './CreatorEntry'

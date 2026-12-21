@@ -36,7 +36,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'Identity and profile settings with account credit balances, activity and security controls.',
+                    'Identity and profile settings with promotions, activity and security controls.',
             },
         },
     },
@@ -54,7 +54,7 @@ const meta = {
         onTabChange: { control: false },
         initialTab: {
             control: 'inline-radio',
-            options: ['credits', 'usage', 'sharing', 'archived', 'account', 'security'],
+            options: ['promotions', 'usage', 'sharing', 'archived', 'account', 'security'],
             description: 'Section shown on first render (uncontrolled).',
         },
     },

@@ -1,14 +1,10 @@
 /**
- * Adventure templates — starting shapes for the create-mode gallery. Every
+ * Adventure templates — starting shapes offered on the create entry. Every
  * adventure is a promise about the first hour of play; templates activate the
  * guided fields that make that promise and install ghost examples.
  */
 import { Coffee, MoonStar, Search, Sword } from 'lucide-react'
 import type { CardTemplate } from '../common/engine'
-
-/** i18n keys for the gallery masthead — resolved at the AdventureCreator. */
-export const ADVENTURE_GALLERY_HEADING_KEY = 'creation.adventure.galleryHeading'
-export const ADVENTURE_GALLERY_SUBHEADING_KEY = 'creation.adventure.gallerySubheading'
 
 export const ADVENTURE_TEMPLATES: CardTemplate[] = [
     {

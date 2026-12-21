@@ -5,12 +5,16 @@
  * scene when they appear in the adventure chat. Matching happens server-side
  * and is case-insensitive, so stored case is irrelevant — we only trim, drop
  * empties, and dedupe case-insensitively here.
+ *
+ * One box, like a text field: the words already added sit inside it as chips,
+ * each with its own remove button, and the text box follows them.
  */
 
-import { useState, type KeyboardEvent } from 'react'
+import { useId, useState, type ComponentPropsWithRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import { Chip, Field, Icon, Input } from '@/ui/primitives'
+import { Field, Icon, cx } from '@/ui/primitives'
+import { useFieldContext } from '@/ui/primitives/fieldContext'
 
 export interface TriggersFieldProps {
     values: string[]
@@ -19,10 +23,29 @@ export interface TriggersFieldProps {
     draftValue?: string
     onDraftChange?: (value: string) => void
     label?: string
+    /** Under the box. An empty string leaves it out. */
     helper?: string
     placeholder?: string
     maxValues?: number
     limitReachedText?: string
+    /** The id of the text box, for a notice that sends the author back to it. */
+    inputId?: string
+    /** A word drawn in amber: one that works but is likely to misfire. */
+    warn?: (value: string) => boolean
+}
+
+/** The text box inside the chip box: no border of its own, wired to the Field's label and helper. */
+function BoxInput({ id, ...rest }: ComponentPropsWithRef<'input'>) {
+    const ctx = useFieldContext()
+    return (
+        <input
+            id={id ?? ctx?.id}
+            aria-invalid={ctx?.invalid || undefined}
+            aria-describedby={ctx?.describedById}
+            className="min-w-40 flex-1 bg-transparent px-1.5 py-1 font-ui text-body text-fg placeholder:text-fg-faint focus:outline-none disabled:cursor-not-allowed"
+            {...rest}
+        />
+    )
 }
 
 export function TriggersField({
@@ -35,8 +58,12 @@ export function TriggersField({
     placeholder,
     maxValues,
     limitReachedText,
+    inputId,
+    warn,
 }: TriggersFieldProps) {
     const { t } = useTranslation()
+    const ownId = useId()
+    const id = inputId ?? ownId
     const resolvedLabel = label ?? t('creation.common.triggers.label')
     const resolvedHelper = helper ?? t('creation.common.triggers.helper')
     const resolvedPlaceholder = placeholder ?? t('creation.common.triggers.placeholder')
@@ -72,30 +99,38 @@ export function TriggersField({
     }
 
     return (
-        <Field label={resolvedLabel} helper={limitReached && limitReachedText ? limitReachedText : resolvedHelper}>
-            {values.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-2">
-                    {values.map((trigger, index) => (
-                        <Chip
-                            key={`${trigger}-${index}`}
-                            active
+        <Field label={resolvedLabel} htmlFor={id} helper={(limitReached && limitReachedText ? limitReachedText : resolvedHelper) || undefined}>
+            <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface-raised p-1.5 transition-all hover:border-line-strong focus-within:border-ember-500 focus-within:shadow-input-focus">
+                {values.map((value, index) => (
+                    <span
+                        key={`${value}-${index}`}
+                        className={cx(
+                            'inline-flex max-w-full items-center gap-1 rounded-full border bg-ink-600 py-1 pl-3 pr-1 font-ui text-caption font-medium',
+                            warn?.(value) ? 'border-amber-500/55 text-amber-500' : 'border-parchment-50/[.08] text-parchment-200',
+                        )}
+                    >
+                        <span className="min-w-0 truncate">{value}</span>
+                        <button
+                            type="button"
                             onClick={() => remove(index)}
-                            title={t('creation.common.triggers.removeTrigger')}
-                            icon={<Icon icon={X} size={13} />}
+                            aria-label={t('creatorAids.triggers.remove', { value })}
+                            title={t('creatorAids.triggers.remove', { value })}
+                            className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-parchment-400 transition-colors hover:bg-parchment-50/10 hover:text-parchment-50 disabled:cursor-not-allowed"
                         >
-                            {trigger}
-                        </Chip>
-                    ))}
-                </div>
-            )}
-            <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onBlur={() => commit(draft)}
-                placeholder={resolvedPlaceholder}
-                disabled={limitReached}
-            />
+                            <Icon icon={X} size={12} />
+                        </button>
+                    </span>
+                ))}
+                <BoxInput
+                    id={id}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    onBlur={() => commit(draft)}
+                    placeholder={resolvedPlaceholder}
+                    disabled={limitReached}
+                />
+            </div>
         </Field>
     )
 }

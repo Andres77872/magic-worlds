@@ -359,16 +359,30 @@ describe('NotificationsPage', () => {
         expect(screen.queryByText('0 unread')).toBeNull()
     })
 
+    it('opens a promotion from a localized notice without exposing server billing copy', async () => {
+        listedItems = [notification({ type: 'credit_grant_available', category: 'promo', title: 'Credits available',
+            body: '30 credits are available to claim.', action_label: 'Claim credits', action_url: '/#/profile?claimEmailCredits=1' })]
+        render(<NotificationsPage />)
+        const open = await screen.findByRole('button', { name: /Email promotions/ })
+        expect(open).not.toHaveAccessibleName(/credit/i)
+        expect(open).not.toHaveTextContent(/credit/i)
+        fireEvent.click(open)
+        expect(setPage).toHaveBeenCalledWith('profile', { hash: '#/profile?claimEmailCredits=1' })
+    })
+
     it('marks every notification read and updates the visible state', async () => {
         listedItems = [
             notification(),
-            notification({ notification_id: 2, title: 'Credits added', category: 'credits' }),
+            notification({ notification_id: 2, title: 'Credits added', type: 'credits_added', category: 'billing',
+                body: '30 promotional credits were added to your balance.', action_label: 'View credits' }),
         ]
         serverUnreadCount = 2
         vi.mocked(apiService.markAllNotificationsRead).mockResolvedValue({ updated: 2 })
 
         render(<NotificationsPage />)
-        expect(await screen.findByText('Credits added')).toBeInTheDocument()
+        expect(await screen.findByText('The promotion is active on your account.')).toBeVisible()
+        expect(document.body).not.toHaveTextContent(/credits/i)
+        expect(screen.queryByRole('button', { name: /credits/i })).toBeNull()
 
         fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }))
 

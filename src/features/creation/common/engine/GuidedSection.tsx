@@ -24,9 +24,11 @@ export interface GuidedSectionProps {
     footer?: ReactNode
     /** Right-aligned header slot, passed through to StudioSection. */
     right?: ReactNode
+    /** Only the rows and the palette, for a host that already shows the section's title (a collapsible row). */
+    bare?: boolean
 }
 
-export function GuidedSection({ section, guided, children, footer, right }: GuidedSectionProps) {
+export function GuidedSection({ section, guided, children, footer, right, bare = false }: GuidedSectionProps) {
     const { t } = useTranslation()
     const [pendingRemove, setPendingRemove] = useState<CardFieldDefinition | null>(null)
 
@@ -41,15 +43,8 @@ export function GuidedSection({ section, guided, children, footer, right }: Guid
         else guided.removeField(field.id)
     }
 
-    return (
-        <StudioSection
-            id={section.id}
-            icon={section.icon}
-            tone={section.tone}
-            title={section.title}
-            description={section.description}
-            right={right}
-        >
+    const body = (
+        <>
             {children}
             {active.map((field) => (
                 <GuidedFieldRow
@@ -77,6 +72,21 @@ export function GuidedSection({ section, guided, children, footer, right }: Guid
                 }}
                 onCancel={() => setPendingRemove(null)}
             />
+        </>
+    )
+
+    if (bare) return <div className="flex flex-col gap-5">{body}</div>
+
+    return (
+        <StudioSection
+            id={section.id}
+            icon={section.icon}
+            tone={section.tone}
+            title={section.title}
+            description={section.description}
+            right={right}
+        >
+            {body}
         </StudioSection>
     )
 }

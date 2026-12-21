@@ -42,18 +42,11 @@ export const States: Story = {
     ),
 }
 
-/**
- * The ElevenLabs Studio and editor's preview errors with their 05 §6.4 action:
- * "Not enough credits" links to the credits page (the editor opens it in a
- * new tab), a 409 `voice_unavailable` offers "Pick another voice". The daily
- * limit renders nothing here (the hint above says it).
- */
 export const ProblemNotices: Story = {
     parameters: { controls: { disable: true } },
     render: () => (
         <div className="flex w-[480px] flex-col gap-4">
             <PreviewProblemNotice problem="noCredits" />
-            <PreviewProblemNotice problem="noCredits" creditsInNewTab />
             <PreviewProblemNotice problem="voiceUnavailable" onPickVoice={fn()} />
             <PreviewProblemNotice problem="rateLimited" />
             <PreviewProblemNotice problem="unavailable" />

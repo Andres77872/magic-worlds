@@ -35,12 +35,12 @@ export function CastMemberCard({ name, race, description, selected, onToggle, ba
             <Avatar name={name} size={40} ring={selected ? 'ember' : 'none'} />
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 truncate font-display text-[15px] font-semibold text-parchment-50">{name}</span>
+                    <span className="min-w-0 truncate font-display text-body font-semibold text-parchment-50">{name}</span>
                     {race && <Tag className="capitalize">{race}</Tag>}
                     {badge}
                 </div>
                 {description && (
-                    <p className="mt-0.5 line-clamp-2 font-narrative text-xs leading-snug text-parchment-400">{description}</p>
+                    <p className="mt-0.5 line-clamp-2 font-narrative text-caption leading-snug text-parchment-400">{description}</p>
                 )}
             </div>
             <SelectionCheck selected={selected} className="mt-0.5" />
@@ -55,7 +55,7 @@ export function NoneOption({ label, selected, onSelect }: { label: string; selec
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-600 text-parchment-400">
                 <Icon icon={Ban} size={18} />
             </span>
-            <span className="flex-1 font-ui text-[14px] font-medium text-parchment-200">{label}</span>
+            <span className="flex-1 font-ui text-label font-medium text-parchment-200">{label}</span>
             <SelectionCheck selected={selected} />
         </button>
     )
@@ -64,7 +64,7 @@ export function NoneOption({ label, selected, onSelect }: { label: string; selec
 /** Lightweight loading row shown while the library is still loading. */
 export function SelectorLoading({ text }: { text: string }) {
     return (
-        <div className="rounded-xl border border-parchment-50/10 bg-ink-700 px-4 py-6 text-center font-narrative text-sm italic text-parchment-400">
+        <div className="rounded-xl border border-parchment-50/10 bg-ink-700 px-4 py-6 text-center font-narrative text-label italic text-parchment-400">
             {text}
         </div>
     )

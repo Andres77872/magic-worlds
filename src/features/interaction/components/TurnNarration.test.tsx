@@ -314,6 +314,13 @@ describe('TurnNarration single clip', () => {
         expect(container).toBeEmptyDOMElement()
     })
 
+    it('announces the daily limit instead of a raw receipt error on the retry button', () => {
+        render(<TurnNarration status="failed" canRequest onRequest={vi.fn()}
+            error={{ category: 'quota_exceeded', code: 'CREDIT_DAY_EXHAUSTED', detail: 'Insufficient credits.' }} />)
+        const retry = screen.getByRole('button', { name: /remaining daily limit/ })
+        expect(retry).not.toHaveAccessibleName(/credit/i)
+    })
+
     it('uses known error copy and opens the attestation for an attest refusal', () => {
         const onAttest = vi.fn()
         const { rerender } = render(

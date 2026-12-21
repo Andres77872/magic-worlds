@@ -82,7 +82,7 @@ export function EntityPreviewCard({
                             </div>
                         )}
                         {description?.trim() && (
-                            <p className="line-clamp-3 font-narrative text-sm leading-normal text-parchment-400">
+                            <p className="line-clamp-3 font-narrative text-label leading-normal text-parchment-400">
                                 {description}
                             </p>
                         )}
@@ -98,7 +98,7 @@ export function EntityPreviewCard({
                         )}
                     </div>
                 ) : (
-                    <p className="font-narrative text-sm italic text-parchment-400">
+                    <p className="font-narrative text-label italic text-parchment-400">
                         {t('creation.common.entityPreview.placeholder')}
                     </p>
                 )}

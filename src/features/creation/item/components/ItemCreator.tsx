@@ -1,15 +1,19 @@
 /**
- * Item creator — a guided "Creator Studio" for playable objects: create mode
- * opens on a template gallery (artifact, key, clue, equipment, consumable),
- * then a two-pane editor where guided fields answer the two questions that
- * matter — what can the player do with it, and what changes when they do.
- * The API payload is unchanged.
+ * Item creator — a playable object: what can the player do with it, and what
+ * changes when they do. Create mode opens on three ways in (have the card
+ * written from a sentence, start blank, start from a template). The editor then
+ * shows the essentials — a name and a description are enough to create the
+ * item — over a list of optional categories that stay closed until opened. A
+ * recommended category the author does not use can be hidden and brought back,
+ * and categories of their own are rows of the same list. The API payload is
+ * unchanged.
  */
 
 import type { FormEvent, KeyboardEvent } from 'react'
 import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Gem } from 'lucide-react'
+import { Plus, Save } from 'lucide-react'
 import type { Item } from '@/shared'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
@@ -18,17 +22,16 @@ import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { ItemCardResponse } from '@/shared/types/aiCard.types'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
-import { Button, Eyebrow, Icon, SuggestInput } from '@/ui/primitives'
+import { Badge, Button, Callout, Chip, Icon, SuggestInput } from '@/ui/primitives'
 import {
     CreatorStudio,
-    StudioSection,
-    StudioSectionNav,
+    CreatorEssentials,
+    CategoryRowGrid,
     StudioPreviewDock,
-    SuggestedAttributes,
+    CardDepthHeader,
     CreatorField,
     CreatorInput,
     CreatorTextarea,
-    AttributeManager,
     AssistantChatbot,
     cardAssistantAdapter,
     SavedCardGenerator,
@@ -44,41 +47,45 @@ import {
     CreationDestination,
     OrganizationWarningNotice,
     ReadOnlyFieldset,
-    type StudioNavItem,
-    type AttributePreset,
+    guidedInput,
+    toReviewItems,
+    useCategoryRows,
+    RestoredCopyNotice,
+    useGeneratedCardDiscard,
+    useAssistantColumn,
 } from '../../common/components'
 import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
-    GuidedSection,
     UseExampleLink,
+    savedNameOwners,
     useCardDraft,
     isDraftChanged,
+    reviewCard,
     useCardEditorRoute,
     useCreatorWorkspace,
+    cardMinimumErrorKey,
+    cardMinimumField,
     workspaceSaveErrorKey,
     useDirtyPayload,
     useGuidedCard,
+    useNewCardJournal,
     type CardTemplate,
 } from '../../common/engine'
-import { buildCardEditHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
-import { CreatorIntro, TemplateGallery } from '../../common/templates'
+import { CreatorEntry, CreatorIntro } from '../../common/templates'
 import { getItemFields, getItemRarityOptions, getItemSections, getItemTypeOptions } from '../fields'
-import { ITEM_GALLERY_HEADING_KEY, ITEM_GALLERY_SUBHEADING_KEY, ITEM_TEMPLATES } from '../templates'
+import { ITEM_TEMPLATES } from '../templates'
+import { itemDepth, itemReview, type ItemNextStep } from '../itemDepth'
 import { ItemPreviewCard } from './ItemPreviewCard'
 
-// Bearer/Condition/Secret/Hook from the old presets are guided fields now;
-// existing cards' rows still hydrate into Traits unchanged.
-const TRAIT_PRESETS: AttributePreset[] = [
-    { key: 'Material' },
-    { key: 'Charges' },
-    { key: 'Weight' },
-    { key: 'Inscription' },
-]
+/** The recommended categories under the essentials. Each is a row that stays closed until opened. */
+type ItemRow = 'effects' | 'limits' | 'whereabouts' | 'story' | 'media' | 'triggers'
 
 const FORM_ID = 'item-form'
+const NO_DEFAULT_CATEGORIES: AttributeCategory[] = []
 
 const DESCRIPTION_GHOST =
     'A brass compass whose needle ignores north and points instead to whatever its bearer has lost. The glass is cracked; the needle never trembles.'
@@ -112,10 +119,12 @@ function toItem(card: ItemCardResponse): Item {
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function ItemCreator() {
     const { workspaceEpoch } = useWorkspace()
-    return <ItemCreatorForm key={workspaceEpoch} />
+    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    const [formEpoch, setFormEpoch] = useState(0)
+    return <ItemCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
 
-function ItemCreatorForm() {
+function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const { t } = useTranslation()
     const { goBack, cardEdit, replaceHash } = useNavigation()
     const { editingItem, setEditingItem, loadData } = useData()
@@ -123,12 +132,6 @@ function ItemCreatorForm() {
     // Workspace R1: new cards save to the captured origin; existing ones stay in their own workspace.
     const creator = useCreatorWorkspace(editingItem)
     const routeHasId = cardEdit?.cardType === 'item' && Boolean(cardEdit.cardId)
-
-    // One minimal default category; `id`/`name` are saved-card data; description is display copy.
-    const defaultCategories = useMemo<AttributeCategory[]>(
-        () => [{ id: 'traits', name: 'Traits', type: 'detail', description: t('creation.item.traitsCategory.description') }],
-        [t],
-    )
 
     const itemFields = useMemo(() => getItemFields(t), [t])
     const itemSections = useMemo(() => getItemSections(t), [t])
@@ -150,20 +153,27 @@ function ItemCreatorForm() {
     const [themeSongUrl, setThemeSongUrl] = useState<string | undefined>(editingItem?.theme_song_url)
     const savedIdRef = useRef<string | null>(editingItem?.id ?? null)
     const [assistantHost, setAssistantHost] = useState<HTMLDivElement | null>(null)
+    const column = useAssistantColumn()
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
     const [assistantApplied, setAssistantApplied] = useState(false)
+    // The card the AI created in this visit: it is already saved, so it can be discarded.
+    const [generatedId, setGeneratedId] = useState<string | null>(null)
     // Requested initial collections deleted while a generated card was saved (normally empty).
     const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingItem ? null : undefined)
 
+    // No built-in free-form category: traits the author adds are categories of their own, and
+    // a stored "Traits" group opens as one.
     const guided = useGuidedCard({
         fields: itemFields,
-        defaults: defaultCategories,
+        defaults: NO_DEFAULT_CATEGORIES,
         entity: editingItem,
     })
+    // An alias is rarely needed, so its field waits behind a chip until asked for.
+    const [aliasRevealed, setAliasRevealed] = useState(false)
 
     // Per-field blur tracking gives early feedback; submit (`touched`) still
     // flags every untouched required field at once.
@@ -171,23 +181,32 @@ function ItemCreatorForm() {
     const markFieldTouched = (field: 'name' | 'description') =>
         setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
 
+    // A new item needs a name and a description. An item that already exists may have been
+    // saved without a description: it gets a nudge, never a refusal.
     const nameError = (touched || touchedFields.name) && !name.trim() ? t('creation.item.validation.nameRequired') : undefined
-    const descriptionError = (touched || touchedFields.description) && !description.trim() ? t('creation.item.validation.descriptionRequired') : undefined
-
-    const traitKeys = useMemo(
-        () => (guided.attributes['traits'] || []).map((row) => row.key.toLowerCase()),
-        [guided.attributes],
-    )
-
-    const navItems = useMemo<StudioNavItem[]>(
-        () => itemSections.map((section) => ({ id: section.id, label: String(section.title), icon: section.icon! })),
-        [itemSections],
-    )
+    const descriptionError = !editingItem && (touched || touchedFields.description) && !description.trim()
+        ? t('creation.item.validation.descriptionRequired')
+        : undefined
 
     const sectionById = useMemo(() => Object.fromEntries(itemSections.map((s) => [s.id, s])), [itemSections])
 
+    // The names the built-in categories save under, each with the row title the author sees.
+    const nameOwners = useMemo(() => savedNameOwners(itemFields, itemSections, NO_DEFAULT_CATEGORIES, ''), [itemFields, itemSections])
+
+    const formRef = useRef<HTMLFormElement>(null)
+    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
+    const rows = useCategoryRows({
+        cardType: 'item',
+        formRef,
+        guided,
+        fields: itemFields,
+        nameOwners,
+        readOnly: creator.readOnly,
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     /** Re-seed the form fields from a card body (published, draft, or restored version). */
-    const hydrateFromCardBody = (card: ItemCardResponse) => {
+    const hydrateFromCardBody = (card: ItemCardResponse, { keepDirty = false }: { keepDirty?: boolean } = {}) => {
         setName(card.name ?? '')
         setAlias(card.alias ?? '')
         setType(card.type ?? '')
@@ -202,8 +221,9 @@ function ItemCreatorForm() {
         setImageUrl(card.image_url)
         setThemeSongUrl(card.theme_song_url)
         guided.hydrateFrom(card, { preserveActive: true })
-        // The hydrated body is the persisted state — re-baseline dirty tracking.
-        markClean()
+        // The hydrated body is the persisted state — re-baseline dirty tracking. A body that was
+        // never saved (what the author had written before a reload) stays unsaved work.
+        if (!keepDirty) markClean()
     }
 
     // Deep-link / refresh: when the URL carries `?card=<id>` but no card is in memory, fetch it and
@@ -220,7 +240,6 @@ function ItemCreatorForm() {
         onDraftLoaded: (body) => hydrateFromCardBody(body as unknown as ItemCardResponse),
         workspaceId: creator.cardWorkspaceId,
     })
-    const [draftToast, setDraftToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
 
     const buildPayload = () => ({
         name,
@@ -241,7 +260,22 @@ function ItemCreatorForm() {
 
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
-    const { dirty, markClean } = useDirtyPayload(JSON.stringify(buildPayload()))
+    const payloadJson = JSON.stringify(buildPayload())
+    const { dirty, markClean } = useDirtyPayload(payloadJson)
+    // A card that does not exist yet is kept in the tab, so a reload brings it back.
+    const journal = useNewCardJournal({
+        cardType: 'item',
+        workspaceId: creator.origin?.workspaceId ?? null,
+        active: !editingItem && !routeHasId && !bootstrapping,
+        dirty,
+        payload: payloadJson,
+        form: { template: template?.id ?? null },
+        onRestore: (copy) => {
+            hydrateFromCardBody(copy.payload as unknown as ItemCardResponse, { keepDirty: true })
+            setTemplate(ITEM_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+        },
+        onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
+    })
     const guard = useUnsavedChangesGuard({ when: dirty })
 
     const ensureSaved = async (): Promise<string> => {
@@ -251,7 +285,7 @@ function ItemCreatorForm() {
             openLoginModal()
             throw new Error(t('creation.item.validation.loginToContinue'))
         }
-        if (!name.trim() || !description.trim()) {
+        if (!name.trim() || (!editingItem && !description.trim())) {
             setTouched(true)
             throw new Error(t('creation.item.validation.nameAndDescriptionForMedia'))
         }
@@ -302,9 +336,9 @@ function ItemCreatorForm() {
         }
     }
 
+    // Portrait + theme generators, inside the "Portrait and theme" row.
     const mediaPanel = (
         <MediaStudioSection
-            layout="compact"
             cardType="item"
             noun="item"
             template={{
@@ -340,7 +374,11 @@ function ItemCreatorForm() {
             return
         }
         setTouched(true)
-        if (!name.trim() || !description.trim()) return
+        const nameGiven = Boolean(name.trim())
+        if (!nameGiven || (!editingItem && !description.trim())) {
+            rows.goToField(nameGiven ? '#item-description' : '#item-name')
+            return
+        }
 
         setIsSubmitting(true)
         setSaveError(null)
@@ -386,8 +424,13 @@ function ItemCreatorForm() {
             console.error(`Failed to ${editingItem ? 'save draft for' : 'create'} item:`, error)
             const transient = error instanceof ApiError && error.isTransient
             const workspaceError = workspaceSaveErrorKey(error)
+            // The server refused the new card for a blank name or description: say which and go there.
+            const missing = cardMinimumField(error)
+            if (missing) rows.goToField(`#item-${missing}`)
             setSaveError(
-                workspaceError
+                missing
+                    ? t(cardMinimumErrorKey(missing))
+                    : workspaceError
                     ? t(workspaceError)
                     : transient
                     ? t('creation.item.save.transient')
@@ -408,6 +451,7 @@ function ItemCreatorForm() {
         setOrganizationWarnings(meta?.organizationWarnings ?? [])
         setEditingItem(applied)
         const newId = card.id || card.uuid || null
+        if (!editingItem) setGeneratedId(newId)
         savedIdRef.current = newId
         if (newId) replaceHash(buildCardEditHash('item', newId))
         // An edit of the saved card went into its draft: hold that draft's stamp, or the next
@@ -432,6 +476,27 @@ function ItemCreatorForm() {
         }
     }
 
+    const discard = useGeneratedCardDiscard({
+        cardId: generatedId && generatedId === editingItem?.id && !draft.isHistorical ? generatedId : null,
+        cardName: name.trim() || t('creation.item.untitled'),
+        readOnly: creator.readOnly,
+        deleteCard: (id) => creator.cardClient().deleteItem(id),
+        onDiscarded: () => {
+            setEditingItem(null)
+            // The card is gone: nothing here is left to lose, and its address goes with it.
+            guard.skip(() => replaceHash(pageHash('item')))
+            void loadData({ silent: true })
+            onStartOver()
+        },
+        onError: (message) => setDraftToast({ tone: 'error', message }),
+    })
+    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
+    const startOver = () =>
+        guard.confirm(() => {
+            journal.clear()
+            onStartOver()
+        })
+
     const handleBack = () => {
         guard.confirm(() => {
             setEditingItem(null)
@@ -440,7 +505,7 @@ function ItemCreatorForm() {
         })
     }
 
-    /** Back from the form: to the gallery while creating, to the library otherwise. */
+    /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingItem && template !== undefined) {
             setTemplate(undefined)
@@ -459,10 +524,103 @@ function ItemCreatorForm() {
     }
 
     const firstClass = template?.firstClassExamples ?? {}
+    const aliasVisible = Boolean(alias?.trim()) || aliasRevealed
 
+    const depthFacts = {
+        name,
+        description,
+        effectCount: effects.length,
+        limitationCount: limitations.length,
+        triggerCount: triggers.length,
+        values: guided.values,
+    }
+    const depth = itemDepth(depthFacts)
+    const stepActions: Record<ItemNextStep, (() => void) | undefined> = {
+        name: () => rows.goToField('#item-name'),
+        description: () => rows.goToField('#item-description'),
+        describeMore: () => rows.goToField('#item-description'),
+        effect: () => rows.goToField('#item-effects input', 'effects'),
+        use: () => rows.goToField(guidedInput('use.how'), 'limits', 'use.how'),
+        limit: () => rows.goToField(guidedInput('use.cost'), 'limits', 'use.cost'),
+        whereabouts: () => rows.goToField(guidedInput('whereabouts.owner'), 'whereabouts', 'whereabouts.owner'),
+        done: undefined,
+    }
+    // The review gathers what the card is missing. Each fix takes the author to the field, like the next step.
+    const review = toReviewItems(
+        t,
+        reviewCard({ name, description, triggers, categories: rows.ownCategories() }, itemReview(depthFacts)),
+        {
+            noName: stepActions.name,
+            noDescription: stepActions.description,
+            shortDescription: stepActions.describeMore,
+            broadTrigger: (finding) => setTriggers((current) => current.filter((trigger) => trigger !== finding.ref)),
+            noEffects: stepActions.effect,
+            noLimits: stepActions.limit,
+            emptyCategory: (finding) => rows.goToCategory(finding.ref ?? ''),
+            emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
+        },
+        { what: 'description', readOnly: creator.readOnly },
+    )
+
+    const { sectionHasData } = rows
+    const { row: depthRow, guidedRow, tail: categoryTail } = rows.list<ItemRow>({
+        order: ['effects', 'limits', 'whereabouts', 'story', 'media', 'triggers'],
+        titles: {
+            effects: sectionById['effects'].title,
+            limits: sectionById['limits'].title,
+            whereabouts: sectionById['whereabouts'].title,
+            story: sectionById['story'].title,
+            media: t('creation.item.depth.rows.media.title'),
+            triggers: sectionById['triggers'].title,
+        },
+        // A category that holds something is never hidden, so each row says whether it does.
+        hasData: {
+            effects: effects.length > 0,
+            limits: sectionHasData(sectionById['limits']) || requirements.length > 0 || limitations.length > 0,
+            whereabouts: sectionHasData(sectionById['whereabouts']),
+            story: sectionHasData(sectionById['story']) || Boolean(origin?.trim() || value?.trim()),
+            media: Boolean(imageUrl || themeSongUrl),
+            triggers: triggers.length > 0,
+        },
+    })
+
+    // A new item is created from the essentials alone, so its create row sits right under them.
+    const formActions = (
+        <FormActions
+            hint={t('creatorAids.essentials.cta.item')}
+            submitLabel={t('creation.item.actions.createItem')}
+            isSubmitting={isSubmitting}
+            disabled={draft.isHistorical || creator.readOnly}
+            error={saveError}
+        />
+    )
+    const draftControls = (part: 'status' | 'actions') => (
+        <CardDraftControls
+            part={part}
+            cardType="item"
+            cardId={editingItem?.id ?? null}
+            cardName={name.trim() || t('creation.item.untitled')}
+            draft={draft}
+            onHydrate={(body) => hydrateFromCardBody(body as unknown as ItemCardResponse)}
+            onDraftSaved={(body) => markClean(JSON.stringify(body))}
+            onPublished={() => {
+                void loadData({ silent: true })
+            }}
+            disabled={isSubmitting}
+            workspaceId={creator.cardWorkspaceId}
+            readOnly={creator.readOnly}
+        />
+    )
+    const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
+
+    // The entry has no column: the assistant opens over the page there.
+    const onEntry = template === undefined && !editingItem && !routeHasId
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
+            sideHost={onEntry ? undefined : column.sideHost}
+            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
+            onOpenChange={column.onOpenChange}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
@@ -482,7 +640,7 @@ function ItemCreatorForm() {
     )
 
     // Deep-link / refresh: while the card behind `?card=<id>` loads, show a spinner instead of
-    // flashing the "create" template gallery (its useState mounted empty before the fetch lands).
+    // flashing the "create" entry (its useState mounted empty before the fetch lands).
     if (bootstrapping || (routeHasId && !editingItem)) {
         return (
             <div className="flex min-h-full flex-1 items-center justify-center">
@@ -492,30 +650,35 @@ function ItemCreatorForm() {
     }
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
-    // gallery → form transition never remounts an in-flight conversation.
-    // The template gallery is the true "create" entry — only when there's no card and no route id.
-    if (template === undefined && !editingItem && !routeHasId) {
+    // entry → form transition never remounts an in-flight conversation.
+    // The entry (three ways in) shows only when there's no card and no route id.
+    if (onEntry) {
         return (
             <>
-                <CreatorIntro assistantRef={setAssistantHost} title={t('creation.item.createTitle')} icon={<Icon icon={Gem} size={28} />} onBack={handleBack} destination={<CreationDestination origin={creator.origin} />}>
-                    <TemplateGallery
+                <CreatorIntro assistantRef={setAssistantHost} title={t('creatorAids.bar.newTitle.item')} onBack={handleBack} destination={destination}>
+                    <CreatorEntry
+                        heading={t('creatorAids.entry.question.item')}
+                        subheading={t('creatorAids.entry.sub.item')}
+                        generator={
+                            <ReadOnlyFieldset disabled={creator.readOnly}>
+                                <SavedCardGenerator
+                                    className=""
+                                    cardType="item"
+                                    label={t('creatorAids.entry.question.item')}
+                                    example={t('creatorAids.entry.example.item')}
+                                    generate={(description, options) => creator.newCardClient().createItemAI(description, options)}
+                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
+                                    isAuthenticated={isAuthenticated}
+                                    onAuthRequired={openLoginModal}
+                                />
+                            </ReadOnlyFieldset>
+                        }
+                        // Blank keeps the standard fields ready inside their rows; nothing is filled in.
+                        onBlank={() => setTemplate(null)}
+                        blankHint={t('creation.item.entry.blankHint')}
                         templates={ITEM_TEMPLATES}
-                        fields={itemFields}
-                        noun="item"
-                        heading={t(ITEM_GALLERY_HEADING_KEY)}
-                        subheading={t(ITEM_GALLERY_SUBHEADING_KEY)}
                         onPick={pickTemplate}
-                        onSkip={() => setTemplate(null)}
                     />
-                    <ReadOnlyFieldset disabled={creator.readOnly}>
-                        <SavedCardGenerator
-                            cardType="item"
-                            generate={(description, options) => creator.newCardClient().createItemAI(description, options)}
-                            onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                            isAuthenticated={isAuthenticated}
-                            onAuthRequired={openLoginModal}
-                        />
-                    </ReadOnlyFieldset>
                 </CreatorIntro>
                 {chatbot}
                 <ConfirmDialog
@@ -534,46 +697,33 @@ function ItemCreatorForm() {
         <>
         <CreatorStudio
             assistantRef={setAssistantHost}
-            title={editingItem ? t('creation.item.editTitle') : t('creation.item.createTitle')}
-            icon={<Icon icon={Gem} size={28} />}
+            side={column.side}
+            title={editingItem ? name.trim() || t('creation.item.editTitle') : t('creatorAids.bar.newTitle.item')}
             onBack={handleStudioBack}
             isLoading={isSubmitting}
-            destination={editingItem ? undefined : <CreationDestination origin={creator.origin} />}
-            nav={<StudioSectionNav items={navItems} />}
-            headerActions={
+            status={editingItem ? draftControls('status') : <>
+                <Badge tone="neutral">{t('creatorAids.bar.unsaved')}</Badge>
+                {destination}
+            </>}
+            headerActions={editingItem && (
                 <>
-                    <Button variant="primary" type="submit" form={FORM_ID} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
-                        {isSubmitting
-                            ? t('creation.common.formActions.saving')
-                            : editingItem
-                              ? t('cardVersions.draft.saveButton')
-                              : t('creation.item.create')}
+                    {/* A new item is created from the row under its essentials; a saved one saves its draft here. */}
+                    <Button variant={draft.hasDraft ? 'secondary' : 'primary'} size="sm" className="min-h-11" type="submit" form={FORM_ID}
+                        iconLeft={<Icon icon={Save} size={16} />} disabled={isSubmitting || draft.isHistorical || creator.readOnly}>
+                        {isSubmitting ? t('creation.common.formActions.saving') : t('cardVersions.draft.saveButton')}
                     </Button>
-                    <CardDraftControls
-                        cardType="item"
-                        cardId={editingItem?.id ?? null}
-                        cardName={name.trim() || t('creation.item.untitled')}
-                        draft={draft}
-                        onHydrate={(body) => hydrateFromCardBody(body as unknown as ItemCardResponse)}
-                        onDraftSaved={(body) => markClean(JSON.stringify(body))}
-                        onPublished={() => {
-                            void loadData({ silent: true })
-                        }}
-                        disabled={isSubmitting}
-                        workspaceId={creator.cardWorkspaceId}
-                        readOnly={creator.readOnly}
-                    />
+                    {draftControls('actions')}
                 </>
-            }
+            )}
+            notices={editingItem && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
             preview={
                 <StudioPreviewDock
-                    notice={assistantApplied || organizationWarnings.length > 0 ? (
+                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
                         <>
-                            {assistantApplied && <GeneratedDraftNotice noun="item" />}
+                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="item" />}
                             <OrganizationWarningNotice warnings={organizationWarnings} />
                         </>
                     ) : undefined}
-                    footer={mediaPanel}
                 >
                     <ItemPreviewCard
                         name={name}
@@ -588,9 +738,9 @@ function ItemCreatorForm() {
                 </StudioPreviewDock>
             }
         >
-            <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-6" onKeyDown={handleKeyDown}>
+            <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
                 {/* Archived workspace: every field and in-form action is read-only. */}
-                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-6">
+                <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
                         <HistoricalVersionBanner
                             versionNumber={draft.viewingVersionNumber}
@@ -598,50 +748,56 @@ function ItemCreatorForm() {
                             busy={draft.busy}
                         />
                     )}
-                    <StudioSection
-                        id={sectionById['identity'].id}
-                        icon={sectionById['identity'].icon}
-                        title={sectionById['identity'].title}
-                        description={sectionById['identity'].description}
-                    >
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <CreatorField
-                                label={t('creation.item.fieldsForm.nameLabel')}
-                                htmlFor="item-name"
-                                required
-                                error={nameError}
-                                tooltip={t('creation.item.fieldsForm.nameTooltip')}
-                            >
-                                <CreatorInput
-                                    id="item-name"
-                                    value={name}
-                                    onChange={setName}
-                                    onBlur={() => markFieldTouched('name')}
-                                    autoFocus
-                                    className="font-display text-xl font-medium"
-                                    placeholder={firstClass.name ?? t('creation.item.fieldsForm.namePlaceholder')}
-                                />
-                            </CreatorField>
+                    {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
+                    {discard.notice}
+                    <CreatorEssentials>
+                        <CreatorField
+                            label={t('creation.item.fieldsForm.nameLabel')}
+                            htmlFor="item-name"
+                            requirement="required"
+                            error={nameError}
+                        >
+                            <CreatorInput
+                                id="item-name"
+                                value={name}
+                                onChange={setName}
+                                onBlur={() => markFieldTouched('name')}
+                                autoFocus
+                                placeholder={firstClass.name ?? t('creation.item.fieldsForm.namePlaceholder')}
+                            />
+                        </CreatorField>
 
-                            <CreatorField
-                                label={t('creation.item.fieldsForm.aliasLabel')}
-                                htmlFor="item-alias"
-                                tooltip={t('creation.item.fieldsForm.aliasTooltip')}
-                            >
-                                <CreatorInput
-                                    id="item-alias"
-                                    value={alias ?? ''}
-                                    onChange={setAlias}
-                                    placeholder={t('creation.item.fieldsForm.aliasPlaceholder')}
-                                />
-                            </CreatorField>
-                        </div>
+                        <CreatorField
+                            label={t('creation.item.fieldsForm.descriptionLabel')}
+                            htmlFor="item-description"
+                            requirement={editingItem ? undefined : 'requiredFeminine'}
+                            error={descriptionError}
+                        >
+                            <CreatorTextarea
+                                id="item-description"
+                                value={description}
+                                onChange={setDescription}
+                                onBlur={() => markFieldTouched('description')}
+                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
+                                rows={3}
+                                className="font-narrative! text-body"
+                            />
+                            <UseExampleLink
+                                value={description}
+                                hint={firstClass.description ?? DESCRIPTION_GHOST}
+                                onUse={setDescription}
+                            />
+                            {editingItem && !description.trim() && (
+                                <QualityHint>{t('creation.item.qualityHint.noDescription')}</QualityHint>
+                            )}
+                        </CreatorField>
 
+                        {/* Optional: an item saves without a type or a rarity. */}
                         <div className="grid gap-4 sm:grid-cols-2">
                             <CreatorField
                                 label={t('creation.item.fieldsForm.typeLabel')}
                                 htmlFor="item-type"
-                                tooltip={t('creation.item.fieldsForm.typeTooltip')}
+                                requirement="optional"
                             >
                                 <SuggestInput
                                     id="item-type"
@@ -655,7 +811,7 @@ function ItemCreatorForm() {
                             <CreatorField
                                 label={t('creation.item.fieldsForm.rarityLabel')}
                                 htmlFor="item-rarity"
-                                tooltip={t('creation.item.fieldsForm.rarityTooltip')}
+                                requirement="optional"
                             >
                                 <SuggestInput
                                     id="item-rarity"
@@ -666,173 +822,182 @@ function ItemCreatorForm() {
                                 />
                             </CreatorField>
                         </div>
-                    </StudioSection>
 
-                    <StudioSection
-                        id={sectionById['overview'].id}
-                        icon={sectionById['overview'].icon}
-                        title={sectionById['overview'].title}
-                        description={sectionById['overview'].description}
-                    >
-                        <CreatorField
-                            label={t('creation.item.fieldsForm.descriptionLabel')}
-                            htmlFor="item-description"
-                            required
-                            error={descriptionError}
-                            tooltip={t('creation.item.fieldsForm.descriptionTooltip')}
-                        >
-                            <CreatorTextarea
-                                id="item-description"
-                                value={description}
-                                onChange={setDescription}
-                                onBlur={() => markFieldTouched('description')}
-                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
-                                rows={6}
-                            />
-                            <UseExampleLink
-                                value={description}
-                                hint={firstClass.description ?? DESCRIPTION_GHOST}
-                                onUse={setDescription}
-                            />
-                        </CreatorField>
-                    </StudioSection>
-
-                    <StudioSection
-                        id={sectionById['effects'].id}
-                        icon={sectionById['effects'].icon}
-                        title={sectionById['effects'].title}
-                        description={sectionById['effects'].description}
-                    >
-                        <StringListField
-                            label={t('creation.item.fieldsForm.effectsLabel')}
-                            values={effects}
-                            onChange={setEffects}
-                            placeholder={firstClass.effects ?? t('creation.item.fieldsForm.effectsPlaceholder')}
-                            helper={t('creation.item.fieldsForm.effectsHelper')}
-                            removeLabel={t('creation.item.fieldsForm.removeEffect')}
-                        />
-                        {effects.length > 0 &&
-                            requirements.length === 0 &&
-                            limitations.length === 0 &&
-                            !guided.values['use.cost']?.trim() && (
-                                <QualityHint>
-                                    {t('creation.item.effectsHint')}
-                                </QualityHint>
-                            )}
-                    </StudioSection>
-
-                    <GuidedSection section={sectionById['limits']} guided={guided}>
-                        <StringListField
-                            label={t('creation.item.fieldsForm.requirementsLabel')}
-                            values={requirements}
-                            onChange={setRequirements}
-                            placeholder={firstClass.requirements ?? t('creation.item.fieldsForm.requirementsPlaceholder')}
-                            helper={t('creation.item.fieldsForm.requirementsHelper')}
-                            removeLabel={t('creation.item.fieldsForm.removeRequirement')}
-                        />
-                        <StringListField
-                            label={t('creation.item.fieldsForm.limitationsLabel')}
-                            values={limitations}
-                            onChange={setLimitations}
-                            placeholder={firstClass.limitations ?? t('creation.item.fieldsForm.limitationsPlaceholder')}
-                            helper={t('creation.item.fieldsForm.limitationsHelper')}
-                            removeLabel={t('creation.item.fieldsForm.removeLimitation')}
-                        />
-                    </GuidedSection>
-
-                    <GuidedSection section={sectionById['whereabouts']} guided={guided} />
-
-                    <GuidedSection
-                        section={sectionById['story']}
-                        guided={guided}
-                        footer={
-                            guided.values['story.truth']?.trim() && !guided.values['story.reveal']?.trim() ? (
-                                <QualityHint>
-                                    {t('creation.item.secretHint')}
-                                </QualityHint>
-                            ) : undefined
-                        }
-                    >
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        {aliasVisible ? (
                             <CreatorField
-                                label={t('creation.item.fieldsForm.originLabel')}
-                                htmlFor="item-origin"
-                                tooltip={t('creation.item.fieldsForm.originTooltip')}
+                                label={t('creation.item.fieldsForm.aliasLabel')}
+                                htmlFor="item-alias"
+                                tooltip={t('creation.item.fieldsForm.aliasTooltip')}
                             >
                                 <CreatorInput
-                                    id="item-origin"
-                                    value={origin ?? ''}
-                                    onChange={setOrigin}
-                                    placeholder={firstClass.origin ?? t('creation.item.fieldsForm.originPlaceholder')}
+                                    id="item-alias"
+                                    value={alias ?? ''}
+                                    onChange={setAlias}
+                                    placeholder={t('creation.item.fieldsForm.aliasPlaceholder')}
                                 />
                             </CreatorField>
+                        ) : (
+                            <div className="flex flex-wrap gap-2">
+                                <Chip
+                                    onClick={() => {
+                                        flushSync(() => setAliasRevealed(true))
+                                        formRef.current?.querySelector<HTMLElement>('#item-alias')?.focus()
+                                    }}
+                                    icon={<Icon icon={Plus} size={13} />}
+                                    title={t('creation.item.fieldsForm.aliasTooltip')}
+                                >
+                                    {t('creation.item.fieldsForm.aliasLabel')}
+                                </Chip>
+                            </div>
+                        )}
 
-                            <CreatorField
-                                label={t('creation.item.fieldsForm.valueLabel')}
-                                htmlFor="item-value"
-                                tooltip={t('creation.item.fieldsForm.valueTooltip')}
-                            >
-                                <CreatorInput
-                                    id="item-value"
-                                    value={value ?? ''}
-                                    onChange={setValue}
-                                    placeholder={firstClass.value ?? t('creation.item.fieldsForm.valuePlaceholder')}
-                                />
-                            </CreatorField>
-                        </div>
-                    </GuidedSection>
-
-                    <StudioSection
-                        id={sectionById['traits'].id}
-                        icon={sectionById['traits'].icon}
-                        title={sectionById['traits'].title}
-                        description={sectionById['traits'].description}
-                    >
-                        <div className="flex flex-col gap-2.5">
-                            <Eyebrow tone="muted">{t('creation.item.quickAddTraits')}</Eyebrow>
-                            <SuggestedAttributes
-                                presets={TRAIT_PRESETS}
-                                existingKeys={traitKeys}
-                                onAdd={(preset) => guided.addAttributeWith('traits', { key: preset.key, value: preset.value ?? '' })}
-                            />
-                        </div>
-
-                        <AttributeManager
-                            title={t('creation.item.traitGroups')}
-                            categories={guided.categories}
-                            attributes={guided.attributes}
-                            onAddCategory={guided.addCategory}
-                            onDeleteCategory={guided.deleteCategory}
-                            onAddAttribute={guided.addAttribute}
-                            onUpdateAttribute={guided.updateAttribute}
-                            onRemoveAttribute={guided.removeAttribute}
-                        />
-                    </StudioSection>
-
-                    <StudioSection
-                        id={sectionById['triggers'].id}
-                        icon={sectionById['triggers'].icon}
-                        title={sectionById['triggers'].title}
-                        description={sectionById['triggers'].description}
-                    >
-                        <TriggersField
-                            values={triggers}
-                            onChange={setTriggers}
-                            label={t('creation.item.fieldsForm.triggersLabel')}
-                            helper={t('creation.item.fieldsForm.triggersHelper')}
-                            placeholder={t('creation.item.fieldsForm.triggersPlaceholder')}
-                        />
-                        <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
-                    </StudioSection>
-
+                        {!editingItem && formActions}
+                    </CreatorEssentials>
                 </ReadOnlyFieldset>
-                <FormActions
-                    onCancel={handleStudioBack}
-                    submitLabel={editingItem ? t('cardVersions.draft.saveButton') : t('creation.item.actions.createItem')}
-                    isSubmitting={isSubmitting}
-                    disabled={draft.isHistorical || creator.readOnly}
-                    error={saveError}
-                />
+
+                {/* The rows stay outside the archived-workspace fieldset so they still open there. Each row disables its own fields. */}
+                <section aria-labelledby="item-depth-heading" className="mt-2 flex flex-col gap-2 border-t border-line-faint pt-3.5">
+                    <CardDepthHeader
+                        headingId="item-depth-heading"
+                        level={depth.level}
+                        step={{
+                            text: t(`creation.item.depth.next.${depth.next}.text`),
+                            actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.item.depth.next.${depth.next}.action`),
+                            onAction: stepActions[depth.next],
+                        }}
+                        review={review}
+                    />
+
+                    <CategoryRowGrid>
+                    {depthRow(
+                        'effects',
+                        effects.length > 0 ? t('creatorAids.rows.effects', { count: effects.length }) : t('creatorAids.rows.noEffects'),
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                            <StringListField
+                                label={t('creation.item.fieldsForm.effectsLabel')}
+                                values={effects}
+                                onChange={setEffects}
+                                placeholder={firstClass.effects ?? t('creation.item.fieldsForm.effectsPlaceholder')}
+                                helper={t('creation.item.fieldsForm.effectsHelper')}
+                                removeLabel={t('creation.item.fieldsForm.removeEffect')}
+                            />
+                            {effects.length > 0 &&
+                                requirements.length === 0 &&
+                                limitations.length === 0 &&
+                                !guided.values['use.cost']?.trim() && (
+                                    <QualityHint>{t('creation.item.effectsHint')}</QualityHint>
+                                )}
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {guidedRow('limits', sectionById['limits'], {
+                        // Requirements and limitations lead the row: two fields of its count.
+                        total: 2,
+                        labels: [
+                            ...(requirements.length > 0 ? [t('creation.item.fieldsForm.requirementsLabel')] : []),
+                            ...(limitations.length > 0 ? [t('creation.item.fieldsForm.limitationsLabel')] : []),
+                        ],
+                        content: (
+                            <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                                <StringListField
+                                    label={t('creation.item.fieldsForm.requirementsLabel')}
+                                    values={requirements}
+                                    onChange={setRequirements}
+                                    placeholder={firstClass.requirements ?? t('creation.item.fieldsForm.requirementsPlaceholder')}
+                                    helper={t('creation.item.fieldsForm.requirementsHelper')}
+                                    removeLabel={t('creation.item.fieldsForm.removeRequirement')}
+                                />
+                                <StringListField
+                                    label={t('creation.item.fieldsForm.limitationsLabel')}
+                                    values={limitations}
+                                    onChange={setLimitations}
+                                    placeholder={firstClass.limitations ?? t('creation.item.fieldsForm.limitationsPlaceholder')}
+                                    helper={t('creation.item.fieldsForm.limitationsHelper')}
+                                    removeLabel={t('creation.item.fieldsForm.removeLimitation')}
+                                />
+                            </ReadOnlyFieldset>
+                        ),
+                    })}
+
+                    {guidedRow('whereabouts', sectionById['whereabouts'])}
+
+                    {guidedRow(
+                        'story',
+                        sectionById['story'],
+                        {
+                            // Origin and value lead the row: two fields of its count.
+                            total: 2,
+                            labels: [
+                                ...(origin?.trim() ? [t('creation.item.fieldsForm.originLabel')] : []),
+                                ...(value?.trim() ? [t('creation.item.fieldsForm.valueLabel')] : []),
+                            ],
+                            content: (
+                                <ReadOnlyFieldset disabled={creator.readOnly} className="grid gap-4 sm:grid-cols-2">
+                                    <CreatorField
+                                        label={t('creation.item.fieldsForm.originLabel')}
+                                        htmlFor="item-origin"
+                                        tooltip={t('creation.item.fieldsForm.originTooltip')}
+                                    >
+                                        <CreatorInput
+                                            id="item-origin"
+                                            value={origin ?? ''}
+                                            onChange={setOrigin}
+                                            placeholder={firstClass.origin ?? t('creation.item.fieldsForm.originPlaceholder')}
+                                        />
+                                    </CreatorField>
+
+                                    <CreatorField
+                                        label={t('creation.item.fieldsForm.valueLabel')}
+                                        htmlFor="item-value"
+                                        tooltip={t('creation.item.fieldsForm.valueTooltip')}
+                                    >
+                                        <CreatorInput
+                                            id="item-value"
+                                            value={value ?? ''}
+                                            onChange={setValue}
+                                            placeholder={firstClass.value ?? t('creation.item.fieldsForm.valuePlaceholder')}
+                                        />
+                                    </CreatorField>
+                                </ReadOnlyFieldset>
+                            ),
+                        },
+                        guided.values['story.truth']?.trim() && !guided.values['story.reveal']?.trim()
+                            ? <QualityHint>{t('creation.item.secretHint')}</QualityHint>
+                            : undefined,
+                    )}
+
+                    {depthRow(
+                        'media',
+                        [imageUrl && t('creation.item.depth.rows.media.portrait'), themeSongUrl && t('creation.item.depth.rows.media.theme')]
+                            .filter(Boolean)
+                            .join(', ') || t('creatorAids.rows.noImage'),
+                        mediaPanel,
+                    )}
+
+                    {depthRow(
+                        'triggers',
+                        triggers.length > 0 ? t('creatorAids.rows.triggers', { count: triggers.length }) : t('creatorAids.rows.noTriggers'),
+                        <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-5">
+                            <TriggersField
+                                values={triggers}
+                                onChange={setTriggers}
+                                label={t('creation.item.fieldsForm.triggersLabel')}
+                                helper={t('creation.item.fieldsForm.triggersHelper')}
+                                placeholder={t('creation.item.fieldsForm.triggersPlaceholder')}
+                            />
+                            <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
+                        </ReadOnlyFieldset>,
+                    )}
+
+                    {/* The author's own categories are rows of the same list, after the recommended ones. */}
+                    {categoryTail([
+                        t('creation.item.depth.suggested.appearance'),
+                        t('creation.item.depth.suggested.materials'),
+                        t('creation.item.depth.suggested.charges'),
+                        t('creation.item.depth.suggested.inscriptions'),
+                    ])}
+                    </CategoryRowGrid>
+                </section>
             </form>
         </CreatorStudio>
         {chatbot}
@@ -843,6 +1008,7 @@ function ItemCreatorForm() {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
+        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"

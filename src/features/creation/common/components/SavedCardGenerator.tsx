@@ -9,18 +9,26 @@ interface SavedCardGeneratorProps<T> {
     onSaved: (card: T) => void
     isAuthenticated: boolean
     onAuthRequired: () => void
+    className?: string
+    /** The question the entry asks, as the box's accessible name. */
+    label?: string
+    /** A sample idea for «Use an example»; it also shows as the box's placeholder. */
+    example?: string
 }
 
 /** Only saved results can leave the read-only preview and enter the editor. */
-export function SavedCardGenerator<T>({ cardType, generate, onSaved, isAuthenticated, onAuthRequired }: SavedCardGeneratorProps<T>) {
+export function SavedCardGenerator<T>({ cardType, generate, onSaved, isAuthenticated, onAuthRequired, className = 'mt-6', label, example }: SavedCardGeneratorProps<T>) {
     const { t } = useTranslation()
     const epoch = useRef(0)
     useEffect(() => () => { epoch.current += 1 }, [])
 
     return (
-        <div className="mt-6">
+        <div className={className}>
             <AiGeneratePanel
                 noun={t(`streaming.nouns.${cardType}`)}
+                label={label}
+                example={example}
+                placeholder={example && `${example.replace(/[.。]$/u, '')}…`}
                 onGenerate={async (description, options) => {
                     if (!isAuthenticated) {
                         onAuthRequired()

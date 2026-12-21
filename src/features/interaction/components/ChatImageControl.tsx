@@ -2,8 +2,8 @@
  * The composer's scene image control: a toggle (images on or off for the next
  * turns of this chat) and, while on, the image model chip. The chip opens the
  * same panel as every other model picker; the model picked there is this
- * chat's own, stored with the chat. App models cost credits; the player's own
- * run on their provider key, entered in that panel.
+ * chat's own, stored with the chat. Personal profiles use the provider key
+ * entered in that panel.
  */
 import { useTranslation } from 'react-i18next'
 import { Images } from 'lucide-react'

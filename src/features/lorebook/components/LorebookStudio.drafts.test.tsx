@@ -40,8 +40,18 @@ function open() {
     return render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: net })}><LorebookStudio /></WorkspaceTestProvider>)
 }
 const name = () => screen.getByRole('textbox', { name: 'Name' })
-const description = () => screen.getByRole('textbox', { name: 'Description' })
+/** The description and the tags of a book sit under its Settings tab. */
+const description = () => {
+    const settings = screen.getByRole('tab', { name: 'Settings' })
+    if (settings.getAttribute('aria-selected') !== 'true') fireEvent.click(settings)
+    return screen.getByRole('textbox', { name: 'Description' })
+}
 const button = (label: string) => screen.getByRole('button', { name: label })
+/** An action of the «⋯» menu in the bar. */
+const menuAction = (label: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    return screen.getByRole('menuitem', { name: label })
+}
 
 beforeEach(() => {
     vi.resetAllMocks()
@@ -85,7 +95,7 @@ it('keeps Save and Publish available after comparing with the same saved draft a
     opened = drafted({ name: 'Harbor draft' })
     net.getLorebookDraft.mockResolvedValue(drafted({ name: 'Harbor draft' }))
     open()
-    fireEvent.click(button('Compare latest saved version'))
+    fireEvent.click(menuAction('Compare latest saved version'))
     const dialog = await screen.findByRole('dialog', { name: 'Compare latest saved version' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -98,7 +108,7 @@ it('still asks for a choice after closing a comparison with a draft saved elsewh
     opened = drafted({ name: 'Harbor draft' })
     net.getLorebookDraft.mockResolvedValue(drafted({ name: 'Renamed in another tab', writeStamp: stamp('f') }))
     open()
-    fireEvent.click(button('Compare latest saved version'))
+    fireEvent.click(menuAction('Compare latest saved version'))
     const dialog = await screen.findByRole('dialog', { name: 'Compare latest saved version' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -148,7 +158,7 @@ it('discards the draft and its unsaved edits after confirmation, reopening the p
     net.getLorebookDraft.mockResolvedValue(published)
     open()
     fireEvent.change(description(), { target: { value: 'Unsaved' } })
-    fireEvent.click(button('Discard draft'))
+    fireEvent.click(menuAction('Discard draft'))
     const dialog = await screen.findByRole('dialog')
     expect(net.discardLorebookDraft).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Discard draft' }))

@@ -289,8 +289,8 @@ describe('MediaStudioSection image model', () => {
         images.pending = 1
         balance.limits.theme_song_generation.used = 1
         const { props } = renderPanel({ layout }, { ...fixtureContext, balance })
-        const art = await screen.findByRole('button', { name: /generate (profile image|portrait) · 3 cr/i })
-        const song = await screen.findByRole('button', { name: /generate theme · 14 cr/i })
+        const art = await screen.findByRole('button', { name: /generate (profile image|portrait)/i })
+        const song = await screen.findByRole('button', { name: /generate theme/i })
         expect(art).toBeDisabled()
         expect(song).toBeDisabled()
         fireEvent.click(art)
@@ -341,13 +341,13 @@ describe('MediaStudioSection image model', () => {
         genMock.mockResolvedValue({ job_id: 'j1', status: 'completed', assets: [{ url: '/img.png' }] })
         const { props } = renderPanel({}, fixtureContext)
 
-        fireEvent.click(await imageModel('Krea 2 Turbo · Scene 2 · Card 3 cr, recommended'))
+        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
         const panel = screen.getByRole('dialog', { name: 'Image model' })
-        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*Scene 1 · Card 3 cr/ })).toBeInTheDocument()
-        fireEvent.click(within(panel).getByRole('option', { name: /My Sana.*your key, no app credits/ }))
+        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare/ })).toBeInTheDocument()
+        fireEvent.click(within(panel).getByRole('option', { name: /My Sana.*your key/ }))
 
         // Picked at once; the panel stays open for the key.
-        expect(await imageModel('My Sana · your key, no app credits, needs your key')).toBeInTheDocument()
+        expect(await imageModel('My Sana, needs your key')).toBeInTheDocument()
         fireEvent.change(within(panel).getByLabelText('Your fal.ai key'), { target: { value: KEY } })
         fireEvent.click(within(panel).getByRole('button', { name: 'Use key' }))
         expect(await within(panel).findByText('Your fal.ai key is kept in this tab until you close or reload it.')).toBeInTheDocument()
@@ -374,7 +374,7 @@ describe('MediaStudioSection image model', () => {
 
         await waitFor(() => expect(props.onImageUrl).toHaveBeenCalledWith('/img.png'))
         expect(genMock.mock.calls[0][0]).toMatchObject({ image_profile_id: personalProfile.profile_id, credentials: { api_key: KEY } })
-        expect(await imageModel('My Sana, your default')).toBeInTheDocument()
+        expect(await imageModel('My Sana · your key, your default')).toBeInTheDocument()
         expect(JSON.stringify(localStorage)).not.toContain(KEY)
     })
 
@@ -387,7 +387,7 @@ describe('MediaStudioSection image model', () => {
             error: { category: 'provider_completion', detail: 'The image provider rejected the API key.', code: 'provider_credentials_rejected' } })
         renderPanel()
 
-        expect(await imageModel('My Sana, your default')).toBeInTheDocument()
+        expect(await imageModel('My Sana · your key, your default')).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
 
         expect(await screen.findByRole('alert')).toHaveTextContent('The provider rejected your key.')
@@ -422,9 +422,9 @@ describe('MediaStudioSection image model', () => {
         profilesMock.mockResolvedValueOnce(passedOverList)
         renderPanel({}, fixtureContext)
 
-        fireEvent.click(await imageModel('Krea 2 Turbo · Scene 2 · Card 3 cr, recommended'))
+        fireEvent.click(await imageModel('Krea 2 Turbo, recommended'))
         expect(within(screen.getByRole('dialog', { name: 'Image model' })).getByText(
-            'Your default, "Gemini Flash Image", can\'t run now: the app has no key for its provider. "Krea 2 Turbo" is used instead (Scene 2 · Card 3 cr).',
+            'Your default, "Gemini Flash Image", can\'t run now: the app has no key for its provider. "Krea 2 Turbo" is used instead.',
         )).toBeInTheDocument()
     })
 
@@ -511,9 +511,9 @@ describe('Builtin portrait approval', () => {
     const resume = apiService.getImageJob as unknown as Mock
     const models = apiService.getImageProfiles as unknown as Mock
     const quotes = apiService.quoteMedia as unknown as Mock
-    const generate = () => screen.findByRole('button', { name: /generate (profile|setting) image · 9 cr/i })
+    const generate = () => screen.findByRole('button', { name: /generate (profile|setting) image/i })
     const review = () => within(screen.getByRole('dialog', { name: 'Review image' }))
-    const send = () => fireEvent.click(review().getByRole('button', { name: 'Generate · 9 cr' }))
+    const send = () => fireEvent.click(review().getByRole('button', { name: 'Generate' }))
     const recover = async () => fireEvent.click(await screen.findByRole('button', { name: 'Check image status' }))
     const completed = { job_id: 'original', status: 'completed', assets: [{ url: '/result.png' }] }
 
@@ -566,7 +566,7 @@ describe('Builtin portrait approval', () => {
         const button = await generate()
         await waitFor(() => expect(button).toBeEnabled())
         fireEvent.click(button)
-        expect(review().getByRole('button', { name: 'Generate · 9 cr' })).toBeEnabled()
+        expect(review().getByRole('button', { name: 'Generate' })).toBeEnabled()
         if (change === 'login') {
             models.mockResolvedValueOnce(wire.images)
             await act(async () => { authSession.authenticate('bob', token) })
@@ -660,7 +660,7 @@ describe('Builtin portrait approval', () => {
         await recover()
         await waitFor(() => expect(receipt).toHaveBeenCalledOnce())
         await recover()
-        expect(await screen.findByText(/No receipt was found/)).toBeVisible()
+        expect(await screen.findByText(/The request could not be confirmed/)).toBeVisible()
         fireEvent.click(await generate())
         expect(draw).toHaveBeenCalledOnce()
         send()
@@ -766,7 +766,7 @@ describe('MediaStudioSection theme generation', () => {
         themeMock.mockResolvedValueOnce(themeJob('demo', 'pending', { model_alias: demo.alias }))
         renderPanel({ ...savedCard(), layout }, { ...fixtureContext, balance })
 
-        const pictureButton = await screen.findByRole('button', { name: /generate (profile image|portrait) · 9 cr/i })
+        const pictureButton = await screen.findByRole('button', { name: /generate (profile image|portrait)/i })
         await waitFor(() => expect(pictureButton).toBeEnabled())
         fireEvent.click(pictureButton)
         const review = within(await screen.findByRole('dialog', { name: 'Review image' }))
@@ -774,7 +774,7 @@ describe('MediaStudioSection theme generation', () => {
         expect(review.getByText(picture.model_id)).toBeVisible()
         expect(review.getByText(/Demo Media gets the prompt/)).toBeVisible()
         expect(draw).not.toHaveBeenCalled()
-        fireEvent.click(review.getByRole('button', { name: /Generate · 9 cr/ }))
+        fireEvent.click(review.getByRole('button', { name: /Generate/ }))
         await waitFor(() => expect(draw).toHaveBeenCalledTimes(1))
         expect(draw.mock.calls[0][0]).toMatchObject({ image_profile_id: picture.profile_id })
         expect(draw.mock.calls[0][0]).not.toHaveProperty('credentials')
@@ -787,7 +787,7 @@ describe('MediaStudioSection theme generation', () => {
         fireEvent.click(await screen.findByRole('button', { name: /^Music model: Google Lyria 4/ }))
         fireEvent.click(screen.getByRole('option', { name: /Demo Song.*Demo Media/ }))
         expect(musicWriteMock).toHaveBeenCalledWith('demo_song', wire.music.selection.preference_version)
-        const compose = await screen.findByRole('button', { name: /generate theme · 8 cr/i })
+        const compose = await screen.findByRole('button', { name: /generate theme/i })
         expect(compose).toBeDisabled()
         expect(screen.queryByText('Music model changed to Demo Song')).toBeNull()
         expect(quotes.mock.calls.some(([request]) => request.model_alias === demo.alias)).toBe(false)
@@ -908,9 +908,9 @@ describe('MediaStudioSection theme generation', () => {
     })
 
     it.each([
-        ['en', 'up to 240 s', 'The price stays the same even if the song ends earlier.'],
-        ['es', 'hasta 240 s', 'El precio se mantiene aunque la canción termine antes.'],
-    ])('explains the published maximum and fixed charge before submission (%s)', async (locale, limit, explanation) => {
+        ['en', 'up to 240 s'],
+        ['es', 'hasta 240 s'],
+    ])('shows the published maximum duration without a price (%s)', async (locale, limit) => {
         await i18n.changeLanguage(locale)
         try {
             const alias = 'minimax_music_3'
@@ -925,11 +925,11 @@ describe('MediaStudioSection theme generation', () => {
                 selection: { ...wire.songSaved, pick: { kind: 'model', alias } } })
             listMock.mockResolvedValue({ items: [] })
             renderPanel(savedCard(), { ...fixtureContext, balance })
-            const name = new RegExp(`MiniMax Music 3.*${limit}.*67 cr`)
+            const name = new RegExp(`MiniMax Music 3.*${limit}`)
             const picker = await screen.findByRole('button', { name })
             expect(picker).toHaveTextContent(limit)
-            expect(picker).toHaveAccessibleDescription(explanation)
-            expect(screen.getByText(explanation)).toBeVisible()
+            expect(picker).not.toHaveAccessibleName(/cr[eé]dit|\d+ cr\b/i)
+            expect(document.body).not.toHaveTextContent(/cr[eé]dit|\d+ cr\b/i)
             fireEvent.click(picker)
             expect(screen.getByRole('option', { name })).toBeVisible()
             expect(screen.getByRole('option', { name: /^Google Lyria 4/ })).not.toHaveTextContent(/up to|hasta/)
@@ -947,7 +947,7 @@ describe('MediaStudioSection theme generation', () => {
         const { props } = renderPanel(savedCard(), { ...fixtureContext, balance })
         const direction = screen.getByPlaceholderText(/tempo, instruments/i)
         fireEvent.change(direction, { target: { value: 'A quiet cello' } })
-        expect(await screen.findByText(/Refresh the price for 60 seconds/)).toBeInTheDocument()
+        expect(await screen.findByText(/Refresh the model for 60 seconds/)).toBeInTheDocument()
         const compose = screen.getByRole('button', { name: /generate theme/i })
         expect(compose).toBeDisabled()
         fireEvent.click(compose)
@@ -1046,7 +1046,10 @@ describe('MediaStudioSection theme generation', () => {
         expect(screen.getByRole('button', { name: 'Regenerate theme' })).toBeEnabled()
     })
 
-    it('shows the failure when the composing song fails, and Generate is free again', async () => {
+    it.each([
+        [{ category: 'provider_completion', detail: 'The music provider could not finish this song.' }, 'The music provider could not finish this song.'],
+        [{ category: 'quota_exceeded', code: 'CREDIT_OPERATION_LIMIT', detail: 'Insufficient credits.' }, 'You reached the daily limit for this activity.'],
+    ] as const)('explains a failed song job and makes Generate available again (%s)', async (error, message) => {
         listMock.mockResolvedValue({ items: [] })
         themeMock.mockResolvedValue(themeJob('t5', 'pending'))
         renderPanel(savedCard())
@@ -1055,8 +1058,9 @@ describe('MediaStudioSection theme generation', () => {
         fireEvent.click(screen.getByRole('button', { name: /generate theme/i }))
         expect(await screen.findByRole('button', { name: 'Composing…' })).toBeDisabled()
 
-        poll(themeJob('t5', 'failed', { error: { category: 'provider_completion', detail: 'The music provider could not finish this song.' } }))
-        expect(await screen.findByText('The music provider could not finish this song.')).toBeInTheDocument()
+        poll(themeJob('t5', 'failed', { error }))
+        expect(await screen.findByText(message)).toBeInTheDocument()
+        expect(document.body).not.toHaveTextContent(/credits/i)
         expect(screen.queryByText('Theme is composing in Tasks.')).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Generate theme' })).toBeEnabled()
     })

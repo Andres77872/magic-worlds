@@ -65,7 +65,7 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     let body: ReactNode = null
     if (selected) {
         body = <GenerationBody messageId={messageId} generation={selected} actions={actions} onRegenerate={() => regenerate(selected)}
-            nextCost={selected.credential_mode === 'user_byok' && !selected.references_used?.length ? undefined : next?.options?.maxCredits} recover={!!startFailure?.requestId} />
+            recover={!!startFailure?.requestId} />
     } else if (startFailure) {
         body = <FailureNotice messageId={messageId} failure={startFailure} actions={actions} onRetry={retryStart} />
     } else if (images?.scheduled && images.stalled) {
@@ -120,21 +120,18 @@ export function ChatTurnImages({ messageId, images, hasPrompt = false, streaming
     )
 }
 
-function GenerationBody({ messageId, generation, actions, onRegenerate, nextCost, recover }: {
+function GenerationBody({ messageId, generation, actions, onRegenerate, recover }: {
     messageId: number
     generation: ChatImageGeneration
     actions: ChatImageActions | null
     onRegenerate: () => void
-    nextCost?: number | null
     recover: boolean
 }) {
     const { t } = useTranslation()
     const canGenerate = Boolean(actions?.canGenerate)
     // The store already filters assets; a view built elsewhere is filtered here too.
     const asset = generation.assets.find((candidate) => isSafeAssetUrl(candidate.url))
-    const regenerateLabel = recover ? t('chatImages.visual.recover')
-        : nextCost != null && nextCost > 0 ? t('interaction.image.regenerateCost', { count: nextCost })
-            : t('interaction.image.regenerate')
+    const regenerateLabel = t(recover ? 'chatImages.visual.recover' : 'interaction.image.regenerate')
     const aspectRatio = asset?.width && asset.height ? asset.width / asset.height : parseAspectRatio(generation.aspect_ratio)
 
     switch (generation.status) {
@@ -192,10 +189,10 @@ function FailureNotice({ messageId, failure, actions, onRetry }: {
         <NoticeButton icon={RotateCcw} onClick={onRetry}>{t('chatImages.visual.recover')}</NoticeButton>}>
         {t('chatImages.visual.unconfirmed')}
     </SceneImageNotice>
-    const creditMessage = llmRecoveryMessage({ code: failure.error.code?.toUpperCase() }, t)
-    if (creditMessage) return <SceneImageNotice action={canGenerate && actions?.openScene &&
+    const recoveryMessage = llmRecoveryMessage(failure.error, t)
+    if (recoveryMessage) return <SceneImageNotice action={canGenerate && actions?.openScene &&
         <NoticeButton icon={ImagePlus} onClick={onRetry}>{t('chatImages.details.title')}</NoticeButton>}>
-        {creditMessage}
+        {recoveryMessage}
     </SceneImageNotice>
     if (isKeyNeeded(failure.error) && failure.image_profile_id && failure.provider && acceptsPersonalImageKey(failure.provider)) {
         const provider = failure.provider

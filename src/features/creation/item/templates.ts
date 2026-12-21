@@ -1,13 +1,9 @@
 /**
- * Item templates — starting shapes for the create-mode gallery. Templates
+ * Item templates — starting shapes offered on the create entry. Templates
  * activate guided fields and install ghost examples; values start empty.
  */
 import { Backpack, Fingerprint, FlaskConical, KeyRound, Sparkles } from 'lucide-react'
 import type { CardTemplate } from '../common/engine'
-
-/** i18n keys for the gallery masthead — resolved at the ItemCreator. */
-export const ITEM_GALLERY_HEADING_KEY = 'creation.item.galleryHeading'
-export const ITEM_GALLERY_SUBHEADING_KEY = 'creation.item.gallerySubheading'
 
 export const ITEM_TEMPLATES: CardTemplate[] = [
     {

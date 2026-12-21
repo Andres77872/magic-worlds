@@ -15,7 +15,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CreditLine } from '@/features/credits/CreditActivity'
 import { Trans, useTranslation } from 'react-i18next'
 import { Check, Download, Eye, ImageOff, Loader2, Music2, Trash2, Unlink } from 'lucide-react'
 import type { CardMediaTargetType, ImageJobPublic, ThemeSongJobPublic } from '@/shared'
@@ -63,7 +62,7 @@ export interface MediaHistoryDrawerProps {
 
 const PAGE_SIZE = 24
 
-type GalleryImage = { assetId: string; url: string; createdAt: string; credit?: ImageJobPublic['credit'] }
+type GalleryImage = { assetId: string; url: string; createdAt: string }
 
 /** Same-URL test that tolerates relative vs. resolved (absolute) forms. */
 function sameUrl(a?: string, b?: string): boolean {
@@ -76,7 +75,7 @@ function flattenImages(items: ImageJobPublic[]): GalleryImage[] {
     const out: GalleryImage[] = []
     for (const job of items) {
         for (const asset of job.assets ?? []) {
-            if (asset?.url) out.push({ assetId: asset.asset_id, url: asset.url, createdAt: job.created_at, credit: job.credit })
+            if (asset?.url) out.push({ assetId: asset.asset_id, url: asset.url, createdAt: job.created_at })
         }
     }
     return out
@@ -253,12 +252,12 @@ export function MediaHistoryDrawer({
                     {
                         value: 'images',
                         label: t('creation.common.mediaHistory.tabImages'),
-                        trailing: images.length > 0 ? <span className="text-xs text-parchment-500">{images.length}</span> : undefined,
+                        trailing: images.length > 0 ? <span className="text-caption text-parchment-500">{images.length}</span> : undefined,
                     },
                     {
                         value: 'themes',
                         label: t('creation.common.mediaHistory.tabThemes'),
-                        trailing: themes.length > 0 ? <span className="text-xs text-parchment-500">{themes.length}</span> : undefined,
+                        trailing: themes.length > 0 ? <span className="text-caption text-parchment-500">{themes.length}</span> : undefined,
                     },
                 ]}
                 value={tab}
@@ -270,7 +269,7 @@ export function MediaHistoryDrawer({
 
             <TabPanel value="images" idBase="media-history" active={tab} mountOnEnter>
                 <section className="flex flex-col gap-4">
-                    <p className="font-narrative text-xs leading-snug text-parchment-400">
+                    <p className="font-narrative text-caption leading-snug text-parchment-400">
                         <Trans
                             i18nKey="creation.common.mediaHistory.imagesIntro"
                             values={{ label: imageLabel, noun: cardNoun }}
@@ -278,7 +277,7 @@ export function MediaHistoryDrawer({
                         />
                     </p>
 
-                    {imgError && <p className="text-sm text-blood-500">{imgError}</p>}
+                    {imgError && <p className="text-label text-blood-500">{imgError}</p>}
                     {chatReference && <p role="status" className="text-label text-parchment-200">
                         {chatReference.notice ?? t('chatImages.visual.historyHelp')}
                     </p>}
@@ -306,14 +305,13 @@ export function MediaHistoryDrawer({
                                         <AuthenticatedImage src={resolved} alt={cardName} loading="lazy"
                                             className={cx('h-full w-full', chatReference ? 'object-contain' : 'object-cover')} />
                                         {current && (
-                                            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-arcane-500/90 px-2 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-wide text-parchment-50">
+                                            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-arcane-500/90 px-2 py-0.5 font-ui text-micro font-semibold uppercase tracking-wide text-parchment-50">
                                                 <Check size={11} strokeWidth={2.5} /> {t('creation.common.mediaHistory.current')}
                                             </span>
                                         )}
                                         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-ink-900/85 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
                                             <div className="min-w-0">
-                                                {img.credit && <CreditLine credit={img.credit} compact />}
-                                                <span className="font-ui text-[10px] text-parchment-300">{formatWhen(img.createdAt)}</span>
+                                                <span className="font-ui text-micro text-parchment-300">{formatWhen(img.createdAt)}</span>
                                             </div>
                                             <div className="flex items-center gap-1">
                                                 <IconButton label={t('creation.common.mediaHistory.viewFullSize')} size="sm" onClick={() => setLightboxUrl(resolved)}>
@@ -368,14 +366,14 @@ export function MediaHistoryDrawer({
                         />
                     ) : (
                         <>
-                            <p className="font-narrative text-xs leading-snug text-parchment-400">
+                            <p className="font-narrative text-caption leading-snug text-parchment-400">
                                 <Trans
                                     i18nKey="creation.common.mediaHistory.themesIntro"
                                     components={[<span className="text-parchment-200" />]}
                                 />
                             </p>
 
-                            {themeError && <p className="text-sm text-blood-500">{themeError}</p>}
+                            {themeError && <p className="text-label text-blood-500">{themeError}</p>}
 
                             {themes.length === 0 && !themeLoading && !themeError ? (
                                 <EmptyState
@@ -400,14 +398,13 @@ export function MediaHistoryDrawer({
                                             >
                                                 <div className="flex items-start justify-between gap-3">
                                                     <div className="flex min-w-0 flex-col gap-0.5">
-                                                        <span className="truncate font-display text-sm font-semibold text-parchment-50">{title}</span>
-                                                        {job.credit && <CreditLine credit={job.credit} />}
-                                                        <span className="font-ui text-[11px] text-parchment-500">{formatWhen(job.created_at)}</span>
+                                                        <span className="truncate font-display text-body font-semibold text-parchment-50">{title}</span>
+                                                        <span className="font-ui text-meta text-parchment-500">{formatWhen(job.created_at)}</span>
                                                     </div>
                                                     <div className="flex shrink-0 items-center gap-1.5">
                                                         {current ? (
                                                             <>
-                                                                <span className="inline-flex items-center gap-1 rounded-full bg-arcane-500/90 px-2 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-wide text-parchment-50">
+                                                                <span className="inline-flex items-center gap-1 rounded-full bg-arcane-500/90 px-2 py-0.5 font-ui text-micro font-semibold uppercase tracking-wide text-parchment-50">
                                                                     <Check size={11} strokeWidth={2.5} /> {t('creation.common.mediaHistory.current')}
                                                                 </span>
                                                                 <Button variant="secondary" size="sm" onClick={() => onSelectTheme(undefined)} iconLeft={<Icon icon={Unlink} size={14} />}>
@@ -477,15 +474,15 @@ function EmptyState({ icon, title, hint }: { icon: typeof ImageOff; title: strin
     return (
         <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
             <Icon icon={icon} size={26} className="text-parchment-500" />
-            <p className="font-display text-sm font-semibold text-parchment-200">{title}</p>
-            <p className="max-w-xs font-narrative text-xs text-parchment-400">{hint}</p>
+            <p className="font-display text-body font-semibold text-parchment-200">{title}</p>
+            <p className="max-w-xs font-narrative text-caption text-parchment-400">{hint}</p>
         </div>
     )
 }
 
 function LoadingRow({ label }: { label: string }) {
     return (
-        <div className="flex items-center justify-center gap-2 py-4 font-ui text-xs text-parchment-400">
+        <div className="flex items-center justify-center gap-2 py-4 font-ui text-caption text-parchment-400">
             <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-arcane-400/40 border-t-arcane-400" />
             {label}
         </div>

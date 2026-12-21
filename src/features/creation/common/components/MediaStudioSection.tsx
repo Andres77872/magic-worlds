@@ -226,8 +226,7 @@ export function MediaStudioSection({
         name: template.name, description: template.description, subtype: template.subtype,
         category: template.category, extra_direction: direction,
     } })
-    const { amount: portraitPrice, estimate: portrait, blocked: portraitBlocked } = order
-    const portraitSuffix = !imageProfile.blocked && !order.recovering && portraitPrice !== undefined ? ' · ' + t('accountCredits.price', { amount: portraitPrice }) : ''
+    const { estimate: portrait, blocked: portraitBlocked } = order
     // Busy from the click on: an unloaded image model list loads before the job starts.
     const imgBusy = imgJobBusy || imageProfile.preparing
     const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -453,7 +452,7 @@ export function MediaStudioSection({
         }
         if (task.status === 'failed' || task.status === 'canceled') {
             const timer = window.setTimeout(() => {
-                setThemeError(task.error?.detail || mediaErrorCopy({ category: task.status }, 'theme', t))
+                setThemeError(mediaErrorCopy(task.error ?? { category: task.status }, 'theme', t))
                 setThemeNotice(null)
                 setThemeJobId(null)
             }, 0)
@@ -529,7 +528,7 @@ export function MediaStudioSection({
             <ModelPicker feature={feature} disabled={busy} />
         </div>
     )
-    // One picker for the image generator: the model, what it costs, and its key when it runs on the user's own.
+    // One picker for the image generator: the model and its key when it runs on the user's own.
     // A visitor has no model list; generating asks them to sign in first.
     const imageModelPicker = isAuthenticated && (
         <div className="flex flex-col gap-1.5">
@@ -556,13 +555,12 @@ export function MediaStudioSection({
             <div className="flex flex-wrap items-end gap-3">
                 {isAuthenticated && (
                     <div className="min-w-[min(14rem,100%)] flex-1">
-                        <Field label={t('aiModels.music.label')} helper={musicModel?.offer?.duration_mode === 'maximum'
-                            && !songUnavailable && songPrice && t('aiModels.music.fixedPrice')}>
+                        <Field label={t('aiModels.music.label')}>
                             <MusicModelPicker variant="field" disabled={themeBusy} />
                         </Field>
                     </div>
                 )}
-                <div className="inline-flex h-11 items-center gap-2 font-ui text-xs text-parchment-300">
+                <div className="inline-flex h-11 items-center gap-2 font-ui text-caption text-parchment-300">
                     <span>{t('creation.common.media.instrumentalLabel')}</span>
                     <Switch
                         size="sm"
@@ -580,8 +578,8 @@ export function MediaStudioSection({
                 : instrumentalConflict
                 ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.keepInstrumental', { name: musicModel?.name })}</p>
                 : !instrumentalOffered && musicModel
-                ? <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalUnsupported', { name: musicModel.name })}</p>
-                : themeInstrumental && <p className="font-ui text-[11px] leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
+                ? <p className="font-ui text-meta leading-snug text-parchment-400">{t('creation.common.media.instrumentalUnsupported', { name: musicModel.name })}</p>
+                : themeInstrumental && <p className="font-ui text-meta leading-snug text-parchment-400">{t('creation.common.media.instrumentalHint')}</p>}
             <MediaCreditHint estimate={lengthMismatch ? { changed: true } : song} onRetry={musicModel?.offer && (() => {
                 reloadBalance()
                 music.reload()
@@ -635,8 +633,7 @@ export function MediaStudioSection({
     const resolvedImage = resolveMediaUrl(imageUrl)
     const resolvedTheme = resolveMediaUrl(themeUrl)
     const themeButtonLabel = themeBusy ? t('creation.common.media.starting') : composing ? t('creation.common.media.composing')
-        : (resolvedTheme ? t('creation.common.media.regenerateTheme') : t('creation.common.media.generateTheme'))
-            + (songPrice ? ' · ' + t('accountCredits.price', { amount: songPrice }) : '')
+        : t(resolvedTheme ? 'creation.common.media.regenerateTheme' : 'creation.common.media.generateTheme')
     const isAdventure = cardType === 'adventure_template'
     const imageLabel = isAdventure
         ? t('creation.common.media.coverImage')
@@ -687,7 +684,7 @@ export function MediaStudioSection({
             <div className="flex flex-col gap-4 border-t border-parchment-50/10 pt-5">
                 <div className="flex flex-col gap-0.5">
                     <Eyebrow tone="arcane">{isAdventure ? t('creation.common.media.coverTheme') : t('creation.common.media.portraitTheme')}</Eyebrow>
-                    <p className="font-narrative text-xs leading-snug text-parchment-400">
+                    <p className="font-narrative text-caption leading-snug text-parchment-400">
                         {t('creation.common.media.compactBlurb')}
                     </p>
                 </div>
@@ -733,14 +730,14 @@ export function MediaStudioSection({
                             <Button variant="arcane" size="sm" full disabled={portraitBlocked} onClick={handleGenerateImage} iconLeft={<Icon icon={Sparkles} size={15} />}>
                                 {order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage
                                     ? t('creation.common.media.regenerateImage', { label: imageLabel.toLowerCase() })
-                                    : t('creation.common.media.generateImage', { label: imageLabel.toLowerCase() })}{portraitSuffix}
+                                    : t('creation.common.media.generateImage', { label: imageLabel.toLowerCase() })}
                             </Button>
                             <div className="flex items-center justify-center gap-3">
                                 {!resolvedImage && (
                                     <button
                                         type="button"
                                         onClick={openFilePicker}
-                                        className="text-[11px] text-parchment-400 underline-offset-2 transition-colors hover:text-parchment-200 hover:underline"
+                                        className="text-meta text-parchment-400 underline-offset-2 transition-colors hover:text-parchment-200 hover:underline"
                                     >
                                         {t('creation.common.media.uploadOwn')}
                                     </button>
@@ -748,7 +745,7 @@ export function MediaStudioSection({
                                 <button
                                     type="button"
                                     onClick={() => openHistory('images')}
-                                    className="inline-flex items-center gap-1 text-[11px] text-arcane-300 underline-offset-2 transition-colors hover:text-arcane-300 hover:underline"
+                                    className="inline-flex items-center gap-1 text-meta text-arcane-300 underline-offset-2 transition-colors hover:text-arcane-300 hover:underline"
                                 >
                                     <Icon icon={History} size={12} /> {t('creation.common.media.browseGallery')}
                                 </button>
@@ -790,8 +787,8 @@ export function MediaStudioSection({
                         <Eyebrow tone="muted">{themeDisabledReason}</Eyebrow>
                     ) : (
                         <>
-                            {shownThemeNotice && <p className="text-xs text-arcane-300">{shownThemeNotice}</p>}
-                            {themeError && <p className="text-xs text-blood-500">{themeError}</p>}
+                            {shownThemeNotice && <p className="text-caption text-arcane-300">{shownThemeNotice}</p>}
+                            {themeError && <p className="text-caption text-blood-500">{themeError}</p>}
                         </>
                     )}
                     {themeBusy ? (
@@ -818,7 +815,7 @@ export function MediaStudioSection({
                     <button
                         type="button"
                         onClick={() => openHistory('themes')}
-                        className="inline-flex items-center justify-center gap-1 self-center text-[11px] text-arcane-300 underline-offset-2 transition-colors hover:text-arcane-300 hover:underline"
+                        className="inline-flex items-center justify-center gap-1 self-center text-meta text-arcane-300 underline-offset-2 transition-colors hover:text-arcane-300 hover:underline"
                     >
                         <Icon icon={History} size={12} /> {t('creation.common.media.browseThemes')}
                     </button>
@@ -881,7 +878,7 @@ export function MediaStudioSection({
                                     disabled={imgBusy || portraitBlocked}
                                     iconLeft={<Icon icon={Sparkles} size={16} />}
                                 >
-                                    {imgBusy ? imgBusyLabel : order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}{!imgBusy && portraitSuffix}
+                                    {imgBusy ? imgBusyLabel : order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}
                                 </Button>
                             </div>
                         </div>
@@ -918,8 +915,8 @@ export function MediaStudioSection({
                     <Eyebrow tone="muted">{themeDisabledReason}</Eyebrow>
                 ) : (
                     <>
-                        {shownThemeNotice && <p className="text-sm text-arcane-300">{shownThemeNotice}</p>}
-                        {themeError && <p className="text-sm text-blood-500">{themeError}</p>}
+                        {shownThemeNotice && <p className="text-label text-arcane-300">{shownThemeNotice}</p>}
+                        {themeError && <p className="text-label text-blood-500">{themeError}</p>}
                     </>
                 )}
                 <div className="flex items-center justify-between gap-2">

@@ -5,7 +5,7 @@ import { ChatImageControl } from './ChatImageControl'
 
 const meta = {
     title: 'Interaction/ChatImageControl', component: ChatImageControl, tags: ['autodocs'],
-    parameters: { layout: 'padded', docs: { description: { component: 'The composer’s scene image control: an ember toggle for images in the next turns of this chat and, while on, a compact model chip. App profiles show their credit cost; a personal profile runs on the player’s own key, asked for when it is picked without one.' } } },
+    parameters: { layout: 'padded', docs: { description: { component: 'The composer’s scene image control: an ember toggle for images in the next turns of this chat and, while on, a compact model chip. A personal profile runs on the player’s own key, asked for when it is picked without one.' } } },
     decorators: [Story => <div className="flex max-w-lg items-center gap-1 rounded-xl border border-parchment-50/[.13] bg-ink-700 p-2"><Story /></div>],
     argTypes: {
         enabled: { control: 'boolean' }, loading: { control: 'boolean' }, failed: { control: 'boolean' }, disabled: { control: 'boolean' },

@@ -33,7 +33,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({ content, isSt
         <Markdown
             content={content}
             className={cx(
-                'w-full text-base leading-relaxed wrap-anywhere text-parchment-100 [&_table]:block [&_table]:overflow-x-auto',
+                'w-full text-body leading-relaxed wrap-anywhere text-parchment-100 [&_table]:block [&_table]:overflow-x-auto',
                 // Let the dots follow the last paragraph without adding a blank line.
                 isStreaming && '[&>p:nth-last-child(2)]:inline',
             )}

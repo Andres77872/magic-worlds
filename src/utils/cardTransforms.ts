@@ -155,6 +155,7 @@ export function transformWorlds(raw: unknown): World[] {
 export function transformTemplates(raw: unknown): Adventure[] {
     return (asArray(raw) as RawCardRow[]).map((template) => ({
         id: (template.id || template.uuid) as string,
+        name: template.name,
         scenario: (template.description || template.name) as string,
         persona: template.persona || undefined,
         characters: template.characters || [],

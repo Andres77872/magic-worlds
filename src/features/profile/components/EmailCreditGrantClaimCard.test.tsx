@@ -31,10 +31,10 @@ describe('EmailCreditGrantClaimCard', () => {
     it('shows pending email credit grants for activated account emails', async () => {
         render(<EmailCreditGrantClaimCard />)
 
-        expect(await screen.findByText('Credits waiting for your email')).toBeInTheDocument()
-        expect(screen.getByText('25 credits')).toBeInTheDocument()
-        expect(screen.getByText(/m\*\*\*@e\*\*\*\.com - 25 credits/)).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Claim credits' })).toBeEnabled()
+        expect(await screen.findByText('Email promotions')).toBeInTheDocument()
+        expect(document.body).not.toHaveTextContent(/25|credits/i)
+        expect(screen.getByText(/m\*\*\*@e\*\*\*\.com/)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Claim promotions' })).toBeEnabled()
     })
 
     it('claims email credit grants without asking for a code', async () => {
@@ -48,13 +48,13 @@ describe('EmailCreditGrantClaimCard', () => {
 
         render(<EmailCreditGrantClaimCard onClaimed={onClaimed} />)
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Claim credits' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Claim promotions' }))
 
         await waitFor(() => {
             expect(apiMocks.claimEmailCreditGrants).toHaveBeenCalledTimes(1)
         })
-        expect(await screen.findByText('Credits claimed')).toBeInTheDocument()
-        expect(screen.getByText('25 credits added to your wallet.')).toBeInTheDocument()
+        expect(await screen.findByText('Promotions claimed')).toBeInTheDocument()
+        expect(screen.getByText('Your account has been updated.')).toBeInTheDocument()
         expect(onClaimed).toHaveBeenCalledTimes(1)
     })
 })

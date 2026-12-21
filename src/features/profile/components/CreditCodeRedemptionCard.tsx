@@ -1,8 +1,3 @@
-/**
- * End-user side of the credit-code system: a small affordance in the
- * credits section that redeems a code via `POST /user/credits/codes/redeem` and
- * asks the profile to refresh so the wallet balance reflects the new credits.
- */
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gift, Loader2, Ticket } from 'lucide-react'
@@ -14,7 +9,7 @@ interface CreditCodeRedemptionCardProps {
     onRedeemed?: () => void
 }
 
-const FORM_ID = 'credit-code-redemption-form'
+const FORM_ID = 'promo-code-redemption-form'
 
 export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCardProps) {
     const { t } = useTranslation()
@@ -39,16 +34,16 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
         setSubmitting(true)
         setError(null)
         try {
-            const result = await apiService.redeemCreditCode(code.trim())
+            await apiService.redeemCreditCode(code.trim())
             setOpen(false)
             setCode('')
             setToast({
                 title: t('creditDetails.redeem.successTitle'),
-                message: t('creditDetails.redeem.successBody', { count: result.credits_added }),
+                message: t('creditDetails.redeem.successBody'),
             })
             onRedeemed?.()
-        } catch (err) {
-            setError(err instanceof Error ? err.message : t('creditDetails.redeem.error'))
+        } catch {
+            setError(t('creditDetails.redeem.error'))
         } finally {
             setSubmitting(false)
         }
@@ -56,7 +51,7 @@ export function CreditCodeRedemptionCard({ onRedeemed }: CreditCodeRedemptionCar
 
     return (
         <>
-            <section className="flex flex-col gap-4 border-t border-line-faint py-5 sm:flex-row sm:items-center sm:justify-between">
+            <section className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <IconTile icon={Ticket} tone="ember" size="sm" />
                     <div className="min-w-0">

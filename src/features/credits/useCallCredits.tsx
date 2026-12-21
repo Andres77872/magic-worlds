@@ -18,8 +18,9 @@ export function useCallCredits(disabled: boolean, callKey: string) {
 
     const scope = JSON.stringify([callKey, balance.policy_hash, balance.activation_revision])
     const remainingMs = (call.quantity_limit ?? 0) - call.quantity_used - call.quantity_pending
+    const msPerCredit = balance.prices.audio_ms_per_credit
     const available = Math.min(call.daily_limit - call.used - call.pending,
-        Math.ceil(remainingMs / balance.prices.audio_ms_per_credit))
+        Math.ceil(remainingMs / msPerCredit))
     const options: CallCreditBudget[] = []
     for (const source of ['promotional', 'dev_pack'] as const) {
         const amount = Math.min(available - balance.included_available, balance.wallet[source].available)
@@ -33,13 +34,14 @@ export function useCallCredits(disabled: boolean, callKey: string) {
         && row.day_id === selected.budget.day_id && row.cycle_id === selected.budget.cycle_id) : undefined
     // A revoked choice must not come back on its own if a balance later recovers.
     if (selected && !budget) clear()
-    const seconds = balance.prices.audio_ms_per_credit / 1000
-    const spending = options.length ? (
-        <Field label={t('accountCredits.callBudget')} helper={t('accountCredits.callRate', { seconds })}>
+    const includedMs = Math.min(remainingMs, Math.min(available, balance.included_available) * msPerCredit)
+    const extension = options.length ? (
+        <Field label={t('accountCredits.callBudget')} helper={t('accountCredits.thisCallOnly')}>
             <Select disabled={disabled} value={budget?.source ?? 'stop'}
                 options={[{ value: 'stop', label: t('accountCredits.stopCall') }, ...options.map(row => ({
                     value: row.source, label: t('accountCredits.allowExtra', {
-                        amount: row.max_credits, source: t(`accountCredits.${row.source}`),
+                        seconds: Math.min(remainingMs - includedMs, row.max_credits * msPerCredit) / 1000,
+                        source: t(`accountCredits.extension.${row.source}`),
                     }),
                 }))]}
                 onChange={value => {
@@ -47,13 +49,13 @@ export function useCallCredits(disabled: boolean, callKey: string) {
                     setSelected(choice ? { scope, budget: choice } : undefined)
                 }} />
         </Field>
-    ) : <p className="text-label text-parchment-300">{t('accountCredits.audio', { seconds })}</p>
+    ) : null
     const field = <div className="flex flex-col gap-2">
         <p className="text-label text-parchment-200">{t('accountCredits.callAvailable', {
-            amount: Math.min(available, balance.included_available),
+            duration: includedMs / 1000,
             seconds: remainingMs / 1000,
         })}</p>
-        {spending}
+        {extension}
     </div>
     return { field, clear, budget }
 }

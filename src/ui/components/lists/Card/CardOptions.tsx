@@ -24,6 +24,8 @@ export interface CardOptionBase {
     icon?: ReactNode
     danger?: boolean
     separatorBefore?: boolean
+    /** A short line under the label that says what the option does. */
+    description?: string
 }
 
 export interface CustomCardOption extends Omit<CardOptionBase, 'type'> {
@@ -244,7 +246,14 @@ export function CardActionMenu({
                                 {icon}
                             </span>
                         )}
-                        <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                        {option.description ? (
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate">{option.label}</span>
+                                <span className="mt-0.5 block text-caption font-normal text-parchment-300">{option.description}</span>
+                            </span>
+                        ) : (
+                            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                        )}
                     </button>
                 )
             })}

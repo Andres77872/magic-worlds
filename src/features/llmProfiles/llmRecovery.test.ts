@@ -7,8 +7,16 @@ import { LLM_RECOVERY_CODES, llmRecoveryCode, llmRecoveryMessage } from './llmRe
 it('explains a request refused for lack of credits instead of a generic failure', () => {
     const t = i18next.t.bind(i18next)
     const refused = new ApiError(402, 'CREDIT_DAY_EXHAUSTED', { code: 'CREDIT_DAY_EXHAUSTED', retryable: false })
-    expect(llmRecoveryMessage(refused, t)).toBe('You don’t have enough included credits for this request today. They renew at midnight UTC.')
+    expect(llmRecoveryMessage(refused, t)).toBe('This request exceeds your remaining daily limit. Try again after midnight UTC.')
     expect(llmRecoveryMessage(new ApiError(500, 'boom', { code: 'SOMETHING_ELSE', retryable: false }), t)).toBeNull()
+})
+
+it.each(['en', 'es'])('localizes older media refusals without exposing billing details (%s)', language => {
+    const t = i18next.getFixedT(language)
+    const message = llmRecoveryMessage({ code: 'credit_day_exhausted' }, t)
+    expect(message).toBe(t('llmProfiles.recovery.CREDIT_DAY_EXHAUSTED'))
+    expect(message).not.toMatch(/cr[eé]dit/i)
+    expect(llmRecoveryMessage({ code: 'insufficient_credits' }, t)).toBe(t('llmProfiles.recovery.CREDIT_SOURCE_INSUFFICIENT'))
 })
 
 it('explains limits and model refusals the server sends before a request runs', () => {

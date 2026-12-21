@@ -6,10 +6,8 @@
  * chat and is shown only here, never in socket frames.
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { CreditLine } from '@/features/credits/CreditActivity'
-import { validCompactCredit } from '@/infrastructure/api/creditsContract'
 import { useCredits } from '@/features/credits/context'
-import { imageInputLimit, imageQuoteMatches, imageTariff } from '@/features/credits/imagePrice'
+import { imageInputLimit, imageQuoteMatches } from '@/features/credits/imagePrice'
 import { useMediaQuote } from '@/features/credits/useMediaQuote'
 import { MediaCreditHint } from '@/features/credits/MediaCreditHint'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
@@ -129,22 +127,14 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
     const asset = generation?.assets[0]
     const providerName = generation?.terms?.provider_name ?? (generation?.provider
         ? t(`imageProfiles.providers.${generation.provider}`, { defaultValue: generation.provider }) : null)
-    const sceneCost = options?.maxCredits
     const approval = options && runsOn?.offer
-        ? t('chatImages.visual.proposed', { name: runsOn.name, provider: runsOn.offer.provider_name, amount: options.maxCredits })
+        ? t('chatImages.visual.proposed', { name: runsOn.name, provider: runsOn.offer.provider_name })
         : null
     const change = review && review !== 'new' && review !== 'removed' ? t(`chatImages.visual.review.${review}`) : null
-    const regenerateLabel = sceneCost
-        ? t(generation ? 'chatImages.details.regenerateCost' : 'chatImages.visual.sceneCost', { count: sceneCost })
-        : t(generation ? 'chatImages.details.regenerate' : 'chatImages.visual.sceneAction')
+    const regenerateLabel = t(generation ? 'chatImages.details.regenerate' : 'chatImages.visual.sceneAction')
     const howMade = generation?.trigger === 'regenerate'
         ? t(generation.prompt_edited ? 'chatImages.details.triggers.edited' : 'chatImages.details.triggers.regenerate')
         : t('chatImages.details.triggers.auto')
-    const ownKey = generation?.credential_mode === 'user_byok'
-    const receipt = validCompactCredit(generation?.credit) ? generation.credit : null
-    const cost = ownKey ? t('chatImages.details.costYourKey')
-        : receipt ? <CreditLine credit={receipt} showNetOnRelease />
-        : typeof generation?.credit_cost === 'number' ? t('chatImages.control.credits', { count: generation.credit_cost }) : null
     const metadata: Array<[string, ReactNode]> = !generation ? [] : [
         [t('chatImages.details.fields.model'), generation.model_display_name ?? generation.model],
         [t('chatImages.details.fields.profile'), generation.profile_name],
@@ -153,7 +143,6 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
         [t('chatImages.details.fields.seed'), typeof asset?.seed === 'number' ? String(asset.seed) : null],
         [t('chatImages.details.fields.created'), formatApiDateTime(generation.created_at)],
         [t('chatImages.details.fields.status'), t(`chatImages.details.status.${generation.status}`)],
-        [t(ownKey || receipt ? 'chatImages.details.fields.cost' : 'chatImages.details.fields.originalPrice'), cost],
         [t('chatImages.details.fields.trigger'), howMade],
     ]
 
@@ -289,10 +278,6 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                             : count && count > 1 ? <p>{t('charaStudio.multiSend', { n: count })} {options?.provider && t('chatImages.visual.keyCost')}</p>
                             : <p>{options?.provider ? <>{t('chatImages.visual.send')} {t('chatImages.visual.keyCost')}</>
                             : t('chatImages.visual.platformSend')}</p>}
-                        {runsOn?.credential_mode === 'platform' && balance && imageTariff(balance, runsOn) &&
-                            <p className="font-semibold text-parchment-50">
-                                {t('chatImages.visual.platformCost', { amount: sceneCost, text: imageTariff(balance, runsOn)?.scene })}
-                            </p>}
                     </div>}
                     {!failed && (!balance || mustQuote && !estimate.quote && !estimate.changed && !estimate.refusal)
                         && <p role="status" className="text-caption text-parchment-300">{t('accountCredits.loading')}</p>}
@@ -304,7 +289,7 @@ function SceneEditor({ generation, scene, profiles, defaultId, chatProfileId, vi
                     {t('chatImages.visual.unconfirmed')}
                 </Callout>}
                 {refused && error && <Callout role="alert" tone="warning">
-                    {llmRecoveryMessage({ code: error.code?.toUpperCase() }, t) ?? error.detail}
+                    {llmRecoveryMessage(error, t) ?? error.detail}
                 </Callout>}
 
                 {generation && canGenerate && <Eyebrow tone="muted">{t('chatImages.visual.metadata')}</Eyebrow>}

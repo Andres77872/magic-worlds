@@ -33,9 +33,6 @@ export function LlmCapacityUsageView({ usage, loading = false, error = '' }: {
                         <tbody>{usage.operations.filter(row => isOperationFeatureEnabled(row.operation) && row.features.some(isLlmFeatureEnabled)).map(row => <tr key={row.operation}>
                             <th scope="row" className="border-b border-line-faint py-3 text-left font-normal">
                                 <span className="block text-parchment-100">{row.features.filter(isLlmFeatureEnabled).map(feature => t(`llmProfiles.features.${feature}`)).join(' · ')}</span>
-                                <span className="text-caption text-parchment-400">
-                                    {t(row.app_credit_billed ? 'llmProfiles.usage.creditBilled' : 'llmProfiles.usage.noExtraCredits')}
-                                </span>
                             </th>
                             {PAYERS.map(payer => <td key={payer} className="border-b border-line-faint px-3 py-3 text-right tabular-nums text-parchment-200">
                                 {format.format(row.today[payer])} / {format.format(row.month[payer])}

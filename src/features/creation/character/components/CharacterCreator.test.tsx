@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
     replaceHash: vi.fn(),
     createCharacter: vi.fn(),
     updateCharacter: vi.fn(),
+    deleteCharacter: vi.fn(),
     generateCardPortrait: vi.fn(),
     getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
     getCharacter: vi.fn(),
@@ -43,6 +44,8 @@ const mocks = vi.hoisted(() => ({
     listWorkspaceMedia: vi.fn(),
     listCardVersions: vi.fn(),
     isAuthenticated: true,
+    // The signed-in account: what the browser remembers for a creator is kept per account.
+    userHash: 'author-1' as string | null,
     editingCharacter: null as Record<string, unknown> | null,
     cardEdit: null as Record<string, unknown> | null,
     characters: [] as Record<string, unknown>[],
@@ -74,7 +77,7 @@ vi.mock('@/app/hooks', () => ({
         loadData: mocks.loadData,
         characters: mocks.characters,
     }),
-    useAuth: () => ({ isAuthenticated: mocks.isAuthenticated, openLoginModal: mocks.openLoginModal }),
+    useAuth: () => ({ isAuthenticated: mocks.isAuthenticated, openLoginModal: mocks.openLoginModal, userHash: mocks.userHash }),
     useBackgroundTasks: () => ({ tasks: [], registerThemeSongJob: mocks.registerThemeSongJob }),
 }))
 
@@ -99,6 +102,7 @@ vi.mock('@/infrastructure/api', () => ({
         streamAssistantMessage: mocks.streamAssistantMessage,
         createCharacter: mocks.createCharacter,
         updateCharacter: mocks.updateCharacter,
+        deleteCharacter: mocks.deleteCharacter,
         generateCardPortrait: mocks.generateCardPortrait,
         getImageProfiles: mocks.getImageProfiles,
         getCharacter: mocks.getCharacter,
@@ -174,6 +178,20 @@ beforeEach(() => {
     mocks.characters = []
 })
 
+/** The optional categories are closed rows under the essentials: open one to reach its fields. */
+function openRow(name: string) {
+    const header = screen.getByRole('button', { name })
+    if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
+}
+
+/** A new card needs a name and a description; everything else is optional. */
+function fillEssentials(name: string) {
+    fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: name } })
+    fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), {
+        target: { value: `${name} keeps the forge lit and never leaves a job half done.` },
+    })
+}
+
 describe('CharacterCreator AI generation', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -218,7 +236,8 @@ describe('CharacterCreator AI generation', () => {
         const studio = chat.getByRole('button', { name: 'Chara Studio' })
         await waitFor(() => expect(studio).toBeEnabled())
         fireEvent.click(studio)
-        const editor = within(await screen.findByRole('dialog', { name: 'Chara Studio' }))
+        // The studio dialog is a lazy chunk: under a full parallel run its import takes more than a second.
+        const editor = within(await screen.findByRole('dialog', { name: 'Chara Studio' }, { timeout: 5000 }))
         expect(editor.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-pressed', 'true')
         expect(editor.getByRole('textbox', { name: 'Art direction' })).toHaveValue('Crea un retrato bajo la lluvia')
         fireEvent.click(editor.getByRole('button', { name: 'Back to the assistant' }))
@@ -227,6 +246,38 @@ describe('CharacterCreator AI generation', () => {
         expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
         expect(mocks.createCharacter).not.toHaveBeenCalled()
         expect(mocks.generateCardPortrait).not.toHaveBeenCalled()
+    })
+
+    it('asks Chara Studio for the description of a character that does not exist yet before it saves', async () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+        const chat = within(screen.getByRole('dialog', { name: /card assistant/i }))
+        fireEvent.change(chat.getByRole('textbox'), { target: { value: 'A portrait in the rain' } })
+        const studio = chat.getByRole('button', { name: 'Chara Studio' })
+        await waitFor(() => expect(studio).toBeEnabled())
+        fireEvent.click(studio)
+        const editor = within(await screen.findByRole('dialog', { name: 'Chara Studio' }, { timeout: 5000 }))
+
+        // The idea opens on the image editor; the sheet is where the character is saved.
+        fireEvent.click(editor.getByRole('button', { name: 'Visual sheet' }))
+        fireEvent.click(editor.getByRole('button', { name: 'Save character' }))
+        const details = within(await screen.findByRole('dialog', { name: 'Edit character details' }))
+        expect(details.getByText('Enter a name, a species and a description to save this character.')).toBeInTheDocument()
+        fireEvent.change(details.getByRole('textbox', { name: 'Name' }), { target: { value: 'Nyra' } })
+        fireEvent.change(details.getByRole('textbox', { name: 'Race / Species' }), { target: { value: 'Moon elf' } })
+        // Name and species were enough before; a new card needs its description too.
+        expect(details.getByRole('button', { name: 'Save character' })).toBeDisabled()
+        fireEvent.change(details.getByRole('textbox', { name: 'Description' }), { target: { value: '   ' } })
+        expect(details.getByRole('button', { name: 'Save character' })).toBeDisabled()
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+
+        fireEvent.change(details.getByRole('textbox', { name: 'Description' }), { target: { value: 'A scout who maps the ice roads.' } })
+        fireEvent.click(details.getByRole('button', { name: 'Save character' }))
+
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledTimes(1))
+        expect(mocks.createCharacter.mock.calls[0][0]).toMatchObject({
+            name: 'Nyra', race: 'Moon elf', description: 'A scout who maps the ice roads.',
+        })
     })
 
     it('sends a creator conversation turn and populates the creator in edit mode (no navigation)', async () => {
@@ -267,6 +318,38 @@ describe('CharacterCreator AI generation', () => {
         expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
     })
 
+    it('offers to discard a card the AI wrote, and deletes it only after asking', async () => {
+        // The data provider keeps the card the creator hands it, as the app's does.
+        mocks.setEditingCharacter.mockImplementation((next: Record<string, unknown> | null) => { mocks.editingCharacter = next })
+        mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 1 })
+        mocks.deleteCharacter.mockResolvedValue({})
+        try {
+            const view = render(<CharacterCreator />)
+            fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+            fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
+            fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+            await waitFor(() => expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument())
+            fireEvent.click(screen.getByRole('button', { name: /close card assistant/i }))
+            view.rerender(<CharacterCreator />)
+
+            expect(screen.getByText('The AI wrote this card and it is already saved in your library.')).toBeInTheDocument()
+            fireEvent.click(screen.getByRole('button', { name: 'Discard it' }))
+            const dialog = within(screen.getByRole('dialog', { name: 'Discard “Nyra”?' }))
+            expect(dialog.getByText('The card is deleted from your library. This cannot be undone.')).toBeInTheDocument()
+            expect(mocks.deleteCharacter).not.toHaveBeenCalled()
+
+            fireEvent.click(dialog.getByRole('button', { name: 'Discard card' }))
+            await waitFor(() => expect(mocks.deleteCharacter).toHaveBeenCalledWith('char-1'))
+            // The card is gone: the creator opens again on its three ways in.
+            expect(await screen.findByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+            expect(mocks.editingCharacter).toBeNull()
+            expect(mocks.replaceHash).toHaveBeenLastCalledWith('#/character')
+        } finally {
+            mocks.setEditingCharacter.mockReset()
+            mocks.editingCharacter = null
+        }
+    })
+
     it('opens login modal instead of opening the assistant when unauthenticated', async () => {
         mocks.isAuthenticated = false
         render(<CharacterCreator />)
@@ -295,11 +378,13 @@ describe('CharacterCreator role payload', () => {
         render(<CharacterCreator />)
 
         // Create mode opens on the template gallery — continue with the standard fields.
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
 
         fireEvent.click(screen.getByText('User persona').closest('button')!)
+        openRow('Chat settings')
         fireEvent.click(screen.getByLabelText(/use as default persona/i))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Aria' } })
+        fillEssentials('Aria')
+        openRow('Portrait and theme')
         fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Human' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
 
@@ -320,10 +405,12 @@ describe('CharacterCreator role payload', () => {
         mocks.createCharacter.mockResolvedValue({ id: 'c1', name: 'Lyra', race: 'Human', role: 'character', default_persona_id: 'p2' })
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        openRow('Chat settings')
         fireEvent.click(screen.getByRole('combobox', { name: /default 1:1 chat persona/i }))
         fireEvent.click(screen.getByText('Sera'))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Lyra' } })
+        fillEssentials('Lyra')
+        openRow('Portrait and theme')
         fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Human' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
 
@@ -344,12 +431,13 @@ describe('CharacterCreator role payload', () => {
         const { container } = render(<CharacterCreator />)
 
         // Pick a starting shape from the gallery.
-        fireEvent.click(screen.getByRole('button', { name: /the adversary/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the adversary/i }))
 
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Mara' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Human' } })
+        fillEssentials('Mara')
 
         // The template's guided fields are active with ghost examples; copy one in.
+        openRow('Drives & Fears')
         const motivation = screen.getByLabelText('Motivation')
         expect(motivation).toHaveAttribute(
             'placeholder',
@@ -374,10 +462,10 @@ describe('CharacterCreator role payload', () => {
         mocks.createCharacter.mockResolvedValue({ id: 'c3', name: 'Bren' })
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Dwarf' } })
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
 
+        openRow('Drives & Fears')
         const motivation = screen.getByLabelText('Motivation')
         fireEvent.change(motivation, { target: { value: 'Win the contest' } })
         // Remove the filled field — confirm in the dialog — then save.
@@ -406,9 +494,8 @@ describe('CharacterCreator navigation', () => {
     it('stays in the editor after creating a new character (draft/publish from here)', async () => {
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Dwarf' } })
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
 
         await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledTimes(1))
@@ -419,7 +506,7 @@ describe('CharacterCreator navigation', () => {
         expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
     })
 
-    it('returns to the origin from edit back and cancel actions', () => {
+    it('returns to the origin from edit back and from Escape', () => {
         mocks.editingCharacter = { id: 'char-1', name: 'Nyra', race: 'moon elf', description: '', triggers: [] }
         const { rerender } = render(<CharacterCreator />)
 
@@ -431,7 +518,8 @@ describe('CharacterCreator navigation', () => {
         mocks.editingCharacter = { id: 'char-1', name: 'Nyra', race: 'moon elf', description: '', triggers: [] }
         rerender(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }))
+        // The form has no cancel button: the bar's Back and Escape leave it.
+        fireEvent.keyDown(screen.getByDisplayValue('Nyra'), { key: 'Escape' })
         expect(mocks.setEditingCharacter).toHaveBeenCalledWith(null)
         expect(mocks.goBack).toHaveBeenCalledWith('landing')
     })
@@ -439,16 +527,16 @@ describe('CharacterCreator navigation', () => {
     it('returns to the template picker before leaving an unsaved create form', () => {
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.click(screen.getByRole('button', { name: /^Back$/i }))
 
         expect(mocks.goBack).not.toHaveBeenCalled()
-        expect(screen.getByRole('button', { name: /skip — start with the standard fields/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
     })
 
     it('flags a required field on blur, before any submit', () => {
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
 
         const nameInput = screen.getByPlaceholderText(/lyra emberwind/i)
         expect(screen.queryByText(/name is required/i)).toBeNull()
@@ -459,9 +547,10 @@ describe('CharacterCreator navigation', () => {
         fireEvent.change(nameInput, { target: { value: 'Bren' } })
         expect(screen.queryByText(/name is required/i)).toBeNull()
 
-        // Untouched required fields still get flagged all at once on submit.
+        // The untouched description is flagged on submit, and the focus moves to it.
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
-        expect(screen.getByText(/race \/ species is required/i)).toBeInTheDocument()
+        expect(screen.getByText(/a description is required to create the card/i)).toBeInTheDocument()
+        expect(screen.getByRole('textbox', { name: /^description/i })).toHaveFocus()
         expect(mocks.createCharacter).not.toHaveBeenCalled()
     })
 
@@ -510,7 +599,8 @@ describe('CharacterCreator portrait persistence', () => {
     it('persists a generated portrait to the published body immediately (no Save click)', async () => {
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /generate profile image/i }))
+        openRow('Portrait and theme')
+        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
 
         // Media is a published-body property — persisted via setCardMedia, not staged in the draft.
         await waitFor(() =>
@@ -528,6 +618,7 @@ describe('CharacterCreator portrait persistence', () => {
                 asset: { asset_id: 'face', url: '/images/assets/face' } }],
             total: 1, limit: 24, offset: 0,
         })
+        openRow('Portrait and theme')
         await waitFor(() => expect(screen.getByRole('button', { name: 'Choose reference' })).toBeEnabled())
         fireEvent.click(screen.getByRole('button', { name: 'Choose reference' }))
         const picker = await screen.findByRole('dialog', { name: 'Choose a chat reference' })
@@ -544,6 +635,7 @@ describe('CharacterCreator portrait persistence', () => {
             ],
         } })
         render(<CharacterCreator />)
+        openRow('Portrait and theme')
         const panel = within(screen.getByRole('region', { name: 'Character images' }))
         expect(await panel.findByText('Saved drafts (2)')).toBeVisible()
         expect(panel.getByText('Poses')).toBeVisible()
@@ -605,11 +697,10 @@ describe('CharacterCreator portrait persistence', () => {
             id: 'new-card', visual: { revision: 1, primary_asset_id: 'face' },
         })
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         await chooseFace()
         expect(screen.getByText(/will be saved when you create/)).toBeInTheDocument()
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Mara' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Elf' } })
+        fillEssentials('Mara')
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
         await screen.findByText(/Character created. The chat reference still needs/)
         expect(mocks.origin.returnToLibrary).not.toHaveBeenCalled()
@@ -647,7 +738,7 @@ describe('CharacterCreator deep-link bootstrap', () => {
         render(<CharacterCreator />, { reactStrictMode })
 
         // No "create" template gallery flash — the fetched card hydrates the edit form instead.
-        expect(screen.queryByRole('button', { name: /skip — start with the standard fields/i })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: /^start blank$/i })).not.toBeInTheDocument()
         await waitFor(() => expect(mocks.getCharacter).toHaveBeenCalledWith('char-1'))
         await waitFor(() => expect(mocks.setEditingCharacter).toHaveBeenCalledWith(expect.objectContaining({ id: 'char-1', name: 'Nyra' })))
         await waitFor(() => expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument())
@@ -701,9 +792,8 @@ describe('CharacterCreator workspace origin', () => {
     })
 
     function fillAndCreate() {
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Dwarf' } })
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
     }
 
@@ -796,14 +886,14 @@ describe('CharacterCreator workspace origin', () => {
     it('a committed workspace switch resets the form and saves to the new workspace root', () => {
         captureFolderOrigin()
         const { rerender } = render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
 
         mocks.workspace.switchTo(OTHER_WORKSPACE_ID)
         rerender(<CharacterCreator />)
 
         // Fresh form on the template gallery; the old folder origin is dropped.
-        expect(screen.getByRole('button', { name: /skip — start with the standard fields/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
         expect(screen.getByTestId('creation-destination')).toHaveTextContent('Will be saved in Novel A / Library')
         expect(mocks.origin.clear).toHaveBeenCalled()
     })
@@ -836,11 +926,14 @@ describe('CharacterCreator in an archived workspace', () => {
         expect(screen.getByDisplayValue('moon elf')).toBeDisabled()
         for (const save of screen.getAllByRole('button', { name: /^Save draft$/i })) expect(save).toBeDisabled()
         expect(screen.getByRole('button', { name: /^Publish$/i })).toBeDisabled()
-        expect(screen.getByRole('button', { name: /generate profile image/i })).toBeDisabled()
+        // The rows still open in an archived workspace; what they hold is read-only.
+        openRow('Portrait and theme')
+        expect(screen.getByRole('button', { name: /generate portrait/i })).toBeDisabled()
         expect(screen.getByRole('button', { name: /generate theme/i })).toBeDisabled()
-        expect(screen.getByRole('button', { name: /version history/i })).toBeEnabled()
         expect(screen.getAllByRole('button', { name: /^Back$/i })[0]).toBeEnabled()
-        expect(screen.getByRole('button', { name: /^Cancel$/i })).toBeEnabled()
+        fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+        expect(await screen.findByRole('menuitem', { name: /version history/i })).toBeEnabled()
+        fireEvent.keyDown(screen.getByRole('menuitem', { name: /version history/i }), { key: 'Escape' })
 
         fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
         fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Rename her' } })
@@ -860,8 +953,8 @@ describe('CharacterCreator in an archived workspace', () => {
         mocks.workspace.switchTo(OTHER_WORKSPACE_ID)
         render(<CharacterCreator />)
 
-        expect(screen.getByRole('button', { name: /generate character/i })).toBeDisabled()
-        fireEvent.click(screen.getByRole('button', { name: /skip — start with the standard fields/i }))
+        expect(screen.getByRole('button', { name: /write the card/i })).toBeDisabled()
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         expect(screen.getByPlaceholderText(/lyra emberwind/i)).toBeDisabled()
         expect(screen.getByRole('button', { name: /^Create Character$/i })).toBeDisabled()
         expect(mocks.createCharacter).not.toHaveBeenCalled()
@@ -946,6 +1039,9 @@ describe('CharacterCreator voice (D38, D32)', () => {
         const voice = { ...V2_VOICE }
         mocks.editingCharacter = { id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice }
         render(<CharacterCreator />)
+        // Closed, the row counts what it holds; open, the field names the voice.
+        expect(screen.getByRole('button', { name: 'Voice & Direction' })).toHaveAccessibleDescription('1 of 6')
+        openRow('Voice & Direction')
 
         expect(screen.getByText('Narration voice')).toBeInTheDocument()
         expect(screen.getByText('Eldrin')).toBeInTheDocument()
@@ -961,6 +1057,7 @@ describe('CharacterCreator voice (D38, D32)', () => {
     it('never shows a raw voice key for a voice without a name', () => {
         mocks.editingCharacter = { id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice: { ...V2_VOICE, voice_name: '' } }
         render(<CharacterCreator />)
+        openRow('Voice & Direction')
 
         expect(screen.getByText('Voice')).toBeInTheDocument()
         expect(screen.queryByText(/vk_3f0c2a9e/)).not.toBeInTheDocument()
@@ -1047,6 +1144,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         const voice = { ...V2_VOICE }
         mocks.editingCharacter = { id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice, effective_voice: EFFECTIVE }
         render(<CharacterCreator />)
+        openRow('Voice & Direction')
 
         expect(screen.getByText('Eldrin')).toBeInTheDocument()
         expect(screen.getByText('Plays as Maren')).toBeInTheDocument()
@@ -1067,6 +1165,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
             voice: { ...V2_VOICE, voice_name: '', preset_name: 'Child girl' },
         }
         render(<CharacterCreator />)
+        openRow('Voice & Direction')
         expect(screen.getByText('Child girl')).toBeInTheDocument()
         expect(screen.queryByText(/Plays as/)).not.toBeInTheDocument()
         expect(screen.queryByTestId('voice-badges')).not.toBeInTheDocument()
@@ -1077,6 +1176,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
     it('a re-pick drops the projection; the payload carries only the new voice', async () => {
         mocks.editingCharacter = { id: 'c1', name: 'Lyra', race: 'Elf', role: 'character', description: '', triggers: [], voice: { ...V2_VOICE }, effective_voice: EFFECTIVE }
         render(<CharacterCreator />)
+        openRow('Voice & Direction')
         const picked = { ...V2_VOICE, voice_key: 'vk_9f8e7d6c5b4a39281706f5e4d3c2b1a0', voice_name: 'Sela' }
         act(() => (mocks.pickerProps?.onSelect as (voice: unknown) => void)(picked))
         expect(screen.getByText('Sela')).toBeInTheDocument()
@@ -1100,7 +1200,8 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         mocks.editingCharacter = null
         mocks.pickerProps = null as Record<string, unknown> | null
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /the adversary/i }))
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the adversary/i }))
         expect((mocks.pickerProps as Record<string, unknown> | null)?.recommendedFor).toBeNull()
     })
 
@@ -1119,13 +1220,30 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
     it('says which voice option a refused create needs (422 voice_group_locked)', async () => {
         mocks.createCharacter.mockRejectedValue(Object.assign(new Error('Unprocessable'), { status: 422, code: 'voice_group_locked' }))
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /the adversary/i }))
-        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Mara' } })
-        fireEvent.change(screen.getByPlaceholderText(/elf, human, construct/i), { target: { value: 'Human' } })
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the adversary/i }))
+        fillEssentials('Mara')
         fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
         expect((await screen.findAllByText('Your account does not have access to this voice.')).length).toBeGreaterThan(0)
         // 05 §7.4: the refused voice is named on the voice field too.
         expect(screen.getByTestId('voice-field-error')).toHaveTextContent('Your account does not have access to this voice.')
+    })
+
+    it.each([
+        ['CARD_DESCRIPTION_REQUIRED', 'A new card needs a description. Add one, then save again.', /^description/i],
+        ['CARD_NAME_REQUIRED', 'A new card needs a name. Add one, then save again.', /^name/i],
+    ])('says what a new character lacks when the server refuses it (%s) and goes to that field', async (code, message, field) => {
+        mocks.createCharacter.mockRejectedValue(Object.assign(new ApiError(422, 'Refused', { code }), { status: 422, code, isTransient: false }))
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Mara')
+        fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
+
+        expect(await screen.findByText(message)).toBeInTheDocument()
+        await waitFor(() => expect(screen.getByRole('textbox', { name: field })).toHaveFocus())
+        // Nothing was created: the form is still the new card's.
+        expect(screen.getByRole('button', { name: /^Create Character$/i })).toBeInTheDocument()
+        expect(mocks.setEditingCharacter).not.toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }))
     })
 
     it('a leaving voice offers "Switch to {replacement}", which keeps the recipe and drops the projection (05 §7.8, AC-K6)', async () => {
@@ -1136,6 +1254,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
             effective_voice: { ...EFFECTIVE, voice_key: VOICE_KEY_SELA, display_name: 'Sela', substitution_reason: null, badges: ['leaving'] },
         }
         render(<CharacterCreator />)
+        openRow('Voice & Direction')
         expect(screen.getByText(/^Leaving/)).toBeInTheDocument()
         // The same catalog read dates the badge (05 §9.3 "Leaving on {date}") and names the replacement.
         expect(await screen.findByText(/^Leaving on /)).toBeInTheDocument()
@@ -1167,6 +1286,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
         })
         mocks.editingCharacter = withBadges(['needs_reselect'])
         const kept = render(<CharacterCreator />)
+        openRow('Voice & Direction')
         const keep = screen.getByRole('button', { name: 'Keep for now' })
         keep.focus()
         fireEvent.click(keep)
@@ -1177,12 +1297,14 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
 
         const first = render(<CharacterCreator />)
         expect(mocks.pickerProps?.open).toBe(false)
+        openRow('Voice & Direction')
         fireEvent.click(screen.getByRole('button', { name: 'Choose a voice' }))
         expect(mocks.pickerProps?.open).toBe(true)
         first.unmount()
 
         mocks.editingCharacter = withBadges(['retired'])
         const second = render(<CharacterCreator />)
+        openRow('Voice & Direction')
         fireEvent.click(screen.getByRole('button', { name: 'Pick another' }))
         expect(mocks.pickerProps?.open).toBe(true)
         second.unmount()
@@ -1225,6 +1347,7 @@ describe('CharacterCreator effective voice (R1-FE-03, R1-FE-01)', () => {
                 organization: { workspace_id: OTHER_WORKSPACE_ID, collection_ids: [] },
             }
             render(<CharacterCreator />)
+            openRow('Voice & Direction')
 
             // The field and its picker stay read-only; the sample sits outside the fieldset and plays.
             expect(screen.getByRole('button', { name: 'Change' })).toBeDisabled()
@@ -1295,11 +1418,12 @@ describe('CharacterCreator voice save refusals (I-36)', () => {
         await clickSaveDraft()
         const fieldError = await screen.findByTestId('voice-field-error')
         expect(fieldError).toHaveTextContent(ELIGIBILITY_COPY)
-        // Inside the voice field, describing its control; the form's save error says it too.
-        expect(fieldError.closest('section')).toHaveAttribute('id', 'portrayal')
+        // Inside the voice field, describing its control; its row opened to show it. The form's save error says it too.
+        expect(fieldError.closest('section')).toHaveAttribute('id', 'character-voice')
+        expect(fieldError).toBeVisible()
         expect(screen.getByRole('button', { name: 'Change' })).toHaveAccessibleDescription(ELIGIBILITY_COPY)
-        const form = screen.getByDisplayValue('Lyra').closest('form')!
-        expect(within(form).getByRole('alert')).toHaveTextContent(ELIGIBILITY_COPY)
+        // The save error under the bar and the toast.
+        for (const alert of screen.getAllByRole('alert')) expect(alert).toHaveTextContent(ELIGIBILITY_COPY)
 
         // A new pick is a new voice: the field error was about the refused one.
         act(() => (mocks.pickerProps?.onSelect as (voice: unknown) => void)({ ...PICKED_VOICE }))
@@ -1331,8 +1455,8 @@ describe('CharacterCreator voice save refusals (I-36)', () => {
         render(<CharacterCreator />)
 
         await clickSaveDraft()
-        const form = screen.getByDisplayValue('Lyra').closest('form')!
-        expect(await within(form).findByRole('alert')).toHaveTextContent(PLAN_LOCKED_COPY)
+        const alerts = await screen.findAllByRole('alert')
+        for (const alert of alerts) expect(alert).toHaveTextContent(PLAN_LOCKED_COPY)
         // The save error, the voice field (05 §7.4) and the toast.
         expect(screen.getByTestId('voice-field-error')).toHaveTextContent(PLAN_LOCKED_COPY)
         expect(screen.getAllByText(PLAN_LOCKED_COPY).length).toBeGreaterThan(2)
@@ -1347,5 +1471,492 @@ describe('CharacterCreator voice save refusals (I-36)', () => {
         expect(await screen.findByText(DRAFT_SAVE_COPY)).toBeInTheDocument()
         expect(screen.queryByText(PLAN_LOCKED_COPY)).not.toBeInTheDocument()
         expect(screen.queryByTestId('voice-field-error')).not.toBeInTheDocument()
+    })
+})
+
+describe('CharacterCreator essentials and depth', () => {
+    const ROWS = ['Drives & Fears', 'Voice & Direction', 'Ties', 'Traits & Stats', 'Portrait and theme', 'When it enters a scene', 'Chat settings']
+    const describeAs = (text: string) =>
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: text } })
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingCharacter = null
+        mocks.cardEdit = null
+        mocks.createCharacter.mockResolvedValue({ id: 'c9', name: 'Bren' })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+    })
+
+    it('offers three ways in: a sentence for the AI, a blank card or a template', () => {
+        render(<CharacterCreator />)
+
+        expect(screen.getByRole('button', { name: /write the card/i })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+        // Templates stay folded until asked for.
+        expect(screen.queryByRole('menuitem', { name: /the adversary/i })).toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: /^start from a template$/i }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /the adversary/i }))
+
+        // A template opens the same essentials, with its fields waiting inside their rows.
+        expect(screen.getByPlaceholderText(/lyra emberwind/i)).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('creates a character from a name and a description alone', async () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        // Every optional category starts closed.
+        for (const row of ROWS) expect(screen.getByRole('button', { name: row })).toHaveAttribute('aria-expanded', 'false')
+
+        fillEssentials('Bren')
+        fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
+
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledTimes(1))
+        expect(mocks.createCharacter.mock.calls[0][0]).toMatchObject({
+            name: 'Bren',
+            role: 'character',
+            race: '',
+            description: 'Bren keeps the forge lit and never leaves a job half done.',
+        })
+    })
+
+    it('says on a closed category what it holds', () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        const drives = screen.getByRole('button', { name: 'Drives & Fears' })
+        expect(drives).toHaveAccessibleDescription('0 of 7')
+
+        fireEvent.click(drives)
+        fireEvent.change(screen.getByLabelText('Motivation'), { target: { value: 'Win the contest' } })
+        fireEvent.change(screen.getByLabelText('Secret'), { target: { value: 'She rigged the last one' } })
+        fireEvent.click(drives)
+
+        expect(drives).toHaveAccessibleDescription('2 of 7')
+        // Closing a row keeps what was typed in it.
+        fireEvent.click(drives)
+        expect(screen.getByLabelText('Motivation')).toHaveValue('Win the contest')
+    })
+
+    it('names the level and takes the author to the next step', () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+
+        expect(screen.getByRole('img', { name: 'Level 0 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Empty shell')).toBeInTheDocument()
+        expect(screen.getByText('Start with the name.')).toBeInTheDocument()
+
+        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
+        describeAs('A dwarf smith.')
+        expect(screen.getByText('Displayable')).toBeInTheDocument()
+        expect(screen.getByText(/say a little more in the description/i)).toBeInTheDocument()
+
+        describeAs('A dwarf smith who hums at the forge, trusts slowly and never leaves a broken thing unmended.')
+        expect(screen.getByText('Promptable')).toBeInTheDocument()
+        expect(screen.getByText('Give them a motivation.')).toBeInTheDocument()
+
+        // The step opens the row that holds the field and moves the focus to it.
+        fireEvent.click(screen.getByRole('button', { name: 'Add motivation' }))
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.getByLabelText('Motivation')).toHaveFocus()
+        fireEvent.change(screen.getByLabelText('Motivation'), { target: { value: 'To buy back the family forge.' } })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Go to first message' }))
+        expect(screen.getByRole('textbox', { name: /^first message/i })).toHaveFocus()
+        fireEvent.change(screen.getByRole('textbox', { name: /^first message/i }), { target: { value: 'Mind the coals.' } })
+        expect(screen.getByText('Playable')).toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add a fear' }))
+        expect(screen.getByLabelText('Fear')).toHaveFocus()
+        fireEvent.change(screen.getByLabelText('Fear'), { target: { value: 'Open water.' } })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add a tie' }))
+        expect(screen.getByRole('button', { name: 'Ties' })).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.getByLabelText('Allies')).toHaveFocus()
+        fireEvent.change(screen.getByLabelText('Allies'), { target: { value: 'Bren the dockmaster.' } })
+
+        expect(screen.getByRole('img', { name: 'Level 4 of 4' })).toBeInTheDocument()
+        expect(screen.getByText('Scene-ready')).toBeInTheDocument()
+        expect(screen.getByText('Ready for a scene. The rest is fine-tuning.')).toBeInTheDocument()
+        // The level orients; it never took part in what gets saved.
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+    })
+
+    it('reviews the card with local rules and takes the author to each thing it finds', () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        const reviewButton = screen.getByRole('button', { name: 'Review' })
+        expect(reviewButton).toHaveAttribute('aria-expanded', 'false')
+
+        fireEvent.click(reviewButton)
+        const review = within(screen.getByRole('region', { name: 'Review' }))
+        expect(review.getByText('4 things to look at')).toBeInTheDocument()
+        expect(review.getByText('Local rules. No AI is asked.')).toBeInTheDocument()
+        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
+
+        // Each finding says what its button does, and the button takes the author to the field.
+        expect(fix(/^No name yet/)).toHaveAccessibleName('Write it')
+        fireEvent.click(fix(/^No description/))
+        expect(screen.getByRole('textbox', { name: /^description/i })).toHaveFocus()
+        describeAs('A dwarf smith who hums at the forge, trusts slowly and never leaves a broken thing unmended.')
+        expect(review.getByText('The description has enough to work with.')).toBeInTheDocument()
+
+        fireEvent.click(fix(/^No motivation/))
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.getByLabelText('Motivation')).toHaveFocus()
+
+        // A trigger that would fire everywhere is named, and removed from where it is found.
+        fireEvent.click(screen.getByRole('button', { name: 'When it enters a scene' }))
+        const triggerInput = screen.getByPlaceholderText(/lyra, firesmith/i)
+        for (const trigger of ['the', 'Bren Ironhand']) {
+            fireEvent.change(triggerInput, { target: { value: trigger } })
+            fireEvent.keyDown(triggerInput, { key: 'Enter' })
+        }
+        fireEvent.click(fix(/^The trigger “the”/))
+        expect(review.queryByText(/^The trigger/)).toBeNull()
+        // The closed row says how many triggers are left.
+        fireEvent.click(screen.getByRole('button', { name: 'When it enters a scene' }))
+        expect(screen.getByRole('button', { name: 'When it enters a scene' })).toHaveAccessibleDescription('1 trigger')
+
+        // The review never took part in what gets saved.
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+    })
+
+    it('saves a card that already exists without a description, with a nudge to add one', async () => {
+        mocks.editingCharacter = { id: 'char-1', name: 'Nyra', race: 'moon elf', description: '', triggers: [] }
+        mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 1 })
+        mocks.saveCardDraft.mockResolvedValue({ id: 'char-1', is_draft: true, latest_version_number: 1 })
+        render(<CharacterCreator />)
+
+        expect(screen.getByText(/this card has no description/i)).toBeInTheDocument()
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledTimes(1))
+        expect(screen.queryByText(/a description is required/i)).toBeNull()
+    })
+})
+
+describe('CharacterCreator unsaved copy of a new card', () => {
+    const DESCRIPTION = 'Bren keeps the forge lit and never leaves a job half done.'
+    /** A reload tears the page down without running anything, so the tab's storage is what survives it. */
+    const reload = (view: { unmount: () => void }) => {
+        const kept = Object.entries(sessionStorage) as [string, string][]
+        view.unmount()
+        for (const [key, value] of kept) sessionStorage.setItem(key, value)
+        return render(<CharacterCreator />)
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        sessionStorage.clear()
+        mocks.isAuthenticated = true
+        mocks.editingCharacter = null
+        mocks.cardEdit = null
+        mocks.createCharacter.mockResolvedValue({ id: 'c9', name: 'Bren' })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+    })
+
+    it('brings back what was written when the page reloads, and says it is not saved', () => {
+        const view = render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
+        openRow('Drives & Fears')
+        fireEvent.change(screen.getByLabelText('Motivation'), { target: { value: 'To buy back the family forge.' } })
+
+        reload(view)
+
+        // The creator opens on the form, not on its three ways in.
+        expect(screen.getByPlaceholderText(/lyra emberwind/i)).toHaveValue('Bren')
+        expect(screen.getByRole('textbox', { name: /^description/i })).toHaveValue(DESCRIPTION)
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAccessibleDescription('1 of 7')
+        expect(screen.getByText(/what you had written before the page reloaded/i)).toBeInTheDocument()
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+    })
+
+    it('drops the copy when the author leaves the creator', () => {
+        const view = render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
+        expect(sessionStorage.length).toBe(1)
+
+        view.unmount()
+        expect(sessionStorage.length).toBe(0)
+    })
+
+    it('drops the copy once the card is created', async () => {
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
+        expect(sessionStorage.length).toBe(1)
+
+        fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(sessionStorage.length).toBe(0))
+    })
+
+    it('starts over from a copy that was put back, after asking', () => {
+        const view = render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Bren')
+        reload(view)
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+        // It is unsaved work, so the creator asks before dropping it.
+        expect(screen.getByPlaceholderText(/lyra emberwind/i)).toHaveValue('Bren')
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Leave' }))
+
+        expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+        expect(sessionStorage.length).toBe(0)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        expect(screen.getByPlaceholderText(/lyra emberwind/i)).toHaveValue('')
+    })
+
+    it('keeps no copy without an account', () => {
+        mocks.userHash = null
+        try {
+            render(<CharacterCreator />)
+            fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+            fillEssentials('Bren')
+            expect(sessionStorage.length).toBe(0)
+        } finally {
+            mocks.userHash = 'author-1'
+        }
+    })
+})
+
+describe('CharacterCreator categories', () => {
+    const HIDE = 'I do not need this: hide it'
+    const startBlank = () => {
+        const view = render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        return view
+    }
+    const addCategory = (name: string) => {
+        openRow('Add category')
+        fireEvent.change(screen.getByLabelText('Name of a new category'), { target: { value: name } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create category' }))
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        localStorage.clear()
+        mocks.isAuthenticated = true
+        mocks.userHash = 'author-1'
+        mocks.editingCharacter = null
+        mocks.cardEdit = null
+        mocks.createCharacter.mockResolvedValue({ id: 'c9', name: 'Bren' })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 1 })
+    })
+
+    afterEach(() => {
+        localStorage.clear()
+        mocks.userHash = 'author-1'
+    })
+
+    it('hides a recommended category and remembers it for that account', () => {
+        const first = startBlank()
+        openRow('When it enters a scene')
+        fireEvent.click(screen.getByRole('button', { name: HIDE }))
+
+        expect(screen.queryByRole('button', { name: 'When it enters a scene' })).toBeNull()
+        expect(screen.getByText('“When it enters a scene” is hidden. Bring it back from “Add category”.')).toBeInTheDocument()
+        // The row left under the focus, which moves to where it can be brought back.
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveAccessibleDescription('1 hidden')
+
+        // The next card of the same account opens without it.
+        first.unmount()
+        const second = startBlank()
+        expect(screen.queryByRole('button', { name: 'When it enters a scene' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toBeInTheDocument()
+
+        // Another account on this browser keeps its own list.
+        second.unmount()
+        mocks.userHash = 'author-2'
+        startBlank()
+        expect(screen.getByRole('button', { name: 'When it enters a scene' })).toBeInTheDocument()
+    })
+
+    it('brings a hidden category back from "Add category"', () => {
+        const first = startBlank()
+        openRow('When it enters a scene')
+        fireEvent.click(screen.getByRole('button', { name: HIDE }))
+
+        openRow('Add category')
+        fireEvent.click(screen.getByRole('button', { name: 'Show When it enters a scene again' }))
+
+        const row = screen.getByRole('button', { name: 'When it enters a scene' })
+        expect(row).toHaveAttribute('aria-expanded', 'true')
+        expect(row).toHaveFocus()
+        expect(screen.queryByRole('button', { name: 'Show When it enters a scene again' })).toBeNull()
+
+        first.unmount()
+        startBlank()
+        expect(screen.getByRole('button', { name: 'When it enters a scene' })).toBeInTheDocument()
+    })
+
+    it('never hides a category that holds something', async () => {
+        const first = startBlank()
+        openRow('Drives & Fears')
+        expect(screen.getByRole('button', { name: HIDE })).toBeInTheDocument()
+        // Once the category holds something there is nothing to hide.
+        fireEvent.change(screen.getByLabelText('Motivation'), { target: { value: 'Win the contest' } })
+        expect(screen.queryByRole('button', { name: HIDE })).toBeNull()
+
+        openRow('When it enters a scene')
+        fireEvent.click(screen.getByRole('button', { name: HIDE }))
+        expect(screen.queryByRole('button', { name: 'When it enters a scene' })).toBeNull()
+
+        // A card whose hidden category has content still shows it.
+        first.unmount()
+        mocks.editingCharacter = { id: 'char-1', name: 'Nyra', race: '', description: 'A moon elf scout.', triggers: ['moonwell'] }
+        render(<CharacterCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+
+        expect(screen.getByRole('button', { name: 'When it enters a scene' })).toHaveAccessibleDescription('1 trigger')
+    })
+
+    it('opens a hidden category when the next step needs it', () => {
+        startBlank()
+        openRow('Drives & Fears')
+        fireEvent.click(screen.getByRole('button', { name: HIDE }))
+        expect(screen.queryByRole('button', { name: 'Drives & Fears' })).toBeNull()
+
+        fillEssentials('Maren')
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), {
+            target: { value: 'A lighthouse keeper who talks to the sea as if it owed her money and counts every ship.' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Add motivation' }))
+
+        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.getByLabelText('Motivation')).toHaveFocus()
+
+        // It was opened for the step; closed again without anything in it, it goes back to hidden.
+        fireEvent.click(screen.getByRole('button', { name: 'Drives & Fears' }))
+        expect(screen.queryByRole('button', { name: 'Drives & Fears' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
+    })
+
+    it('keeps a category of the author\'s own as a row and saves it with the card', async () => {
+        startBlank()
+        fillEssentials('Bren')
+
+        openRow('Add category')
+        const newName = screen.getByLabelText('Name of a new category')
+        fireEvent.change(newName, { target: { value: 'Occupation' } })
+        // Enter creates the category. It does not save the card.
+        fireEvent.keyDown(newName, { key: 'Enter' })
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+
+        const row = screen.getByRole('button', { name: 'Occupation yours' })
+        expect(row).toHaveAttribute('aria-expanded', 'true')
+        // It opens with one field, ready to type in.
+        expect(screen.getByLabelText('Field name 1')).toHaveFocus()
+        fireEvent.change(screen.getByLabelText('Field name 1'), { target: { value: 'Trade' } })
+        fireEvent.change(screen.getByLabelText('What it says 1'), { target: { value: 'Firesmith, third of her line.' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Add field' }))
+        expect(screen.getByLabelText('Field name 2')).toHaveFocus()
+
+        fireEvent.click(row)
+        // One of its two fields holds something.
+        expect(row).toHaveAccessibleDescription('1 of 2')
+
+        fireEvent.click(screen.getByRole('button', { name: /^Create Character$/i }))
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledTimes(1))
+        expect(mocks.createCharacter.mock.calls[0][0].category).toEqual([
+            { name: 'Occupation', description: '', attributes: [{ Trade: 'Firesmith, third of her line.' }] },
+        ])
+    })
+
+    it('shows the categories a saved card has as rows of their own', async () => {
+        mocks.editingCharacter = {
+            id: 'char-1',
+            name: 'Nyra',
+            race: 'moon elf',
+            description: 'A moon elf scout who maps the old roads.',
+            triggers: [],
+            category: [
+                { name: 'Stats', description: '', attributes: [{ Agility: '14' }] },
+                { name: 'Occupation', description: '', attributes: [{ Trade: 'Cartographer' }, { Guild: 'The Lantern Road' }] },
+            ],
+        }
+        render(<CharacterCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+
+        // The default category stays inside "Traits & Stats"; the author's own is a row.
+        expect(screen.getByRole('button', { name: 'Traits & Stats' })).toHaveAccessibleDescription('1 trait')
+        const row = screen.getByRole('button', { name: 'Occupation yours' })
+        expect(row).toHaveAccessibleDescription('2 of 2')
+
+        fireEvent.click(row)
+        expect(screen.getByLabelText('Category name')).toHaveValue('Occupation')
+        expect(screen.getByLabelText('Field name 2')).toHaveValue('Guild')
+        expect(screen.getByLabelText('What it says 2')).toHaveValue('The Lantern Road')
+    })
+
+    it('refuses a category name the card already saves under', () => {
+        startBlank()
+        openRow('Add category')
+        const newName = screen.getByLabelText('Name of a new category')
+
+        // The default category and the guided ones are saved by name too.
+        fireEvent.change(newName, { target: { value: 'stats' } })
+        expect(screen.getByText('“stats” is the name the card saves Traits & Stats under. Use another name.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Create category' })).toBeDisabled()
+        fireEvent.keyDown(newName, { key: 'Enter' })
+        expect(screen.queryByRole('button', { name: 'stats yours' })).toBeNull()
+
+        fireEvent.change(newName, { target: { value: 'Personality' } })
+        expect(screen.getByText('“Personality” is the name the card saves Drives & Fears under. Use another name.')).toBeInTheDocument()
+
+        fireEvent.change(newName, { target: { value: 'Occupation' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Create category' }))
+        openRow('Add category')
+        fireEvent.change(screen.getByLabelText('Name of a new category'), { target: { value: 'occupation' } })
+        expect(screen.getByText('There is already a category called “occupation”. Use another name.')).toBeInTheDocument()
+
+        // Renaming follows the same rule: the category keeps its name until the new one is free.
+        const name = screen.getByLabelText('Category name')
+        fireEvent.change(name, { target: { value: 'Stats' } })
+        expect(screen.getByText('“Stats” is the name the card saves Traits & Stats under. It stays “Occupation” until you pick another.')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Occupation yours' })).toBeInTheDocument()
+
+        fireEvent.change(name, { target: { value: '' } })
+        expect(screen.getByText('A category needs a name. It stays “Occupation” until you pick another.')).toBeInTheDocument()
+
+        fireEvent.change(name, { target: { value: 'Craft' } })
+        expect(screen.getByRole('button', { name: 'Craft yours' })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Occupation yours' })).toBeNull()
+    })
+
+    it('removes a category of the author\'s own, asking first when it holds something', () => {
+        startBlank()
+        openRow('Add category')
+        // A suggested name is one click.
+        fireEvent.click(screen.getByRole('button', { name: 'Backstory' }))
+        fireEvent.change(screen.getByLabelText('Field name 1'), { target: { value: 'Born' } })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Remove category' }))
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByText('Remove “Backstory”?')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Backstory yours' })).toBeInTheDocument()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Remove category' }))
+
+        expect(screen.queryByRole('button', { name: 'Backstory yours' })).toBeNull()
+
+        // An empty one goes without a question.
+        addCategory('Inventory')
+        fireEvent.click(screen.getByRole('button', { name: 'Remove category' }))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Inventory yours' })).toBeNull()
+        expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
     })
 })

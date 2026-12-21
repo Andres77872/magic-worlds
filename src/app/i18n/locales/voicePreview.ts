@@ -18,14 +18,12 @@ export const voicePreviewEn = {
     generating: 'Generating preview…',
     stop: 'Stop',
     rateLimited: 'Too many previews at once. Try again in a moment.',
-    noCredits: 'Not enough credits for another preview.',
+    noCredits: 'You can’t generate another preview right now. Try again later.',
     unavailable: 'Preview is temporarily unavailable.',
     voiceUnavailable: 'This voice is not available right now.',
     freeSample: 'Free: voice sample',
-    /** AC-P5, 05 §6.3 / §9.3: past the free renders the button reads "Preview · 1 credit", confirmed once a session. */
-    costsCredit: '1 credit',
-    confirmCreditTitle: 'Preview with credits?',
-    confirmCredit: 'Previews now cost 1 credit each. Continue?',
+    confirmCreditTitle: 'Generate a new preview?',
+    confirmCredit: 'New previews count toward your daily limit. Continue?',
     confirmCreditAction: 'Continue',
 }
 
@@ -44,12 +42,11 @@ export const voicePreviewEs = {
     generating: 'Generando vista previa…',
     stop: 'Detener',
     rateLimited: 'Demasiadas vistas previas a la vez. Inténtalo de nuevo en un momento.',
-    noCredits: 'No tienes créditos suficientes para otra vista previa.',
+    noCredits: 'No puedes generar otra vista previa ahora. Inténtalo más tarde.',
     unavailable: 'La vista previa no está disponible por ahora.',
     voiceUnavailable: 'Esta voz no está disponible ahora mismo.',
     freeSample: 'Gratis: muestra de voz',
-    costsCredit: '1 crédito',
-    confirmCreditTitle: '¿Usar créditos para escuchar?',
-    confirmCredit: 'Ahora cada vista previa cuesta 1 crédito. ¿Continuar?',
+    confirmCreditTitle: '¿Generar otra vista previa?',
+    confirmCredit: 'Cada vista previa nueva cuenta para tu límite diario. ¿Continuar?',
     confirmCreditAction: 'Continuar',
 }

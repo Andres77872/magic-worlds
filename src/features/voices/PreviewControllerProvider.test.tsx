@@ -111,12 +111,12 @@ describe('the page’s one preview controller (06 §6.3, VO-08)', () => {
             </PreviewControllerProvider>,
         )
         fireEvent.click(await screen.findByRole('button', { name: 'Play a · 1 credit' }))
-        await screen.findByRole('dialog', { name: 'Preview with credits?' })
+        await screen.findByRole('dialog', { name: 'Generate a new preview?' })
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
         fireEvent.click(screen.getByRole('button', { name: 'Play b · 1 credit' }))
-        await screen.findByRole('dialog', { name: 'Preview with credits?' })
+        await screen.findByRole('dialog', { name: 'Generate a new preview?' })
         expect(screen.getAllByRole('dialog')).toHaveLength(1)
     })
 

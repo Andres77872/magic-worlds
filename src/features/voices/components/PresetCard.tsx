@@ -20,7 +20,7 @@
  *
  * 05 §10 audio controls: the Preview button names the saved voice, the voice
  * and the language heard (`previewLanguage`). Its name starts with its visible
- * text (WCAG 2.5.3): "Preview · 1 credit: {name}, …" when it shows the credit.
+ * text (WCAG 2.5.3).
  * While its preview is under way it is a "Stop" action (05 §6.3) named "Stop
  * the preview of {name}", so it is not a toggle (`aria-pressed` with a
  * changing name gives two contradictory signals, WAI-ARIA APG): the clip's own
@@ -55,8 +55,6 @@ interface PresetCardProps {
     switching?: boolean
     previewing?: boolean
     previewDisabled?: boolean
-    /** The preview is past the free renders: the button reads "Preview · 1 credit" (AC-P5, 05 §6.3). */
-    previewCostsCredit?: boolean
     /** The preview is the voice's free catalog sample: "Free: voice sample" by the button (AC-P2, 05 §6.3). */
     previewFree?: boolean
     deleting?: boolean
@@ -78,7 +76,6 @@ export function PresetCard({
     switching = false,
     previewing = false,
     previewDisabled = false,
-    previewCostsCredit = false,
     previewFree = false,
     deleting = false,
     children,
@@ -93,14 +90,11 @@ export function PresetCard({
     const owner = !row.is_global
     const freeHintId = useId()
     const showFreeHint = Boolean(onPreview) && previewFree && !previewing
-    const paidLabel = `${t('voices.studio.v2.preview')} · ${t('voices.preview.costsCredit')}`
     const voice = voiceDisplayName(voiceFromPreset(row)) ?? t('voices.display.fallbackName')
     const previewName = (() => {
         if (previewing) return t('voices.studio.v2.stopNamed', { name: row.name })
         const heard = previewLanguage
-        const values = { name: row.name, voice, label: paidLabel, ...(heard ? { language: languageLabel(heard, i18n.language) } : {}) }
-        // WCAG 2.5.3: the paid name starts with the visible "Preview · 1 credit".
-        if (previewCostsCredit) return t(heard ? 'voices.studio.v2.previewNamedCredit' : 'voices.studio.v2.previewNamedVoiceCredit', values)
+        const values = { name: row.name, voice, ...(heard ? { language: languageLabel(heard, i18n.language) } : {}) }
         return t(heard ? 'voices.studio.v2.previewNamed' : 'voices.studio.v2.previewNamedVoice', values)
     })()
     return (
@@ -168,11 +162,7 @@ export function PresetCard({
                                 aria-describedby={showFreeHint ? freeHintId : undefined}
                                 onClick={onPreview}
                             >
-                                {previewing
-                                    ? t('voices.preview.stop')
-                                    : previewCostsCredit
-                                      ? paidLabel
-                                      : t('voices.studio.v2.preview')}
+                                {t(previewing ? 'voices.preview.stop' : 'voices.studio.v2.preview')}
                             </Button>
                         )}
                         {row.is_global && (

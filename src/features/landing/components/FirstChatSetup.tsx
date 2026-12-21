@@ -40,7 +40,8 @@ function RoleForm({ role, saving, onSave }: RoleFormProps) {
     return (
         <form className="flex flex-col gap-3" onSubmit={event => {
             event.preventDefault()
-            if (!saving && name.trim() && race.trim()) onSave({ name: name.trim(), race: race.trim(), description })
+            // A new card needs its description: the server refuses one without it.
+            if (!saving && name.trim() && race.trim() && description.trim()) onSave({ name: name.trim(), race: race.trim(), description })
         }}>
             <p className="text-sm text-fg-muted">{t(`landing.setup.${role}.hint`)}</p>
             {!name && !race && !description && (
@@ -57,9 +58,9 @@ function RoleForm({ role, saving, onSave }: RoleFormProps) {
                 </Field>
             </div>
             <Field label={t('landing.setup.description')}>
-                <Textarea value={description} rows={3} disabled={saving} onChange={e => setDescription(e.target.value)} />
+                <Textarea value={description} rows={3} required disabled={saving} onChange={e => setDescription(e.target.value)} />
             </Field>
-            <Button type="submit" className="whitespace-normal!" disabled={saving || !name.trim() || !race.trim()}>
+            <Button type="submit" className="whitespace-normal!" disabled={saving || !name.trim() || !race.trim() || !description.trim()}>
                 {t(saving ? 'landing.setup.saving' : `landing.setup.${role}.save`)}
             </Button>
         </form>

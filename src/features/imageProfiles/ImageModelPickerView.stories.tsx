@@ -20,7 +20,7 @@ const meta = {
     title: 'Profile/Images/Image model picker',
     component: PickerDemo,
     tags: ['autodocs'],
-    parameters: { docs: { description: { component: 'Which image model a generation runs on. The same trigger and panel as the text model picker: the first row follows a default, then the app’s models (credits an image) and the player’s own (their provider key, entered right in the panel). It says when a stored default was passed over and what is used instead.' } } },
+    parameters: { docs: { description: { component: 'Which image model a generation runs on. The same trigger and panel as the text model picker: the first row follows a default, then the app’s models and the player’s own (their provider key, entered right in the panel). It says when a stored default was passed over and what is used instead.' } } },
     argTypes: {
         variant: { control: 'inline-radio', options: ['chip', 'field'] }, follows: { control: 'inline-radio', options: ['default', 'recommended'] },
         status: { control: 'inline-radio', options: ['loading', 'ready', 'failed'] }, models: { control: false }, known: { control: false }, problem: { control: false },

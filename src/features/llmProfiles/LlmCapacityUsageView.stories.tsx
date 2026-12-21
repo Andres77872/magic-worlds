@@ -4,7 +4,7 @@ import { personalCapacityUsage } from './llmCapacityFixtures'
 
 const meta = {
     title: 'Profile/Models/Request usage', component: LlmCapacityUsageView, tags: ['autodocs'],
-    parameters: { layout: 'padded', docs: { description: { component: 'Personal request counts by payer, separate from app credits and provider charges. Neutral tokens keep this a read-only report.' } } },
+    parameters: { layout: 'padded', docs: { description: { component: 'Personal request counts by activity and key. Neutral tokens keep this a read-only report.' } } },
     args: { usage: personalCapacityUsage },
 } satisfies Meta<typeof LlmCapacityUsageView>
 export default meta

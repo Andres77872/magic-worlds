@@ -205,7 +205,7 @@ describe('InteractionCenterPanel message deletion', () => {
         hookMocks.useAdventureChatSocket.mockReturnValue({ status: 'closed', sendChat, sendTts: vi.fn(), cancel: vi.fn() })
         const config = makeConfig({ kind: 'character', basePath: 'character-chats', aiLabel: 'Iria' })
         renderPanel(config, [], Number.NaN, undefined, undefined, ensureSession)
-        expect(screen.getByText(/AI replies may use credits/)).toBeVisible()
+        expect(screen.getByText(/Sending saves the chat/)).toBeVisible()
         fireEvent.click(screen.getByRole('button', { name: 'Insert a sample greeting' }))
         const composer = screen.getByPlaceholderText('What next?')
         expect(composer).toHaveFocus()
@@ -1132,10 +1132,10 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(screen.getAllByRole('img', { name: 'Generated scene' })).toHaveLength(1)
         fireEvent.load(first)
 
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
         expect(generate).not.toHaveBeenCalled()
         const review = screen.getByRole('dialog', { name: 'Scene image' })
-        fireEvent.click(within(review).getByRole('button', { name: 'Regenerate · 2 credits' }))
+        fireEvent.click(within(review).getByRole('button', { name: 'Regenerate' }))
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 103,
             { image_profile_id: kreaProfile.profile_id, source_job_id: 'img-1' },
             { profileVersion: 3, maxCredits: 2, requestId: expect.any(String) }))
@@ -1204,7 +1204,8 @@ describe('InteractionCenterPanel message deletion', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: /^Scene image model: Krea 2 Turbo/ }))
         fireEvent.click(await within(screen.getByRole('dialog', { name: 'Scene image model' })).findByRole('option', { name: /GPT Image 2.5 Flare/ }))
-        await waitFor(() => expect(screen.getByText(/Scene if generated · up to 1 cr/)).toBeVisible())
+        await screen.findByRole('button', { name: /^Scene image model: GPT Image 2.5 Flare/ })
+        expect(document.body).not.toHaveTextContent(/\d+ cr\b|credits/i)
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
 
@@ -1418,7 +1419,7 @@ describe('InteractionCenterPanel message deletion', () => {
                 initialScene={{ selection: visual, subjects, maximum: 3, profileId: gptProfile.profile_id, profileVersion: 1 }} />
         }
         render(<WorkspaceTestProvider state={workspace}><Harness /></WorkspaceTestProvider>)
-        await screen.findByText(/Up to 3 cr/)
+        await screen.findByText(/References are used only for characters confirmed in the scene/)
         fireEvent.change(screen.getByPlaceholderText('What next?'), { target: { value: 'At the dock' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
@@ -1445,7 +1446,7 @@ describe('InteractionCenterPanel message deletion', () => {
         renderPanel(makeConfig({ kind: 'character', basePath: 'character-chats', loadTurns: async () => seed }), seed)
         await screen.findByText('This model won’t use character references.')
         fireEvent.load(screen.getByRole('img', { name: 'Generated scene' }))
-        const open = () => fireEvent.click(screen.getByRole('button', { name: 'Regenerate image (2 credits)' }))
+        const open = () => fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
         open()
         const dialog = screen.getByRole('dialog', { name: 'Scene image' })
         expect(within(dialog).getByText(/No previous reference will be shared/)).toBeVisible()
@@ -1453,7 +1454,8 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0])
         expect(generate).not.toHaveBeenCalled()
         open()
-        fireEvent.click(screen.getByRole('button', { name: 'Regenerate · 2 credits' }))
+        const reopened = screen.getByRole('dialog', { name: 'Scene image' })
+        fireEvent.click(within(reopened).getByRole('button', { name: 'Regenerate' }))
         expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
             { source_job_id: 'blue', image_profile_id: kreaProfile.profile_id },
             { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) })
@@ -1469,7 +1471,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Generate image' }))
         const dialog = screen.getByRole('dialog', { name: 'Scene image' })
         expect(generate).not.toHaveBeenCalled()
-        const submit = within(dialog).getByRole('button', { name: /Create image/ })
+        const submit = within(dialog).getByRole('button', { name: 'Create scene image' })
         expect(submit).toBeDisabled()
         fireEvent.change(within(dialog).getByRole('textbox', { name: 'Scene prompt' }), { target: { value: 'Mara in the harbor.' } })
         fireEvent.click(submit)
@@ -1500,7 +1502,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.change(prompt, { target: { value: 'The door bursts into splinters.' } })
         fireEvent.click(within(dialog).getByRole('button', { name: /^Model: Krea/ }))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate · 1 credit' }))
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
 
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 101,
             { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id, source_job_id: 'img-1' },

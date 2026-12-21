@@ -3,7 +3,8 @@
  * success notices, usage warnings, AI/info hints). Replaces the ad-hoc
  * `border-<tone>-500/30 bg-<tone>-500/10` boxes that were hand-rolled across
  * screens. Tones: `danger` (blood), `success` (verdant), `warning` (ember),
- * `info` (arcane). Pass `action` for a right-aligned control (e.g. Retry).
+ * `info` (arcane). Pass `action` for a right-aligned control (e.g. Retry); where
+ * the box is too narrow for both, the control moves under the text.
  */
 import type { HTMLAttributes, ReactNode } from 'react'
 import { cx } from './cx'
@@ -32,13 +33,13 @@ export function Callout({ tone = 'info', icon, action, role, className, children
             role={role}
             className={cx(
                 'flex gap-3 rounded-lg border px-4 py-3 font-ui text-sm text-parchment-200',
-                action ? 'items-center justify-between' : 'items-start',
+                action ? 'flex-wrap items-center justify-between' : 'items-start',
                 TONE[tone].box,
                 className,
             )}
             {...rest}
         >
-            <div className="flex min-w-0 items-start gap-2.5">
+            <div className={cx('flex min-w-0 items-start gap-2.5', action ? 'flex-1 basis-48' : undefined)}>
                 {icon && (
                     <span className={cx('mt-0.5 shrink-0', TONE[tone].icon)} aria-hidden="true">
                         {icon}
@@ -46,7 +47,7 @@ export function Callout({ tone = 'info', icon, action, role, className, children
                 )}
                 <div className="min-w-0">{children}</div>
             </div>
-            {action && <div className="shrink-0">{action}</div>}
+            {action && <div className="ml-auto shrink-0">{action}</div>}
         </div>
     )
 }

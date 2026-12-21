@@ -1,10 +1,6 @@
 /**
- * One image profile at a glance: name, model and provider, price (credits, or
- * "your key" for a personal profile), default and availability badges.
  * Arcane marks app profiles (platform key), ember marks personal ones.
  */
-import { useCredits } from '@/features/credits/context'
-import { imagePriceText } from '@/features/credits/imagePrice'
 import { useTranslation } from 'react-i18next'
 import { Archive, ImageIcon, KeyRound, Pencil, Star } from 'lucide-react'
 import type { ImageProfile } from '@/shared/types/imageProfile.types'
@@ -26,7 +22,6 @@ interface ImageProfileCardProps {
 
 export function ImageProfileCard({ profile, providerLabel, isDefault = false, defaultLabel, onMakeDefault, makeDefaultLabel, onEdit, onArchive, disabled = false }: ImageProfileCardProps) {
     const { t } = useTranslation()
-    const { balance } = useCredits()
     const personal = profile.scope === 'user'
     const active = profile.status === 'active'
     const tuned = Object.keys(profile.settings).length
@@ -49,8 +44,7 @@ export function ImageProfileCard({ profile, providerLabel, isDefault = false, de
             {isDefault && <Badge tone="ember" icon={<Icon icon={Star} size={12} />}>{defaultLabel}</Badge>}
             {!active ? <Badge tone="neutral">{t('imageProfiles.card.archived')}</Badge>
                 : !profile.available && <Badge tone="warning">{t('imageProfiles.card.unavailable')}</Badge>}
-            {personal ? <Badge tone="ember">{t('imageProfiles.card.yourKey')}</Badge>
-                : <Badge tone="arcane">{imagePriceText(balance, profile, t)}</Badge>}
+            {personal && <Badge tone="ember">{t('imageProfiles.card.yourKey')}</Badge>}
             {tuned > 0 && <Badge tone="neutral">{t('imageProfiles.card.tunedSettings', { count: tuned })}</Badge>}
             {custom > 0 && <Badge tone="neutral">{t('imageProfiles.card.customFields', { count: custom })}</Badge>}
         </div>

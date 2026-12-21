@@ -29,7 +29,7 @@ export function NovelAssistantRequestState({ pending, outcome, live = false, bus
     const phase = stopping ? 'stopping' : receiving ? 'receiving' : terminal?.status === 'completed' ? 'finishedBeforeStop'
         : requested && !control?.executor_stopped ? 'stopUnconfirmed'
             : terminal?.status === 'cancelled' ? 'stopped' : terminal?.status === 'failed' ? 'requestFailed' : 'pending'
-    const accounting = control?.settlement === 'not_used' ? 'usageNotUsed'
+    const accounting = control?.settlement === 'not_used' ? null
         : control?.settlement === 'used' ? control.usage_complete ? 'usageConfirmed' : 'usageTotalsPending'
             : control ? 'usagePending' : null
     return <Callout tone={pending && !receiving ? 'warning' : 'info'} role="status">

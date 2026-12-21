@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { MessageSquareText } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { Button, Icon, cx } from '@/ui/primitives'
 import { useBottomChromeInset } from '@/ui/primitives/bottomChrome'
 import { openLayerCount } from '@/ui/primitives/layerStack'
@@ -72,25 +72,62 @@ export function AssistantSurface({ open, onClose, dialogLabel, children }: Panel
     )
 }
 
+/**
+ * The panel inside a column of the page. It shares the screen with the editor, so it
+ * traps nothing: the focus moves to the message box when it opens and returns when it closes.
+ */
+function AssistantColumn({ host, onClose, dialogLabel, children }: Omit<PanelProps, 'open'> & { host: HTMLElement }) {
+    const panel = useRef<HTMLElement>(null)
+    const inset = useBottomChromeInset('launcher')
+    useEffect(() => {
+        const previous = document.activeElement
+        const node = panel.current
+        const first = node?.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)') ?? node
+        first?.focus({ preventScroll: true })
+        return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }) }
+    }, [])
+    return createPortal(
+        <section ref={panel} role="region" aria-label={dialogLabel} tabIndex={-1}
+            onKeyDown={event => {
+                if (event.key === 'Escape' && !event.defaultPrevented && !openLayerCount()) {
+                    event.stopPropagation()
+                    onClose()
+                }
+            }}
+            style={inset ? { paddingBottom: inset } : undefined}
+            className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-contain bg-ink-800 text-parchment-50">
+            {children}
+        </section>, host,
+    )
+}
+
 interface ShellProps extends PanelProps {
     onOpen: () => void
     launcherLabel: string
     launcherHost?: HTMLElement | null
     /** An inline host owns its layout and focus. Null while its page is hidden. */
     inlineHost?: HTMLElement | null
+    /**
+     * A column of the page that holds the open panel beside the editor. Undefined where the
+     * page has none (the panel opens over the page); null while the column is not on the page yet.
+     */
+    sideHost?: HTMLElement | null
 }
 
-export function AssistantShell({ launcherHost, inlineHost, onOpen, launcherLabel, ...panel }: ShellProps) {
+export function AssistantShell({ launcherHost, inlineHost, sideHost, onOpen, launcherLabel, ...panel }: ShellProps) {
     const { t } = useTranslation()
     if (inlineHost !== undefined) return inlineHost ? createPortal(panel.children, inlineHost) : null
+    const inColumn = sideHost !== undefined
     const button = <Button type="button" variant="arcane" size="sm" aria-label={panel.open ? t('assistantChat.close') : launcherLabel} title={launcherLabel}
-        className="min-h-11" aria-haspopup="dialog" aria-expanded={panel.open}
-        iconLeft={<Icon icon={MessageSquareText} size={17} />}
+        className="min-h-11" aria-haspopup={inColumn ? undefined : 'dialog'} aria-expanded={panel.open}
+        iconLeft={<Icon icon={Sparkles} size={16} />}
         onClick={panel.open ? panel.onClose : onOpen}>
-        {t('assistantChat.open')}
+        {t('creatorAids.copilot')}
     </Button>
     return <>
         {launcherHost ? createPortal(button, launcherHost) : launcherHost === undefined && button}
-        <AssistantSurface {...panel} />
+        {inColumn
+            ? panel.open && sideHost && <AssistantColumn host={sideHost} onClose={panel.onClose} dialogLabel={panel.dialogLabel}>{panel.children}</AssistantColumn>
+            : <AssistantSurface {...panel} />}
     </>
 }

@@ -60,7 +60,7 @@ export function CastSelector({ characters, selectedIds, onToggle, onCreateCharac
                     />
                 ))}
                 {filtered.length === 0 && (
-                    <p className="px-1 py-3 text-center font-narrative text-sm italic text-parchment-400">
+                    <p className="px-1 py-3 text-center font-narrative text-label italic text-parchment-400">
                         {t('creation.adventure.scene.noCharacterMatch', { query })}
                     </p>
                 )}

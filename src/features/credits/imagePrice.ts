@@ -1,5 +1,4 @@
 import { canUseInputs, cardRatio, matchesMediaOffer } from '@/shared/ai/mediaOffers'
-import type { TFunction } from 'i18next'
 import type { CreditBalance, MediaQuote } from '@/shared/types/credits.types'
 import type { ImageProfile } from '@/shared/types/imageProfile.types'
 
@@ -48,30 +47,4 @@ export function cardPrice(balance: CreditBalance, profile: ImageProfile, cardTyp
     return price?.reference_prices?.[ratio][referenceCount - 1]
 }
 
-export function cardPriceRange(balance: CreditBalance, profile: ImageProfile) {
-    const tariff = imageTariff(balance, profile)
-    if (!tariff) return undefined
-    const values = [tariff.landscape, tariff.portrait, tariff.square]
-    const low = Math.min(...values)
-    const high = Math.max(...values)
-    return low === high ? low : `${low}–${high}`
-}
-
 export type SceneSurface = 'character' | 'adventure'
-
-export function imagePriceText(balance: CreditBalance | null, profile: ImageProfile, t: TFunction, scene?: SceneSurface) {
-    if (!balance) return t('accountCredits.unavailable')
-    const tariff = imageTariff(balance, profile)
-    if (!tariff) return t('accountCredits.unavailable')
-    if (scene === 'adventure' && profile.offer) return t('accountCredits.price', { amount: tariff.scene })
-    if (scene === 'character') {
-        const reference = referenceScenePrice(balance, profile)
-        return reference ? t('accountCredits.imageReferencePrice', { scene: tariff.scene, reference })
-            : t('accountCredits.price', { amount: tariff.scene })
-    }
-    const card = cardPriceRange(balance, profile)
-    if (profile.offer?.uses.image_generation.reason === 'unsupported_use') {
-        return t('aiModels.selection.imageCard') + ' · ' + t('accountCredits.price', { amount: card })
-    }
-    return t('accountCredits.imagePrice', { scene: tariff.scene, card })
-}

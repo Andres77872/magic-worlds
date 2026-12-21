@@ -16,7 +16,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { History } from 'lucide-react'
+import { History, Upload } from 'lucide-react'
 import type { VersionableCardType } from '@/shared'
 import type { CardDraftDocument, CardPublishResult } from '@/shared/types/cardVersion.types'
 import { useNavigation } from '@/app/hooks'
@@ -26,6 +26,7 @@ import { Badge, Button, Icon, Input, Modal } from '@/ui/primitives'
 import { Toast } from '@/ui/primitives/Toast'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { CardHistoryDrawer } from './CardHistoryDrawer'
+import { WorkspaceMenu } from './WorkspaceBar'
 
 export interface CardDraftControlsProps {
     cardType: VersionableCardType
@@ -44,6 +45,11 @@ export interface CardDraftControlsProps {
     workspaceId?: string | null
     /** Archived workspace: Publish, discard and restore are off; version history stays viewable. */
     readOnly?: boolean
+    /**
+     * Which part to draw. The workspace bar shows the state after the title (`status`)
+     * and the actions at its right (`actions`); `all` draws both together.
+     */
+    part?: 'status' | 'actions' | 'all'
 }
 
 export function CardDraftControls({
@@ -57,6 +63,7 @@ export function CardDraftControls({
     disabled = false,
     workspaceId,
     readOnly = false,
+    part = 'all',
 }: CardDraftControlsProps) {
     const { t } = useTranslation()
     const { replaceHash } = useNavigation()
@@ -157,30 +164,41 @@ export function CardDraftControls({
         setHistoryOpen(false)
     }
 
+    // Like the lorebook's bar: a draft on the server waits to be published; without one, the card is saved.
+    const badge = hasDraft ? (
+        <Badge tone="neutral">
+            {based > 0
+                ? t('cardVersions.draft.unsavedSince', { number: based })
+                : t('cardVersions.draft.badge')}
+        </Badge>
+    ) : (
+        <Badge tone="live">{t('creatorAids.bar.saved')}</Badge>
+    )
+    if (part === 'status') return badge
+
     return (
         <>
+            {part === 'all' && badge}
             {hasDraft && (
-                <Badge tone="ember">
-                    {based > 0
-                        ? t('cardVersions.draft.unsavedSince', { number: based })
-                        : t('cardVersions.draft.badge')}
-                </Badge>
+                <Button
+                    variant="primary"
+                    size="sm"
+                    className="min-h-11"
+                    iconLeft={<Icon icon={Upload} size={16} />}
+                    onClick={() => setPublishOpen(true)}
+                    disabled={disabled || readOnly || busy}
+                >
+                    {draft.publishing ? t('cardVersions.publish.publishing') : t('cardVersions.publish.button')}
+                </Button>
             )}
-            <Button
-                variant="primary"
-                onClick={() => setPublishOpen(true)}
-                disabled={disabled || readOnly || busy || !hasDraft}
-            >
-                {draft.publishing ? t('cardVersions.publish.publishing') : t('cardVersions.publish.button')}
-            </Button>
-            <Button
-                variant="ghost"
-                onClick={() => setHistoryOpen(true)}
-                iconLeft={<Icon icon={History} size={16} />}
-                disabled={disabled}
-            >
-                {t('cardVersions.history.open')}
-            </Button>
+            {/* What the bar keeps one click away: the history, where a draft is also discarded or a version restored. */}
+            <WorkspaceMenu label={t('creatorAids.bar.more')} options={[{
+                type: 'custom',
+                icon: <Icon icon={History} size={15} />,
+                label: t('cardVersions.history.open'),
+                disabled,
+                onClick: () => setHistoryOpen(true),
+            }]} />
 
             <CardHistoryDrawer
                 open={historyOpen}

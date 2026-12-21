@@ -22,9 +22,8 @@
  *   sample; otherwise, or when the voice has none, a metered render. Language
  *   chips offer the voice's other accepted languages; the default is the saved
  *   voice's `language_code`, then the voice's primary language, then the
- *   preferred language (05 §5.5, D17). Past the free renders (AC-P5, 05 §6.3)
- *   the button reads "Preview voice · 1 credit"; the page's one confirmation
- *   asks once a session. The fixed text carries its language (`lang`, 05 §10).
+ *   preferred language (05 §5.5, D17). The page asks for confirmation once
+ *   per session. The fixed text carries its language (`lang`, 05 §10).
  * - The preview goes through the page's controller (key `editor`): one clip on
  *   the page at a time, one credit dialog. A change after a preview keeps the
  *   clip where it is and says it was made before the change ("changed — play
@@ -36,9 +35,7 @@
  *   draft; one refusing the voice itself also shows at the base-voice field,
  *   wired to it with `aria-describedby`, until another voice is chosen (AC-E6,
  *   05 §7.4; `voiceFieldErrorKey`, as in the character editor).
- * - Preview errors carry their 05 §6.4 action: "Not enough credits" links to
- *   the credits page (in a new tab, so the draft survives); a 409
- *   `voice_unavailable` offers "Pick another voice", which opens the list.
+ * - If the voice is unavailable, the preview offers to reopen the voice list.
  * - The drawer title names the saved voice, and closing it (Cancel, ×, Escape,
  *   the scrim) with unsaved changes asks before discarding them (05 §10 Modals).
  */
@@ -264,8 +261,6 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
     const descriptionOverLimit = description.length > PRESET_DESCRIPTION_LIMIT
     const canSave = name.trim().length > 0 && Boolean(voiceKey) && !nameOverLimit && !descriptionOverLimit && !saving && recipeAvailable
     const dirty = draftChanged(seed, { name, description, voiceKey, settings, emotion }) || modelId !== (source?.provider === 'fish_audio' ? source.model_id ?? 'drama-3' : 'drama-3') || JSON.stringify(performance) !== JSON.stringify(source?.provider === 'fish_audio' ? source.performance ?? null : null)
-    // AC-P5: a metered render past the free ones costs 1 credit (the voice's sample never does).
-    const costsCredit = !plan.free && preview.nextCostsCredit
 
     /** Cancel, ×, Escape and the scrim: ask before dropping unsaved changes (05 §10 Modals). */
     const requestClose = () => {
@@ -567,11 +562,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
                             iconLeft={<Icon icon={playing ? Square : Play} size={14} />}
                             onClick={handlePreview}
                         >
-                            {playing
-                                ? t('voices.preview.stop')
-                                : costsCredit
-                                  ? `${t('voices.editor.previewVoice')} · ${t('voices.preview.costsCredit')}`
-                                  : t('voices.editor.previewVoice')}
+                            {t(playing ? 'voices.preview.stop' : 'voices.editor.previewVoice')}
                         </Button>
                         {playing && <Icon icon={Loader2} size={14} className="animate-spin text-fg-muted" />}
                         {plan.free
@@ -579,7 +570,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
                             : <PreviewAllowanceHint previewsLeft={preview.previewsLeft} loading={preview.loading} />}
                     </div>
                     {preview.sampleError && <p role="alert" className="font-ui text-caption text-blood-300">{preview.sampleError}</p>}
-                    <PreviewProblemNotice problem={preview.problem} onPickVoice={pickAnotherVoice} creditsInNewTab />
+                    <PreviewProblemNotice problem={preview.problem} onPickVoice={pickAnotherVoice} />
                     {clip ? (
                         <PreviewPlayer src={clip.src} volume={clip.volume} title={t('voices.editor.previewTitle')}
                             // The voice's own recording reads no fixed line: the player says it is the free sample.

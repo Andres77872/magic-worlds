@@ -26,6 +26,7 @@ For fuller prop signatures and behavior notes, read [references/component-api.md
 | `Tag` | Static neutral pill | span semantics, no tones |
 | `Badge` | Inline status | `tone: ember\|arcane\|live\|danger\|nsfw\|neutral\|glass`, `icon` |
 | `Switch` / `SwitchRow` | Boolean toggle / settings row with label+description | `checked`, `onChange`, `size: sm\|md` |
+| `Disclosure` | Collapsible row: a header that opens the panel under it, with a one-line summary while closed | `title`, `summary`, `keepSummary`, `icon`, `open`/`defaultOpen`, `onOpenChange`, `actions`; the panel stays mounted while closed |
 | `Card` | Base surface | `interactive` → hover-lift + ember glow |
 | `Modal` | Centered dialog (portal, scrim) | `open`, `onClose`, `title`, `icon`, `size: sm\|md\|lg`, `footer`, `showClose` |
 | `Drawer` | Right-anchored slide-in panel (portal) | same shape + `eyebrow`, `size: sm\|md\|lg\|xl\|2xl` |

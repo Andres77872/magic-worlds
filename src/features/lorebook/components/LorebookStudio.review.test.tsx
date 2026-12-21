@@ -46,8 +46,19 @@ function open() {
     return render(<WorkspaceTestProvider state={createWorkspaceTestState({ api: net })}><LorebookStudio /></WorkspaceTestProvider>)
 }
 const name = () => screen.getByRole('textbox', { name:'Name' })
-const description = () => screen.getByRole('textbox', { name:'Description' })
+/** The description and the tags of a book sit under its Settings tab. */
+const description = () => {
+    const settings = screen.getByRole('tab', { name: 'Settings' })
+    if (settings.getAttribute('aria-selected') !== 'true') fireEvent.click(settings)
+    return screen.getByRole('textbox', { name: 'Description' })
+}
 function typeDescription(text: string) { fireEvent.change(description(), { target:{ value:text } }) }
+
+/** An action of the «⋯» menu in the bar. */
+const menuAction = (label: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    return screen.getByRole('menuitem', { name: label })
+}
 
 beforeEach(() => {
     vi.resetAllMocks()
@@ -108,7 +119,7 @@ it('delivers the fresh head only after explicit Apply and preserves typing made 
     expect(description()).toHaveValue('Typing during Apply')
     expect(name()).toHaveValue(book.name)
     expect(screen.getByRole('button',{name:SAVE})).toBeDisabled()
-    fireEvent.click(screen.getByRole('button',{name:'Compare latest saved version'}))
+    fireEvent.click(menuAction('Compare latest saved version'))
     fireEvent.click(await screen.findByRole('button',{name:'Keep non-conflicting edits in draft'}))
     expect(name()).toHaveValue(next.name)
     expect(description()).toHaveValue('Typing during Apply')
@@ -154,14 +165,15 @@ it('keeps buffered keys with their own new entry through save and server reorder
     net.saveLorebookDraft.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     try {
         open()
-        fireEvent.click(screen.getByRole('button',{name:'Entry'}))
+        fireEvent.click(screen.getByRole('button',{name:'New'}))
+        fireEvent.click(screen.getByRole('menuitem',{name:'Blank entry'}))
         fireEvent.change(screen.getByRole('textbox',{name:'Title'}),{target:{value:'Harbor'}})
-        fireEvent.change(screen.getByPlaceholderText(/The Glass Market is a moonlit/),{target:{value:'Ships arrive here.'}})
+        fireEvent.change(screen.getByPlaceholderText('What the AI should know when this comes up.'),{target:{value:'Ships arrive here.'}})
         fireEvent.click(screen.getByRole('button',{name:SAVE}))
         const row = net.saveLorebookDraft.mock.calls[0][1].entries[2]
         expect(row.newEntryId).toMatch(/^[a-f0-9-]{36}$/)
         expect(row.id).toBeUndefined()
-        const input = screen.getByPlaceholderText('glass market, Aurelian Bridge')
+        const input = screen.getByRole('textbox', { name: 'It activates when the chat mentions' })
         fireEvent.change(input,{target:{value:'harbor-only'}})
         const head = {...next,entries:[market,normalizeLorebookEntry({...row,id:row.newEntryId},book.id),coast]}
         net.saveLorebookDraft.mockResolvedValue(head)
@@ -185,7 +197,7 @@ it.each(['before', 'after'])('ignores an older Compare read that returns %s Save
     net.saveLorebookDraft.mockImplementation(() => new Promise(resolve => {save = resolve}))
     open()
     fireEvent.change(name(),{target:{value:next.name}})
-    fireEvent.click(screen.getByRole('button',{name:'Compare latest saved version'}))
+    fireEvent.click(menuAction('Compare latest saved version'))
     fireEvent.click(screen.getByRole('button',{name:SAVE}))
     if (order === 'before') {
         await act(async () => read(book))

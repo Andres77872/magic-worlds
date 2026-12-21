@@ -356,15 +356,12 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     })
 
     describe('preview errors with their action (05 §6.4)', () => {
-        it('"Not enough credits" links to the credits page in a new tab, keeping the draft', async () => {
+        it('shows preview unavailability inline without a billing link', async () => {
             api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'CREDIT_SOURCE_INSUFFICIENT' }))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
             fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
-            expect(await screen.findByRole('alert')).toHaveTextContent('Not enough credits for another preview.')
-            const link = within(screen.getByTestId('preview-problem')).getByRole('link', { name: /View credits/ })
-            expect(link).toHaveAttribute('href', '#/profile')
-            expect(link).toHaveAttribute('target', '_blank')
-            expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+            expect(await screen.findByRole('alert')).toHaveTextContent('You can’t generate another preview right now. Try again later.')
+            expect(within(screen.getByTestId('preview-problem')).queryByRole('link')).toBeNull()
         })
 
         it('a 409 voice_unavailable offers "Pick another voice", which opens the list', async () => {
@@ -495,29 +492,29 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
     describe('credit previews (AC-P5, 05 §6.3)', () => {
         /** An account (hard limit 10) with `left` renders left today: 3 free, then 1 credit each. */
 
-        it('past the free renders the button says "1 credit" and the first paid render asks once', async () => {
+        it('past the free renders the button stays the same and the first metered render asks once', async () => {
             api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5, free_previews_left: 0, source: 'render' }, 6))
             renderEditor({ mode: 'edit', source: PRESET_V2_USER })
-            const button = await screen.findByRole('button', { name: 'Preview voice · 1 credit' })
+            const button = await screen.findByRole('button', { name: 'Preview voice' })
             expect(screen.getByText('6 previews left today')).toBeInTheDocument()
 
             fireEvent.click(button)
-            let dialog = await screen.findByRole('dialog', { name: 'Preview with credits?' })
-            expect(dialog).toHaveTextContent('Previews now cost 1 credit each. Continue?')
+            let dialog = await screen.findByRole('dialog', { name: 'Generate a new preview?' })
+            expect(dialog).toHaveTextContent('New previews count toward your daily limit. Continue?')
             fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
             expect(api.previewVoice.mock.calls.map(([body]) => body.max_credit_cost)).toEqual([0])
 
-            fireEvent.click(screen.getByRole('button', { name: 'Preview voice · 1 credit' }))
-            dialog = await screen.findByRole('dialog', { name: 'Preview with credits?' })
+            fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
+            dialog = await screen.findByRole('dialog', { name: 'Generate a new preview?' })
             fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(3))
             expect(await screen.findByText('5 previews left today')).toBeInTheDocument()
 
             // Confirmed once for the session: the next paid render goes straight through.
-            fireEvent.click(screen.getByRole('button', { name: 'Preview voice · 1 credit' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(4))
-            expect(screen.queryByRole('dialog', { name: 'Preview with credits?' })).not.toBeInTheDocument()
+            expect(screen.queryByRole('dialog', { name: 'Generate a new preview?' })).not.toBeInTheDocument()
         })
 
         it('free renders left: a plain Preview with no confirmation; the answer moves it to credits', async () => {
@@ -527,8 +524,8 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
             await screen.findByText('8 previews left today')
             fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(1))
-            expect(screen.queryByRole('dialog', { name: 'Preview with credits?' })).toBeNull()
-            expect(await screen.findByRole('button', { name: 'Preview voice · 1 credit' })).toBeEnabled()
+            expect(screen.queryByRole('dialog', { name: 'Generate a new preview?' })).toBeNull()
+            expect(await screen.findByRole('button', { name: 'Preview voice' })).toBeEnabled()
         })
 
         it('a free voice sample never costs a credit', async () => {
@@ -544,18 +541,18 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
             renderEditor({ mode: 'edit', source: { ...PRESET_V2_GLOBAL, is_global: false, settings: {} } })
             expect(await screen.findByText('Free: voice sample')).toBeInTheDocument()
             fireEvent.click(screen.getByRole('button', { name: 'Preview voice' }))
-            expect(screen.queryByRole('dialog', { name: 'Preview with credits?' })).not.toBeInTheDocument()
+            expect(screen.queryByRole('dialog', { name: 'Generate a new preview?' })).not.toBeInTheDocument()
             expect(api.previewVoice).not.toHaveBeenCalled()
         })
 
-        it('an untuned voice without a sample renders: "1 credit" and the confirmation', async () => {
+        it('an untuned voice without a sample asks for confirmation', async () => {
             api.getCredits.mockResolvedValue(voiceBalance(6, 10))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5 }, 6))
             // The BFF sends `sample_url: null` for a language without a sample (CatalogLanguage, `str | None`).
             lookupAnswers(catalogVoice({ voice_key: VOICE_KEY_MAREN, display_name: 'Maren', languages: [{ language: 'en', native: true, accent: null, accepted_models: ['standard'], sample_url: null as unknown as string }] }))
             renderEditor({ mode: 'duplicate', source: PRESET_V2_GLOBAL })
-            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice · 1 credit' }))
-            expect(await screen.findByRole('dialog', { name: 'Preview with credits?' })).toBeInTheDocument()
+            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice' }))
+            expect(await screen.findByRole('dialog', { name: 'Generate a new preview?' })).toBeInTheDocument()
             expect(api.previewVoice.mock.calls.map(([body]) => body.max_credit_cost)).toEqual([0])
             expect(screen.queryByText('Free: voice sample')).not.toBeInTheDocument()
         })
@@ -565,13 +562,13 @@ describe('PresetEditor: the saved-voice editor (R1-FE-02, EP-3)', () => {
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 5, free_previews_left: 0, source: 'render' }, 6))
             const props = { open: true, mode: 'edit' as const, source: PRESET_V2_USER, capabilities: ELEVENLABS_CAPABILITIES, onSaved: vi.fn(), onClose: vi.fn(), notify: vi.fn() }
             const { rerender } = render(<PresetEditor {...props} userHash="user-a" />)
-            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice · 1 credit' }))
-            fireEvent.click(within(await screen.findByRole('dialog', { name: 'Preview with credits?' })).getByRole('button', { name: 'Continue' }))
+            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice' }))
+            fireEvent.click(within(await screen.findByRole('dialog', { name: 'Generate a new preview?' })).getByRole('button', { name: 'Continue' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(2))
 
             rerender(<PresetEditor {...props} userHash="user-b" />)
-            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice · 1 credit' }))
-            expect(await screen.findByRole('dialog', { name: 'Preview with credits?' })).toBeInTheDocument()
+            fireEvent.click(await screen.findByRole('button', { name: 'Preview voice' }))
+            expect(await screen.findByRole('dialog', { name: 'Generate a new preview?' })).toBeInTheDocument()
             expect(api.previewVoice).toHaveBeenCalledTimes(3)
         })
 

@@ -45,8 +45,10 @@ it('limits the extra amount to the audio still allowed today after included cred
     const balance = creditFixture()
     balance.limits.voice_call.quantity_used = 249000
     render(view(balance))
+    expect(screen.getByText('Up to 40 s of audio for this call · 51 s left today')).toBeVisible()
     fireEvent.click(screen.getByRole('combobox'))
-    fireEvent.click(screen.getAllByRole('option')[2])
+    expect(document.body).not.toHaveTextContent(/credits?|\d+ cr\b/i)
+    fireEvent.click(screen.getByRole('option', { name: 'Test extension · up to 11 s more' }))
     expect(JSON.parse(screen.getByRole('status').textContent!)).toMatchObject({ source: 'dev_pack', max_credits: 2 })
     fireEvent.click(screen.getByRole('combobox'))
     fireEvent.click(screen.getAllByRole('option')[0])

@@ -36,20 +36,22 @@ beforeEach(async () => {
 afterEach(() => { providerKeyVault.clear(); authSession.continueSignedOut() })
 
 describe('ChatImageControl', () => {
-    it('compares platform scene prices without advertising reference support on a text-only model', () => {
+    it('names character scene models without listing prices', () => {
         renderControl({ forCharacterScene: true, profileId: gptProfile.profile_id })
         fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
         const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
-        expect(panel.getByRole('option', { name: /GPT Image 2.5 Flare.*Text 1 · With reference 2 cr/ })).toBeVisible()
-        expect(panel.getByRole('option', { name: /Krea 2 Turbo.*2 cr/ })).not.toHaveTextContent('With reference')
+        const flare = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai/ })
+        expect(flare.textContent?.match(/GPT Image 2.5 Flare/g)).toHaveLength(1)
+        expect(panel.getByRole('option', { name: /Krea 2 Turbo/ })).toBeVisible()
+        expect(screen.getByRole('dialog')).not.toHaveTextContent(/\d+ cr\b|credits/i)
     })
 
-    it('shows the scene rate alone for adventures, even when the model also supports references and cards', () => {
+    it('shows the provider in adventures without card or reference rates', () => {
         const profile = publishedScene(gptProfile)
         renderControl({ forCharacterScene: false, profileId: profile.profile_id, profiles: [profile, publishedScene()] })
         fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
         const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
-        const choice = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai.*1 cr/ })
+        const choice = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai/ })
         expect(choice).not.toHaveTextContent(/With reference|Card/)
     })
 
@@ -58,7 +60,7 @@ describe('ChatImageControl', () => {
         const scene = publishedScene()
         renderControl({ profiles: [scene], known: [card, scene], defaultOpen: true,
             problem: { code: 'unsupported_use', profile_id: card.profile_id, source: 'user_default' } })
-        expect(screen.getByText(/Gemini Flash Image.*saved for card images.*Krea 2 Turbo.*2 cr/)).toBeVisible()
+        expect(screen.getByText(/Gemini Flash Image.*saved for card images.*Krea 2 Turbo/)).toBeVisible()
         expect(screen.getByRole('option', { name: /Gemini Flash Image/ })).toHaveAttribute('aria-disabled', 'true')
     })
 
@@ -72,14 +74,14 @@ describe('ChatImageControl', () => {
         expect(handlers.onToggle).toHaveBeenCalledTimes(1)
     })
 
-    it('names the model in force on the chip and lists every chat model with its price', () => {
+    it('names the model in force on the chip and lists every chat model with its identity', () => {
         renderControl()
-        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo · Scene 2 · Card 3 cr, recommended' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo, recommended' }))
 
         const panel = screen.getByRole('dialog', { name: 'Scene image model' })
-        expect(within(panel).getByRole('option', { name: /Krea 2 Turbo.*The app's choice.*Scene 2 · Card 3 cr/ })).toHaveAttribute('aria-selected', 'true')
-        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare.*Scene 1 · Card 3 cr/ })).toBeInTheDocument()
-        expect(within(panel).getByRole('option', { name: /My Sana.*your key, no app credits.*needs your key/ })).toBeInTheDocument()
+        expect(within(panel).getByRole('option', { name: /Krea 2 Turbo.*The app's choice/ })).toHaveAttribute('aria-selected', 'true')
+        expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare/ })).toBeInTheDocument()
+        expect(within(panel).getByRole('option', { name: /My Sana.*fal.ai.*needs your key/ })).toBeInTheDocument()
         // The model the first row leads to is not listed twice.
         expect(within(panel).getAllByRole('option', { name: /Krea 2 Turbo/ })).toHaveLength(1)
         expect(within(panel).getByText('This choice is for this chat.')).toBeInTheDocument()
@@ -87,7 +89,7 @@ describe('ChatImageControl', () => {
 
     it('says when the default in force is the player’s own', () => {
         renderControl({ follows: 'default' })
-        expect(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo · Scene 2 · Card 3 cr, your default' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo, your default' })).toBeInTheDocument()
     })
 
     it('picks an app model, and goes back to the default', () => {
@@ -97,7 +99,7 @@ describe('ChatImageControl', () => {
         // The pick closed the panel.
         expect(screen.queryByRole('dialog', { name: 'Scene image model' })).not.toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare · Scene 1 · Card 3 cr' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
         fireEvent.click(screen.getByRole('option', { name: /The app's choice/ }))
         expect(handlers.onSelectProfile).toHaveBeenLastCalledWith(null)
     })
@@ -108,7 +110,7 @@ describe('ChatImageControl', () => {
 
         // Nothing stands between the pick and the model: no dialog, and the panel stays for the key.
         expect(handlers.onSelectProfile).toHaveBeenCalledWith(personalProfile.profile_id)
-        expect(screen.getByRole('button', { name: 'Scene image model: My Sana · your key, no app credits, needs your key' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Scene image model: My Sana, needs your key' })).toBeInTheDocument()
         const panel = screen.getByRole('dialog', { name: 'Scene image model' })
         expect(within(panel).getByText('This model uses your own fal.ai key. Enter it here, or when you generate.')).toBeInTheDocument()
 
@@ -116,12 +118,12 @@ describe('ChatImageControl', () => {
         fireEvent.click(within(panel).getByRole('button', { name: 'Use key' }))
 
         expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(true)
-        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana · your key, no app credits' })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana · your key' })).toBeInTheDocument()
         expect(within(panel).getByText('Your fal.ai key is kept in this tab until you close or reload it.')).toBeInTheDocument()
 
         fireEvent.click(within(panel).getByRole('button', { name: 'Forget key' }))
         expect(providerKeyVault.has(imageKeyEndpoint('fal'))).toBe(false)
-        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana · your key, no app credits, needs your key' })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: 'Scene image model: My Sana, needs your key' })).toBeInTheDocument()
     })
 
     it('says why a key that cannot be kept was refused', () => {

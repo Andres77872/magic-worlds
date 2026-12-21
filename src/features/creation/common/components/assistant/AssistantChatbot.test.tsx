@@ -218,7 +218,7 @@ describe('AssistantChatbot (card)', () => {
     it('keeps unsent text on Escape and brings focus back to the header', async () => {
         render(<AssistantChatbot {...cardProps()} />)
         const launcher = screen.getByRole('button', { name: /open card assistant/i })
-        expect(launcher).toHaveTextContent('Assistant')
+        expect(launcher).toHaveTextContent('Copilot')
         launcher.focus()
         openPanel()
         const input = await screen.findByRole('textbox')

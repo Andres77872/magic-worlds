@@ -2,9 +2,8 @@
  * StudioSection — a titled, anchored editor block for the Creator Studio.
  *
  * Each section shares the editor canvas, using space and a single divider
- * with a display-serif header and an `id` anchor so the
- * StudioSectionNav can scroll-spy and jump to it. The `scroll-mt` clears the
- * sticky section nav on desktop.
+ * with a display-serif header and an `id` anchor to jump to. The `scroll-mt`
+ * keeps the header clear of the top edge when the page jumps there.
  */
 
 import type { ReactNode } from 'react'
@@ -12,7 +11,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Icon, cx } from '@/ui/primitives'
 
 export interface StudioSectionProps {
-    /** Anchor id — referenced by StudioSectionNav items. */
+    /** Anchor id, to jump to the section. */
     id: string
     icon?: LucideIcon
     tone?: 'ember' | 'arcane'

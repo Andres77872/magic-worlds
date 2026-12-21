@@ -9,13 +9,18 @@ import { EXTRA, MAX_GRID_CELLS, preset, resourceUrl, resourcesOf, validGrid, typ
 export function IdentityDialog({ studio, onClose, save }: { studio: StudioProps; onClose: () => void; save: boolean }) {
     const { t } = useTranslation()
     const [identity, set] = useState<Identity>({ name: studio.name, description: studio.description, race: studio.race })
+    // A card that does not exist yet needs its description too: the server refuses it without one.
+    const needsText = save && !studio.cardId
     return <Modal open onClose={onClose} title={t('charaStudio.editIdentity')} icon={<Icon icon={Pencil} />}
         footer={<><Button variant="ghost" onClick={onClose}>{t('charaStudio.cancel')}</Button>
-            <Button type="submit" form="studio-identity" disabled={!identity.name.trim() || save && !identity.race.trim()}>
+            <Button type="submit" form="studio-identity"
+                disabled={!identity.name.trim() || save && !identity.race.trim() || needsText && !identity.description.trim()}>
                 {t(save ? 'charaStudio.save' : 'charaStudio.apply')}
             </Button></>}>
         <form id="studio-identity" className="space-y-4" onSubmit={e => { e.preventDefault(); studio.onIdentity(identity, save); onClose() }}>
-            {save && <p className="text-label text-ember-300">{t('charaStudio.nameAndRace')}</p>}
+            {save && <p className="text-label text-ember-300">
+                {t(needsText ? 'creatorAids.minimum.studioHint' : 'charaStudio.nameAndRace')}
+            </p>}
             <Field label={t('creation.character.fieldsForm.nameLabel')}>
                 <Input required value={identity.name} onChange={e => set({ ...identity, name: e.target.value })} />
             </Field>
@@ -23,7 +28,7 @@ export function IdentityDialog({ studio, onClose, save }: { studio: StudioProps;
                 <Input required={save} value={identity.race} onChange={e => set({ ...identity, race: e.target.value })} />
             </Field>
             <Field label={t('creation.character.fieldsForm.descriptionLabel')}>
-                <Textarea rows={5} value={identity.description} placeholder={t('charaStudio.details')}
+                <Textarea rows={5} required={needsText} value={identity.description} placeholder={t('charaStudio.details')}
                     onChange={e => set({ ...identity, description: e.target.value })} />
             </Field>
         </form>

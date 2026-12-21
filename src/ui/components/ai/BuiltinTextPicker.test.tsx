@@ -42,7 +42,7 @@ it.each(['en', 'es'])('shows and announces the builtin provider once when its ve
     expect(panel.getByRole('option', { name: /Atlas.*Northern Star.*Aurora/ })).toBeVisible()
 })
 
-it('distinguishes an explicit publication from a recommendation and two matching names by vendor, route and activity cost', async () => {
+it('distinguishes an explicit publication from a recommendation and two matching names by vendor and route', async () => {
     const snapshot = view()
     const choice = connected(readModelChoice(snapshot, 'novel'))
     const { rerender } = render(picker(choice))
@@ -50,8 +50,8 @@ it('distinguishes an explicit publication from a recommendation and two matching
     const app = within(panel.getByRole('group', { name: 'App models' }))
     const atlas = app.getAllByRole('option', { name: /Atlas/ })
     expect(atlas).toHaveLength(2)
-    expect(atlas[0]).toHaveTextContent('Always use this model · 2 cr · OpenRouter · Anthropic')
-    expect(atlas[1]).toHaveTextContent('2 cr · Northern Star · Aurora')
+    expect(atlas[0]).toHaveTextContent('Always use this model · OpenRouter · Anthropic')
+    expect(atlas[1]).toHaveTextContent('Northern Star · Aurora')
     expect(atlas[1]).not.toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(atlas[1])
     const second = snapshot.context!.models[1]
@@ -60,22 +60,22 @@ it('distinguishes an explicit publication from a recommendation and two matching
     await screen.findByText('Model changed to Atlas · Northern Star')
     const current = connected(readModelChoice(snapshot, 'chat_adventure'))
     rerender(picker(current))
-    expect(screen.getByRole('button', { name: /Atlas.*3 cr.*Northern Star/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Atlas.*Northern Star/ })).toBeInTheDocument()
     second.offer!.provider_name = 'Polar'
     rerender(picker(connected(readModelChoice(snapshot, 'chat_adventure'))))
-    expect(screen.getByRole('button', { name: /Atlas.*3 cr.*Polar/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Atlas.*Polar/ })).toBeInTheDocument()
     expect(choice.select).toHaveBeenCalledOnce()
 })
 
-it('shows only gaps in inherited activities for a partial default, and uses a price range for a group', () => {
+it('shows only gaps in inherited activities for a partial default, without showing group prices', () => {
     const snapshot = view()
     const { rerender } = render(picker(connected(readDefaultChoice(snapshot))))
     const defaults = open()
-    expect(defaults.getByRole('option', { name: /Northern Star.*Unavailable for.*Price unavailable/ })).toHaveTextContent(/Atlas/)
+    expect(defaults.getByRole('option', { name: /Northern Star.*Unavailable for.*This option is currently unavailable/ })).toHaveTextContent(/Atlas/)
     expect(defaults.getByRole('option', { name: /Polaris/ })).not.toHaveTextContent('Unavailable for')
     rerender(picker(connected(readGroupChoice(snapshot, ['chat_character', 'chat_adventure', 'chat_group']))))
     const group = open()
-    expect(group.getByRole('option', { name: /Atlas.*Northern Star/ })).toHaveTextContent('2–3 cr')
+    expect(group.getByRole('option', { name: /Atlas.*Northern Star/ })).not.toHaveTextContent(/\d+ cr\b|credits/i)
     fireEvent.click(group.getByRole('button', { name: /Not available here/ }))
     expect(group.getByRole('listitem')).toHaveTextContent(/Character chat.*before the reply.*structured output/)
 })
@@ -85,7 +85,7 @@ it.each(['en', 'es'])('explains a missing helper tariff in %s', async language =
     render(picker(connected(readModelChoice(view(), 'chat_adventure'))))
     const panel = open()
     fireEvent.click(panel.getByRole('button', { name: /Not available here|No disponibles/ }))
-    expect(panel.getByRole('listitem')).toHaveTextContent(language === 'en' ? /after the reply.*Price unavailable/ : /después de la respuesta.*Tarifa no disponible/)
+    expect(panel.getByRole('listitem')).toHaveTextContent(language === 'en' ? /after the reply.*This option is currently unavailable/ : /después de la respuesta.*Esta opción no está disponible/)
     expect(panel.queryByRole('option', { name: /Polaris/ })).toBeNull()
 })
 
@@ -122,7 +122,7 @@ it('names each rejected use and helper after a concurrent change without exposin
     render(<ModelPickerView choice={choice} onRefused={refused} onChanged={changed} />)
     fireEvent.click(open().getByRole('option', { name: /Atlas.*Northern Star/ }))
     await act(async () => {})
-    expect(refused).toHaveBeenCalledWith(expect.stringMatching(/Character chat.*before the reply.*Group chat.*after the reply.*Price unavailable/))
+    expect(refused).toHaveBeenCalledWith(expect.stringMatching(/Character chat.*before the reply.*Group chat.*after the reply.*This option is currently unavailable/))
     expect(refused.mock.calls[0][0]).not.toContain('PRIVATE')
     expect(changed).not.toHaveBeenCalled()
     expect(screen.queryByText(/Model changed to/)).toBeNull()

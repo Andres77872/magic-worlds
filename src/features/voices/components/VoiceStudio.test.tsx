@@ -104,10 +104,7 @@ const rowOf = async (voiceKey: string) => {
 
 /** 05 §10 audio controls: a card's Preview names the saved voice, its voice and the language heard; the visible text stays short. */
 const HARBOUR_PREVIEW = 'Preview Harbour master, Eldrin, English'
-// WCAG 2.5.3: a paid preview's name starts with its visible text.
-const HARBOUR_PAID = 'Preview · 1 credit: Harbour master, Eldrin, English'
 const FIRESIDE_PREVIEW = 'Preview Fireside narrator, Maren, English'
-const FIRESIDE_PAID = 'Preview · 1 credit: Fireside narrator, Maren, English'
 const NIGHT_FERRY_PREVIEW = 'Preview Night ferry, Sela, English'
 const silentMaren = { ...CATALOG_MAREN_HOUSE, languages: CATALOG_MAREN_HOUSE.languages.map((entry) => ({ ...entry, sample_url: null as unknown as string })) }
 
@@ -471,9 +468,9 @@ describe('VoiceStudio (R1-FE-02)', () => {
             // 1,470 s left: whole minutes, rounded down.
             expect(strip).toHaveTextContent('Call time left today: 24 min')
 
-            // A paid card preview: "1 credit", one confirmation, then the strip follows the answer.
-            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PAID }))
-            const dialog = await screen.findByRole('dialog', { name: 'Preview with credits?' })
+            // A card preview with one confirmation, then the strip follows the answer.
+            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PREVIEW }))
+            const dialog = await screen.findByRole('dialog', { name: 'Generate a new preview?' })
             expect(api.previewVoice.mock.calls.map(([body]) => body.max_credit_cost)).toEqual([0])
             fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(2))
@@ -482,18 +479,18 @@ describe('VoiceStudio (R1-FE-02)', () => {
             expect(within(cardOf('Fireside narrator')).getByRole('button', { name: FIRESIDE_PREVIEW })).toBeEnabled()
         })
 
-        it('an untuned card whose voice has no sample renders: "1 credit" and the confirmation (AC-P5)', async () => {
+        it('an untuned card whose voice has no sample asks for confirmation (AC-P5)', async () => {
             api.getCredits.mockResolvedValue(voiceBalance(12, 20))
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 11 }, 12))
             // The BFF sends `sample_url: null` for a language without a sample, so it renders (metered).
             data.catalog = [CATALOG_ELDRIN, silentMaren, CATALOG_SELA_LEAVING]
             render(<VoiceStudioPage />)
             await findSaved('Fireside narrator')
-            const button = await within(cardOf('Fireside narrator')).findByRole('button', { name: FIRESIDE_PAID })
+            const button = await within(cardOf('Fireside narrator')).findByRole('button', { name: FIRESIDE_PREVIEW })
             // WCAG 2.5.3: the visible text is the start of the name.
-            expect(button).toHaveTextContent(/^Preview · 1 credit$/)
+            expect(button).toHaveTextContent(/^Preview$/)
             fireEvent.click(button)
-            const dialog = await screen.findByRole('dialog', { name: 'Preview with credits?' })
+            const dialog = await screen.findByRole('dialog', { name: 'Generate a new preview?' })
             expect(api.previewVoice.mock.calls.map(([body]) => body.max_credit_cost)).toEqual([0])
             fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(2))
@@ -505,8 +502,8 @@ describe('VoiceStudio (R1-FE-02)', () => {
             api.previewVoice.mockImplementation(paidPreviewResponse({ cache_key: 'k', previews_left: 11 }, 12))
             const { unmount } = render(<VoiceStudioPage />)
             await findSaved('Harbour master')
-            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PAID }))
-            fireEvent.click(within(await screen.findByRole('dialog', { name: 'Preview with credits?' })).getByRole('button', { name: 'Continue' }))
+            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PREVIEW }))
+            fireEvent.click(within(await screen.findByRole('dialog', { name: 'Generate a new preview?' })).getByRole('button', { name: 'Continue' }))
             await waitFor(() => expect(api.previewVoice).toHaveBeenCalledTimes(2))
             unmount()
 
@@ -517,8 +514,8 @@ describe('VoiceStudio (R1-FE-02)', () => {
             mockUseAuth.mockReturnValue({ isAuthenticated: true, openLoginModal: vi.fn(), userHash: 'user-b' })
             render(<VoiceStudioPage />)
             await findSaved('Harbour master')
-            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PAID }))
-            expect(await screen.findByRole('dialog', { name: 'Preview with credits?' })).toBeInTheDocument()
+            fireEvent.click(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PREVIEW }))
+            expect(await screen.findByRole('dialog', { name: 'Generate a new preview?' })).toBeInTheDocument()
             expect(api.previewVoice).toHaveBeenCalledTimes(3)
         })
 
@@ -527,7 +524,7 @@ describe('VoiceStudio (R1-FE-02)', () => {
             api.getVoiceContext.mockImplementation(async () => ({ ...contextNow(), allowance: { previewsLeft: 6, freePreviewsLeft: 0 } }))
             render(<VoiceStudioPage />)
             expect(await within(await screen.findByRole('list', { name: 'Voice allowance today' })).findByText('Previews left today: 6')).toBeInTheDocument()
-            expect(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PAID })).toBeInTheDocument()
+            expect(await within(cardOf('Harbour master')).findByRole('button', { name: HARBOUR_PREVIEW })).toBeInTheDocument()
         })
 
         it('hides the strip when the balance is unavailable', async () => {
@@ -581,17 +578,14 @@ describe('VoiceStudio (R1-FE-02)', () => {
             expect(within(cardOf('Fireside narrator')).queryByTestId('preset-card-free-sample')).not.toBeInTheDocument()
         })
 
-        it('"Not enough credits" links to the credits page (05 §6.4)', async () => {
+        it('shows preview unavailability inline without a billing link', async () => {
             api.previewVoice.mockRejectedValue(Object.assign(new Error('Payment Required'), { status: 402, code: 'CREDIT_SOURCE_INSUFFICIENT' }))
             render(<VoiceStudioPage />)
             await findSaved('Harbour master')
             fireEvent.click(within(cardOf('Harbour master')).getByRole('button', { name: HARBOUR_PREVIEW }))
             const card = cardOf('Harbour master')
-            expect(await within(card).findByRole('alert')).toHaveTextContent('Not enough credits for another preview.')
-            const link = within(card).getByRole('link', { name: 'View credits' })
-            expect(link).toHaveAttribute('href', '#/profile')
-            // Nothing unsaved on the page: the same tab.
-            expect(link).not.toHaveAttribute('target')
+            expect(await within(card).findByRole('alert')).toHaveTextContent('You can’t generate another preview right now. Try again later.')
+            expect(within(card).queryByRole('link')).toBeNull()
         })
 
         it('a 409 voice_unavailable offers "Pick another voice", which opens the editor on the voice list (05 §6.4)', async () => {
@@ -758,27 +752,18 @@ describe('PresetCard preview name (05 §10)', () => {
         expect(button()).toHaveAccessibleName('Preview Harbour master, Eldrin')
     })
 
-    it('keeps "· 1 credit" in the name when the button shows it, the visible text first (WCAG 2.5.3)', () => {
-        const { unmount } = render(<PresetCard row={PRESET_V2_USER} catalogItem={CATALOG_ELDRIN} language="en" previewLanguage="en" previewCostsCredit onPreview={vi.fn()} />)
-        const paid = within(screen.getByTestId('preset-card-v2')).getByRole('button', { name: HARBOUR_PAID })
-        expect(paid).toHaveTextContent(/^Preview · 1 credit$/)
-        unmount()
-        render(<PresetCard row={PRESET_V2_USER} catalogItem={CATALOG_ELDRIN} language="en" previewCostsCredit onPreview={vi.fn()} />)
-        expect(button()).toHaveAccessibleName('Preview · 1 credit: Harbour master, Eldrin')
-    })
-
     it('marks a recommended saved voice as such', () => {
         render(<PresetCard row={PRESET_V2_GLOBAL} catalogItem={CATALOG_MAREN_HOUSE} language="en" onPreview={vi.fn()} />)
         expect(within(screen.getByTestId('preset-card-v2')).getByText('Recommended')).toBeInTheDocument()
     })
 
-    it('starts the paid name with its visible text in Spanish', async () => {
+    it('starts the preview name with its visible text in Spanish', async () => {
         const { i18n } = await import('@/app/i18n')
         await i18n.changeLanguage('es')
         try {
-            render(<PresetCard row={PRESET_V2_USER} catalogItem={CATALOG_ELDRIN} language="en" previewLanguage="en" previewCostsCredit onPreview={vi.fn()} />)
-            const paid = within(screen.getByTestId('preset-card-v2')).getByRole('button', { name: 'Escuchar · 1 crédito: Harbour master, Eldrin, inglés' })
-            expect(paid).toHaveTextContent(/^Escuchar · 1 crédito$/)
+            render(<PresetCard row={PRESET_V2_USER} catalogItem={CATALOG_ELDRIN} language="en" previewLanguage="en" onPreview={vi.fn()} />)
+            const paid = within(screen.getByTestId('preset-card-v2')).getByRole('button', { name: 'Escuchar Harbour master, Eldrin, inglés' })
+            expect(paid).toHaveTextContent(/^Escuchar$/)
         } finally {
             await i18n.changeLanguage('en')
         }

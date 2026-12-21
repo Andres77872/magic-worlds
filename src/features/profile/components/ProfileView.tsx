@@ -8,13 +8,13 @@
  * desktop, a horizontal scroller on mobile) beside the active section panel.
  * This keeps each section to roughly one viewport instead of one long scroll.
  *
- * Panels are kept mounted (`hidden` toggles), NOT lazy — the Credits panel's
+ * Panels are kept mounted (`hidden` toggles), NOT lazy — the Promotions panel’s
  * email-credit auto-claim and the Account panel's email prefetch must fire on
  * load. Do not switch these to `mountOnEnter` without re-checking those effects.
  */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, Archive, CreditCard, Mail, Share2, ShieldCheck } from 'lucide-react'
+import { Activity, Archive, Gift, Mail, Share2, ShieldCheck } from 'lucide-react'
 import type { UserProfile } from '@/shared'
 import { Icon, Tabs, TabPanel, useIsDesktop, type TabOption } from '@/ui/primitives'
 import { EmptyState } from '@/ui/components/common/EmptyState'
@@ -31,7 +31,7 @@ import { ProfileIdentityCard } from './ProfileIdentityCard'
 import { ProfileSharingSection } from './ProfileSharingSection'
 import { UsageSection } from './UsageSection'
 
-export type ProfileTab = 'credits' | 'usage' | 'sharing' | 'archived' | 'account' | 'security'
+export type ProfileTab = 'promotions' | 'usage' | 'sharing' | 'archived' | 'account' | 'security'
 
 interface ProfileViewProps {
     profile: UserProfile
@@ -49,7 +49,7 @@ interface ProfileViewProps {
     onDisplayNameUpdated?: (displayName: string | null) => void
     /** Called with the refreshed profile after switching the active avatar variant. */
     onAvatarVariantUpdated?: (updatedProfile: UserProfile) => void
-    /** Re-fetch /user/me after a credit code is redeemed so the wallet balance updates. */
+    /** Refresh the account after a successful redemption. */
     onRedeemed?: () => void
     /** Claim pending email credit grants once after a notification email opens Profile. */
     autoClaimEmailCreditGrants?: boolean
@@ -83,7 +83,7 @@ export function ProfileView({
 }: ProfileViewProps) {
     const { t } = useTranslation()
     const isDesktop = useIsDesktop()
-    const [internalTab, setInternalTab] = useState<ProfileTab>(initialTab ?? 'credits')
+    const [internalTab, setInternalTab] = useState<ProfileTab>(initialTab ?? 'promotions')
     const tab = activeTab ?? internalTab
     const setTab = (next: ProfileTab) => {
         if (activeTab === undefined) setInternalTab(next)
@@ -99,7 +99,7 @@ export function ProfileView({
     }
 
     const tabs: TabOption<ProfileTab>[] = [
-        { value: 'credits', label: t('profile.tabs.credits'), icon: <Icon icon={CreditCard} size={16} /> },
+        { value: 'promotions', label: t('profile.tabs.promotions'), icon: <Icon icon={Gift} size={16} /> },
         { value: 'usage', label: t('profile.tabs.usage'), icon: <Icon icon={Activity} size={16} /> },
         ...(sharingEnabled ? [{ value: 'sharing' as const, label: t('profile.tabs.sharing'), icon: <Icon icon={Share2} size={16} /> }] : []),
         { value: 'archived', label: t('profile.tabs.archived'), icon: <Icon icon={Archive} size={16} /> },
@@ -130,7 +130,7 @@ export function ProfileView({
                 </aside>
 
                 <div className="min-w-0">
-                    <TabPanel value="credits" idBase="profile" active={tab} className="flex flex-col gap-8">
+                    <TabPanel value="promotions" idBase="profile" active={tab} className="flex flex-col gap-8">
                         <AccountCreditsSection
                             onRedeemed={onRedeemed}
                             autoClaimEmailCreditGrants={autoClaimEmailCreditGrants}

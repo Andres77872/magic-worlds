@@ -288,7 +288,7 @@ function StudioSession(studio: StudioProps) {
                     className="min-h-11 max-sm:px-2!" iconLeft={<Icon icon={MessageCircle} />} onClick={() => leaveEditor(showChat)}>
                     <span className="hidden sm:inline">{t('charaStudio.guided')}</span>
                 </Button>}
-                {!scene && !preparing && <ImageModelPicker variant="chip" priceNote={t('charaStudio.priceAtAction')} disabled={locked || readOnly} value={profile.chosen}
+                {!scene && !preparing && <ImageModelPicker variant="chip" disabled={locked || readOnly} value={profile.chosen}
                     onChange={profile.select} className="min-h-10 max-w-36 min-[480px]:max-w-52 sm:max-w-64" />}
                 {studio.assistant && <Button size="sm" variant="ghost" className="min-h-11 max-sm:px-2!"
                     aria-label={t('charaStudio.assistant.return')} iconLeft={<Icon icon={X} />} disabled={locked}
@@ -336,7 +336,8 @@ function StudioSession(studio: StudioProps) {
                         onHistory={() => setDialog('history')} onAdd={() => setDialog('template')} />
                     <StudioFooter studio={studio} onReference={() => setDialog('reference')}
                         onTest={() => { cancelDrop(); if (guided) onGuided(false); setNotice(undefined); setScene(true) }}
-                        onSave={() => studio.name.trim() && studio.race.trim() ? studio.onSave() : setDialog('required')} />
+                        onSave={() => studio.name.trim() && studio.race.trim() && (studio.cardId || studio.description.trim())
+                            ? studio.onSave() : setDialog('required')} />
                 </>}
         <ConfirmDialog visible={!!exitAction} variant="danger"
             title={t('charaStudio.leaveEditor')} message={t('charaStudio.leaveDetail')}

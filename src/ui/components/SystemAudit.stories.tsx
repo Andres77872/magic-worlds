@@ -33,8 +33,8 @@ const noop = () => {}
 const blocked = async () => { throw new Error('Offline preview: no changes were sent to the server.') }
 const notifications: UserNotification[] = ['success', 'warning', 'error', 'info'].map((severity, index) => ({
     notification_id: index + 1, type: 'generation', category: 'media', severity: severity as UserNotification['severity'],
-    title: ['Your illustration is ready', 'Daily credits are running low', 'A song could not be completed', 'Welcome to Reverie'][index],
-    body: ['The sunken library is waiting in your media collection.', 'You have five included credits remaining today.', 'Your credits were returned. You can try again from the creation studio.', 'Create your first character and begin a conversation.'][index],
+    title: ['Your illustration is ready', 'Daily voice limit approaching', 'A song could not be completed', 'Welcome to Reverie'][index],
+    body: ['The sunken library is waiting in your media collection.', 'You have five minutes of call time left today.', 'You can try again from the creation studio.', 'Create your first character and begin a conversation.'][index],
     action_label: index === 0 ? 'View illustration' : null, action_url: index === 0 ? '#/gallery-media' : null,
     metadata: index === 0 ? { workspace_id: TEST_WORKSPACE_ID } : null, read_at: index > 1 ? '2026-09-18T18:00:00Z' : null,
     created_at: '2026-09-18T12:00:00Z', expires_at: null,
@@ -112,9 +112,8 @@ function installOfflineApi(state: State, surface: Surface) {
     Object.assign(target, {
         getUserProfile: () => load(baseProfile),
         getCredits: () => load(creditFixture()),
-        getCreditHistory: () => load({ items: [], next_before: null }),
         listEmails: () => load({ emails: state === 'empty' ? [] : [{ id: '1', email: 'reader@example.com', is_primary: true, status: 'activated' }] }),
-        listEmailCreditGrantOffers: () => load({ offers: [], total_credits: 0 }),
+        listEmailCreditGrantOffers: () => load({ items: [], total_credits: 0 }),
         listMyPublicCards: () => load({ items: [] }),
         listMyShareLinks: () => load({ items: [] }),
         listNotifications: () => load({ items: state === 'empty' ? [] : notifications, limit: 20, offset: 0 }),
@@ -181,7 +180,7 @@ const meta = {
 } satisfies Meta<typeof SystemAudit>
 export default meta
 type Story = StoryObj<typeof meta>
-export const ProfileCredits: Story = { args: { tab: 'credits' } }
+export const ProfilePromotions: Story = { args: { tab: 'promotions' } }
 export const ProfileUsage: Story = { args: { tab: 'usage' } }
 export const ProfileSharing: Story = { args: { tab: 'sharing' } }
 export const ProfileAccount: Story = { args: { tab: 'account' } }

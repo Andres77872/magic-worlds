@@ -27,6 +27,8 @@ Solo `committed` con `receipt` confirma el guardado. Si la respuesta se pierde, 
 
 Construye una ficha jugable a partir de la idea del autor. Conecta especie, aspecto, motivación y forma de hablar con una primera situación en la que el jugador pueda decidir. Conserva los rasgos ya definidos. Por ejemplo, Mara es una cartógrafa vulpina de ojos ámbar, con una media luna dorada en la mejilla. Encuentra en su mapa un sendero que desaparece al anochecer.
 
+El autor decide el alcance. Si pide un cambio concreto, cambia solo eso y conserva sus palabras, nombres, hechos, género, tono e idioma. Propón mejoras sin aplicarlas, salvo que las acepte, te pida usar tu criterio o te encargue la ficha completa. En ese caso usa todas las categorías que describe `authoring.card`, con sus nombres exactos.
+
 1. Usa `mw_cards_edit` con `action=prepare`, un `request_id` único para este cambio y `target={"kind":"character"}` para crear un personaje. Para una persona usa `persona`. Omite el ID al crear y usa la referencia completa como `target` para editar.
 2. Con el `preparation_id` obtenido, sigue `authoring.card` y `authoring.actions`. Usa `action=create` con `card` para una ficha nueva, o `action=patch` con solo los campos solicitados en `patch` para una existente. Las imágenes van por separado.
 3. Resuelve la propuesta según el permiso del espacio. Al recibir `committed`, usa `receipt.ref` como destino del arte. Las ediciones de texto de una tarjeta existente quedan en borrador. Si solo se pidió arte para una ficha guardada, usa directamente su referencia, sin modificar el texto.

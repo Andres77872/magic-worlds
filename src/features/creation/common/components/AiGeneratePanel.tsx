@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Sparkles } from 'lucide-react'
 import { AI_CARD_CLIENT_TIMEOUT_MS, AI_CARD_DESCRIPTION_MAX_CHARS, AI_CARD_DESCRIPTION_MIN_CHARS, type AiCardRequestOptions } from '@/shared'
-import { Button, Icon, SectionHeader } from '@/ui/primitives'
+import { Button, Icon } from '@/ui/primitives'
 import { frameBatch } from '@/utils/frameBatch'
 import type { TextGenerationEvent } from '@/shared/types/textGeneration.types'
 import { makeRequestId } from '@/utils/uuid'
@@ -26,9 +26,13 @@ import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 export type AiGenerateOptions = AiCardRequestOptions
 
 export interface AiGeneratePanelProps {
-    /** Lower-case card noun, e.g. "character" — used in copy and the button. */
+    /** Lower-case card noun, e.g. "character" — used in the messages. */
     noun: string
     placeholder?: string
+    /** The box's accessible name: the question the entry asks («Who are they?»). */
+    label?: string
+    /** A sample idea that «Use an example» writes into the box. Nothing is sent until the button is pressed. */
+    example?: string
     onGenerate: (description: string, options: AiGenerateOptions) => Promise<void>
     timeoutMs?: number
 }
@@ -78,7 +82,7 @@ function aiErrorCopy(error: unknown, noun: string, t: TFunction): string {
     }
 }
 
-export function AiGeneratePanel({ noun, placeholder, onGenerate, timeoutMs = AI_CARD_CLIENT_TIMEOUT_MS }: AiGeneratePanelProps) {
+export function AiGeneratePanel({ noun, placeholder, label, example, onGenerate, timeoutMs = AI_CARD_CLIENT_TIMEOUT_MS }: AiGeneratePanelProps) {
     const { t } = useTranslation()
     const [description, setDescription] = useState('')
     const [isGenerating, setIsGenerating] = useState(false)
@@ -90,7 +94,6 @@ export function AiGeneratePanel({ noun, placeholder, onGenerate, timeoutMs = AI_
     const attemptRef = useRef<{ description: string; requestId: string; idempotencyKey: string; llm?: AiCardRequestOptions['llm'] } | null>(null)
     const mountedRef = useRef(true)
 
-    const label = noun.charAt(0).toUpperCase() + noun.slice(1)
     // The backend rejects control characters, line breaks and tabs included, so a
     // multi-line prompt is flattened to single spaces before validation and sending.
     const trimmed = description.replace(/\p{Cc}+/gu, ' ').replace(/ {2,}/g, ' ').trim()
@@ -191,34 +194,63 @@ export function AiGeneratePanel({ noun, placeholder, onGenerate, timeoutMs = AI_
         }
     }
 
+    // A short or empty idea is told when the button is pressed; one past the limit is told as it is typed.
+    const shownError = error ?? (isTooLong ? validationMessage : null)
+
     return (
-        <div className="flex flex-col gap-4 rounded-md border border-arcane-500/30 bg-arcane-500/[.06] p-6">
-            <SectionHeader icon={Sparkles} tone="arcane" title={t('creation.common.aiGenerate.title')} />
-            <ModelPicker feature="card_generation" disabled={isGenerating} />
-            <KeyBar features="card_generation" />
-            <p className="font-narrative text-sm text-parchment-400">
-                {t('creation.common.aiGenerate.prompt', { noun })}
-            </p>
+        <div className="flex flex-col gap-3">
             <CreatorTextarea
-                aria-label={t('creation.common.aiGenerate.prompt', { noun })}
+                aria-label={label ?? t('creation.common.aiGenerate.prompt', { noun })}
                 id={`ai-generate-${noun}`}
                 value={description}
-                onChange={setDescription}
+                onChange={(next) => {
+                    setDescription(next)
+                    setError(null)
+                }}
                 placeholder={placeholder ?? t('creation.common.aiGenerate.placeholder', { noun })}
                 rows={3}
+                className="font-narrative! text-body"
                 maxLength={AI_CARD_DESCRIPTION_MAX_CHARS + 1}
             />
-            <div className="flex items-center justify-between gap-3 text-xs text-parchment-400">
-                <span>{validationMessage}</span>
-                <span className={isTooLong ? 'text-blood-500' : undefined}>{trimmedLength}/{AI_CARD_DESCRIPTION_MAX_CHARS}</span>
+            {shownError && <p role="alert" className="m-0 font-ui text-caption text-blood-500">{shownError}</p>}
+            <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                    variant="arcane"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={handleGenerate}
+                    disabled={isGenerating}
+                    iconLeft={<Icon icon={Sparkles} size={16} />}
+                >
+                    {isGenerating ? t('creation.common.aiGenerate.generating') : t('creatorAids.entry.write')}
+                </Button>
+                {isGenerating && (
+                    <Button variant="secondary" size="sm" className="min-h-11" onClick={handleCancel}>
+                        {t('common.cancel')}
+                    </Button>
+                )}
+                <ModelPicker feature="card_generation" variant="chip" disabled={isGenerating} />
+                {example && !isGenerating && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            setDescription(example)
+                            setError(null)
+                        }}
+                    >
+                        {t('creatorAids.entry.useExample')}
+                    </Button>
+                )}
             </div>
+            <KeyBar features="card_generation" />
             {isGenerating && (
-                <p role="status" className="font-narrative text-xs italic text-parchment-400">
+                <p role="status" className="m-0 font-narrative text-caption italic text-parchment-400">
                     {t(`streaming.${stage}`)}
                 </p>
             )}
             {Object.keys(preview).length > 0 && (
-                <section aria-label={t('streaming.preview')} className="max-h-80 space-y-3 overflow-y-auto border-t border-arcane-500/20 pt-4">
+                <section aria-label={t('streaming.preview')} className="max-h-80 space-y-3 overflow-y-auto rounded-md border border-arcane-500/20 bg-arcane-500/[.06] p-3">
                     <p className="text-caption text-arcane-300">{t(isGenerating ? 'streaming.preview' : completed ? 'streaming.completed' : 'streaming.incomplete')}</p>
                     {Object.entries(preview).map(([key, field]) => (
                         <div key={key}>
@@ -229,22 +261,6 @@ export function AiGeneratePanel({ noun, placeholder, onGenerate, timeoutMs = AI_
                 </section>
             )}
             {completed && <p role="status" className="sr-only">{t('streaming.completed')}</p>}
-            {error && <p className="text-sm text-blood-500">{error}</p>}
-            <div className="flex justify-end gap-2">
-                {isGenerating && (
-                    <Button variant="secondary" onClick={handleCancel}>
-                        {t('common.cancel')}
-                    </Button>
-                )}
-                <Button
-                    variant="arcane"
-                    onClick={handleGenerate}
-                    disabled={!canGenerate}
-                    iconLeft={<Icon icon={Sparkles} size={16} />}
-                >
-                    {isGenerating ? t('creation.common.aiGenerate.generating') : t('creation.common.aiGenerate.generate', { label })}
-                </Button>
-            </div>
         </div>
     )
 }

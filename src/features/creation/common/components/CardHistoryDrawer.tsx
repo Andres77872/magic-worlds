@@ -109,9 +109,9 @@ export function CardHistoryDrawer({
             }
         >
             {cardName && (
-                <p className="mb-1 font-display text-base font-semibold text-parchment-100">{cardName}</p>
+                <p className="mb-1 font-display text-body font-semibold text-parchment-100">{cardName}</p>
             )}
-            <p className="mb-4 font-narrative text-xs leading-snug text-parchment-400">
+            <p className="mb-4 font-narrative text-caption leading-snug text-parchment-400">
                 {t('cardVersions.history.intro')}
             </p>
 
@@ -122,7 +122,7 @@ export function CardHistoryDrawer({
                 <div className="mb-4 rounded-xl border border-ember-500/55 bg-ember-500/10 px-3.5 py-3">
                     <div className="flex items-center gap-2">
                         <Badge tone="ember">{t('cardVersions.history.draftBadge')}</Badge>
-                        <span className="font-ui text-sm font-semibold text-parchment-100">
+                        <span className="font-ui text-label font-semibold text-parchment-100">
                             {basedOnVersionNumber > 0
                                 ? t('cardVersions.history.unsavedSince', { number: basedOnVersionNumber })
                                 : t('cardVersions.history.unsavedNew')}
@@ -154,7 +154,7 @@ export function CardHistoryDrawer({
             {error && <Callout tone="danger" role="alert" className="mb-3">{error}</Callout>}
 
             {loading && versions.length === 0 ? (
-                <p className="font-narrative text-sm text-parchment-400">{t('cardVersions.drawer.loading')}</p>
+                <p className="font-narrative text-label text-parchment-400">{t('cardVersions.drawer.loading')}</p>
             ) : error && versions.length === 0 ? null : versions.length === 0 ? (
                 <EmptyState
                     icon={<History size={28} strokeWidth={1.5} />}
@@ -175,7 +175,7 @@ export function CardHistoryDrawer({
                             >
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2">
-                                        <span className="font-ui text-sm font-semibold text-parchment-100">
+                                        <span className="font-ui text-label font-semibold text-parchment-100">
                                             {t('cardVersions.drawer.versionLabel', { number: v.version_number })}
                                         </span>
                                         {isLatest && <Badge tone="live">{t('cardVersions.history.latest')}</Badge>}

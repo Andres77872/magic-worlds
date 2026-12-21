@@ -38,7 +38,6 @@ interface MediaItemBase {
     id: string
     jobId: string
     /** A multi-asset render shares this single job receipt. */
-    credit?: ImageJobPublic['credit']
     /**
      * The newest-first merge key of a card-filtered view: the job's `created_at`,
      * or when an image a card holds joined the workspace. Absent for workspace
@@ -97,7 +96,6 @@ export function imageJobToItems(job: ImageJobPublic): MediaImageItem[] {
             kind: 'image',
             id: asset.asset_id,
             jobId: job.job_id,
-            credit: job.credit,
             createdAt: job.created_at,
             card,
             url,
@@ -117,7 +115,6 @@ export function themeJobToItem(job: ThemeSongJobPublic): MediaThemeItem | null {
         kind: 'theme',
         id: asset.asset_id,
         jobId: job.job_id,
-        credit: job.credit,
         createdAt: job.created_at,
         card: { type: job.target.type, id: job.target.id, name: job.target.display_name ?? undefined },
         url,
@@ -145,7 +142,6 @@ export function workspaceImageToItem(media: WorkspaceMediaItem): MediaImageItem 
         kind: 'image',
         id: media.asset_id,
         jobId: media.job_id ?? media.asset_id,
-        credit: media.credit,
         url,
         ...(media.job_id === null ? { imported: true } : {}),
         ...(media.associated_at ? { createdAt: media.associated_at } : {}),
@@ -162,7 +158,6 @@ export function workspaceThemeToItem(media: WorkspaceMediaItem): MediaThemeItem 
         kind: 'theme',
         id: media.asset_id,
         jobId: media.job_id ?? media.asset_id,
-        credit: media.credit,
         url,
         title: i18n.t('workspaceContent.media.themeTitleFallback'),
         durationMs: asset.duration_ms ?? null,

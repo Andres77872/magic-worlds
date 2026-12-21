@@ -441,6 +441,7 @@ export function CallScreenView({
     // A fatal error or a server/user end leaves the call over: explain why and offer a redial.
     const isOver = !consentOpen && (state === 'ended' || state === 'error')
     const visibleError = callErrorCopy(t, error, state)
+    const displayCode = error?.code && /credit/i.test(error.code) ? undefined : error?.code
     const endCopy = state === 'ended' ? endReasonCopy(t, endReason) : visibleError
     // Workspace R1: an archived, removed or stale workspace (or a chat no longer in it) cannot take a redial;
     // nor can a call start the server reports switched off (09 §7). A safety pause or region block
@@ -457,7 +458,7 @@ export function CallScreenView({
     const transcriptId = useId()
     const hasTranscript = lines.length > 0
     const showTranscript = transcriptOpen && (isActive || hasTranscript)
-    // Keep the balance and the latest exchange above the controls on short screens.
+    // Keep the call status and the latest exchange above the controls on short screens.
     const shortViewport = useMediaQuery('(max-height: 760px)')
     const desktop = useIsDesktop()
     const compactStage = shortViewport || (showTranscript && !desktop)
@@ -554,24 +555,8 @@ export function CallScreenView({
                             </Badge>
                             {voiceNote && <CallVoiceNote note={voiceNote} />}
                             {limits?.credit_usage && <p className="text-label text-parchment-100" aria-live="polite">
-                                {t('accountCredits.callUsage', {
-                                    seconds: limits.credit_usage.billable_ms / 1000,
-                                    amount: limits.credit_usage.credits,
-                                })}
-                                {limits.credit_usage.max_credits != null && <span className="block text-caption text-parchment-300">
-                                    {t('accountCredits.callBudgetUsage', {
-                                        max: limits.credit_usage.max_credits, held: limits.credit_usage.held_credits ?? 0,
-                                    })}
-                                </span>}
+                                {t('accountCredits.callUsage', { seconds: limits.credit_usage.billable_ms / 1000 })}
                             </p>}
-                            {isActive && typeof limits?.remaining_voice_credits === 'number' && typeof limits.seconds_per_credit === 'number' && (
-                                <p className="font-ui text-xs text-balance text-parchment-300">
-                                    {limits.credit_usage?.max_credits == null && <span className="block">
-                                        {t('call.screen.startingCredits', { count: limits.remaining_voice_credits })}
-                                    </span>}
-                                    {t('call.screen.audioRate', { seconds: limits.seconds_per_credit })}
-                                </p>
-                            )}
                             <p className={cx('font-ui text-sm font-semibold tracking-wide', isAssistant ? 'text-arcane-300' : isUserTurn ? 'text-ember-300' : 'text-parchment-300')}>
                                 {isConnecting && <Icon icon={Loader2} size={13} className="mr-1 inline animate-spin" />}
                                 {isSpeaking && <Icon icon={Volume2} size={13} className="mr-1 inline" />}
@@ -646,7 +631,7 @@ export function CallScreenView({
                         <Icon icon={AlertTriangle} size={16} className="mt-0.5 shrink-0" />
                         <span className="min-w-0 flex-1">
                             {visibleError}
-                            {error?.code && <span className="ml-1 break-all font-mono text-caption opacity-70">({error.code})</span>}
+                            {displayCode && <span className="ml-1 break-all font-mono text-caption opacity-70">({displayCode})</span>}
                         </span>
                         {onDismissError && !error?.fatal && (
                             <IconButton label={t('call.screen.dismiss')} size="sm" onClick={onDismissError}>
@@ -674,7 +659,7 @@ export function CallScreenView({
                     <div role="status" className="flex w-full max-w-[420px] flex-col items-center gap-3 rounded-xl border border-parchment-50/10 bg-ink-800/80 px-5 py-4">
                         <p className="font-display text-h3 font-semibold text-parchment-50">{t('call.screen.endedTitle')}</p>
                         {endCopy && <p className="text-sm text-parchment-200">{endCopy}</p>}
-                        {state === 'error' && error?.code && <p className="break-all font-mono text-caption text-parchment-400">{error.code}</p>}
+                        {state === 'error' && displayCode && <p className="break-all font-mono text-caption text-parchment-400">{displayCode}</p>}
                         {voiceNote?.kind === 'replaced' && onRefreshVoice && <CallVoiceRefresh onRefresh={onRefreshVoice} />}
                         {voiceNote?.kind === 'call_voice' && (
                             <p className="text-sm text-parchment-300" data-testid="call-pick-call-ready">{t('voices.call.pickCallReady')}</p>

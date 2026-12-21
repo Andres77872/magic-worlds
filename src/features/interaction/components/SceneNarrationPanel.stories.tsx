@@ -32,7 +32,7 @@ function Scene({ state = 'ready', readOnly = false }: { state?: 'ready' | 'saved
 
 const meta = {
     title: 'Interaction/SceneNarrationPanel', component: Scene, tags: ['autodocs'], args: { state: 'ready', readOnly: false },
-    parameters: { layout: 'padded', docs: { description: { component: 'An optional whole-reply recording beside cast controls, with explicit credit cost, saved cast provenance and read-only recovery. Uses an offline API fixture.' } } },
+    parameters: { layout: 'padded', docs: { description: { component: 'An optional whole-reply recording beside cast controls, with saved cast provenance and read-only recovery. Uses an offline API fixture.' } } },
     argTypes: { state: { control: 'inline-radio', options: ['ready', 'saved', 'changed', 'mixed', 'pending', 'failed'] } },
 } satisfies Meta<typeof Scene>
 export default meta
