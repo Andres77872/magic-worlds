@@ -1,0 +1,12 @@
+interface:
+  display_name: "Magic Worlds · Chara Studio"
+  short_description: "Crea fichas de personaje y envía su arte por MCP"
+  default_prompt: "Usa $magic-worlds-chara-studio para crear la tarjeta y el retrato de mi personaje según los permisos de aprobación del espacio."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "magic_worlds"
+      description: "Magic Worlds"
+      transport: "streamable_http"
+      url: "https://api-magic-worlds.arz.ai/mcp"
