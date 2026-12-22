@@ -16,6 +16,7 @@
  * Plain closures throughout — the React Compiler handles memoization.
  */
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import {
     hydrate as hydrateLegacy,
@@ -27,6 +28,7 @@ import {
     type AttrRow,
     type EntityWithCategory,
 } from './categorySerialization'
+import { templateHints } from './templateExamples'
 import type { CardFieldDefinition, CardTemplate, GuidedMirror } from './types'
 
 interface UseGuidedCardOptions {
@@ -40,6 +42,18 @@ interface UseGuidedCardOptions {
     role?: string
     /** Form values serialized into stored category groups. */
     mirrors?: GuidedMirror[]
+}
+
+/** One attribute by the names it is stored under. */
+export interface AttributeWrite {
+    category: string
+    attribute: string
+    /** Tells apart attributes that share a name inside one category, in the order they are saved. */
+    nth?: number
+    /** `null` empties the place. */
+    value: string | null
+    /** What a category is for, when this write starts it. */
+    description?: string
 }
 
 export interface GuidedCardApi {
@@ -68,6 +82,15 @@ export interface GuidedCardApi {
     addAttributeWith: (categoryId: string, row: Partial<AttrRow>) => void
     updateAttribute: (categoryId: string, index: number, field: 'key' | 'value', value: string) => void
     removeAttribute: (categoryId: string, index: number) => void
+    // — writing by stored names —
+    /** Whether the form shows a category with this name, with something in it or not. */
+    hasCategory: (name: string) => boolean
+    /**
+     * Writes single attributes, each in the field or row that holds it, and adds
+     * the categories the card does not have. A category named in `dropEmpty` goes
+     * when nothing is left in it.
+     */
+    writeAttributes: (writes: readonly AttributeWrite[], dropEmpty?: readonly string[]) => void
     // — serialization / hydration —
     toCategoryPayload: () => ApiCategory[]
     hydrateFrom: (entity?: EntityWithCategory | null, opts?: { preserveActive?: boolean }) => void
@@ -232,12 +255,16 @@ function serializeCategories(
 }
 
 export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGuidedCardOptions): GuidedCardApi {
+    const { t } = useTranslation()
     const mirrorList = mirrors ?? []
 
     // One-time hydration from the entity being edited (stable at mount).
     const [hydrated] = useState(() => hydrateGuided(fields, defaults, mirrorList, entity))
     const [values, setValues] = useState<Record<string, string>>(hydrated.guidedValues)
-    const [hints, setHints] = useState<Record<string, string>>(() => baseHints(fields))
+    // The template that shaped the form: its examples replace the fields' own. Both are read on
+    // every render, so they follow the language and the role of the card.
+    const [shapedBy, setShapedBy] = useState<CardTemplate | null>(null)
+    const hints = { ...baseHints(fields), ...templateHints(t, shapedBy) }
     const [activeIds, setActiveIds] = useState<Set<string>>(() => {
         const ids = defaultActiveIds(fields, role)
         for (const id of Object.keys(hydrated.guidedValues)) ids.add(id)
@@ -280,7 +307,7 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
     }
 
     const applyTemplate = (template: CardTemplate | null) => {
-        setHints({ ...baseHints(fields), ...(template?.examples ?? {}) })
+        setShapedBy(template)
         const next = new Set<string>(template?.fieldIds ?? [])
         for (const field of fields) {
             if (field.removable === false) next.add(field.id)
@@ -353,6 +380,88 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
         setAttributes((prev) => ({ ...prev, [categoryId]: (prev[categoryId] || []).filter((_, i) => i !== index) }))
     }
 
+    // ----- writing by stored names -----
+
+    const named = (name: string) => (category: { name: string }) => category.name.trim().toLowerCase() === name.trim().toLowerCase()
+
+    const hasCategory = (name: string) =>
+        categories.some(named(name)) || mirrorList.some((mirror) => named(name)({ name: mirror.group }))
+        || fields.some((field) => named(name)({ name: field.binding.group }))
+
+    const writeAttributes = (writes: readonly AttributeWrite[], dropEmpty: readonly string[] = []) => {
+        const nextValues = { ...values }
+        const nextActive = new Set(activeIds)
+        let nextCustom = [...customCategories]
+        const nextRows: AttrMap = Object.fromEntries(Object.entries(attributes).map(([id, rows]) => [id, rows.map((row) => ({ ...row }))]))
+        const mirrored = new Map<GuidedMirror, string>()
+        const claimed = new Set<unknown>()
+
+        interface Slot { target: unknown; filled: boolean; write: (value: string) => void }
+        // The order the card is saved in: guided fields, mirrors, then free rows.
+        const slotsOf = ({ category, attribute }: AttributeWrite): Slot[] => {
+            const key = bindingKey(category.trim(), attribute.trim())
+            const bound = fields.filter((field) => bindingKey(field.binding.group, field.binding.key) === key)
+            return [
+                // A blank field that belongs to the other role is the last one to take a new value.
+                ...[...bound].sort((a, b) => Number(roleMatches(b)) - Number(roleMatches(a)) || fields.indexOf(a) - fields.indexOf(b)).map((field) => ({
+                    target: field,
+                    filled: Boolean(values[field.id]?.trim()),
+                    write: (value: string) => {
+                        nextValues[field.id] = value
+                        if (value.trim()) nextActive.add(field.id)
+                    },
+                })),
+                ...mirrorList.filter((mirror) => bindingKey(mirror.group, mirror.key) === key).map((mirror) => ({
+                    target: mirror,
+                    filled: Boolean(mirror.value.trim()),
+                    write: (value: string) => { mirrored.set(mirror, value) },
+                })),
+                ...categories.filter(named(category)).flatMap(({ id }) =>
+                    (nextRows[id] ?? []).filter((row) => row.key.trim().toLowerCase() === attribute.trim().toLowerCase()).map((row) => ({
+                        target: row,
+                        filled: Boolean(row.value.trim()),
+                        write: (value: string) => { row.value = value },
+                    }))),
+            ]
+        }
+
+        // Every place is found before any is written, so one write never moves another's.
+        const emptied = new Set<unknown>()
+        const pending = writes.map((write) => ({ write, slots: slotsOf(write) }))
+        for (const { write, slots } of pending) {
+            const slot = slots.filter((item) => item.filled)[write.nth ?? 0]
+                ?? (write.value === null ? undefined : slots.find((item) => !item.filled && !claimed.has(item.target)))
+            if (slot) {
+                claimed.add(slot.target)
+                slot.write(write.value ?? '')
+                if (write.value === null) emptied.add(slot.target)
+                continue
+            }
+            if (write.value === null) continue
+            let home = [...defaults, ...nextCustom].find(named(write.category))
+            if (!home) {
+                // A guided group has no category of its own until the author adds one by hand.
+                const group = fields.find((field) => named(write.category)({ name: field.binding.group }))
+                home = makeCategory(write.category.trim(), write.description || group?.binding.groupDescription || '')
+                nextCustom = [...nextCustom, home]
+                nextRows[home.id] = []
+            }
+            nextRows[home.id] = [...(nextRows[home.id] ?? []), { key: write.attribute.trim(), value: write.value }]
+        }
+        for (const id of Object.keys(nextRows)) nextRows[id] = nextRows[id].filter((row) => !emptied.has(row))
+        nextCustom = nextCustom.filter((category) => {
+            const gone = dropEmpty.some((name) => named(name)(category)) && !(nextRows[category.id] ?? []).some((row) => row.key.trim() || row.value.trim())
+            if (gone) delete nextRows[category.id]
+            return !gone
+        })
+
+        setValues(nextValues)
+        setActiveIds(nextActive)
+        setCustomCategories(nextCustom)
+        setAttributes(nextRows)
+        for (const [mirror, value] of mirrored) mirror.onHydrate?.(value)
+    }
+
     // ----- serialization / hydration -----
 
     const toCategoryPayload = () => serializeCategories(fields, mirrorList, values, categories, attributes)
@@ -363,7 +472,7 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
         setCustomCategories(next.customs)
         setAttributes(next.attributes)
         for (const [mirror, value] of next.mirrorValues) mirror.onHydrate?.(value)
-        if (!opts?.preserveActive) setHints(baseHints(fields))
+        if (!opts?.preserveActive) setShapedBy(null)
         setActiveIds((prev) => {
             const ids = opts?.preserveActive ? new Set(prev) : defaultActiveIds(fields, role)
             for (const id of Object.keys(next.guidedValues)) ids.add(id)
@@ -372,9 +481,14 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
     }
 
     // ----- preview projection (derives from the payload path, so the preview
-    // always shows exactly what will be saved) -----
+    // always shows exactly what will be saved). A guided field shows under the
+    // name the author reads; mirrors already have a place of their own on the card. -----
 
-    const previewPayload = serializeCategories(fields, mirrorList, values, categories, attributes)
+    const labels = new Map(fields.map((field) => [bindingKey(field.binding.group, field.binding.key), field.label]))
+    const previewPayload = serializeCategories(fields, [], values, categories, attributes).map((cat) => ({
+        ...cat,
+        attributes: rowsFromApi(cat.attributes).map((row) => ({ [labels.get(bindingKey(cat.name, row.key)) ?? row.key]: row.value })),
+    }))
     const previewCategories: AttributeCategory[] = previewPayload.map((cat, index) => ({
         id: `preview_${index}_${cat.name.toLowerCase()}`,
         name: cat.name,
@@ -407,6 +521,8 @@ export function useGuidedCard({ fields, defaults, entity, role, mirrors }: UseGu
         addAttributeWith,
         updateAttribute,
         removeAttribute,
+        hasCategory,
+        writeAttributes,
         toCategoryPayload,
         hydrateFrom,
         previewCategories,

@@ -28,11 +28,21 @@ import { useFieldContext } from './fieldContext'
 import { useAnchoredPopup } from './useAnchoredPopup'
 import type { SelectOption, SelectSize } from './Select'
 
+/** A suggestion. Picking it writes `value` into the field. */
+export interface SuggestOption extends SelectOption {
+    /**
+     * Other words a field may already hold for this option, such as its name in
+     * another language. Written in full, they find the option and show it as chosen;
+     * the text of the field stays as it is until the user picks.
+     */
+    aliases?: readonly string[]
+}
+
 export interface SuggestInputProps {
     value: string
     onChange: (value: string) => void
     /** Suggestions; `description` renders as example text under each label. */
-    options: readonly SelectOption[]
+    options: readonly SuggestOption[]
     placeholder?: string
     id?: string
     size?: SelectSize
@@ -49,9 +59,19 @@ const SIZE_CLASS: Record<SelectSize, string> = {
     md: 'px-3.5 py-2.5 text-body',
 }
 
-function optionText(option: SelectOption): string {
+function optionText(option: SuggestOption): string {
     if (option.textValue) return option.textValue
     return typeof option.label === 'string' ? option.label : option.value
+}
+
+/** Text as it is compared: without case, accents or outer spaces, so "comun" finds "Común". */
+function folded(text: string): string {
+    return text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
+/** Whether the field already says this option, by its value or by one of its aliases. */
+function saysOption(query: string, option: SuggestOption): boolean {
+    return [option.value, ...(option.aliases ?? [])].some((name) => folded(name) === query)
 }
 
 export function SuggestInput({
@@ -81,17 +101,20 @@ export function SuggestInput({
     const itemRefs = useRef<(HTMLDivElement | null)[]>([])
 
     // Show everything until the user types; then narrow by substring so a
-    // half-typed custom value still surfaces near matches.
+    // half-typed custom value still surfaces near matches. An alias only counts
+    // in full: half of a word that is not on screen would list options for no
+    // visible reason.
+    const query = folded(value)
     const filtered = useMemo(() => {
-        const query = value.trim().toLowerCase()
         if (!query) return options
         return options.filter(
             (option) =>
                 !option.disabled &&
-                (optionText(option).toLowerCase().includes(query) ||
-                    option.value.toLowerCase().includes(query)),
+                (folded(optionText(option)).includes(query) ||
+                    folded(option.value).includes(query) ||
+                    saysOption(query, option)),
         )
-    }, [options, value])
+    }, [options, query])
 
     const { position, clearPosition } = useAnchoredPopup(open, inputRef, listRef, filtered)
 
@@ -227,7 +250,7 @@ export function SuggestInput({
                         className="z-[100] max-h-80 overflow-y-auto rounded-md border border-parchment-50/10 bg-ink-800 py-1 shadow-lg"
                     >
                         {filtered.map((option, index) => {
-                            const isSelected = option.value === value
+                            const isSelected = saysOption(query, option)
                             const isActive = index === activeIndex
                             return (
                                 <div

@@ -1,17 +1,14 @@
+import { i18n } from '@/app/i18n'
+
 export const DEFAULT_WORLD_PLACE_TYPE = 'world'
 export const CUSTOM_WORLD_PLACE_TYPE = '__custom__'
 
-export const WORLD_PLACE_TYPE_OPTIONS = [
-    { value: 'world', label: 'World' },
-    { value: 'place', label: 'Place' },
-    { value: 'continent', label: 'Continent' },
-    { value: 'country', label: 'Country' },
-    { value: 'region', label: 'Region' },
-    { value: 'city', label: 'City' },
-    { value: 'settlement', label: 'Settlement' },
-    { value: 'landmark', label: 'Landmark' },
-    { value: 'plane', label: 'Plane' },
+/** The kinds of place a list offers. A card stores the value; the screen shows its name (`worldPlaceTypeLabel`). */
+const WORLD_PLACE_TYPES = [
+    'world', 'place', 'continent', 'country', 'region', 'city', 'settlement', 'landmark', 'plane',
 ] as const
+
+const isListed = (value: string) => (WORLD_PLACE_TYPES as readonly string[]).includes(value)
 
 export interface WorldCategory {
     name: string
@@ -63,10 +60,16 @@ export function withWorldPlaceType(
 
 export function worldPlaceTypeOptionValue(placeType: string): string {
     const normalized = placeType.trim().toLowerCase()
-    return WORLD_PLACE_TYPE_OPTIONS.some((option) => option.value === normalized) ? normalized : CUSTOM_WORLD_PLACE_TYPE
+    return isListed(normalized) ? normalized : CUSTOM_WORLD_PLACE_TYPE
 }
 
+/** The name of a kind of place in the interface language. A kind the author wrote is shown as written. */
 export function worldPlaceTypeLabel(placeType: string): string {
     const normalized = placeType.trim().toLowerCase()
-    return WORLD_PLACE_TYPE_OPTIONS.find((option) => option.value === normalized)?.label ?? placeType.trim()
+    return isListed(normalized) ? i18n.t(`creation.world.options.placeTypeName.${normalized}`) : placeType.trim()
+}
+
+/** The kinds of place to choose from, named in the interface language. */
+export function worldPlaceTypeOptions(): { value: string; label: string }[] {
+    return WORLD_PLACE_TYPES.map((value) => ({ value, label: worldPlaceTypeLabel(value) }))
 }

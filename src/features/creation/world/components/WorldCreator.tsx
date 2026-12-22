@@ -18,8 +18,6 @@ import { Save } from 'lucide-react'
 import type { World } from '@/shared'
 import {
     CUSTOM_WORLD_PLACE_TYPE,
-    DEFAULT_WORLD_PLACE_TYPE,
-    readWorldPlaceType,
     worldPlaceTypeLabel,
     worldPlaceTypeOptionValue,
 } from '@/shared'
@@ -27,7 +25,6 @@ import { useNavigation, useData, useAuth } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
 import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
-import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { WorldCardResponse } from '@/shared/types/aiCard.types'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import { Badge, Button, Callout, Icon, Select, SuggestInput } from '@/ui/primitives'
@@ -42,9 +39,8 @@ import {
     CreatorTextarea,
     AssistantChatbot,
     cardAssistantAdapter,
-    SavedCardGenerator,
+    AiGeneratePanel,
     MediaStudioSection,
-    GeneratedDraftNotice,
     TriggersField,
     FormActions,
     CardDraftControls,
@@ -52,17 +48,29 @@ import {
     QualityHint,
     TriggerHints,
     CreationDestination,
-    OrganizationWarningNotice,
     ReadOnlyFieldset,
+    controlIn,
     guidedInput,
     toReviewItems,
     useCategoryRows,
     RestoredCopyNotice,
-    useGeneratedCardDiscard,
     useAssistantColumn,
+    WaitingCardChange,
 } from '../../common/components'
-import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
+    CopilotFields,
+    CopilotWriting,
+    asList,
+    asText,
+    copilotForm,
+    copilotStep,
+    guidedPlace,
+    useCardCopilot,
+    useCopilotChat,
+    type CardPlace,
+} from '../../common/copilot'
+import {
+    templateCardExamples,
     UseExampleLink,
     readCategoryAttribute,
     savedNameOwners,
@@ -79,7 +87,7 @@ import {
     useNewCardJournal,
     type CardTemplate,
 } from '../../common/engine'
-import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
@@ -100,10 +108,11 @@ import { WorldPreviewCard } from './WorldPreviewCard'
 type WorldRow = 'atmosphere' | 'powers' | 'pressure' | 'secrets' | 'ground' | 'media' | 'triggers'
 
 const FORM_ID = 'world-form'
+const DESCRIPTION: CardPlace = { field: 'description' }
+const GENRE: CardPlace = { field: 'type' }
+const PLACE_TYPE: CardPlace = { category: PLACE_TYPE_MIRROR.group, attribute: PLACE_TYPE_MIRROR.key }
+const TRIGGERS: CardPlace = { field: 'triggers' }
 const NO_DEFAULT_CATEGORIES: AttributeCategory[] = []
-
-const DESCRIPTION_GHOST =
-    'A drowned kingdom of a hundred islands where the tide decides the map. Ferrymen are the real nobility, and every island keeps a bell to ring when the fog brings more than weather.'
 
 /** Map the AI/persisted card response into the local World edit shape. */
 function toWorld(card: WorldCardResponse): World {
@@ -122,15 +131,15 @@ function toWorld(card: WorldCardResponse): World {
     }
 }
 
-/** Place scale lives only in the stored Setting / Place type category. */
-function initialPlaceType(world: World | null | undefined): string {
-    return readCategoryAttribute(world, PLACE_TYPE_MIRROR.group, PLACE_TYPE_MIRROR.key) ?? DEFAULT_WORLD_PLACE_TYPE
+/** Place scale lives only in the stored Setting / Place type category. Empty: the author has not chosen one. */
+function storedPlaceType(world: Parameters<typeof readCategoryAttribute>[0]): string {
+    return readCategoryAttribute(world, PLACE_TYPE_MIRROR.group, PLACE_TYPE_MIRROR.key) ?? ''
 }
 
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function WorldCreator() {
     const { workspaceEpoch } = useWorkspace()
-    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    // Starting over (a dropped copy) is a fresh form too.
     const [formEpoch, setFormEpoch] = useState(0)
     return <WorldCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
@@ -150,7 +159,9 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const placeTypeSelectOptions = useMemo(() => getPlaceTypeSelectOptions(t), [t])
 
     const [name, setName] = useState(editingWorld?.name ?? '')
-    const [placeType, setPlaceType] = useState(() => initialPlaceType(editingWorld))
+    const [placeType, setPlaceType] = useState(() => storedPlaceType(editingWorld))
+    // The author is naming a kind of place of their own, even while its field is still empty.
+    const [customPlace, setCustomPlace] = useState(false)
     const [type, setType] = useState(editingWorld?.type ?? '')
     const [description, setDescription] = useState(editingWorld?.description ?? '')
     const [triggers, setTriggers] = useState<string[]>(editingWorld?.triggers ?? [])
@@ -163,11 +174,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [assistantApplied, setAssistantApplied] = useState(false)
-    // The card the AI created in this visit: it is already saved, so it can be discarded.
-    const [generatedId, setGeneratedId] = useState<string | null>(null)
-    // Requested initial collections deleted while a generated card was saved (normally empty).
-    const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingWorld ? null : undefined)
 
@@ -180,7 +186,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         mirrors: [
             {
                 ...placeTypeMirror(t),
-                value: placeType.trim() || DEFAULT_WORLD_PLACE_TYPE,
+                value: placeType,
                 onHydrate: (value) => setPlaceType(value),
             },
         ],
@@ -198,7 +204,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const descriptionError = !editingWorld && (touched || touchedFields.description) && !description.trim()
         ? t('creation.world.validation.descriptionRequired')
         : undefined
-    const selectedPlaceTypeOption = worldPlaceTypeOptionValue(placeType)
+    const selectedPlaceTypeOption = customPlace ? CUSTOM_WORLD_PLACE_TYPE : placeType.trim() ? worldPlaceTypeOptionValue(placeType) : ''
 
     const sectionById = useMemo(() => Object.fromEntries(worldSections.map((s) => [s.id, s])), [worldSections])
 
@@ -225,7 +231,8 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     /** Re-seed the form fields from a card body (published, draft, or restored version). */
     const hydrateFromCardBody = (card: WorldCardResponse, { keepDirty = false }: { keepDirty?: boolean } = {}) => {
         setName(card.name ?? '')
-        setPlaceType(readWorldPlaceType(card))
+        setPlaceType(storedPlaceType(card))
+        setCustomPlace(false)
         setType(card.type ?? '')
         setDescription(card.description ?? '')
         setTriggers(card.triggers ?? [])
@@ -264,6 +271,41 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         theme_song_url: themeSongUrl,
     })
 
+    // The entry (three ways in) shows only when there's no card and no route id.
+    const onEntry = template === undefined && !editingWorld && !routeHasId
+    /** What the copilot writes goes into this form, field by field. Saving stays with the author. */
+    const copilot = useCardCopilot({
+        form: copilotForm({
+            cardType: 'world',
+            read: buildPayload,
+            fields: {
+                name: { label: t('creation.world.fieldsForm.nameLabel'), input: '#world-name', set: (value) => setName(asText(value)) },
+                description: { label: t('creation.world.fieldsForm.descriptionLabel'), input: '#world-description', set: (value) => setDescription(asText(value)) },
+                type: { label: t('creation.world.fieldsForm.genreLabel'), input: '#world-type', set: (value) => setType(asText(value)) },
+                triggers: {
+                    label: t('creation.world.fieldsForm.triggersLabel'), input: controlIn('#world-triggers'), row: 'triggers',
+                    set: (value) => setTriggers(asList(value)),
+                },
+            },
+            mirrors: [{
+                category: PLACE_TYPE_MIRROR.group, attribute: PLACE_TYPE_MIRROR.key,
+                label: t('creation.world.fieldsForm.placeTypeLabel'), input: '#world-place-type',
+            }],
+            guided,
+            guidedFields: worldFields,
+            sections: sectionById,
+            rows,
+            enter: onEntry ? () => setTemplate(null) : undefined,
+        }),
+        readOnly: creator.readOnly || draft.isHistorical || isSubmitting,
+        isAuthenticated,
+        onAuthRequired: openLoginModal,
+        cardId: editingWorld?.id ?? null,
+        workspaceId: creator.cardWorkspaceId,
+        writeCard: (...request) => creator.cardClient().writeOpenCard(...request),
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
     const payloadJson = JSON.stringify(buildPayload())
@@ -275,10 +317,11 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         active: !editingWorld && !routeHasId && !bootstrapping,
         dirty,
         payload: payloadJson,
-        form: { template: template?.id ?? null },
+        form: { template: template?.id ?? null, copilot: copilot.memory },
         onRestore: (copy) => {
             hydrateFromCardBody(copy.payload as unknown as WorldCardResponse, { keepDirty: true })
             setTemplate(WORLD_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+            copilot.restore(copy.form.copilot)
         },
         onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
     })
@@ -472,26 +515,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const applyAssistantCard = (card: WorldCardResponse, meta?: AssistantTargetMeta) => {
-        hydrateFromCardBody(card)
-        const applied = toWorld(card)
-        // A generated/assistant card created here lives at the origin even if the response omits it.
-        if (!editingWorld) creator.rememberCreated(applied.organization)
-        setOrganizationWarnings(meta?.organizationWarnings ?? [])
-        setEditingWorld(applied)
-        const newId = card.id || card.uuid || null
-        if (!editingWorld) setGeneratedId(newId)
-        savedIdRef.current = newId
-        if (newId) replaceHash(buildCardEditHash('world', newId))
-        // An edit of the saved card went into its draft: hold that draft's stamp, or the next
-        // Save or Publish from this editor is refused as if someone else had changed it.
-        if (newId && editingWorld?.id === newId) void draft.adoptLatest()
-        setAssistantApplied(true)
-        // AI generation skips the gallery; a picked template's scaffolding survives.
-        setTemplate((current) => (current === undefined ? null : current))
-        void loadData({ silent: true })
-    }
-
     /** Leave the read-only historical view by staging that version into the draft for editing. */
     const handleRestoreHistorical = async () => {
         if (creator.readOnly) return
@@ -505,26 +528,11 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const discard = useGeneratedCardDiscard({
-        cardId: generatedId && generatedId === editingWorld?.id && !draft.isHistorical ? generatedId : null,
-        cardName: name.trim() || t('creation.world.untitled'),
-        readOnly: creator.readOnly,
-        deleteCard: (id) => creator.cardClient().deleteWorld(id),
-        onDiscarded: () => {
-            setEditingWorld(null)
-            // The card is gone: nothing here is left to lose, and its address goes with it.
-            guard.skip(() => replaceHash(pageHash('world')))
-            void loadData({ silent: true })
-            onStartOver()
-        },
-        onError: (message) => setDraftToast({ tone: 'error', message }),
-    })
-    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
-    const startOver = () =>
-        guard.confirm(() => {
-            journal.clear()
-            onStartOver()
-        })
+    /** Drop the copy that was put back and open the creator blank. The notice asks first: it is unsaved work. */
+    const startOver = () => {
+        journal.clear()
+        onStartOver()
+    }
 
     const handleBack = () => {
         guard.confirm(() => {
@@ -537,6 +545,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingWorld && template !== undefined) {
+            copilot.stop()
             setTemplate(undefined)
             return
         }
@@ -551,13 +560,11 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         guided.applyTemplate(picked)
         // Frame the template at its natural scale unless the user already chose one.
         const suggested = picked ? WORLD_TEMPLATE_PLACE_TYPE[picked.id] : undefined
-        if (suggested && (!placeType.trim() || placeType === DEFAULT_WORLD_PLACE_TYPE)) {
-            setPlaceType(suggested)
-        }
+        if (suggested && !placeType.trim()) setPlaceType(suggested)
         setTemplate(picked)
     }
 
-    const firstClass = template?.firstClassExamples ?? {}
+    const firstClass = templateCardExamples(t, template)
 
     const depthFacts = { name, description, values: guided.values }
     const depth = worldDepth(depthFacts)
@@ -571,7 +578,19 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         secret: () => rows.goToField(guidedInput('secrets.truth'), 'secrets', 'secrets.truth'),
         done: undefined,
     }
-    // The review gathers what the card is missing. Each fix takes the author to the field, like the next step.
+    // What each step asks for, for the copilot to write it.
+    const stepPlaces: Partial<Record<WorldNextStep, CardPlace>> = {
+        description: DESCRIPTION,
+        conflict: guidedPlace(worldFields, 'conflict.active'),
+        ground: guidedPlace(worldFields, 'scenes.todo'),
+        power: guidedPlace(worldFields, 'factions.ruling'),
+        secret: guidedPlace(worldFields, 'secrets.truth'),
+    }
+    const suggest = (step: WorldNextStep) => () => {
+        const place = stepPlaces[step]
+        if (place) copilot.suggest(place)
+    }
+    // The review gathers what the card is missing. The copilot can write some of it; each other fix takes the author to the field.
     const review = toReviewItems(
         t,
         reviewCard({ name, description, triggers, categories: rows.ownCategories() }, worldReview(depthFacts)),
@@ -586,7 +605,9 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
         },
         { what: 'description', readOnly: creator.readOnly },
+        { noDescription: suggest('description'), noConflict: suggest('conflict'), nothingToDo: suggest('ground') },
     )
+    const copilotChat = useCopilotChat(copilot, { dirty, review, level: depth.level })
 
     const { sectionHasData } = rows
     const { row: depthRow, guidedRow, tail: categoryTail } = rows.list<WorldRow>({
@@ -618,7 +639,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             hint={t('creatorAids.essentials.cta.world')}
             submitLabel={t('creation.world.actions.createWorld')}
             isSubmitting={isSubmitting}
-            disabled={draft.isHistorical || creator.readOnly}
+            disabled={draft.isHistorical || creator.readOnly || copilot.writing !== null}
             error={saveError}
         />
     )
@@ -641,14 +662,11 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     )
     const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
 
-    // The entry has no column: the assistant opens over the page there.
-    const onEntry = template === undefined && !editingWorld && !routeHasId
+    // The entry has no column: the copilot opens over the page there.
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
-            sideHost={onEntry ? undefined : column.sideHost}
-            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
-            onOpenChange={column.onOpenChange}
+            {...column.panel({ away: onEntry, fresh: !editingWorld })}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
@@ -657,13 +675,14 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                 targetId: editingWorld?.id ?? null,
                 title: name.trim() || t('creation.world.untitled'),
                 current: buildPayload(),
+                propose: true,
+                sources: copilot.sources.references,
             }}
-            onTarget={applyAssistantCard}
+            copilot={copilotChat}
             isAuthenticated={isAuthenticated}
             onAuthRequired={openLoginModal}
             workspaceId={creator.cardWorkspaceId}
             readOnly={creator.readOnly}
-            initialCollectionIds={editingWorld ? [] : creator.initialCollectionIds}
         />
     )
 
@@ -679,7 +698,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
     // entry → form transition never remounts an in-flight conversation.
-    // The entry (three ways in) shows only when there's no card and no route id.
     if (onEntry) {
         return (
             <>
@@ -689,15 +707,12 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         subheading={t('creatorAids.entry.sub.world')}
                         generator={
                             <ReadOnlyFieldset disabled={creator.readOnly}>
-                                <SavedCardGenerator
-                                    className=""
-                                    cardType="world"
+                                <AiGeneratePanel
+                                    noun={t('streaming.nouns.world')}
                                     label={t('creatorAids.entry.question.world')}
                                     example={t('creatorAids.entry.example.world')}
-                                    generate={(description, options) => creator.newCardClient().createWorldAI(description, options)}
-                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                                    isAuthenticated={isAuthenticated}
-                                    onAuthRequired={openLoginModal}
+                                    idea={copilot.idea}
+                                    onGenerate={copilot.create}
                                 />
                             </ReadOnlyFieldset>
                         }
@@ -722,7 +737,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     }
 
     return (
-        <>
+        <CopilotFields.Provider value={copilot}>
         <CreatorStudio
             assistantRef={setAssistantHost}
             side={column.side}
@@ -743,16 +758,21 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     {draftControls('actions')}
                 </>
             )}
-            notices={editingWorld && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
+            notices={editingWorld && <>
+                {saveError && <Callout tone="danger" role="alert">{saveError}</Callout>}
+                <WaitingCardChange
+                    cardId={editingWorld.id}
+                    workspaceId={creator.cardWorkspaceId}
+                    draft={draft}
+                    dirty={dirty}
+                    readOnly={creator.readOnly}
+                    copilot={copilot}
+                    onHydrate={(body) => hydrateFromCardBody(body as unknown as WorldCardResponse)}
+                    onNotice={(tone, message) => setDraftToast({ tone, message })}
+                />
+            </>}
             preview={
-                <StudioPreviewDock
-                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
-                        <>
-                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="world" />}
-                            <OrganizationWarningNotice warnings={organizationWarnings} />
-                        </>
-                    ) : undefined}
-                >
+                <StudioPreviewDock>
                     <WorldPreviewCard
                         name={name}
                         placeType={worldPlaceTypeLabel(placeType)}
@@ -767,6 +787,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             }
         >
             <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
+                <CopilotWriting copilot={copilot} />
                 {/* Archived workspace: every field and in-form action is read-only. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
@@ -777,7 +798,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         />
                     )}
                     {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
-                    {discard.notice}
                     <CreatorEssentials>
                         <CreatorField
                             label={t('creation.world.fieldsForm.nameLabel')}
@@ -800,19 +820,20 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             htmlFor="world-description"
                             requirement={editingWorld ? undefined : 'requiredFeminine'}
                             error={descriptionError}
+                            place={DESCRIPTION}
                         >
                             <CreatorTextarea
                                 id="world-description"
                                 value={description}
                                 onChange={setDescription}
                                 onBlur={() => markFieldTouched('description')}
-                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
+                                placeholder={firstClass.description ?? t('creatorAids.placeholders.world')}
                                 rows={3}
                                 className="font-narrative! text-body"
                             />
                             <UseExampleLink
                                 value={description}
-                                hint={firstClass.description ?? DESCRIPTION_GHOST}
+                                hint={firstClass.description ?? t('creatorAids.examples.world.description')}
                                 onUse={setDescription}
                             />
                             {editingWorld && !description.trim() && (
@@ -820,17 +841,19 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             )}
                         </CreatorField>
 
-                        {/* Optional: a world saves without a genre, and its place type starts at "World". */}
+                        {/* Optional: a world saves without a genre or a kind of place. */}
                         <div className="grid gap-4 sm:grid-cols-2">
                             <CreatorField
                                 label={t('creation.world.fieldsForm.placeTypeLabel')}
                                 htmlFor="world-place-type"
                                 requirement="optional"
+                                place={PLACE_TYPE}
                             >
                                 <Select
                                     id="world-place-type"
                                     value={selectedPlaceTypeOption}
                                     onChange={(next) => {
+                                        setCustomPlace(next === CUSTOM_WORLD_PLACE_TYPE)
                                         setPlaceType(next === CUSTOM_WORLD_PLACE_TYPE ? '' : next)
                                     }}
                                     options={placeTypeSelectOptions}
@@ -841,6 +864,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.world.fieldsForm.genreLabel')}
                                 htmlFor="world-type"
                                 requirement="optional"
+                                place={GENRE}
                             >
                                 <SuggestInput
                                     id="world-type"
@@ -876,12 +900,11 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     <CardDepthHeader
                         headingId="world-depth-heading"
                         level={depth.level}
-                        step={{
+                        step={copilotStep(creator.readOnly ? null : copilot, {
                             text: t(`creation.world.depth.next.${depth.next}.text`),
                             actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.world.depth.next.${depth.next}.action`),
                             onAction: stepActions[depth.next],
-                        }}
-                        review={review}
+                        }, stepPlaces[depth.next], t)}
                     />
 
                     <CategoryRowGrid>
@@ -916,6 +939,7 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.world.fieldsForm.triggersLabel')}
                                 helper={t('creation.world.fieldsForm.triggersHelper')}
                                 placeholder={t('creation.world.fieldsForm.triggersPlaceholder')}
+                                place={TRIGGERS}
                             />
                             <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
                         </ReadOnlyFieldset>,
@@ -940,7 +964,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
-        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"
@@ -949,6 +972,6 @@ function WorldCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             confirmLabel={t('common.unsavedChanges.leave')}
             cancelLabel={t('common.unsavedChanges.stay')}
         />
-        </>
+        </CopilotFields.Provider>
     )
 }

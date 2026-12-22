@@ -139,7 +139,7 @@ export function CreatorStudio({
                     {headerActions}
                 </>}
             />
-            {notices && <div className="flex shrink-0 flex-col gap-2 px-2 pt-3 sm:px-6 lg:px-8">{notices}</div>}
+            {notices && <div className="flex shrink-0 flex-col gap-2 px-2 pt-3 empty:hidden sm:px-6 lg:px-8">{notices}</div>}
             <div className={cx(
                 'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]',
                 sideOpen && 'xl:grid-cols-[minmax(0,1fr)_400px]',

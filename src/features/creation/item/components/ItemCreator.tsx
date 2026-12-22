@@ -19,7 +19,6 @@ import { useNavigation, useData, useAuth } from '@/app/hooks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
 import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
-import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { ItemCardResponse } from '@/shared/types/aiCard.types'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import { Badge, Button, Callout, Chip, Icon, SuggestInput } from '@/ui/primitives'
@@ -34,9 +33,8 @@ import {
     CreatorTextarea,
     AssistantChatbot,
     cardAssistantAdapter,
-    SavedCardGenerator,
+    AiGeneratePanel,
     MediaStudioSection,
-    GeneratedDraftNotice,
     TriggersField,
     StringListField,
     FormActions,
@@ -45,17 +43,29 @@ import {
     QualityHint,
     TriggerHints,
     CreationDestination,
-    OrganizationWarningNotice,
     ReadOnlyFieldset,
+    controlIn,
     guidedInput,
     toReviewItems,
     useCategoryRows,
     RestoredCopyNotice,
-    useGeneratedCardDiscard,
     useAssistantColumn,
+    WaitingCardChange,
 } from '../../common/components'
-import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
+    CopilotFields,
+    CopilotWriting,
+    asList,
+    asText,
+    copilotForm,
+    copilotStep,
+    guidedPlace,
+    useCardCopilot,
+    useCopilotChat,
+    type CardPlace,
+} from '../../common/copilot'
+import {
+    templateCardExamples,
     UseExampleLink,
     savedNameOwners,
     useCardDraft,
@@ -71,7 +81,7 @@ import {
     useNewCardJournal,
     type CardTemplate,
 } from '../../common/engine'
-import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash } from '@/features/gallery/galleryLinks'
 import { useUnsavedChangesGuard } from '@/shared/hooks'
 import { ConfirmDialog, LoadingSpinner } from '@/ui/components'
 import { Toast } from '@/ui/primitives/Toast'
@@ -85,10 +95,18 @@ import { ItemPreviewCard } from './ItemPreviewCard'
 type ItemRow = 'effects' | 'limits' | 'whereabouts' | 'story' | 'media' | 'triggers'
 
 const FORM_ID = 'item-form'
+const place = (field: string): CardPlace => ({ field })
+const DESCRIPTION = place('description')
+const TYPE = place('type')
+const RARITY = place('rarity')
+const ALIAS = place('alias')
+const EFFECTS = place('effects')
+const REQUIREMENTS = place('requirements')
+const LIMITATIONS = place('limitations')
+const ORIGIN = place('origin')
+const VALUE = place('value')
+const TRIGGERS = place('triggers')
 const NO_DEFAULT_CATEGORIES: AttributeCategory[] = []
-
-const DESCRIPTION_GHOST =
-    'A brass compass whose needle ignores north and points instead to whatever its bearer has lost. The glass is cracked; the needle never trembles.'
 
 function stringList(value?: string[]): string[] {
     return Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item.trim()) : []
@@ -119,7 +137,7 @@ function toItem(card: ItemCardResponse): Item {
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function ItemCreator() {
     const { workspaceEpoch } = useWorkspace()
-    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    // Starting over (a dropped copy) is a fresh form too.
     const [formEpoch, setFormEpoch] = useState(0)
     return <ItemCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
@@ -157,11 +175,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [touched, setTouched] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [assistantApplied, setAssistantApplied] = useState(false)
-    // The card the AI created in this visit: it is already saved, so it can be discarded.
-    const [generatedId, setGeneratedId] = useState<string | null>(null)
-    // Requested initial collections deleted while a generated card was saved (normally empty).
-    const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingItem ? null : undefined)
 
@@ -258,6 +271,47 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         theme_song_url: themeSongUrl,
     })
 
+    // The entry (three ways in) shows only when there's no card and no route id.
+    const onEntry = template === undefined && !editingItem && !routeHasId
+    /** What the copilot writes goes into this form, field by field. Saving stays with the author. */
+    const copilot = useCardCopilot({
+        form: copilotForm({
+            cardType: 'item',
+            read: buildPayload,
+            fields: {
+                name: { label: t('creation.item.fieldsForm.nameLabel'), input: '#item-name', set: (next) => setName(asText(next)) },
+                alias: { label: t('creation.item.fieldsForm.aliasLabel'), input: '#item-alias', set: (next) => setAlias(asText(next)) },
+                description: { label: t('creation.item.fieldsForm.descriptionLabel'), input: '#item-description', set: (next) => setDescription(asText(next)) },
+                type: { label: t('creation.item.fieldsForm.typeLabel'), input: '#item-type', set: (next) => setType(asText(next)) },
+                rarity: { label: t('creation.item.fieldsForm.rarityLabel'), input: '#item-rarity', set: (next) => setRarity(asText(next)) },
+                effects: { label: t('creation.item.fieldsForm.effectsLabel'), input: controlIn('#item-effects'), row: 'effects', set: (next) => setEffects(asList(next)) },
+                requirements: {
+                    label: t('creation.item.fieldsForm.requirementsLabel'), input: '#item-requirements', row: 'limits',
+                    set: (next) => setRequirements(asList(next)),
+                },
+                limitations: {
+                    label: t('creation.item.fieldsForm.limitationsLabel'), input: '#item-limitations', row: 'limits',
+                    set: (next) => setLimitations(asList(next)),
+                },
+                origin: { label: t('creation.item.fieldsForm.originLabel'), input: '#item-origin', row: 'story', set: (next) => setOrigin(asText(next)) },
+                value: { label: t('creation.item.fieldsForm.valueLabel'), input: '#item-value', row: 'story', set: (next) => setValue(asText(next)) },
+                triggers: { label: t('creation.item.fieldsForm.triggersLabel'), input: controlIn('#item-triggers'), row: 'triggers', set: (next) => setTriggers(asList(next)) },
+            },
+            guided,
+            guidedFields: itemFields,
+            sections: sectionById,
+            rows,
+            enter: onEntry ? () => setTemplate(null) : undefined,
+        }),
+        readOnly: creator.readOnly || draft.isHistorical || isSubmitting,
+        isAuthenticated,
+        onAuthRequired: openLoginModal,
+        cardId: editingItem?.id ?? null,
+        workspaceId: creator.cardWorkspaceId,
+        writeCard: (...request) => creator.cardClient().writeOpenCard(...request),
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
     const payloadJson = JSON.stringify(buildPayload())
@@ -269,10 +323,11 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         active: !editingItem && !routeHasId && !bootstrapping,
         dirty,
         payload: payloadJson,
-        form: { template: template?.id ?? null },
+        form: { template: template?.id ?? null, copilot: copilot.memory },
         onRestore: (copy) => {
             hydrateFromCardBody(copy.payload as unknown as ItemCardResponse, { keepDirty: true })
             setTemplate(ITEM_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+            copilot.restore(copy.form.copilot)
         },
         onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
     })
@@ -443,26 +498,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const applyAssistantCard = (card: ItemCardResponse, meta?: AssistantTargetMeta) => {
-        hydrateFromCardBody(card)
-        const applied = toItem(card)
-        // A generated/assistant card created here lives at the origin even if the response omits it.
-        if (!editingItem) creator.rememberCreated(applied.organization)
-        setOrganizationWarnings(meta?.organizationWarnings ?? [])
-        setEditingItem(applied)
-        const newId = card.id || card.uuid || null
-        if (!editingItem) setGeneratedId(newId)
-        savedIdRef.current = newId
-        if (newId) replaceHash(buildCardEditHash('item', newId))
-        // An edit of the saved card went into its draft: hold that draft's stamp, or the next
-        // Save or Publish from this editor is refused as if someone else had changed it.
-        if (newId && editingItem?.id === newId) void draft.adoptLatest()
-        setAssistantApplied(true)
-        // AI generation skips the gallery; a picked template's scaffolding survives.
-        setTemplate((current) => (current === undefined ? null : current))
-        void loadData({ silent: true })
-    }
-
     /** Leave the read-only historical view by staging that version into the draft for editing. */
     const handleRestoreHistorical = async () => {
         if (creator.readOnly) return
@@ -476,26 +511,11 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const discard = useGeneratedCardDiscard({
-        cardId: generatedId && generatedId === editingItem?.id && !draft.isHistorical ? generatedId : null,
-        cardName: name.trim() || t('creation.item.untitled'),
-        readOnly: creator.readOnly,
-        deleteCard: (id) => creator.cardClient().deleteItem(id),
-        onDiscarded: () => {
-            setEditingItem(null)
-            // The card is gone: nothing here is left to lose, and its address goes with it.
-            guard.skip(() => replaceHash(pageHash('item')))
-            void loadData({ silent: true })
-            onStartOver()
-        },
-        onError: (message) => setDraftToast({ tone: 'error', message }),
-    })
-    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
-    const startOver = () =>
-        guard.confirm(() => {
-            journal.clear()
-            onStartOver()
-        })
+    /** Drop the copy that was put back and open the creator blank. The notice asks first: it is unsaved work. */
+    const startOver = () => {
+        journal.clear()
+        onStartOver()
+    }
 
     const handleBack = () => {
         guard.confirm(() => {
@@ -508,6 +528,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingItem && template !== undefined) {
+            copilot.stop()
             setTemplate(undefined)
             return
         }
@@ -523,7 +544,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         setTemplate(picked)
     }
 
-    const firstClass = template?.firstClassExamples ?? {}
+    const firstClass = templateCardExamples(t, template)
     const aliasVisible = Boolean(alias?.trim()) || aliasRevealed
 
     const depthFacts = {
@@ -539,13 +560,25 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         name: () => rows.goToField('#item-name'),
         description: () => rows.goToField('#item-description'),
         describeMore: () => rows.goToField('#item-description'),
-        effect: () => rows.goToField('#item-effects input', 'effects'),
+        effect: () => rows.goToField(controlIn('#item-effects'), 'effects'),
         use: () => rows.goToField(guidedInput('use.how'), 'limits', 'use.how'),
         limit: () => rows.goToField(guidedInput('use.cost'), 'limits', 'use.cost'),
         whereabouts: () => rows.goToField(guidedInput('whereabouts.owner'), 'whereabouts', 'whereabouts.owner'),
         done: undefined,
     }
-    // The review gathers what the card is missing. Each fix takes the author to the field, like the next step.
+    // What each step asks for, for the copilot to write it.
+    const stepPlaces: Partial<Record<ItemNextStep, CardPlace>> = {
+        description: DESCRIPTION,
+        effect: EFFECTS,
+        use: guidedPlace(itemFields, 'use.how'),
+        limit: guidedPlace(itemFields, 'use.cost'),
+        whereabouts: guidedPlace(itemFields, 'whereabouts.owner'),
+    }
+    const suggest = (step: ItemNextStep) => () => {
+        const asked = stepPlaces[step]
+        if (asked) copilot.suggest(asked)
+    }
+    // The review gathers what the card is missing. The copilot can write some of it; each other fix takes the author to the field.
     const review = toReviewItems(
         t,
         reviewCard({ name, description, triggers, categories: rows.ownCategories() }, itemReview(depthFacts)),
@@ -560,7 +593,9 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
         },
         { what: 'description', readOnly: creator.readOnly },
+        { noDescription: suggest('description'), noEffects: suggest('effect'), noLimits: suggest('limit') },
     )
+    const copilotChat = useCopilotChat(copilot, { dirty, review, level: depth.level })
 
     const { sectionHasData } = rows
     const { row: depthRow, guidedRow, tail: categoryTail } = rows.list<ItemRow>({
@@ -590,7 +625,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             hint={t('creatorAids.essentials.cta.item')}
             submitLabel={t('creation.item.actions.createItem')}
             isSubmitting={isSubmitting}
-            disabled={draft.isHistorical || creator.readOnly}
+            disabled={draft.isHistorical || creator.readOnly || copilot.writing !== null}
             error={saveError}
         />
     )
@@ -613,14 +648,11 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     )
     const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
 
-    // The entry has no column: the assistant opens over the page there.
-    const onEntry = template === undefined && !editingItem && !routeHasId
+    // The entry has no column: the copilot opens over the page there.
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
-            sideHost={onEntry ? undefined : column.sideHost}
-            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
-            onOpenChange={column.onOpenChange}
+            {...column.panel({ away: onEntry, fresh: !editingItem })}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
@@ -629,13 +661,14 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                 targetId: editingItem?.id ?? null,
                 title: name.trim() || t('creation.item.untitled'),
                 current: buildPayload(),
+                propose: true,
+                sources: copilot.sources.references,
             }}
-            onTarget={applyAssistantCard}
+            copilot={copilotChat}
             isAuthenticated={isAuthenticated}
             onAuthRequired={openLoginModal}
             workspaceId={creator.cardWorkspaceId}
             readOnly={creator.readOnly}
-            initialCollectionIds={editingItem ? [] : creator.initialCollectionIds}
         />
     )
 
@@ -651,7 +684,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
     // entry → form transition never remounts an in-flight conversation.
-    // The entry (three ways in) shows only when there's no card and no route id.
     if (onEntry) {
         return (
             <>
@@ -661,15 +693,12 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         subheading={t('creatorAids.entry.sub.item')}
                         generator={
                             <ReadOnlyFieldset disabled={creator.readOnly}>
-                                <SavedCardGenerator
-                                    className=""
-                                    cardType="item"
+                                <AiGeneratePanel
+                                    noun={t('streaming.nouns.item')}
                                     label={t('creatorAids.entry.question.item')}
                                     example={t('creatorAids.entry.example.item')}
-                                    generate={(description, options) => creator.newCardClient().createItemAI(description, options)}
-                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                                    isAuthenticated={isAuthenticated}
-                                    onAuthRequired={openLoginModal}
+                                    idea={copilot.idea}
+                                    onGenerate={copilot.create}
                                 />
                             </ReadOnlyFieldset>
                         }
@@ -694,7 +723,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     }
 
     return (
-        <>
+        <CopilotFields.Provider value={copilot}>
         <CreatorStudio
             assistantRef={setAssistantHost}
             side={column.side}
@@ -715,16 +744,21 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     {draftControls('actions')}
                 </>
             )}
-            notices={editingItem && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
+            notices={editingItem && <>
+                {saveError && <Callout tone="danger" role="alert">{saveError}</Callout>}
+                <WaitingCardChange
+                    cardId={editingItem.id}
+                    workspaceId={creator.cardWorkspaceId}
+                    draft={draft}
+                    dirty={dirty}
+                    readOnly={creator.readOnly}
+                    copilot={copilot}
+                    onHydrate={(body) => hydrateFromCardBody(body as unknown as ItemCardResponse)}
+                    onNotice={(tone, message) => setDraftToast({ tone, message })}
+                />
+            </>}
             preview={
-                <StudioPreviewDock
-                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
-                        <>
-                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="item" />}
-                            <OrganizationWarningNotice warnings={organizationWarnings} />
-                        </>
-                    ) : undefined}
-                >
+                <StudioPreviewDock>
                     <ItemPreviewCard
                         name={name}
                         type={type ?? ''}
@@ -739,6 +773,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             }
         >
             <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
+                <CopilotWriting copilot={copilot} />
                 {/* Archived workspace: every field and in-form action is read-only. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
@@ -749,7 +784,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         />
                     )}
                     {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
-                    {discard.notice}
                     <CreatorEssentials>
                         <CreatorField
                             label={t('creation.item.fieldsForm.nameLabel')}
@@ -772,19 +806,20 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             htmlFor="item-description"
                             requirement={editingItem ? undefined : 'requiredFeminine'}
                             error={descriptionError}
+                            place={DESCRIPTION}
                         >
                             <CreatorTextarea
                                 id="item-description"
                                 value={description}
                                 onChange={setDescription}
                                 onBlur={() => markFieldTouched('description')}
-                                placeholder={firstClass.description ?? DESCRIPTION_GHOST}
+                                placeholder={firstClass.description ?? t('creatorAids.placeholders.item')}
                                 rows={3}
                                 className="font-narrative! text-body"
                             />
                             <UseExampleLink
                                 value={description}
-                                hint={firstClass.description ?? DESCRIPTION_GHOST}
+                                hint={firstClass.description ?? t('creatorAids.examples.item.description')}
                                 onUse={setDescription}
                             />
                             {editingItem && !description.trim() && (
@@ -798,6 +833,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.item.fieldsForm.typeLabel')}
                                 htmlFor="item-type"
                                 requirement="optional"
+                                place={TYPE}
                             >
                                 <SuggestInput
                                     id="item-type"
@@ -812,6 +848,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.item.fieldsForm.rarityLabel')}
                                 htmlFor="item-rarity"
                                 requirement="optional"
+                                place={RARITY}
                             >
                                 <SuggestInput
                                     id="item-rarity"
@@ -827,6 +864,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             <CreatorField
                                 label={t('creation.item.fieldsForm.aliasLabel')}
                                 htmlFor="item-alias"
+                                place={ALIAS}
                                 tooltip={t('creation.item.fieldsForm.aliasTooltip')}
                             >
                                 <CreatorInput
@@ -860,12 +898,11 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     <CardDepthHeader
                         headingId="item-depth-heading"
                         level={depth.level}
-                        step={{
+                        step={copilotStep(creator.readOnly ? null : copilot, {
                             text: t(`creation.item.depth.next.${depth.next}.text`),
                             actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.item.depth.next.${depth.next}.action`),
                             onAction: stepActions[depth.next],
-                        }}
-                        review={review}
+                        }, stepPlaces[depth.next], t)}
                     />
 
                     <CategoryRowGrid>
@@ -880,6 +917,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 placeholder={firstClass.effects ?? t('creation.item.fieldsForm.effectsPlaceholder')}
                                 helper={t('creation.item.fieldsForm.effectsHelper')}
                                 removeLabel={t('creation.item.fieldsForm.removeEffect')}
+                                place={EFFECTS}
                             />
                             {effects.length > 0 &&
                                 requirements.length === 0 &&
@@ -906,6 +944,8 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                     placeholder={firstClass.requirements ?? t('creation.item.fieldsForm.requirementsPlaceholder')}
                                     helper={t('creation.item.fieldsForm.requirementsHelper')}
                                     removeLabel={t('creation.item.fieldsForm.removeRequirement')}
+                                    place={REQUIREMENTS}
+                                    inputId="item-requirements"
                                 />
                                 <StringListField
                                     label={t('creation.item.fieldsForm.limitationsLabel')}
@@ -914,6 +954,8 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                     placeholder={firstClass.limitations ?? t('creation.item.fieldsForm.limitationsPlaceholder')}
                                     helper={t('creation.item.fieldsForm.limitationsHelper')}
                                     removeLabel={t('creation.item.fieldsForm.removeLimitation')}
+                                    place={LIMITATIONS}
+                                    inputId="item-limitations"
                                 />
                             </ReadOnlyFieldset>
                         ),
@@ -936,6 +978,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                     <CreatorField
                                         label={t('creation.item.fieldsForm.originLabel')}
                                         htmlFor="item-origin"
+                                        place={ORIGIN}
                                         tooltip={t('creation.item.fieldsForm.originTooltip')}
                                     >
                                         <CreatorInput
@@ -949,6 +992,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                     <CreatorField
                                         label={t('creation.item.fieldsForm.valueLabel')}
                                         htmlFor="item-value"
+                                        place={VALUE}
                                         tooltip={t('creation.item.fieldsForm.valueTooltip')}
                                     >
                                         <CreatorInput
@@ -984,6 +1028,7 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.item.fieldsForm.triggersLabel')}
                                 helper={t('creation.item.fieldsForm.triggersHelper')}
                                 placeholder={t('creation.item.fieldsForm.triggersPlaceholder')}
+                                place={TRIGGERS}
                             />
                             <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
                         </ReadOnlyFieldset>,
@@ -1008,7 +1053,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
-        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"
@@ -1017,6 +1061,6 @@ function ItemCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             confirmLabel={t('common.unsavedChanges.leave')}
             cancelLabel={t('common.unsavedChanges.stay')}
         />
-        </>
+        </CopilotFields.Provider>
     )
 }

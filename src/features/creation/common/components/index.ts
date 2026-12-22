@@ -49,6 +49,7 @@ export { CardHistoryDrawer } from './CardHistoryDrawer';
 export type { CardHistoryDrawerProps } from './CardHistoryDrawer';
 
 export { CardDraftControls } from './CardDraftControls';
+export { WaitingCardChange } from './WaitingCardChange';
 export type { CardDraftControlsProps } from './CardDraftControls';
 
 export { HistoricalVersionBanner } from './HistoricalVersionBanner';
@@ -68,7 +69,7 @@ export type { QualityHintProps, TriggerHintsProps } from './QualityHint';
 export { findBroadTrigger } from './triggerQuality';
 
 export { CardDepthHeader } from './CardDepthHeader';
-export type { CardDepthHeaderProps, CardDepthStep, CardReviewItem } from './CardDepthHeader';
+export type { CardDepthHeaderProps, CardDepthStep } from './CardDepthHeader';
 export { toReviewItems } from './cardReviewItems';
 export { useAssistantColumn } from './useAssistantColumn';
 export type { AssistantColumnApi, CreatorSideColumn } from './useAssistantColumn';
@@ -76,13 +77,13 @@ export { RestoredCopyNotice } from './CreatorNotices';
 export type { RestoredCopyNoticeProps } from './CreatorNotices';
 export { useGeneratedCardDiscard } from './useGeneratedCardDiscard';
 export type { GeneratedCardDiscardOptions } from './useGeneratedCardDiscard';
-export type { ReviewFixes, ReviewItemOptions } from './cardReviewItems';
+export type { CardReviewItem, ReviewFixes, ReviewItemOptions, ReviewSuggestions } from './cardReviewItems';
 
 export { AddCategoryRow } from './AddCategoryRow';
 export type { AddCategoryRowProps, HiddenCategory } from './AddCategoryRow';
 export { CustomCategoryRow } from './CustomCategoryRow';
 export type { CustomCategoryRowProps } from './CustomCategoryRow';
-export { useCategoryRows, guidedInput } from './useCategoryRows';
+export { useCategoryRows, controlIn, guidedInput } from './useCategoryRows';
 export { CategoryRowGrid } from './CategoryRowGrid';
 export type {
     CategoryRowLead,
@@ -92,7 +93,6 @@ export type {
     CategoryRowsOptions,
 } from './useCategoryRows';
 
-export { SavedCardGenerator } from './SavedCardGenerator';
 export { CreationDestination } from './CreationDestination';
 export { OrganizationWarningNotice } from './OrganizationWarningNotice';
 export { ReadOnlyFieldset } from './ReadOnlyFieldset';

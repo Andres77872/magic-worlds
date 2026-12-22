@@ -5,6 +5,7 @@ import { ApiError } from '@/infrastructure/api'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { WorkspaceTestProvider, createWorkspaceTestState } from '@/shared/hooks/testing/workspaceTestUtils'
 import { memberContext } from '@/test/aiContextServer'
+import { parseLinkedEditorId } from '@/features/gallery/galleryLinks'
 import { DEFAULT_LOREBOOK_SETTINGS } from '../lorebookTransforms'
 import type { Lorebook } from '@/shared/types/lorebook.types'
 
@@ -13,14 +14,14 @@ const net = vi.hoisted(() => ({
     getLorebook: vi.fn(), getLorebookDraft: vi.fn(), saveLorebookDraft: vi.fn(), discardLorebookDraft: vi.fn(),
     publishLorebookDraft: vi.fn(), createLorebook: vi.fn(), getLorebookByDraft: vi.fn(),
 }))
-const data = vi.hoisted(() => ({ setEditingLorebook: vi.fn(), setLorebooks: vi.fn() }))
+const data = vi.hoisted(() => ({ setEditingLorebook: vi.fn(), setLorebooks: vi.fn(), replaceHash: vi.fn() }))
 vi.mock('@/infrastructure/api', async original => ({
     ...await original<typeof import('@/infrastructure/api')>(),
     apiService: { getAiContext: net.getAiContext, withWorkspace: () => net },
 }))
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
-    useNavigation: () => ({ setPage: vi.fn(), currentHash: '#/lorebook', replaceHash: vi.fn() }),
+    useNavigation: () => ({ setPage: vi.fn(), currentHash: '#/lorebook', replaceHash: data.replaceHash }),
     useData: () => ({ editingLorebook: opened, lorebooks: [opened], ...data }),
 }))
 vi.mock('@/features/llmProfiles/ModelPicker', () => ({ ModelPicker: () => null }))
@@ -65,6 +66,12 @@ beforeEach(() => {
     setTestFeatureFlags({ lorebooks: true, lorebookResources: false })
 })
 afterEach(() => authSession.continueSignedOut())
+
+it('puts the id of a saved book in the address, so the editor can be reopened from its link', async () => {
+    open()
+    await waitFor(() => expect(data.replaceHash).toHaveBeenCalled())
+    expect(parseLinkedEditorId('lorebook', data.replaceHash.mock.lastCall![0])).toBe('book-1')
+})
 
 it('opens the draft of a library book and saves edits to it until the author publishes', async () => {
     opened = { ...published, isDraft: undefined, hasDraft: true }

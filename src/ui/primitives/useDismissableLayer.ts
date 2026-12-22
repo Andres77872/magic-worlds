@@ -56,7 +56,7 @@ export function useDismissableLayer<T extends HTMLElement>({
 
         // Capture the trigger so focus can return to it when the layer closes.
         const previouslyFocused = document.activeElement as HTMLElement | null
-        const layerId = pushLayer(label)
+        const layerId = pushLayer(label, () => onCloseRef.current())
 
         const getFocusable = (panel: T) =>
             Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(

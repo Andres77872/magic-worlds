@@ -20,10 +20,10 @@ function AuthoringRoute({ route, state, editing, inAppShell = false }: { route: 
 }
 const meta = {
     title: 'Authoring/Routes', component: AuthoringRoute, tags: ['autodocs'],
-    parameters: { layout: 'fullscreen', docs: { description: { component: 'The actual authoring routes, isolated with in-memory providers. All API methods are stubbed before render; write and generation actions reject locally. Use these fixtures for desktop/mobile and draft/history/empty/error review.' } } },
+    parameters: { layout: 'fullscreen', docs: { description: { component: 'The actual authoring routes, isolated with in-memory providers. All API methods are stubbed before render: the copilot answers from a script (`copilotScript.ts`), and saving rejects locally. Use these fixtures for desktop/mobile and draft/history/empty/error review.' } } },
     args: { route: 'character', state: 'populated', editing: true },
-    argTypes: { route: { options: Object.keys(routes), control: 'select' }, state: { options: ['populated', 'empty', 'error', 'loading', 'draft', 'historical'], control: 'select' }, editing: { control: 'boolean' } },
-    beforeEach: ({ args }) => installAuthoringApi(args.state),
+    argTypes: { route: { options: Object.keys(routes), control: 'select' }, state: { options: ['populated', 'empty', 'error', 'loading', 'draft', 'historical', 'waiting'], control: 'select' }, editing: { control: 'boolean' }, inAppShell: { control: 'boolean' } },
+    beforeEach: ({ args }) => installAuthoringApi(args.state, args.route),
 } satisfies Meta<typeof AuthoringRoute>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -33,6 +33,9 @@ export const PersonaInAppShell: Story = { args: { state: 'persona', inAppShell: 
 export const CharacterNew: Story = { args: { editing: false } }
 export const CharacterDraft: Story = { args: { state: 'draft' } }
 export const CharacterHistorical: Story = { args: { state: 'historical' } }
+/** A connected app has a change waiting on the open card: it is reviewed from the editor. */
+export const CharacterWaitingChange: Story = { args: { state: 'waiting' } }
+export const LorebookWaitingChange: Story = { args: { route: 'lorebook', state: 'waiting' } }
 export const WorldEdit: Story = { args: { route: 'world' } }
 export const WorldNew: Story = { args: { route: 'world', editing: false } }
 export const ItemEdit: Story = { args: { route: 'item' } }

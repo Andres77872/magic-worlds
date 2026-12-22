@@ -121,7 +121,7 @@ describe('NotificationsPage', () => {
         expect(scoped.listMcpOperations).not.toHaveBeenCalled()
     })
 
-    it('reads the exact change with the origin client, shows the diff on demand and saves it on approval', async () => {
+    it('reads the exact change with the origin client, compares it with what is saved and saves it on approval', async () => {
         listedItems = [review]
         render(<NotificationsPage />)
         expect(await screen.findByText('Edit “Hidden valley”')).toBeVisible()
@@ -139,7 +139,8 @@ describe('NotificationsPage', () => {
         expect(apiService.withWorkspace).toHaveBeenCalledWith(OTHER_WORKSPACE_ID)
         expect(scoped.listMcpOperations).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, { preparationId: pointer.preparation_id })
         expect(scoped.decideMcpOperation).not.toHaveBeenCalled()
-        expect(drawer.queryByText(/A private valley/)).toBeNull()
+        expect(drawer.getByText(/A private valley/)).toBeVisible()
+        expect(drawer.queryByLabelText('Exact changes (JSON)')).toBeNull()
         fireEvent.click(drawer.getByRole('button', { name: 'Exact changes (JSON)' }))
         expect(JSON.parse(drawer.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(proposal.changes)
         listedItems = []
@@ -281,7 +282,6 @@ describe('NotificationsPage', () => {
         fireEvent.click(await screen.findByRole('button', { name: /^Review change/ }))
         const drawer = within(await screen.findByRole('dialog'))
         await drawer.findByText('Hidden valley')
-        fireEvent.click(drawer.getByRole('button', { name: 'Exact changes (JSON)' }))
         listedItems = []
         fireEvent.focus(window)
         expect(apiService.listNotifications).toHaveBeenCalledTimes(2)

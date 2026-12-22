@@ -1,13 +1,12 @@
 import type { VisualSuggestion } from '@/shared/types/characterVisual.types'
 import { completeStudioIdea, readSuggestion, suggestionFromMessage } from '@/features/charaStudio/studioModel'
 import { AssistantStudioButton, UseStudioReply } from '@/features/charaStudio/AssistantStudioButton'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, X } from 'lucide-react'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { useNavigation } from '@/app/hooks'
 import { Button, Field, IconButton, Input } from '@/ui/primitives'
-import { LorebookProposals, type LorebookReviewControls } from '@/features/lorebook/components/LorebookProposals'
 import type { AssistantDocumentKind, AssistantTargetOf } from '@/shared/types/assistant.types'
 import { KeyBar } from '@/features/llmProfiles/KeyBar'
 import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
@@ -20,14 +19,14 @@ import { AssistantMessageList } from './AssistantMessageList'
 import { AssistantShell } from './AssistantShell'
 import { ConversationMenu } from './ConversationMenu'
 import { takeAssistantConversation } from './assistantHandoff'
-import { conversationKey, type AssistantAdapter, type AssistantBindings } from './assistantModel'
-import { ASSISTANT_SUGGESTIONS, LOREBOOK_ASSISTANT_SUGGESTIONS, type AssistantSuggestion } from './suggestions'
+import { conversationKey, type AssistantAdapter, type AssistantBindings, type CopilotChat } from './assistantModel'
+import { ASSISTANT_SUGGESTIONS } from './suggestions'
 import { useAssistant, type AssistantTargetMeta } from './useAssistant'
 
 export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extends AssistantTargetOf<K> = AssistantTargetOf<K>> {
     adapter: AssistantAdapter<K>
     binding: AssistantBindings[K]
-    /** Card editors may adopt a saved target; reviewed lorebooks use onApplied instead. */
+    /** Told of the saved target a direct turn left, for the editor to adopt. */
     onTarget?: (target: T, meta: AssistantTargetMeta) => void
     isAuthenticated: boolean
     onAuthRequired: () => void
@@ -47,8 +46,12 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     sideHost?: HTMLElement | null
     /** The end of that column's top row, for the panel's buttons; see `AssistantHeader`. */
     sideActionsHost?: HTMLElement | null
+    /** The panel is there from the start, without being asked for; see `useAssistantColumn`. */
+    startOpen?: boolean
     /** Told when the panel opens or closes, so the page can make room for it. */
     onOpenChange?: (open: boolean) => void
+    /** Told when the author opens or closes it, which is how it starts the next time. */
+    onOpenChoice?: (open: boolean) => void
     onStudio?: (idea: VisualSuggestion) => void
     studio?: {
         host: HTMLElement | null
@@ -59,51 +62,24 @@ export interface AssistantChatbotProps<K extends AssistantDocumentKind, T extend
     }
     historicalVersion?: number | null
     dirty?: boolean
-    contextNotice?: string
-    lorebookReview?: LorebookReviewControls
+    /** False for a conversation that belongs to another unsaved document: the next message starts a new one. */
+    canContinueConversation?: (conversationId: number) => boolean
+    /**
+     * The editor the replies propose to. It draws its own part of the thread: what each
+     * turn did in the form, the shortcuts above the message box and its own questions.
+     */
+    copilot?: CopilotChat
 }
 
-interface ChatbotConfig<K extends AssistantDocumentKind> {
-    copy: {
-        fabLabel: string
-        dialogLabel: string
-        title: string
-        close: string
-        snapshotLabel: string
-        emptyTitle: string
-        emptyDescription: string
-        composerPlaceholder: string
-    }
-    suggestions: (binding: AssistantBindings[K]) => AssistantSuggestion[]
-}
-
-const CHATBOT_CONFIG: { [K in AssistantDocumentKind]: ChatbotConfig<K> } = {
-    card: {
-        copy: {
-            fabLabel: 'creation.common.assistant.fabLabel',
-            dialogLabel: 'creation.common.assistant.dialogLabel',
-            title: 'creation.common.assistant.title',
-            close: 'creation.common.assistant.close',
-            snapshotLabel: 'creation.common.assistant.snapshotFallback',
-            emptyTitle: 'creation.common.assistant.emptyTitle',
-            emptyDescription: 'creation.common.assistant.emptyDescription',
-            composerPlaceholder: 'creation.common.assistant.composerPlaceholder',
-        },
-        suggestions: (binding) => ASSISTANT_SUGGESTIONS[binding.cardType],
-    },
-    lorebook: {
-        copy: {
-            fabLabel: 'lorebookStudio.assistant.fabLabel',
-            dialogLabel: 'lorebookStudio.assistant.dialogLabel',
-            title: 'lorebookStudio.assistant.title',
-            close: 'lorebookStudio.assistant.close',
-            snapshotLabel: 'lorebookStudio.assistant.snapshotLabel',
-            emptyTitle: 'lorebookStudio.assistant.emptyTitle',
-            emptyDescription: 'lorebookStudio.assistant.emptyDescription',
-            composerPlaceholder: 'lorebookStudio.assistant.composerPlaceholder',
-        },
-        suggestions: () => LOREBOOK_ASSISTANT_SUGGESTIONS,
-    },
+/** What the panel is called without a copilot: the direct chat of Chara Studio and of an open card. */
+const COPY = {
+    fabLabel: 'creation.common.assistant.fabLabel',
+    dialogLabel: 'creation.common.assistant.dialogLabel',
+    title: 'creation.common.assistant.title',
+    close: 'creation.common.assistant.close',
+    snapshotLabel: 'creation.common.assistant.snapshotFallback',
+    emptyTitle: 'creation.common.assistant.emptyTitle',
+    composerPlaceholder: 'creation.common.assistant.composerPlaceholder',
 }
 
 /** Offers a switched-to conversation's saved snapshot for explicit application. */
@@ -153,18 +129,17 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
     const readOnly = Boolean(props.readOnly || historical)
     const binding = props.binding
     const persona = 'cardType' in binding && binding.cardType === 'character' && binding.current.role === 'persona'
+    const { copilot } = props
     const assistant = useAssistant<K, T>({
         ...props,
         readOnly,
-        resumeNewest: !persona || Boolean(binding.targetId),
-        binding: props.dirty ? { ...props.binding, savedOnly: true } : props.binding,
+        // Beside a form, a new card starts its own chat: an older one was about another card.
+        resumeNewest: copilot ? Boolean(binding.targetId) : !persona || Boolean(binding.targetId),
+        binding: props.dirty && !copilot ? { ...props.binding, savedOnly: true } : props.binding,
+        onProposal: copilot?.onProposal,
         initialConversationId: handoff?.conversationId ?? null,
-        onActiveConversationChange: props.lorebookReview?.onConversation,
-        canContinueConversation: props.lorebookReview?.canContinueConversation,
     })
     const { kind } = props.adapter
-    const config: ChatbotConfig<K> = CHATBOT_CONFIG[kind]
-    const { copy } = config
     const streaming = assistant.status === 'streaming'
     const busy = assistant.status !== 'idle'
     const activeId = conversationKey(assistant.activeConversation)
@@ -192,10 +167,23 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
         ? studio?.onPrepare ?? props.onStudio : undefined
     const inlineHost = studio?.host
     const { openPanel, closePanel } = assistant
-    const { onOpenChange } = props
+    const { onOpenChange, onOpenChoice, isAuthenticated } = props
     useEffect(() => {
         onOpenChange?.(assistant.open)
     }, [assistant.open, onOpenChange])
+    const started = useRef(false)
+    const startsOpen = Boolean(props.startOpen && isAuthenticated && !studio)
+    useEffect(() => {
+        if (!startsOpen || started.current) return
+        started.current = true
+        openPanel()
+    }, [startsOpen, openPanel])
+    const choose = (open: boolean) => {
+        started.current = true
+        if (isAuthenticated) onOpenChoice?.(open)
+        if (open) openPanel()
+        else closePanel()
+    }
     useEffect(() => {
         if (inlineHost) openPanel()
     }, [inlineHost, openPanel])
@@ -211,36 +199,71 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
     ] : persona ? [
         { labelKey: 'assistantChat.personaIdea', prompt: 'assistantChat.personaIdea' },
         { labelKey: 'assistantChat.personaTrait', prompt: 'assistantChat.personaTrait' },
-    ] : config.suggestions(binding).filter(suggestion => !binding.targetId || ![
-        'assistantChat.prompts.create', 'assistantChat.prompts.createNew', 'assistantChat.prompts.invent', 'assistantChat.prompts.createBook',
-    ].includes(suggestion.prompt))
+    ] : 'cardType' in binding ? ASSISTANT_SUGGESTIONS[binding.cardType].filter(suggestion => !binding.targetId || ![
+        'assistantChat.prompts.create', 'assistantChat.prompts.createNew', 'assistantChat.prompts.invent',
+    ].includes(suggestion.prompt)) : []
     const newChat = () => {
         if (activeId === null) draft.clear(null)
+        setRefusal(null)
         assistant.newConversation()
+        copilot?.onNewChat()
     }
+    // Why the editor could not take what the author typed. The text goes back to the box.
+    const [refusal, setRefusal] = useState<string | null>(null)
     const send = (text: string) => {
-        if (!readOnly) void assistant.send(text)
+        if (readOnly) return
+        const took = copilot?.take(text) ?? false
+        setRefusal(typeof took === 'string' ? took : null)
+        if (typeof took === 'string') draft.change(text)
+        else if (!took) void assistant.send(text)
     }
     const feature = `${kind}_assistant` as const
     const keyGate = useKeyGate(feature)
 
+    // The editor's buttons send through this chat, so they reach whatever it is doing when they are pressed.
+    const latest = useRef(assistant)
+    useLayoutEffect(() => { latest.current = assistant })
+    const attach = useEffectEvent((attached: boolean) => copilot?.onHandle(attached ? {
+        openPanel: () => latest.current.openPanel(),
+        focus: () => composer.current?.focus(),
+        send: (text, options) => latest.current.send(text, options),
+        selectConversation: (id, options) => latest.current.selectConversation(id, options),
+    } : null))
+    const beside = Boolean(copilot)
+    useEffect(() => {
+        if (!beside) return
+        attach(true)
+        return () => attach(false)
+    }, [beside])
+    const lastTurn = assistant.turns[assistant.turns.length - 1]?.message
+    const lastId = lastTurn?.message_id ?? null
+    const lastSequence = lastTurn?.sequence_no ?? 0
+    const threadReady = assistant.status === 'idle' || streaming
+    const reportThread = useEffectEvent(() => copilot?.onThread({
+        busy: streaming, ready: threadReady, conversationId: activeId, last: lastId === null ? null : { id: lastId, sequence: lastSequence },
+    }))
+    useEffect(() => {
+        if (beside) reportThread()
+    }, [beside, streaming, threadReady, activeId, lastId, lastSequence])
+
     return (
         <AssistantShell
             open={assistant.open}
-            onOpen={assistant.openPanel}
+            onOpen={() => choose(true)}
             launcherHost={props.launcherHost}
             inlineHost={inlineHost}
             sideHost={props.sideHost}
-            onClose={assistant.closePanel}
-            launcherLabel={[t(copy.fabLabel), persona ? t('assistantChat.persona') : null, binding.title].filter(Boolean).join(' · ')}
-            dialogLabel={t(copy.dialogLabel)}
+            onClose={() => choose(false)}
+            launcherLabel={copilot ? t('creatorAids.openCopilot') : [t(COPY.fabLabel), persona ? t('assistantChat.persona') : null, binding.title].filter(Boolean).join(' · ')}
+            closeLabel={copilot && t('creatorAids.closeCopilot')}
+            dialogLabel={copilot ? t('creatorAids.copilot') : t(COPY.dialogLabel)}
         >
             <AssistantHeader
-                title={studio ? t('charaStudio.guided') : persona ? t('assistantChat.persona') : t(copy.title)}
+                title={copilot ? t('creatorAids.copilot') : studio ? t('charaStudio.guided') : persona ? t('assistantChat.persona') : t(COPY.title)}
                 cardTitle={props.binding.title}
                 streaming={streaming}
-                onClose={studio?.onClose ?? assistant.closePanel}
-                closeLabel={t(copy.close)}
+                onClose={studio?.onClose ?? (() => choose(false))}
+                closeLabel={copilot ? t('creatorAids.closeCopilot') : t(COPY.close)}
                 actionsHost={inlineHost === undefined && props.sideHost !== undefined ? props.sideActionsHost : undefined}
                 onNewChat={newChat}
                 newChatDisabled={busy}
@@ -264,27 +287,13 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
             {historical && <p role="status" className="px-4 py-2 text-label text-ember-300">
                 {t('assistantChat.historical', { version: props.historicalVersion })}
             </p>}
-            {props.contextNotice && <p role="status" className="px-4 pb-2 text-label text-ember-300">{props.contextNotice}</p>}
-            {!readOnly && props.dirty && <p role="status" className="px-4 pb-2 text-label text-ember-300">
+            {!readOnly && props.dirty && !copilot && <p role="status" className="px-4 pb-2 text-label text-ember-300">
                 {t(binding.targetId ? 'assistantChat.localDraft' : 'assistantChat.unsaved')}
             </p>}
-            {props.lorebookReview && <div className="px-3">
-                {assistant.activeConversation && <LorebookProposals
-                    key={`${props.workspaceId}:${assistant.activeConversation.conversation_id}`}
-                    conversationId={assistant.activeConversation.conversation_id} workspaceId={props.workspaceId}
-                    revision={`${assistant.activeConversation.conversation_version}:${assistant.status}:${assistant.turns.length}`}
-                    disabled={busy || readOnly} canApply={props.lorebookReview.canApply}
-                    startApply={props.lorebookReview.startApply}
-                    onApplyingChange={props.lorebookReview.onApplyingChange}
-                    onApplied={(book, generation, proposal) => {
-                        props.lorebookReview?.onApplied(book, generation, proposal)
-                        if (!assistant.activeConversation?.lorebook_id) void assistant.reloadConversation({ currentHead: true })
-                    }} />}
-            </div>}
             {!readOnly && assistant.pendingTarget && (
                 <AssistantPendingTargetBanner
                     dirty={props.dirty}
-                    snapshotLabel={t(copy.snapshotLabel)}
+                    snapshotLabel={t(COPY.snapshotLabel)}
                     onApply={assistant.applyPendingTarget}
                     onDismiss={assistant.dismissPendingTarget}
                 />
@@ -293,6 +302,7 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
             <AssistantMessageList
                 turns={assistant.turns}
                 status={assistant.status}
+                copilot={copilot}
                 suggestions={assistant.unavailable || readOnly || draft.value ? [] : examples}
                 onSuggestion={key => {
                     draft.change(t(key))
@@ -316,10 +326,9 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                     if (!action) return null
                     return <AssistantStudioButton disabled={busy} idea={action} onPrepare={prepare} />
                 } : undefined}
-                emptyTitle={studio ? t('charaStudio.design') : historical ? t('assistantChat.historyTitle') : persona ? t('assistantChat.personaTitle') : t(copy.emptyTitle)}
-                emptyDescription={t(studio ? 'charaStudio.designHelp' : historical ? 'assistantChat.historyOnly' : kind === 'card'
-                    ? persona ? 'assistantChat.personaHelp' : binding.targetId ? 'assistantChat.savedCard' : 'assistantChat.newCard'
-                    : copy.emptyDescription)}
+                emptyTitle={studio ? t('charaStudio.design') : historical ? t('assistantChat.historyTitle') : persona ? t('assistantChat.personaTitle') : t(COPY.emptyTitle)}
+                emptyDescription={t(studio ? 'charaStudio.designHelp' : historical ? 'assistantChat.historyOnly'
+                    : persona ? 'assistantChat.personaHelp' : binding.targetId ? 'assistantChat.savedCard' : 'assistantChat.newCard')}
             />
 
             {assistant.unavailable && (
@@ -333,7 +342,7 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                     onDismiss={assistant.clearNotice}
                 />
             )}
-
+            {refusal && <AssistantBanner notice={{ kind: 'info', message: refusal }} onDismiss={() => setRefusal(null)} />}
             {studio && !readOnly && draft.value.trim() && <div className="flex flex-wrap items-center gap-2 px-4 py-2">
                 {askName && <div className="w-full space-y-2">
                     <Field label={t('charaStudio.emptyName')}>
@@ -350,20 +359,28 @@ export function AssistantChatbot<K extends AssistantDocumentKind, T extends Assi
                     {t('charaStudio.prepare', { label: t('charaStudio.' + (idea?.kind ?? 'portrait')), n: idea?.position ?? '' })}
                 </Button>
             </div>}
-            <AssistantComposer
-                thread={activeId}
-                readOnly={readOnly}
-                inputRef={composer}
-                value={draft.value}
-                onValueChange={draft.change}
-                streaming={streaming}
-                disabled={assistant.status === 'switching' || assistant.unavailable || readOnly}
-                placeholder={t(studio ? 'charaStudio.composer' : copy.composerPlaceholder)}
-                onSend={send}
-                onStop={assistant.stop}
-                gate={keyGate.ensure}
-                notice={<KeyBar features={feature} className="mb-2" />}
-            />
+            {/* The editor's shortcuts and the message box read as one block, as the thread's own end. */}
+            <div className={copilot ? 'flex shrink-0 flex-col gap-2.5 px-3 pb-3 pt-2.5' : 'contents'}>
+                {copilot && !readOnly && !assistant.unavailable && copilot.chips}
+                <AssistantComposer
+                    thread={activeId}
+                    readOnly={readOnly}
+                    inputRef={composer}
+                    value={draft.value}
+                    onValueChange={value => {
+                        setRefusal(null)
+                        draft.change(value)
+                    }}
+                    streaming={streaming || Boolean(copilot?.onStop)}
+                    disabled={assistant.status === 'switching' || assistant.unavailable || readOnly}
+                    placeholder={copilot?.placeholder ?? t(studio ? 'charaStudio.composer' : COPY.composerPlaceholder)}
+                    onSend={send}
+                    onStop={copilot?.onStop ?? assistant.stop}
+                    gate={copilot?.takesNext ? () => true : keyGate.ensure}
+                    bare={Boolean(copilot)}
+                    notice={<KeyBar features={copilot?.keyFeatures ?? feature} className="mb-2" />}
+                />
+            </div>
         </AssistantShell>
     )
 }

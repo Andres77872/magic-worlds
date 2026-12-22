@@ -1,6 +1,7 @@
 import type { TextGenerationOptions } from './textGeneration.types'
 import type { LlmRequest, LlmExecutionProvenance } from './llm.types'
-import type { CardOrganization, OrganizationWarning } from './workspace.types'
+import type { CardOrganization } from './workspace.types'
+import type { AssistantDocumentReference } from './assistant.types'
 export const AI_CARD_DESCRIPTION_MIN_CHARS = 5
 export const AI_CARD_DESCRIPTION_MAX_CHARS = 4000
 export const AI_CARD_CLIENT_TIMEOUT_MS = Number(import.meta.env.VITE_AI_CARD_CLIENT_TIMEOUT_MS || 90_000)
@@ -31,13 +32,21 @@ export interface AiCardRequestOptions extends TextGenerationOptions {
     llm?: LlmRequest
 }
 
-export type AiCardGeneratedResult<T> = T & {
+/** The form a card is written for: what it holds, so the writer builds on it, and the language it is read in. */
+export interface AiOpenForm {
+    /** The card as the form would send it, without ids or saved versions. */
+    current: Record<string, unknown>
+    locale: 'en' | 'es'
+    /** Saved cards and lorebooks the new card should agree with. */
+    sources?: AssistantDocumentReference[]
+}
+
+/** A whole card written for an open form. None of it is in the library, so it has no id and no workspace. */
+export type AiOpenCard = Record<string, unknown> & {
+    name: string
+    description: string
     request_id: string
     llm_execution: LlmExecutionProvenance
-    /** Workspace R1: where the saved card landed (server-owned; never written back). */
-    organization?: CardOrganization
-    /** Requested initial collections deleted while generating; normally empty. */
-    organization_warnings?: OrganizationWarning[]
 }
 
 export interface AiCardPublicError {

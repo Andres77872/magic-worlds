@@ -6,11 +6,33 @@ import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { McpReviewCard } from './McpReviewCard'
 
 const world = worlds[0]
+const conflict = (text: string) => ({ name: 'Conflict', description: 'What strains the setting.', attributes: [{ 'Active Conflict': text }, { Scarcity: 'Dry paper.' }] })
 const edit: McpOperation = {
     preparation_id: 'world-edit', group: 'cards_edit', action: 'patch', review_hash: 'a'.repeat(64),
     state: 'pending', target: { kind: 'world', id: world.id }, title: world.name,
-    changes: [{ field: 'description', before: world.description, after: 'At low tide, the oldest books in the library sing.' }],
+    changes: [
+        { field: 'category', before: [conflict('Two orders claim the reading room.')], after: [conflict('Two orders claim the reading room, and one of them has started to burn the index.')] },
+        { field: 'description', before: world.description, after: 'At low tide, the oldest books in the library sing.' },
+    ],
     expires_at: '2030-11-12T19:30:00Z',
+}
+const entry = (title: string, content: string, keys: string[]) => ({ title, entryType: 'place', content, keys, secondaryKeys: [] })
+const book: McpOperation = {
+    ...edit, preparation_id: 'tide-book', group: 'lorebooks_edit', action: 'propose', title: 'Records of the tide', target: { kind: 'lorebook', id: 'tide' },
+    changes: [
+        { op: 'add', id: 'stairs', title: 'The drowned stairs', before: null, after: entry('The drowned stairs', 'Forty steps that only show at low tide.', ['stairs', 'low tide']) },
+        { op: 'update', id: 'archive', title: 'The archive', field: 'keys', before: ['archive'], after: ['archive', 'index', 'catalog'] },
+        { op: 'delete', id: 'keeper', title: 'The first keeper', before: entry('The first keeper', 'Nobody remembers their name.', ['keeper']), after: null },
+    ],
+}
+const persona: McpOperation = {
+    ...edit, preparation_id: 'new-persona', action: 'create', title: 'Iria Sol', target: { kind: 'persona', id: null },
+    changes: [
+        { field: 'role', before: null, after: 'persona' },
+        { field: 'name', before: null, after: 'Iria Sol' },
+        { field: 'description', before: null, after: 'A cartographer who draws only the places she has been lost in.' },
+        { field: 'triggers', before: null, after: ['Iria', 'the mapmaker'] },
+    ],
 }
 
 const resourceText = '# Port Ashfall\n\nThe harbor freezes one night a year, and the Tide Guild sells passage across the ice.\n'
@@ -65,6 +87,10 @@ export const Pending: Story = {}
 export const AcceptedByApp: Story = {
     args: { item: { ...edit, state: 'approved', decided_by: 'app' } },
 }
+/** Nothing to compare with: the card does not exist yet. */
+export const NewCard: Story = { args: { item: persona } }
+/** Each operation of a lorebook change can be left out. A deletion asks for consent only while it stays in. */
+export const PartOfALorebook: Story = { args: { item: book } }
 export const DeleteEntry: Story = {
     args: { item: {
         ...edit, group: 'lorebooks_edit', action: 'propose', title: 'Records of the tide',

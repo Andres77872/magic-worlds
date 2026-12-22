@@ -112,6 +112,18 @@ describe('attachAppliedChanges', () => {
         expect(turns[3].appliedChanges).toEqual([{ kind: 'patch', targetId: undefined, fields: ['name'] }])
     })
 
+    it('gives a turn that proposed what it would change, and nothing to one that only wrote', () => {
+        const changes = [{ field: 'description', before: 'A smith.', after: 'A stubborn smith.' }]
+        const turns = attachAppliedChanges([
+            ...history,
+            message({ message_id: 7, role: 'assistant', content: 'Here.' }),
+            message({ message_id: 8, role: 'tool', content: JSON.stringify({ applied_actions: [], target_id: null, proposal: { changes } }) }),
+            message({ message_id: 9, role: 'assistant', content: 'Broken.' }),
+            message({ message_id: 10, role: 'tool', content: JSON.stringify({ applied_actions: [], proposal: { changes: 'none' } }) }),
+        ])
+        expect(turns.map((turn) => turn.proposal)).toEqual([undefined, undefined, undefined, undefined, changes, undefined])
+    })
+
     it('drops tool messages with no preceding assistant turn', () => {
         const turns = attachAppliedChanges([
             message({ message_id: 1, role: 'tool', content: JSON.stringify({ applied_actions: [{ type: 'replace_card' }] }) }),

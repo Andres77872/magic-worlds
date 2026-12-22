@@ -3,6 +3,7 @@ import { loreStudio } from './loreStudio'
 import { creatorAids } from './creatorAids'
 import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
+import { copilot } from './copilot'
 import { appAssistantTools } from './appAssistantTools'
 import { docsMcp } from './docsMcp'
 import { docsCharaStudio } from './docsCharaStudio'
@@ -88,6 +89,7 @@ export const es = {
     playPage: { loadMore: 'Cargar más' },
     accountCredits: accountCredits.es,
     assistantChat: assistantChat.es,
+    copilot: copilot.es,
     appAssistantTools: appAssistantTools.es,
     featureFlags: {
         labels: { communityCards: 'Compartir tarjetas', lorebooks: 'Lorebooks', lorebookResources: 'Recursos de lorebook',
@@ -128,27 +130,6 @@ export const es = {
             uploading: 'Tu imagen aparecerá aquí cuando termine la subida.',
         },
         keepChatting: 'Puedes seguir conversando mientras se crea tu imagen.',
-    },
-    streamFields: {
-        name: 'Nombre',
-        description: 'Descripción',
-        greeting: 'Saludo',
-        system_instructions: 'Instrucciones del personaje',
-        race: 'Raza',
-        type: 'Tipo',
-        alias: 'Alias',
-        rarity: 'Rareza',
-        origin: 'Origen',
-        value: 'Valor',
-        effects: 'Efectos',
-        requirements: 'Requisitos',
-        limitations: 'Limitaciones',
-        triggers: 'Activadores',
-        category: 'Categorías',
-        attributes: 'Atributos',
-        characters: 'Personajes',
-        persona: 'Persona',
-        world: 'Mundo',
     },
     streaming: {
         loginRequired: 'Inicia sesión para generar una tarjeta.',
@@ -379,8 +360,6 @@ export const es = {
                     },
                     notices: {
                         created: 'Lorebook creado.',
-                        updatedByAssistant: 'Lorebook actualizado por el asistente.',
-                        createdByAssistant: 'Lorebook creado por el asistente.',
                     },
                     errors: {
                         resolveValidation: 'Resuelve los errores de validación antes de guardar.',
@@ -552,7 +531,8 @@ export const es = {
                         description: 'Las entradas son los hechos que la IA recibe cuando sus palabras clave aparecen en el chat.',
                     },
                     untitled: 'Entrada sin título',
-                    tokens: '{{count}} tokens',
+                    tokens_one: '{{count}} token',
+                    tokens_other: '{{count}} tokens',
                     deleteEntry: 'Eliminar {{title}}',
                     entryFallback: 'entrada',
                 },
@@ -663,16 +643,6 @@ export const es = {
                         deleteFailed: 'No se pudo quitar el adjunto.',
                     },
                 },
-                assistant: {
-                    fabLabel: 'Abrir asistente de lorebook',
-                    dialogLabel: 'Asistente de lorebook',
-                    title: 'Asistente de lorebook',
-                    close: 'Cerrar asistente de lorebook',
-                    snapshotLabel: 'lorebook',
-                    emptyTitle: 'Da forma a este lorebook con palabras',
-                    emptyDescription: 'Pregunta sobre este lorebook o pide cambios para revisarlos antes de guardar.',
-                    composerPlaceholder: 'Escribe un mensaje…',
-                },
                 drafts: {
                     save: 'Guardar borrador',
                     publish: 'Publicar',
@@ -697,15 +667,14 @@ export const es = {
                     discardBody: 'Se eliminan el borrador guardado y los cambios sin guardar. El lorebook publicado no cambia.',
                 },
                 review: {
-                    propose: 'Proponer cambios', modeHelp: 'Desactivado: preguntar sin editar. Activado: revisar cada propuesta antes de aplicarla.',
                     reviewButton_one: 'Revisar {{field}} · {{count}} cambio', reviewButton_other: 'Revisar {{field}} · {{count}} cambios',
                     receiptButton_one: 'Aplicado: {{field}} · {{count}} cambio', receiptButton_other: 'Aplicado: {{field}} · {{count}} cambios',
                     applied: 'Cambios aplicados al lorebook',
                     readAfterApply: 'Los cambios se aplicaron. No se pudo cargar el lorebook guardado.',
                     readHead: 'Cargar el lorebook guardado',
-                    title: 'Revisar cambios del lorebook', apply: 'Aplicar cambios revisados', before: 'Antes', after: 'Después',
-                    add: 'Añadir entrada:', update: 'Actualizar entrada:', delete: 'Eliminar entrada:', confirmDeletes: 'Confirmar las eliminaciones indicadas',
-                    mismatch: 'La propuesta no coincide con el editor actual o hay una solicitud en curso.',
+                    title: 'Revisar cambios del lorebook', apply: 'Aplicar cambios revisados', include: 'Incluir', confirmDeletes: 'Confirmar las eliminaciones indicadas',
+                    mismatch: 'Para aplicarla, permite que el asistente edite lorebooks y espera a que termine.',
+                    moved: 'El lorebook guardado cambió después de esta propuesta. Pídesela otra vez al asistente.',
                     conflict: 'El lorebook guardado ha cambiado. Compara la última versión antes de continuar.',
                     loadFailed: 'No se pudo cargar la última versión. Inténtalo de nuevo.', applyFailed: 'No se pudo confirmar el resultado. Reintenta para comprobar el mismo cambio.',
                     keptDraft: 'Hay una versión guardada disponible. Se conservaron tus cambios locales.',
@@ -1398,7 +1367,7 @@ export const es = {
                         label: 'Cartas',
                         eyebrow: 'Creación de cartas',
                         title: 'Crea cartas que el resto de la app pueda reutilizar',
-                        intro: 'Edita los detalles de un personaje, mundo, objeto o aventura. Comprueba la vista previa, añade medios y guarda. Usa el asistente de cartas cuando necesites ayuda.',
+                        intro: 'Edita los detalles de un personaje, mundo, objeto o aventura. Comprueba la vista previa, añade medios y guarda. Usa el copiloto cuando necesites ayuda.',
                     },
                     charaStudio: {
                         label: 'Chara Studio',
@@ -1622,7 +1591,7 @@ export const es = {
                             today: {
                                 answers: 'Preguntas sobre la app, tu biblioteca, lorebooks, recursos y novelas, con respuestas que enlazan a lo que mencionan',
                                 sources: 'Elegir qué sabe el asistente y fijar hasta seis registros en los que centrarse',
-                                editors: 'Los editores de cartas, lorebooks y novelas comparten un asistente en la cabecera que trabaja sobre el documento abierto sin modos previos',
+                                editors: 'Los editores de tarjetas y lorebooks tienen un copiloto que lee lo que hay en pantalla, escribe en el formulario y te deja deshacer cada cambio. Story Studio tiene su propio asistente',
                                 controls: 'Detener, reintentar, copiar y elegir el modelo de cada respuesta',
                                 tools: 'Guarda una tarjeta durante la conversación, revisa una propuesta de lorebook antes de aplicarla o prepara una imagen en Chara Studio.',
                                 mcp: 'Las apps MCP pueden trabajar con tarjetas, lorebooks, colecciones y borradores privados de imagen. Revisa los cambios o deja que cada app apruebe y guarde sus propuestas en el espacio seleccionado.',
@@ -1822,8 +1791,8 @@ export const es = {
                             body: 'Conecta una app externa por OAuth y elige las herramientas compartidas por espacio. El Asistente general muestra la actividad de las herramientas y las fuentes que consultó.',
                         },
                         conversationalAssistant: {
-                            title: 'Asistente en los editores de tarjetas, lorebooks y novelas',
-                            body: 'Los editores de cartas, lorebooks y novelas comparten un asistente en la cabecera junto al Asistente general para preguntar o pedir cambios directamente sin elegir modos previos.',
+                            title: 'Copiloto en los editores de tarjetas y lorebooks',
+                            body: 'El copiloto lee lo que hay en pantalla, completa lo que falta, revisa la tarjeta o el libro y escribe en el formulario, donde puedes ver y deshacer cada cambio. Story Studio conserva su propio asistente.',
                         },
                         guestShowcase: {
                             title: 'Escenas públicas legibles y configuración guiada del primer chat',
@@ -2042,7 +2011,7 @@ export const es = {
                     cards: {
                         entry: {
                             title: 'Escribe una tarjeta a partir de una frase',
-                            body: 'Una tarjeta nueva empieza con una pregunta. Describe tu idea y elige Escribir la tarjeta: la IA conserva lo que dijiste, completa el resto con los campos y categorías del tipo y guarda la tarjeta en tu biblioteca. Tú decides qué se queda. Elige Empezar en blanco o Partir de una plantilla para escribirla tú.',
+                            body: 'Una tarjeta nueva empieza con una pregunta. Describe tu idea y elige Escribir la tarjeta: se abre el editor y el copiloto lo va rellenando a la vista, sin perder lo que dijiste. Puedes detenerlo cuando quieras. Nada llega a tu biblioteca hasta que crees la tarjeta. Elige Empezar en blanco o Partir de una plantilla para escribirla tú.',
                         },
                         identity: {
                             title: 'Los campos de identidad son anclas',
@@ -2058,7 +2027,7 @@ export const es = {
                         },
                         studioAssistants: {
                             title: 'Usa Chara Studio desde el asistente',
-                            body: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. Escribe «Cambia el gesto 5 de Mara por una sonrisa» y elige Chara Studio para prepararlo sin enviar el mensaje. El asistente de la tarjeta usa la ficha abierta. Comprueba el destino, la indicación y el modelo antes de generar.',
+                            body: 'En Asistente general → Contexto, activa Tarjetas de la biblioteca, Leer y buscar tarjetas y Crear y editar tarjetas. Escribe «Cambia el gesto 5 de Mara por una sonrisa» y elige Chara Studio para prepararlo sin enviar el mensaje. El copiloto del editor usa la ficha abierta. Comprueba el destino, la indicación y el modelo antes de generar.',
                         },
                         studioSheets: {
                             title: 'Cambia una expresión o regenera la lámina',
@@ -2074,8 +2043,12 @@ export const es = {
                         },
                         assistant: {
                             title: 'Trabaja con el copiloto',
-                            body: 'Abre Copiloto en el editor para explorar una idea, escribir una tarjeta nueva o cambiar esta. Cambia solo lo que pides y conserva tus palabras. Si falta algo, te lo sugiere, y aplica sus sugerencias solo cuando las aceptas o le pides que use su criterio. Trabaja sobre la tarjeta guardada, así que tus cambios sin guardar se quedan en el editor.',
+                            body: 'Abre Copiloto en el editor y elige Completar lo que falta, Proponer categorías, Entrevístame o Revisar, o pide un cambio con tus palabras. Lee lo que hay en pantalla, esté guardado o no, y cambia solo lo que pides. Lo que escribe entra en el formulario con una marca: puedes ver cada cambio, deshacerlo o pedir otra versión. Con Mejorar, tu texto sigue igual hasta que aceptas el nuevo. La tarjeta solo cambia cuando guardas.',
                             badge: 'Copiloto IA',
+                        },
+                        copilotSources: {
+                            title: 'Haz que el copiloto lea otras tarjetas',
+                            body: 'En el copiloto, elige Lee otras tarjetas… y marca hasta seis tarjetas o lorebooks de tu biblioteca. Los lee con cada petición para que nombres, lugares y hechos concuerden, y nunca los cambia. Quita uno desde su etiqueta cuando ya no haga falta.',
                         },
                         save: {
                             title: 'Guarda un borrador y publícalo',
@@ -2149,7 +2122,7 @@ export const es = {
                         },
                         edit: {
                             title: 'Crea o modifica una carta o un lorebook desde el chat',
-                            body: 'Prueba con «Crea un mundo donde la marea vuelva una vez al año». Para cambiar algo guardado, menciona su nombre. Con permisos de lectura y edición, el asistente guarda una tarjeta nueva en tu biblioteca y deja los cambios de una tarjeta guardada en su borrador privado para que los publiques. Cambia solo lo que pides y sugiere el resto; dile «usa tu criterio» para que complete la tarjeta. También puedes abrir Asistente en el propio lorebook, preguntar y pedir cambios en el mismo chat. Revisa la propuesta de un lorebook antes de aplicarla.',
+                            body: 'Prueba con «Crea un mundo donde la marea vuelva una vez al año». Para cambiar algo guardado, menciona su nombre. Con permisos de lectura y edición, el asistente guarda una tarjeta nueva en tu biblioteca y deja los cambios de una tarjeta guardada en su borrador privado para que los publiques. Cambia solo lo que pides y sugiere el resto; dile «usa tu criterio» para que complete la tarjeta. Para un lorebook guardado escribe una propuesta que revisas antes de aplicarla. Con la tarjeta o el lorebook abiertos, usa el copiloto de su editor: también lee lo que no has guardado.',
                         },
                         scope: {
                             title: 'Abre Story Studio para editar una novela',
@@ -2236,7 +2209,7 @@ export const es = {
                     writing: {
                         lorebooks: {
                             title: 'Los lorebooks son memoria reutilizable',
-                            body: 'Añade entradas y claves de activación. Usa Comparar en contexto para probar la versión guardada frente al borrador. La vista previa estima qué entradas caben en el presupuesto. Revisa las propuestas del asistente antes de aplicarlas. Pulsa Publicar para que la versión nueva esté disponible en las sesiones vinculadas.',
+                            body: 'Añade entradas con sus claves de activación: escríbelas, sepáralas de un texto por sus encabezados, parte de una tarjeta o pídelas al copiloto, y elige cuáles entran. Usa Comparar en contexto para probar la versión guardada frente al borrador. La vista previa estima qué entradas caben en el presupuesto. Pulsa Publicar para que la versión nueva esté disponible en las sesiones vinculadas.',
                         },
                         sessionMemory: {
                             title: 'Elige qué recuerda una sesión',
@@ -3963,22 +3936,11 @@ export const es = {
                         livePreview: 'Vista previa en vivo',
                         placeholder: 'Llena los detalles y tu tarjeta toma forma aquí.',
                     },
-                    back: 'Atrás',
-                    creationEyebrow: 'Creación',
-                    studio: {
-                        sectionsNav: 'Secciones',
-                    },
                     formActions: {
                         saving: 'Guardando...',
                     },
-                    templateGallery: {
-                        skip: 'Omitir — comenzar con los campos estándar',
-                        emptyCardTitle: 'Tarjeta vacía',
-                        emptyCardDescription: 'Solo lo esencial — levanta tu {{noun}} desde cero.',
-                        moreFields: '+{{count}} más',
-                    },
                     entry: {
-                        savedNote: 'La tarjeta que escribe se guarda en tu biblioteca al momento. Después puedes seguir editándola.',
+                        note: 'No se envía nada hasta que pulsas el botón. El borrador llega a la vista esencial, sin guardar.',
                         or: 'o',
                         blank: 'Empezar en blanco',
                         template: 'Partir de una plantilla',
@@ -4002,21 +3964,13 @@ export const es = {
                         hide: 'No la necesito: ocultar',
                         hiddenNotice: 'Categoría «{{name}}» oculta. Vuelve a mostrarla desde «Añadir categoría».',
                         add: 'Añadir categoría',
-                        addSummary: 'Una categoría tuya, con los campos que tú le pongas.',
-                        addSummaryHidden_one: 'Una tuya, o la recomendada que ocultaste.',
-                        addSummaryHidden_other: 'Una tuya, o una de las {{count}} recomendadas que ocultaste.',
                         hiddenHeading: 'Recomendadas que ocultaste',
                         show: 'Volver a mostrarla',
                         showNamed: 'Volver a mostrar {{name}}',
                         newName: 'Nombre de una categoría nueva',
-                        newNameHelper: 'Una categoría tuya tiene los campos que tú le pongas.',
-                        newNamePlaceholder: 'Oficio, Historia, Inventario…',
                         create: 'Crear categoría',
                         suggested: 'Sugeridas',
                         yours: 'tuya',
-                        fields_one: '{{count}} campo',
-                        fields_other: '{{count}} campos',
-                        noFields: 'Sin campos',
                         name: 'Nombre de la categoría',
                         nameRequired: 'Una categoría necesita un nombre.',
                         keepsName: 'Sigue llamándose «{{name}}» hasta que elijas otro.',
@@ -4038,7 +3992,6 @@ export const es = {
                         useExample: 'Usar ejemplo',
                         useExampleTitle: 'Copia el ejemplo en el campo para editarlo',
                         remove: 'Quitar {{label}}',
-                        selectPlaceholder: 'Selecciona…',
                     },
                     fieldPalette: {
                         addLabel: 'Agregar un campo',
@@ -4056,7 +4009,6 @@ export const es = {
                         label: 'Disparadores:',
                         helper: 'Palabras clave que invocan esta tarjeta a la escena cuando se mencionan en el chat de aventura. Presiona Enter o coma para agregar.',
                         placeholder: 'ej. mago, ruinas antiguas, el rey…',
-                        removeTrigger: 'Quitar disparador',
                     },
                     triggerHints: {
                         broad: '‘{{trigger}}’ se activará en casi todas las escenas — prueba con un nombre o una frase distintiva.',
@@ -4091,10 +4043,8 @@ export const es = {
                         },
                     },
                     aiGenerate: {
-                        title: 'Generar con IA',
                         prompt: 'Describe el {{noun}} que tienes en mente y deja que la IA lo redacte — puedes refinarlo después.',
                         placeholder: 'Describe el {{noun}}…',
-                        generate: 'Generar {{label}}',
                         generating: 'Generando…',
                         busyNote: 'Puedes cancelar la espera local, pero el backend aún podría terminar y guardar el {{noun}}. Reintentar usa la misma clave para evitar duplicados.',
                         validation: {
@@ -4205,6 +4155,7 @@ export const es = {
                         setAsDefault: 'Definir como predeterminado',
                         currentDefault: 'Predeterminado actual',
                         viewFullSize: 'Ver a tamaño completo',
+                        removeFromCard: 'Quitar de la tarjeta',
                         deleteImage: 'Eliminar imagen',
                         downloadTheme: 'Descargar tema',
                         deleteTheme: 'Eliminar tema',
@@ -4291,7 +4242,6 @@ export const es = {
                             deleteBusy: 'Esa conversación aún está procesando un mensaje. Inténtalo de nuevo en breve.',
                             unavailable: 'Este asistente está desactivado en este servidor.',
                             stale: 'La versión guardada cambió mientras el asistente trabajaba. Recarga para continuar.',
-                            unsaved: 'Este editor tiene cambios que no están en la versión guardada. Guárdalos y vuelve a intentarlo: el asistente edita la versión guardada.',
                             invalid: 'El asistente no pudo convertir eso en un cambio válido, así que no se guardó nada. Inténtalo de nuevo o reformula la solicitud.',
                             requestInvalid: 'El asistente no pudo aceptar esta solicitud tal como se envió. Revisa lo que está abierto en el editor y vuelve a intentarlo.',
                             targetMismatch: 'Esta conversación ya no coincide con lo que está abierto en el editor. Revisa la conversación o inicia una nueva.',
@@ -4328,11 +4278,6 @@ export const es = {
                             balance: 'Equilibrar los efectos',
                             addLore: 'Agregar trasfondo de origen',
                         },
-                        lorebook: {
-                            createNew: 'Crear un lorebook nuevo',
-                            addEntries: 'Agregar entradas faltantes',
-                            tightenKeys: 'Afinar las claves de activación',
-                        },
                     },
                 },
                 character: {
@@ -4340,12 +4285,8 @@ export const es = {
                         badgePlaceholder: 'Agrega una raza…',
                         unnamed: 'Personaje sin nombre',
                     },
-                    createTitle: 'Crear personaje',
                     editTitle: 'Editar personaje',
-                    create: 'Crear',
                     untitled: 'Personaje sin título',
-                    galleryHeading: '¿Quién entra a la luz de las velas?',
-                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     validation: {
                         nameRequired: 'El nombre es obligatorio.',
                         descriptionRequired: 'Hace falta una descripción para crear la tarjeta.',
@@ -4354,12 +4295,6 @@ export const es = {
                     },
                     entry: {
                         blankHint: 'Abre la vista esencial: nombre y descripción.',
-                    },
-                    essentials: {
-                        title: 'Lo esencial',
-                        enough: 'Con nombre y descripción ya puedes crearlo y empezar a chatear. Lo demás es opcional y puede esperar.',
-                        enoughPersona: 'Con nombre y descripción ya puedes crearla y usarla en tus chats. Lo demás es opcional y puede esperar.',
-                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
                     },
                     depth: {
                         next: {
@@ -4375,15 +4310,11 @@ export const es = {
                         rows: {
                             media: {
                                 title: 'Retrato y tema',
-                                description: 'Su raza, un retrato y un tema musical.',
                                 portrait: 'retrato',
                                 theme: 'tema musical',
                             },
                             chat: {
                                 title: 'Ajustes de chat',
-                                description: 'Cuál de tus personas abre un chat uno a uno con este personaje.',
-                                descriptionPersona: 'Si tus chats usan esta persona por defecto.',
-                                isDefault: 'Tu persona por defecto',
                             },
                             traits_one: '{{count}} rasgo',
                             traits_other: '{{count}} rasgos',
@@ -4402,7 +4333,6 @@ export const es = {
                         updateFailed: 'No se pudo actualizar tu personaje. Inténtalo de nuevo.',
                     },
                     quickAddStats: 'Agregar atributos rápido',
-                    attributeGroups: 'Grupos de atributos',
                     statPresets: {
                         strength: 'Fuerza',
                         agility: 'Agilidad',
@@ -4418,9 +4348,7 @@ export const es = {
                     role: {
                         label: 'Rol de la tarjeta',
                         characterTitle: 'Personaje de IA',
-                        characterSubtitle: 'Reparto y objetivo de chat',
                         personaTitle: 'Persona del usuario',
-                        personaSubtitle: 'Identidad del jugador',
                         useAsDefaultPersona: 'Usar como persona predeterminada',
                         defaultPersonaLabel: 'Persona predeterminada para chat 1:1',
                         defaultPersonaHelper: 'Se usa solo cuando inicia un nuevo chat uno a uno desde esta tarjeta de personaje.',
@@ -4430,16 +4358,12 @@ export const es = {
                     },
                     fieldsForm: {
                         nameLabel: 'Nombre',
-                        nameTooltip: 'El nombre que la IA y todas las demás tarjetas usan para reconocerlo.',
                         namePlaceholder: 'ej. Lyra Emberwind',
                         raceLabel: 'Raza / Especie',
                         raceTooltip: 'Define cómo la IA imagina su cuerpo, longevidad e instintos — elige una o inventa la tuya.',
                         racePlaceholder: 'ej. Elfo, Humano, Constructo',
                         descriptionLabel: 'Descripción',
-                        descriptionTooltip: 'La IA lee esto en cada turno — mezcla la apariencia con cómo actúa y qué quiere, no solo el aspecto.',
-                        greetingLabel: 'Saludo',
                         greetingTooltipPersona: 'Rara vez necesario para personas — solo se usa si esta persona abre un chat.',
-                        greetingTooltip: 'Su primera línea cuando se abre un chat uno a uno — define la voz, el ritmo y qué tan audaces serán las respuestas.',
                         directionLabelPersona: 'Cómo debe tratarte la IA',
                         directionLabel: 'Dirección de rol',
                         directionTooltipPersona: 'Instrucciones permanentes sobre cómo la historia maneja a tu personaje.',
@@ -4591,6 +4515,23 @@ export const es = {
                         },
                     },
                     options: {
+                        raceName: {
+                            human: 'Humano',
+                            elf: 'Elfo',
+                            dwarf: 'Enano',
+                            halfling: 'Mediano',
+                            orc: 'Orco',
+                            goblin: 'Goblin',
+                            tiefling: 'Tiefling',
+                            dragonkin: 'Dracónido',
+                            fae: 'Feérico',
+                            vampire: 'Vampiro',
+                            shapeshifter: 'Cambiaformas',
+                            undead: 'No muerto',
+                            android: 'Androide o constructo',
+                            alien: 'Alienígena',
+                            spirit: 'Espíritu',
+                        },
                         race: {
                             human: 'Adaptables y ambiciosos; presentes en cada mesa y cada guerra.',
                             elf: 'Longevos y elegantes, con recuerdos más antiguos que los reinos.',
@@ -4608,6 +4549,20 @@ export const es = {
                             alien: 'Un visitante de biología no terrenal y etiqueta aún más extraña.',
                             spirit: 'Una presencia sin cuerpo, atada a un lugar, objeto o promesa.',
                         },
+                        archetypeName: {
+                            companion: 'Compañero',
+                            mentor: 'Mentor',
+                            guardian: 'Guardián',
+                            trickster: 'Embaucador',
+                            rival: 'Rival',
+                            villain: 'Villano',
+                            rogue: 'Pícaro',
+                            sage: 'Sabio',
+                            innocent: 'Inocente',
+                            leader: 'Líder',
+                            outcast: 'Paria',
+                            wildcard: 'Comodín',
+                        },
                         archetype: {
                             companion: 'Presencia leal al lado del jugador; comparte el camino y el riesgo.',
                             mentor: 'Enseña, advierte y oculta exactamente una cosa crucial.',
@@ -4621,6 +4576,20 @@ export const es = {
                             leader: 'Manda a otros; sus órdenes dan forma a la escena.',
                             outcast: 'Vive fuera de las murallas; conoce los caminos que nadie más conoce.',
                             wildcard: 'Impredecible por diseño; leal a una lógica toda suya.',
+                        },
+                        speechName: {
+                            gruffWarm: 'Áspera pero cálida',
+                            menacinglyPolite: 'Cortés hasta dar miedo',
+                            playfulTeasing: 'Juguetona y burlona',
+                            formalArchaic: 'Formal y arcaica',
+                            scholarly: 'Erudita',
+                            poetic: 'Poética',
+                            terse: 'Lacónica',
+                            streetSharp: 'Callejera y afilada',
+                            warmRambling: 'Cálida y llena de rodeos',
+                            coldPrecise: 'Fría y precisa',
+                            shyHalting: 'Tímida y entrecortada',
+                            theatrical: 'Teatral',
                         },
                         speech: {
                             gruffWarm: 'Frases cortas, bordes ásperos, centro suave.',
@@ -4665,13 +4634,9 @@ export const es = {
                     },
                 },
                 adventure: {
-                    createTitle: 'Crear aventura',
                     untitledFallback: 'Aventura sin título',
                     editTitle: 'Editar aventura',
-                    create: 'Crear',
                     untitled: 'Aventura sin título',
-                    galleryHeading: '¿Qué historia empieza esta noche?',
-                    gallerySubheading: 'Descríbela en una frase y la IA escribe la aventura, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     objectivesCategory: {
                         description: 'Metas que persiguen los jugadores — principal, oculta o personal.',
                     },
@@ -4683,11 +4648,6 @@ export const es = {
                     },
                     entry: {
                         blankHint: 'Abre la vista esencial: premisa y nombre.',
-                    },
-                    essentials: {
-                        title: 'Lo esencial',
-                        enough: 'Con la premisa ya puedes crearla y empezar a jugar: el nombre se propone a partir de ella. Lo demás es opcional y puede esperar.',
-                        editing: 'La premisa que la IA lee primero y el nombre con que se conoce la aventura. Lo demás es opcional.',
                     },
                     qualityHint: {
                         noPremise: 'Esta aventura no tiene premisa. La IA la lee primero, así que agrega una cuando puedas.',
@@ -4706,12 +4666,9 @@ export const es = {
                         rows: {
                             who: {
                                 title: 'Quién participa',
-                                description: 'El reparto, quién es el jugador y el mundo donde ocurre.',
-                                playingAs: 'tú como {{name}}',
                             },
                             media: {
                                 title: 'Portada y tema',
-                                description: 'Una imagen de portada y un tema musical.',
                                 cover: 'portada',
                                 theme: 'tema musical',
                             },
@@ -4873,9 +4830,7 @@ export const es = {
                     },
                     fieldsForm: {
                         premiseLabel: 'Premisa',
-                        premiseTooltip: 'El gancho en una o dos frases — lo primero que lee la IA para montar toda la escena.',
                         nameLabel: 'Nombre',
-                        nameTooltip: 'El título con que la aventura aparece en tus listas y se inicia.',
                         nameProposed: 'Propuesto desde la premisa. Cámbialo cuando quieras.',
                         namePlaceholder: 'Se propone desde la premisa',
                         triggersLabel: 'Disparadores',
@@ -4883,6 +4838,16 @@ export const es = {
                         triggersPlaceholder: 'ej. atraco, la corte de la serpiente, el puerto…',
                     },
                     options: {
+                        stakesName: {
+                            life: 'Una vida que pende de un hilo',
+                            community: 'La supervivencia de una comunidad',
+                            secret: 'Un secreto peligroso',
+                            power: 'El poder cambia de manos',
+                            soul: 'Un alma o un vínculo',
+                            honor: 'El honor personal',
+                            freedom: 'La libertad de alguien',
+                            world: 'El mundo entero',
+                        },
                         stakes: {
                             life: 'Una sola vida depende del desenlace.',
                             community: 'Un pueblo, una tripulación o una familia podrían caer.',
@@ -4893,6 +4858,15 @@ export const es = {
                             freedom: 'Alguien queda libre — o sigue encerrado.',
                             world: 'El destino del mundo entero depende de esto.',
                         },
+                        clockName: {
+                            dawn: 'Plazo hasta el amanecer',
+                            threeDays: 'Tres días',
+                            festival: 'El festival termina',
+                            pursuers: 'Perseguidores cada vez más cerca',
+                            supplies: 'Las provisiones se acaban',
+                            ritual: 'El ritual avanza',
+                            verdict: 'Se acerca un veredicto',
+                        },
                         clock: {
                             dawn: 'Todo debe resolverse antes del amanecer.',
                             threeDays: 'Tres días, y después será demasiado tarde.',
@@ -4901,6 +4875,17 @@ export const es = {
                             supplies: 'La comida, el combustible o el tiempo se agotan.',
                             ritual: 'Un ritual avanza hacia su consumación.',
                             verdict: 'Está por dictarse un veredicto.',
+                        },
+                        toneName: {
+                            heroic: 'Heroico',
+                            grim: 'Sombrío',
+                            eerie: 'Inquietante',
+                            cozy: 'Acogedor',
+                            mischievous: 'Pícaro',
+                            romantic: 'Romántico',
+                            epic: 'Épico',
+                            noir: 'Novela negra',
+                            whimsical: 'Fantasioso',
                         },
                         tone: {
                             heroic: 'Audaz, luminoso y digno de aplaudir.',
@@ -4913,10 +4898,21 @@ export const es = {
                             noir: 'Humo, sombra y ninguna respuesta limpia.',
                             whimsical: 'Maravillas extrañas y una lógica desenfadada.',
                         },
+                        pacingName: {
+                            slowBurn: 'A fuego lento',
+                            steady: 'Sostenido',
+                            breakneck: 'Trepidante',
+                        },
                         pacing: {
                             slowBurn: 'Deja que la tensión crezca antes de estallar.',
                             steady: 'Un ritmo medido y constante.',
                             breakneck: 'Presión implacable, escena tras escena.',
+                        },
+                        narrationName: {
+                            cinematic: 'Cinematográfica',
+                            literary: 'Literaria',
+                            sparse: 'Sobria',
+                            conversational: 'Conversacional',
                         },
                         narration: {
                             cinematic: 'Vívida, como una cámara, escena por escena.',
@@ -4945,12 +4941,8 @@ export const es = {
                     },
                 },
                 world: {
-                    createTitle: 'Crear mundo',
                     editTitle: 'Editar mundo',
-                    create: 'Crear',
                     untitled: 'Mundo sin título',
-                    galleryHeading: '¿Dónde transcurre la historia?',
-                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     placeTypeMirror: 'El tipo de lugar que describe esta ambientación.',
                     secretHint: 'Una verdad oculta pega más fuerte con una condición de revelación — di cómo podrían descubrirla los jugadores.',
                     validation: {
@@ -4961,11 +4953,6 @@ export const es = {
                     },
                     entry: {
                         blankHint: 'Abre la vista esencial: nombre y descripción.',
-                    },
-                    essentials: {
-                        title: 'Lo esencial',
-                        enough: 'Con nombre y descripción ya puedes crearlo y ambientar historias en él. Lo demás es opcional y puede esperar.',
-                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
                     },
                     qualityHint: {
                         noDescription: 'Esta tarjeta no tiene descripción. La IA la lee en cada turno, así que agrega una cuando puedas.',
@@ -4984,7 +4971,6 @@ export const es = {
                         rows: {
                             media: {
                                 title: 'Retrato y tema',
-                                description: 'Una imagen del lugar y un tema musical.',
                                 portrait: 'imagen',
                                 theme: 'tema musical',
                             },
@@ -5111,24 +5097,32 @@ export const es = {
                     },
                     fieldsForm: {
                         nameLabel: 'Nombre',
-                        nameTooltip: 'El nombre que la IA y todas las demás tarjetas usan para reconocer este lugar.',
                         namePlaceholder: 'ej. La Costa Ahogada',
                         placeTypeLabel: 'Tipo de lugar',
-                        placeTypeTooltip: 'Qué tan grande es este lugar — un mundo entero, una ciudad, un solo punto emblemático.',
                         customPlaceTypeLabel: 'Tipo de lugar personalizado',
                         customPlaceTypePlaceholder: 'ej. provincia, archipiélago, estación',
                         customPlaceTypeTooltip: 'Nombra el tipo de lugar con tus palabras. Si lo dejas vacío, se guarda como «World».',
                         genreLabel: 'Género / vibra',
-                        genreTooltip: 'El género que marca el ánimo — la IA se apoya en él para teñir cada escena.',
                         genrePlaceholder: 'ej. Alta fantasía, Terror gótico',
                         descriptionLabel: 'Descripción',
-                        descriptionTooltip: 'La IA lee esto en cada turno — mezcla qué es este lugar con cómo se siente estar ahí.',
                         triggersLabel: 'Disparadores',
                         triggersHelper: 'Cuando alguna de estas palabras aparece en el chat, este mundo entra a la escena.',
                         triggersPlaceholder: 'ej. el puerto, la corte de la marea, la niebla…',
                     },
                     options: {
+                        placeTypeName: {
+                            world: 'Mundo',
+                            place: 'Lugar',
+                            continent: 'Continente',
+                            country: 'País',
+                            region: 'Región',
+                            city: 'Ciudad',
+                            settlement: 'Pueblo o asentamiento',
+                            landmark: 'Lugar emblemático',
+                            plane: 'Plano',
+                        },
                         placeType: {
+                            none: 'Sin elegir',
                             customLabel: 'Personalizado…',
                             custom: 'Nombra tu propio tipo de lugar.',
                             world: 'Un mundo o reino entero.',
@@ -5157,6 +5151,23 @@ export const es = {
                                 politicalIntrigue: 'Poder, tramas y alianzas susurradas.',
                                 cozy: 'Cálido, de pocas tensiones y suavemente mágico.',
                             },
+                        },
+                        genreName: {
+                            highFantasy: 'Alta fantasía',
+                            darkFantasy: 'Fantasía oscura',
+                            gothicHorror: 'Terror gótico',
+                            cosmicHorror: 'Terror cósmico',
+                            sciFi: 'Ciencia ficción',
+                            cyberpunk: 'Ciberpunk',
+                            steampunk: 'Steampunk',
+                            solarpunk: 'Solarpunk',
+                            postApocalyptic: 'Postapocalíptico',
+                            urbanFantasy: 'Fantasía urbana',
+                            historical: 'Histórico',
+                            mythic: 'Mítico',
+                            fairyTale: 'Cuento de hadas',
+                            politicalIntrigue: 'Intriga política',
+                            cozy: 'Acogedor',
                         },
                         genre: {
                             highFantasy: 'Magia grandiosa, reinos antiguos, bien y mal claros.',
@@ -5200,12 +5211,8 @@ export const es = {
                         badgePlaceholder: 'Agrega un tipo de objeto…',
                         unnamed: 'Objeto sin nombre',
                     },
-                    createTitle: 'Crear objeto',
                     editTitle: 'Editar objeto',
-                    create: 'Crear',
                     untitled: 'Objeto sin título',
-                    galleryHeading: '¿Qué objeto entra a la historia?',
-                    gallerySubheading: 'Descríbelo en una frase y la IA escribe la tarjeta, o empiézala tú. Cada campo es tuyo para cambiarlo.',
                     effectsHint: 'Los efectos poderosos lucen mejor con un límite — agrega un requisito, una limitación o un costo para que nunca se sienta gratis.',
                     secretHint: 'Una verdad oculta pega más fuerte con una condición de revelación — di cómo podrían descubrirla los jugadores.',
                     validation: {
@@ -5216,11 +5223,6 @@ export const es = {
                     },
                     entry: {
                         blankHint: 'Abre la vista esencial: nombre y descripción.',
-                    },
-                    essentials: {
-                        title: 'Lo esencial',
-                        enough: 'Con nombre y descripción ya puedes crearlo y llevarlo a una historia. Lo demás es opcional y puede esperar.',
-                        editing: 'El nombre y la descripción que la IA lee en cada turno. Lo demás es opcional.',
                     },
                     qualityHint: {
                         noDescription: 'Esta tarjeta no tiene descripción. La IA la lee en cada turno, así que agrega una cuando puedas.',
@@ -5239,7 +5241,6 @@ export const es = {
                         rows: {
                             media: {
                                 title: 'Retrato y tema',
-                                description: 'Una imagen del objeto y un tema musical.',
                                 portrait: 'imagen',
                                 theme: 'tema musical',
                             },
@@ -5332,19 +5333,15 @@ export const es = {
                     },
                     fieldsForm: {
                         nameLabel: 'Nombre',
-                        nameTooltip: 'El nombre que la IA y todas las demás tarjetas usan para reconocerlo.',
                         namePlaceholder: 'ej. Brújula de luz de luna',
                         aliasLabel: 'Alias',
                         aliasTooltip: 'Otro nombre por el que se le conoce — apodo, título o nombre de la calle.',
                         aliasPlaceholder: 'ej. La Campana del Mentiroso',
                         typeLabel: 'Tipo',
-                        typeTooltip: 'Qué clase de objeto es — define cómo lo maneja la IA.',
                         typePlaceholder: 'ej. Reliquia, Llave, Herramienta',
                         rarityLabel: 'Rareza',
-                        rarityTooltip: 'Qué tan raro o cargado está — fija las expectativas sobre su poder.',
                         rarityPlaceholder: 'ej. Común, Raro, Maldito',
                         descriptionLabel: 'Descripción',
-                        descriptionTooltip: 'La IA lee esto en cada turno — mezcla cómo se ve con cómo se siente sostenerlo.',
                         effectsLabel: 'Efectos',
                         effectsPlaceholder: 'Lo que hace cuando funciona…',
                         effectsHelper: 'Un efecto por línea — lo que de verdad hace en juego.',
@@ -5368,6 +5365,22 @@ export const es = {
                         triggersPlaceholder: 'ej. la campana, la llave de plata, la reliquia…',
                     },
                     options: {
+                        typeName: {
+                            weapon: 'Arma',
+                            armor: 'Armadura o prenda',
+                            tool: 'Herramienta',
+                            key: 'Llave',
+                            clue: 'Pista',
+                            relic: 'Reliquia',
+                            consumable: 'Consumible',
+                            book: 'Libro o documento',
+                            device: 'Dispositivo',
+                            container: 'Contenedor',
+                            vehicle: 'Vehículo',
+                            trinket: 'Baratija',
+                            instrument: 'Instrumento',
+                            prop: 'Utilería',
+                        },
                         type: {
                             weapon: 'Hecho para herir, amenazar o defender.',
                             armor: 'Se viste para protección o presencia.',
@@ -5384,6 +5397,16 @@ export const es = {
                             instrument: 'Hace música — o magia a través de ella.',
                             prop: 'Decorado con un papel que cumplir.',
                         },
+                        rarityName: {
+                            common: 'Común',
+                            uncommon: 'Poco común',
+                            rare: 'Raro',
+                            legendary: 'Legendario',
+                            unique: 'Único',
+                            cursed: 'Maldito',
+                            sacred: 'Sagrado',
+                            forbidden: 'Prohibido',
+                        },
                         rarity: {
                             common: 'Abundante y sin nada de especial.',
                             uncommon: 'Un escalón por encima de lo común.',
@@ -5393,6 +5416,20 @@ export const es = {
                             cursed: 'Poderoso, y cobra algo a cambio.',
                             sacred: 'Sagrado, bendito o apartado.',
                             forbidden: 'Prohibido, peligroso o tabú de portar.',
+                        },
+                        conditionName: {
+                            intact: 'Intacto',
+                            carried: 'En manos de alguien',
+                            equipped: 'Equipado',
+                            hidden: 'Escondido',
+                            lockedAway: 'Bajo llave',
+                            damaged: 'Dañado',
+                            spent: 'Gastado',
+                            depleted: 'Sin poder',
+                            attuned: 'Sintonizado',
+                            cursed: 'Maldito',
+                            awakened: 'Despierto',
+                            missing: 'Desaparecido',
                         },
                         condition: {
                             intact: 'Entero y listo para usarse.',

@@ -144,6 +144,33 @@ describe('app tool transport', () => {
         await expect(api.decideMcpOperation(row, true, false)).rejects.toMatchObject({ status: 502 })
     })
 
+    it('asks for the changes of one document, and refuses an answer about any other', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const change = {
+            preparation_id: 'prep', group: 'cards_edit', action: 'patch', review_hash: 'c'.repeat(64), state: 'pending',
+            target: { kind: 'character', id: 'lyra' }, changes: [{ field: 'name', before: 'Lyra', after: 'Lira' }],
+        }
+        fetchMock.mockResolvedValueOnce(json({ operations: [change] }))
+            .mockResolvedValueOnce(json({ operations: [change, { ...change, preparation_id: 'other', target: { kind: 'world', id: 'sea' } }] }))
+        expect((await api.listMcpOperations(undefined, undefined, { targetId: 'lyra' })).operations).toHaveLength(1)
+        expect(fetchMock.mock.calls[0][0]).toContain('operations?target_id=lyra')
+        await expect(api.listMcpOperations(undefined, undefined, { targetId: 'lyra' })).rejects.toMatchObject({ status: 502 })
+    })
+
+    it('names the operations to keep only when the author leaves some out', async () => {
+        const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
+        const change = {
+            preparation_id: 'harbor', group: 'lorebooks_edit', action: 'propose', state: 'pending', target: { kind: 'lorebook', id: 'book' },
+            review_hash: 'c'.repeat(64), changes: [{ op: 'delete', id: 'wreck', title: 'Wreck', before: {}, after: null }, { field: 'name', before: 'A', after: 'B' }],
+        }
+        fetchMock.mockImplementation(async () => json({ preparation_id: 'harbor', group: 'lorebooks_edit', state: 'committed', receipt: { book_id: 'book' } }))
+        expect(await api.decideMcpOperation(change as never, true, false, [1])).toBe('saved')
+        expect(await api.decideMcpOperation(change as never, true, true)).toBe('saved')
+        const [part, whole] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+        expect(part).toEqual({ group: 'lorebooks_edit', review_hash: change.review_hash, approve: true, confirm_deletions: false, operation_ids: [1] })
+        expect(whole).not.toHaveProperty('operation_ids')
+    })
+
     it('refuses contradictory deletion and image summaries before they can offer approval', async () => {
         const api = apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
         const collection = {
@@ -628,5 +655,38 @@ describe('assistant conversation routes', () => {
         fetchMock.mockResolvedValueOnce(json({ conversations: [] }))
         await apiService.listAssistantConversations({ kind: 'card', card_type: 'item' })
         expect(fetchMock).toHaveBeenCalledOnce()
+    })
+})
+
+describe('a card turn that proposes', () => {
+    const changes = [{ field: 'description', before: '', after: 'A quiet harbour.' }]
+
+    it('accepts a proposal only on a card turn, with each field once', () => {
+        const proposing = (proposal: unknown, kind: AssistantKind = 'card') => verifyAssistantTurn({ ...turn(kind), proposal }, kind, 2, requestId)
+        expect(proposing({ changes })).toBe(true)
+        expect(proposing({ changes: [] })).toBe(true)
+        expect(proposing({ changes }, 'lorebook')).toBe(false)
+        expect(proposing({ changes: [...changes, ...changes] })).toBe(false)
+        expect(proposing({ changes: [{ field: 'description', after: 'x' }] })).toBe(false)
+        expect(proposing({ changes, target_id: 'card-1' })).toBe(false)
+        expect(proposing(null)).toBe(false)
+    })
+
+    it('hands the proposal over with the final event', async () => {
+        const saved = { ...turn('card'), proposal: { changes } }
+        fetchMock.mockResolvedValueOnce(sse(saved))
+        const events: { type: string }[] = []
+        await send('card', vi.fn((event: { type: string }) => events.push(event)))
+        expect(events[events.length - 1]).toMatchObject({ type: 'final', proposal: { changes } })
+    })
+
+    it('gives a conversation the card its document was saved as', async () => {
+        const conversation = assistantConversationFixture('card', { card_id: 'card-1' })
+        fetchMock.mockResolvedValueOnce(json({ conversation, target: { id: 'card-1' }, target_cas: { revision: '1', content_hash: 'a'.repeat(64) } }))
+        await expect(apiService.bindAssistantConversation<'card'>(2, { kind: 'card', card_type: 'world', card_id: 'card-1' })).resolves.toMatchObject({ conversation })
+        const [url, request] = fetchMock.mock.calls[0]
+        expect(url).toBe('https://api.test.invalid/assistant/conversations/2/target')
+        expect(request.method).toBe('PUT')
+        expect(JSON.parse(request.body)).toEqual({ kind: 'card', card_type: 'world', card_id: 'card-1' })
     })
 })

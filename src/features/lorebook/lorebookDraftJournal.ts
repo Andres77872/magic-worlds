@@ -34,6 +34,8 @@ interface Checkpoint {
     conversationId: number | null
     selectedId?: string
     chipInputs: Record<string, string>
+    /** What the copilot did and said about this draft. It checks its own copy when it takes it back. */
+    copilot?: unknown
 }
 
 function read(scope: string | null, key: string | null): Checkpoint | null {

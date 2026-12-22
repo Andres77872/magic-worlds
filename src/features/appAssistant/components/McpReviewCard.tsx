@@ -5,8 +5,13 @@ import { Check, ChevronDown, Clock3, FileText, Image, Save, TriangleAlert, X } f
 import { ApiError, type ApiService } from '@/infrastructure/api'
 import { resourceReview, studioReview, type ResourceReview } from '@/infrastructure/api/appAssistantToolsContract'
 import { PendingImage } from '@/features/charaStudio/StudioImports'
+import { CardChangeList } from '@/features/creation/review/CardChangeList'
+import type { LabelledCard } from '@/features/creation/review/cardLabels'
+import { LorebookChangeList, lorebookWords } from '@/features/lorebook/components/LorebookChangeList'
+import type { LorebookChange } from '@/features/lorebook/lorebookChanges'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
-import { Badge, Button, Callout, Icon, SwitchRow, cx } from '@/ui/primitives'
+import { ChangeComparison, ChangedValue } from '@/ui/components/common/ChangeComparison'
+import { Badge, Button, Callout, Icon, Switch, SwitchRow, cx } from '@/ui/primitives'
 import { mcpIntentKey } from '../toolCatalog'
 import { McpIntent, McpReviewJson, McpReviewStatus } from './McpReviewSummary'
 
@@ -71,31 +76,59 @@ function ResourceText({ api, item }: { api: Pick<ApiService, 'getMcpResourcePrev
     </div>
 }
 
-function Impact({ item }: { item: McpOperation }) {
+/** Which operations of a lorebook change the author keeps. Without it the change is taken whole. */
+interface Keeping {
+    excluded: readonly number[]
+    disabled: boolean
+    onChange: (index: number, keep: boolean) => void
+}
+
+/** The change read as the editor would show it: what was there, and what there will be. */
+function Comparison({ item, keeping }: { item: McpOperation; keeping?: Keeping }) {
+    const { t } = useTranslation()
+    if (item.group === 'cards_edit') {
+        return <CardChangeList kind={item.target.kind as LabelledCard} changes={item.changes} created={!item.target.id} />
+    }
+    if (item.group === 'lorebooks_edit') {
+        const words = lorebookWords(t)
+        const nameOf = (change: LorebookChange) => [
+            change.op ? change.title?.trim() || t('copilot.lorebook.untitled') : '',
+            change.op === 'add' || change.op === 'delete' ? '' : words.field(change.field ?? ''),
+        ].filter(Boolean).join(' · ')
+        return <LorebookChangeList changes={item.changes as LorebookChange[]} detail={keeping && ((change, index) => (
+            <label className="mt-1 inline-flex min-h-9 cursor-pointer items-center gap-2 font-ui text-caption text-parchment-200">
+                <Switch size="sm" disabled={keeping.disabled} checked={!keeping.excluded.includes(index)}
+                    aria-label={`${t('lorebookStudio.review.include')}: ${nameOf(change)}`}
+                    onChange={keep => keeping.onChange(index, keep)} />
+                {t('lorebookStudio.review.include')}
+            </label>
+        ))} />
+    }
+    const fields = item.changes.filter(change => change.field && !change.op)
+    if (item.group !== 'collections_edit' || fields.length === 0) return null
+    return <ChangeComparison changes={fields.map(change => ({
+        id: change.field!,
+        label: t('copilot.changes.fields.' + change.field, { defaultValue: change.field }),
+        ...(item.target.id ? { before: <ChangedValue value={change.before} /> } : {}),
+        after: <ChangedValue value={change.after} />,
+    }))} />
+}
+
+function Impact({ item, keeping }: { item: McpOperation; keeping?: Keeping }) {
     const { t } = useTranslation()
     const image = studioReview(item)
     const resource = resourceReview(item)
     const effect = item.group === 'cards_edit' ? (item.target.id ? 'draft' : 'created')
         : item.group === 'lorebooks_edit' ? (item.target.id ? 'lorebookDraft' : 'newLorebook')
         : resource ? 'newResource' : 'organizes'
-    const fields = [...new Set(item.changes.flatMap(c => c.field && !c.op ? [c.field] : []))]
-    const entries = item.changes.filter(change => change.op)
-    const fieldLabel = (key: string) => {
-        const name = key.replace(/^settings\./, '')
-        if (name === 'position' || name === 'role') return t(prefix + name)
-        const source = item.group === 'lorebooks_edit' ? 'assistantChat.review.' : 'streamFields.'
-        return t(source + name, { defaultValue: key })
-    }
     if (item.action === 'delete') return null
     return <div className="space-y-2 text-sm text-parchment-200">
         <p>{image ? t('charaStudio.imports.help') : t(prefix + effect)}</p>
         {resource && <ResourceSummary resource={resource} />}
-        {!image && !resource && fields.length > 0 && <p className="wrap-anywhere">
-            <span className="font-semibold text-parchment-100">{t(prefix + 'fields')}</span>{' '}
-            {fields.map(fieldLabel).join(', ')}
-        </p>}
-        {entries.length > 0 && item.group !== 'collections_edit' && <ul className="space-y-1.5">
-            {entries.map((change, index) => {
+        {keeping && <p>{t(prefix + 'partial')}</p>}
+        {!image && !resource && <Comparison item={item} keeping={keeping} />}
+        {item.group === 'collection_members_edit' && <ul className="space-y-1.5">
+            {item.changes.map((change, index) => {
                 const before = change.before as { card?: unknown; collection?: unknown } | null
                 const after = change.after as { card?: unknown; collection?: unknown } | null
                 const name = change.title ?? after?.card ?? before?.card
@@ -108,7 +141,6 @@ function Impact({ item }: { item: McpOperation }) {
                     {places.length > 0 && <span className="text-parchment-300">
                         {t(prefix + (change.op === 'add' ? 'to' : 'from'))} <bdi>{places.join(' → ')}</bdi>
                     </span>}
-                    {change.op === 'update' && change.field && <span>{fieldLabel(change.field)}</span>}
                 </li>
             })}
         </ul>}
@@ -139,17 +171,23 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
     const [confirmed, setConfirmed] = useState(false)
     const [preview, setPreview] = useState(false)
     const [submitting, setSubmitting] = useState(false)
+    const [excluded, setExcluded] = useState<readonly number[]>([])
     const image = studioReview(item)
     const approved = item.state === 'approved'
-    const deletions = item.changes.filter(c => c.op === 'delete').length
+    // An approved change already covers all of it.
+    const divisible = item.group === 'lorebooks_edit' && !approved && item.changes.length > 1
+    const kept = item.changes.flatMap((_, index) => excluded.includes(index) ? [] : [index])
+    const partial = kept.length < item.changes.length
+    const deletions = kept.filter(index => item.changes[index].op === 'delete').length
     const blocked = disabled || submitting || !!error
     const decide = async (approve: boolean) => {
         // An approved change already carries its confirmation. Approving it again only saves it.
-        if (blocked || approve && !approved && deletions > 0 && !confirmed) return
+        if (blocked || approve && (kept.length === 0 || !approved && deletions > 0 && !confirmed)) return
         setSubmitting(true)
         onBusy(true)
         try {
-            const next = await api.decideMcpOperation(item, approve, approve && confirmed)
+            const next = approve && partial ? await api.decideMcpOperation(item, true, confirmed, kept)
+                : await api.decideMcpOperation(item, approve, approve && confirmed)
             onDecision(next)
         } catch (cause) {
             // A review can stay open while its change is saved from the app or another tab.
@@ -168,12 +206,18 @@ function ReviewDetails({ api, item, disabled, onBusy, onDecision, error, onError
             iconLeft={<Icon icon={X} size={16} className="hidden sm:block" />}
             onClick={() => void decide(false)}>{t(prefix + (approved ? 'withdraw' : 'reject'))}</Button>
         <Button variant={deletions ? 'danger' : 'primary'} size="sm" className="min-h-11"
-            disabled={blocked || !approved && deletions > 0 && !confirmed}
+            disabled={blocked || kept.length === 0 || !approved && deletions > 0 && !confirmed}
             iconLeft={<Icon icon={approved ? Save : Check} size={16} className="hidden sm:block" />}
-            onClick={() => void decide(true)}>{t(prefix + (approved ? 'saveNow' : 'approve'))}</Button>
+            onClick={() => void decide(true)}>{t(prefix + (approved ? 'saveNow' : partial ? 'approvePart' : 'approve'))}</Button>
     </div>
     return <div className="mt-3 space-y-3 border-t border-line pt-3">
-        <Impact item={item} />
+        <Impact item={item} keeping={divisible ? {
+            excluded, disabled: blocked,
+            onChange: (index, keep) => {
+                setConfirmed(false)
+                setExcluded(prev => keep ? prev.filter(i => i !== index) : [...prev, index])
+            },
+        } : undefined} />
         {image && <div className="space-y-2">
             <Button variant="secondary" size="sm" aria-expanded={preview} className="min-h-11 max-w-full"
                 iconLeft={<Icon icon={Image} size={16} />} onClick={() => setPreview(!preview)}>

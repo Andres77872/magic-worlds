@@ -88,7 +88,7 @@ import type { OperatorCatalog, PublicationReview, ReviewRequest } from '@/shared
 import { verifyOperatorCatalog, verifyPublicationReview } from './builtinAdminContract'
 import { verifyImageCatalog, verifyImageProfileList, verifyPlatformConnections, verifyVoiceSelections } from './builtinSelectionContract'
 import { verifyThemeSongJob, verifyThemeSongList, verifyThemeSongModelList, verifyUserThemeSongList } from './themeSongContract'
-import { verifyCardGeneration } from './cardContract'
+import { verifyOpenCard } from './cardContract'
 import {
     canonicalInitialCollectionIds,
     isCopyRequestId,
@@ -292,6 +292,8 @@ import type {
     AssistantConversationListResponse,
     AssistantConversationResponse,
     AssistantConversationScope,
+    AssistantCardType,
+    AssistantDocumentKind,
     AssistantKind,
     AssistantLlmFeature,
     AssistantRequestOptions,
@@ -309,14 +311,7 @@ import type {
     LorebookResource,
     LorebookTargetKind,
 } from '../../shared/types/lorebook.types'
-import type {
-    AdventureTemplateCardResponse,
-    AiCardRequestOptions,
-    AiCardGeneratedResult,
-    CharacterCardResponse,
-    ItemCardResponse,
-    WorldCardResponse,
-} from '../../shared/types/aiCard.types'
+import type { AiCardRequestOptions, AiOpenCard, AiOpenForm, CharacterCardResponse } from '../../shared/types/aiCard.types'
 import type {
     CardCloneResponse,
     CardShareLinkResponse,
@@ -1773,22 +1768,24 @@ class ApiService {
         }
     }
 
-    private assertAiCardSynchronousContract(value: unknown, requestId?: string): void {
-        if (!verifyCardGeneration(value, requestId, this.workspaceScope?.workspaceId)) {
+    private assertOpenCardContract(value: unknown, requestId?: string): void {
+        if (!verifyOpenCard(value, requestId)) {
             throw new ApiError(502, 'Card generation returned an invalid execution result.', {
                 category: 'upstream_contract', code: 'card_execution_contract', retryable: false,
             })
         }
     }
 
-    private async generateCard<T>(endpoint: string, description: string, options: AiCardRequestOptions): Promise<AiCardGeneratedResult<T>> {
+    /** The card goes back to the author's open form: nothing reaches the library. */
+    private async generateCard(endpoint: string, description: string, form: AiOpenForm, options: AiCardRequestOptions): Promise<AiOpenCard> {
         const owner = authSession.getSnapshot()
         const requestOptions = { ...options, requestId: options.requestId || this.createClientId('mw-ai-card-req'),
             idempotencyKey: options.idempotencyKey || this.createClientId('mw-ai-card-idem') }
         return this.withLlmIntent('card_generation', requestOptions.requestId, options.llm, options.signal, async (llm) => {
             try {
-                const body = { description: description.trim(), llm }
-                return await this.streamGeneratedResult<AiCardGeneratedResult<T>>(`${endpoint}/stream`, body, 'card', requestOptions)
+                const body = { description: description.trim(), llm, save: false, current: form.current, locale: form.locale,
+                    ...(form.sources?.length ? { sources: form.sources } : {}) }
+                return await this.streamGeneratedResult<AiOpenCard>(`${endpoint}/stream`, body, 'card', requestOptions)
             } catch (error) {
                 this.assertCurrentOwner(owner)
                 if (error instanceof ApiError && error.category !== 'timeout'
@@ -3233,12 +3230,13 @@ class ApiService {
         })
     }
 
-    /**
-     * Generate + persist a new character from a description via the AI endpoint.
-     * The backend creates the card and returns it.
-     */
-    async createCharacterAI(description: string, options: AiCardRequestOptions = {}): Promise<AiCardGeneratedResult<CharacterCardResponse>> {
-        return this.generateCard<CharacterCardResponse>('/characters/ai', description, options)
+    /** Write a whole card for an open form: it streams in and comes back, and nothing is saved. */
+    async writeOpenCard(cardType: AssistantCardType, description: string, form: AiOpenForm, options: AiCardRequestOptions = {}): Promise<AiOpenCard> {
+        assertContentTypeFeatureEnabled(cardType)
+        const paths: Record<AssistantCardType, string> = {
+            character: '/characters', world: '/worlds', item: '/items', adventure_template: '/adventure-templates',
+        }
+        return this.generateCard(`${paths[cardType]}/ai`, description, form, options)
     }
 
     /** Select one owned persona as the account default. */
@@ -3520,14 +3518,6 @@ class ApiService {
     }
 
     /**
-     * Generate + persist a new world from a description via the AI endpoint.
-     * The backend creates the card and returns it.
-     */
-    async createWorldAI(description: string, options: AiCardRequestOptions = {}): Promise<AiCardGeneratedResult<WorldCardResponse>> {
-        return this.generateCard<WorldCardResponse>('/worlds/ai', description, options)
-    }
-
-    /**
      * Create a new item/object
      */
     async createItem(itemData: any): Promise<any> {
@@ -3539,13 +3529,6 @@ class ApiService {
             },
             body: stripCardBodyOrganization(itemData)
         })
-    }
-
-    /**
-     * Generate + persist a new item/object from a description via the AI endpoint.
-     */
-    async createItemAI(description: string, options: AiCardRequestOptions = {}): Promise<AiCardGeneratedResult<ItemCardResponse>> {
-        return this.generateCard<ItemCardResponse>('/items/ai', description, options)
     }
 
     /** Build the shared list query string; `q` searches name/alias/triggers server-side. */
@@ -4697,6 +4680,7 @@ class ApiService {
         }
     }
 
+    /** `card` and `open_card` both end with a card: the first is in the library, the second only in the reply. */
     private async streamGeneratedResult<T>(endpoint: string, body: unknown, resultKey: 'card' | null, options: TextGenerationOptions & { idempotencyKey?: string }): Promise<T> {
         const owner = authSession.getSnapshot()
         options = { ...options, requestId: options.requestId || this.createClientId('mw-generation'),
@@ -4707,10 +4691,10 @@ class ApiService {
             await this.authenticatedStream(endpoint, body, (event: SseEvent) => {
                 if (event.type === 'final') {
                     const candidate = resultKey ? event[resultKey] : event.generation
-                    if (!candidate || typeof candidate !== 'object' || typeof (candidate as { id?: unknown }).id !== 'string') {
+                    if (!candidate || typeof candidate !== 'object' || (!resultKey && typeof (candidate as { id?: unknown }).id !== 'string')) {
                         throw new StreamContractError('The stream returned an invalid saved result.')
                     }
-                    if (resultKey) this.assertAiCardSynchronousContract(candidate, options.requestId)
+                    if (resultKey) this.assertOpenCardContract(candidate, options.requestId)
                     if (resultKey) result = candidate as T
                     else {
                         const saved: Record<string, unknown> = { ...event }
@@ -4751,7 +4735,7 @@ class ApiService {
                     this.assertCurrentOwner(owner)
                     if (options.signal?.aborted && !stopped) throw error
                     if (recovered?.status === 'completed' && recovered.card && recovered.request_id === options.requestId) {
-                        this.assertAiCardSynchronousContract(recovered.card, options.requestId)
+                        this.assertOpenCardContract(recovered.card, options.requestId)
                         return recovered.card
                     }
                     if (!recovered || recovered.recovery_required || !['admitted', 'running'].includes(recovered.status)) break
@@ -4935,15 +4919,6 @@ class ApiService {
         })
     }
 
-    /**
-     * Generate + persist a new adventure template from a description via the AI
-     * endpoint. The backend creates the card and returns it.
-     */
-    async createAdventureTemplateAI(description: string, options: AiCardRequestOptions = {}): Promise<AiCardGeneratedResult<AdventureTemplateCardResponse>> {
-        assertFeatureEnabled('adventures')
-        return this.generateCard<AdventureTemplateCardResponse>('/adventure-templates/ai', description, options)
-    }
-
     // --- Assistants (/assistant/conversations) ---------------------------------
     async listLorebookProposals(conversationId: number, signal?: AbortSignal): Promise<LorebookProposal[]> {
         this.assertLorebooksEnabled()
@@ -5013,11 +4988,12 @@ class ApiService {
     }
 
     async listMcpOperations(signal?: AbortSignal, cursor?: string, {
-        studioCardId, pendingOnly, preparationId,
-    }: { studioCardId?: string; pendingOnly?: boolean; preparationId?: string } = {}): Promise<McpOperationPage> {
+        studioCardId, pendingOnly, preparationId, targetId,
+    }: { studioCardId?: string; pendingOnly?: boolean; preparationId?: string; targetId?: string } = {}): Promise<McpOperationPage> {
         const params = new URLSearchParams()
         if (cursor) params.set('cursor', cursor)
         if (studioCardId) params.set('studio_card_id', studioCardId)
+        if (targetId) params.set('target_id', targetId)
         if (pendingOnly) params.set('pending_only', 'true')
         if (preparationId) params.set('preparation_id', preparationId)
         const query = params.size ? '?' + params.toString() : ''
@@ -5026,6 +5002,8 @@ class ApiService {
         const next = data?.next_cursor ?? null
         if (!Array.isArray(data?.operations) || !data.operations.every(isMcpOperation)
             || studioCardId && !data.operations.every(op => op.target.id === studioCardId && studioReview(op))
+            // An older server ignores the filter: its answer is about other documents too.
+            || targetId && !data.operations.every(op => op.target.id === targetId)
             || pendingOnly && data.operations.some(op => op.state !== 'pending')
             || preparationId && (next !== null || data.operations.length > 1 || data.operations.some(op => op.preparation_id !== preparationId))
             || (next !== null && (typeof next !== 'string' || !next || next === cursor)))
@@ -5076,11 +5054,12 @@ class ApiService {
      * `null` once rejected. A server that predates this only records the approval and
      * returns the change, which still waits for its app to apply it.
      */
-    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean): Promise<McpOperation | 'saved' | null> {
+    /** `keep`: the operations of a lorebook change to save, by their position in it, when the author does not take them all. */
+    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean, keep?: readonly number[]): Promise<McpOperation | 'saved' | null> {
         const data = await this.authenticatedRequest<{ preparation_id: string; state: string; group?: string; receipt?: unknown }>(
             '/assistant/mcp/operations/' + encodeURIComponent(operation.preparation_id) + '/decision', this.getStoredToken(),
             { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
-                approve, confirm_deletions: confirmDeletions } as unknown as BodyInit })
+                approve, confirm_deletions: confirmDeletions, ...(keep ? { operation_ids: keep } : {}) } as unknown as BodyInit })
         const saved = approve && data?.state === 'committed'
         if (data?.preparation_id !== operation.preparation_id
             || !saved && data.state !== (approve ? 'approved' : 'cancelled')
@@ -5206,6 +5185,23 @@ class ApiService {
         })
         if(!verifyNovelAssistantPreview(value,conversationId,index,body.source,body.refinement??null,body.preset??null))throw new ApiError(502,'Invalid novel assistant turn preview.',{code:'novel_assistant_preview_contract',retryable:false})
         return value
+    }
+
+    /**
+     * Give a conversation that began over an unsaved document the one it was saved
+     * as, so the chat goes on over it. Naming the same document again changes nothing.
+     */
+    async bindAssistantConversation<K extends AssistantDocumentKind>(
+        conversationId: number,
+        target: K extends 'card' ? { kind: 'card'; card_type: AssistantCardType; card_id: string } : { kind: 'lorebook'; lorebook_id: string },
+        options: AssistantRequestOptions = {},
+    ): Promise<Omit<AssistantConversationResponse<K>, 'messages'>> {
+        this.assertAssistantKindEnabled(target.kind)
+        return this.authenticatedRequest(`/assistant/conversations/${conversationId}/target`, this.getStoredToken(), {
+            method: 'PUT',
+            body: target as unknown as BodyInit,
+            ...this.assistantRequestOptions(options),
+        })
     }
 
     async deleteAssistantConversation(kind: AssistantKind, conversationId: number, options: AssistantRequestOptions = {}): Promise<void> {

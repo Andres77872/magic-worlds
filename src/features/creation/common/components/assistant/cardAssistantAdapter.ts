@@ -3,6 +3,26 @@ import type { AssistantAdapter } from './assistantModel'
 import { stripCardBodyOrganization } from '@/infrastructure/api/workspaceContract'
 import { suggestionFromMessage } from '@/features/charaStudio/studioModel'
 
+const withoutPlaceType = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutPlaceType)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+            .filter(([key]) => key !== 'place_type' && key !== 'placeType')
+            .map(([key, child]) => [key, withoutPlaceType(child)]),
+    )
+}
+
+/**
+ * The card on the author's screen as the model reads it. Organization is
+ * server-owned read metadata, so what is sent is content only. What the form
+ * left out (`undefined`) goes as absent.
+ */
+export function openCardDocument(card: Record<string, unknown>): Record<string, unknown> {
+    const document = stripCardBodyOrganization(withoutPlaceType(card) as Record<string, unknown>) as Record<string, unknown>
+    return Object.fromEntries(Object.entries(document).filter(([, value]) => value !== undefined))
+}
+
 /** Current-card input is optional, but when present the backend requires a saved id. */
 function normalizedCurrentCard(
     card: Record<string, unknown>,
@@ -11,17 +31,7 @@ function normalizedCurrentCard(
     savedCard: AssistantCardDocument | null,
 ): Record<string, unknown> | null {
     if (!cardId) return null
-    const clean = (value: unknown): unknown => {
-        if (Array.isArray(value)) return value.map(clean)
-        if (!value || typeof value !== 'object') return value
-        return Object.fromEntries(
-            Object.entries(value as Record<string, unknown>)
-                .filter(([key]) => key !== 'place_type' && key !== 'placeType')
-                .map(([key, child]) => [key, clean(child)]),
-        )
-    }
-    // Organization is server-owned read metadata; model input stays content-only.
-    const result: Record<string, unknown> = { ...stripCardBodyOrganization(clean(card) as Record<string, unknown>), id: cardId }
+    const result: Record<string, unknown> = { ...openCardDocument(card), id: cardId }
     if (cardType === 'adventure_template') {
         // The form leaves out what is not chosen; the server reads the scene as a whole,
         // so an adventure without a protagonist, cast or world says so explicitly.
@@ -51,18 +61,29 @@ function normalizedCurrentCard(
 }
 
 /**
- * The card creators' copilot. A draft form talks to an unbound conversation
- * (`current: null`); once the card is saved, each turn sends the live form plus
- * the saved revision so the server can refuse edits made elsewhere meanwhile.
+ * The card creators' copilot. In an editor each turn proposes: it sends the form as
+ * it is on screen, saved or not, and the reply comes back for that form. Chara
+ * Studio keeps the turns that save: a draft talks to an unbound conversation
+ * (`current: null`) and a saved card sends its live form. Whenever the
+ * conversation is bound, the saved revision goes along, so the server refuses a
+ * turn over a card that was changed elsewhere meanwhile.
  */
 export const cardAssistantAdapter: AssistantAdapter<'card'> = {
     kind: 'card',
     lifecycle: 'panel',
     scope: (binding) => ({ kind: 'card', card_type: binding.cardType, ...(binding.targetId ? { card_id: binding.targetId } : {}) }),
     title: (binding) => binding.title,
-    turnBody: (binding, message, bound) => {
+    turnBody: (binding, message, bound, ask) => {
         const visual = binding.cardType === 'character' && (binding.visualStudio || suggestionFromMessage(message))
             ? { visual_studio: true as const } : {}
+        if (binding.propose) return {
+            kind: 'card', message, card_type: binding.cardType, apply: 'propose',
+            current: openCardDocument(binding.current),
+            ...visual,
+            ...(ask ? { ask } : {}),
+            ...(binding.sources?.length ? { sources: binding.sources } : {}),
+            ...(bound ? { expected_revision: bound.cas.revision, expected_content_hash: bound.cas.content_hash } : {}),
+        }
         return bound ? {
             kind: 'card',
             message,

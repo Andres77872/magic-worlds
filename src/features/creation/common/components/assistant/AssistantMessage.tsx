@@ -1,14 +1,34 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Sparkles } from 'lucide-react'
 import { CopyTextButton } from '@/ui/components'
 import { Badge, Icon } from '@/ui/primitives'
 import { formatApiTime } from '@/utils/time'
 import { formatAppliedChange } from './appliedActions'
+import { AssistantBubble } from './AssistantBubble'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import type { AssistantTurn } from './assistantModel'
 
 function turnTime(value?: string): string {
     return formatApiTime(value)
+}
+
+/** The same turn beside an editor: a bubble, with what the reply did in the form under its text. */
+export function AssistantMessageBubble({ turn, footer }: { turn: AssistantTurn; footer?: ReactNode }) {
+    const { t } = useTranslation()
+    const { message, isStreaming, isInterrupted } = turn
+    const copyText = !isStreaming && message.content ? message.content : undefined
+    if (message.role === 'user') {
+        return <AssistantBubble from="author" copyText={copyText}><span className="whitespace-pre-wrap">{message.content}</span></AssistantBubble>
+    }
+    const failed = message.status === 'failed'
+    return (
+        <AssistantBubble from="copilot" copyText={copyText}>
+            <AssistantMarkdown compact content={message.content} isStreaming={isStreaming} />
+            {isInterrupted && <p className="mt-1.5 text-caption italic text-parchment-300">{t(failed ? 'streaming.interrupted' : 'creation.common.assistant.stopped')}</p>}
+            {!isStreaming && !isInterrupted && !failed && footer}
+        </AssistantBubble>
+    )
 }
 
 /** One visible chat turn: ember bubble for the user, literary prose + change chips for the assistant. */

@@ -8,15 +8,19 @@ import { NavigationContext } from '@/app/providers/NavigationProvider'
 import { ApiStatusContext } from '@/app/providers/apiStatusContext'
 import { BackgroundTasksContext } from '@/app/providers/backgroundTasksContext'
 import { FloatingWindowsProvider } from '@/app/providers/FloatingWindowsProvider'
-import { apiService } from '@/infrastructure/api'
+import { apiService, NOTIFICATIONS_CHANGED_EVENT } from '@/infrastructure/api'
+import { authSession } from '@/infrastructure/api/authSession'
 import type { Item, Story, StoryCardRef, StoryGeneration } from '@/shared'
+import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { characters, worlds, templates } from '@/ui/components/lists/fixtures'
 import { blankEntryDraft, normalizeLorebook } from '@/features/lorebook/lorebookTransforms'
 import { normalizeLorebookResource } from '@/features/lorebook/lorebookResources'
 import characterArtwork from '@/assets/marketing/features/characters.webp'
+import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
+import { copilotScript, loreScript } from './copilotScript'
 
-export type AuditState = 'populated' | 'empty' | 'error' | 'loading' | 'draft' | 'historical' | 'persona'
+export type AuditState = 'populated' | 'empty' | 'error' | 'loading' | 'draft' | 'historical' | 'persona' | 'waiting'
 export const noop = () => {}
 const done = async () => {}
 export const auditItem: Item = { id: 'item-fixture', name: 'The compass of lost things', type: 'relic', rarity: 'rare', description: 'Its needle points toward the last thing its bearer cannot bear to lose.', effects: [], requirements: [], limitations: [] }
@@ -46,12 +50,40 @@ function fixtureCardBody(cardType: unknown): Record<string, unknown> {
     return { ...characters[0] }
 }
 
+/** A change a connected app has waiting on the open document. Approving it writes the draft the editor reads next. */
+function waitingChange(route: string | undefined, saved: Record<string, unknown>) {
+    const kind = route === 'adventure' ? 'adventure_template' : route ?? 'character'
+    const before = String(saved.description ?? '')
+    const after = { description: `${before} The light has been fading since the last full moon.` }
+    const change = {
+        preparation_id: 'waiting-fixture', group: kind === 'lorebook' ? 'lorebooks_edit' : 'cards_edit', action: 'patch', state: 'pending', review_hash: 'c'.repeat(64),
+        title: String(saved.name), target: { kind, id: String(saved.id) },
+        changes: [kind === 'lorebook' ? { op: 'set', field: 'description', before, after: after.description } : { field: 'description', before, after: after.description }],
+    } as unknown as McpOperation
+    let approved = false
+    return {
+        listMcpOperations: async () => ({ operations: approved ? [] : [change], next_cursor: null }),
+        decideMcpOperation: async (_change: McpOperation, approve: boolean) => {
+            approved = approve
+            window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
+            return approve ? 'saved' : 'rejected'
+        },
+        draft: () => approved ? after : {},
+    }
+}
+
 /** Storybook beforeEach installs mocks before child effects run; cleanup restores every method. */
-export function installAuthoringApi(state: AuditState = 'populated') {
+export function installAuthoringApi(state: AuditState = 'populated', route?: string) {
     const service = apiService as unknown as Record<string, unknown>
     const originals = new Map<string, { value: unknown; own: boolean }>()
-    const replacements: Record<string, (...args: unknown[]) => Promise<unknown>> = {
-        getCardDraft: async (cardType) => ({ ...fixtureCardBody(cardType), ...(cardType === 'character' ? { role: state === 'persona' ? 'persona' : 'character' } : {}), is_draft: state === 'draft', latest_version_number: 3, based_on_version_number: 3 }),
+    // One copilot answers in the card editors and another in the lorebook studio; each route opens only its own.
+    const lorebook = { ...auditLorebook, metadata: {}, writeStamp: 'a'.repeat(64), isDraft: false, hasDraft: false, ...(state === 'empty' ? { entries: [] } : {}) }
+    const waiting = waitingChange(route, route === 'lorebook' ? { ...lorebook } : fixtureCardBody(route === 'adventure' ? 'adventure_template' : route))
+    const replacements: Record<string, (...args: never[]) => Promise<unknown>> = {
+        ...copilotScript(),
+        ...(route === 'lorebook' ? { ...loreScript(lorebook), getLorebookDraft: async () => ({ ...lorebook, ...waiting.draft() }) } : {}),
+        ...(state === 'waiting' ? { listMcpOperations: waiting.listMcpOperations, decideMcpOperation: waiting.decideMcpOperation } : {}),
+        getCardDraft: async (cardType) => ({ ...fixtureCardBody(cardType), ...waiting.draft(), ...(cardType === 'character' ? { role: state === 'persona' ? 'persona' : 'character' } : {}), is_draft: state === 'draft', latest_version_number: 3, based_on_version_number: 3, draft_stamp: 'fixture' }),
         getCardVersion: async (cardType) => ({ ...fixtureCardBody(cardType), is_historical: true, viewing_version_number: 2 }),
         getPublishedBody: async (cardType) => fixtureCardBody(cardType),
         getCardUsage: async () => ({ sessions: 2, stories: 1 }),
@@ -79,7 +111,10 @@ export function installAuthoringApi(state: AuditState = 'populated') {
             ? state === 'loading' ? () => new Promise(() => {}) : state === 'error' ? async () => { throw new Error('This preview could not load. Try again.')} : replacements[key]
             : async () => { throw new Error('This action is disabled in the visual audit preview.') }
     }
+    // Connected apps are part of the assistant, which an account has to have.
+    if (state === 'waiting') setTestFeatureFlags({ appAssistant: true })
     return () => {
+        if (state === 'waiting') authSession.continueSignedOut()
         for (const [key, original] of originals) {
             if (original.own) service[key] = original.value
             else delete service[key]

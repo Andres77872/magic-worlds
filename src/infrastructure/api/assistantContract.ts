@@ -1,7 +1,7 @@
 import { validCompactCredit } from './creditsContract'
 import { verifyNovelAssistantRecord } from './novelAssistantContract'
 import { isAppAssistantRun } from './appAssistantToolsContract'
-import type { AssistantKind, AssistantTurnResponse } from '@/shared/types/assistant.types'
+import type { AssistantKind, AssistantProposalChange, AssistantTurnResponse } from '@/shared/types/assistant.types'
 import { isLlmResolutionSource } from '@/shared/types/llm.types'
 import { hasValidOptionalOrganization, isOrganizationWarnings } from './workspaceContract'
 
@@ -17,6 +17,14 @@ const conversationFields = new Set(['conversation_id', 'user_id', 'project_hash'
 const coreFields = ['request_id', 'llm_execution', 'conversation', 'user_message', 'assistant_message', 'messages']
 const documentFields = ['tool_message', 'target', 'target_cas', 'applied_actions']
 
+/** A card turn's proposal: each field once, with what it held and what it would hold. */
+export function isCardProposal(value: unknown): value is { changes: AssistantProposalChange[] } {
+    return object(value) && Object.keys(value).join() === 'changes' && Array.isArray(value.changes)
+        && value.changes.every((change) => object(change) && Object.keys(change).sort().join() === 'after,before,field'
+            && typeof change.field === 'string' && !!change.field)
+        && new Set(value.changes.map((change) => (change as AssistantProposalChange).field)).size === value.changes.length
+}
+
 /**
  * Shape check for one completed turn (the `final` event and turn reconciliation).
  * Every kind ends with the user message and its completed reply; the document
@@ -28,6 +36,11 @@ export function verifyAssistantTurn<K extends AssistantKind>(value: unknown, kin
     // Workspace R1: a card turn also reports `organization_warnings` (initial collections removed before it finished).
     const warned = kind === 'card' && object(value) && 'organization_warnings' in value
     const fields = [...(document ? [...coreFields, ...documentFields] : coreFields), ...(warned ? ['organization_warnings'] : [])]
+    // Only a card turn that proposes carries what it would change.
+    if (kind === 'card' && object(value) && 'proposal' in value) {
+        if (!isCardProposal(value.proposal)) return false
+        fields.push('proposal')
+    }
     if (object(value) && 'credit_receipt' in value) {
         if (!validCompactCredit(value.credit_receipt)) return false
         fields.push('credit_receipt')

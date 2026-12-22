@@ -2,14 +2,17 @@
  * World guided-field registry — built for scene-setting. The `(group, key)`
  * bindings are the round-trip contract with saved cards: do not rename.
  *
- * Option `value`s and `(group, key)` bindings are the saved-card data contract
- * and are never localized; option `description`s, field labels/helpers, and
- * section copy resolve through the threaded `t`.
+ * The bindings are never localized. Everything the author reads resolves through
+ * the threaded `t`, and so do the genre suggestions: genre is free text, and a card
+ * keeps the name it was given in the author's language (`fieldSuggestions`). The
+ * kind of place is the exception: the card stores one of a fixed set of values and
+ * the screen shows its name (`worldPlaceTypeLabel`).
  */
 import { CloudMoon, Crown, Flame, KeyRound, Map, Tags } from 'lucide-react'
 import type { TFunction } from 'i18next'
-import type { SelectOption } from '@/ui/primitives'
-import { CUSTOM_WORLD_PLACE_TYPE, WORLD_PLACE_TYPE_OPTIONS } from '@/shared'
+import type { SelectOption, SuggestOption } from '@/ui/primitives'
+import { CUSTOM_WORLD_PLACE_TYPE, worldPlaceTypeOptions } from '@/shared'
+import { fieldSuggestions } from '../common/engine/fieldSuggestions'
 import type { CardFieldDefinition, GuidedSectionDefinition } from '../common/engine'
 
 /** The stored Setting / Place type category binding. The `group`/`key` are
@@ -36,38 +39,27 @@ const PLACE_TYPE_DESCRIPTION_KEYS: Record<string, string> = {
     plane: 'creation.world.options.placeType.plane',
 }
 
-/** Existing shared place types, enriched with per-option example descriptions. */
+/** The shared kinds of place with an example of each, after the option of not choosing one. */
 export function getPlaceTypeSelectOptions(t: TFunction): SelectOption[] {
     return [
-        ...WORLD_PLACE_TYPE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: option.label,
+        { value: '', label: t('creation.world.options.placeType.none') },
+        ...worldPlaceTypeOptions().map((option) => ({
+            ...option,
             description: PLACE_TYPE_DESCRIPTION_KEYS[option.value] ? t(PLACE_TYPE_DESCRIPTION_KEYS[option.value]) : undefined,
         })),
         { value: CUSTOM_WORLD_PLACE_TYPE, label: t('creation.world.options.placeType.customLabel'), description: t('creation.world.options.placeType.custom') },
     ]
 }
 
-const GENRE_OPTION_DEFS: { value: string; descriptionKey: string }[] = [
-    { value: 'High Fantasy', descriptionKey: 'creation.world.options.genre.highFantasy' },
-    { value: 'Dark Fantasy', descriptionKey: 'creation.world.options.genre.darkFantasy' },
-    { value: 'Gothic Horror', descriptionKey: 'creation.world.options.genre.gothicHorror' },
-    { value: 'Cosmic Horror', descriptionKey: 'creation.world.options.genre.cosmicHorror' },
-    { value: 'Sci-Fi', descriptionKey: 'creation.world.options.genre.sciFi' },
-    { value: 'Cyberpunk', descriptionKey: 'creation.world.options.genre.cyberpunk' },
-    { value: 'Steampunk', descriptionKey: 'creation.world.options.genre.steampunk' },
-    { value: 'Solarpunk', descriptionKey: 'creation.world.options.genre.solarpunk' },
-    { value: 'Post-Apocalyptic', descriptionKey: 'creation.world.options.genre.postApocalyptic' },
-    { value: 'Urban Fantasy', descriptionKey: 'creation.world.options.genre.urbanFantasy' },
-    { value: 'Historical', descriptionKey: 'creation.world.options.genre.historical' },
-    { value: 'Mythic', descriptionKey: 'creation.world.options.genre.mythic' },
-    { value: 'Fairy Tale', descriptionKey: 'creation.world.options.genre.fairyTale' },
-    { value: 'Political Intrigue', descriptionKey: 'creation.world.options.genre.politicalIntrigue' },
-    { value: 'Cozy', descriptionKey: 'creation.world.options.genre.cozy' },
+/** What the genre list suggests, in order; `creation.world.options` names and explains them. */
+const GENRES = [
+    'highFantasy', 'darkFantasy', 'gothicHorror', 'cosmicHorror', 'sciFi', 'cyberpunk', 'steampunk',
+    'solarpunk', 'postApocalyptic', 'urbanFantasy', 'historical', 'mythic', 'fairyTale',
+    'politicalIntrigue', 'cozy',
 ]
 
-export function getGenreOptions(t: TFunction): SelectOption[] {
-    return GENRE_OPTION_DEFS.map((def) => ({ value: def.value, label: def.value, description: t(def.descriptionKey) }))
+export function getGenreOptions(t: TFunction): SuggestOption[] {
+    return fieldSuggestions(t, 'creation.world.options.genre', GENRES)
 }
 
 const SENSORY = 'Sensory'
@@ -102,7 +94,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.sights.label'),
             helper: t('creation.world.fields.sights.helper'),
             input: 'text',
-            exampleHint: 'Bridges of ship-timber; bell towers leaning over green water.',
+            exampleHint: t('creatorAids.examples.world.sights'),
             defaultActive: true,
             binding: bind(SENSORY, 'Sights', t),
         },
@@ -111,7 +103,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.sounds.label'),
             helper: t('creation.world.fields.sounds.helper'),
             input: 'text',
-            exampleHint: 'Fog bells, gull-cry, oars in the dark.',
+            exampleHint: t('creatorAids.examples.world.sounds'),
             defaultActive: true,
             binding: bind(SENSORY, 'Sounds', t),
         },
@@ -120,7 +112,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.smells.label'),
             helper: t('creation.world.fields.smells.helper'),
             input: 'text',
-            exampleHint: 'Salt, tar, kelp drying on rooftops.',
+            exampleHint: t('creatorAids.examples.world.smells'),
             binding: bind(SENSORY, 'Smells & Air', t),
         },
         {
@@ -128,7 +120,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.weather.label'),
             helper: t('creation.world.fields.weather.helper'),
             input: 'text',
-            exampleHint: 'Fog until noon; bruised-gold evenings; storms arrive unannounced.',
+            exampleHint: t('creatorAids.examples.world.weather'),
             binding: bind(SENSORY, 'Weather & Light', t),
         },
         {
@@ -136,7 +128,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.ruling.label'),
             helper: t('creation.world.fields.ruling.helper'),
             input: 'text',
-            exampleHint: 'The Tidecourt — judges who rule from a barge that never docks.',
+            exampleHint: t('creatorAids.examples.world.ruling'),
             defaultActive: true,
             binding: bind(FACTIONS, 'Ruling Power', t),
         },
@@ -145,7 +137,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.rival.label'),
             helper: t('creation.world.fields.rival.helper'),
             input: 'text',
-            exampleHint: 'The Saltborn Guild, who own every ferry and every secret carried on one.',
+            exampleHint: t('creatorAids.examples.world.rival'),
             defaultActive: true,
             binding: bind(FACTIONS, 'Rival Power', t),
         },
@@ -154,7 +146,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.wildcard.label'),
             helper: t('creation.world.fields.wildcard.helper'),
             input: 'text',
-            exampleHint: 'The Bellkeepers, a silent order that answers only to the fog.',
+            exampleHint: t('creatorAids.examples.world.wildcard'),
             binding: bind(FACTIONS, 'Wildcard', t),
         },
         {
@@ -162,7 +154,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.active.label'),
             helper: t('creation.world.fields.active.helper'),
             input: 'text',
-            exampleHint: 'Three islands have stopped paying the tide-tax, and the Tidecourt barge is sailing toward them.',
+            exampleHint: t('creatorAids.examples.world.active'),
             defaultActive: true,
             binding: bind(CONFLICT, 'Active Conflict', t),
         },
@@ -171,7 +163,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.scarcity.label'),
             helper: t('creation.world.fields.scarcity.helper'),
             input: 'text',
-            exampleHint: 'Fresh water; it rains plenty, but the cisterns belong to the Guild.',
+            exampleHint: t('creatorAids.examples.world.scarcity'),
             binding: bind(CONFLICT, 'Scarcity', t),
         },
         {
@@ -179,7 +171,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.changing.label'),
             helper: t('creation.world.fields.changing.helper'),
             input: 'text',
-            exampleHint: 'The fog comes earlier each day, and this year it whispers.',
+            exampleHint: t('creatorAids.examples.world.changing'),
             binding: bind(CONFLICT, "What's Changing", t),
         },
         {
@@ -187,7 +179,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.truth.label'),
             helper: t('creation.world.fields.truth.helper'),
             input: 'text',
-            exampleHint: "The islands aren't sinking — something beneath is pulling them down, gently, on purpose.",
+            exampleHint: t('creatorAids.examples.world.truth'),
             binding: bind(SECRETS, 'Hidden Truth', t),
         },
         {
@@ -195,7 +187,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.who.label'),
             helper: t('creation.world.fields.who.helper'),
             input: 'text',
-            exampleHint: 'The oldest Bellkeeper, and one drowned ferryman who still talks.',
+            exampleHint: t('creatorAids.examples.world.who'),
             binding: bind(SECRETS, 'Who Knows', t),
         },
         {
@@ -203,7 +195,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.reveal.label'),
             helper: t('creation.world.fields.reveal.helper'),
             input: 'text',
-            exampleHint: 'If anyone dives beneath the Ninth Isle, or rings a fog bell underwater.',
+            exampleHint: t('creatorAids.examples.world.reveal'),
             binding: bind(SECRETS, 'Reveal Condition', t),
         },
         {
@@ -211,7 +203,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.todo.label'),
             helper: t('creation.world.fields.todo.helper'),
             input: 'text',
-            exampleHint: 'Bid for ferry routes, dive old ruins between tides, carry messages no one else will.',
+            exampleHint: t('creatorAids.examples.world.todo'),
             defaultActive: true,
             binding: bind(SCENES, 'Things to Do', t),
         },
@@ -220,7 +212,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.landmarks.label'),
             helper: t('creation.world.fields.landmarks.helper'),
             input: 'text',
-            exampleHint: "The Tidecourt barge; the Drowned Cathedral; the Ninth Isle's silent bell.",
+            exampleHint: t('creatorAids.examples.world.landmarks'),
             binding: bind(SCENES, 'Landmarks', t),
         },
         {
@@ -228,7 +220,7 @@ export function getWorldFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.world.fields.dangers.label'),
             helper: t('creation.world.fields.dangers.helper'),
             input: 'text',
-            exampleHint: 'Riptide alleys at tide-turn; bell-fog that returns ships empty.',
+            exampleHint: t('creatorAids.examples.world.dangers'),
             binding: bind(SCENES, 'Dangers', t),
         },
     ]

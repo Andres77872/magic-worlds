@@ -6,6 +6,9 @@
  * A notice about the entry shows under the field it is about, with the fix when there is one. Between the
  * keywords and the folded row, a line from the chat tells whether this entry would activate on it; that test
  * reads and never writes, so it stays usable when the workspace is read-only.
+ *
+ * The copilot writes the text of an empty entry and shortens one that is there. A shorter version waits in the
+ * text's place until the author takes it or not.
  */
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,10 +19,12 @@ import { Button, Chip, Disclosure, Icon, Input, Select, Switch, Textarea, cx, ty
 import { TriggersField } from '@/features/creation/common/components'
 import { ReadOnlyFieldset } from '@/features/creation/common/components/ReadOnlyFieldset'
 import { WorkspaceMenu } from '@/features/creation/common/components/WorkspaceBar'
+import { CopilotButton, PendingBlock, TextDiff, UndoLink, WrittenMark } from '@/features/creation/common/copilot/copilotParts'
 import { EntryActivationTest } from './EntryActivationTest'
+import type { EntryCopilot } from '../copilot/useLoreCopilot'
 import { noticeSlot, type EntrySections, type NoticeSlot } from '../entryNotices'
 import { suggestKeysFromTitle } from '../keySuggestions'
-import { estimateTokens } from '../lorebookTransforms'
+import { shownTokens } from '../lorebookTransforms'
 import { ENTRY_TYPE_OPTIONS, INSERTION_POSITION_OPTIONS, SELECTIVE_LOGIC_OPTIONS } from '../lorebookCopy'
 
 interface LoreEntryEditorProps {
@@ -39,16 +44,21 @@ interface LoreEntryEditorProps {
     /** Which folded rows are open. The owner keeps it when the rows should stay as they are from one entry to the next. */
     sections?: EntrySections
     onSections?: (sections: EntrySections) => void
+    /** The copilot in this entry's text. */
+    copilot?: EntryCopilot
+    /** The id of the text box, for whoever takes the author to it. */
+    textId?: string
 }
 
 const CLOSED: EntrySections = { options: false, experts: false }
 
 export function LoreEntryEditor({
     entry, onChange, onDelete, onDuplicate, test, readOnly = false, triggerInput, inherited, onInherit, issues = [], sections, onSections,
+    copilot, textId,
 }: LoreEntryEditorProps) {
     const { t } = useTranslation()
     const id = useId()
-    const contentId = `${id}-content`
+    const contentId = textId ?? `${id}-content`
     const keysId = `${id}-keys`
     const [ownSections, setOwnSections] = useState(CLOSED)
     const open = sections ?? ownSections
@@ -146,6 +156,23 @@ export function LoreEntryEditor({
         const first = slots.flatMap(notices)[0]
         return first && <Notice issue={first} quiet={untouched} inline />
     }
+    const contentLabel = t('lorebookStudio.entryEditor.fields.content.label')
+    const waiting = copilot?.waiting
+    /** The version that waits goes away under the focus, which returns to the text. */
+    const settle = (act: () => void) => () => {
+        act()
+        requestAnimationFrame(() => document.getElementById(contentId)?.focus())
+    }
+    const pending = copilot && waiting && (
+        <PendingBlock id={waiting.asked ? contentId : undefined} readOnly={readOnly} busy={copilot.disabled}
+            onAccept={settle(waiting.onAccept)} onDiscard={settle(waiting.onDiscard)}>
+            <TextDiff before={entry.content} after={waiting.after} />
+            <p className="mt-2 font-mono text-caption text-parchment-300">
+                {t('copilot.lorebook.tokens', { before: shownTokens(entry.content), after: shownTokens(waiting.after) })}
+            </p>
+        </PendingBlock>
+    )
+    const filled = Boolean(entry.content.trim())
     const menu: CardOption[] = []
     if (onDuplicate) menu.push({ type: 'custom', icon: <Icon icon={Copy} size={15} />, label: t('loreStudio.editor.duplicate'), onClick: () => onDuplicate(entry.id) })
     if (onDelete) menu.push({ type: 'delete', label: t('loreStudio.editor.remove'), onClick: () => onDelete(entry.id) })
@@ -185,20 +212,37 @@ export function LoreEntryEditor({
                 <div>
                     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <label htmlFor={contentId} className="font-ui text-label font-semibold text-fg">
-                            {t('lorebookStudio.entryEditor.fields.content.label')}
+                            {contentLabel}
                         </label>
-                        <span className="ml-auto font-mono text-caption text-parchment-300">
-                            {t('loreStudio.editor.tokens', { count: estimateTokens(entry.content) })}
+                        {copilot?.written && <WrittenMark />}
+                        <span className="ml-auto flex items-center gap-3">
+                            {copilot && !waiting?.asked && <>
+                                {copilot.onUndo && <UndoLink field={contentLabel} disabled={copilot.disabled} onClick={copilot.onUndo} />}
+                                <CopilotButton
+                                    busy={copilot.writing}
+                                    disabled={copilot.disabled}
+                                    aria-label={t('copilot.field.named', { action: t(filled ? 'copilot.lorebook.shorten' : 'copilot.lorebook.write'), field: contentLabel })}
+                                    onClick={filled ? copilot.onShorten : copilot.onWrite}
+                                >
+                                    {t(filled ? 'copilot.lorebook.shorten' : 'copilot.lorebook.write')}
+                                </CopilotButton>
+                            </>}
+                            <span className="font-mono text-caption text-parchment-300">
+                                {t('loreStudio.editor.tokens', { count: shownTokens(entry.content) })}
+                            </span>
                         </span>
                     </div>
-                    <Textarea
-                        id={contentId}
-                        rows={4}
-                        value={entry.content}
-                        onChange={(event) => patch({ content: event.target.value })}
-                        placeholder={t('loreStudio.editor.contentPlaceholder')}
-                        className="font-narrative!"
-                    />
+                    {waiting?.asked ? pending : <>
+                        <Textarea
+                            id={contentId}
+                            rows={4}
+                            value={entry.content}
+                            onChange={(event) => patch({ content: event.target.value })}
+                            placeholder={t('loreStudio.editor.contentPlaceholder')}
+                            className="font-narrative!"
+                        />
+                        {pending && <div className="mt-2">{pending}</div>}
+                    </>}
                     {noticeList('content')}
                 </div>
 

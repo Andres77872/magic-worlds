@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
+import { proposalEvent } from '@/test/assistantFixtures'
+import { openCardRequest } from '@/test/openCardFixture'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -27,7 +29,7 @@ const mocks = vi.hoisted(() => ({
     setEditingWorld: vi.fn(),
     replaceHash: vi.fn(),
     createWorld: vi.fn(),
-    createWorldAI: vi.fn(),
+    writeOpenCard: vi.fn(),
     updateWorld: vi.fn(),
     deleteWorld: vi.fn(),
     generateCardPortrait: vi.fn(),
@@ -65,6 +67,7 @@ vi.mock('@/features/library/creationOrigin', async (importOriginal) => ({
 
 vi.mock('@/infrastructure/api', () => ({
     ApiError: class ApiError extends Error { status = 500; isTransient = true },
+    NOTIFICATIONS_CHANGED_EVENT: 'notifications:changed',
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
     isProtectedMediaUrl: () => false,
     isWorkspaceApiError: (error: unknown, code: string) => (error as { code?: string } | null)?.code === code,
@@ -76,7 +79,7 @@ vi.mock('@/infrastructure/api', () => ({
         getAssistantConversation: mocks.getAssistantConversation,
         streamAssistantMessage: mocks.streamAssistantMessage,
         createWorld: mocks.createWorld,
-        createWorldAI: mocks.createWorldAI,
+        writeOpenCard: mocks.writeOpenCard,
         updateWorld: mocks.updateWorld,
         deleteWorld: mocks.deleteWorld,
         generateCardPortrait: mocks.generateCardPortrait,
@@ -97,6 +100,7 @@ vi.mock('@/infrastructure/api', () => ({
     },
 }))
 
+import { i18n } from '@/app/i18n'
 import { ApiError, apiService } from '@/infrastructure/api'
 import {
     createWorkspaceTestState,
@@ -144,16 +148,34 @@ function fillEssentials(name: string, description = DESCRIPTION) {
     fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: description } })
 }
 
+/** A whole card being written for the open form, held until the test lets it arrive. */
+const openCard = (card: Record<string, unknown>) => openCardRequest(mocks.writeOpenCard, card)
+
 describe('WorldCreator AI generation', () => {
-    it('opens a one-shot saved result from the gallery and refreshes the library', async () => {
-        mocks.createWorldAI.mockResolvedValue({ id: 'generated-world', name: 'Moon Archive', type: 'library', description: 'A candlelit archive.' })
+    it('writes the card from the entry into the form as it arrives, and saves nothing', async () => {
+        const write = openCard({
+            name: 'Moon Archive', type: 'library', description: 'A candlelit archive.', triggers: ['archive'],
+            category: [{ name: 'Conflict', description: '', attributes: [{ 'Active Conflict': 'The candles are running out.' }] }],
+        })
         render(<WorldCreator />)
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Create a candlelit archive' } })
         fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
-        await waitFor(() => expect(mocks.setEditingWorld).toHaveBeenCalledWith(expect.objectContaining({ id: 'generated-world', name: 'Moon Archive' })))
-        expect(mocks.createWorldAI).toHaveBeenCalledWith('Create a candlelit archive', expect.objectContaining({ onEvent: expect.any(Function), signal: expect.any(AbortSignal) }))
-        expect(mocks.replaceHash).toHaveBeenCalledWith(expect.stringContaining('generated-world'))
-        expect(mocks.loadData).toHaveBeenCalledWith({ silent: true })
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        expect(mocks.writeOpenCard).toHaveBeenCalledWith('world', 'Create a candlelit archive',
+            { current: expect.objectContaining({ name: '', description: '' }), locale: 'en' }, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+
+        // The form opens with the first text. It cannot be created half written.
+        act(() => write.preview(['name'], 'Moon Archive'))
+        expect(screen.getByDisplayValue('Moon Archive')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^create world$/i })).toBeDisabled()
+
+        await act(async () => write.finish())
+        expect(screen.getByDisplayValue('A candlelit archive.')).toBeInTheDocument()
+        expect(screen.getByLabelText('Active conflict')).toHaveValue('The candles are running out.')
+        expect(screen.getByRole('button', { name: /^create world$/i })).toBeEnabled()
+        expect(mocks.createWorld).not.toHaveBeenCalled()
+        expect(mocks.setEditingWorld).not.toHaveBeenCalledWith(expect.anything())
+        expect(mocks.loadData).not.toHaveBeenCalled()
     })
 
     beforeEach(() => {
@@ -188,55 +210,48 @@ describe('WorldCreator AI generation', () => {
         mocks.loadData.mockResolvedValue(undefined)
     })
 
-    it('sends a creator conversation turn and populates the creator in edit mode (no navigation)', async () => {
+    it('puts what the copilot proposes into the form without saving it, and takes it back', async () => {
+        const change = (before: string, after: string) => [{ field: 'description', before, after }]
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: unknown) => void, options: { requestId: string }) => {
+            onEvent(proposalEvent(options.requestId, change(DESCRIPTION, 'An endless sea of fused sand.'), 'Made it glass.'))
+        })
         render(<WorldCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Glass')
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a glass desert' } })
-        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        fireEvent.change(chat.getByPlaceholderText(/ask me for a change/i), { target: { value: 'Make it glass' } })
+        fireEvent.click(chat.getByRole('button', { name: /send message/i }))
 
-        await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))
-        expect(mocks.createAssistantConversation).toHaveBeenCalledWith(
-            {
-                kind: 'card',
-                card_type: 'world',
-                title: 'Untitled World',
-            },
-            expect.any(Object),
-        )
         await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
+        // The turn reads the form as it is on screen, and asks for changes instead of writing them.
         expect(mocks.streamAssistantMessage).toHaveBeenCalledWith(
             2,
             {
                 kind: 'card',
-                message: 'Generate a glass desert',
+                message: 'Make it glass',
                 card_type: 'world',
-                current: null,
+                apply: 'propose',
+                current: expect.objectContaining({ name: 'Glass', description: DESCRIPTION }),
             },
             expect.any(Function),
             expect.objectContaining({ requestId: expect.stringMatching(/^mw-card-assistant-/) }),
         )
+        expect(await screen.findByDisplayValue('An endless sea of fused sand.')).toBeInTheDocument()
+        expect(chat.getByText('I changed: Description.')).toBeInTheDocument()
 
-        // The generated card populates the live form…
-        await waitFor(() => expect(screen.getByDisplayValue('Glass')).toBeInTheDocument())
-        expect(screen.getByRole('combobox', { name: /place type/i })).toHaveTextContent('Country')
-        expect(screen.getByDisplayValue('desert')).toBeInTheDocument()
-
-        // …switches into edit mode for the already-persisted card…
-        expect(mocks.setEditingWorld).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'world-1', name: 'Glass', type: 'desert' }),
-        )
-        expect(mocks.setEditingWorld.mock.calls[0][0]).not.toHaveProperty('place_type')
-        // …refreshes the library in the background, and does NOT navigate away.
-        await waitFor(() => expect(mocks.loadData).toHaveBeenCalledTimes(1))
-        expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
+        fireEvent.click(chat.getByRole('button', { name: 'Undo' }))
+        expect(screen.getByDisplayValue(DESCRIPTION)).toBeInTheDocument()
+        expect(mocks.createWorld).not.toHaveBeenCalled()
+        expect(mocks.setEditingWorld).not.toHaveBeenCalledWith(expect.anything())
     })
 
     it('opens login modal instead of opening the assistant when unauthenticated', async () => {
         mocks.isAuthenticated = false
         render(<WorldCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
 
         await waitFor(() => expect(mocks.openLoginModal).toHaveBeenCalledTimes(1))
         expect(mocks.createAssistantConversation).not.toHaveBeenCalled()
@@ -252,7 +267,10 @@ describe('WorldCreator portrait persistence', () => {
         vi.clearAllMocks()
         mocks.isAuthenticated = true
         signInTestUser()
-        mocks.editingWorld = { id: 'world-1', name: 'Glass', type: 'desert', description: '', triggers: [] }
+        mocks.editingWorld = {
+            id: 'world-1', name: 'Glass', type: 'desert', description: '', triggers: [],
+            category: [{ name: 'Setting', attributes: [{ 'Place type': 'region' }] }],
+        }
         mocks.getCardDraft.mockResolvedValue({ id: 'world-1', is_draft: false, latest_version_number: 0 })
         mocks.setCardMedia.mockResolvedValue({})
         mocks.generateCardPortrait.mockResolvedValue({
@@ -266,7 +284,7 @@ describe('WorldCreator portrait persistence', () => {
         render(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
+        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
 
         await waitFor(() =>
             expect(mocks.generateCardPortrait).toHaveBeenCalledWith(
@@ -297,7 +315,7 @@ describe('WorldCreator portrait persistence', () => {
         render(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
+        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
 
         expect(await screen.findByText(/image was created, but linking it to this card failed/i)).toBeInTheDocument()
     })
@@ -328,7 +346,7 @@ describe('WorldCreator navigation', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fillEssentials('Glass Province')
-        fireEvent.change(screen.getByLabelText(/genre \/ vibe/i), { target: { value: 'Mystery' } })
+        fireEvent.change(screen.getByRole('combobox', { name: /^genre \/ vibe/i }), { target: { value: 'Mystery' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create World$/i }))
 
         await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledTimes(1))
@@ -390,7 +408,7 @@ describe('WorldCreator place type payloads', () => {
         fireEvent.click(screen.getByRole('combobox', { name: /place type/i }))
         fireEvent.click(screen.getByRole('option', { name: /^Custom/ }))
         fireEvent.change(screen.getByLabelText(/custom place type/i), { target: { value: 'province' } })
-        fireEvent.change(screen.getByLabelText(/genre \/ vibe/i), { target: { value: 'Mystery' } })
+        fireEvent.change(screen.getByRole('combobox', { name: /^genre \/ vibe/i }), { target: { value: 'Mystery' } })
         fireEvent.click(screen.getByRole('button', { name: /create world/i }))
 
         await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledTimes(1))
@@ -441,7 +459,7 @@ describe('WorldCreator workspace origin', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fillEssentials('Glass Province')
-        fireEvent.change(screen.getByLabelText(/genre \/ vibe/i), { target: { value: 'Mystery' } })
+        fireEvent.change(screen.getByRole('combobox', { name: /^genre \/ vibe/i }), { target: { value: 'Mystery' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create World$/i }))
 
         await waitFor(() => expect(mocks.origin.returnToLibrary).toHaveBeenCalledWith({ cardType: 'world', cardId: 'world-2' }))
@@ -449,19 +467,21 @@ describe('WorldCreator workspace origin', () => {
         expect(mocks.replaceHash).not.toHaveBeenCalled()
     })
 
-    it('generates a saved world at the origin and notes a deleted collection', async () => {
+    it('saves what the copilot wrote only on Create, in the captured folder', async () => {
         captureFolderOrigin()
-        mocks.createWorldAI.mockResolvedValue({
-            id: 'generated-world', name: 'Moon Archive', type: 'library', description: 'A candlelit archive.',
-            organization: { workspace_id: TEST_WORKSPACE_ID, collection_ids: [] },
-            organization_warnings: [{ code: 'COLLECTION_REMOVED', collection_id: TEST_COLLECTION_ID }],
-        })
+        const write = openCard({ name: 'Moon Archive', type: 'library', description: 'A candlelit archive.' })
         render(<WorldCreator />)
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Create a candlelit archive' } })
         fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        // Writing belongs to no folder: the card does not exist until the author creates it.
+        expect(scopeOf(mocks.writeOpenCard)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [] })
+        await act(async () => write.finish())
+        expect(mocks.createWorld).not.toHaveBeenCalled()
 
-        expect(await screen.findByTestId('organization-warning')).toHaveTextContent(/collection it was going into was deleted/i)
-        expect(scopeOf(mocks.createWorldAI)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [TEST_COLLECTION_ID] })
+        fireEvent.click(screen.getByRole('button', { name: /^create world$/i }))
+        await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledWith(expect.objectContaining({ name: 'Moon Archive', type: 'library' })))
+        expect(scopeOf(mocks.createWorld)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [TEST_COLLECTION_ID] })
     })
 
     it("persists media of an existing world in the world's own workspace", async () => {
@@ -477,7 +497,7 @@ describe('WorldCreator workspace origin', () => {
         render(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
+        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
 
         await waitFor(() => expect(mocks.setCardMedia).toHaveBeenCalledTimes(1))
         expect(scopeOf(mocks.setCardMedia)).toEqual({ workspaceId: OTHER_WORKSPACE_ID, initialCollectionIds: [] })
@@ -526,13 +546,32 @@ describe('WorldCreator essentials and depth', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Create World$/i }))
 
         await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledTimes(1))
-        // No genre was chosen, and the place type stays at its starting scale.
+        // Neither a genre nor a kind of place was chosen, so the card saves neither.
         expect(mocks.createWorld.mock.calls[0][0]).toMatchObject({
             name: 'Glass Province',
             type: '',
             description: DESCRIPTION,
-            category: [expect.objectContaining({ name: 'Setting', attributes: [{ 'Place type': 'world' }] })],
+            category: [],
         })
+    })
+
+    it('saves a kind of place only once the author chooses one', async () => {
+        render(<WorldCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fillEssentials('Glass Province')
+
+        const placeType = screen.getByRole('combobox', { name: /place type/i })
+        expect(placeType).toHaveTextContent('Not chosen')
+        fireEvent.click(placeType)
+        fireEvent.click(screen.getByRole('option', { name: /^Custom/ }))
+        fireEvent.change(screen.getByRole('textbox', { name: /custom place type/i }), { target: { value: 'Drowned parish' } })
+        expect(placeType).toHaveTextContent('Custom')
+        fireEvent.click(screen.getByRole('button', { name: /^Create World$/i }))
+
+        await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledTimes(1))
+        expect(mocks.createWorld.mock.calls[0][0].category).toEqual([
+            expect.objectContaining({ name: 'Setting', attributes: [{ 'Place type': 'Drowned parish' }] }),
+        ])
     })
 
     it('asks a new world for its description before creating it', () => {
@@ -561,19 +600,19 @@ describe('WorldCreator essentials and depth', () => {
         expect(screen.getByText('Promptable')).toBeInTheDocument()
 
         // The step opens the row that holds the field and moves the focus to it.
-        fireEvent.click(screen.getByRole('button', { name: 'Add a conflict' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Active conflict' }))
         expect(screen.getByRole('button', { name: 'Pressure' })).toHaveAttribute('aria-expanded', 'true')
         expect(screen.getByLabelText('Active conflict')).toHaveFocus()
         fireEvent.change(screen.getByLabelText('Active conflict'), { target: { value: 'Three towns stopped paying the salt tax.' } })
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add things to do' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Things to do' }))
         expect(screen.getByLabelText('Things to do')).toHaveFocus()
         fireEvent.change(screen.getByLabelText('Things to do'), { target: { value: 'Smuggle salt past the gates.' } })
         expect(screen.getByText('Playable')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add a power' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ruling power' }))
         fireEvent.change(screen.getByLabelText('Ruling power'), { target: { value: 'The Customs Board.' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Add a secret' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Hidden truth' }))
         expect(screen.getByRole('button', { name: 'Secrets' })).toHaveAttribute('aria-expanded', 'true')
         fireEvent.change(screen.getByLabelText('Hidden truth'), { target: { value: 'The salt is running out.' } })
 
@@ -717,29 +756,37 @@ describe('WorldCreator review, unsaved copy and AI card', () => {
         sessionStorage.clear()
     })
 
-    it('reviews the world with local rules and takes the author to each thing it finds', () => {
+    it('reviews the world with local rules, and has the copilot write what it finds missing', async () => {
+        mocks.createAssistantConversation.mockResolvedValue({
+            conversation: { conversation_id: 2, kind: 'card', card_type: 'world', card_id: null, title: 'Glass Province' }, messages: [], target: null, target_cas: null,
+        })
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: unknown) => void, options: { requestId: string }) => {
+            onEvent(proposalEvent(options.requestId, [{
+                field: 'category', before: null, after: [{ name: 'Conflict', description: '', attributes: [{ 'Active Conflict': 'Three towns stopped paying the salt tax.' }] }],
+            }]))
+        })
         render(<WorldCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fillEssentials('Glass Province')
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        await waitFor(() => expect(chat.getByRole('button', { name: 'Review' })).toBeEnabled())
+        fireEvent.click(chat.getByRole('button', { name: 'Review' }))
+        expect(chat.getByText('Review · Level: Promptable (2 of 4)')).toBeInTheDocument()
+        expect(chat.getByText('Local rules, no AI.')).toBeInTheDocument()
+        expect(chat.getByText('The description has enough to work with.')).toBeInTheDocument()
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
+        const fix = (finding: RegExp) => within(chat.getByText(finding).closest('li')!).getByRole('button')
 
-        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
-        const review = within(screen.getByRole('region', { name: 'Review' }))
-        expect(review.getByText('2 things to look at')).toBeInTheDocument()
-        expect(review.getByText('The description has enough to work with.')).toBeInTheDocument()
-        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
-
+        // A finding with a field of its own is settled by the copilot, there and nowhere else.
         fireEvent.click(fix(/^No active conflict/))
-        expect(screen.getByRole('button', { name: 'Pressure' })).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByLabelText('Active conflict')).toHaveFocus()
-        fireEvent.change(screen.getByLabelText('Active conflict'), { target: { value: 'Three towns stopped paying the salt tax.' } })
+        await waitFor(() => expect(screen.getByLabelText('Active conflict')).toHaveValue('Three towns stopped paying the salt tax.'))
+        expect(mocks.streamAssistantMessage.mock.calls[0][1]).toMatchObject({ ask: { kind: 'write', places: [{ category: 'Conflict', attribute: 'Active Conflict' }] } })
+        expect(chat.queryByText(/^No active conflict/)).toBeNull()
 
-        fireEvent.click(fix(/^It does not say what there is to do/))
-        expect(screen.getByLabelText('Things to do')).toHaveFocus()
+        // The review reads the form as it changes, whoever writes in it.
         fireEvent.change(screen.getByLabelText('Things to do'), { target: { value: 'Smuggle salt past the gates.' } })
-
-        expect(review.getByText('Nothing stands out.')).toBeInTheDocument()
-        expect(review.getByText('There is a conflict and something to do.')).toBeInTheDocument()
-        // The review never took part in what gets saved.
+        expect(chat.getByText('There is a conflict and something to do.')).toBeInTheDocument()
         expect(mocks.createWorld).not.toHaveBeenCalled()
     })
 
@@ -766,35 +813,6 @@ describe('WorldCreator review, unsaved copy and AI card', () => {
         await waitFor(() => expect(sessionStorage.length).toBe(0))
     })
 
-    it('offers to discard a world the AI wrote, and deletes it only after asking', async () => {
-        // The data provider keeps the card the creator hands it, as the app's does.
-        mocks.setEditingWorld.mockImplementation((next: Record<string, unknown> | null) => { mocks.editingWorld = next })
-        mocks.createWorldAI.mockResolvedValue({ id: 'generated-world', name: 'Moon Archive', type: 'library', description: 'A candlelit archive.' })
-        mocks.getCardDraft.mockResolvedValue({ id: 'generated-world', is_draft: false, latest_version_number: 1 })
-        mocks.deleteWorld.mockResolvedValue({})
-        try {
-            const view = render(<WorldCreator />)
-            fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Create a candlelit archive' } })
-            fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
-            await waitFor(() => expect(mocks.editingWorld).toMatchObject({ id: 'generated-world' }))
-            view.rerender(<WorldCreator />)
-
-            expect(await screen.findByText('The AI wrote this card and it is already saved in your library.')).toBeInTheDocument()
-            fireEvent.click(screen.getByRole('button', { name: 'Discard it' }))
-            const dialog = within(screen.getByRole('dialog', { name: 'Discard “Moon Archive”?' }))
-            expect(mocks.deleteWorld).not.toHaveBeenCalled()
-
-            fireEvent.click(dialog.getByRole('button', { name: 'Discard card' }))
-            await waitFor(() => expect(mocks.deleteWorld).toHaveBeenCalledWith('generated-world'))
-            // The card is gone: the creator opens again on its three ways in.
-            expect(await screen.findByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
-            expect(mocks.editingWorld).toBeNull()
-            expect(mocks.replaceHash).toHaveBeenLastCalledWith('#/world')
-        } finally {
-            mocks.setEditingWorld.mockReset()
-            mocks.editingWorld = null
-        }
-    })
 })
 
 describe('WorldCreator assistant beside the form', () => {
@@ -821,80 +839,135 @@ describe('WorldCreator assistant beside the form', () => {
         render(<WorldCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fillEssentials('Glass Province')
-        // Closed, the column is the live preview.
+
+        // A new card has the copilot beside it from the start, as a part of the page and not a layer over it.
+        // Nobody asked for it, so the form keeps the focus.
+        const opened = await screen.findByRole('region', { name: 'Copilot' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(within(opened).getByPlaceholderText(/ask me for a change/i)).not.toHaveFocus()
+
+        // Hidden, the column is the live preview, and asking for the copilot again puts the author in its message box.
+        fireEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: /close the copilot/i }))
         expect(screen.queryByRole('tablist', { name: 'Side panel' })).toBeNull()
         expect(screen.getByRole('complementary')).toHaveTextContent('Glass Province')
-
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-
-        // It is a part of the page, not a layer over it: the form stays in reach.
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
         const column = within(screen.getByRole('complementary'))
-        const assistant = await column.findByRole('region', { name: 'Card assistant' })
-        expect(screen.queryByRole('dialog')).toBeNull()
+        const assistant = await column.findByRole('region', { name: 'Copilot' })
         expect(column.getByRole('tab', { name: 'Copilot' })).toHaveAttribute('aria-selected', 'true')
-        expect(within(assistant).getByPlaceholderText(/write a message/i)).toHaveFocus()
-        fireEvent.change(within(assistant).getByPlaceholderText(/write a message/i), { target: { value: 'Give it a rival city' } })
+        expect(within(assistant).getByPlaceholderText(/ask me for a change/i)).toHaveFocus()
+        fireEvent.change(within(assistant).getByPlaceholderText(/ask me for a change/i), { target: { value: 'Give it a rival city' } })
 
         // The preview is one tab away, and what was being written to the assistant stays.
         fireEvent.click(column.getByRole('tab', { name: 'Preview' }))
         expect(column.getByRole('tabpanel', { name: 'Preview' })).toHaveTextContent('Glass Province')
         expect(assistant).not.toBeVisible()
         fireEvent.click(column.getByRole('tab', { name: 'Copilot' }))
-        expect(within(assistant).getByPlaceholderText(/write a message/i)).toHaveValue('Give it a rival city')
+        expect(within(assistant).getByPlaceholderText(/ask me for a change/i)).toHaveValue('Give it a rival city')
 
         // One row tops the column: the tabs, then the copilot's own buttons. Hiding it gives the column back to the preview.
-        expect(within(assistant).queryByRole('heading', { name: 'Card assistant' })).toBeNull()
+        expect(within(assistant).queryByRole('heading', { name: 'Copilot' })).toBeNull()
         expect(column.getByRole('button', { name: /new chat/i })).toBeInTheDocument()
-        fireEvent.click(column.getByRole('button', { name: /close card assistant/i }))
+        fireEvent.click(column.getByRole('button', { name: /close the copilot/i }))
         expect(screen.queryByRole('tablist', { name: 'Side panel' })).toBeNull()
         expect(screen.getByRole('complementary')).toHaveTextContent('Glass Province')
     })
 
     it('moves beside the form, with its conversation, when it writes the card from the entry screen', async () => {
         wideScreen()
-        mocks.createAssistantConversation.mockResolvedValue({
-            conversation: { conversation_id: 2, kind: 'card', card_type: 'world', card_id: null, title: 'Untitled World' },
-            messages: [],
-            target: null,
-            target_cas: null,
-        })
-        mocks.streamAssistantMessage.mockImplementation(async (_conversationId: number, _body: unknown, onEvent: (event: Record<string, unknown>) => void) => {
-            onEvent({
-                type: 'final',
-                conversation: { conversation_id: 2, kind: 'card', card_type: 'world', card_id: 'world-1', title: 'Untitled World' },
-                messages: [
-                    { message_id: 20, conversation_id: 2, sequence_no: 1, role: 'user', status: 'completed', content: 'Generate a glass desert' },
-                    { message_id: 21, conversation_id: 2, sequence_no: 2, role: 'assistant', status: 'completed', content: 'Created Glass.' },
-                ],
-                target: { id: 'world-1', name: 'Glass', type: 'desert', description: 'An endless sea of fused sand.', triggers: ['glass'] },
-            })
-        })
+        const write = openCard({ name: 'Glass', type: 'desert', description: 'An endless sea of fused sand.', triggers: ['glass'] })
         render(<WorldCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        const overPage = await screen.findByRole('dialog', { name: 'Card assistant' })
-        fireEvent.change(within(overPage).getByPlaceholderText(/write a message/i), { target: { value: 'Generate a glass desert' } })
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const overPage = await screen.findByRole('dialog', { name: 'Copilot' })
+        // With nothing written yet, a message is the idea for the whole card.
+        fireEvent.change(within(overPage).getByPlaceholderText(/describe the place in one sentence/i), { target: { value: 'Generate a glass desert' } })
         fireEvent.click(within(overPage).getByRole('button', { name: /send message/i }))
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
 
-        // The card opens in the form and the assistant takes the column beside it.
-        await waitFor(() => expect(screen.getByDisplayValue('Glass')).toBeInTheDocument())
-        const assistant = await within(screen.getByRole('complementary')).findByRole('region', { name: 'Card assistant' })
+        // The card opens in the form and the copilot takes the column beside it.
+        await act(async () => write.finish())
+        expect(screen.getByDisplayValue('Glass')).toBeInTheDocument()
+        const assistant = await within(screen.getByRole('complementary')).findByRole('region', { name: 'Copilot' })
         expect(screen.queryByRole('dialog')).toBeNull()
-        expect(within(assistant).getByText('Created Glass.')).toBeInTheDocument()
+        expect(within(assistant).getByText('Generate a glass desert')).toBeInTheDocument()
+        expect(within(assistant).getByText('I wrote the card: Name, Genre / vibe, Description, Triggers.')).toBeInTheDocument()
     })
 
     it('opens over the page on the entry screen and on a narrower screen', async () => {
         wideScreen()
         const view = render(<WorldCreator />)
         // The three ways in have no column to hold it.
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        expect(await screen.findByRole('dialog', { name: 'Card assistant' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        expect(await screen.findByRole('dialog', { name: 'Copilot' })).toBeInTheDocument()
         view.unmount()
 
         vi.unstubAllGlobals()
         render(<WorldCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        expect(await screen.findByRole('dialog', { name: 'Card assistant' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        expect(await screen.findByRole('dialog', { name: 'Copilot' })).toBeInTheDocument()
         expect(screen.queryByRole('tablist', { name: 'Side panel' })).toBeNull()
+    })
+})
+
+describe('WorldCreator genre in Spanish', () => {
+    const genre = () => screen.getByRole('combobox', { name: /^Género/ })
+
+    beforeEach(async () => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingWorld = null
+        mocks.cardEdit = null
+        mocks.createWorld.mockResolvedValue({ id: 'world-2', name: 'Provincia de sal' })
+        mocks.getCardDraft.mockResolvedValue({ id: 'world-2', is_draft: false, latest_version_number: 1 })
+        mocks.saveCardDraft.mockResolvedValue({ id: 'world-2', is_draft: true, latest_version_number: 1 })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        await i18n.changeLanguage('es')
+    })
+
+    afterEach(async () => {
+        await act(async () => { await i18n.changeLanguage('en') })
+    })
+
+    it('saves the name the author picks from the list, and opens with it again', async () => {
+        const first = render(<WorldCreator />)
+        fireEvent.click(screen.getByRole('button', { name: 'Empezar en blanco' }))
+        fireEvent.change(screen.getByRole('textbox', { name: /^Nombre/ }), { target: { value: 'Provincia de sal' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^Descripción/ }), { target: { value: DESCRIPTION } })
+        fireEvent.focus(genre())
+        fireEvent.click(screen.getByRole('option', { name: /^Terror gótico/ }))
+        fireEvent.click(screen.getByRole('button', { name: 'Crear mundo' }))
+
+        await waitFor(() => expect(mocks.createWorld).toHaveBeenCalledOnce())
+        const saved = mocks.createWorld.mock.calls[0][0]
+        expect(saved.type).toBe('Terror gótico')
+
+        first.unmount()
+        mocks.editingWorld = { ...saved, id: 'world-2' }
+        render(<WorldCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        expect(genre()).toHaveValue('Terror gótico')
+        fireEvent.focus(genre())
+        expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Terror gótico')
+    })
+
+    it.each([
+        // The list knows the English name of its options, so it says which one the card has.
+        ['the English name of an option', 'Gothic Horror', /^Terror gótico/],
+        ['words of its author', 'Fábula de sal y aduanas', /^$/],
+    ])('opens a saved world with %s as it is, and saves it back the same', async (_what, type, chosen) => {
+        mocks.editingWorld = { id: 'world-2', name: 'Glass', type, description: DESCRIPTION, triggers: [] }
+        render(<WorldCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+
+        fireEvent.focus(genre())
+        expect(screen.queryByRole('option', { selected: true })?.textContent ?? '').toMatch(chosen)
+        fireEvent.mouseDown(document.body)
+        expect(genre()).toHaveValue(type)
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Guardar borrador' })[0])
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2].type).toBe(type)
     })
 })

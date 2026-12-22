@@ -23,7 +23,6 @@ import {
     isNovelsFeatureEnabled,
 } from '@/shared/featureFlags'
 import { normalizeLorebookResource } from '@/features/lorebook/lorebookResources'
-import { isPersonaCard } from '@/utils/characterRoles'
 import {
     findFocusRecord,
     KNOWLEDGE_SOURCE_KEYS,
@@ -32,6 +31,7 @@ import {
     type KnowledgeLibrary,
     type KnowledgeSourceKey,
 } from '../appKnowledge'
+import { documentCandidates } from '../focusCandidates'
 import type { FocusCandidate } from '../components/AssistantFocusPicker'
 import type { FocusChip } from '../components/knowledgeIcons'
 
@@ -204,18 +204,7 @@ export function useAssistantKnowledge(toolsets: AssistantToolsets, allowed: read
     const focusChips = useMemo<FocusChip[]>(() => liveFocus.map((ref) => ({ ...ref, name: findFocusRecord(library, ref)?.name ?? ref.id })), [liveFocus, library])
 
     const candidates = useMemo<FocusCandidate[]>(() => [
-        ...library.characters.map((card): FocusCandidate => ({
-            kind: isPersonaCard(card) ? 'persona' : 'character', id: card.id, name: card.name, detail: [card.race, card.class].filter(Boolean).join(' · '),
-        })),
-        ...library.worlds.map((world): FocusCandidate => ({ kind: 'world', id: world.id, name: world.name, detail: world.type })),
-        ...library.items.map((item): FocusCandidate => ({ kind: 'item', id: item.id, name: item.name, detail: [item.type, item.rarity].filter(Boolean).join(' · ') })),
-        ...library.adventures.map((adventure): FocusCandidate => ({
-            kind: 'adventure', id: adventure.id, name: findFocusRecord(library, { kind: 'adventure', id: adventure.id })?.name ?? adventure.id,
-            detail: adventure.world?.name,
-        })),
-        ...library.lorebooks.map((lorebook): FocusCandidate => ({
-            kind: 'lorebook', id: lorebook.id, name: lorebook.name, detail: t('appAssistant.knowledge.entryCount', { count: lorebook.entries.length }),
-        })),
+        ...documentCandidates(library, t),
         ...library.resources.map((resource): FocusCandidate => ({ kind: 'resource', id: resource.id, name: resource.title, detail: resource.fileName })),
         ...library.stories.map((story): FocusCandidate => ({
             kind: 'novel', id: story.id, name: story.title, detail: t('appAssistant.knowledge.chapterCount', { count: story.chapterCount ?? story.chapters?.length ?? 0 }),

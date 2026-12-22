@@ -26,10 +26,11 @@ function storyResult(requestId: string, replayed = false) {
             resolution_source: 'system_default', credential_mode: 'platform', replayed } }
 }
 
-const cardId = '11111111-1111-4111-8111-111111111111'
+const cardExecution = '11111111-1111-4111-8111-111111111111'
+const form = { current: { name: '', description: '' }, locale: 'en' as const }
 function cardResult(requestId = 'req-1', replayed = false) {
-    return { id: cardId, name: 'Realm', description: 'A candlelit realm', request_id: requestId,
-        llm_execution: { execution_id: cardId, profile_id: '22222222-2222-4222-8222-222222222222',
+    return { name: 'Realm', description: 'A candlelit realm', request_id: requestId,
+        llm_execution: { execution_id: cardExecution, profile_id: '22222222-2222-4222-8222-222222222222',
             revision_id: '33333333-3333-4333-8333-333333333333', resolution_source: 'system_default',
             credential_mode: 'platform', replayed } }
 }
@@ -43,14 +44,13 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
-describe('saved generation streaming', () => {
-    it.each(['character', 'world', 'item', 'adventure'] as const)('%s exposes field previews before the saved final and sends only one POST', async (kind) => {
+describe('generation streaming', () => {
+    it.each(['character', 'world', 'item', 'adventure_template'] as const)('%s exposes field previews before the final card and sends only one POST', async (kind) => {
         const wire = stream()
         fetchMock.mockResolvedValueOnce(wire.response)
         const events: TextGenerationEvent[] = []
         const options = { requestId: 'req-1', idempotencyKey: 'idem-1', onEvent: (event: TextGenerationEvent) => events.push(event) }
-        const methods = { character: apiService.createCharacterAI.bind(apiService), world: apiService.createWorldAI.bind(apiService), item: apiService.createItemAI.bind(apiService), adventure: apiService.createAdventureTemplateAI.bind(apiService) }
-        const pending = methods[kind]('Create a candlelit realm', options)
+        const pending = apiService.writeOpenCard(kind, 'Create a candlelit realm', form, options)
         let finished = false
         void pending.then(() => { finished = true })
         wire.send('preview', { request_id: 'req-1', path: ['description'], text: 'A candlelit' })
@@ -58,25 +58,25 @@ describe('saved generation streaming', () => {
         expect(finished).toBe(false)
         expect(fetchMock.mock.calls[0][0]).toMatch(/\/ai\/stream$/)
         wire.send('final', { request_id: 'req-1', card: cardResult() })
-        expect(await pending).toMatchObject({ id: cardId })
+        expect(await pending).toMatchObject({ name: 'Realm' })
         expect(fetchMock).toHaveBeenCalledOnce()
         expect(wire.cancel).toHaveBeenCalledOnce()
     })
 
-    it('recovers a committed card by a read-only request after stream loss', async () => {
+    it('recovers a finished card by a read-only request after stream loss', async () => {
         const wire = stream()
         fetchMock.mockResolvedValueOnce(wire.response).mockResolvedValueOnce(json({ status: 'completed', request_id: 'req-1', card: cardResult('req-1', true) }))
-        const pending = apiService.createWorldAI('A candlelit realm', { requestId: 'req-1', idempotencyKey: 'idem-1', onEvent: vi.fn() })
+        const pending = apiService.writeOpenCard('world', 'A candlelit realm', form, { requestId: 'req-1', idempotencyKey: 'idem-1', onEvent: vi.fn() })
         wire.end()
-        expect(await pending).toMatchObject({ id: cardId })
+        expect(await pending).toMatchObject({ name: 'Realm' })
         expect(fetchMock.mock.calls.map((call) => call[1].method)).toEqual(['POST', 'GET'])
         expect(fetchMock.mock.calls[1][0]).toMatch(/\/ai\/result$/)
     })
 
     it('does not recover an older card with a mismatched request ID', async () => {
         const wire = stream()
-        fetchMock.mockResolvedValueOnce(wire.response).mockResolvedValueOnce(json({ status: 'completed', request_id: 'old', card: { id: 'old-card' } }))
-        const pending = apiService.createWorldAI('A candlelit realm', { requestId: 'req-1', onEvent: vi.fn() })
+        fetchMock.mockResolvedValueOnce(wire.response).mockResolvedValueOnce(json({ status: 'completed', request_id: 'old', card: cardResult('old') }))
+        const pending = apiService.writeOpenCard('world', 'A candlelit realm', form, { requestId: 'req-1', onEvent: vi.fn() })
         wire.end()
         await expect(pending).rejects.toMatchObject({ code: 'stream_incomplete' })
     })
@@ -119,7 +119,7 @@ describe('saved generation streaming', () => {
         const wire = stream()
         fetchMock.mockResolvedValueOnce(wire.response)
         const onEvent = vi.fn()
-        const pending = apiService.createWorldAI('A candlelit realm', { requestId: 'req-1', onEvent })
+        const pending = apiService.writeOpenCard('world', 'A candlelit realm', form, { requestId: 'req-1', onEvent })
         wire.send('progress', { request_id: 'req-1', stage: 'generating' })
         await vi.waitFor(() => expect(onEvent).toHaveBeenCalled())
         authSession.authenticate('different-user', 'other-token')

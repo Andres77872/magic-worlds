@@ -10,6 +10,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { AttributeList, type Attribute, type AttributeCategory } from '@/ui/components/common/AttributeList'
 import { ConfirmDialog } from '@/ui/components'
 import { Badge, Button, Disclosure, Field, Icon, Input } from '@/ui/primitives'
+import { useWrittenRows } from '../copilot/copilotFields'
 import { ReadOnlyFieldset } from './ReadOnlyFieldset'
 
 export interface CustomCategoryRowProps {
@@ -69,6 +70,7 @@ export function CustomCategoryRow({
     // Like a recommended row, a closed one says how many of its fields hold something.
     const filledFields = fields.filter((field) => field.key.trim() && field.value.trim()).length
     const hasContent = fields.some((field) => field.key.trim() || field.value.trim())
+    const writtenByCopilot = useWrittenRows(category.name, fields)
 
     const addField = () => {
         flushSync(onAddField)
@@ -118,6 +120,12 @@ export function CustomCategoryRow({
                         onRemoveAttribute={onRemoveField}
                         keyPlaceholder={t('creation.common.categories.fieldName')}
                         valuePlaceholder={t('creation.common.categories.fieldValue')}
+                        rowNote={(index) => writtenByCopilot(index) && (
+                            <Badge tone="arcane" className="mt-1.5 px-2 py-0.5">
+                                <span aria-hidden>{t('copilot.field.writtenShort')}</span>
+                                <span className="sr-only">{t('copilot.field.written')}</span>
+                            </Badge>
+                        )}
                     />
                 </div>
 

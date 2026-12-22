@@ -642,6 +642,10 @@ export function MediaStudioSection({
           : cardType === 'item'
             ? t('creation.common.media.itemImage')
             : t('creation.common.media.profileImage')
+    // A character has a portrait. The other cards name their own image, like the heading over the button.
+    const generateLabel = cardType === 'character'
+        ? t(resolvedImage ? 'creation.common.media.regeneratePortrait' : 'creation.common.media.generatePortrait')
+        : t(resolvedImage ? 'creation.common.media.regenerateImage' : 'creation.common.media.generateImage', { label: imageLabel.toLowerCase() })
     const imgBusyLabel =
         imgBusyKind === 'upload'
             ? t('creation.common.media.uploading')
@@ -878,7 +882,7 @@ export function MediaStudioSection({
                                     disabled={imgBusy || portraitBlocked}
                                     iconLeft={<Icon icon={Sparkles} size={16} />}
                                 >
-                                    {imgBusy ? imgBusyLabel : order.recovering ? t('imageProfiles.portrait.recover') : resolvedImage ? t('creation.common.media.regeneratePortrait') : t('creation.common.media.generatePortrait')}
+                                    {imgBusy ? imgBusyLabel : order.recovering ? t('imageProfiles.portrait.recover') : generateLabel}
                                 </Button>
                             </div>
                         </div>

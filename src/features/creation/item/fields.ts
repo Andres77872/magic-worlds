@@ -3,71 +3,39 @@
  * do with it, and what changes when they do. The `(group, key)` bindings are
  * the round-trip contract with saved cards: do not rename.
  *
- * Option `value`s and `(group, key)` bindings are the saved-card data contract
- * and are never localized; option `description`s, field labels/helpers, and
- * section copy resolve through the threaded `t`.
+ * The bindings are never localized. Everything the author reads resolves through
+ * the threaded `t`, and so do the suggestions: those fields are free text, and a
+ * card keeps the name it was given in the author's language (`fieldSuggestions`).
  */
 import { BookOpen, MapPin, Sparkles, Tags, Zap } from 'lucide-react'
 import type { TFunction } from 'i18next'
-import type { SelectOption } from '@/ui/primitives'
+import type { SuggestOption } from '@/ui/primitives'
+import { fieldSuggestions } from '../common/engine/fieldSuggestions'
 import type { CardFieldDefinition, GuidedSectionDefinition } from '../common/engine'
 
-const ITEM_TYPE_OPTION_DEFS: { value: string; descriptionKey: string }[] = [
-    { value: 'Weapon', descriptionKey: 'creation.item.options.type.weapon' },
-    { value: 'Armor / Worn', descriptionKey: 'creation.item.options.type.armor' },
-    { value: 'Tool', descriptionKey: 'creation.item.options.type.tool' },
-    { value: 'Key', descriptionKey: 'creation.item.options.type.key' },
-    { value: 'Clue', descriptionKey: 'creation.item.options.type.clue' },
-    { value: 'Relic', descriptionKey: 'creation.item.options.type.relic' },
-    { value: 'Consumable', descriptionKey: 'creation.item.options.type.consumable' },
-    { value: 'Book / Document', descriptionKey: 'creation.item.options.type.book' },
-    { value: 'Device', descriptionKey: 'creation.item.options.type.device' },
-    { value: 'Container', descriptionKey: 'creation.item.options.type.container' },
-    { value: 'Vehicle', descriptionKey: 'creation.item.options.type.vehicle' },
-    { value: 'Trinket', descriptionKey: 'creation.item.options.type.trinket' },
-    { value: 'Instrument', descriptionKey: 'creation.item.options.type.instrument' },
-    { value: 'Prop', descriptionKey: 'creation.item.options.type.prop' },
+/** What each list suggests, in order; `creation.item.options` names and explains them. */
+const ITEM_TYPES = [
+    'weapon', 'armor', 'tool', 'key', 'clue', 'relic', 'consumable', 'book', 'device', 'container',
+    'vehicle', 'trinket', 'instrument', 'prop',
 ]
 
-const ITEM_RARITY_OPTION_DEFS: { value: string; descriptionKey: string }[] = [
-    { value: 'Common', descriptionKey: 'creation.item.options.rarity.common' },
-    { value: 'Uncommon', descriptionKey: 'creation.item.options.rarity.uncommon' },
-    { value: 'Rare', descriptionKey: 'creation.item.options.rarity.rare' },
-    { value: 'Legendary', descriptionKey: 'creation.item.options.rarity.legendary' },
-    { value: 'Unique', descriptionKey: 'creation.item.options.rarity.unique' },
-    { value: 'Cursed', descriptionKey: 'creation.item.options.rarity.cursed' },
-    { value: 'Sacred', descriptionKey: 'creation.item.options.rarity.sacred' },
-    { value: 'Forbidden', descriptionKey: 'creation.item.options.rarity.forbidden' },
+const ITEM_RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'unique', 'cursed', 'sacred', 'forbidden']
+
+const ITEM_CONDITIONS = [
+    'intact', 'carried', 'equipped', 'hidden', 'lockedAway', 'damaged', 'spent', 'depleted', 'attuned',
+    'cursed', 'awakened', 'missing',
 ]
 
-const ITEM_CONDITION_OPTION_DEFS: { value: string; descriptionKey: string }[] = [
-    { value: 'Intact', descriptionKey: 'creation.item.options.condition.intact' },
-    { value: 'Carried', descriptionKey: 'creation.item.options.condition.carried' },
-    { value: 'Equipped', descriptionKey: 'creation.item.options.condition.equipped' },
-    { value: 'Hidden', descriptionKey: 'creation.item.options.condition.hidden' },
-    { value: 'Locked away', descriptionKey: 'creation.item.options.condition.lockedAway' },
-    { value: 'Damaged', descriptionKey: 'creation.item.options.condition.damaged' },
-    { value: 'Spent', descriptionKey: 'creation.item.options.condition.spent' },
-    { value: 'Depleted', descriptionKey: 'creation.item.options.condition.depleted' },
-    { value: 'Attuned', descriptionKey: 'creation.item.options.condition.attuned' },
-    { value: 'Cursed', descriptionKey: 'creation.item.options.condition.cursed' },
-    { value: 'Awakened', descriptionKey: 'creation.item.options.condition.awakened' },
-    { value: 'Missing', descriptionKey: 'creation.item.options.condition.missing' },
-]
-
-const toOptions = (defs: { value: string; descriptionKey: string }[], t: TFunction): SelectOption[] =>
-    defs.map((def) => ({ value: def.value, label: def.value, description: t(def.descriptionKey) }))
-
-export function getItemTypeOptions(t: TFunction): SelectOption[] {
-    return toOptions(ITEM_TYPE_OPTION_DEFS, t)
+export function getItemTypeOptions(t: TFunction): SuggestOption[] {
+    return fieldSuggestions(t, 'creation.item.options.type', ITEM_TYPES)
 }
 
-export function getItemRarityOptions(t: TFunction): SelectOption[] {
-    return toOptions(ITEM_RARITY_OPTION_DEFS, t)
+export function getItemRarityOptions(t: TFunction): SuggestOption[] {
+    return fieldSuggestions(t, 'creation.item.options.rarity', ITEM_RARITIES)
 }
 
-export function getItemConditionOptions(t: TFunction): SelectOption[] {
-    return toOptions(ITEM_CONDITION_OPTION_DEFS, t)
+export function getItemConditionOptions(t: TFunction): SuggestOption[] {
+    return fieldSuggestions(t, 'creation.item.options.condition', ITEM_CONDITIONS)
 }
 
 const USE = 'Use'
@@ -96,7 +64,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.how.label'),
             helper: t('creation.item.fields.how.helper'),
             input: 'text',
-            exampleHint: 'Held flat in an open palm; the needle settles in three slow turns.',
+            exampleHint: t('creatorAids.examples.item.how'),
             defaultActive: true,
             binding: bind(USE, "How It's Used", t),
         },
@@ -105,7 +73,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.activation.label'),
             helper: t('creation.item.fields.activation.helper'),
             input: 'text',
-            exampleHint: 'Whisper the name of what you lost while the lid is open.',
+            exampleHint: t('creatorAids.examples.item.activation'),
             binding: bind(USE, 'Activation', t),
         },
         {
@@ -113,7 +81,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.cost.label'),
             helper: t('creation.item.fields.cost.helper'),
             input: 'text',
-            exampleHint: 'Each use, the bearer forgets one small true detail of the thing they seek.',
+            exampleHint: t('creatorAids.examples.item.cost'),
             defaultActive: true,
             binding: bind(USE, 'Cost', t),
         },
@@ -122,7 +90,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.owner.label'),
             helper: t('creation.item.fields.owner.helper'),
             input: 'text',
-            exampleHint: "Mara, who hasn't opened it since the harbor.",
+            exampleHint: t('creatorAids.examples.item.owner'),
             defaultActive: true,
             binding: bind(WHEREABOUTS, 'Owner', t),
         },
@@ -131,7 +99,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.location.label'),
             helper: t('creation.item.fields.location.helper'),
             input: 'text',
-            exampleHint: "Locked in the lighthouse's tide-drawer.",
+            exampleHint: t('creatorAids.examples.item.location'),
             binding: bind(WHEREABOUTS, 'Location', t),
         },
         {
@@ -140,7 +108,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             helper: t('creation.item.fields.condition.helper'),
             input: 'suggest',
             options: getItemConditionOptions(t),
-            exampleHint: 'Carried',
+            exampleHint: t('creatorAids.examples.item.condition'),
             binding: bind(WHEREABOUTS, 'Condition', t),
         },
         {
@@ -148,7 +116,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.truth.label'),
             helper: t('creation.item.fields.truth.helper'),
             input: 'text',
-            exampleHint: "The needle doesn't point to lost things. It points to the fog-daughter, who keeps them.",
+            exampleHint: t('creatorAids.examples.item.truth'),
             binding: bind(STORY, 'Hidden Truth', t),
         },
         {
@@ -156,7 +124,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.reveal.label'),
             helper: t('creation.item.fields.reveal.helper'),
             input: 'text',
-            exampleHint: 'Follow the needle past the breakwater at low tide.',
+            exampleHint: t('creatorAids.examples.item.reveal'),
             binding: bind(STORY, 'Reveal Condition', t),
         },
         {
@@ -164,7 +132,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.seekers.label'),
             helper: t('creation.item.fields.seekers.helper'),
             input: 'text',
-            exampleHint: "The Salvors' Guild, who lost an entire ship and want one compass-reading.",
+            exampleHint: t('creatorAids.examples.item.seekers'),
             binding: bind(STORY, 'Who Wants It', t),
         },
         {
@@ -172,7 +140,7 @@ export function getItemFields(t: TFunction): CardFieldDefinition[] {
             label: t('creation.item.fields.complication.label'),
             helper: t('creation.item.fields.complication.helper'),
             input: 'text',
-            exampleHint: 'Whatever it finds remembers being found.',
+            exampleHint: t('creatorAids.examples.item.complication'),
             binding: bind(STORY, 'Complication', t),
         },
     ]

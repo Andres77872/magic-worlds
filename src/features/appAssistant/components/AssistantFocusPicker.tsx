@@ -1,10 +1,11 @@
 /**
- * Choose records the server should read at the start of the turn.
+ * Choose records the server should read at the start of the turn, for the
+ * assistant page and for the copilot of an editor.
  * Works on the already-loaded library, so it opens instantly and never fetches.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Crosshair, Search } from 'lucide-react'
+import { Crosshair, Search, type LucideIcon } from 'lucide-react'
 import { Button, Chip, Drawer, Icon, Input, SelectionCheck, cx } from '@/ui/primitives'
 import type { FocusKind, FocusRef } from '../appKnowledge'
 import { FOCUS_ICONS, type FocusChip } from './knowledgeIcons'
@@ -21,12 +22,16 @@ export interface AssistantFocusPickerProps {
     selected: readonly FocusRef[]
     limit: number
     onApply: (refs: FocusRef[]) => void
+    /** What it says when it is not the assistant page's own focus. `empty`: there is nothing to choose from. */
+    copy?: { icon?: LucideIcon; eyebrow?: string; title?: string; hint?: string; empty?: string; apply?: string }
+    /** There is nothing to do without a choice. */
+    required?: boolean
 }
 
 const refKey = (ref: FocusRef) => `${ref.kind}:${ref.id}`
 const VISIBLE_LIMIT = 60
 
-export function AssistantFocusPicker({ open, onClose, candidates, selected, limit, onApply }: AssistantFocusPickerProps) {
+export function AssistantFocusPicker({ open, onClose, candidates, selected, limit, onApply, copy = {}, required = false }: AssistantFocusPickerProps) {
     const { t } = useTranslation()
     const [query, setQuery] = useState('')
     const [kind, setKind] = useState<FocusKind | 'all'>('all')
@@ -70,27 +75,28 @@ export function AssistantFocusPicker({ open, onClose, candidates, selected, limi
             open={open}
             onClose={onClose}
             size="md"
-            eyebrow={t('appAssistant.focus.pickerEyebrow')}
-            title={t('appAssistant.focus.pickerTitle')}
-            icon={<Icon icon={Crosshair} size={18} />}
+            eyebrow={copy.eyebrow ?? t('appAssistant.focus.pickerEyebrow')}
+            title={copy.title ?? t('appAssistant.focus.pickerTitle')}
+            icon={<Icon icon={copy.icon ?? Crosshair} size={18} />}
             footer={(
                 <>
                     <span className="mr-auto font-mono text-caption text-parchment-400">{t('appAssistant.focus.selected', { count: staged.length, limit })}</span>
                     <Button variant="ghost" onClick={onClose}>{t('appAssistant.focus.cancel')}</Button>
                     <Button
                         variant="primary"
+                        disabled={required && staged.length === 0}
                         onClick={() => {
                             onApply(staged)
                             onClose()
                         }}
                     >
-                        {t('appAssistant.focus.apply')}
+                        {copy.apply ?? t('appAssistant.focus.apply')}
                     </Button>
                 </>
             )}
         >
             <div className="flex flex-col gap-4">
-                <p className="font-ui text-label leading-relaxed text-parchment-300">{t('appAssistant.focus.pickerHint', { limit })}</p>
+                <p className="font-ui text-label leading-relaxed text-parchment-300">{copy.hint ?? t('appAssistant.focus.pickerHint', { limit })}</p>
                 <div className="relative">
                     <Icon icon={Search} size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-parchment-400" />
                     <Input
@@ -117,7 +123,9 @@ export function AssistantFocusPicker({ open, onClose, candidates, selected, limi
                 </div>
 
                 {!filtered.length ? (
-                    <p className="py-6 text-center font-ui text-label text-parchment-400">{t('appAssistant.focus.noMatches')}</p>
+                    <p className="py-6 text-center font-ui text-label text-parchment-400">
+                        {candidates.length === 0 && copy.empty ? copy.empty : t('appAssistant.focus.noMatches')}
+                    </p>
                 ) : (
                     <ul className="flex flex-col gap-1.5">
                         {filtered.slice(0, VISIBLE_LIMIT).map((candidate) => {

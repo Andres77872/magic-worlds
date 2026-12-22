@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next'
 import { apiService, ApiError, type ApiService } from '@/infrastructure/api'
 import { isLlmRequestSpent } from '@/infrastructure/api/llmIntent'
 import { isOrganizationWarnings } from '@/infrastructure/api/workspaceContract'
+import { isCardProposal } from '@/infrastructure/api/assistantContract'
 import { isAppAssistantRun } from '@/infrastructure/api/appAssistantToolsContract'
 import type { AppAssistantRun } from '@/shared/types/appAssistantTools.types'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
@@ -27,21 +28,23 @@ import type {
     AssistantKind,
     AssistantTargetOf,
     AssistantTurnRequest,
+    CopilotAsk,
 } from '@/shared/types/assistant.types'
 import type { LlmRequest } from '@/shared/types/llm.types'
 import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import { attachAppliedChanges, parseAppliedActions, type AppliedChangeSummary } from './appliedActions'
 import {
     ASSISTANT_REVIEW_STALE,
-    ASSISTANT_UNSAVED_TARGET,
     conversationKey,
     conversationTargetId,
+    proposesChanges,
     scopeTargetId,
     type AssistantActivity,
     type AssistantAdapter,
     type AssistantBindings,
     type AssistantBoundTarget,
     type AssistantNotice,
+    type AssistantProposal,
     type AssistantStatus,
     type AssistantTurn,
 } from './assistantModel'
@@ -60,6 +63,11 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     binding: AssistantBindings[K]
     /** Applies a target the assistant saved (or the reader chose to apply). */
     onTarget?: (target: T, meta: AssistantTargetMeta) => void
+    /**
+     * A turn that proposes finished: what it would change belongs to the form on
+     * screen. A turn read back after a cut counts; opening history does not.
+     */
+    onProposal?: (proposal: AssistantProposal) => void
     /** A live turn (including recovery) committed; opening history does not invoke it. */
     onAppRun?: (run: AppAssistantRun) => void
     /**
@@ -96,6 +104,15 @@ export interface UseAssistantOptions<K extends AssistantKind, T extends Assistan
     timeoutMs?: number
 }
 
+export interface AssistantSendOptions {
+    llm?: LlmRequest
+    requestId?: string
+    /** What a button of the editor asks for beside the visible message. */
+    ask?: CopilotAsk
+    /** Handed back with the turn's proposal, so the surface knows what it had asked for. */
+    tag?: unknown
+}
+
 export interface UseAssistantResult<T> {
     open: boolean
     openPanel: () => void
@@ -116,7 +133,7 @@ export interface UseAssistantResult<T> {
     pendingTarget: T | null
     applyPendingTarget: () => void
     dismissPendingTarget: () => void
-    send: (text: string, options?: { llm?: LlmRequest; requestId?: string }) => Promise<void>
+    send: (text: string, options?: AssistantSendOptions) => Promise<void>
     /** Allocate a named conversation before inspecting a profile/history-bound prompt. */
     prepareConversation: (title: string, requestId: string) => Promise<AssistantConversation | null>
     /** A durable owner may restore an interrupted request without inventing another execution. */
@@ -124,7 +141,8 @@ export interface UseAssistantResult<T> {
     stop: () => void
     retry: () => void
     newConversation: () => void
-    selectConversation: (id: number) => Promise<void>
+    /** `quiet`: one that is gone leaves the thread as it is, without a notice. */
+    selectConversation: (id: number, options?: { quiet?: boolean }) => Promise<void>
     /** Resolves true once the conversation is deleted. */
     deleteConversation: (id: number) => Promise<boolean>
     reloadConversation: (options?: { applyTarget?: boolean; currentHead?: boolean }) => Promise<boolean>
@@ -142,8 +160,8 @@ type RetainedTurn<K extends AssistantKind> = {
     collections?: readonly string[]
 }
 
-/** The request a reconcile reads back: its ID and the collections it was sent with. */
-type SentTurn = { requestId: string; collections: readonly string[] }
+/** The request a reconcile reads back: its ID, the collections it was sent with and what the surface attached to it. */
+type SentTurn = { requestId: string; collections: readonly string[]; tag?: unknown }
 
 const STALE_TARGET = 'ASSISTANT_TARGET_SNAPSHOT_STALE'
 const requiresCurrentHead = (code: unknown) => code === STALE_TARGET || code === 'ASSISTANT_RUN_CHANGED'
@@ -178,7 +196,6 @@ const NOTICE_KEYS: Record<string, string> = {
     STORY_ASSISTANT_PRESET_CHANGED: 'novelEditor.assistant.presetChanged',
     STORY_ASSISTANT_PRESET_MISMATCH: 'novelEditor.assistant.presetChanged',
     [STALE_TARGET]: 'creation.common.assistant.notices.stale',
-    [ASSISTANT_UNSAVED_TARGET]: 'creation.common.assistant.notices.unsaved',
     [ACTION_INVALID]: 'creation.common.assistant.notices.invalid',
     // The assistant tried to create a card with a blank name or description: nothing was created.
     CARD_NAME_REQUIRED: 'creatorAids.minimum.assistantName',
@@ -191,6 +208,8 @@ function assistantCodeMessage(code: unknown, t: TFunction, turn?: AssistantTurnR
     if (code === 'ASSISTANT_TOOL_UNAVAILABLE' && turn?.kind === 'app' && turn.tools.mode === 'ask') {
         return t('creation.common.assistant.notices.toolUnavailableInAsk')
     }
+    // Beside an editor, what a turn points at is what the author asked it to read.
+    if (code === 'ASSISTANT_CONTENT_NOT_FOUND' && turn && 'sources' in turn) return t('copilot.sources.missing')
     if (NOTICE_KEYS[code]) return t(NOTICE_KEYS[code])
     if (SUPERSEDED.has(code)) return t('creation.common.assistant.notices.reviewStale')
     if (TARGET_MISMATCH.has(code)) return t('creation.common.assistant.notices.targetMismatch')
@@ -237,6 +256,11 @@ function targetOf(value: object): unknown {
     return 'target' in value ? value.target : null
 }
 
+/** What a turn that proposes would change; null when its reply changes nothing. */
+function proposalOf(turn: object) {
+    return 'proposal' in turn && isCardProposal(turn.proposal) ? turn.proposal.changes : null
+}
+
 function appliedActionsOf(turn: object): unknown {
     return 'applied_actions' in turn ? turn.applied_actions : undefined
 }
@@ -262,6 +286,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     adapter,
     binding,
     onTarget,
+    onProposal,
     onAppRun,
     onRefused,
     isAuthenticated,
@@ -298,11 +323,13 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     // A page is always open; a panel only while the reader has it open.
     const active = lifecycle === 'page' || open
     const targetId = scopeTargetId(adapter.scope(binding))
+    const proposing = proposesChanges(binding)
 
     // Prop mirrors so long-lived callbacks always read the latest values.
     const bindingRef = useRef(binding)
     const editor = useRef({ readOnly, dirty })
     const onTargetRef = useRef(onTarget)
+    const onProposalRef = useRef(onProposal)
     const onAppRunRef = useRef(onAppRun)
     const reportedAppRuns = useRef(new Set<string>())
     useLayoutEffect(() => { onAppRunRef.current = onAppRun }, [onAppRun])
@@ -324,6 +351,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         editor.current = { readOnly, dirty }
         bindingRef.current = binding
         onTargetRef.current = onTarget
+        onProposalRef.current = onProposal
         onActiveChangeRef.current = onActiveConversationChange
         canContinueRef.current = canContinueConversation
         onRefusedRef.current = onRefused
@@ -344,7 +372,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
     // Why the running turn was aborted: the reader pressed Stop, or the editor moved to another target.
     const abortReasonRef = useRef<'stopped' | 'target' | null>(null)
     const appStopRef = useRef<{ controller: AbortController; confirmed: Promise<boolean> } | null>(null)
-    const lastSentRef = useRef<string | null>(null)
+    const lastSentRef = useRef<{ text: string; ask?: CopilotAsk; tag?: unknown } | null>(null)
     const lastRequestIdRef = useRef<SentTurn | null>(null)
     // An unfinished turn's request ID and frozen body; Retry resumes that request instead of starting another.
     const retryRequestRef = useRef<RetainedTurn<K> | null>(null)
@@ -477,15 +505,46 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         }
     }, [active, isAuthenticated, workspaceId, loadAttempt, listScope, kind, lifecycle, resumeNewest, matchesEditor, setActiveConversation, reportError])
 
+    /**
+     * The form an unbound conversation was about is a saved document now: it goes on
+     * over it. Null when the server refuses, and the next message starts another one.
+     */
+    const bindConversation = useCallback(async (conversation: AssistantConversation, signal?: AbortSignal): Promise<AssistantConversation | null> => {
+        const workspace = workspaceRef.current
+        const scope: AssistantConversationScope = adapter.scope(bindingRef.current)
+        const target = scope.kind === 'card' && scope.card_id ? { kind: scope.kind, card_type: scope.card_type, card_id: scope.card_id }
+            : scope.kind === 'lorebook' && scope.lorebook_id ? { kind: scope.kind, lorebook_id: scope.lorebook_id } : null
+        if (!workspace || !target) return null
+        try {
+            const { conversation: bound } = await workspaceClient(workspace).bindAssistantConversation(conversation.conversation_id, target,
+                { timeoutMs: META_TIMEOUT_MS, signal })
+            if (workspaceRef.current !== workspace || conversationKey(activeConversationRef.current) !== bound.conversation_id) return null
+            setActiveConversation(bound)
+            upsertConversation(bound)
+            return bound
+        } catch {
+            return null
+        }
+    }, [adapter, setActiveConversation, upsertConversation])
+    useEffect(() => {
+        if (!proposing || !targetId || rawStatus !== 'idle' || !isAuthenticated || !activeConversation
+            || activeConversation.kind !== kind || conversationTargetId(activeConversation)) return
+        const controller = new AbortController()
+        void bindConversation(activeConversation, controller.signal)
+        return () => controller.abort()
+    }, [proposing, targetId, rawStatus, isAuthenticated, activeConversation, kind, bindConversation])
+
     // When the bound target changes, refresh the list for the new scope but keep
     // the conversation the reader is in. A different target supersedes a turn
     // started for the old one (the aborted send resets the thread); a final that
-    // binds its own new target updates the conversation first, so it survives.
+    // binds its own new target updates the conversation first, so it survives. A
+    // form saved for the first time is still the one a proposing turn is about.
     useEffect(() => {
         if (previousTargetRef.current === targetId) return
+        const firstSave = proposesChanges(bindingRef.current) && previousTargetRef.current === null
         previousTargetRef.current = targetId
         const controller = streamControllerRef.current
-        if (controller && conversationTargetId(activeConversationRef.current) !== targetId) {
+        if (controller && !firstSave && conversationTargetId(activeConversationRef.current) !== targetId) {
             abortReasonRef.current = 'target'
             controller.abort(new DOMException('Assistant target changed', 'AbortError'))
         }
@@ -614,6 +673,13 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setInterruptedIds(new Set())
             setNotice(null)
             if (options.applyTarget && lastAssistant) reportAppRun(lastAssistant, requestId ?? undefined, workspace)
+            if (proposesChanges(bindingRef.current)) {
+                // The answer to a cut stream reaches the form as its `final` would have.
+                if (options.applyTarget && sent && turn && lastAssistant) {
+                    onProposalRef.current?.({ requestId: sent.requestId, tag: sent.tag, changes: proposalOf(turn), reply: lastAssistant })
+                }
+                return recovered
+            }
             // Cards may restore the saved target. Lorebook receipts are
             // historical, including a replay from before a proposal's Apply.
             const unchanged = Boolean(turn) && !parseAppliedActions(appliedActionsOf(detail)).length
@@ -635,7 +701,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         }
     }, [kind, setActiveConversation, upsertConversation, reportError, reportAppRun])
 
-    const send = useCallback(async (rawText: string, options: { llm?: LlmRequest; requestId?: string } = {}) => {
+    const send = useCallback(async (rawText: string, options: AssistantSendOptions = {}) => {
         const retrying = retryingRef.current
         retryingRef.current = false
         if (!isAuthenticated) {
@@ -646,14 +712,17 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         const workspace = workspaceRef.current
         if (editor.current.readOnly || !text || unavailable || streamControllerRef.current || !workspace) return
 
-        lastSentRef.current = text
+        lastSentRef.current = { text, ask: options.ask, tag: options.tag }
         const kept = retrying && retryRequestRef.current?.text === text ? retryRequestRef.current : null
         const sentBinding = bindingRef.current
         const scopeNow = adapter.scope(sentBinding)
+        const proposes = proposesChanges(sentBinding)
         const openNow = activeConversationRef.current
         const reusable = openNow && openNow.kind === kind && conversationTargetId(openNow) === scopeTargetId(scopeNow)
             && canContinueRef.current?.(openNow.conversation_id) !== false
             ? conversationKey(openNow) : null
+        // Begun over a form that has been saved since: the same chat goes on over the saved card.
+        const adoptable = !reusable && proposes && openNow && openNow.kind === kind && !conversationTargetId(openNow) ? openNow : null
         // A retained request belongs to the conversation it was built for: once the editor
         // moved on (a draft form was saved meanwhile), the turn is asked again from scratch.
         const retryIntent = kept && (kept.conversationId === undefined || kept.conversationId === reusable) ? kept : null
@@ -710,7 +779,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         // Initial collections ride only on the unbound card turn that creates the first
         // card; a replay of that same request (same ID) must carry the same set.
         let collections: readonly string[] = retryIntent?.body ? retryIntent.collections ?? [] : []
-        const sent: SentTurn = { requestId, collections }
+        const sent: SentTurn = { requestId, collections, tag: options.tag }
         let sentTo: number | undefined
         const keepForRetry = (llm?: ApiError['llmRetry']) => {
             const frozenLlm = llm ?? retryIntent?.llm ?? options.llm
@@ -752,7 +821,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             const existing = activeConversationRef.current
             const conversation = existing && existing.conversation_id === reusable
                 ? existing
-                : await createConversation(client, scope, adapter.title(sentBinding, text), controller.signal)
+                : (adoptable && await bindConversation(adoptable, controller.signal))
+                    || await createConversation(client, scope, adapter.title(sentBinding, text), controller.signal)
             controller.signal.throwIfAborted()
             if (activeRequestRef.current !== requestId) return
             const id = conversationKey(conversation)
@@ -774,11 +844,13 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                     }
                     bound = { target: detail.target, cas: detail.target_cas, conversation: detail.conversation }
                 }
-                turnBody = adapter.turnBody(sentBinding, text, bound)
-                if (kind === 'card' && !boundId) collections = [...initialCollectionsRef.current]
+                turnBody = adapter.turnBody(sentBinding, text, bound, options.ask)
+                // A turn that proposes creates no card, so it has nothing to place in a collection.
+                if (kind === 'card' && !boundId && !proposes) collections = [...initialCollectionsRef.current]
                 sent.collections = collections
             }
-            if (editor.current.readOnly || !matchesEditor(conversation)) {
+            const firstSave = proposes && !conversationTargetId(conversation)
+            if (editor.current.readOnly || (!firstSave && !matchesEditor(conversation))) {
                 abortReasonRef.current = 'target'
                 controller.abort()
                 controller.signal.throwIfAborted()
@@ -852,7 +924,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                         // A target the turn just created is always the form's new document.
                         const created = !conversationTargetId(conversation) && Boolean(conversationTargetId(event.conversation))
                         // The target belongs to the conversation's workspace; never hand it to another one's form.
-                        if (kind !== 'lorebook' && target && (summaries.length || created) && workspaceRef.current === workspace) {
+                        if (proposes) {
+                            // Nothing was saved. The author's form decides what goes in.
+                            if (workspaceRef.current === workspace) {
+                                onProposalRef.current?.({ requestId, tag: options.tag, changes: proposalOf(event), reply: event.assistant_message })
+                            }
+                        } else if (kind !== 'lorebook' && target && (summaries.length || created) && workspaceRef.current === workspace) {
                             if (editor.current.dirty || editor.current.readOnly) setPendingTarget(target)
                             else onTargetRef.current?.(target, { organizationWarnings: organizationWarningsOf(event) })
                         }
@@ -922,15 +999,14 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             // request starts fresh; anything else may still finish.
             const stopped = isAbortError(err) && abortReasonRef.current === 'stopped'
             const stale = err instanceof ApiError && requiresCurrentHead(err.code) ? err : null
-            const unsaved = err instanceof ApiError && err.code === ASSISTANT_UNSAVED_TARGET ? err : null
             // A request the server refused as built was never admitted; like an unsent
             // turn, the next try is built again from the editor as it is then.
-            const refused = err instanceof ApiError && !err.llmRetry && !userAcknowledged && !stale && !unsaved
+            const refused = err instanceof ApiError && !err.llmRetry && !userAcknowledged && !stale
                 && !isLlmRequestSpent(err) && isRefusal(err.status, err.code) ? err : null
             const superseded = refused && SUPERSEDED.has(refused.code) ? refused : null
             if (err instanceof ApiError && err.llmRetry) keepForRetry(err.llmRetry)
-            else if (!stopped && !stale && !unsaved && !refused && !isAssistantDisabled(err) && !isLlmRequestSpent(err)) keepForRetry()
-            if (unsaved || refused) refuse((unsaved ?? refused)?.code)
+            else if (!stopped && !stale && !refused && !isAssistantDisabled(err) && !isLlmRequestSpent(err)) keepForRetry()
+            if (refused) refuse(refused.code)
             if (isAbortError(err)) {
                 if (stopped) {
                     keepPartial('stopped')
@@ -946,11 +1022,6 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             } else if (stale) {
                 lastRequestIdRef.current = null
                 setNotice({ kind: 'error', message: assistantErrorMessage(stale, tRef.current), canReload: true })
-            } else if (unsaved) {
-                // Nothing was sent. Retry asks again once the editor is saved; checking the
-                // conversation stages the saved version for an explicit Apply.
-                lastRequestIdRef.current = null
-                setNotice({ kind: 'error', message: assistantErrorMessage(unsaved, tRef.current), canRetry: true, canReload: true })
             } else if (superseded) {
                 // What the turn was built from changed; it has to be prepared again.
                 lastRequestIdRef.current = null
@@ -990,7 +1061,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
                 setStatus('idle')
             }
         }
-    }, [isAuthenticated, onAuthRequired, unavailable, kind, adapter, timeoutMs, createConversation, reloadConversation, matchesEditor,
+    }, [isAuthenticated, onAuthRequired, unavailable, kind, adapter, timeoutMs, createConversation, bindConversation, reloadConversation, matchesEditor,
         setActiveConversation, upsertConversation, resetConversationState, reportError, reportAppRun])
 
     const stop = useCallback(() => {
@@ -1032,17 +1103,17 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         if (streamControllerRef.current || current?.kind !== kind || conversationKey(current) !== request.conversationId || request.body.kind !== kind) return
         retryRequestRef.current = { text: request.body.message, requestId: request.requestId, conversationId: request.conversationId,
             body: structuredClone(request.body) as unknown as AssistantTurnRequest<K>, llm: structuredClone(request.llm) }
-        lastSentRef.current = request.body.message
+        lastSentRef.current = { text: request.body.message }
         retryingRef.current = true
         await send(request.body.message)
     }, [kind, send])
 
     const retry = useCallback(() => {
-        const text = lastSentRef.current
-        if (!text) return
+        const last = lastSentRef.current
+        if (!last) return
         setNotice(null)
         retryingRef.current = true
-        void send(text)
+        void send(last.text, { ask: last.ask, tag: last.tag })
     }, [send])
 
     const openPanel = useCallback(() => {
@@ -1077,13 +1148,12 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         resetConversationState()
     }, [isAuthenticated, onAuthRequired, resetConversationState])
 
-    const selectConversation = useCallback(async (id: number) => {
+    const selectConversation = useCallback(async (id: number, { quiet = false }: { quiet?: boolean } = {}) => {
         if (conversationKey(activeConversationRef.current) === id) return
-        if (streamControllerRef.current) return
+        const workspace = workspaceRef.current
+        if (streamControllerRef.current || !workspace) return
         setNotice(null)
         setStatus('switching')
-        const workspace = workspaceRef.current
-        if (!workspace) return
         const selectionId = makeRequestId(`mw-${kind}-assistant`)
         activeRequestRef.current = selectionId
         try {
@@ -1091,7 +1161,7 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             const detail = await workspaceClient(workspace).getAssistantConversation(listedKind, id, { timeoutMs: META_TIMEOUT_MS })
             if (activeRequestRef.current !== selectionId) return
             if (!matchesEditor(detail.conversation) || detail.conversation.conversation_id !== id) {
-                setNotice({ kind: 'error', message: tRef.current('appAssistant.handoff.missing') })
+                if (!quiet) setNotice({ kind: 'error', message: tRef.current('appAssistant.handoff.missing') })
                 return
             }
             lastRequestIdRef.current = null
@@ -1102,9 +1172,11 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
             setInterruptedIds(new Set())
             // Never silently overwrite the editor: surface the snapshot and let
             // the reader choose to apply it. Another assistant's target is not ours.
-            setPendingTarget(kind !== 'lorebook' && detail.conversation.kind === kind ? targetOf(detail) as T | null : null)
+            // Beside a form that takes proposals, each past turn offers its own changes.
+            setPendingTarget(kind !== 'lorebook' && detail.conversation.kind === kind && !proposesChanges(bindingRef.current)
+                ? targetOf(detail) as T | null : null)
         } catch (err) {
-            if (activeRequestRef.current !== selectionId) return
+            if (activeRequestRef.current !== selectionId || quiet) return
             reportError(err)
         } finally {
             if (activeRequestRef.current === selectionId) {

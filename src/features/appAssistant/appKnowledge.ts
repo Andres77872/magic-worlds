@@ -9,6 +9,7 @@
 
 import type { TFunction } from 'i18next'
 import type { Adventure, Character, Item, Lorebook, LorebookResource, Story, World } from '@/shared'
+import { adventureName } from './focusCandidates'
 import { getDocsContent } from '@/features/docs/components/docsContent'
 import { buildLinkedEditorHash, buildOwnedCardsHash, buildResourceHash } from '@/features/gallery/galleryLinks'
 
@@ -97,10 +98,6 @@ export function parseFocusLink(href: string | null | undefined): FocusRef | null
 // ---------------------------------------------------------------------------
 // Pinned records
 // ---------------------------------------------------------------------------
-
-export function adventureName(adventure: Adventure): string {
-    return adventure.scenario?.split(/[.\n]/)[0] || adventure.world?.name || adventure.id
-}
 
 export function findFocusRecord(library: KnowledgeLibrary, ref: FocusRef): { name: string } | null {
     switch (ref.kind) {

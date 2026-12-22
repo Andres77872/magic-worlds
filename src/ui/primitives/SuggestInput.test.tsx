@@ -1,12 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { SuggestInput, type SuggestInputProps } from './SuggestInput'
-import type { SelectOption } from './Select'
+import { SuggestInput, type SuggestInputProps, type SuggestOption } from './SuggestInput'
 
-const OPTIONS: SelectOption[] = [
+const OPTIONS: SuggestOption[] = [
     { value: 'Elf', label: 'Elf', description: 'Long-lived and graceful.' },
     { value: 'Dwarf', label: 'Dwarf', description: 'Stone-steady artisans.' },
     { value: 'Human', label: 'Human', description: 'Adaptable and ambitious.' },
+]
+
+/** The same list for a Spanish reader. A field may still hold the English names. */
+const SPANISH_OPTIONS: SuggestOption[] = [
+    { value: 'Elfo', label: 'Elfo', aliases: ['Elf'] },
+    { value: 'Enano', label: 'Enano', aliases: ['Dwarf'] },
+    { value: 'Feérico', label: 'Feérico', aliases: ['Fae'] },
 ]
 
 function renderSuggest(props: Partial<SuggestInputProps> = {}) {
@@ -111,5 +117,37 @@ describe('SuggestInput', () => {
         const { input } = renderSuggest({ value: 'zzz' })
         fireEvent.focus(input)
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
+
+    it.each([
+        ['its value', 'Enano'],
+        ['its value in another case', ' enano '],
+        ['an alias', 'Dwarf'],
+    ])('shows the option the field already names by %s as chosen, and leaves the text alone', (_by, value) => {
+        const { onChange, input } = renderSuggest({ options: SPANISH_OPTIONS, value })
+        fireEvent.focus(input)
+
+        const options = screen.getAllByRole('option')
+        expect(options).toHaveLength(1)
+        expect(options[0]).toHaveTextContent('Enano')
+        expect(options[0]).toHaveAttribute('aria-selected', 'true')
+        expect(input).toHaveValue(value)
+        expect(onChange).not.toHaveBeenCalled()
+
+        // Only a pick replaces what the field says.
+        fireEvent.click(options[0])
+        expect(onChange).toHaveBeenCalledExactlyOnceWith('Enano')
+    })
+
+    it('does not offer an option for half of an alias, which the list never shows', () => {
+        const { input } = renderSuggest({ options: SPANISH_OPTIONS, value: 'dwar' })
+        fireEvent.focus(input)
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
+
+    it('finds a name typed without its accents', () => {
+        const { input } = renderSuggest({ options: SPANISH_OPTIONS, value: 'feer' })
+        fireEvent.focus(input)
+        expect(screen.getByRole('option')).toHaveTextContent('Feérico')
     })
 })

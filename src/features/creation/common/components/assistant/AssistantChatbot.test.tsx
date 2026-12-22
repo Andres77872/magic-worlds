@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantConversation, AssistantStreamEvent, AssistantTurnResponse } from '@/shared/types/assistant.types'
-import type { Lorebook } from '@/shared/types/lorebook.types'
 import {
     createWorkspaceTestState,
     OTHER_WORKSPACE_ID,
@@ -52,8 +51,6 @@ vi.mock('@/infrastructure/api', () => {
 })
 
 import { ApiError } from '@/infrastructure/api'
-import { lorebookAssistantAdapter } from '@/features/lorebook/lorebookAssistantAdapter'
-import { DEFAULT_LOREBOOK_SETTINGS } from '@/features/lorebook/lorebookTransforms'
 import { assistantConversationFixture, assistantTurnFixture } from '@/test/assistantFixtures'
 import { AssistantChatbot } from './AssistantChatbot'
 import { cardAssistantAdapter } from './cardAssistantAdapter'
@@ -468,50 +465,5 @@ describe('AssistantChatbot (card)', () => {
         expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
         fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Hello' } })
         expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
-    })
-})
-
-describe('AssistantChatbot (lorebook)', () => {
-    const draft: Lorebook = {
-        id: '', name: 'Saltmarsh lore', description: '', tags: [], enabled: true,
-        settings: { ...DEFAULT_LOREBOOK_SETTINGS }, entries: [], attachments: [],
-    }
-
-    it('renders a legacy lorebook receipt without loading its historical document', async () => {
-        const saved = { ...draft, id: 'lb-1' }
-        const conversation = assistantConversationFixture('lorebook', { title: 'Saltmarsh lore' })
-        mocks.createAssistantConversation.mockResolvedValue({ conversation, messages: [], target: null, target_cas: null })
-        mocks.streamAssistantMessage.mockImplementation((async (_id, _body, onEvent, settings) => {
-            onEvent({ type: 'final', ...assistantTurnFixture('lorebook', settings.requestId, {
-                conversation: { ...conversation, lorebook_id: 'lb-1' },
-                target: saved,
-                applied_actions: [{ type: 'replace_lorebook', target_id: 'lb-1' }],
-            }) })
-        }) satisfies StreamHandler)
-        const onTarget = vi.fn()
-        render(
-            <AssistantChatbot
-                adapter={lorebookAssistantAdapter}
-                binding={{ targetId: null, title: 'Saltmarsh lore', current: draft, mode: 'ask', draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0 }}
-                onTarget={onTarget}
-                isAuthenticated
-                onAuthRequired={vi.fn()}
-            />,
-        )
-
-        openPanel(/open lorebook assistant/i)
-
-        expect(screen.getByRole('dialog', { name: /lorebook assistant/i })).toBeInTheDocument()
-        await waitFor(() => expect(screen.getByText('Shape this lorebook with words')).toBeInTheDocument())
-        expect(screen.getByText('Create a new lorebook')).toBeInTheDocument()
-        expect(mocks.listAssistantConversations).toHaveBeenCalledWith({ kind: 'lorebook' }, expect.any(Object))
-
-        sendMessage('Add a guild', /write a message/i)
-
-        expect(await screen.findByText('Lorebook saved')).toBeInTheDocument()
-        expect(onTarget).not.toHaveBeenCalled()
-        expect(mocks.createAssistantConversation).toHaveBeenCalledWith({ kind: 'lorebook', title: 'Saltmarsh lore' }, expect.any(Object))
-        expect(mocks.streamAssistantMessage.mock.calls[0][1]).toMatchObject({ kind: 'lorebook', message: 'Add a guild', current: { name: 'Saltmarsh lore' } })
-        expect(screen.getByText('Lorebook saved')).toBeInTheDocument()
     })
 })
