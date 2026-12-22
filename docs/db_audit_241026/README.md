@@ -97,6 +97,7 @@ R1–R6 are implemented as **one bundled upgrade**, `2026_10_voice_turn_metrics`
 | 06 | [Refactor plan](06_migration_plan.md) | Per-domain upgrades in maintenance windows (R0–R6), validation gates G1–G8, runbook, decisions, effort |
 | 07 | [Phase 0 closeout](07_phase0_closeout.md) | Pre-upgrade snapshot, superseded by the 2026-10-26 apply. Live re-check on `.90` (2026-10-25): **HEAD was not deployed** there, and the stale schemas are already dropped. The backend unit suite is red (661 failures and 2 hanging files, all from before the audit), which blocks R0.4. Also holds the R0 status and the full test baseline. |
 | 08 | [Storage consolidation plan](08_storage_consolidation_plan.md) | **Proposed 2026-12-07, waiting for confirmation.** Three upgrade steps after `2026_12_novel_stash`: 7 default-model tables → 1, the job and asset tables → `job` + `job_file`, and file bytes out of table rows |
+| 09 | [PostgreSQL or MySQL 9.7?](09_postgres_y_mysql_9_7.md) | **2026-12-21, in Spanish.** Engine audit that continues D-8: live server measurements, what each option gains and costs, a run of the integration suite on 8.4.11, and a recommended order. Proposes 9.7 LTS, through 8.4, on a dedicated instance, and no PostgreSQL migration for now. [mysql97/](mysql97/README.md) holds the prod and dev setup, project users, RAID5 copies and the import script, installed on `.90` on 2026-12-21. `magic_worlds` is copied to dev and prod (2026-12-22), and the settings of the local and `.90` APIs point to them; the `.90` container still has to be recreated |
 
 ## Verdict
 
@@ -180,7 +181,7 @@ Full list with what each one blocks: [06 §7](06_migration_plan.md#7-decisions).
 | D-4 | Media and payloads when a chat is deleted | Delete narration audio, keep images, redact payloads (R4) |
 | D-5 | Retention periods | Operational 90 d; payload redaction 30 d; financial set by legal |
 | D-6 | Strategy | **Resolved:** per-domain in-place upgrades in windows |
-| D-8 | Infrastructure | A dedicated MySQL 8.4 LTS instance (R0) |
+| D-8 | Infrastructure | A dedicated MySQL 8.4 LTS instance (R0). [09](09_postgres_y_mysql_9_7.md) proposes continuing to 9.7 LTS; pending the owner's decision |
 | D-9 | BYOK profiles on wipe | Tombstone, because the FKs block a delete (R4) |
 | D-11 | Windows: one per release or bundled; rollback horizon | One per release; 1 h |
 | D-12 | Open billing-audit findings F1/F3/F4 | A separate track |

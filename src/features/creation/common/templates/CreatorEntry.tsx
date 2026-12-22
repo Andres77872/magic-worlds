@@ -47,7 +47,7 @@ export function CreatorEntry({ heading, subheading, generator, onBlank, blankHin
             <p className="m-0 mb-3.5 mt-1.5 font-ui text-body text-parchment-300">{subheading}</p>
 
             {generator}
-            <p className={HINT}>{t('creation.common.entry.savedNote')}</p>
+            <p className={HINT}>{t('creation.common.entry.note')}</p>
 
             <div className="my-6 flex items-center gap-3.5 font-ui text-eyebrow font-semibold uppercase text-parchment-400" aria-hidden="true">
                 <span className="h-px flex-1 bg-line-faint" />

@@ -15,6 +15,9 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { Field, Icon, cx } from '@/ui/primitives'
 import { useFieldContext } from '@/ui/primitives/fieldContext'
+import type { CardPlace } from '../copilot/cardEdits'
+import { CopilotFieldBody, CopilotFieldEnd } from '../copilot/CopilotField'
+import { useCopilotField } from '../copilot/copilotFields'
 
 export interface TriggersFieldProps {
     values: string[]
@@ -32,6 +35,8 @@ export interface TriggersFieldProps {
     inputId?: string
     /** A word drawn in amber: one that works but is likely to misfire. */
     warn?: (value: string) => boolean
+    /** Where the card stores them, for a list the copilot writes. */
+    place?: CardPlace
 }
 
 /** The text box inside the chip box: no border of its own, wired to the Field's label and helper. */
@@ -60,8 +65,10 @@ export function TriggersField({
     limitReachedText,
     inputId,
     warn,
+    place,
 }: TriggersFieldProps) {
     const { t } = useTranslation()
+    const copilot = useCopilotField(place)
     const ownId = useId()
     const id = inputId ?? ownId
     const resolvedLabel = label ?? t('creation.common.triggers.label')
@@ -99,38 +106,45 @@ export function TriggersField({
     }
 
     return (
-        <Field label={resolvedLabel} htmlFor={id} helper={(limitReached && limitReachedText ? limitReachedText : resolvedHelper) || undefined}>
-            <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface-raised p-1.5 transition-all hover:border-line-strong focus-within:border-ember-500 focus-within:shadow-input-focus">
-                {values.map((value, index) => (
-                    <span
-                        key={`${value}-${index}`}
-                        className={cx(
-                            'inline-flex max-w-full items-center gap-1 rounded-full border bg-ink-600 py-1 pl-3 pr-1 font-ui text-caption font-medium',
-                            warn?.(value) ? 'border-amber-500/55 text-amber-500' : 'border-parchment-50/[.08] text-parchment-200',
-                        )}
-                    >
-                        <span className="min-w-0 truncate">{value}</span>
-                        <button
-                            type="button"
-                            onClick={() => remove(index)}
-                            aria-label={t('creatorAids.triggers.remove', { value })}
-                            title={t('creatorAids.triggers.remove', { value })}
-                            className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-parchment-400 transition-colors hover:bg-parchment-50/10 hover:text-parchment-50 disabled:cursor-not-allowed"
+        <Field
+            label={resolvedLabel}
+            labelEnd={copilot ? <CopilotFieldEnd place={place} field={resolvedLabel} offers="fill" /> : undefined}
+            htmlFor={id}
+            helper={(limitReached && limitReachedText ? limitReachedText : resolvedHelper) || undefined}
+        >
+            <CopilotFieldBody place={place}>
+                <div className="flex w-full flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface-raised p-1.5 transition-all hover:border-line-strong focus-within:border-ember-500 focus-within:shadow-input-focus">
+                    {values.map((value, index) => (
+                        <span
+                            key={`${value}-${index}`}
+                            className={cx(
+                                'inline-flex max-w-full items-center gap-1 rounded-full border bg-ink-600 py-1 pl-3 pr-1 font-ui text-caption font-medium',
+                                warn?.(value) ? 'border-amber-500/55 text-amber-500' : 'border-parchment-50/[.08] text-parchment-200',
+                            )}
                         >
-                            <Icon icon={X} size={12} />
-                        </button>
-                    </span>
-                ))}
-                <BoxInput
-                    id={id}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    onBlur={() => commit(draft)}
-                    placeholder={resolvedPlaceholder}
-                    disabled={limitReached}
-                />
-            </div>
+                            <span className="min-w-0 truncate">{value}</span>
+                            <button
+                                type="button"
+                                onClick={() => remove(index)}
+                                aria-label={t('creatorAids.triggers.remove', { value })}
+                                title={t('creatorAids.triggers.remove', { value })}
+                                className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-parchment-400 transition-colors hover:bg-parchment-50/10 hover:text-parchment-50 disabled:cursor-not-allowed"
+                            >
+                                <Icon icon={X} size={12} />
+                            </button>
+                        </span>
+                    ))}
+                    <BoxInput
+                        id={id}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        onBlur={() => commit(draft)}
+                        placeholder={resolvedPlaceholder}
+                        disabled={limitReached}
+                    />
+                </div>
+            </CopilotFieldBody>
         </Field>
     )
 }

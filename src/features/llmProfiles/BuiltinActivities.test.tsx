@@ -14,6 +14,7 @@ import { pretendModelApi } from '@/shared/ai/pretendModelServer'
 import { builtinText } from '@/test/fixtures/builtinText'
 import { AiGeneratePanel } from '@/features/creation/common/components/AiGeneratePanel'
 import { AssistantChatbot } from '@/features/creation/common/components/assistant/AssistantChatbot'
+import type { CopilotChat } from '@/features/creation/common/components/assistant/assistantModel'
 import { cardAssistantAdapter } from '@/features/creation/common/components/assistant/cardAssistantAdapter'
 import { LorebookResourcePanel } from '@/features/lorebook/components/LorebookResourcePanel'
 import { lorebookAssistantAdapter } from '@/features/lorebook/lorebookAssistantAdapter'
@@ -70,13 +71,15 @@ it.each(['card', 'lorebook'] as const)('changes just the %s assistant preference
     const common = { onTarget, isAuthenticated: true, onAuthRequired: vi.fn() }
     const lorebook = { id: '', name: 'Glass', description: '', tags: [], enabled: true, settings: { ...DEFAULT_LOREBOOK_SETTINGS },
         entries: [], attachments: [] }
+    const beside: CopilotChat = { onHandle: vi.fn(), onThread: vi.fn(), onProposal: vi.fn(), onNewChat: vi.fn(), intro: null, chips: null,
+        placeholder: 'Ask me for entries', take: () => false, takesNext: false, entries: [], footer: () => null, keyFeatures: ['lorebook_assistant'] }
     render(<WorkspaceTestProvider state={workspace()}>{kind === 'card'
         ? <AssistantChatbot {...common} adapter={cardAssistantAdapter}
             binding={{ cardType: 'world', targetId: null, title: 'Sky', current: { name: '' } }} />
         : <AssistantChatbot {...common} adapter={lorebookAssistantAdapter}
-            binding={{ targetId: null, title: 'Glass', current: lorebook, mode: 'ask', draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0 }} />
+            copilot={beside} binding={{ targetId: null, title: 'Glass', current: lorebook, propose: true, draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0 }} />
     }</WorkspaceTestProvider>)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp('open ' + kind + ' assistant', 'i') }))
+    fireEvent.click(screen.getByRole('button', { name: kind === 'card' ? /open card assistant/i : /open the copilot/i }))
     const composer = await screen.findByRole('textbox')
     fireEvent.change(composer, { target: { value: input } })
     await choose(kind + '_assistant')

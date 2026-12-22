@@ -327,7 +327,7 @@ export function MediaHistoryDrawer({
                                                     <Check size={15} strokeWidth={1.75} />
                                                 </IconButton>
                                                 {current && (
-                                                    <IconButton label="Remove from card" size="sm" onClick={() => onSelectImage(undefined)}>
+                                                    <IconButton label={t('creation.common.mediaHistory.removeFromCard')} size="sm" onClick={() => onSelectImage(undefined)}>
                                                         <Unlink size={15} strokeWidth={1.75} />
                                                     </IconButton>
                                                 )}
@@ -408,7 +408,7 @@ export function MediaHistoryDrawer({
                                                                     <Check size={11} strokeWidth={2.5} /> {t('creation.common.mediaHistory.current')}
                                                                 </span>
                                                                 <Button variant="secondary" size="sm" onClick={() => onSelectTheme(undefined)} iconLeft={<Icon icon={Unlink} size={14} />}>
-                                                                    Remove from card
+                                                                    {t('creation.common.mediaHistory.removeFromCard')}
                                                                 </Button>
                                                             </>
                                                         ) : (

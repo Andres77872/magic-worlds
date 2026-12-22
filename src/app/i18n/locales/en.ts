@@ -3,6 +3,7 @@ import { loreStudio } from './loreStudio'
 import { creatorAids } from './creatorAids'
 import { accountCredits } from './accountCredits'
 import { assistantChat } from './assistantChat'
+import { copilot } from './copilot'
 import { appAssistantTools } from './appAssistantTools'
 import { docsMcp } from './docsMcp'
 import { docsCharaStudio } from './docsCharaStudio'
@@ -78,6 +79,7 @@ export const en = {
     playPage: { loadMore: 'Load more' },
     accountCredits: accountCredits.en,
     assistantChat: assistantChat.en,
+    copilot: copilot.en,
     appAssistantTools: appAssistantTools.en,
     featureFlags: {
         labels: { communityCards: 'Community card sharing', lorebooks: 'Lorebooks', lorebookResources: 'Lorebook resources',
@@ -118,27 +120,6 @@ export const en = {
             uploading: 'Your image will appear here when the upload finishes.',
         },
         keepChatting: 'You can keep chatting while your image is being created.',
-    },
-    streamFields: {
-        name: 'Name',
-        description: 'Description',
-        greeting: 'Greeting',
-        system_instructions: 'Character instructions',
-        race: 'Race',
-        type: 'Type',
-        alias: 'Alias',
-        rarity: 'Rarity',
-        origin: 'Origin',
-        value: 'Value',
-        effects: 'Effects',
-        requirements: 'Requirements',
-        limitations: 'Limitations',
-        triggers: 'Triggers',
-        category: 'Categories',
-        attributes: 'Attributes',
-        characters: 'Characters',
-        persona: 'Persona',
-        world: 'World',
     },
     streaming: {
         loginRequired: 'Sign in to generate a card.',
@@ -369,8 +350,6 @@ export const en = {
                     },
                     notices: {
                         created: 'Lorebook created.',
-                        updatedByAssistant: 'Lorebook updated by assistant.',
-                        createdByAssistant: 'Lorebook created by assistant.',
                     },
                     errors: {
                         resolveValidation: 'Resolve validation errors before saving.',
@@ -542,7 +521,8 @@ export const en = {
                         description: 'Entries are the facts the AI receives when their keywords come up in the chat.',
                     },
                     untitled: 'Untitled entry',
-                    tokens: '{{count}} tokens',
+                    tokens_one: '{{count}} token',
+                    tokens_other: '{{count}} tokens',
                     deleteEntry: 'Delete {{title}}',
                     entryFallback: 'entry',
                 },
@@ -653,16 +633,6 @@ export const en = {
                         deleteFailed: 'Could not remove attachment.',
                     },
                 },
-                assistant: {
-                    fabLabel: 'Open lorebook assistant',
-                    dialogLabel: 'Lorebook assistant',
-                    title: 'Lorebook assistant',
-                    close: 'Close lorebook assistant',
-                    snapshotLabel: 'lorebook',
-                    emptyTitle: 'Shape this lorebook with words',
-                    emptyDescription: 'Ask about this book, or request changes to review before saving.',
-                    composerPlaceholder: 'Write a message…',
-                },
                 drafts: {
                     save: 'Save draft',
                     publish: 'Publish',
@@ -687,15 +657,14 @@ export const en = {
                     discardBody: 'Your saved draft and any unsaved edits are removed. The published lorebook stays as it is.',
                 },
                 review: {
-                    propose: 'Propose changes', modeHelp: 'Off: ask without editing. On: review each proposal before applying it.',
                     reviewButton_one: 'Review {{field}} · {{count}} change', reviewButton_other: 'Review {{field}} · {{count}} changes',
                     receiptButton_one: 'Applied: {{field}} · {{count}} change', receiptButton_other: 'Applied: {{field}} · {{count}} changes',
                     applied: 'Applied lorebook changes',
                     readAfterApply: 'The changes were applied. The latest saved book could not be loaded.',
                     readHead: 'Load saved book',
-                    title: 'Review lorebook changes', apply: 'Apply reviewed changes', before: 'Before', after: 'After',
-                    add: 'Add entry:', update: 'Update entry:', delete: 'Delete entry:', confirmDeletes: 'Confirm the listed entry deletions',
-                    mismatch: 'This proposal does not match the current editor, or a request is in progress.',
+                    title: 'Review lorebook changes', apply: 'Apply reviewed changes', include: 'Include', confirmDeletes: 'Confirm the listed entry deletions',
+                    mismatch: 'To apply this, let the assistant edit lorebooks and wait for it to finish.',
+                    moved: 'The saved book changed after this proposal. Ask the assistant for it again.',
                     conflict: 'The saved book changed. Compare the latest version before continuing.',
                     loadFailed: 'Could not load the latest version. Try again.', applyFailed: 'Could not confirm the result. Retry to check the same change.',
                     keptDraft: 'A saved version is available. Your local edits have been kept.',
@@ -1388,7 +1357,7 @@ export const en = {
                         label: 'Cards',
                         eyebrow: 'Card creation',
                         title: 'Build cards that the rest of the app can reuse',
-                        intro: 'Edit the details of a character, world, item, or adventure. Check the preview, add media, and save. Use the card assistant when you want help.',
+                        intro: 'Edit the details of a character, world, item, or adventure. Check the preview, add media, and save. Use the copilot when you want help.',
                     },
                     charaStudio: {
                         label: 'Chara Studio',
@@ -1612,7 +1581,7 @@ export const en = {
                             today: {
                                 answers: 'Questions about the app, your library, lorebooks, resources and novels, with answers that link to what they mention',
                                 sources: 'Choose what the assistant knows and pin up to six records for it to focus on',
-                                editors: 'Card, lorebook and novel editors share a header assistant that works with the open document without upfront mode pickers',
+                                editors: 'The card and lorebook editors have a copilot that reads what is on screen, writes into the form and lets you undo every change. Story Studio has its own assistant',
                                 controls: 'Stop, retry, copy and choose the model for each reply',
                                 tools: 'Save a card during the conversation, review a lorebook proposal before applying it or prepare an image in Chara Studio.',
                                 mcp: 'MCP apps can help with cards, lorebooks, collections and private image drafts. Review changes yourself or let each app approve and save its own proposals in the selected workspace.',
@@ -1812,8 +1781,8 @@ export const en = {
                             body: 'Connect an external app over OAuth and choose its shared tools by workspace. General assistant shows live tool activity and the sources it consulted.',
                         },
                         conversationalAssistant: {
-                            title: 'Assistant in the card, lorebook and novel editors',
-                            body: 'Card, lorebook and novel editors share a header assistant alongside General assistant, letting you ask or request edits directly without picking modes upfront.',
+                            title: 'Copilot in the card and lorebook editors',
+                            body: 'The copilot reads what is on screen, fills in what is missing, reviews the card or the book and writes into the form, where you can see and undo every change. Story Studio keeps its own assistant.',
                         },
                         guestShowcase: {
                             title: 'Readable public scenes and guided first-chat setup',
@@ -2032,7 +2001,7 @@ export const en = {
                     cards: {
                         entry: {
                             title: 'Write a card from one sentence',
-                            body: 'A new card starts with a question. Describe your idea and choose Write the card: the AI keeps what you said, fills in the rest with the type’s fields and categories, and saves the card to your library. You decide what stays. Choose Start blank or Start from a template to write it yourself.',
+                            body: 'A new card starts with a question. Describe your idea and choose Write the card: the editor opens and the copilot fills it in while you watch, keeping what you said. Stop it whenever you like. Nothing goes to your library until you create the card. Choose Start blank or Start from a template to write it yourself.',
                         },
                         identity: {
                             title: 'Identity fields are anchors',
@@ -2048,7 +2017,7 @@ export const en = {
                         },
                         studioAssistants: {
                             title: 'Use Chara Studio from the assistant',
-                            body: 'In General assistant → Context, enable Library cards, Read and search cards and Create and edit cards. Write “Change expression 5 on Mara’s sheet to a smile” and choose Chara Studio to prepare it without sending a message. The card assistant uses the open card. Check the target, direction and model before generating.',
+                            body: 'In General assistant → Context, enable Library cards, Read and search cards and Create and edit cards. Write “Change expression 5 on Mara’s sheet to a smile” and choose Chara Studio to prepare it without sending a message. The copilot in the card editor uses the open card. Check the target, direction and model before generating.',
                         },
                         studioSheets: {
                             title: 'Change one expression or regenerate the sheet',
@@ -2064,8 +2033,12 @@ export const en = {
                         },
                         assistant: {
                             title: 'Work with the copilot',
-                            body: 'Open Copilot in the editor to explore an idea, write a new card or change this one. It changes only what you ask and keeps your wording. When something is missing it suggests it, and applies its suggestions only when you accept them or ask it to use its judgment. It works from the saved card, so unsaved changes stay in your editor.',
+                            body: 'Open Copilot in the editor and choose Fill in what is missing, Suggest categories, Interview me or Review, or ask for a change in your own words. It reads what is on screen, saved or not, and changes only what you ask. What it writes goes into the form with a mark, so you can see each change, undo it or ask for another version. With Improve, your text stays as it is until you accept the new one. The card changes only when you save.',
                             badge: 'AI copilot',
+                        },
+                        copilotSources: {
+                            title: 'Have the copilot read other cards',
+                            body: 'In the copilot, choose Read other cards… and pick up to six cards or lorebooks from your library. It reads them with each request so names, places and facts agree, and it never changes them. Remove one from its label when it is no longer needed.',
                         },
                         save: {
                             title: 'Save a draft, then publish',
@@ -2139,7 +2112,7 @@ export const en = {
                         },
                         edit: {
                             title: 'Create or change a card or lorebook in chat',
-                            body: 'Try “Create a world where the tide returns once a year.” To edit saved content, mention its name. With read and edit access, the assistant saves a new card to your library and puts changes to a saved card in its private draft for you to publish. It changes only what you ask and suggests the rest; say “use your judgment” to let it complete the card. You can also open Assistant inside a lorebook to ask questions and request changes in the same chat. Review a lorebook proposal before applying it.',
+                            body: 'Try “Create a world where the tide returns once a year.” To edit saved content, mention its name. With read and edit access, the assistant saves a new card to your library and puts changes to a saved card in its private draft for you to publish. It changes only what you ask and suggests the rest; say “use your judgment” to let it complete the card. For a saved lorebook it writes a proposal that you review before applying it. With the card or lorebook open, use the copilot in its editor: it also reads what you have not saved.',
                         },
                         scope: {
                             title: 'Open Story Studio to edit a novel',
@@ -2226,7 +2199,7 @@ export const en = {
                     writing: {
                         lorebooks: {
                             title: 'Lorebooks are reusable memory',
-                            body: 'Add entries and activation keys. Use Compare in context to test the saved version against your draft. The preview estimates which entries fit the budget. Review assistant proposals before applying them. Choose Publish to make the new version available to linked sessions.',
+                            body: 'Add entries with their activation keys: write them, split a text by its headings, start from a card or ask the copilot, and choose which ones go in. Use Compare in context to test the saved version against your draft. The preview estimates which entries fit the budget. Choose Publish to make the new version available to linked sessions.',
                         },
                         sessionMemory: {
                             title: 'Choose what a session remembers',
@@ -3953,22 +3926,11 @@ export const en = {
                         livePreview: 'Live preview',
                         placeholder: 'Fill in the details and your card takes shape here.',
                     },
-                    back: 'Back',
-                    creationEyebrow: 'Creation',
-                    studio: {
-                        sectionsNav: 'Sections',
-                    },
                     formActions: {
                         saving: 'Saving...',
                     },
-                    templateGallery: {
-                        skip: 'Skip — start with the standard fields',
-                        emptyCardTitle: 'Empty card',
-                        emptyCardDescription: 'Just the essentials — raise your {{noun}} from nothing.',
-                        moreFields: '+{{count}} more',
-                    },
                     entry: {
-                        savedNote: 'The card it writes is saved to your library right away. You can keep editing it afterwards.',
+                        note: 'Nothing is sent until you press the button. The draft opens in the essential view, unsaved.',
                         or: 'or',
                         blank: 'Start blank',
                         template: 'Start from a template',
@@ -3992,21 +3954,13 @@ export const en = {
                         hide: 'I do not need this: hide it',
                         hiddenNotice: '“{{name}}” is hidden. Bring it back from “Add category”.',
                         add: 'Add category',
-                        addSummary: 'A category of your own, with the fields you give it.',
-                        addSummaryHidden_one: 'One of your own, or the recommended one you hid.',
-                        addSummaryHidden_other: 'One of your own, or one of the {{count}} recommended ones you hid.',
                         hiddenHeading: 'Recommended ones you hid',
                         show: 'Show again',
                         showNamed: 'Show {{name}} again',
                         newName: 'Name of a new category',
-                        newNameHelper: 'A category of yours has the fields you give it.',
-                        newNamePlaceholder: 'Occupation, Backstory, Inventory…',
                         create: 'Create category',
                         suggested: 'Suggested',
                         yours: 'yours',
-                        fields_one: '{{count}} field',
-                        fields_other: '{{count}} fields',
-                        noFields: 'No fields yet',
                         name: 'Category name',
                         nameRequired: 'A category needs a name.',
                         keepsName: 'It stays “{{name}}” until you pick another.',
@@ -4028,7 +3982,6 @@ export const en = {
                         useExample: 'Use example',
                         useExampleTitle: 'Copy the example into the field to edit',
                         remove: 'Remove {{label}}',
-                        selectPlaceholder: 'Select…',
                     },
                     fieldPalette: {
                         addLabel: 'Add a field',
@@ -4046,7 +3999,6 @@ export const en = {
                         label: 'Triggers:',
                         helper: 'Keywords that pull this into the scene when mentioned in the adventure chat. Press Enter or comma to add.',
                         placeholder: 'e.g. wizard, ancient ruins, the king…',
-                        removeTrigger: 'Remove trigger',
                     },
                     triggerHints: {
                         broad: '‘{{trigger}}’ will fire in almost every scene — try a name or a distinctive phrase instead.',
@@ -4081,10 +4033,8 @@ export const en = {
                         },
                     },
                     aiGenerate: {
-                        title: 'Generate with AI',
                         prompt: 'Describe the {{noun}} you have in mind and let the AI draft it — you can refine it afterwards.',
                         placeholder: 'Describe the {{noun}}…',
-                        generate: 'Generate {{label}}',
                         generating: 'Generating…',
                         busyNote: 'You can cancel local waiting, but the backend may still finish and save the {{noun}}. Retry uses the same key to avoid duplicates.',
                         validation: {
@@ -4195,6 +4145,7 @@ export const en = {
                         setAsDefault: 'Set as default',
                         currentDefault: 'Current default',
                         viewFullSize: 'View full size',
+                        removeFromCard: 'Remove from card',
                         deleteImage: 'Delete image',
                         downloadTheme: 'Download theme',
                         deleteTheme: 'Delete theme',
@@ -4281,7 +4232,6 @@ export const en = {
                             deleteBusy: 'That conversation is still processing a message. Try again shortly.',
                             unavailable: 'This assistant is switched off on this server.',
                             stale: 'The saved version changed while the assistant was working. Reload to continue.',
-                            unsaved: 'This editor has changes that are not in the saved version. Save them, then try again — the assistant edits the saved version.',
                             invalid: 'The assistant could not turn that into a valid change, so nothing was saved. Try again or rephrase the request.',
                             requestInvalid: 'The assistant could not accept this request as it was sent. Check what is open in the editor, then try again.',
                             targetMismatch: 'This conversation no longer matches what is open in the editor. Check the conversation, or start a new one.',
@@ -4318,11 +4268,6 @@ export const en = {
                             balance: 'Balance the effects',
                             addLore: 'Add origin lore',
                         },
-                        lorebook: {
-                            createNew: 'Create a new lorebook',
-                            addEntries: 'Add missing entries',
-                            tightenKeys: 'Tighten activation keys',
-                        },
                     },
                 },
                 character: {
@@ -4330,12 +4275,8 @@ export const en = {
                         badgePlaceholder: 'Add a race…',
                         unnamed: 'Unnamed Character',
                     },
-                    createTitle: 'Create Character',
                     editTitle: 'Edit Character',
-                    create: 'Create',
                     untitled: 'Untitled Character',
-                    galleryHeading: 'Who steps into the candlelight?',
-                    gallerySubheading: 'Describe them in a sentence and the AI writes the card, or start it yourself. Every field stays yours to change.',
                     validation: {
                         nameRequired: 'Name is required.',
                         descriptionRequired: 'A description is required to create the card.',
@@ -4344,12 +4285,6 @@ export const en = {
                     },
                     entry: {
                         blankHint: 'Opens the essential view: name and description.',
-                    },
-                    essentials: {
-                        title: 'The essentials',
-                        enough: 'A name and a description are enough to create them and start chatting. Everything else is optional and can wait.',
-                        enoughPersona: 'A name and a description are enough to create it and use it in your chats. Everything else is optional and can wait.',
-                        editing: 'The name and the description the AI reads every turn. Everything else is optional.',
                     },
                     depth: {
                         next: {
@@ -4365,15 +4300,11 @@ export const en = {
                         rows: {
                             media: {
                                 title: 'Portrait and theme',
-                                description: 'Their race, a portrait and a theme song.',
                                 portrait: 'portrait',
                                 theme: 'theme song',
                             },
                             chat: {
                                 title: 'Chat settings',
-                                description: 'Which of your personas opens a one-on-one chat with them.',
-                                descriptionPersona: 'Whether your chats use this persona by default.',
-                                isDefault: 'Your default persona',
                             },
                             traits_one: '{{count}} trait',
                             traits_other: '{{count}} traits',
@@ -4392,7 +4323,6 @@ export const en = {
                         updateFailed: "Couldn't update your character. Please try again.",
                     },
                     quickAddStats: 'Quick add stats',
-                    attributeGroups: 'Attribute groups',
                     statPresets: {
                         strength: 'Strength',
                         agility: 'Agility',
@@ -4408,9 +4338,7 @@ export const en = {
                     role: {
                         label: 'Card role',
                         characterTitle: 'AI character',
-                        characterSubtitle: 'Cast and chat target',
                         personaTitle: 'User persona',
-                        personaSubtitle: 'Player identity',
                         useAsDefaultPersona: 'Use as default persona',
                         defaultPersonaLabel: 'Default 1:1 chat persona',
                         defaultPersonaHelper: 'Used only when a new one-on-one chat starts from this character card.',
@@ -4420,16 +4348,12 @@ export const en = {
                     },
                     fieldsForm: {
                         nameLabel: 'Name',
-                        nameTooltip: 'The name the AI and every other card uses to recognize them.',
                         namePlaceholder: 'e.g. Lyra Emberwind',
                         raceLabel: 'Race / Species',
                         raceTooltip: 'Shapes how the AI imagines their body, lifespan, and instincts — pick one or invent your own.',
                         racePlaceholder: 'e.g. Elf, Human, Construct',
                         descriptionLabel: 'Description',
-                        descriptionTooltip: 'The AI reads this every turn — blend appearance with how they act and what they want, not looks alone.',
-                        greetingLabel: 'Greeting',
                         greetingTooltipPersona: 'Rarely needed for personas — only used if this persona opens a chat.',
-                        greetingTooltip: 'Their first line when a one-on-one chat opens — it sets voice, pacing, and how bold replies will be.',
                         directionLabelPersona: 'How the AI should treat you',
                         directionLabel: 'Roleplay direction',
                         directionTooltipPersona: 'Standing instructions for how the story handles your character.',
@@ -4581,6 +4505,23 @@ export const en = {
                         },
                     },
                     options: {
+                        raceName: {
+                            human: 'Human',
+                            elf: 'Elf',
+                            dwarf: 'Dwarf',
+                            halfling: 'Halfling',
+                            orc: 'Orc',
+                            goblin: 'Goblin',
+                            tiefling: 'Tiefling',
+                            dragonkin: 'Dragonkin',
+                            fae: 'Fae',
+                            vampire: 'Vampire',
+                            shapeshifter: 'Shapeshifter',
+                            undead: 'Undead',
+                            android: 'Android / Construct',
+                            alien: 'Alien',
+                            spirit: 'Spirit',
+                        },
                         race: {
                             human: 'Adaptable and ambitious; found at every table and every war.',
                             elf: 'Long-lived and graceful, with memories older than kingdoms.',
@@ -4598,6 +4539,20 @@ export const en = {
                             alien: 'A visitor of unearthly biology and stranger etiquette.',
                             spirit: 'A presence without a body, bound to a place, object, or promise.',
                         },
+                        archetypeName: {
+                            companion: 'Companion',
+                            mentor: 'Mentor',
+                            guardian: 'Guardian',
+                            trickster: 'Trickster',
+                            rival: 'Rival',
+                            villain: 'Villain',
+                            rogue: 'Rogue',
+                            sage: 'Sage',
+                            innocent: 'Innocent',
+                            leader: 'Leader',
+                            outcast: 'Outcast',
+                            wildcard: 'Wildcard',
+                        },
                         archetype: {
                             companion: "Loyal presence at the player's side; shares the road and the risk.",
                             mentor: 'Teaches, warns, and withholds exactly one crucial thing.',
@@ -4611,6 +4566,20 @@ export const en = {
                             leader: 'Commands others; their orders shape the scene.',
                             outcast: 'Lives outside the walls; knows the ways nobody else does.',
                             wildcard: 'Unpredictable by design; loyal to a logic all their own.',
+                        },
+                        speechName: {
+                            gruffWarm: 'Gruff & warm',
+                            menacinglyPolite: 'Menacingly polite',
+                            playfulTeasing: 'Playful & teasing',
+                            formalArchaic: 'Formal & archaic',
+                            scholarly: 'Scholarly',
+                            poetic: 'Poetic',
+                            terse: 'Terse',
+                            streetSharp: 'Street-sharp',
+                            warmRambling: 'Warm & rambling',
+                            coldPrecise: 'Cold & precise',
+                            shyHalting: 'Shy & halting',
+                            theatrical: 'Theatrical',
                         },
                         speech: {
                             gruffWarm: 'Short sentences, rough edges, soft center.',
@@ -4655,13 +4624,9 @@ export const en = {
                     },
                 },
                 adventure: {
-                    createTitle: 'Create Adventure',
                     editTitle: 'Edit Adventure',
                     untitledFallback: 'Untitled Adventure',
-                    create: 'Create',
                     untitled: 'Untitled Adventure',
-                    galleryHeading: 'What story begins tonight?',
-                    gallerySubheading: 'Describe it in a sentence and the AI writes the adventure, or start it yourself. Every field stays yours to change.',
                     objectivesCategory: {
                         description: 'Goals the players are working toward — primary, hidden, or personal.',
                     },
@@ -4673,11 +4638,6 @@ export const en = {
                     },
                     entry: {
                         blankHint: 'Opens the essential view: premise and name.',
-                    },
-                    essentials: {
-                        title: 'The essentials',
-                        enough: 'The premise is enough to create it and start playing: the name is proposed from it. Everything else is optional and can wait.',
-                        editing: 'The premise the AI reads first, and the name the adventure goes by. Everything else is optional.',
                     },
                     qualityHint: {
                         noPremise: 'This adventure has no premise. The AI reads it first, so add one when you can.',
@@ -4696,12 +4656,9 @@ export const en = {
                         rows: {
                             who: {
                                 title: 'Who takes part',
-                                description: 'The cast, who the player is and the world it happens in.',
-                                playingAs: 'you as {{name}}',
                             },
                             media: {
                                 title: 'Cover and theme',
-                                description: 'A cover image and a theme song.',
                                 cover: 'cover',
                                 theme: 'theme song',
                             },
@@ -4863,9 +4820,7 @@ export const en = {
                     },
                     fieldsForm: {
                         premiseLabel: 'Premise',
-                        premiseTooltip: 'The pitch in a sentence or two — what the AI reads first to set the whole scene.',
                         nameLabel: 'Name',
-                        nameTooltip: 'The title the adventure is listed and started under.',
                         nameProposed: 'Proposed from the premise. Change it whenever you like.',
                         namePlaceholder: 'Proposed from the premise',
                         triggersLabel: 'Triggers',
@@ -4873,6 +4828,16 @@ export const en = {
                         triggersPlaceholder: 'e.g. heist, the serpent court, the harbor…',
                     },
                     options: {
+                        stakesName: {
+                            life: 'A life in the balance',
+                            community: "A community's survival",
+                            secret: 'A dangerous secret',
+                            power: 'Power changing hands',
+                            soul: 'A soul or a bond',
+                            honor: 'Personal honor',
+                            freedom: "Someone's freedom",
+                            world: 'The world itself',
+                        },
                         stakes: {
                             life: 'A single life rests on the outcome.',
                             community: 'A village, crew, or family could fall.',
@@ -4883,6 +4848,15 @@ export const en = {
                             freedom: 'Someone walks free — or stays caged.',
                             world: 'The fate of the whole world turns on this.',
                         },
+                        clockName: {
+                            dawn: 'Dawn deadline',
+                            threeDays: 'Three days',
+                            festival: 'The festival ends',
+                            pursuers: 'Pursuers closing',
+                            supplies: 'Supplies running out',
+                            ritual: 'The ritual advances',
+                            verdict: 'A verdict approaches',
+                        },
                         clock: {
                             dawn: 'Everything must be settled by first light.',
                             threeDays: 'Three days, and then it is too late.',
@@ -4891,6 +4865,17 @@ export const en = {
                             supplies: 'Food, fuel, or time is running out.',
                             ritual: 'A ritual advances toward completion.',
                             verdict: 'A judgment is about to be handed down.',
+                        },
+                        toneName: {
+                            heroic: 'Heroic',
+                            grim: 'Grim',
+                            eerie: 'Eerie',
+                            cozy: 'Cozy',
+                            mischievous: 'Mischievous',
+                            romantic: 'Romantic',
+                            epic: 'Epic',
+                            noir: 'Noir',
+                            whimsical: 'Whimsical',
                         },
                         tone: {
                             heroic: 'Bold, bright, and worth cheering for.',
@@ -4903,10 +4888,21 @@ export const en = {
                             noir: 'Smoke, shadow, and no clean answers.',
                             whimsical: 'Strange wonders and lighthearted logic.',
                         },
+                        pacingName: {
+                            slowBurn: 'Slow burn',
+                            steady: 'Steady',
+                            breakneck: 'Breakneck',
+                        },
                         pacing: {
                             slowBurn: 'Let tension build before it breaks.',
                             steady: 'A measured, reliable rhythm.',
                             breakneck: 'Relentless pressure, scene after scene.',
+                        },
+                        narrationName: {
+                            cinematic: 'Cinematic',
+                            literary: 'Literary',
+                            sparse: 'Sparse',
+                            conversational: 'Conversational',
                         },
                         narration: {
                             cinematic: 'Vivid, camera-like, scene by scene.',
@@ -4935,12 +4931,8 @@ export const en = {
                     },
                 },
                 world: {
-                    createTitle: 'Create World',
                     editTitle: 'Edit World',
-                    create: 'Create',
                     untitled: 'Untitled World',
-                    galleryHeading: 'Where does the story take place?',
-                    gallerySubheading: 'Describe it in a sentence and the AI writes the card, or start it yourself. Every field stays yours to change.',
                     placeTypeMirror: 'The kind of place this setting describes.',
                     secretHint: 'A hidden truth lands harder with a reveal condition — say how the players could uncover it.',
                     validation: {
@@ -4951,11 +4943,6 @@ export const en = {
                     },
                     entry: {
                         blankHint: 'Opens the essential view: name and description.',
-                    },
-                    essentials: {
-                        title: 'The essentials',
-                        enough: 'A name and a description are enough to create it and set stories in it. Everything else is optional and can wait.',
-                        editing: 'The name and the description the AI reads every turn. Everything else is optional.',
                     },
                     qualityHint: {
                         noDescription: 'This card has no description. The AI reads it every turn, so add one when you can.',
@@ -4974,7 +4961,6 @@ export const en = {
                         rows: {
                             media: {
                                 title: 'Portrait and theme',
-                                description: 'An image of the place and a theme song.',
                                 portrait: 'image',
                                 theme: 'theme song',
                             },
@@ -5101,24 +5087,32 @@ export const en = {
                     },
                     fieldsForm: {
                         nameLabel: 'Name',
-                        nameTooltip: 'The name the AI and every other card uses to recognize this place.',
                         namePlaceholder: 'e.g. The Drowned Coast',
                         placeTypeLabel: 'Place type',
-                        placeTypeTooltip: 'How big a place this is — a whole world, a city, a single landmark.',
                         customPlaceTypeLabel: 'Custom place type',
                         customPlaceTypePlaceholder: 'e.g. province, archipelago, station',
                         customPlaceTypeTooltip: 'Name the kind of place in your own words. Left empty, it is saved as “World”.',
                         genreLabel: 'Genre / vibe',
-                        genreTooltip: 'The genre that sets the mood — the AI leans on it to color every scene.',
                         genrePlaceholder: 'e.g. High Fantasy, Gothic Horror',
                         descriptionLabel: 'Description',
-                        descriptionTooltip: 'The AI reads this every turn — blend what this place is with how it feels to be there.',
                         triggersLabel: 'Triggers',
                         triggersHelper: 'When any of these words appear in chat, this world is pulled into the scene.',
                         triggersPlaceholder: 'e.g. the harbor, the Tidecourt, the fog…',
                     },
                     options: {
+                        placeTypeName: {
+                            world: 'World',
+                            place: 'Place',
+                            continent: 'Continent',
+                            country: 'Country',
+                            region: 'Region',
+                            city: 'City',
+                            settlement: 'Settlement',
+                            landmark: 'Landmark',
+                            plane: 'Plane',
+                        },
                         placeType: {
+                            none: 'Not chosen',
                             customLabel: 'Custom…',
                             custom: 'Name your own kind of place.',
                             world: 'An entire world or realm.',
@@ -5147,6 +5141,23 @@ export const en = {
                                 politicalIntrigue: 'Power, plots, and whispered alliances.',
                                 cozy: 'Warm, low-stakes, and gently magical.',
                             },
+                        },
+                        genreName: {
+                            highFantasy: 'High Fantasy',
+                            darkFantasy: 'Dark Fantasy',
+                            gothicHorror: 'Gothic Horror',
+                            cosmicHorror: 'Cosmic Horror',
+                            sciFi: 'Sci-Fi',
+                            cyberpunk: 'Cyberpunk',
+                            steampunk: 'Steampunk',
+                            solarpunk: 'Solarpunk',
+                            postApocalyptic: 'Post-Apocalyptic',
+                            urbanFantasy: 'Urban Fantasy',
+                            historical: 'Historical',
+                            mythic: 'Mythic',
+                            fairyTale: 'Fairy Tale',
+                            politicalIntrigue: 'Political Intrigue',
+                            cozy: 'Cozy',
                         },
                         genre: {
                             highFantasy: 'Sweeping magic, old kingdoms, clear good and evil.',
@@ -5190,12 +5201,8 @@ export const en = {
                         badgePlaceholder: 'Add an item type…',
                         unnamed: 'Unnamed Item',
                     },
-                    createTitle: 'Create Item',
                     editTitle: 'Edit Item',
-                    create: 'Create',
                     untitled: 'Untitled Item',
-                    galleryHeading: 'What object enters the story?',
-                    gallerySubheading: 'Describe it in a sentence and the AI writes the card, or start it yourself. Every field stays yours to change.',
                     effectsHint: 'Powerful effects play best with a limit — add a requirement, limitation, or cost so it never feels free.',
                     secretHint: 'A hidden truth lands harder with a reveal condition — say how the players could uncover it.',
                     validation: {
@@ -5206,11 +5213,6 @@ export const en = {
                     },
                     entry: {
                         blankHint: 'Opens the essential view: name and description.',
-                    },
-                    essentials: {
-                        title: 'The essentials',
-                        enough: 'A name and a description are enough to create it and bring it into a story. Everything else is optional and can wait.',
-                        editing: 'The name and the description the AI reads every turn. Everything else is optional.',
                     },
                     qualityHint: {
                         noDescription: 'This card has no description. The AI reads it every turn, so add one when you can.',
@@ -5229,7 +5231,6 @@ export const en = {
                         rows: {
                             media: {
                                 title: 'Portrait and theme',
-                                description: 'An image of the item and a theme song.',
                                 portrait: 'image',
                                 theme: 'theme song',
                             },
@@ -5322,19 +5323,15 @@ export const en = {
                     },
                     fieldsForm: {
                         nameLabel: 'Name',
-                        nameTooltip: 'The name the AI and every other card uses to recognize it.',
                         namePlaceholder: 'e.g. Moonlit Compass',
                         aliasLabel: 'Alias',
                         aliasTooltip: 'Another name it goes by — nickname, title, or street name.',
                         aliasPlaceholder: 'e.g. The Liar\'s Bell',
                         typeLabel: 'Type',
-                        typeTooltip: 'What kind of object it is — shapes how the AI handles it.',
                         typePlaceholder: 'e.g. Relic, Key, Tool',
                         rarityLabel: 'Rarity',
-                        rarityTooltip: 'How rare or charged it is — sets expectations for its power.',
                         rarityPlaceholder: 'e.g. Common, Rare, Cursed',
                         descriptionLabel: 'Description',
-                        descriptionTooltip: 'The AI reads this every turn — blend what it looks like with how it feels to hold.',
                         effectsLabel: 'Effects',
                         effectsPlaceholder: 'What it does when it works…',
                         effectsHelper: 'One effect per line — what it actually does in play.',
@@ -5358,6 +5355,22 @@ export const en = {
                         triggersPlaceholder: 'e.g. the bell, the silver key, the relic…',
                     },
                     options: {
+                        typeName: {
+                            weapon: 'Weapon',
+                            armor: 'Armor / Worn',
+                            tool: 'Tool',
+                            key: 'Key',
+                            clue: 'Clue',
+                            relic: 'Relic',
+                            consumable: 'Consumable',
+                            book: 'Book / Document',
+                            device: 'Device',
+                            container: 'Container',
+                            vehicle: 'Vehicle',
+                            trinket: 'Trinket',
+                            instrument: 'Instrument',
+                            prop: 'Prop',
+                        },
                         type: {
                             weapon: 'Made to harm, threaten, or defend.',
                             armor: 'Worn for protection or presence.',
@@ -5374,6 +5387,16 @@ export const en = {
                             instrument: 'Makes music — or magic through it.',
                             prop: 'Set dressing with a role to play.',
                         },
+                        rarityName: {
+                            common: 'Common',
+                            uncommon: 'Uncommon',
+                            rare: 'Rare',
+                            legendary: 'Legendary',
+                            unique: 'Unique',
+                            cursed: 'Cursed',
+                            sacred: 'Sacred',
+                            forbidden: 'Forbidden',
+                        },
                         rarity: {
                             common: 'Plentiful and unremarkable.',
                             uncommon: 'A cut above the ordinary.',
@@ -5383,6 +5406,20 @@ export const en = {
                             cursed: 'Powerful, and it takes something back.',
                             sacred: 'Holy, blessed, or set apart.',
                             forbidden: 'Outlawed, dangerous, or taboo to hold.',
+                        },
+                        conditionName: {
+                            intact: 'Intact',
+                            carried: 'Carried',
+                            equipped: 'Equipped',
+                            hidden: 'Hidden',
+                            lockedAway: 'Locked away',
+                            damaged: 'Damaged',
+                            spent: 'Spent',
+                            depleted: 'Depleted',
+                            attuned: 'Attuned',
+                            cursed: 'Cursed',
+                            awakened: 'Awakened',
+                            missing: 'Missing',
                         },
                         condition: {
                             intact: 'Whole and ready to use.',

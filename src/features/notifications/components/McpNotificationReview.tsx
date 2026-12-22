@@ -12,11 +12,14 @@ interface Props {
     workspace: string
     onClose: (refresh: boolean) => void
     onNext?: () => void
+    onDecided?: (decision: 'saved' | 'approved' | 'rejected') => void
+    /** Where closing goes when the review was not opened from Notifications. */
+    backLabel?: string
 }
 
 /** The account inbox only has a pointer. Read, preview and decide with the same
  * captured workspace client, without switching the user's current workspace. */
-export function McpNotificationReview({ notice, workspace, onClose, onNext }: Props) {
+export function McpNotificationReview({ notice, workspace, onClose, onNext, onDecided, backLabel }: Props) {
     const { t } = useTranslation()
     const api = useScopedApi(notice.workspace_id)
     const [busy, setBusy] = useState(false)
@@ -45,8 +48,8 @@ export function McpNotificationReview({ notice, workspace, onClose, onNext }: Pr
         icon={<Icon icon={Plug} className="hidden shrink-0 text-arcane-300 sm:block" />} bodyClassName="space-y-2 py-2! max-sm:px-4!"
         footer={resolved ? <>
             <Button size="sm" className="min-h-11" variant={onNext ? 'ghost' : 'primary'} ref={back}
-                aria-label={t('sidebar.notifications.back')} disabled={busy} onClick={close}>
-                {t(onNext ? 'sidebar.notifications.backShort' : 'sidebar.notifications.back')}
+                aria-label={backLabel ?? t('sidebar.notifications.back')} disabled={busy} onClick={close}>
+                {backLabel ?? t(onNext ? 'sidebar.notifications.backShort' : 'sidebar.notifications.back')}
             </Button>
             {onNext && <Button size="sm" className="min-h-11" disabled={busy} onClick={onNext}>
                 {t('sidebar.notifications.next')}
@@ -70,7 +73,9 @@ export function McpNotificationReview({ notice, workspace, onClose, onNext }: Pr
             </Callout>
             : item && api ? <McpReviewCard api={api} item={item} expanded disabled={busy} onBusy={setBusy} decisionBar={decisionBar}
                     onDecision={next => {
-                        setDecision(next === 'saved' ? 'saved' : next ? 'approved' : 'rejected')
+                        const made = next === 'saved' ? 'saved' : next ? 'approved' : 'rejected'
+                        setDecision(made)
+                        onDecided?.(made)
                         page.update(() => ({ operations: next && next !== 'saved' ? [next] : [], next_cursor: null }))
                     }} />
                 : <Callout tone="warning" role="status">{t('appAssistantTools.mcp.stale')}</Callout>}

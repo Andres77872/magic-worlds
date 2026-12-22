@@ -45,7 +45,7 @@ import {
     CreatorTextarea,
     AssistantChatbot,
     cardAssistantAdapter,
-    SavedCardGenerator,
+    AiGeneratePanel,
     MediaStudioSection,
     GeneratedDraftNotice,
     TriggersField,
@@ -57,6 +57,7 @@ import {
     CreationDestination,
     OrganizationWarningNotice,
     ReadOnlyFieldset,
+    controlIn,
     guidedInput,
     toReviewItems,
     useCategoryRows,
@@ -64,9 +65,23 @@ import {
     useGeneratedCardDiscard,
     useAssistantColumn,
     type AttributePreset,
+    WaitingCardChange,
 } from '../../common/components'
 import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
+    CopilotFields,
+    CopilotWriting,
+    asList,
+    asText,
+    copilotForm,
+    copilotStep,
+    guidedPlace,
+    useCardCopilot,
+    useCopilotChat,
+    type CardPlace,
+} from '../../common/copilot'
+import {
+    templateCardExamples,
     UseExampleLink,
     savedNameOwners,
     useCardDraft,
@@ -101,26 +116,14 @@ import { useCharacterVisual } from '../useCharacterVisual'
 const CharaStudio = lazy(() => import('@/features/charaStudio/CharaStudio'))
 const AssistantStudioDialog = lazy(() => import('@/features/charaStudio/AssistantStudioDialog'))
 const FORM_ID = 'character-form'
+const DESCRIPTION: CardPlace = { field: 'description' }
+const GREETING: CardPlace = { field: 'greeting' }
+const DIRECTION: CardPlace = { field: 'system_instructions' }
+const RACE: CardPlace = { field: 'race' }
+const TRIGGERS: CardPlace = { field: 'triggers' }
 
 /** The recommended categories under the essentials. Each is a row that stays closed until opened. */
 type DepthRow = 'drives' | 'boundaries' | 'voice' | 'ties' | 'media' | 'traits' | 'triggers' | 'chat'
-
-// Ghost example text seeds the user's own content (description/greeting/direction)
-// and is model-facing flavor — left untranslated by design.
-const DESCRIPTION_GHOST: Record<CharacterRole, string> = {
-    character:
-        'A scarred firesmith with ash-gray braids who talks to her forge like an old friend. Generous with strangers, ruthless with cheats, incapable of leaving a broken thing unmended.',
-    persona: 'More or less me: curious, a little guarded, braver in writing than in person.',
-}
-
-const GREETING_GHOST =
-    '*looks up from the forge, sparks dying* Well met, traveler. Mind the coals — and tell me who sent you.'
-
-const DIRECTION_GHOST: Record<CharacterRole, string> = {
-    character:
-        "Speak in short, warm sentences. Never reveal the vault's location. Call the player 'stranger' until they earn a name.",
-    persona: 'Address me directly. Never summarize my feelings back to me — show me the scene and wait.',
-}
 
 // Stat preset keys are saved-card data (round-trip with the attribute payload), not UI copy.
 const STAT_PRESETS: AttributePreset[] = [
@@ -219,7 +222,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const [voiceFieldError, setVoiceFieldError] = useState<{ key: string; voice: StoredCharacterVoice | null } | null>(null)
     const voiceFieldErrorId = useId()
     const [assistantApplied, setAssistantApplied] = useState(false)
-    // The card the AI created in this visit: it is already saved, so it can be discarded.
+    // The card Chara Studio's chat created in this visit: it is already saved, so it can be discarded.
     const [generatedId, setGeneratedId] = useState<string | null>(null)
     // Requested initial collections deleted while a generated card was saved (normally empty).
     const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
@@ -370,6 +373,44 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         voice: voice ?? null,
     })
 
+    const isPersona = role === 'persona'
+    const directionLabel = isPersona ? t('creation.character.fieldsForm.directionLabelPersona') : t('creation.character.fieldsForm.directionLabel')
+    // The entry (three ways in) shows only when there's no card and no route id.
+    const onEntry = !inStudio && template === undefined && !editingCharacter && !routeHasId
+    const visualReadOnly = creator.readOnly || draft.isHistorical || typeof version === 'number'
+    /** What the copilot writes goes into this form, field by field. Saving stays with the author. */
+    const copilot = useCardCopilot({
+        form: copilotForm({
+            cardType: 'character',
+            persona: isPersona,
+            read: buildPayload,
+            fields: {
+                name: { label: t('creation.character.fieldsForm.nameLabel'), input: '#character-name', set: (value) => setName(asText(value)) },
+                description: { label: t('creation.character.fieldsForm.descriptionLabel'), input: '#character-description', set: (value) => setDescription(asText(value)) },
+                greeting: { label: t('creatorAids.essentials.greeting'), input: '#character-greeting', set: (value) => setGreeting(asText(value)) },
+                system_instructions: { label: directionLabel, input: '#character-system-instructions', row: 'voice', set: (value) => setSystemInstructions(asText(value)) },
+                race: { label: t('creation.character.fieldsForm.raceLabel'), input: '#character-race', row: 'media', set: (value) => setRace(asText(value)) },
+                triggers: {
+                    label: t('creation.character.fieldsForm.triggersLabel'), input: controlIn('#character-triggers'), row: 'triggers',
+                    set: (value) => setTriggers(asList(value)),
+                },
+            },
+            guided,
+            guidedFields: characterFields,
+            sections: { ...sections },
+            defaults: { stats: { row: 'traits', input: '#character-traits [data-attribute-row] :is(input, textarea)' } },
+            rows,
+            enter: onEntry ? () => setTemplate(null) : undefined,
+        }),
+        readOnly: visualReadOnly || isSubmitting,
+        isAuthenticated,
+        onAuthRequired: openLoginModal,
+        cardId: editingCharacter?.id ?? null,
+        workspaceId: creator.cardWorkspaceId,
+        writeCard: (...request) => creator.cardClient().writeOpenCard(...request),
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // hydrated/saved baseline. Guards in-app navigation and tab close.
     const payloadJson = JSON.stringify(buildPayload())
@@ -381,14 +422,14 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         active: !editingCharacter && !routeHasId && !bootstrapping,
         dirty,
         payload: payloadJson,
-        form: { template: template?.id ?? null },
+        form: { template: template?.id ?? null, copilot: copilot.memory },
         onRestore: (copy) => {
             hydrateFromCardBody(copy.payload as unknown as CharacterCardResponse, { keepDirty: true })
             setTemplate(CHARACTER_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+            copilot.restore(copy.form.copilot)
         },
         onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
     })
-    const visualReadOnly = creator.readOnly || draft.isHistorical || typeof version === 'number'
     const visual = useCharacterVisual(editingCharacter?.id ?? null, isAuthenticated ? creator.cardWorkspaceId : null, visualReadOnly, {
         url: imageUrl, set: next => {
             setImageUrl(next)
@@ -660,6 +701,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
+    /** Chara Studio's chat edits the saved card itself: its result replaces what the form holds. */
     const applyAssistantCard = (card: CharacterCardResponse, meta?: AssistantTargetMeta) => {
         hydrateFromCardBody(card)
         const applied = toCharacter(card)
@@ -676,7 +718,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         // Save or Publish from this editor is refused as if someone else had changed it.
         if (newId && editingCharacter?.id === newId) void draft.adoptLatest()
         setAssistantApplied(true)
-        // AI generation skips the gallery; a picked template's scaffolding survives.
+        // A picked template's scaffolding survives.
         setTemplate((current) => (current === undefined ? null : current))
         void loadData({ silent: true })
     }
@@ -708,12 +750,11 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         },
         onError: (message) => setDraftToast({ tone: 'error', message }),
     })
-    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
-    const startOver = () =>
-        guard.confirm(() => {
-            journal.clear()
-            onStartOver()
-        })
+    /** Drop the copy that was put back and open the creator blank. The notice asks first: it is unsaved work. */
+    const startOver = () => {
+        journal.clear()
+        onStartOver()
+    }
 
     const handleBack = () => {
         guard.confirm(() => {
@@ -723,9 +764,10 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         })
     }
 
-    /** Back from the form: to the gallery while creating, to the library otherwise. */
+    /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingCharacter && template !== undefined) {
+            copilot.stop()
             setTemplate(undefined)
             return
         }
@@ -754,8 +796,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         setTemplate(picked)
     }
 
-    const firstClass = template?.firstClassExamples ?? {}
-    const isPersona = role === 'persona'
+    const firstClass = templateCardExamples(t, template)
     const savedCardId = editingCharacter?.id ?? null
     // "Recommended for this character" needs a saved, non-persona card and its own workspace client.
     const voiceRecommendedFor = !isPersona && savedCardId
@@ -771,7 +812,6 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     // The catalog voice the stored voice plays as (an ElevenLabs projection), for the field sample.
     const heardVoiceKey = isEffectiveVoice(effectiveVoice) ? effectiveVoice.voice_key : null
     const greetingVisible = !isPersona || Boolean(greeting.trim()) || greetingRevealed
-    const directionLabel = isPersona ? t('creation.character.fieldsForm.directionLabelPersona') : t('creation.character.fieldsForm.directionLabel')
 
     const depthFacts = { role, name, description, greeting, triggerCount: triggers.length, values: guided.values }
     const depth = characterDepth(depthFacts)
@@ -787,7 +827,19 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         tie: () => goToField(guidedInput(tieField), 'ties', tieField),
         done: undefined,
     }
-    // The review gathers what the card is missing. Each fix takes the author to the field, like the next step.
+    // What each step asks for, for the copilot to write it.
+    const stepPlaces: Partial<Record<CharacterNextStep, CardPlace>> = {
+        description: DESCRIPTION,
+        motivation: guidedPlace(characterFields, 'personality.motivation'),
+        greeting: GREETING,
+        stake: guidedPlace(characterFields, 'personality.fear'),
+        tie: guidedPlace(characterFields, tieField),
+    }
+    const suggest = (step: CharacterNextStep) => () => {
+        const place = stepPlaces[step]
+        if (place) copilot.suggest(place)
+    }
+    // The review gathers what the card is missing. The copilot can write some of it; each other fix takes the author to the field.
     const review = toReviewItems(
         t,
         reviewCard({ name, description, triggers, categories: rows.ownCategories() }, characterReview(depthFacts)),
@@ -802,7 +854,9 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
         },
         { what: 'description', readOnly: creator.readOnly },
+        { noDescription: suggest('description'), noGreeting: suggest('greeting'), noMotivation: suggest('motivation') },
     )
+    const copilotChat = useCopilotChat(copilot, { dirty, review, level: depth.level })
 
     const { sectionHasData } = rows
     const defaultRows = defaultCategories.flatMap((category) => guided.attributes[category.id] ?? [])
@@ -844,7 +898,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             hint={t(isPersona ? 'creatorAids.essentials.cta.persona' : 'creatorAids.essentials.cta.character')}
             submitLabel={t('creation.character.actions.createCharacter')}
             isSubmitting={isSubmitting}
-            disabled={draft.isHistorical || creator.readOnly}
+            disabled={draft.isHistorical || creator.readOnly || copilot.writing !== null}
             error={saveError}
         />
     )
@@ -879,14 +933,12 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         },
     }
     const allowStudio = isAuthenticated && !visualReadOnly && !isSubmitting && !!creator.cardWorkspaceId
-    // The entry has no column: the assistant opens over the page there.
-    const onEntry = !inStudio && template === undefined && !editingCharacter && !routeHasId
+    // The entry has no column: the copilot opens over the page there. In Chara Studio the chat
+    // works on the saved card itself, as it always has, so there it is the plain assistant.
     const chatbot = (<>
         <AssistantChatbot
             launcherHost={assistantHost}
-            sideHost={onEntry ? undefined : column.sideHost}
-            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
-            onOpenChange={column.onOpenChange}
+            {...column.panel({ away: onEntry, fresh: !editingCharacter })}
             onStudio={allowStudio && !inStudio ? setSuggestion : undefined}
             studio={inStudio ? {
                 host: studioHost, onClose: () => setByChat(false), hasName: !!name.trim(), onName: setName,
@@ -901,7 +953,10 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                 targetId: editingCharacter?.id ?? null,
                 title: name.trim() || t('creation.character.untitled'),
                 current: buildPayload(),
+                propose: !inStudio,
+                sources: copilot.sources.references,
             }}
+            copilot={inStudio ? undefined : copilotChat}
             onTarget={applyAssistantCard}
             isAuthenticated={isAuthenticated}
             onAuthRequired={openLoginModal}
@@ -926,7 +981,6 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
 
     // The chatbot is rendered as a stable sibling of BOTH screens so the
     // entry → form transition never remounts an in-flight conversation.
-    // The entry (three ways in) shows only when there's no card and no route id.
     if (onEntry) {
         return (
             <>
@@ -942,15 +996,12 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         subheading={t('creatorAids.entry.sub.character')}
                         generator={
                             <ReadOnlyFieldset disabled={creator.readOnly}>
-                                <SavedCardGenerator
-                                    className=""
-                                    cardType="character"
+                                <AiGeneratePanel
+                                    noun={t('streaming.nouns.character')}
                                     label={t('creatorAids.entry.question.character')}
                                     example={t('creatorAids.entry.example.character')}
-                                    generate={(description, options) => creator.newCardClient().createCharacterAI(description, options)}
-                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                                    isAuthenticated={isAuthenticated}
-                                    onAuthRequired={openLoginModal}
+                                    idea={copilot.idea}
+                                    onGenerate={copilot.create}
                                 />
                             </ReadOnlyFieldset>
                         }
@@ -975,7 +1026,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     }
 
     return (
-        <>
+        <CopilotFields.Provider value={copilot}>
         <div className={inStudio ? 'hidden' : 'contents'}>
         <CreatorStudio
             assistantRef={setAssistantHost}
@@ -1002,7 +1053,19 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     {editingCharacter && draftControls('actions')}
                 </>
             }
-            notices={editingCharacter && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
+            notices={editingCharacter && <>
+                {saveError && <Callout tone="danger" role="alert">{saveError}</Callout>}
+                <WaitingCardChange
+                    cardId={editingCharacter.id}
+                    workspaceId={creator.cardWorkspaceId}
+                    draft={draft}
+                    dirty={dirty}
+                    readOnly={creator.readOnly}
+                    copilot={copilot}
+                    onHydrate={(body) => hydrateFromCardBody(body as unknown as CharacterCardResponse)}
+                    onNotice={(tone, message) => setDraftToast({ tone, message })}
+                />
+            </>}
             preview={
                 <StudioPreviewDock
                     notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
@@ -1025,6 +1088,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             }
         >
             <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
+                <CopilotWriting copilot={copilot} />
                 {/* Archived workspace: every field and in-form action is read-only. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
@@ -1070,19 +1134,20 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             htmlFor="character-description"
                             requirement={editingCharacter ? undefined : 'requiredFeminine'}
                             error={descriptionError}
+                            place={DESCRIPTION}
                         >
                             <CreatorTextarea
                                 id="character-description"
                                 value={description}
                                 onChange={setDescription}
                                 onBlur={() => markFieldTouched('description')}
-                                placeholder={firstClass.description ?? DESCRIPTION_GHOST[role]}
+                                placeholder={firstClass.description ?? t(isPersona ? 'creatorAids.placeholders.persona' : 'creatorAids.placeholders.character')}
                                 rows={3}
                                 className="font-narrative! text-body"
                             />
                             <UseExampleLink
                                 value={description}
-                                hint={firstClass.description ?? DESCRIPTION_GHOST[role]}
+                                hint={firstClass.description ?? t(isPersona ? 'creatorAids.examples.character.descriptionPersona' : 'creatorAids.examples.character.description')}
                                 onUse={setDescription}
                             />
                             {editingCharacter && !description.trim() && (
@@ -1095,12 +1160,13 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creatorAids.essentials.greeting')}
                                 htmlFor="character-greeting"
                                 requirement="optional"
+                                place={GREETING}
                             >
                                 <CreatorTextarea
                                     id="character-greeting"
                                     value={greeting}
                                     onChange={setGreeting}
-                                    placeholder={firstClass.greeting ?? GREETING_GHOST}
+                                    placeholder={firstClass.greeting ?? t('creatorAids.placeholders.greeting')}
                                     rows={2}
                                     className="font-narrative! text-body"
                                 />
@@ -1128,12 +1194,11 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     <CardDepthHeader
                         headingId="character-depth-heading"
                         level={depth.level}
-                        step={{
+                        step={copilotStep(creator.readOnly ? null : copilot, {
                             text: t(`creation.character.depth.next.${depth.next}.text`),
                             actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.character.depth.next.${depth.next}.action`),
                             onAction: stepActions[depth.next],
-                        }}
-                        review={review}
+                        }, stepPlaces[depth.next], t)}
                     />
 
                     <CategoryRowGrid>
@@ -1152,6 +1217,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                     <CreatorField
                                         label={directionLabel}
                                         htmlFor="character-system-instructions"
+                                        place={DIRECTION}
                                         tooltip={
                                             isPersona
                                                 ? t('creation.character.fieldsForm.directionTooltipPersona')
@@ -1162,7 +1228,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                             id="character-system-instructions"
                                             value={systemInstructions}
                                             onChange={setSystemInstructions}
-                                            placeholder={firstClass.system_instructions ?? DIRECTION_GHOST[role]}
+                                            placeholder={firstClass.system_instructions ?? t(isPersona ? 'creatorAids.examples.character.directionPersona' : 'creatorAids.examples.character.direction')}
                                             rows={4}
                                         />
                                         <UseExampleLink
@@ -1278,6 +1344,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 <CreatorField
                                     label={t('creation.character.fieldsForm.raceLabel')}
                                     htmlFor="character-race"
+                                    place={RACE}
                                     tooltip={t('creation.character.fieldsForm.raceTooltip')}
                                 >
                                     <SuggestInput
@@ -1309,6 +1376,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.character.fieldsForm.triggersLabel')}
                                 helper={t('creation.character.fieldsForm.triggersHelper')}
                                 placeholder={t('creation.character.fieldsForm.triggersPlaceholder')}
+                                place={TRIGGERS}
                             />
                             <TriggerHints triggers={triggers} hasContent={Boolean(description.trim())} />
                         </ReadOnlyFieldset>,
@@ -1404,6 +1472,6 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             confirmLabel={t('common.unsavedChanges.leave')}
             cancelLabel={t('common.unsavedChanges.stay')}
         />
-        </>
+        </CopilotFields.Provider>
     )
 }

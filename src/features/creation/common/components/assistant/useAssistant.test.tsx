@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     deleteAssistantConversation: vi.fn(),
     streamAssistantMessage: vi.fn(),
     stopAppAssistantTurn: vi.fn(),
+    bindAssistantConversation: vi.fn(),
     withWorkspace: vi.fn(),
     workspace: null as WorkspaceTestState | null,
 }))
@@ -60,7 +61,7 @@ import { allSourceTools, savedRun } from '@/features/appAssistant/appAssistantTo
 import { lorebookAssistantAdapter } from '@/features/lorebook/lorebookAssistantAdapter'
 import { DEFAULT_LOREBOOK_SETTINGS } from '@/features/lorebook/lorebookTransforms'
 import { assistantConversationFixture, assistantTurnFixture } from '@/test/assistantFixtures'
-import type { AssistantAdapter, AssistantBindings } from './assistantModel'
+import type { AssistantAdapter, AssistantBindings, AssistantProposal } from './assistantModel'
 import { cardAssistantAdapter } from './cardAssistantAdapter'
 import { useAssistant } from './useAssistant'
 
@@ -98,7 +99,7 @@ const SAVED: Record<'card' | 'lorebook', Target> = {
 function binding(kind: Kind, targetId: string | null = null): AssistantBindings[Kind] {
     if (kind === 'card') return { cardType: 'world', targetId, title: 'Untitled World', current: { name: 'Glass' } }
     if (kind === 'lorebook') return {
-        targetId, title: 'Lore', mode: 'ask', draftKey: DRAFT_KEY, draftVersion: 0,
+        targetId, title: 'Lore', propose: true, draftKey: DRAFT_KEY, draftVersion: 0,
         current: targetId ? { ...LOREBOOK, id: targetId, name: 'Saved lore', writeStamp: WRITE_STAMP } : LOREBOOK,
     }
     return { locale: 'en', page: '#/gallery/lorebooks', tools: allSourceTools }
@@ -141,6 +142,7 @@ interface HookProps {
     kind: Kind
     binding: AssistantBindings[Kind]
     onTarget: (target: Target) => void
+    onProposal?: (proposal: AssistantProposal) => void
     isAuthenticated: boolean
     onAuthRequired: () => void
     initialConversationId?: number | null
@@ -926,9 +928,11 @@ describe.each(DOCUMENT_KINDS)('useAssistant (%s): floating panel', (kind) => {
 
     it('a target change mid-stream invalidates the turn and starts a fresh thread', async () => {
         const stream = controllableStream()
-        const { result, rerender, props } = setup(kind)
+        mocks.createAssistantConversation.mockResolvedValue({ conversation: bound(kind), messages: [], target: null, target_cas: null })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound(kind), messages: [], target: SAVED[kind], target_cas: TARGET_CAS })
+        const { result, rerender, props } = setup(kind, { binding: binding(kind, 'x-1') })
         let pending!: Promise<void>
-        act(() => { pending = result.current.send('Create it') })
+        act(() => { pending = result.current.send('Refine it') })
         await waitFor(() => expect(stream.emit).toBeDefined())
         rerender({ ...props, binding: binding(kind, 'another-one') })
         expect(stream.signal?.aborted).toBe(true)
@@ -1270,33 +1274,20 @@ describe('useAssistant: Workspace R1', () => {
 describe('turns the server would refuse', () => {
     const savedBinding = binding('lorebook', 'x-1') as AssistantBindings['lorebook']
 
-    it('does not send a saved lorebook with unsaved studio edits; Retry asks once they are saved', async () => {
+    it('sends a saved lorebook with the studio’s unsaved edits over the version saved now, and never takes that version in', async () => {
+        const saved = { ...savedBinding.current, writeStamp: 'd'.repeat(64) }
         mocks.createAssistantConversation.mockResolvedValue({ conversation: bound('lorebook'), messages: [], target: null, target_cas: null })
-        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound('lorebook'), messages: [], target: SAVED.lorebook, target_cas: TARGET_CAS })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound('lorebook'), messages: [], target: saved, target_cas: TARGET_CAS })
         const unsaved = { ...savedBinding, current: { ...savedBinding.current, name: 'Edited, not saved' } }
-        const { result, rerender, props } = setup('lorebook', { binding: unsaved })
+        const { result, props } = setup('lorebook', { binding: unsaved })
         await act(async () => { await result.current.send('Add a guild') })
 
-        // The server edits the saved version and would call this draft stale; nothing is sent.
-        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
-        expect(result.current.turns).toEqual([])
-        expect(result.current.notice).toEqual({
-            kind: 'error', message: i18n.t('creation.common.assistant.notices.unsaved'), canRetry: true, canReload: true,
+        expect(streamCalls()[0][1]).toMatchObject({
+            kind: 'lorebook', message: 'Add a guild', mode: 'propose', current: { id: 'x-1', name: 'Edited, not saved' },
+            write_stamp: saved.writeStamp, expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
         })
-
-        // Lorebook receipts cannot restore historical documents.
-        await act(async () => { await result.current.reloadConversation() })
-        expect(mocks.getAssistantTurn).not.toHaveBeenCalled()
         expect(result.current.pendingTarget).toBeNull()
         expect(props.onTarget).not.toHaveBeenCalled()
-
-        rerender({ ...props, binding: savedBinding })
-        act(() => result.current.retry())
-        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
-        expect(streamCalls()[0][1]).toEqual({
-            kind: 'lorebook', message: 'Add a guild', mode: 'ask', write_stamp: WRITE_STAMP,
-            expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash,
-        })
     })
 
     it.each([false, true])('rebuilds the turn from the editor after an input the server refused (event: %s)', async (asEvent) => {
@@ -1553,5 +1544,149 @@ describe('requests refused before they were admitted', () => {
         })
         expect(result.current.notice).toMatchObject({ kind: 'error', canRetry: true })
         expect(refused).not.toHaveBeenCalled()
+    })
+})
+
+describe('turns that propose', () => {
+    const changes = [{ field: 'description', before: '', after: 'A glass city.' }]
+    const proposing = (targetId: string | null = null, current: Record<string, unknown> = { name: 'Glass', description: '' }) =>
+        ({ cardType: 'world', targetId, title: 'Glass', current, propose: true }) as AssistantBindings['card']
+    const proposed = (requestId: string, overrides: Record<string, unknown> = {}) => finalEvent('card', requestId, {
+        proposal: { changes }, target: SAVED.card, ...overrides,
+    } as Partial<AssistantTurnResponse>)
+    const ask = { kind: 'write' as const, places: [{ field: 'description' }] }
+
+    beforeEach(() => {
+        mocks.bindAssistantConversation.mockImplementation(async (id: number, target: { card_id: string }) =>
+            ({ conversation: conversation('card', { conversation_id: id, card_id: target.card_id }), target: SAVED.card, target_cas: TARGET_CAS }))
+    })
+
+    it('hands the change to the form with what asked for it, and never takes a saved card in', async () => {
+        const onProposal = vi.fn()
+        const stream = controllableStream()
+        const { result, props } = setup('card', { binding: proposing(), onProposal, initialCollectionIds: ['collection-1'] })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Write the description', { ask, tag: { place: 'description' } }) })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        expect(streamCalls()[0][1]).toEqual({
+            kind: 'card', message: 'Write the description', card_type: 'world', apply: 'propose', current: { name: 'Glass', description: '' }, ask,
+        })
+        // Nothing is created, so there is nothing to place in the origin's collections.
+        expect(scopeOf(mocks.streamAssistantMessage, 0)?.initialCollectionIds).toEqual([])
+        await act(async () => { stream.emit!(proposed(stream.requestId!)); stream.resolve!(); await sending })
+        expect(onProposal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestId: stream.requestId, tag: { place: 'description' }, changes }))
+        expect(props.onTarget).not.toHaveBeenCalled()
+        expect(result.current.pendingTarget).toBeNull()
+    })
+
+    it('says a reply changed nothing with null, not with an empty change', async () => {
+        const onProposal = vi.fn()
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: AssistantStreamEvent) => void, options: { requestId: string }) => {
+            onEvent(finalEvent('card', options.requestId))
+        })
+        const { result } = setup('card', { binding: proposing(), onProposal })
+        await act(() => result.current.send('What do you think?'))
+        expect(onProposal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ changes: null }))
+    })
+
+    it('reads a proposal back after a cut stream with its original intent, and repeats that intent on Retry', async () => {
+        const onProposal = vi.fn()
+        const { result } = setup('card', { binding: proposing(), onProposal })
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: AssistantStreamEvent) => void) => {
+            onEvent({ type: 'user_message', user_message: message({ message_id: 20, content: 'Write the description' }) })
+        })
+        await act(() => result.current.send('Write the description', { ask, tag: 'first' }))
+        expect(result.current.notice).toMatchObject({ canRetry: true })
+        expect(onProposal).not.toHaveBeenCalled()
+
+        const requestId = streamCalls()[0][3].requestId
+        const turn = assistantTurnFixture('card', requestId, { proposal: { changes } } as Partial<AssistantTurnResponse<'card'>>)
+        mocks.getAssistantTurn.mockResolvedValue(turn)
+        await act(async () => { result.current.retry(); await Promise.resolve() })
+        await waitFor(() => expect(onProposal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestId, tag: 'first', changes })))
+        expect(streamCalls()[1][3].requestId).toBe(requestId)
+        expect(streamCalls()[1][1]).toEqual(streamCalls()[0][1])
+    })
+
+    it('goes on over the card once the form is saved, binding the open chat to it', async () => {
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: AssistantStreamEvent) => void, options: { requestId: string }) => {
+            onEvent(proposed(options.requestId, { target: null }))
+        })
+        const { result, rerender, props } = setup('card', { binding: proposing(), onProposal: vi.fn() })
+        await act(() => result.current.send('Write the description'))
+        rerender({ ...props, binding: proposing('x-1') })
+        await waitFor(() => expect(result.current.activeConversation?.card_id).toBe('x-1'))
+        expect(mocks.bindAssistantConversation).toHaveBeenCalledExactlyOnceWith(2, { kind: 'card', card_type: 'world', card_id: 'x-1' }, expect.anything())
+        expect(result.current.turns).toHaveLength(2)
+
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: conversation('card', { card_id: 'x-1' }), messages: [], target: SAVED.card, target_cas: TARGET_CAS })
+        await act(() => result.current.send('Now the secrets'))
+        expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1)
+        expect(streamCalls()[1][0]).toBe(2)
+        expect(streamCalls()[1][1]).toMatchObject({ apply: 'propose', expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash })
+        expect(streamCalls()[1][1]).not.toHaveProperty('current.id')
+    })
+
+    it('goes on over the book once it is saved, binding the open chat to it', async () => {
+        mocks.bindAssistantConversation.mockImplementation(async (id: number, target: { lorebook_id: string }) =>
+            ({ conversation: conversation('lorebook', { conversation_id: id, lorebook_id: target.lorebook_id }), target: SAVED.lorebook, target_cas: TARGET_CAS }))
+        const { result, rerender, props } = setup('lorebook', { onProposal: vi.fn() })
+        await act(() => result.current.send('Suggest entries'))
+        expect(streamCalls()[0][1]).toMatchObject({ mode: 'propose', draft_key: DRAFT_KEY, current: { name: 'Saltmarsh lore' } })
+        rerender({ ...props, binding: binding('lorebook', 'x-1') })
+        await waitFor(() => expect(result.current.activeConversation?.lorebook_id).toBe('x-1'))
+        expect(mocks.bindAssistantConversation).toHaveBeenCalledExactlyOnceWith(2, { kind: 'lorebook', lorebook_id: 'x-1' }, expect.anything())
+
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: conversation('lorebook', { lorebook_id: 'x-1' }), messages: [], target: SAVED.lorebook, target_cas: TARGET_CAS })
+        await act(() => result.current.send('Another one'))
+        expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1)
+        expect(streamCalls()[1][1]).toMatchObject({ mode: 'propose', write_stamp: WRITE_STAMP, current: { id: 'x-1' } })
+        expect(streamCalls()[1][1]).not.toHaveProperty('draft_key')
+    })
+
+    it('keeps a turn running when the form is saved meanwhile', async () => {
+        const onProposal = vi.fn()
+        const stream = controllableStream()
+        const { result, rerender, props } = setup('card', { binding: proposing(), onProposal })
+        let sending!: Promise<void>
+        act(() => { sending = result.current.send('Write the description') })
+        await waitFor(() => expect(stream.emit).toBeDefined())
+        rerender({ ...props, binding: proposing('x-1') })
+        expect(stream.signal?.aborted).toBe(false)
+        expect(mocks.bindAssistantConversation).not.toHaveBeenCalled()
+        await act(async () => { stream.emit!(proposed(stream.requestId!, { target: null })); stream.resolve!(); await sending })
+        expect(onProposal).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(mocks.bindAssistantConversation).toHaveBeenCalledTimes(1))
+    })
+
+    it('starts another conversation for the saved card when the open one cannot follow it', async () => {
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: AssistantStreamEvent) => void, options: { requestId: string }) => {
+            onEvent(proposed(options.requestId, { target: null }))
+        })
+        mocks.bindAssistantConversation.mockRejectedValue(new ApiError(404, 'gone', { code: 'ASSISTANT_CONVERSATION_NOT_FOUND' }))
+        const { result, rerender, props } = setup('card', { binding: proposing(), onProposal: vi.fn() })
+        await act(() => result.current.send('Write the description'))
+        rerender({ ...props, binding: proposing('x-1') })
+        await act(() => result.current.send('Now the secrets'))
+        expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(2)
+        expect(mocks.createAssistantConversation.mock.calls[1][0]).toMatchObject({ card_type: 'world', card_id: 'x-1' })
+    })
+
+    it('offers the changes of past turns instead of staging the saved card', async () => {
+        const tool = message({ message_id: 3, sequence_no: 3, role: 'tool', content: JSON.stringify({ applied_actions: [], target_id: 'x-1', proposal: { changes } }) })
+        mocks.getAssistantConversation.mockResolvedValue({ conversation: bound('card'), target: SAVED.card, target_cas: TARGET_CAS,
+            messages: [message({}), message({ message_id: 2, sequence_no: 2, role: 'assistant', content: 'Done.' }), tool] })
+        const { result } = setup('card', { binding: proposing('x-1'), onProposal: vi.fn() })
+        await act(() => result.current.selectConversation(5))
+        expect(result.current.pendingTarget).toBeNull()
+        expect(result.current.turns.map((turn) => turn.proposal)).toEqual([undefined, changes])
+    })
+
+    it('leaves the thread alone when a conversation it was asked to reopen is gone', async () => {
+        mocks.getAssistantConversation.mockRejectedValue(new ApiError(404, 'gone'))
+        const { result } = setup('card', { binding: proposing() })
+        await act(() => result.current.selectConversation(9, { quiet: true }))
+        expect(result.current.notice).toBeNull()
+        expect(result.current.status).toBe('idle')
     })
 })

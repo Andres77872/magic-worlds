@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
-import type { AssistantAppliedAction, AssistantChatMessage } from '@/shared/types/assistant.types'
+import { isCardProposal } from '@/infrastructure/api/assistantContract'
+import type { AssistantAppliedAction, AssistantChatMessage, AssistantProposalChange } from '@/shared/types/assistant.types'
 
 /** Human-readable summary of one card or lorebook mutation the assistant performed. */
 export interface AppliedChangeSummary {
@@ -13,6 +14,8 @@ export interface AppliedChangeSummary {
 export interface AssistantTurnBase {
     message: AssistantChatMessage
     appliedChanges: AppliedChangeSummary[]
+    /** What the turn would change in the author's form. The server wrote none of it. */
+    proposal?: AssistantProposalChange[]
 }
 
 export function humanizeField(field: string): string {
@@ -55,6 +58,17 @@ export function parseToolMessageActions(message: AssistantChatMessage): AppliedC
     }
 }
 
+/** A turn that proposes keeps what it would change beside its applied actions. */
+export function parseToolMessageProposal(message: AssistantChatMessage): AssistantProposalChange[] | undefined {
+    if (message.role !== 'tool' || !message.content) return undefined
+    try {
+        const parsed = JSON.parse(message.content) as { proposal?: unknown } | null
+        return isCardProposal(parsed?.proposal) ? parsed.proposal.changes : undefined
+    } catch {
+        return undefined
+    }
+}
+
 /**
  * Reduce a raw message history (all roles) to visible user/assistant turns,
  * attaching each tool message's changes to the nearest preceding assistant
@@ -81,6 +95,8 @@ export function attachAppliedChanges(
             continue
         }
         if (message.role === 'tool' && lastAssistant) {
+            const proposal = parseToolMessageProposal(message)
+            if (proposal) lastAssistant.proposal = proposal
             if (!liveActions?.has(lastAssistant.message.message_id)) {
                 lastAssistant.appliedChanges.push(...parseToolMessageActions(message))
             }

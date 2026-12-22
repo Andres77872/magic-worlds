@@ -21,11 +21,9 @@ import { useTranslation } from 'react-i18next'
 import type { Adventure, Character, World } from '@/shared'
 import { readWorldPlaceType } from '@/shared'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
-import { buildCardEditHash, pageHash } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash } from '@/features/gallery/galleryLinks'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
 import { ApiError } from '@/infrastructure/api'
-import { readCardOrganization } from '@/infrastructure/api/workspaceContract'
-import type { OrganizationWarning } from '@/shared/types/workspace.types'
 import type { AdventureTemplateCardResponse } from '@/shared/types/aiCard.types'
 import { transformTemplates } from '@/utils/cardTransforms'
 import { AttributeList, type AttributeCategory } from '@/ui/components/common/AttributeList'
@@ -44,9 +42,8 @@ import {
     CreatorTextarea,
     AssistantChatbot,
     cardAssistantAdapter,
-    SavedCardGenerator,
+    AiGeneratePanel,
     MediaStudioSection,
-    GeneratedDraftNotice,
     TriggersField,
     FormActions,
     CardDraftControls,
@@ -55,17 +52,29 @@ import {
     TriggerHints,
     type AttributePreset,
     CreationDestination,
-    OrganizationWarningNotice,
     ReadOnlyFieldset,
+    controlIn,
     guidedInput,
     toReviewItems,
     useCategoryRows,
     RestoredCopyNotice,
-    useGeneratedCardDiscard,
     useAssistantColumn,
+    WaitingCardChange,
 } from '../../common/components'
-import type { AssistantTargetMeta } from '../../common/components/assistant/useAssistant'
 import {
+    CopilotFields,
+    CopilotWriting,
+    asList,
+    asText,
+    copilotForm,
+    copilotStep,
+    guidedPlace,
+    useCardCopilot,
+    useCopilotChat,
+    type CardPlace,
+} from '../../common/copilot'
+import {
+    templateCardExamples,
     UseExampleLink,
     isDraftChanged,
     reviewCard,
@@ -100,15 +109,15 @@ const OBJECTIVE_PRESETS: AttributePreset[] = [
 ]
 
 const FORM_ID = 'adventure-form'
+/** The premise is what the card stores as its description. */
+const PREMISE: CardPlace = { field: 'description' }
+const TRIGGERS: CardPlace = { field: 'triggers' }
 
 /** The recommended categories under the essentials. Each is a row that stays closed until opened. */
 type AdventureRow = 'who' | 'opening' | 'stakes' | 'opposition' | 'objectives' | 'direction' | 'media' | 'triggers'
 
 /** The first control of "Who takes part", for moving the focus into it. */
 const WHO_FIRST_CONTROL = '#adventure-who [role="region"] :is(input, button)'
-
-const PREMISE_GHOST =
-    'The tavern door bursts open. A hooded courier presses a sealed letter into your hand and whispers, “They\'re already here.”…'
 
 interface Scene {
     persona?: Character
@@ -162,6 +171,12 @@ function toTemplate(card: AdventureTemplateCardResponse): Adventure {
     return transformTemplates([card])[0]
 }
 
+/** One part of who takes part, read from a card the way a saved one is. */
+const sceneIn = (part: Partial<Record<'persona' | 'characters' | 'world', unknown>>): Scene => sceneOf(toTemplate(part as AdventureTemplateCardResponse))
+
+/** Whoever a value names: a comparison lists the people and places, not their whole cards. */
+const namesIn = (value: unknown) => (Array.isArray(value) ? value : [value]).map((card: { name?: string } | null) => card?.name ?? '').filter(Boolean)
+
 /** One of the choices inside "Who takes part": a named group, a heading over its selector. */
 function SceneChoice({ title, description, right, children }: { title: string; description?: string; right?: ReactNode; children: ReactNode }) {
     const headingId = useId()
@@ -182,7 +197,7 @@ function SceneChoice({ title, description, right, children }: { title: string; d
 /** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
 export function AdventureCreator() {
     const { workspaceEpoch } = useWorkspace()
-    // Starting over (a discarded card, a dropped copy) is a fresh form too.
+    // Starting over (a dropped copy) is a fresh form too.
     const [formEpoch, setFormEpoch] = useState(0)
     return <AdventureCreatorForm key={`${workspaceEpoch}:${formEpoch}`} onStartOver={() => setFormEpoch((epoch) => epoch + 1)} />
 }
@@ -228,11 +243,6 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [showErrors, setShowErrors] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [assistantApplied, setAssistantApplied] = useState(false)
-    // The card the AI created in this visit: it is already saved, so it can be discarded.
-    const [generatedId, setGeneratedId] = useState<string | null>(null)
-    // Requested initial collections deleted while a generated template was saved (normally empty).
-    const [organizationWarnings, setOrganizationWarnings] = useState<OrganizationWarning[]>([])
     // undefined = template gallery (create mode); a pick (or null = empty/skip) shows the form.
     const [template, setTemplate] = useState<CardTemplate | null | undefined>(editingTemplate ? null : undefined)
 
@@ -332,6 +342,57 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
+    // The entry (three ways in) shows until the author picks one.
+    const onEntry = template === undefined
+    /** The card as the copilot reads it: a name the premise proposes is still a blank one, for it to write. */
+    const written = () => ({ ...buildPayload(), name: ownName ? name : '' })
+    /** What the copilot writes goes into this form, field by field. Saving stays with the author. */
+    const copilot = useCardCopilot({
+        form: copilotForm({
+            cardType: 'adventure_template',
+            read: written,
+            fields: {
+                name: {
+                    label: t('creation.adventure.fieldsForm.nameLabel'), input: '#adventure-name',
+                    set: (value) => {
+                        setName(asText(value))
+                        setOwnName(Boolean(asText(value).trim()))
+                    },
+                },
+                description: { label: t('creation.adventure.fieldsForm.premiseLabel'), input: '#adventure-scenario', set: (value) => setScenario(asText(value)) },
+                triggers: {
+                    label: t('creation.adventure.fieldsForm.triggersLabel'), input: controlIn('#adventure-triggers'), row: 'triggers',
+                    set: (value) => setTriggers(asList(value)),
+                },
+                characters: {
+                    label: sectionById['cast'].title, input: WHO_FIRST_CONTROL, row: 'who', reads: namesIn,
+                    set: (value) => setScene((now) => ({ ...now, cast: sceneIn({ characters: value ?? [] }).cast })),
+                },
+                persona: {
+                    label: sectionById['persona'].title, input: WHO_FIRST_CONTROL, row: 'who', reads: namesIn,
+                    set: (value) => setScene((now) => ({ ...now, persona: sceneIn({ persona: value }).persona })),
+                },
+                world: {
+                    label: sectionById['world'].title, input: WHO_FIRST_CONTROL, row: 'who', reads: namesIn,
+                    set: (value) => setScene((now) => ({ ...now, worlds: sceneIn({ world: value ?? [] }).worlds })),
+                },
+            },
+            guided,
+            guidedFields: adventureFields,
+            sections: sectionById,
+            defaults: { objectives: { row: 'objectives', input: '#adventure-objectives [data-attribute-row] :is(input, textarea)' } },
+            rows,
+            enter: onEntry ? () => setTemplate(null) : undefined,
+        }),
+        readOnly: creator.readOnly || draft.isHistorical || isSubmitting,
+        isAuthenticated,
+        onAuthRequired: openLoginModal,
+        cardId: editingTemplate?.id ?? null,
+        workspaceId: creator.cardWorkspaceId,
+        writeCard: (...request) => creator.cardClient().writeOpenCard(...request),
+        onNotice: (message) => setDraftToast({ tone: 'success', message }),
+    })
+
     // Unsaved-changes protection: dirty when the payload drifted from the last
     // saved baseline. Guards in-app navigation and tab close.
     const payloadJson = JSON.stringify(buildPayload())
@@ -343,7 +404,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         active: !editingTemplate,
         dirty,
         payload: payloadJson,
-        form: { template: template?.id ?? null, ownName },
+        form: { template: template?.id ?? null, ownName, copilot: copilot.memory },
         onRestore: (copy) => {
             hydrateFromCardBody(copy.payload as unknown as AdventureTemplateCardResponse, { keepDirty: true })
             // A name the premise proposed goes back to following the premise.
@@ -352,6 +413,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                 setOwnName(false)
             }
             setTemplate(ADVENTURE_TEMPLATES.find((item) => item.id === copy.form.template) ?? null)
+            copilot.restore(copy.form.copilot)
         },
         onUnavailable: () => setDraftToast({ tone: 'error', message: t('creatorAids.journal.unavailable') }),
     })
@@ -552,26 +614,6 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const applyAssistantCard = (card: AdventureTemplateCardResponse, meta?: AssistantTargetMeta) => {
-        // A generated/assistant template created here lives at the origin even if the response omits it.
-        if (!editingTemplate) creator.rememberCreated(readCardOrganization(card.organization))
-        setOrganizationWarnings(meta?.organizationWarnings ?? [])
-        // The assistant card is already persisted server-side — hydrating re-baselines.
-        hydrateFromCardBody(card)
-        setEditingTemplate(toTemplate(card))
-        const newId = card.id || card.uuid || null
-        if (!editingTemplate) setGeneratedId(newId)
-        savedIdRef.current = newId
-        if (newId) replaceHash(buildCardEditHash('adventure', newId))
-        // An edit of the saved template went into its draft: hold that draft's stamp, or the next
-        // Save or Publish from this editor is refused as if someone else had changed it.
-        if (newId && editingTemplate?.id === newId) void draft.adoptLatest()
-        setAssistantApplied(true)
-        // AI generation skips the gallery; a picked template's scaffolding survives.
-        setTemplate((current) => (current === undefined ? null : current))
-        void loadData({ silent: true })
-    }
-
     /** Leave the read-only historical view by staging that version into the draft for editing. */
     const handleRestoreHistorical = async () => {
         if (creator.readOnly) return
@@ -585,26 +627,11 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         }
     }
 
-    const discard = useGeneratedCardDiscard({
-        cardId: generatedId && generatedId === editingTemplate?.id && !draft.isHistorical ? generatedId : null,
-        cardName: cardTitle,
-        readOnly: creator.readOnly,
-        deleteCard: (id) => creator.cardClient().deleteAdventureTemplate(id),
-        onDiscarded: () => {
-            setEditingTemplate(null)
-            // The card is gone: nothing here is left to lose, and its address goes with it.
-            guard.skip(() => replaceHash(pageHash('adventure')))
-            void loadData({ silent: true })
-            onStartOver()
-        },
-        onError: (message) => setDraftToast({ tone: 'error', message }),
-    })
-    /** Drop the copy that was put back and open the creator blank. Asks first: it is unsaved work. */
-    const startOver = () =>
-        guard.confirm(() => {
-            journal.clear()
-            onStartOver()
-        })
+    /** Drop the copy that was put back and open the creator blank. The notice asks first: it is unsaved work. */
+    const startOver = () => {
+        journal.clear()
+        onStartOver()
+    }
 
     const handleBack = () => {
         guard.confirm(() => {
@@ -617,6 +644,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     /** Back from the form: to the entry while creating, to the library otherwise. */
     const handleStudioBack = () => {
         if (!editingTemplate && template !== undefined) {
+            copilot.stop()
             setTemplate(undefined)
             return
         }
@@ -653,7 +681,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         setScene({ ...scene, worlds: world ? [existing ?? world, ...remaining.filter(card => card !== existing)] : remaining })
     }
 
-    const firstClass = template?.firstClassExamples ?? {}
+    const firstClass = templateCardExamples(t, template)
 
     const depthFacts = { premise: scenario, castCount: scene.cast.length, values: guided.values }
     const depth = adventureDepth(depthFacts)
@@ -667,7 +695,18 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
         cast: () => rows.goToField(WHO_FIRST_CONTROL, 'who'),
         done: undefined,
     }
-    // The review gathers what the adventure is missing. Each fix takes the author to the field, like the next step.
+    // What each step asks for, for the copilot to write it. Who takes part is the author's choice.
+    const stepPlaces: Partial<Record<AdventureNextStep, CardPlace>> = {
+        premise: PREMISE,
+        stake: guidedPlace(adventureFields, 'stakes.what'),
+        opening: guidedPlace(adventureFields, 'opening.scene'),
+        antagonist: guidedPlace(adventureFields, 'opposition.antagonist'),
+    }
+    const suggest = (step: AdventureNextStep) => () => {
+        const place = stepPlaces[step]
+        if (place) copilot.suggest(place)
+    }
+    // The review gathers what the adventure is missing. The copilot can write some of it; each other fix takes the author to the field.
     // The name is proposed from the premise, so a premise is the only thing the essentials can lack.
     const review = toReviewItems(
         t,
@@ -687,7 +726,9 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             emptyCategoryFields: (finding) => rows.goToCategory(finding.ref ?? ''),
         },
         { what: 'premise', readOnly: creator.readOnly },
+        { noDescription: suggest('premise'), noStakes: suggest('stake'), noOpening: suggest('opening') },
     )
+    const copilotChat = useCopilotChat(copilot, { dirty, review, level: depth.level })
 
     // Who takes part, as the short line the closed row shows: the size of the cast and the world.
     const whoSummary = [
@@ -727,7 +768,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             hint={t('creatorAids.essentials.cta.adventure')}
             submitLabel={t('creation.adventure.actions.createAdventure')}
             isSubmitting={isSubmitting}
-            disabled={draft.isHistorical || creator.readOnly}
+            disabled={draft.isHistorical || creator.readOnly || copilot.writing !== null}
             error={saveError}
         />
     )
@@ -750,14 +791,11 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     )
     const destination = creator.origin ? <CreationDestination origin={creator.origin} /> : undefined
 
-    // The entry has no column: the assistant opens over the page there.
-    const onEntry = template === undefined
+    // The entry has no column: the copilot opens over the page there.
     const chatbot = (
         <AssistantChatbot
             launcherHost={assistantHost}
-            sideHost={onEntry ? undefined : column.sideHost}
-            sideActionsHost={onEntry ? undefined : column.sideActionsHost}
-            onOpenChange={column.onOpenChange}
+            {...column.panel({ away: onEntry, fresh: !editingTemplate })}
             dirty={dirty}
             historicalVersion={draft.isHistorical ? draft.viewingVersionNumber ?? 0 : null}
             adapter={cardAssistantAdapter}
@@ -765,14 +803,15 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                 cardType: 'adventure_template',
                 targetId: editingTemplate?.id ?? null,
                 title: cardTitle,
-                current: buildPayload(),
+                current: written(),
+                propose: true,
+                sources: copilot.sources.references,
             }}
-            onTarget={applyAssistantCard}
+            copilot={copilotChat}
             isAuthenticated={isAuthenticated}
             onAuthRequired={openLoginModal}
             workspaceId={creator.cardWorkspaceId}
             readOnly={creator.readOnly}
-            initialCollectionIds={editingTemplate ? [] : creator.initialCollectionIds}
         />
     )
 
@@ -787,15 +826,12 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         subheading={t('creatorAids.entry.sub.adventure')}
                         generator={
                             <ReadOnlyFieldset disabled={creator.readOnly}>
-                                <SavedCardGenerator
-                                    className=""
-                                    cardType="adventure"
+                                <AiGeneratePanel
+                                    noun={t('streaming.nouns.adventure')}
                                     label={t('creatorAids.entry.question.adventure')}
                                     example={t('creatorAids.entry.example.adventure')}
-                                    generate={(description, options) => creator.newCardClient().createAdventureTemplateAI(description, options)}
-                                    onSaved={(card) => applyAssistantCard(card, { organizationWarnings: card.organization_warnings ?? [] })}
-                                    isAuthenticated={isAuthenticated}
-                                    onAuthRequired={openLoginModal}
+                                    idea={copilot.idea}
+                                    onGenerate={copilot.create}
                                 />
                             </ReadOnlyFieldset>
                         }
@@ -820,7 +856,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
     }
 
     return (
-        <>
+        <CopilotFields.Provider value={copilot}>
         <CreatorStudio
             assistantRef={setAssistantHost}
             side={column.side}
@@ -841,16 +877,21 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     {draftControls('actions')}
                 </>
             )}
-            notices={editingTemplate && saveError ? <Callout tone="danger" role="alert">{saveError}</Callout> : undefined}
+            notices={editingTemplate && <>
+                {saveError && <Callout tone="danger" role="alert">{saveError}</Callout>}
+                <WaitingCardChange
+                    cardId={editingTemplate.id}
+                    workspaceId={creator.cardWorkspaceId}
+                    draft={draft}
+                    dirty={dirty}
+                    readOnly={creator.readOnly}
+                    copilot={copilot}
+                    onHydrate={(body) => hydrateFromCardBody(body as unknown as AdventureTemplateCardResponse)}
+                    onNotice={(tone, message) => setDraftToast({ tone, message })}
+                />
+            </>}
             preview={
-                <StudioPreviewDock
-                    notice={(assistantApplied && !discard.notice) || organizationWarnings.length > 0 ? (
-                        <>
-                            {assistantApplied && !discard.notice && <GeneratedDraftNotice noun="adventure" />}
-                            <OrganizationWarningNotice warnings={organizationWarnings} />
-                        </>
-                    ) : undefined}
-                >
+                <StudioPreviewDock>
                     <AdventurePreviewCard
                         title={cardTitle}
                         scenario={scenario}
@@ -865,6 +906,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             }
         >
             <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4" onKeyDown={handleKeyDown}>
+                <CopilotWriting copilot={copilot} />
                 {/* Archived workspace: every field and in-form action is read-only. */}
                 <ReadOnlyFieldset disabled={creator.readOnly} className="flex flex-col gap-4">
                     {draft.isHistorical && draft.viewingVersionNumber != null && (
@@ -875,7 +917,6 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                         />
                     )}
                     {journal.restored && <RestoredCopyNotice onStartOver={startOver} onDismiss={journal.dismissRestored} />}
-                    {discard.notice}
                     <CreatorEssentials>
                         {/* The premise comes first: the name is proposed from it. */}
                         <CreatorField
@@ -883,6 +924,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                             htmlFor="adventure-scenario"
                             requirement={editingTemplate ? undefined : 'requiredFeminine'}
                             error={scenarioError}
+                            place={PREMISE}
                         >
                             <CreatorTextarea
                                 id="adventure-scenario"
@@ -891,7 +933,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 onBlur={() => setScenarioTouched(true)}
                                 rows={3}
                                 autoFocus
-                                placeholder={firstClass.description ?? PREMISE_GHOST}
+                                placeholder={firstClass.description ?? t('creatorAids.placeholders.adventure')}
                                 className="font-narrative! text-body"
                             />
                             <UseExampleLink value={scenario} hint={firstClass.description} onUse={setScenario} />
@@ -931,12 +973,11 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                     <CardDepthHeader
                         headingId="adventure-depth-heading"
                         level={depth.level}
-                        step={{
+                        step={copilotStep(creator.readOnly ? null : copilot, {
                             text: t(`creation.adventure.depth.next.${depth.next}.text`),
                             actionLabel: depth.next === 'done' || creator.readOnly ? undefined : t(`creation.adventure.depth.next.${depth.next}.action`),
                             onAction: stepActions[depth.next],
-                        }}
-                        review={review}
+                        }, stepPlaces[depth.next], t)}
                     />
 
                     <CategoryRowGrid>
@@ -1047,6 +1088,7 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                 label={t('creation.adventure.fieldsForm.triggersLabel')}
                                 helper={t('creation.adventure.fieldsForm.triggersHelper')}
                                 placeholder={t('creation.adventure.fieldsForm.triggersPlaceholder')}
+                                place={TRIGGERS}
                             />
                             <TriggerHints triggers={triggers} hasContent={Boolean(scenario.trim())} />
                         </ReadOnlyFieldset>,
@@ -1071,7 +1113,6 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             onClose={() => setDraftToast(null)}
             autoCloseMs={3000}
         />
-        {discard.dialog}
         <ConfirmDialog
             {...guard.dialogProps}
             variant="danger"
@@ -1080,6 +1121,6 @@ function AdventureCreatorForm({ onStartOver }: { onStartOver: () => void }) {
             confirmLabel={t('common.unsavedChanges.leave')}
             cancelLabel={t('common.unsavedChanges.stay')}
         />
-        </>
+        </CopilotFields.Provider>
     )
 }

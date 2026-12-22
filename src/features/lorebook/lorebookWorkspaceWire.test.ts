@@ -88,9 +88,8 @@ describe('lorebook write bodies omit workspace organization', () => {
 
     it('never puts it into the lorebook assistant prompt', () => {
         const book = lorebook()
-        // An unsaved draft is the only document a turn carries; a saved book is edited from its saved version.
         const body = lorebookAssistantAdapter.turnBody({
-            targetId: null, title: 'Glass Courts', current: book, mode: 'ask', draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0,
+            targetId: null, title: 'Glass Courts', current: book, propose: true, draftKey: '00000000-0000-4000-8000-000000000001', draftVersion: 0,
         }, 'Add a guild', null)
         expect(body.current).toMatchObject({ name: 'Glass Courts' })
         expectNoOrganization(body)

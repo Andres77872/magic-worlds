@@ -122,6 +122,11 @@ export interface UseCardDraftApi {
      * False when the card could not be read.
      */
     adoptLatest: () => Promise<boolean>
+    /**
+     * Hold the draft as stored now for a form that keeps its unsaved edits: what the editor had loaded and what
+     * is stored now, so the form takes the difference. Null when either is not known, and nothing is held then.
+     */
+    catchUp: () => Promise<{ before: CardDraftDocument; now: CardDraftDocument } | null>
     dismissConflict: () => void
     /**
      * Tell the hook about a cover or theme write the editor made itself; returns `write` unchanged. When it
@@ -378,6 +383,18 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         return true
     }, [fetchDraft, hold])
 
+    const catchUp = useCallback(async () => {
+        const before = bodyRef.current
+        const now = before && await fetchDraft()
+        if (!before || !now) {
+            setError('cardVersions.errors.loadLatest')
+            return null
+        }
+        setDraftState(toState(now))
+        hold(now)
+        return { before, now }
+    }, [fetchDraft, hold])
+
     const trackMediaWrite = useCallback(<T>(write: Promise<T>, fields: readonly CardMediaField[]): Promise<T> => {
         for (const field of fields) writtenMedia.current.add(field)
         const check = ++mediaCheck.current
@@ -420,6 +437,7 @@ export function useCardDraft({ cardType, cardId, version, onDraftLoaded, workspa
         conflict,
         loadLatest,
         adoptLatest,
+        catchUp,
         dismissConflict: useCallback(() => setConflict(null), []),
         trackMediaWrite,
     }

@@ -15,11 +15,11 @@ import type { SnapshotCard, VersionableCardType } from '../../../shared'
 import { useCardUsage } from '@/shared/hooks/useCardUsage'
 import {
     CUSTOM_WORLD_PLACE_TYPE,
-    WORLD_PLACE_TYPE_OPTIONS,
     readWorldPlaceType,
     withWorldPlaceType,
     worldPlaceTypeLabel,
     worldPlaceTypeOptionValue,
+    worldPlaceTypeOptions,
 } from '../../../shared'
 import { useAuth } from '@/app/hooks'
 import { Badge, Button, Chip, Drawer, Eyebrow, Icon, Portrait, Select, Tag } from '../../../ui/primitives'
@@ -448,7 +448,7 @@ function CardEditForm({
                                 setPlaceType(next === CUSTOM_WORLD_PLACE_TYPE ? '' : next)
                             }}
                             options={[
-                                ...WORLD_PLACE_TYPE_OPTIONS,
+                                ...worldPlaceTypeOptions(),
                                 { value: CUSTOM_WORLD_PLACE_TYPE, label: t('interaction.cardDrawer.customOption') },
                             ]}
                         />

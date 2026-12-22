@@ -13,7 +13,8 @@ import { parseLibraryHash } from '@/features/library/libraryUrl'
 import { readWorldPlaceType, worldPlaceTypeLabel, type Character, type World } from '@/shared'
 import type { WorkspaceCardType } from '@/shared/types'
 import { isPersonaCard } from '@/utils/characterRoles'
-import { adventureName, clip, parseFocusLink, type FocusKind, type FocusRef, type KnowledgeLibrary } from '../appKnowledge'
+import { clip, parseFocusLink, type FocusKind, type FocusRef, type KnowledgeLibrary } from '../appKnowledge'
+import { adventureName } from '../focusCandidates'
 
 /** Library shapes that get a hover card (resources and novels keep plain links). */
 export type HoverCardKind = Exclude<FocusKind, 'resource' | 'novel'>

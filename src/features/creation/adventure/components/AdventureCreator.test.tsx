@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
+import { proposalEvent } from '@/test/assistantFixtures'
+import { openCardRequest } from '@/test/openCardFixture'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     openLoginModal: vi.fn(),
     registerThemeSongJob: vi.fn(),
     setEditingTemplate: vi.fn(),
+    writeOpenCard: vi.fn(),
     createAssistantConversation: vi.fn(),
     listAssistantConversations: vi.fn(),
     getAssistantConversation: vi.fn(),
@@ -70,12 +73,14 @@ vi.mock('@/features/library/creationOrigin', async (importOriginal) => ({
 
 vi.mock('@/infrastructure/api', () => ({
     ApiError: class ApiError extends Error { status = 500; isTransient = true },
+    NOTIFICATIONS_CHANGED_EVENT: 'notifications:changed',
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
     isProtectedMediaUrl: () => false,
     isWorkspaceApiError: (error: unknown, code: string) => (error as { code?: string } | null)?.code === code,
     apiService: {
         withWorkspace: mocks.withWorkspace,
         getCollection: mocks.getCollection,
+        writeOpenCard: mocks.writeOpenCard,
         createAssistantConversation: mocks.createAssistantConversation,
         listAssistantConversations: mocks.listAssistantConversations,
         getAssistantConversation: mocks.getAssistantConversation,
@@ -109,6 +114,8 @@ import {
     testWorkspace,
     type WorkspaceTestState,
 } from '@/shared/hooks/testing/workspaceTestUtils'
+import { i18n } from '@/app/i18n'
+import { transformTemplates } from '@/utils/cardTransforms'
 import { AdventureCreator } from './AdventureCreator'
 
 beforeEach(() => {
@@ -193,80 +200,74 @@ describe('AdventureCreator AI generation', () => {
         mocks.loadData.mockResolvedValue(undefined)
     })
 
-    it('sends a creator conversation turn, populates the creator, and renders the generated scene (no navigation)', async () => {
+    it('writes the adventure from the entry, saves nothing and leaves the cast to the author', async () => {
+        const write = openCardRequest(mocks.writeOpenCard, {
+            name: 'Gate', description: 'A heist into the volcano fortress.', triggers: ['heist', 'volcano'],
+            category: [{ name: 'Stakes', description: '', attributes: [{ "What's at Stake": 'The city below.' }] }],
+            characters: [{ name: 'Ember' }], world: [{ name: 'Pyre', type: 'volcanic' }],
+        })
         render(<AdventureCreator />)
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a volcano heist' } })
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        expect(mocks.writeOpenCard.mock.calls[0].slice(0, 2)).toEqual(['adventure_template', 'Generate a volcano heist'])
+        await act(async () => write.finish())
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a volcano heist' } })
-        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+        expect(screen.getByDisplayValue('A heist into the volcano fortress.')).toBeInTheDocument()
+        expect(screen.getByDisplayValue('Gate')).toBeInTheDocument()
+        // Nobody from outside the author's library joins on its own, and the copilot says so.
+        expect(screen.queryByText(/Pyre/)).toBeNull()
+        expect(screen.queryByText(/Ember/)).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        expect(await within(screen.getByRole('dialog', { name: 'Copilot' })).findByText(/you choose the cast, the persona and the world/i)).toBeInTheDocument()
 
-        await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))
-        expect(mocks.createAssistantConversation).toHaveBeenCalledWith(
-            {
-                kind: 'card',
-                card_type: 'adventure_template',
-                title: 'Untitled Adventure',
-            },
-            expect.any(Object),
-        )
-        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
-        expect(mocks.streamAssistantMessage).toHaveBeenCalledWith(
-            3,
-            {
-                kind: 'card',
-                message: 'Generate a volcano heist',
-                card_type: 'adventure_template',
-                current: null,
-            },
-            expect.any(Function),
-            expect.objectContaining({ requestId: expect.stringMatching(/^mw-card-assistant-/) }),
-        )
-
-        // The generated scenario populates the premise field…
-        await waitFor(() => expect(screen.getByDisplayValue('A heist into the volcano fortress.')).toBeInTheDocument())
-        // …the invented world renders read-only in the preview…
-        expect(screen.getByText(/volcanic: Pyre/i)).toBeInTheDocument()
-        // …the creator switches to edit mode for the persisted template (not null)…
-        expect(mocks.setEditingTemplate).toHaveBeenCalledWith(expect.objectContaining({ id: 'tmpl-1' }))
-        // …the library refreshes in the background, and no navigation occurs.
-        await waitFor(() => expect(mocks.loadData).toHaveBeenCalledTimes(1))
-        expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
+        expect(apiService.createAdventureTemplate).not.toHaveBeenCalled()
+        expect(mocks.setEditingTemplate).not.toHaveBeenCalledWith(expect.anything())
+        expect(mocks.loadData).not.toHaveBeenCalled()
     })
 
-    it('keeps the invented scene on the template in the next assistant turn', async () => {
-        // The selectors cannot pick invented cards; without the saved scene the next turn's
-        // current card would have no cast or world, and the patch would delete them.
-        mocks.setEditingTemplate.mockImplementation((value: Record<string, unknown> | null) => { mocks.editingTemplate = value })
-        const send = async (text: string) => {
-            fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: text } })
-            fireEvent.click(screen.getByRole('button', { name: /send message/i }))
-        }
+    it('keeps the saved scene in a turn, and puts who the copilot adds to it in the form', async () => {
+        // The selectors cannot pick invented cards; without the saved scene the turn's
+        // current card would have no cast or world, and a proposal would read as removing them.
+        mocks.editingTemplate = transformTemplates([{
+            id: 'tmpl-1', name: 'Gate', description: 'A heist into the volcano fortress.', triggers: [],
+            characters: [{ id: 'c1', name: 'Ember' }], world: [{ id: 'w1', name: 'Pyre', type: 'volcanic' }], ...NEW_TEMPLATE_REVISION,
+        }])[0] as unknown as Record<string, unknown>
+        mocks.getCardDraft.mockResolvedValue({ id: 'tmpl-1', is_draft: false, latest_version_number: 1, draft_stamp: 'stamp-published' })
+        const conversation = { conversation_id: 3, kind: 'card', card_type: 'adventure_template', card_id: 'tmpl-1', title: 'Gate' }
+        mocks.createAssistantConversation.mockResolvedValue({ conversation, messages: [], target: null, target_cas: null })
+        mocks.getAssistantConversation.mockResolvedValue({
+            conversation, messages: [], target: { id: 'tmpl-1', ...NEW_TEMPLATE_REVISION }, target_cas: { revision: 'r1', content_hash: 'a'.repeat(64) },
+        })
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, body: { current: { characters: { name: string }[] } }, onEvent: (event: unknown) => void, options: { requestId: string }) => {
+            const { characters } = body.current
+            onEvent(proposalEvent(options.requestId, [{ field: 'characters', before: characters, after: [...characters, { name: 'Ash', description: 'The rival.' }] }]))
+        })
         try {
-            const view = render(<AdventureCreator />)
-            fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-            await send('Generate a volcano heist')
-            await waitFor(() => expect(screen.getByDisplayValue('A heist into the volcano fortress.')).toBeInTheDocument())
-            view.rerender(<AdventureCreator />)
-
-            mocks.getAssistantConversation.mockResolvedValue({
-                conversation: { conversation_id: 3, kind: 'card', card_type: 'adventure_template', card_id: 'tmpl-1', title: 'Untitled Adventure' },
-                messages: [], target: { id: 'tmpl-1', ...NEW_TEMPLATE_REVISION }, target_cas: { revision: 'r1', content_hash: 'a'.repeat(64) },
+            render(<AdventureCreator />)
+            await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+            fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+            const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+            fireEvent.change(chat.getByRole('textbox'), { target: { value: 'Give her a rival' } })
+            fireEvent.click(chat.getByRole('button', { name: /send message/i }))
+            await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledOnce())
+            const body = mocks.streamAssistantMessage.mock.calls[0][1] as { current: Record<string, unknown> }
+            expect(body).toMatchObject({
+                apply: 'propose', expected_revision: 'r1',
+                current: { persona: null, characters: [{ name: 'Ember', description: '' }], world: [{ name: 'Pyre', type: 'volcanic', description: '' }] },
             })
-            await send('Make the title punchier')
-            await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(2))
-            const body = mocks.streamAssistantMessage.mock.calls[1][1] as { current: Record<string, unknown> }
-            expect(body.current).toMatchObject({
-                id: 'tmpl-1',
-                persona: null,
-                characters: [{ name: 'Ember', description: '' }],
-                world: [{ name: 'Pyre', type: 'volcanic', description: '' }],
-                // The saved template's revision rides along, as for every versioned card.
-                ...NEW_TEMPLATE_REVISION,
-            })
-            // Server-owned fields of the embedded cards never travel back.
+            // The form's own card: the ids and saved versions of the embedded ones never travel back.
+            expect(body.current).not.toHaveProperty('id')
             expect((body.current.characters as Record<string, unknown>[])[0]).not.toHaveProperty('id')
+
+            // The receipt names the part of the form, and the comparison the people, not their cards.
+            expect(await chat.findByText('I changed: Cast.')).toBeInTheDocument()
+            fireEvent.click(chat.getByRole('button', { name: 'See changes' }))
+            const changes = within(screen.getByRole('dialog', { name: 'Changes in this turn' }))
+            expect(changes.getByText('Ember')).toBeInTheDocument()
+            expect(changes.getByText('Ember · Ash')).toBeInTheDocument()
+            expect(mocks.saveCardDraft).not.toHaveBeenCalled()
         } finally {
-            mocks.setEditingTemplate.mockReset()
             mocks.editingTemplate = null
         }
     })
@@ -275,7 +276,7 @@ describe('AdventureCreator AI generation', () => {
         mocks.isAuthenticated = false
         render(<AdventureCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
 
         await waitFor(() => expect(mocks.openLoginModal).toHaveBeenCalledTimes(1))
         expect(mocks.createAssistantConversation).not.toHaveBeenCalled()
@@ -306,7 +307,7 @@ describe('AdventureCreator cover persistence', () => {
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'An unsaved premise.' } })
 
         openRow('Cover and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
+        fireEvent.click(screen.getByRole('button', { name: /generate cover image/i }))
 
         await waitFor(() =>
             expect(mocks.setCardMedia).toHaveBeenCalledWith('adventure_template', 'tmpl-1', { image_url: '/generated-images/a.png' }),
@@ -662,48 +663,34 @@ describe('AdventureCreator draft and versions', () => {
         expect(mocks.saveCardDraft).not.toHaveBeenCalled()
     })
 
-    it('keeps the stamp of the draft a bound assistant edit wrote, so the next save is not refused', async () => {
+    it('saves what the copilot proposed only when the author saves, over the draft it was read from', async () => {
         const revision = { latest_version_id: 'v-1', latest_version_number: 1, has_draft: false, draft_updated_at: null, draft_based_on_version_number: null }
         const conversation = { conversation_id: 7, kind: 'card', card_type: 'adventure_template', card_id: 'tmpl-1', title: 'The published premise.' }
-        mocks.getCardDraft
-            .mockResolvedValueOnce({ id: 'tmpl-1', is_draft: false, latest_version_number: 1, draft_stamp: 'stamp-published' })
-            .mockResolvedValue({ id: 'tmpl-1', description: 'The published premise, with a traitor.', is_draft: true, based_on_version_number: 1, latest_version_number: 1, draft_stamp: 'stamp-assistant' })
         mocks.createAssistantConversation.mockResolvedValue({ conversation, messages: [], target: null, target_cas: null })
         mocks.getAssistantConversation.mockResolvedValue({
             conversation, messages: [], target: { id: 'tmpl-1', description: 'The published premise.', ...revision },
             target_cas: { revision: 'r1', content_hash: 'a'.repeat(64) },
         })
-        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: Record<string, unknown>) => void) => {
-            onEvent({
-                type: 'final', conversation,
-                assistant_message: { message_id: 72, conversation_id: 7, sequence_no: 2, role: 'assistant', status: 'completed', content: 'Added a traitor.' },
-                messages: [
-                    { message_id: 71, conversation_id: 7, sequence_no: 1, role: 'user', status: 'completed', content: 'Add a traitor' },
-                    { message_id: 72, conversation_id: 7, sequence_no: 2, role: 'assistant', status: 'completed', content: 'Added a traitor.' },
-                ],
-                applied_actions: [{ type: 'patch_card', target_id: 'tmpl-1', fields: ['description'] }],
-                // The edit landed in the template's draft, never its published body.
-                target: {
-                    id: 'tmpl-1', name: 'The published premise, with a traitor.', description: 'The published premise, with a traitor.',
-                    ...revision, has_draft: true, is_draft: true, draft_updated_at: '2026-12-18T10:00:00Z', draft_based_on_version_number: 1, based_on_version_number: 1,
-                },
-            })
+        mocks.streamAssistantMessage.mockImplementation(async (_id: number, _body: unknown, onEvent: (event: unknown) => void, options: { requestId: string }) => {
+            onEvent(proposalEvent(options.requestId, [{ field: 'description', before: 'The published premise.', after: 'The published premise, with a traitor.' }], 'Added a traitor.'))
         })
         render(<AdventureCreator />)
         await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalledTimes(1))
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Add a traitor' } })
-        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        fireEvent.change(chat.getByRole('textbox'), { target: { value: 'Add a traitor' } })
+        fireEvent.click(chat.getByRole('button', { name: /send message/i }))
 
         await waitFor(() => expect(premise()).toHaveValue('The published premise, with a traitor.'))
-        const turn = mocks.streamAssistantMessage.mock.calls[0][1] as { current: Record<string, unknown> }
-        expect(turn.current).toMatchObject({ id: 'tmpl-1', ...revision })
-        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalledTimes(2))
+        expect(mocks.saveCardDraft).not.toHaveBeenCalled()
+        // Nothing was written behind the editor's back, so its draft needs no second read.
+        expect(mocks.getCardDraft).toHaveBeenCalledTimes(1)
 
-        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i })[0])
+        fireEvent.click(screen.getAllByRole('button', { name: /^Save draft$/i, hidden: true })[0])
         await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
-        expect(mocks.saveCardDraft.mock.calls[0][3]).toBe('stamp-assistant')
+        expect(mocks.saveCardDraft.mock.calls[0][2]).toMatchObject({ description: 'The published premise, with a traitor.' })
+        expect(mocks.saveCardDraft.mock.calls[0][3]).toBe('stamp-published')
     })
 })
 
@@ -729,7 +716,7 @@ describe('AdventureCreator in an archived workspace', () => {
         expect(screen.queryByRole('button', { name: /^Publish$/i })).toBeNull()
         // The categories still open, with everything in them read-only.
         openRow('Cover and theme')
-        expect(screen.getByRole('button', { name: /generate portrait/i })).toBeDisabled()
+        expect(screen.getByRole('button', { name: /generate cover image/i })).toBeDisabled()
         expect(screen.getAllByRole('button', { name: /^Back$/i })[0]).toBeEnabled()
         // Version history stays viewable.
         fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -976,7 +963,7 @@ describe('AdventureCreator essentials and depth', () => {
         expect(screen.getByText('Promptable')).toBeInTheDocument()
 
         // The step opens the row that holds the field and moves the focus to it.
-        fireEvent.click(screen.getByRole('button', { name: 'Add the stakes' }))
+        fireEvent.click(screen.getByRole('button', { name: "What's at stake" }))
         expect(screen.getByRole('button', { name: 'Stakes' })).toHaveAttribute('aria-expanded', 'true')
         expect(guidedField('stakes.what')).toHaveFocus()
         fireEvent.change(guidedField('stakes.what'), { target: { value: 'The city' } })
@@ -989,10 +976,10 @@ describe('AdventureCreator essentials and depth', () => {
         fireEvent.click(cast.getByRole('button', { name: /Lyra/ }))
         expect(screen.getByText('Playable')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add the opening scene' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Opening scene' }))
         expect(guidedField('opening.scene')).toHaveFocus()
         fireEvent.change(guidedField('opening.scene'), { target: { value: 'Rain on the docks.' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Add an antagonist' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Antagonist' }))
         fireEvent.change(guidedField('opposition.antagonist'), { target: { value: 'The Serpent Court.' } })
 
         expect(screen.getByRole('img', { name: 'Level 4 of 4' })).toBeInTheDocument()
@@ -1075,36 +1062,38 @@ describe('AdventureCreator review and unsaved copy', () => {
         sessionStorage.clear()
     })
 
-    it('reviews the adventure with local rules and takes the author to each thing it finds', () => {
+    it('reviews the adventure with local rules and settles each thing it finds', async () => {
         const { container } = render(<AdventureCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
-
-        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
-        const review = within(screen.getByRole('region', { name: 'Review' }))
-        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
+        fireEvent.change(premise(), { target: { value: 'A heist.' } })
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = () => within(screen.getByRole('dialog', { name: 'Copilot' }))
+        await waitFor(() => expect(chat().getByRole('button', { name: 'Review' })).toBeEnabled())
+        fireEvent.click(chat().getByRole('button', { name: 'Review' }))
+        const fix = (finding: RegExp) => within(chat().getByText(finding).closest('li')!).getByRole('button')
 
         // An adventure is read by its premise, and that is the word the review uses.
-        fireEvent.click(fix(/^No premise/))
-        expect(premise()).toHaveFocus()
         fireEvent.change(premise(), { target: { value: LONG } })
-        expect(review.getByText('The premise has enough to work with.')).toBeInTheDocument()
+        expect(chat().getByText('The premise has enough to work with.')).toBeInTheDocument()
         // The name proposed from the premise is a name.
-        expect(review.queryByText(/^No name yet/)).toBeNull()
+        expect(chat().queryByText(/^No name yet/)).toBeNull()
 
-        fireEvent.click(fix(/^It does not say what is at stake/))
-        expect(screen.getByRole('button', { name: 'Stakes' })).toHaveAttribute('aria-expanded', 'true')
-        const stakes = container.querySelector('[data-guided-field="stakes.what"] :is(input, textarea)') as HTMLElement
-        expect(stakes).toHaveFocus()
-        fireEvent.change(stakes, { target: { value: 'The city' } })
-
+        // What the copilot can write, it offers to write; who takes part is the author's to choose.
+        expect(fix(/^It does not say what is at stake/)).toHaveAccessibleName(/^Suggest: /)
+        expect(fix(/^No opening scene/)).toHaveAccessibleName(/^Suggest: /)
+        // On a phone the copilot covers the form, so it leaves for the author to choose.
         fireEvent.click(fix(/^No cast/))
-        const cast = within(screen.getByRole('group', { name: 'Cast' }))
-        expect(cast.getByRole('button', { name: /Lyra/ })).toHaveFocus()
-        fireEvent.click(cast.getByRole('button', { name: /Lyra/ }))
-        expect(review.queryByText(/^No cast/)).toBeNull()
+        expect(screen.queryByRole('dialog', { name: 'Copilot' })).toBeNull()
+        const lyra = within(screen.getByRole('group', { name: 'Cast' })).getByRole('button', { name: /Lyra/ })
+        expect(lyra).toHaveFocus()
+        fireEvent.click(lyra)
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        expect(chat().queryByText(/^No cast/)).toBeNull()
 
-        expect(review.getByText('1 thing to look at')).toBeInTheDocument()
-        expect(fix(/^No opening scene/)).toHaveAccessibleName('Add one')
+        const stakes = container.querySelector('[data-guided-field="stakes.what"] :is(input, textarea)') as HTMLElement
+        fireEvent.change(stakes, { target: { value: 'The city' } })
+        expect(chat().queryByText(/^It does not say what is at stake/)).toBeNull()
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
         expect(apiService.createAdventureTemplate).not.toHaveBeenCalled()
     })
 
@@ -1137,5 +1126,99 @@ describe('AdventureCreator review and unsaved copy', () => {
         expect(nameField()).toHaveValue('Fire on the ridge')
         fireEvent.change(premise(), { target: { value: 'The lighthouse went dark. Nobody knows why.' } })
         expect(nameField()).toHaveValue('Fire on the ridge')
+    })
+})
+
+describe('AdventureCreator lists in Spanish', () => {
+    const PREMISE = 'Alguien apagó la primera fragua del valle y hay hasta el alba para saber quién.'
+    const create = apiService.createAdventureTemplate as ReturnType<typeof vi.fn>
+    const field = (name: RegExp) => screen.getByRole('combobox', { name })
+    const pick = (name: RegExp, option: RegExp) => {
+        fireEvent.focus(field(name))
+        fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+    /** The option of a field's list that says what the card already has. */
+    const chosenIn = (name: RegExp) => {
+        fireEvent.focus(field(name))
+        const chosen = screen.queryByRole('option', { selected: true })?.textContent ?? ''
+        fireEvent.mouseDown(document.body)
+        return chosen
+    }
+
+    beforeEach(async () => {
+        vi.clearAllMocks()
+        sessionStorage.clear()
+        mocks.isAuthenticated = true
+        mocks.editingTemplate = null
+        mocks.characters = []
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        mocks.loadData.mockResolvedValue(undefined)
+        create.mockResolvedValue({ id: 'tmpl-2', name: 'La fragua' })
+        await i18n.changeLanguage('es')
+    })
+
+    afterEach(async () => {
+        mocks.editingTemplate = null
+        await act(async () => { await i18n.changeLanguage('en') })
+    })
+
+    it('saves the names the author picks from the lists, and opens with them again', async () => {
+        const first = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: 'Empezar en blanco' }))
+        fireEvent.change(screen.getByRole('textbox', { name: /^Premisa/ }), { target: { value: PREMISE } })
+        openRow('Dirección')
+        pick(/^Tono/, /^Novela negra/)
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar Ritmo' }))
+        pick(/^Ritmo/, /^Trepidante/)
+        fireEvent.click(screen.getByRole('button', { name: 'Crear aventura' }))
+
+        await waitFor(() => expect(create).toHaveBeenCalledOnce())
+        const saved = create.mock.calls[0][0]
+        // What a guided field is filed under never follows the language; what it says does.
+        expect(saved.category).toEqual([
+            expect.objectContaining({ name: 'Direction', attributes: [{ Tone: 'Novela negra' }, { Pacing: 'Trepidante' }] }),
+        ])
+
+        first.unmount()
+        mocks.editingTemplate = transformTemplates([{ ...saved, id: 'tmpl-2' }])[0] as unknown as Record<string, unknown>
+        render(<AdventureCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRow('Dirección')
+        expect(field(/^Tono/)).toHaveValue('Novela negra')
+        expect(field(/^Ritmo/)).toHaveValue('Trepidante')
+        expect(chosenIn(/^Ritmo/)).toMatch(/^Trepidante/)
+    })
+
+    it.each([
+        // The lists know the English names of their options, so they say which one the card has.
+        ['the English names of the options', { Tone: 'Eerie', Pacing: 'Slow burn' }, { tone: /^Inquietante/, pacing: /^A fuego lento/ }],
+        ['words of its author', { Tone: 'Intriga con hollín', Pacing: 'La marea aprieta; las pistas llegan de a poco.' }, { tone: /^$/, pacing: /^$/ }],
+    ])('opens a saved adventure with %s as it is, and saves it back the same', async (_what, saved, chosen) => {
+        const category = [{ name: 'Direction', attributes: [{ Tone: saved.Tone }, { Pacing: saved.Pacing }] }]
+        mocks.editingTemplate = { id: 'tmpl-1', name: 'La fragua', scenario: PREMISE, characters: [], triggers: [], category }
+        render(<AdventureCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRow('Dirección')
+
+        expect(chosenIn(/^Tono/)).toMatch(chosen.tone)
+        expect(chosenIn(/^Ritmo/)).toMatch(chosen.pacing)
+        expect(field(/^Tono/)).toHaveValue(saved.Tone)
+        expect(field(/^Ritmo/)).toHaveValue(saved.Pacing)
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Guardar borrador' })[0])
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2]).toMatchObject({ category })
+    })
+
+    it("shows the pacing a template's example writes, and finds it in the list", () => {
+        const { container } = render(<AdventureCreator />)
+        fireEvent.click(screen.getByRole('button', { name: 'Partir de una plantilla' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: /^La noche larga/ }))
+        openRow('Dirección')
+
+        const pacing = container.querySelector('[data-guided-field="direction.pacing"]') as HTMLElement
+        fireEvent.click(within(pacing).getByRole('button', { name: /Usar ejemplo/ }))
+        expect(field(/^Ritmo/)).toHaveValue('A fuego lento')
+        expect(chosenIn(/^Ritmo/)).toMatch(/^A fuego lento/)
     })
 })

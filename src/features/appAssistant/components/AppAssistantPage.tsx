@@ -39,7 +39,8 @@ import { withAssistantConversation } from '@/features/creation/common/components
 import { AssistantLinkContext } from '@/features/creation/common/components/assistant/assistantLinkContext'
 import { conversationTargetId } from '@/features/creation/common/components/assistant/assistantModel'
 import { Toast } from '@/ui/primitives'
-import { adventureName, KNOWLEDGE_SOURCE_KEYS } from '../appKnowledge'
+import { KNOWLEDGE_SOURCE_KEYS } from '../appKnowledge'
+import { adventureName } from '../focusCandidates'
 import { assistantTag } from '../assistantTags'
 import { turnPolicy } from '../toolCatalog'
 import { appAssistantAdapter } from '../appAssistantAdapter'
@@ -369,7 +370,7 @@ export function AppAssistantPage() {
                             conversationId={assistant.activeConversation.conversation_id} workspaceId={selectedWorkspaceId}
                             revision={`${assistant.activeConversation.conversation_version}:${assistant.status}:${assistant.turns.length}`}
                             disabled={readOnly || assistant.status !== 'idle'}
-                            canApply={() => !toolSettings.busy && tools.toolsets.lorebooks_edit}
+                            canApply={!toolSettings.busy && tools.toolsets.lorebooks_edit}
                             onApplied={book => {
                                 const refreshOwner = capture()
                                 if (selectedWorkspaceId) invalidateRemotePreview({ kind: 'lorebook', id: book.id }, selectedWorkspaceId)

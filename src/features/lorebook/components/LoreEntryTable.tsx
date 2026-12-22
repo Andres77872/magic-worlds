@@ -2,16 +2,16 @@
  * The entries of a lorebook as a list to pick from, grouped by type, one line each: whether the entry is active,
  * its title, whether it has something to fix and what its text weighs.
  *
- * New adds a blank entry or several from a pasted text. The checklist button turns the rows into a checklist to
- * turn several entries on or off, or delete them, at once.
+ * New adds a blank entry, several from a pasted text or the ones the copilot proposes. The checklist button turns
+ * the rows into a checklist to turn several entries on or off, or delete them, at once.
  */
 import { useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckSquare, ChevronDown, FilePlus2, ListPlus, Plus, ScrollText, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckSquare, ChevronDown, FilePlus2, IdCard, ListPlus, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react'
 import type { LorebookEntry } from '@/shared'
 import { CardActionMenu, type CardMenuAnchor } from '@/ui/components'
 import { Button, Chip, Icon, IconButton, Input, cx } from '@/ui/primitives'
-import { estimateTokens } from '../lorebookTransforms'
+import { shownTokens } from '../lorebookTransforms'
 import { ENTRY_TYPE_OPTIONS, entryTypeLabelKey } from '../lorebookCopy'
 
 interface LoreEntryTableProps {
@@ -22,6 +22,10 @@ interface LoreEntryTableProps {
     onAdd: () => void
     /** Opens the dialog that makes several entries from a pasted text. */
     onAddFromText?: () => void
+    /** Asks the copilot to propose entries. */
+    onAskCopilot?: () => void
+    /** Asks the copilot to propose entries from what a card says. */
+    onFromCard?: () => void
     /** Turns several entries on or off at once. */
     onSetEnabled?: (entryIds: string[], enabled: boolean) => void
     /** Asks to delete several entries at once. */
@@ -35,7 +39,7 @@ interface LoreEntryTableProps {
 const MENU_WIDTH = 216
 
 export function LoreEntryTable({
-    entries, flagged = [], selectedId, onSelect, onAdd, onAddFromText, onSetEnabled, onDeleteMany, readOnly = false, className,
+    entries, flagged = [], selectedId, onSelect, onAdd, onAddFromText, onAskCopilot, onFromCard, onSetEnabled, onDeleteMany, readOnly = false, className,
 }: LoreEntryTableProps) {
     const { t } = useTranslation()
     const [q, setQuery] = useState('')
@@ -155,6 +159,14 @@ export function LoreEntryTable({
                                             type: 'custom', icon: <Icon icon={ListPlus} size={15} />, label: t('loreStudio.list.fromText'),
                                             description: t('loreStudio.list.fromTextHint'), onClick: choose(onAddFromText),
                                         },
+                                        ...(onAskCopilot ? [{
+                                            type: 'custom' as const, icon: <Icon icon={Sparkles} size={15} />, label: t('copilot.lorebook.menu.ask'),
+                                            description: t('copilot.lorebook.menu.askHint'), onClick: choose(onAskCopilot),
+                                        }] : []),
+                                        ...(onFromCard ? [{
+                                            type: 'custom' as const, icon: <Icon icon={IdCard} size={15} />, label: t('copilot.lorebook.menu.card'),
+                                            description: t('copilot.lorebook.menu.cardHint'), onClick: choose(onFromCard),
+                                        }] : []),
                                     ]}
                                 />
                             </div>
@@ -193,6 +205,16 @@ export function LoreEntryTable({
                                 {t('loreStudio.list.fromText')}
                             </Button>
                         )}
+                        {onAskCopilot && !readOnly && (
+                            <Button size="xs" variant="ghost" full className="mt-1" iconLeft={<Icon icon={Sparkles} size={14} className="text-arcane-300" />} onClick={onAskCopilot}>
+                                {t('copilot.lorebook.menu.ask')}
+                            </Button>
+                        )}
+                        {onFromCard && !readOnly && (
+                            <Button size="xs" variant="ghost" full className="mt-1" iconLeft={<Icon icon={IdCard} size={14} className="text-arcane-300" />} onClick={onFromCard}>
+                                {t('copilot.lorebook.menu.card')}
+                            </Button>
+                        )}
                     </div>
                 ) : !visible.length ? (
                     <p role="status" className="px-2 py-3 font-ui text-caption text-parchment-300">{t('loreStudio.list.noMatch')}</p>
@@ -219,8 +241,8 @@ export function LoreEntryTable({
                                         <span className="sr-only">{t('loreStudio.list.hasIssues')}</span>{' '}
                                     </>}
                                     <span className="shrink-0 font-mono text-caption text-parchment-400">
-                                        <span aria-hidden="true">{estimateTokens(entry.content)}</span>
-                                        <span className="sr-only">{t('lorebookStudio.entryTable.tokens', { count: estimateTokens(entry.content) })}</span>
+                                        <span aria-hidden="true">{shownTokens(entry.content)}</span>
+                                        <span className="sr-only">{t('lorebookStudio.entryTable.tokens', { count: shownTokens(entry.content) })}</span>
                                     </span>
                                 </>
                                 const row = cx(

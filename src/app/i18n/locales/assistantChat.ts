@@ -5,8 +5,6 @@ export const assistantChat = {
         context: 'Contexto',
         replaceLocal: 'Si la cargas, reemplazarás tus cambios sin guardar.',
         askGeneral: 'Preguntar al asistente',
-        bookSaved: 'Puedes preguntar por la versión guardada. Para incluir tus últimas ediciones, guárdalas primero.',
-        bookResources: 'Puedes preguntar por el borrador. Para proponer cambios, guarda primero el libro con sus recursos.',
         review: {
             empty: 'Sin definir', yes: 'Sí', no: 'No', details: 'Datos técnicos',
             name: 'nombre', title: 'Título', tags: 'Etiquetas', content: 'Texto', description: 'Descripción',
@@ -41,9 +39,6 @@ export const assistantChat = {
             create: 'Crea un objeto mágico con un coste inesperado para quien lo usa.',
             balance: 'Equilibra los efectos de este objeto sin quitarle su rasgo más interesante.',
             addLore: 'Añade una leyenda breve que explique el origen del objeto.',
-            createBook: 'Crea un lorebook sobre una ciudad construida bajo el mar.',
-            addEntries: 'Propón las entradas que falten para entender este lorebook.',
-            tightenKeys: 'Revisa las claves de activación y propón ajustes para evitar coincidencias accidentales.',
         },
     },
     en: {
@@ -52,8 +47,6 @@ export const assistantChat = {
         context: 'Context',
         replaceLocal: 'Loading it replaces your unsaved edits.',
         askGeneral: 'Ask the assistant',
-        bookSaved: 'You can ask about the saved version. Save your latest edits first to include them.',
-        bookResources: 'You can ask about this draft. Save the book and its resources before requesting a proposal.',
         review: {
             empty: 'Not set', yes: 'Yes', no: 'No', details: 'Technical details',
             name: 'name', title: 'Title', tags: 'Tags', content: 'Text', description: 'Description',
@@ -88,9 +81,6 @@ export const assistantChat = {
             create: 'Create a magical item that costs its user something unexpected.',
             balance: 'Balance this item’s effects while keeping its most interesting trait.',
             addLore: 'Add a short legend explaining where the item came from.',
-            createBook: 'Create a lorebook about a city built under the sea.',
-            addEntries: 'Suggest missing entries that would help me understand this lorebook.',
-            tightenKeys: 'Review the activation keys and suggest changes to avoid accidental matches.',
         },
     },
 } as const

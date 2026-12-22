@@ -4,17 +4,23 @@
  * plugs into `useAssistant` through an adapter of pure functions; the hook owns
  * the conversation, streaming, CAS snapshot, and recovery state.
  */
+import type { ReactNode } from 'react'
+import type { LlmFeature } from '@/shared/types/llm.types'
 import type { NovelAssistantTurnPreview } from '@/shared/types/storyAssistant.types'
 import type { Lorebook } from '@/shared/types/lorebook.types'
 import type {
     AssistantCardType,
+    AssistantChatMessage,
     AssistantConversation,
     AssistantConversationScope,
+    AssistantDocumentReference,
     AssistantKind,
+    AssistantProposalChange,
     AssistantStreamEvent,
     AssistantTargetCas,
     AssistantTargetOf,
     AssistantTurnRequest,
+    CopilotAsk,
 } from '@/shared/types/assistant.types'
 import type { AssistantTurnBase } from './appliedActions'
 
@@ -26,13 +32,6 @@ export interface AssistantActivity {
     stopping?: boolean
     steps: Extract<AssistantStreamEvent, { type: 'tool_progress' }>[]
 }
-
-/**
- * Raised by an adapter (never by the server) when the editor holds changes the
- * saved target does not: the assistant edits the saved document, so the turn is
- * not sent until the reader saves or reloads.
- */
-export const ASSISTANT_UNSAVED_TARGET = 'ASSISTANT_TARGET_UNSAVED'
 
 /**
  * Raised by an adapter (never by the server) when the prompt the reader reviewed
@@ -67,13 +66,24 @@ export interface AssistantBindings {
         current: Record<string, unknown>
         /** Dirty editor content must stay local when the assistant saves a change. */
         savedOnly?: boolean
+        /**
+         * The reply's change comes back for the form on screen and the server writes
+         * nothing: neither a new card nor the saved one. The form hears of it through
+         * `onProposal`.
+         */
+        propose?: boolean
+        /** What a turn that proposes reads beside the form. */
+        sources?: AssistantDocumentReference[]
     }
     lorebook: {
         targetId: string | null
         title: string
+        /** The book as the studio shows it, including unsaved edits. */
         current: Lorebook
-        /** Ask answers in chat; propose drafts a reviewed change. The server refuses a turn without one. */
-        mode: 'ask' | 'propose'
+        /** A reply's changes come back for the studio's draft, through `onProposal`. */
+        propose: true
+        /** What a turn reads beside the book. */
+        sources?: AssistantDocumentReference[]
         /** The unsaved draft's identity and version, sent while the book has no saved id. */
         draftKey: string
         draftVersion: number
@@ -86,6 +96,73 @@ export interface AssistantBindings {
         tools: import('@/shared/types/appAssistantTools.types').AppAssistantTools
     }
 }
+
+/** A completed turn that proposes: what it would change in the form on screen. */
+export interface AssistantProposal {
+    requestId: string
+    /** What the surface sent along with the message that asked for it; undefined after a reload. */
+    tag: unknown
+    /** Null when the reply changes nothing. */
+    changes: AssistantProposalChange[] | null
+    reply: AssistantChatMessage
+}
+
+/** Where the conversation is, for what the editor puts beside its messages. */
+export interface CopilotThread {
+    /** A reply is on its way. */
+    busy: boolean
+    /** The conversation the panel had is on screen; false while it loads or changes. */
+    ready: boolean
+    conversationId: number | null
+    /** The last message shown. */
+    last: { id: number; sequence: number } | null
+}
+
+/** What the editor's own buttons can do in the chat. */
+export interface CopilotChatHandle {
+    openPanel: () => void
+    /** The author's next word is a message: they go on typing in the box. */
+    focus: () => void
+    /** Settles when the turn ends, whatever came of it. */
+    send: (text: string, options: { ask?: CopilotAsk; tag?: unknown }) => Promise<void>
+    selectConversation: (id: number, options?: { quiet?: boolean }) => Promise<void>
+}
+
+/**
+ * The editor beside a chat whose turns propose: it hears each proposal, and adds
+ * to the thread what the messages alone do not say (what went into the form, its
+ * own questions, its review).
+ */
+export interface CopilotChat {
+    onHandle: (handle: CopilotChatHandle | null) => void
+    onThread: (thread: CopilotThread) => void
+    onProposal: (proposal: AssistantProposal) => void
+    /** The author started a new chat. */
+    onNewChat: () => void
+    /** What the copilot says before the first message. */
+    intro: ReactNode
+    /** The shortcuts above the message box. */
+    chips: ReactNode
+    placeholder: string
+    /**
+     * The first word on a message the author typed: `true` when the editor took it (the answer
+     * to its question), or why it cannot take it, which leaves the text in the box.
+     */
+    take: (text: string) => boolean | string
+    /** The next message is for the editor itself, so it needs no key of a chat model. */
+    takesNext: boolean
+    /** The editor's own entries, each after the message it followed. */
+    entries: readonly { id: string; after: { id: number; sequence: number } | null; node: ReactNode }[]
+    /** What goes under a reply, inside its bubble. */
+    footer: (turn: AssistantTurn) => ReactNode
+    /** Work of the editor's own that the message box can stop, such as a whole card being written. */
+    onStop?: () => void
+    /** The activities this chat may ask a provider key for. */
+    keyFeatures: readonly LlmFeature[]
+}
+
+/** Whether this binding's turns come back as proposals. */
+export const proposesChanges = (binding: object): boolean => 'propose' in binding && binding.propose === true
 
 /** The saved target as the server holds it, read right before a turn is sent. */
 export interface AssistantBoundTarget<K extends AssistantKind> {
@@ -112,8 +189,8 @@ export interface AssistantAdapter<K extends AssistantKind> {
      * build it again by itself: Retry is offered only for a retained request.
      */
     reviewed?: boolean
-    /** The turn body; `bound` is set when the conversation edits a saved target. */
-    turnBody: (binding: AssistantBindings[K], message: string, bound: AssistantBoundTarget<K> | null) => AssistantTurnRequest<K>
+    /** The turn body; `bound` is set when the conversation edits a saved target, `ask` when a button of the editor sent it. */
+    turnBody: (binding: AssistantBindings[K], message: string, bound: AssistantBoundTarget<K> | null, ask?: CopilotAsk) => AssistantTurnRequest<K>
 }
 
 export function conversationKey(conversation: { conversation_id: number } | null | undefined): number | null {

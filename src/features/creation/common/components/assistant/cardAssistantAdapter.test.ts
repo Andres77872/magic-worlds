@@ -37,6 +37,25 @@ describe('cardAssistantAdapter', () => {
         expect(body).toMatchObject({ current: null, expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash })
     })
 
+    describe('in an editor whose turns propose', () => {
+        const form = { name: 'Glass', description: 'A sea of fused sand.', type: undefined, place_type: 'desert', organization: { workspace_id: 'ws-1', collection_ids: [] } }
+        const written = { name: 'Glass', description: 'A sea of fused sand.' }
+
+        it('sends the form as it is on screen, saved or not, and never an id', () => {
+            expect(cardAssistantAdapter.turnBody({ ...binding('world', null, form), propose: true }, 'Colder', null))
+                .toEqual({ kind: 'card', message: 'Colder', card_type: 'world', apply: 'propose', current: written })
+            // A saved card also says which revision the form was read from.
+            expect(cardAssistantAdapter.turnBody({ ...binding('world', 'world-1', form), propose: true }, 'Colder', { target: saved({ id: 'world-1' }), cas: TARGET_CAS }))
+                .toEqual({ kind: 'card', message: 'Colder', card_type: 'world', apply: 'propose', current: written,
+                    expected_revision: TARGET_CAS.revision, expected_content_hash: TARGET_CAS.content_hash })
+        })
+
+        it('says what a button asks for', () => {
+            const ask = { kind: 'write' as const, places: [{ field: 'description' }] }
+            expect(cardAssistantAdapter.turnBody({ ...binding('world', null, form), propose: true }, 'Improve it', null, ask)).toMatchObject({ ask })
+        })
+    })
+
     it('sends no current card for an unsaved form', () => {
         expect(cardAssistantAdapter.turnBody(binding('world', null), 'Invent a world', null))
             .toEqual({ kind: 'card', message: 'Invent a world', card_type: 'world', current: null })

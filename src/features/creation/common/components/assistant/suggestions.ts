@@ -66,18 +66,3 @@ export const ASSISTANT_SUGGESTIONS: Record<AssistantCardType, AssistantSuggestio
         },
     ],
 }
-
-export const LOREBOOK_ASSISTANT_SUGGESTIONS: AssistantSuggestion[] = [
-    {
-        labelKey: 'creation.common.suggestions.lorebook.createNew',
-        prompt: 'assistantChat.prompts.createBook',
-    },
-    {
-        labelKey: 'creation.common.suggestions.lorebook.addEntries',
-        prompt: 'assistantChat.prompts.addEntries',
-    },
-    {
-        labelKey: 'creation.common.suggestions.lorebook.tightenKeys',
-        prompt: 'assistantChat.prompts.tightenKeys',
-    },
-]

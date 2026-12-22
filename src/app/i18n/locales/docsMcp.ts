@@ -92,7 +92,7 @@ export const docsMcp = {
                 body: 'Search the English or Spanish Reverie guide to answer how features work, check navigation paths, and cite official instructions.',
             },
             cardsRead: {
-                body: 'List and search characters, personas, worlds, items, and adventure templates. Read a draft or published version, inspect links and check where a card is used. For Chara Studio, ask for the layout, aspect ratio and panel order before generating an image.',
+                body: 'List and search characters, personas, worlds, items, and adventure templates. Read a draft or published version, inspect links and check where a card is used. Ask for a review to get the card’s level and what it is missing, by the same rules as the editor and without another AI. For Chara Studio, ask for the layout, aspect ratio and panel order before generating an image.',
             },
             lorebooksRead: {
                 body: 'Search lorebooks by name, tags, trigger keys, or text. Read metadata, settings, and full entries, and trace explicit links to cards, resources, and novels.',
@@ -107,10 +107,10 @@ export const docsMcp = {
                 body: 'Search saved character chats, group chats, adventure sessions, and your prompts in General assistant by title, participant, or message text, then read transcripts in sequence.',
             },
             cardsEdit: {
-                body: 'Create or change a card. Existing cards keep a private draft until you publish. New cards go to your library when saved. For a saved character or persona, send one image from your connected app. In Chara Studio → Image drafts, you can review pending images and save or reject them. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover. Connected apps are told to change only what you ask and to apply their own suggestions only when you accept them or ask them to use their judgment.',
+                body: 'Create a card or change one, down to a single attribute, without touching the rest. Existing cards keep a private draft until you publish. New cards go to your library when saved. For a saved character or persona, send one image from your connected app. In Chara Studio → Image drafts, you can review pending images and save or reject them. Saved drafts appear on the corresponding tile and in Image history. Choose Use as cover to change the library cover. Connected apps are told to change only what you ask and to apply their own suggestions only when you accept them or ask them to use their judgment.',
             },
             lorebooksEdit: {
-                body: 'Create a lorebook or propose changes to its metadata and entries. A new lorebook starts with its first published version. Edits to an existing one go to a private draft until you publish it. Deleting entries requires confirmation from you or the app you authorized.',
+                body: 'Create a lorebook or propose changes to its metadata and entries. A new lorebook starts with its first published version. Edits to an existing one go to a private draft until you publish it. When you review a proposal you can leave out some of its changes: the app is told which. Deleting entries requires confirmation from you or the app you authorized.',
             },
             collectionsRead: {
                 body: 'List the collections of one workspace with their card counts, search them by name, and page through the cards in a collection, optionally by kind. A card can be in several collections.',
@@ -160,7 +160,7 @@ export const docsMcp = {
                 title: 'Refine an existing card into a private draft',
                 summary: 'Delegate copyediting, richer roleplay direction, or trigger cleanup without overwriting the live card you already play with.',
                 prompt: 'In "My library", read the character Mara Vance, tighten her greeting to three sentences, and propose a patch that adds two specific triggers without changing her attributes.',
-                step1: 'The client reads the current draft or published card and prepares a partial patch.',
+                step1: 'The client reads the current draft or published card, can ask for its review, and prepares a partial patch.',
                 step2: 'For manual approval, select Review change in Notifications. Open Exact changes (JSON) to compare the before and after values.',
                 step3: 'Select Approve and save or let the app accept and apply the change. Preview the private draft and publish it when ready.',
             },
@@ -170,7 +170,7 @@ export const docsMcp = {
                 prompt: 'In "My library", read the lorebook "Harbor Lore" and my world cards. Find overlapping trigger keys, draft two missing entries for the Tide Guild, and propose the lorebook update.',
                 step1: 'Enable reading and editing for lorebooks (and card reading if cross-referencing cards) and share them in MCP connections.',
                 step2: 'The client inspects existing entries and proposes targeted additions, updates, or removals.',
-                step3: 'For manual approval, review each entry in MCP connections. If any entry is marked for deletion, turn on the confirmation switch before approving.',
+                step3: 'For manual approval, review each entry in MCP connections and turn off Include on what you do not want. If an entry you keep is marked for deletion, turn on the confirmation switch before approving.',
                 step4: 'The saved changes land in the lorebook’s draft. Publish it in Lorebook Studio when chats should use them.',
             },
             novelContinuity: {
@@ -229,7 +229,7 @@ export const docsMcp = {
             },
             reviewFlow: {
                 title: 'Review pending changes',
-                body: 'Notifications → Needs approval lists pending changes across workspaces, even after you mark the notices as read. Check the workspace, destination and Exact changes (JSON). Confirm any deletions before choosing Approve and save. In MCP connections → Changes, choose Refresh or All open to find accepted changes still awaiting a save. You can select Save now or Withdraw approval.',
+                body: 'Notifications → Needs approval lists pending changes across workspaces, even after you mark the notices as read. Check the workspace, destination and Exact changes (JSON). Confirm any deletions before choosing Approve and save. The editor of an open card or lorebook also says when a change is waiting and reviews it right there: once you approve it, it goes into the form, and where you had unsaved text you decide between the two. In MCP connections → Changes, choose Refresh or All open to find accepted changes still awaiting a save. You can select Save now or Withdraw approval.',
             },
             conflicts: {
                 title: 'Safe against stale edits',
@@ -323,7 +323,7 @@ export const docsMcp = {
                 body: 'Busca en la guía de Reverie en español o inglés para resolver dudas sobre funciones, ubicar pantallas y citar instrucciones oficiales.',
             },
             cardsRead: {
-                body: 'Busca personajes, personas, mundos, objetos y plantillas de aventura. Lee borradores o versiones publicadas, consulta vínculos y comprueba usos. Para Chara Studio, pide la proporción y el orden de las celdas antes de generar la imagen.',
+                body: 'Busca personajes, personas, mundos, objetos y plantillas de aventura. Lee borradores o versiones publicadas, consulta vínculos y comprueba usos. Pide una revisión para saber el nivel de la carta y qué le falta, con las mismas reglas que el editor y sin otra IA. Para Chara Studio, pide la proporción y el orden de las celdas antes de generar la imagen.',
             },
             lorebooksRead: {
                 body: 'Busca lorebooks por nombre, etiquetas, claves de activación o contenido. Lee metadatos, ajustes y entradas completas, y rastrea enlaces explícitos con cartas, recursos y novelas.',
@@ -338,10 +338,10 @@ export const docsMcp = {
                 body: 'Busca chats de personaje, chats de grupo, sesiones de aventura y tus mensajes del Asistente general por título, participante o texto, y lee transcripciones en orden.',
             },
             cardsEdit: {
-                body: 'Crea o modifica una carta. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se incorporan a tu biblioteca al guardarse. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen puedes revisar las imágenes pendientes y guardarlas o rechazarlas. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca. Las apps conectadas tienen la instrucción de cambiar solo lo que pides y de aplicar sus propias sugerencias solo cuando las aceptas o les pides que usen su criterio.',
+                body: 'Crea una carta o cambia una existente, incluso un solo atributo sin tocar el resto. Las existentes conservan un borrador privado hasta que lo publiques. Las nuevas se incorporan a tu biblioteca al guardarse. Para un personaje o una persona ya guardados, envía una imagen de la app conectada. En Chara Studio → Borradores de imagen puedes revisar las imágenes pendientes y guardarlas o rechazarlas. Los borradores guardados aparecen en su recuadro y en Historial de imágenes. Elige Usar de portada para cambiar la portada de la biblioteca. Las apps conectadas tienen la instrucción de cambiar solo lo que pides y de aplicar sus propias sugerencias solo cuando las aceptas o les pides que usen su criterio.',
             },
             lorebooksEdit: {
-                body: 'Crea un lorebook o propón cambios en sus metadatos y entradas. Un lorebook nuevo nace con su primera versión publicada. Las ediciones de uno existente quedan en un borrador privado hasta que lo publiques. Eliminar entradas requiere confirmación tuya o de la app autorizada.',
+                body: 'Crea un lorebook o propón cambios en sus metadatos y entradas. Un lorebook nuevo nace con su primera versión publicada. Las ediciones de uno existente quedan en un borrador privado hasta que lo publiques. Al revisar una propuesta puedes dejar fuera algunos de sus cambios: la app sabrá cuáles. Eliminar entradas requiere confirmación tuya o de la app autorizada.',
             },
             collectionsRead: {
                 body: 'Lista las colecciones de un espacio con su número de cartas, búscalas por nombre y recorre por páginas las cartas de una colección, si quieres filtradas por tipo. Una carta puede estar en varias colecciones.',
@@ -391,7 +391,7 @@ export const docsMcp = {
                 title: 'Pulir una carta existente en borrador privado',
                 summary: 'Delega correcciones de estilo, dirección de roleplay o limpieza de activadores sin tocar la carta publicada con la que ya juegas.',
                 prompt: 'En «Mi biblioteca», lee el personaje Mara Vance, resume su saludo a tres frases y propón un parche que añada dos activadores específicos sin cambiar sus atributos.',
-                step1: 'El cliente lee el borrador actual o la carta publicada y prepara un parche parcial.',
+                step1: 'El cliente lee el borrador actual o la carta publicada, puede pedir su revisión y prepara un cambio parcial.',
                 step2: 'Con aprobación manual, pulsa Revisar cambio en Notificaciones. Abre Cambios exactos (JSON) para comparar los valores anteriores (before) y los propuestos (after).',
                 step3: 'Elige Aprobar y guardar o deja que la app acepte y aplique el cambio. Revisa el borrador privado y publícalo cuando quieras.',
             },
@@ -401,7 +401,7 @@ export const docsMcp = {
                 prompt: 'En «Mi biblioteca», lee el lorebook «Lore del puerto» y mis cartas de mundo. Detecta claves que se solapen, redacta dos entradas que falten sobre el Gremio de la Marea y propón la actualización del lorebook.',
                 step1: 'Activa lectura y edición de lorebooks (y lectura de cartas si cruzas referencias) y compártelas en Conexiones MCP.',
                 step2: 'El cliente inspecciona las entradas actuales y propone altas, ajustes o eliminaciones concretas.',
-                step3: 'Con aprobación manual, revisa las diferencias por entrada en Conexiones MCP. Si hay eliminaciones, activa el interruptor de confirmación antes de aprobar.',
+                step3: 'Con aprobación manual, revisa cada entrada en Conexiones MCP y desactiva Incluir en lo que no quieras. Si conservas alguna eliminación, activa el interruptor de confirmación antes de aprobar.',
                 step4: 'Los cambios guardados quedan en el borrador del lorebook. Publícalo en Lorebook Studio cuando quieras que los chats los usen.',
             },
             novelContinuity: {
@@ -460,7 +460,7 @@ export const docsMcp = {
             },
             reviewFlow: {
                 title: 'Revisa los cambios pendientes',
-                body: 'Notificaciones → Por aprobar reúne los cambios pendientes de todos tus espacios aunque marques los avisos como leídos. Comprueba el espacio, el destino y los Cambios exactos (JSON). Confirma las eliminaciones antes de pulsar Aprobar y guardar. En Conexiones MCP → Cambios, pulsa Actualizar o elige Todos para ver los cambios aceptados sin guardar. Puedes pulsar Guardar ahora o Retirar aprobación.',
+                body: 'Notificaciones → Por aprobar reúne los cambios pendientes de todos tus espacios aunque marques los avisos como leídos. Comprueba el espacio, el destino y los Cambios exactos (JSON). Confirma las eliminaciones antes de pulsar Aprobar y guardar. El editor de una tarjeta o un lorebook abierto también avisa de que hay un cambio en espera y lo revisas ahí mismo: al aprobarlo entra en el formulario y, donde tenías texto sin guardar, eliges entre los dos. En Conexiones MCP → Cambios, pulsa Actualizar o elige Todos para ver los cambios aceptados sin guardar. Puedes pulsar Guardar ahora o Retirar aprobación.',
             },
             conflicts: {
                 title: 'Protección frente a cambios desactualizados',

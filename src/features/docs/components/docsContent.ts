@@ -352,6 +352,7 @@ const CARD_GUIDE_SOURCES: readonly GuideItemSource[] = [
     { key: 'attributes', icon: Wand2 },
     { key: 'triggers', icon: Tags },
     { key: 'assistant', icon: Bot, tone: 'arcane', badge: true },
+    { key: 'copilotSources', icon: BookOpenText, tone: 'arcane' },
     { key: 'save', icon: Save },
 ]
 

@@ -2,6 +2,7 @@ import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
+import { openCardRequest } from '@/test/openCardFixture'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -21,6 +22,9 @@ const mocks = vi.hoisted(() => ({
     loadData: vi.fn(),
     openLoginModal: vi.fn(),
     registerThemeSongJob: vi.fn(),
+    currentPage: 'character',
+    currentHash: '',
+    writeOpenCard: vi.fn(),
     createAssistantConversation: vi.fn(),
     listAssistantConversations: vi.fn(),
     getAssistantConversation: vi.fn(),
@@ -70,7 +74,7 @@ vi.mock('@/features/workspaces/originNavigation', () => ({
 }))
 
 vi.mock('@/app/hooks', () => ({
-    useNavigation: () => ({ setPage: mocks.setPage, goBack: mocks.goBack, cardEdit: mocks.cardEdit, currentHash: '', replaceHash: mocks.replaceHash, registerNavigationInterceptor: () => () => {} }),
+    useNavigation: () => ({ currentPage: mocks.currentPage, setPage: mocks.setPage, goBack: mocks.goBack, cardEdit: mocks.cardEdit, currentHash: mocks.currentHash, replaceHash: mocks.replaceHash, registerNavigationInterceptor: () => () => {} }),
     useData: () => ({
         editingCharacter: mocks.editingCharacter,
         setEditingCharacter: mocks.setEditingCharacter,
@@ -90,12 +94,14 @@ vi.mock('@/features/library/creationOrigin', async (importOriginal) => ({
 
 vi.mock('@/infrastructure/api', () => ({
     ApiError: class ApiError extends Error { status = 500; isTransient = true },
+    NOTIFICATIONS_CHANGED_EVENT: 'notifications:changed',
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
     isProtectedMediaUrl: () => false,
     isWorkspaceApiError: (error: unknown, code: string) => (error as { code?: string } | null)?.code === code,
     apiService: {
         withWorkspace: mocks.withWorkspace,
         getCollection: mocks.getCollection,
+        writeOpenCard: mocks.writeOpenCard,
         createAssistantConversation: mocks.createAssistantConversation,
         listAssistantConversations: mocks.listAssistantConversations,
         getAssistantConversation: mocks.getAssistantConversation,
@@ -124,6 +130,7 @@ vi.mock('@/infrastructure/api', () => ({
     },
 }))
 
+import { i18n } from '@/app/i18n'
 import { ApiError, apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 
@@ -192,6 +199,9 @@ function fillEssentials(name: string) {
     })
 }
 
+/** A whole card being written for the open form, held until the test lets it arrive. */
+const openCard = (card: Record<string, unknown>) => openCardRequest(mocks.writeOpenCard, card)
+
 describe('CharacterCreator AI generation', () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -229,8 +239,8 @@ describe('CharacterCreator AI generation', () => {
 
     it('opens Chara Studio from the character assistant over the unsaved form and returns to the same message', async () => {
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        const chat = within(screen.getByRole('dialog', { name: /card assistant/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
         const input = chat.getByRole('textbox')
         fireEvent.change(input, { target: { value: 'Crea un retrato bajo la lluvia' } })
         const studio = chat.getByRole('button', { name: 'Chara Studio' })
@@ -250,8 +260,8 @@ describe('CharacterCreator AI generation', () => {
 
     it('asks Chara Studio for the description of a character that does not exist yet before it saves', async () => {
         render(<CharacterCreator />)
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        const chat = within(screen.getByRole('dialog', { name: /card assistant/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
         fireEvent.change(chat.getByRole('textbox'), { target: { value: 'A portrait in the rain' } })
         const studio = chat.getByRole('button', { name: 'Chara Studio' })
         await waitFor(() => expect(studio).toBeEnabled())
@@ -280,81 +290,60 @@ describe('CharacterCreator AI generation', () => {
         })
     })
 
-    it('sends a creator conversation turn and populates the creator in edit mode (no navigation)', async () => {
+    it('writes the whole card from the first message to the copilot, and saves nothing', async () => {
+        const write = openCard({
+            name: 'Nyra', race: 'moon elf', description: 'A quiet scout of the lunar dunes.', triggers: ['scout', 'moon'],
+            category: [{ name: 'Stats', attributes: [{ Agility: '8', Wisdom: '6' }] }],
+        })
         render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        fireEvent.change(chat.getByPlaceholderText(/describe the character in one sentence/i), { target: { value: 'Generate a moon scout' } })
+        fireEvent.click(chat.getByRole('button', { name: /send message/i }))
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
-        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        expect(mocks.writeOpenCard.mock.calls[0].slice(0, 2)).toEqual(['character', 'Generate a moon scout'])
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
 
-        await waitFor(() => expect(mocks.createAssistantConversation).toHaveBeenCalledTimes(1))
-        expect(mocks.createAssistantConversation).toHaveBeenCalledWith(
-            {
-                kind: 'card',
-                card_type: 'character',
-                title: 'Untitled Character',
-            },
-            expect.any(Object),
-        )
-        await waitFor(() => expect(mocks.streamAssistantMessage).toHaveBeenCalledTimes(1))
-        expect(mocks.streamAssistantMessage).toHaveBeenCalledWith(
-            1,
-            {
-                kind: 'card',
-                message: 'Generate a moon scout',
-                card_type: 'character',
-                current: null,
-            },
-            expect.any(Function),
-            expect.objectContaining({ requestId: expect.stringMatching(/^mw-card-assistant-/) }),
-        )
-
-        await waitFor(() => expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument())
+        await act(async () => write.finish())
+        expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument()
         expect(screen.getByDisplayValue('moon elf')).toBeInTheDocument()
-        expect(mocks.setEditingCharacter).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'char-1', name: 'Nyra', race: 'moon elf' }),
-        )
-        await waitFor(() => expect(mocks.loadData).toHaveBeenCalledTimes(1))
-        expect(mocks.setPage).not.toHaveBeenCalledWith('landing')
+        expect(mocks.createCharacter).not.toHaveBeenCalled()
+        expect(mocks.setEditingCharacter).not.toHaveBeenCalledWith(expect.anything())
+
+        // It reaches the library when the author creates it, traits included.
+        fireEvent.click(screen.getByRole('button', { name: /^create character$/i }))
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nyra', race: 'moon elf', triggers: ['scout', 'moon'] })))
+        const stats = mocks.createCharacter.mock.calls[0][0].category.find((category: { name: string }) => category.name === 'Stats')
+        expect(stats.attributes).toEqual(expect.arrayContaining([{ Agility: '8' }, { Wisdom: '6' }]))
     })
 
-    it('offers to discard a card the AI wrote, and deletes it only after asking', async () => {
-        // The data provider keeps the card the creator hands it, as the app's does.
-        mocks.setEditingCharacter.mockImplementation((next: Record<string, unknown> | null) => { mocks.editingCharacter = next })
-        mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 1 })
-        mocks.deleteCharacter.mockResolvedValue({})
-        try {
-            const view = render(<CharacterCreator />)
-            fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-            fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
-            fireEvent.click(screen.getByRole('button', { name: /send message/i }))
-            await waitFor(() => expect(screen.getByDisplayValue('Nyra')).toBeInTheDocument())
-            fireEvent.click(screen.getByRole('button', { name: /close card assistant/i }))
-            view.rerender(<CharacterCreator />)
+    it('keeps the author’s words when it writes the rest, and takes back only its own', async () => {
+        const write = openCard({ name: 'Nyra', race: 'moon elf', description: 'A quiet scout of the lunar dunes.', greeting: 'You came.' })
+        render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
+        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Ysolde' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Generate a moon scout' } })
+        fireEvent.click(screen.getByRole('button', { name: /write the card/i }))
+        await waitFor(() => expect(mocks.writeOpenCard).toHaveBeenCalledOnce())
+        expect(mocks.writeOpenCard.mock.calls[0][2]).toMatchObject({ current: { name: 'Ysolde' } })
+        await act(async () => write.finish())
+        expect(screen.getByDisplayValue('Ysolde')).toBeInTheDocument()
+        expect(screen.getByDisplayValue('You came.')).toBeInTheDocument()
 
-            expect(screen.getByText('The AI wrote this card and it is already saved in your library.')).toBeInTheDocument()
-            fireEvent.click(screen.getByRole('button', { name: 'Discard it' }))
-            const dialog = within(screen.getByRole('dialog', { name: 'Discard “Nyra”?' }))
-            expect(dialog.getByText('The card is deleted from your library. This cannot be undone.')).toBeInTheDocument()
-            expect(mocks.deleteCharacter).not.toHaveBeenCalled()
-
-            fireEvent.click(dialog.getByRole('button', { name: 'Discard card' }))
-            await waitFor(() => expect(mocks.deleteCharacter).toHaveBeenCalledWith('char-1'))
-            // The card is gone: the creator opens again on its three ways in.
-            expect(await screen.findByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
-            expect(mocks.editingCharacter).toBeNull()
-            expect(mocks.replaceHash).toHaveBeenLastCalledWith('#/character')
-        } finally {
-            mocks.setEditingCharacter.mockReset()
-            mocks.editingCharacter = null
-        }
+        // One field goes back on its own; the rest of the turn stays.
+        fireEvent.click(screen.getByRole('button', { name: 'Undo: First message' }))
+        expect(screen.queryByDisplayValue('You came.')).toBeNull()
+        expect(screen.getByDisplayValue('A quiet scout of the lunar dunes.')).toBeInTheDocument()
+        expect(screen.getByDisplayValue('Ysolde')).toBeInTheDocument()
     })
 
     it('opens login modal instead of opening the assistant when unauthenticated', async () => {
         mocks.isAuthenticated = false
         render(<CharacterCreator />)
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
 
         await waitFor(() => expect(mocks.openLoginModal).toHaveBeenCalledTimes(1))
         expect(mocks.createAssistantConversation).not.toHaveBeenCalled()
@@ -849,8 +838,12 @@ describe('CharacterCreator workspace origin', () => {
         expect(scopeOf(mocks.getCardDraft)).toEqual({ workspaceId: OTHER_WORKSPACE_ID, initialCollectionIds: [] })
     })
 
-    it('shows a concise notice when the first card lost its deleted collection', async () => {
+    it('tells in the editor what Chara Studio’s chat saved, and deletes it only after asking', async () => {
         captureFolderOrigin()
+        // The data provider keeps the card the creator hands it, as the app's does.
+        mocks.setEditingCharacter.mockImplementation((next: Record<string, unknown> | null) => { mocks.editingCharacter = next })
+        mocks.getCardDraft.mockResolvedValue({ id: 'char-1', is_draft: false, latest_version_number: 1 })
+        mocks.deleteCharacter.mockResolvedValue({})
         mocks.createAssistantConversation.mockResolvedValue({
             conversation: { conversation_id: 1, kind: 'card', card_type: 'character', card_id: null, title: 'Untitled Character' },
             messages: [], target: null, target_cas: null,
@@ -864,14 +857,35 @@ describe('CharacterCreator workspace origin', () => {
                 organization_warnings: [{ code: 'COLLECTION_REMOVED', collection_id: TEST_COLLECTION_ID }],
             })
         })
-        render(<CharacterCreator />)
+        try {
+            // The studio works on the saved card itself, so its chat still creates one.
+            Object.assign(mocks, { currentPage: 'chara-studio', currentHash: '#/chara-studio?view=chat' })
+            const view = render(<CharacterCreator />)
+            const box = await screen.findByPlaceholderText(/describe your character or ask for a change/i, {}, { timeout: 4000 })
+            fireEvent.change(box, { target: { value: 'Generate a moon scout' } })
+            fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+            await waitFor(() => expect(mocks.editingCharacter).toMatchObject({ id: 'char-1' }))
+            expect(scopeOf(mocks.streamAssistantMessage)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [TEST_COLLECTION_ID] })
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Generate a moon scout' } })
-        fireEvent.click(screen.getByRole('button', { name: /send message/i }))
+            // Back in the editor, the author learns the card exists, where it did not go, and how to drop it.
+            Object.assign(mocks, { currentPage: 'character', currentHash: '' })
+            view.rerender(<CharacterCreator />)
+            expect(await screen.findByTestId('organization-warning')).toHaveTextContent(/collection it was going into was deleted/i)
+            expect(screen.getByText('The AI wrote this card and it is already saved in your library.')).toBeInTheDocument()
+            fireEvent.click(screen.getByRole('button', { name: 'Discard it' }))
+            const dialog = within(screen.getByRole('dialog', { name: 'Discard “Nyra”?' }))
+            expect(dialog.getByText('The card is deleted from your library. This cannot be undone.')).toBeInTheDocument()
+            expect(mocks.deleteCharacter).not.toHaveBeenCalled()
 
-        expect(await screen.findByTestId('organization-warning')).toHaveTextContent(/collection it was going into was deleted/i)
-        expect(scopeOf(mocks.streamAssistantMessage)).toEqual({ workspaceId: TEST_WORKSPACE_ID, initialCollectionIds: [TEST_COLLECTION_ID] })
+            fireEvent.click(dialog.getByRole('button', { name: 'Discard card' }))
+            await waitFor(() => expect(mocks.deleteCharacter).toHaveBeenCalledWith('char-1'))
+            expect(await screen.findByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
+            expect(mocks.editingCharacter).toBeNull()
+        } finally {
+            Object.assign(mocks, { currentPage: 'character', currentHash: '' })
+            mocks.setEditingCharacter.mockReset()
+            mocks.editingCharacter = null
+        }
     })
 
     it('Back returns to the captured Library location', () => {
@@ -935,10 +949,10 @@ describe('CharacterCreator in an archived workspace', () => {
         expect(await screen.findByRole('menuitem', { name: /version history/i })).toBeEnabled()
         fireEvent.keyDown(screen.getByRole('menuitem', { name: /version history/i }), { key: 'Escape' })
 
-        fireEvent.click(screen.getByRole('button', { name: /open card assistant/i }))
-        fireEvent.change(screen.getByPlaceholderText(/write a message/i), { target: { value: 'Rename her' } })
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        fireEvent.change(screen.getByPlaceholderText(/ask me for a change/i), { target: { value: 'Rename her' } })
         expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
-        fireEvent.keyDown(screen.getByPlaceholderText(/write a message/i), { key: 'Enter' })
+        fireEvent.keyDown(screen.getByPlaceholderText(/ask me for a change/i), { key: 'Enter' })
         expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
 
         // Even a forced submit never writes to the archived workspace.
@@ -1560,7 +1574,7 @@ describe('CharacterCreator essentials and depth', () => {
         expect(screen.getByText('Give them a motivation.')).toBeInTheDocument()
 
         // The step opens the row that holds the field and moves the focus to it.
-        fireEvent.click(screen.getByRole('button', { name: 'Add motivation' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Motivation' }))
         expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
         expect(screen.getByLabelText('Motivation')).toHaveFocus()
         fireEvent.change(screen.getByLabelText('Motivation'), { target: { value: 'To buy back the family forge.' } })
@@ -1570,11 +1584,11 @@ describe('CharacterCreator essentials and depth', () => {
         fireEvent.change(screen.getByRole('textbox', { name: /^first message/i }), { target: { value: 'Mind the coals.' } })
         expect(screen.getByText('Playable')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add a fear' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Fear' }))
         expect(screen.getByLabelText('Fear')).toHaveFocus()
         fireEvent.change(screen.getByLabelText('Fear'), { target: { value: 'Open water.' } })
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add a tie' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Allies' }))
         expect(screen.getByRole('button', { name: 'Ties' })).toHaveAttribute('aria-expanded', 'true')
         expect(screen.getByLabelText('Allies')).toHaveFocus()
         fireEvent.change(screen.getByLabelText('Allies'), { target: { value: 'Bren the dockmaster.' } })
@@ -1586,43 +1600,36 @@ describe('CharacterCreator essentials and depth', () => {
         expect(mocks.createCharacter).not.toHaveBeenCalled()
     })
 
-    it('reviews the card with local rules and takes the author to each thing it finds', () => {
+    it('reviews the card with local rules and settles each thing it finds', async () => {
         render(<CharacterCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
-        const reviewButton = screen.getByRole('button', { name: 'Review' })
-        expect(reviewButton).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.change(screen.getByPlaceholderText(/lyra emberwind/i), { target: { value: 'Bren' } })
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        await waitFor(() => expect(chat.getByRole('button', { name: 'Review' })).toBeEnabled())
+        fireEvent.click(chat.getByRole('button', { name: 'Review' }))
+        expect(chat.getByText('Local rules, no AI.')).toBeInTheDocument()
+        const finding = (text: RegExp) => chat.getByText(text).closest('li')!
+        expect(within(finding(/^No description/)).getByRole('button')).toHaveAccessibleName(/^Suggest: /)
+        expect(within(finding(/^No motivation/)).getByRole('button')).toHaveAccessibleName(/^Suggest: /)
 
-        fireEvent.click(reviewButton)
-        const review = within(screen.getByRole('region', { name: 'Review' }))
-        expect(review.getByText('4 things to look at')).toBeInTheDocument()
-        expect(review.getByText('Local rules. No AI is asked.')).toBeInTheDocument()
-        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
-
-        // Each finding says what its button does, and the button takes the author to the field.
-        expect(fix(/^No name yet/)).toHaveAccessibleName('Write it')
-        fireEvent.click(fix(/^No description/))
-        expect(screen.getByRole('textbox', { name: /^description/i })).toHaveFocus()
+        // It reads the form as it changes, so a finding goes away on its own.
         describeAs('A dwarf smith who hums at the forge, trusts slowly and never leaves a broken thing unmended.')
-        expect(review.getByText('The description has enough to work with.')).toBeInTheDocument()
-
-        fireEvent.click(fix(/^No motivation/))
-        expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByLabelText('Motivation')).toHaveFocus()
+        expect(chat.getByText('The description has enough to work with.')).toBeInTheDocument()
 
         // A trigger that would fire everywhere is named, and removed from where it is found.
-        fireEvent.click(screen.getByRole('button', { name: 'When it enters a scene' }))
+        fireEvent.click(screen.getByRole('button', { name: 'When it enters a scene', hidden: true }))
         const triggerInput = screen.getByPlaceholderText(/lyra, firesmith/i)
         for (const trigger of ['the', 'Bren Ironhand']) {
             fireEvent.change(triggerInput, { target: { value: trigger } })
             fireEvent.keyDown(triggerInput, { key: 'Enter' })
         }
-        fireEvent.click(fix(/^The trigger “the”/))
-        expect(review.queryByText(/^The trigger/)).toBeNull()
-        // The closed row says how many triggers are left.
-        fireEvent.click(screen.getByRole('button', { name: 'When it enters a scene' }))
-        expect(screen.getByRole('button', { name: 'When it enters a scene' })).toHaveAccessibleDescription('1 trigger')
+        fireEvent.click(within(finding(/^The trigger “the”/)).getByRole('button'))
+        expect(chat.queryByText(/^The trigger/)).toBeNull()
+        expect(screen.getByRole('button', { name: 'When it enters a scene', hidden: true })).toHaveAccessibleDescription('1 trigger')
 
-        // The review never took part in what gets saved.
+        // The review asked no model and saved nothing.
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
         expect(mocks.createCharacter).not.toHaveBeenCalled()
     })
 
@@ -1706,10 +1713,15 @@ describe('CharacterCreator unsaved copy of a new card', () => {
         fillEssentials('Bren')
         reload(view)
 
-        fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
-        // It is unsaved work, so the creator asks before dropping it.
+        // It is unsaved work, so the creator asks before dropping it, and cancelling keeps it.
+        const answer = (name: string) => {
+            fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+            fireEvent.click(within(screen.getByRole('dialog', { name: 'Start over?' })).getByRole('button', { name }))
+        }
+        answer('Cancel')
+        expect(screen.queryByRole('dialog', { name: 'Start over?' })).not.toBeInTheDocument()
         expect(screen.getByPlaceholderText(/lyra emberwind/i)).toHaveValue('Bren')
-        fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Leave' }))
+        answer('Start over')
 
         expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
         expect(sessionStorage.length).toBe(0)
@@ -1834,7 +1846,7 @@ describe('CharacterCreator categories', () => {
         fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), {
             target: { value: 'A lighthouse keeper who talks to the sea as if it owed her money and counts every ship.' },
         })
-        fireEvent.click(screen.getByRole('button', { name: 'Add motivation' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Motivation' }))
 
         expect(screen.getByRole('button', { name: 'Drives & Fears' })).toHaveAttribute('aria-expanded', 'true')
         expect(screen.getByLabelText('Motivation')).toHaveFocus()
@@ -1958,5 +1970,98 @@ describe('CharacterCreator categories', () => {
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(screen.queryByRole('button', { name: 'Inventory yours' })).toBeNull()
         expect(screen.getByRole('button', { name: 'Add category' })).toHaveFocus()
+    })
+})
+
+describe('CharacterCreator lists in Spanish', () => {
+    const DESCRIPTION = 'Mantiene viva la fragua y nunca deja un trabajo a medias, aunque le cueste la noche.'
+    const field = (name: RegExp) => screen.getByRole('combobox', { name })
+    const pick = (name: RegExp, option: RegExp) => {
+        fireEvent.focus(field(name))
+        fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+    /** The option of a field's list that says what the card already has. */
+    const chosenIn = (name: RegExp) => {
+        fireEvent.focus(field(name))
+        const chosen = screen.queryByRole('option', { selected: true })?.textContent ?? ''
+        fireEvent.mouseDown(document.body)
+        return chosen
+    }
+    /** The rows that hold the three lists. */
+    const openRows = () => ['Retrato y tema', 'Motivaciones y miedos', 'Voz y dirección'].forEach(openRow)
+
+    beforeEach(async () => {
+        vi.clearAllMocks()
+        sessionStorage.clear()
+        mocks.isAuthenticated = true
+        mocks.editingCharacter = null
+        mocks.cardEdit = null
+        mocks.createCharacter.mockResolvedValue({ id: 'c9', name: 'Bren' })
+        mocks.getCardDraft.mockResolvedValue({ id: 'c9', is_draft: false, latest_version_number: 1 })
+        mocks.saveCardDraft.mockResolvedValue({ id: 'c9', is_draft: true, latest_version_number: 1 })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        await i18n.changeLanguage('es')
+    })
+
+    afterEach(async () => {
+        await act(async () => { await i18n.changeLanguage('en') })
+    })
+
+    it('saves the names the author picks from the lists, and opens with them again', async () => {
+        const first = render(<CharacterCreator />)
+        fireEvent.click(screen.getByRole('button', { name: 'Empezar en blanco' }))
+        fireEvent.change(screen.getByRole('textbox', { name: /^Nombre/ }), { target: { value: 'Bren' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^Descripción/ }), { target: { value: DESCRIPTION } })
+        openRows()
+        pick(/^Raza/, /^Enano/)
+        pick(/^Arquetipo/, /^Embaucador/)
+        pick(/^Estilo de habla/, /^Áspera pero cálida/)
+        fireEvent.click(screen.getByRole('button', { name: 'Crear personaje' }))
+
+        await waitFor(() => expect(mocks.createCharacter).toHaveBeenCalledOnce())
+        const saved = mocks.createCharacter.mock.calls[0][0]
+        expect(saved.race).toBe('Enano')
+        // What a guided field is filed under never follows the language; what it says does.
+        expect(saved.category).toEqual([
+            expect.objectContaining({ name: 'Personality', attributes: [{ Archetype: 'Embaucador' }] }),
+            expect.objectContaining({ name: 'Voice', attributes: [{ 'Speech Style': 'Áspera pero cálida' }] }),
+        ])
+
+        first.unmount()
+        mocks.editingCharacter = { ...saved, id: 'c9' }
+        render(<CharacterCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRows()
+        expect(field(/^Raza/)).toHaveValue('Enano')
+        expect(field(/^Arquetipo/)).toHaveValue('Embaucador')
+        expect(field(/^Estilo de habla/)).toHaveValue('Áspera pero cálida')
+        expect(chosenIn(/^Raza/)).toMatch(/^Enano/)
+    })
+
+    it.each([
+        // The lists know the English names of their options, so they say which one the card has.
+        ['the English names of the options', { race: 'Human', archetype: 'Villain', speech: 'Menacingly polite' }, { race: /^Humano/, archetype: /^Villano/, speech: /^Cortés hasta dar miedo/ }],
+        ['words of its author', { race: 'Humana', archetype: 'La artesana', speech: 'Frases cortas y refranes de taller' }, { race: /^$/, archetype: /^$/, speech: /^$/ }],
+    ])('opens a saved character with %s as it is, and saves it back the same', async (_what, saved, chosen) => {
+        const category = [
+            { name: 'Personality', attributes: [{ Archetype: saved.archetype }] },
+            { name: 'Voice', attributes: [{ 'Speech Style': saved.speech }] },
+        ]
+        mocks.editingCharacter = { id: 'c9', name: 'Isolde', race: saved.race, description: DESCRIPTION, triggers: [], category }
+        render(<CharacterCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRows()
+
+        expect(chosenIn(/^Raza/)).toMatch(chosen.race)
+        expect(chosenIn(/^Arquetipo/)).toMatch(chosen.archetype)
+        expect(chosenIn(/^Estilo de habla/)).toMatch(chosen.speech)
+        expect(field(/^Raza/)).toHaveValue(saved.race)
+        expect(field(/^Arquetipo/)).toHaveValue(saved.archetype)
+        expect(field(/^Estilo de habla/)).toHaveValue(saved.speech)
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Guardar borrador' })[0])
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2]).toMatchObject({ race: saved.race, category })
     })
 })

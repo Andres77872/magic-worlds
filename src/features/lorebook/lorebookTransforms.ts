@@ -246,6 +246,9 @@ export function estimateTokens(text: string): number {
     return Math.max(1, approximateTokens(text))
 }
 
+/** What an entry's text takes, as the author reads it: an entry without text takes nothing. */
+export const shownTokens = (text: string) => (text.trim() ? estimateTokens(text) : 0)
+
 export function validateLorebookLocally(lorebook: Lorebook | LorebookDraft): LorebookIssue[] {
     const issues: LorebookIssue[] = []
     const entries = lorebook.entries ?? []

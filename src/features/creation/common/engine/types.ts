@@ -6,9 +6,9 @@
  * Attribute Manager.
  */
 import type { LucideIcon } from 'lucide-react'
-import type { SelectOption } from '@/ui/primitives'
+import type { SuggestOption } from '@/ui/primitives'
 
-export type GuidedInputKind = 'text' | 'textarea' | 'suggest' | 'select' | 'chips'
+export type GuidedInputKind = 'text' | 'textarea' | 'suggest' | 'chips'
 
 export interface GuidedBinding {
     /** Category group name — part of the saved card, never rename after ship. */
@@ -26,8 +26,8 @@ export interface CardFieldDefinition {
     /** One play-focused sentence: why this field matters at the table. */
     helper?: string
     input: GuidedInputKind
-    /** For 'suggest' / 'select' — `description` renders as per-option example text. */
-    options?: readonly SelectOption[]
+    /** For 'suggest' — see `fieldSuggestions`; `description` renders as per-option example text. */
+    options?: readonly SuggestOption[]
     placeholder?: string
     rows?: number
     /** Default ghost example; templates override per field. */
@@ -70,10 +70,13 @@ export interface CardTemplate {
     icon?: LucideIcon
     /** Guided field ids active on pick; everything else starts in the palette. */
     fieldIds: string[]
-    /** Ghost example per guided field id (placeholder + one-click "use example"). */
-    examples?: Record<string, string>
-    /** Ghost placeholders for first-class fields, keyed by creator-known names ('name', 'race', 'greeting'…). */
-    firstClassExamples?: Record<string, string>
+    /**
+     * Where the template's faint examples live in the locale files: one per field in
+     * `fieldIds`, under the last part of its id, and one per name in `cardFields`.
+     */
+    examplesKey?: string
+    /** Fields of the card itself that get an example too ('description', 'race', 'greeting'…). */
+    cardFields?: string[]
     /** Character templates only: the card role this template implies. */
     role?: string
 }

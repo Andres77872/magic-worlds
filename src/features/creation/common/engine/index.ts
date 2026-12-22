@@ -18,6 +18,7 @@ export type {
     GuidedSectionDefinition,
 } from './types'
 export { useGuidedCard, readCategoryAttribute, type GuidedCardApi } from './useGuidedCard'
+export { templateCardExamples } from './templateExamples'
 export {
     useCardDraft,
     isDraftChanged,

@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/app/i18n'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import { useGuidedCard, readCategoryAttribute } from './useGuidedCard'
 import type { EntityWithCategory } from './categorySerialization'
@@ -142,7 +143,7 @@ describe('useGuidedCard', () => {
             name: 'The Mentor',
             tagline: 'They know the way.',
             fieldIds: ['voice.speech'],
-            examples: { 'voice.speech': 'Warm but cryptic' },
+            examplesKey: 'creatorAids.templates.character.mentor',
         }
         act(() => {
             result.current.applyTemplate(template)
@@ -151,7 +152,7 @@ describe('useGuidedCard', () => {
         expect(ids).toContain('voice.speech')
         expect(ids).toContain('personality.fear') // typed value survives
         expect(ids).not.toContain('personality.motivation') // empty default deactivated
-        expect(result.current.hints['voice.speech']).toBe('Warm but cryptic')
+        expect(result.current.hints['voice.speech']).toMatch(/^Warm but cryptic/)
         expect(result.current.values['personality.fear']).toBe('Open water')
 
         // Empty card: only non-removable + valued fields stay.
@@ -159,6 +160,35 @@ describe('useGuidedCard', () => {
             result.current.applyTemplate(null)
         })
         expect(result.current.activeFields.map((f) => f.id)).toEqual(['personality.fear'])
+    })
+
+    it('examples follow the language of the interface and the fields of the role, a template before both', async () => {
+        const { result, rerender } = setup()
+        const inSpanish = FIELDS.map((field) => (field.id === 'voice.speech' ? { ...field, exampleHint: 'Áspera y cálida' } : field))
+        act(() => {
+            result.current.applyTemplate({
+                id: 'mentor',
+                name: 'The Mentor',
+                tagline: 'They know the way.',
+                fieldIds: ['voice.speech'],
+                examplesKey: 'creatorAids.templates.character.mentor',
+            })
+        })
+        try {
+            await act(async () => {
+                await i18n.changeLanguage('es')
+            })
+            rerender({ fields: inSpanish })
+            expect(result.current.hints['voice.speech']).toMatch(/^Cálida pero críptica/)
+            act(() => {
+                result.current.applyTemplate(null)
+            })
+            expect(result.current.hints['voice.speech']).toBe('Áspera y cálida')
+        } finally {
+            await act(async () => {
+                await i18n.changeLanguage('en')
+            })
+        }
     })
 
     it('useExample copies the effective hint into the value', () => {
@@ -247,7 +277,7 @@ describe('useGuidedCard', () => {
                 name: 'T',
                 tagline: '',
                 fieldIds: ['voice.speech', 'personality.motivation'],
-                examples: { 'voice.speech': 'Menacingly polite' },
+                examplesKey: 'creatorAids.templates.character.adversary',
             })
         })
         act(() => {
@@ -304,5 +334,68 @@ describe('useGuidedCard', () => {
         }
         expect(readCategoryAttribute(entity, 'Setting', 'Place type')).toBe('plane')
         expect(readCategoryAttribute(entity, 'Setting', 'Missing')).toBeUndefined()
+    })
+})
+
+describe('writing attributes by the names they are stored under', () => {
+    const stored = (result: { current: ReturnType<typeof useGuidedCard> }) =>
+        Object.fromEntries(result.current.toCategoryPayload().map(({ name, attributes }) => [name, attributes]))
+
+    it('puts each value where the form holds it, and starts only the categories it does not have', () => {
+        const onHydrate = vi.fn()
+        const { result } = setup({ mirrors: [{ group: 'Setting', key: 'Place type', value: '', onHydrate }] })
+        act(() => result.current.writeAttributes([
+            { category: 'voice', attribute: 'speech style', value: 'Terse' },
+            { category: 'Setting', attribute: 'Place type', value: 'City' },
+            { category: 'Stats', attribute: 'Courage', value: '7' },
+            { category: 'Habits', attribute: 'Every dawn', value: 'Counts the boats', description: 'What she repeats.' },
+            { category: 'Habits', attribute: 'Every dusk', value: 'Pays one debt' },
+        ]))
+        expect(result.current.activeFields.map((field) => field.id)).toContain('voice.speech')
+        expect(onHydrate).toHaveBeenCalledWith('City')
+        expect(stored(result)).toEqual({
+            Voice: [{ 'Speech Style': 'Terse' }],
+            Stats: [{ Courage: '7' }],
+            Habits: [{ 'Every dawn': 'Counts the boats' }, { 'Every dusk': 'Pays one debt' }],
+        })
+        expect(result.current.customCategories).toEqual([expect.objectContaining({ name: 'Habits', description: 'What she repeats.' })])
+        expect(['voice', 'SETTING', 'stats', 'habits'].map(result.current.hasCategory)).toEqual([true, true, true, true])
+        expect(result.current.hasCategory('Rumours')).toBe(false)
+    })
+
+    it('tells apart two attributes that share a name, and keeps the others in their place', () => {
+        const entity: EntityWithCategory = { category: [{ name: 'Crew', attributes: [{ Friend: 'Ilo' }, { Friend: 'Bea' }, { Rival: 'Sorn' }] }] }
+        const { result } = setup({ entity })
+        act(() => result.current.writeAttributes([
+            { category: 'Crew', attribute: 'Friend', nth: 0, value: null },
+            { category: 'Crew', attribute: 'Friend', nth: 1, value: 'Beatriz' },
+        ]))
+        expect(stored(result)).toEqual({ Crew: [{ Friend: 'Beatriz' }, { Rival: 'Sorn' }] })
+    })
+
+    it('leaves the form as it was when a write is taken back, without the category it had started', () => {
+        const { result } = setup({ entity: { category: [{ name: 'Personality', attributes: [{ Fear: 'Drowning' }] }] } })
+        const before = result.current.toCategoryPayload()
+        act(() => result.current.writeAttributes([
+            { category: 'Personality', attribute: 'Fear', value: 'The tide' },
+            { category: 'Personality', attribute: 'Motivation', value: 'Buy back the forge' },
+            { category: 'Habits', attribute: 'Every dawn', value: 'Counts the boats' },
+        ]))
+        expect(result.current.toCategoryPayload()).not.toEqual(before)
+        act(() => result.current.writeAttributes([
+            { category: 'Personality', attribute: 'Fear', value: 'Drowning' },
+            { category: 'Personality', attribute: 'Motivation', value: null },
+            { category: 'Habits', attribute: 'Every dawn', value: null },
+        ], ['Habits']))
+        expect(result.current.toCategoryPayload()).toEqual(before)
+        expect(result.current.customCategories).toEqual([])
+    })
+
+    it('keeps a category the turn started when the author wrote in it', () => {
+        const { result } = setup()
+        act(() => result.current.writeAttributes([{ category: 'Habits', attribute: 'Every dawn', value: 'Counts the boats' }]))
+        act(() => result.current.addAttributeWith(result.current.customCategories[0].id, { key: 'Every dusk', value: 'Pays one debt' }))
+        act(() => result.current.writeAttributes([{ category: 'Habits', attribute: 'Every dawn', value: null }], ['Habits']))
+        expect(stored(result)).toEqual({ Habits: [{ 'Every dusk': 'Pays one debt' }] })
     })
 })

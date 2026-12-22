@@ -6,7 +6,9 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Feather, X } from 'lucide-react'
-import { Icon, IconButton, Input, Select, SuggestInput, Textarea } from '@/ui/primitives'
+import { Icon, IconButton, Input, SuggestInput, Textarea } from '@/ui/primitives'
+import { CopilotFieldBody, CopilotFieldEnd } from '../copilot/CopilotField'
+import { useCopilotField } from '../copilot/copilotFields'
 import type { CardFieldDefinition } from './types'
 
 export interface GuidedFieldRowProps {
@@ -27,6 +29,8 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
     const reactId = useId()
     const inputId = `guided-${field.id.replace(/\./g, '-')}-${reactId}`
     const placeholder = hint ?? field.placeholder
+    const place = { category: field.binding.group, attribute: field.binding.key }
+    const copilot = useCopilotField(place)
 
     const control = (() => {
         switch (field.input) {
@@ -49,16 +53,6 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
                         onChange={onChange}
                         options={field.options ?? []}
                         placeholder={placeholder}
-                    />
-                )
-            case 'select':
-                return (
-                    <Select
-                        id={inputId}
-                        value={value || undefined}
-                        onChange={onChange}
-                        options={field.options ?? []}
-                        placeholder={placeholder ?? t('creation.common.fieldRow.selectPlaceholder')}
                     />
                 )
             // 'chips' values are stored as one comma-separated string; a plain
@@ -86,6 +80,7 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
                         <span className="ml-2 font-normal italic text-parchment-400">{t('creation.common.fieldRow.offRole')}</span>
                     )}
                 </label>
+                {copilot && <CopilotFieldEnd place={place} field={field.label} />}
                 {onRemove && (
                     <IconButton
                         label={t('creation.common.fieldRow.remove', { label: field.label })}
@@ -96,7 +91,7 @@ export function GuidedFieldRow({ field, value, hint, offRole, onChange, onRemove
                     </IconButton>
                 )}
             </div>
-            {control}
+            <CopilotFieldBody place={place}>{control}</CopilotFieldBody>
             <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 {field.helper && <span className="block text-caption text-parchment-200">{field.helper}</span>}
                 {!value.trim() && hint && onUseExample && (

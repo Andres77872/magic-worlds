@@ -4,7 +4,7 @@
  */
 
 import {Plus, Trash2, X} from 'lucide-react';
-import {useId, useState} from 'react';
+import {useId, useState, type ReactNode} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import {ConfirmDialog} from '../ConfirmDialog';
 import {Button, Icon, IconButton, Input, Textarea} from '@/ui/primitives';
@@ -37,6 +37,8 @@ interface AttributeListProps {
   addButtonLabel?: string;
   /** Only the rows: the caller owns the heading, the add control and the empty state. */
   bare?: boolean;
+  /** Under a row's name: a note about it, such as who wrote it. */
+  rowNote?: (index: number) => ReactNode;
 }
 
 export const AttributeList = ({
@@ -51,7 +53,8 @@ export const AttributeList = ({
   keyPlaceholder,
   valuePlaceholder,
   addButtonLabel,
-  bare = false
+  bare = false,
+  rowNote
 }: AttributeListProps) => {
   const {t} = useTranslation();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -80,14 +83,17 @@ export const AttributeList = ({
       data-attribute-row
       className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-line-faint pb-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:border-b-0 sm:pb-0"
     >
-      <Input
-        className="col-start-1 min-w-0 w-full"
-        type="text"
-        placeholder={keyPlaceholder || defaultKeyPlaceholder}
-        aria-label={`${keyPlaceholder || defaultKeyPlaceholder} ${index + 1}`}
-        value={attr.key}
-        onChange={(e) => onUpdateAttribute(index, 'key', e.target.value)}
-      />
+      <div className="col-start-1 min-w-0">
+        <Input
+          className="min-w-0 w-full"
+          type="text"
+          placeholder={keyPlaceholder || defaultKeyPlaceholder}
+          aria-label={`${keyPlaceholder || defaultKeyPlaceholder} ${index + 1}`}
+          value={attr.key}
+          onChange={(e) => onUpdateAttribute(index, 'key', e.target.value)}
+        />
+        {rowNote?.(index)}
+      </div>
       {valueIsTextarea ? (
         <Textarea
           className="col-start-1 row-start-2 min-h-16 min-w-0 w-full sm:col-start-2 sm:row-start-1"

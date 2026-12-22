@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Field } from './Field'
-import { SuggestInput } from './SuggestInput'
-import type { SelectOption } from './Select'
+import { SuggestInput, type SuggestOption } from './SuggestInput'
 
 const meta = {
   title: 'Primitives/SuggestInput',
@@ -23,12 +22,18 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const RACES: SelectOption[] = [
+const RACES: SuggestOption[] = [
   { value: 'Human', label: 'Human', description: 'Adaptable and ambitious; found at every table and every war.' },
   { value: 'Elf', label: 'Elf', description: 'Long-lived and graceful, with memories older than kingdoms.' },
   { value: 'Dwarf', label: 'Dwarf', description: 'Stone-steady artisans who forget nothing — especially debts.' },
   { value: 'Tiefling', label: 'Tiefling', description: "Mortals marked by an old infernal bargain they didn't sign." },
   { value: 'Android / Construct', label: 'Android / Construct', description: 'A built mind discovering what it wants.' },
+]
+
+const SPANISH_RACES: SuggestOption[] = [
+  { value: 'Humano', label: 'Humano', description: 'Adaptables y ambiciosos; presentes en cada mesa y cada guerra.', aliases: ['Human'] },
+  { value: 'Elfo', label: 'Elfo', description: 'Longevos y elegantes, con recuerdos más antiguos que los reinos.', aliases: ['Elf'] },
+  { value: 'Enano', label: 'Enano', description: 'Artesanos firmes como la piedra que no olvidan nada — especialmente las deudas.', aliases: ['Dwarf'] },
 ]
 
 function ControlledSuggest(props: Omit<Parameters<typeof SuggestInput>[0], 'value' | 'onChange'> & { initial?: string }) {
@@ -45,6 +50,12 @@ export const Basic: Story = {
 export const Prefilled: Story = {
   args: { options: RACES, value: 'Elf', onChange: () => {} },
   render: (args) => <ControlledSuggest options={args.options} initial="Elf" />,
+}
+
+/** The field was filled in another language: its text stays, and the list shows which option it is. */
+export const NamedInAnotherLanguage: Story = {
+  args: { options: SPANISH_RACES, value: 'Dwarf', onChange: () => {} },
+  render: (args) => <ControlledSuggest options={args.options} initial="Dwarf" />,
 }
 
 export const InsideField: Story = {

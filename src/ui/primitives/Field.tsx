@@ -30,25 +30,28 @@ export const controlClassSm = controlBaseClass + ' px-3 py-2 text-label'
 
 interface FieldProps extends HTMLAttributes<HTMLDivElement> {
     label?: ReactNode
+    /** At the end of the label's row, outside the label: what can be done with the whole field. */
+    labelEnd?: ReactNode
     error?: ReactNode
     helper?: ReactNode
     htmlFor?: string
     children: ReactNode
 }
 
-export function Field({ label, error, helper, htmlFor, className, children, ...rest }: FieldProps) {
+export function Field({ label, labelEnd, error, helper, htmlFor, className, children, ...rest }: FieldProps) {
     const generatedId = useId()
     const controlId = htmlFor ?? generatedId
     // Wire the visible error/helper text to the control via aria-describedby so
     // screen readers announce it on focus (error takes precedence over helper).
     const messageId = error ? `${controlId}-error` : helper ? `${controlId}-helper` : undefined
+    const labelNode = label && (
+        <label htmlFor={controlId} className={cx('block text-label font-semibold font-ui text-fg', !labelEnd && 'mb-2')}>
+            {label}
+        </label>
+    )
     return (
         <div className={cx('block', className)} {...rest}>
-            {label && (
-                <label htmlFor={controlId} className="mb-2 block text-label font-semibold font-ui text-fg">
-                    {label}
-                </label>
-            )}
+            {labelEnd ? <div className="mb-2 flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1">{labelNode}{labelEnd}</div> : labelNode}
             <FieldContext.Provider value={{ id: controlId, invalid: Boolean(error), describedById: messageId }}>
                 {children}
             </FieldContext.Provider>

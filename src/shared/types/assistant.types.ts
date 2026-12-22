@@ -124,6 +124,30 @@ export interface AssistantAppliedAction {
     fields?: string[]
 }
 
+/** What a turn would change in a field of the card on the author's screen: whole values, the way the card stores them. */
+export interface AssistantProposalChange {
+    field: string
+    before: unknown
+    after: unknown
+}
+
+/** A place of a card by the names it is stored under: a field, or one attribute of a category. */
+export type CopilotAskPlace = ({ field: string } | { category: string; attribute: string }) & {
+    /** A version of this place the author turned down. */
+    rejected?: string
+}
+
+/** A saved card or lorebook, by its id: what a conversation is about, or something a turn reads beside it. */
+export type AssistantDocumentReference =
+    | { kind: 'card'; card_type: AssistantCardType; card_id: string }
+    | { kind: 'lorebook'; lorebook_id: string }
+
+/** What a button of the editor asks for beside the author's words. */
+export interface CopilotAsk {
+    kind: 'write' | 'categories' | 'review' | 'ideas'
+    places?: CopilotAskPlace[]
+}
+
 interface AssistantDocumentTurn<K extends AssistantDocumentKind> extends AssistantTurnCore {
     tool_message: AssistantChatMessage
     target: AssistantTargetOf<K> | null
@@ -133,7 +157,11 @@ interface AssistantDocumentTurn<K extends AssistantDocumentKind> extends Assista
 
 interface AssistantTurns {
     /** Workspace R1: initial collections that were removed before the first card was created. */
-    card: AssistantDocumentTurn<'card'> & { organization_warnings?: OrganizationWarning[] }
+    card: AssistantDocumentTurn<'card'> & {
+        organization_warnings?: OrganizationWarning[]
+        /** A turn that proposes writes nothing: the editor puts these changes in its form. Absent when the reply changes nothing. */
+        proposal?: { changes: AssistantProposalChange[] }
+    }
     lorebook: AssistantDocumentTurn<'lorebook'>
     app: AssistantTurnCore
     novel: AssistantTurnCore
@@ -156,6 +184,11 @@ interface AssistantTurnBodies {
         card_type: AssistantCardType
         creation_role?: 'persona'
         visual_studio?: true
+        /** `propose`: the reply's change comes back for the editor's form instead of being saved. It needs `current`. */
+        apply?: 'propose'
+        ask?: CopilotAsk
+        /** Saved documents the proposal should agree with. Only with `apply: 'propose'`. */
+        sources?: AssistantDocumentReference[]
         current?: Record<string, unknown> | null
         expected_revision?: string
         expected_content_hash?: string
@@ -164,6 +197,8 @@ interface AssistantTurnBodies {
         kind: 'lorebook'
         current?: Record<string, unknown> | null
         mode: 'ask' | 'propose'
+        /** Saved documents the reply reads beside the book. */
+        sources?: AssistantDocumentReference[]
         /** An unsaved draft sends its key and version. */
         draft_key?: string
         draft_version?: number

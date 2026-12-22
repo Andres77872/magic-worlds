@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { EyeOff } from 'lucide-react'
 import type { AttributeCategory } from '@/ui/components/common/AttributeList'
 import { Button, Disclosure, Icon } from '@/ui/primitives'
+import { closeLayers } from '@/ui/primitives/layerStack'
 import { GuidedSection } from '../engine/GuidedSection'
 import { categoryNameClash } from '../engine/categoryNames'
 import type { CardFieldDefinition, GuidedSectionDefinition } from '../engine/types'
@@ -77,8 +78,12 @@ export interface CategoryRowsApi {
     list: <Row extends string>(list: CategoryRowList<Row>) => CategoryRowListApi<Row>
 }
 
-/** The CSS selector of a guided field's input, for `goToField`. */
-export const guidedInput = (fieldId: string) => `[data-guided-field="${fieldId}"] :is(input, textarea)`
+/**
+ * The CSS selector, for `goToField`, of what takes the author's words inside a part of the form:
+ * its control, or the version that waits in the control's place.
+ */
+export const controlIn = (part: string) => `${part} :is(input, textarea, [role="combobox"], [data-pending])`
+export const guidedInput = (fieldId: string) => controlIn(`[data-guided-field="${fieldId}"]`)
 
 export function useCategoryRows({ cardType, formRef, guided, fields, nameOwners, readOnly, onNotice, initialOpen }: CategoryRowsOptions): CategoryRowsApi {
     const { t } = useTranslation()
@@ -98,6 +103,8 @@ export function useCategoryRows({ cardType, formRef, guided, fields, nameOwners,
             return next
         })
     const goToField = (selector: string, row?: string, fieldId?: string) => {
+        // On a phone the copilot takes the screen: it goes away for the field to be seen, and before it takes the focus.
+        flushSync(closeLayers)
         flushSync(() => {
             if (row) setOpen(row, true)
             if (fieldId) guided.activateField(fieldId)
@@ -106,6 +113,7 @@ export function useCategoryRows({ cardType, formRef, guided, fields, nameOwners,
     }
     const focusRowToggle = (anchor: string) => formRef.current?.querySelector<HTMLElement>(`#${anchor} button`)?.focus()
     const goToCategory = (categoryId: string) => {
+        flushSync(closeLayers)
         flushSync(() => setOpen(categoryId, true))
         const row = formRef.current?.querySelector<HTMLElement>(`#${customRowId(categoryId)}`)
         const inputs = row?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-attribute-row] :is(input, textarea)')

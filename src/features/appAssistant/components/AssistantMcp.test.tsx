@@ -175,9 +175,11 @@ describe('Assistant MCP connections', () => {
             await screen.findByRole('heading', { name: 'a' })
             const reads = api.listMcpOperations.mock.calls.length
 
-            comeBack()
-
-            await waitFor(() => expect(api.listMcpOperations).toHaveBeenCalledTimes(reads + 1))
+            // The list starts to listen in an effect, which can run a moment after its rows show.
+            await waitFor(() => {
+                comeBack()
+                expect(api.listMcpOperations).toHaveBeenCalledTimes(reads + 1)
+            })
             expect(screen.getByText('Save or discard your permission changes before reviewing proposals.')).toBeVisible()
             fireEvent.click(screen.getByRole('radio', { name: 'Permissions' }))
             expect(screen.getByRole('switch', { name: 'Read and search novels' })).toBeChecked()
@@ -529,7 +531,7 @@ describe('Assistant MCP connections', () => {
         const change: McpOperation = {
             group: 'lorebooks_edit', preparation_id: 'plan', state: 'pending', review_hash: 'c'.repeat(64),
             target: { kind: 'lorebook', id: 'book' },
-            changes: [{ op: 'delete', id: 'entry', before: '<b>Old notes</b>', after: null }],
+            changes: [{ op: 'delete', id: 'entry', title: 'Old notes', before: { content: '<b>Old notes</b>' }, after: null }],
         }
         const api = service({ ...access, groups: ['lorebooks_read', 'lorebooks_edit'] }, [change])
         render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
@@ -537,13 +539,65 @@ describe('Assistant MCP connections', () => {
         const approve = await screen.findByRole('button', { name: 'Approve and save' })
         expect(approve).toBeDisabled()
         expect(screen.getByText(/saved as a draft and leaves the published lorebook intact/)).toBeVisible()
-        expect(screen.queryByText(/<b>Old notes<\/b>/)).toBeNull()
+        const row = within(screen.getByText('Deleted entry').closest('li')!)
+        expect(row.getByText('<b>Old notes</b>')).toBeVisible()
+        expect(row.getByText('No longer there')).toBeVisible()
+        // One operation has no part to leave out.
+        expect(row.queryByRole('switch')).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Exact changes (JSON)' }))
-        expect(screen.getByText(/<b>Old notes<\/b>/)).toBeVisible()
         expect(JSON.parse(screen.getByLabelText('Exact changes (JSON)').textContent!)).toEqual(change.changes)
         fireEvent.click(screen.getByRole('switch', { name: 'I confirm the listed deletions' }))
         fireEvent.click(approve)
         await screen.findByText('Approved and saved to this workspace.')
         expect(api.decideMcpOperation).toHaveBeenCalledWith(change, true, true)
+    })
+
+    it('compares a proposed card edit with what the card says now', async () => {
+        const edit: McpOperation = {
+            group: 'cards_edit', action: 'patch', preparation_id: 'mara', state: 'pending', review_hash: '4'.repeat(64),
+            title: 'Mara', target: { kind: 'character', id: 'mara' },
+            changes: [
+                { field: 'category', before: [{ name: 'Personality', description: '', attributes: [{ Fear: 'Fog.' }, { Quirks: 'Counts steps.' }] }],
+                    after: [{ name: 'Personality', description: '', attributes: [{ Fear: 'Silence.' }, { Quirks: 'Counts steps.' }] }] },
+                { field: 'greeting', before: null, after: 'Mind the tide.' },
+            ],
+        }
+        const api = service({ ...access, groups: ['cards_read', 'cards_edit'] }, [edit])
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const review = within((await screen.findByRole('heading', { name: 'Mara' })).closest('article')!)
+        expect(review.getAllByRole('listitem').map(row => row.textContent)).toEqual([
+            'First messageBeforeEmptyAfterMind the tide.',
+            expect.stringMatching(/^Fear.*BeforeFog\.AfterSilence\.$/),
+        ])
+        expect(review.getByRole('button', { name: 'Approve and save' })).toBeEnabled()
+    })
+
+    it('saves only the lorebook changes the author keeps', async () => {
+        const entry = (title: string) => ({ title, entryType: 'place', content: `About ${title}.`, keys: [title.toLowerCase()] })
+        const book: McpOperation = {
+            group: 'lorebooks_edit', action: 'propose', preparation_id: 'harbor', state: 'pending', review_hash: '5'.repeat(64),
+            title: 'Harbor', target: { kind: 'lorebook', id: 'book' },
+            changes: [
+                { op: 'add', id: 'pier', title: 'Pier', before: null, after: entry('Pier') },
+                { op: 'delete', id: 'wreck', title: 'Wreck', before: entry('Wreck'), after: null },
+                { field: 'description', before: null, after: 'Everything that floats.' },
+            ],
+        }
+        const api = service({ ...access, groups: ['lorebooks_read', 'lorebooks_edit'] }, [book])
+        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
+        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
+        const review = within((await screen.findByRole('heading', { name: 'Harbor' })).closest('article')!)
+        expect(review.getByText('About Pier.')).toBeVisible()
+        // The deletion needs consent, until it is left out.
+        expect(review.getByRole('button', { name: 'Approve and save' })).toBeDisabled()
+        fireEvent.click(review.getByRole('switch', { name: 'Include: Wreck' }))
+        expect(review.queryByRole('switch', { name: 'I confirm the listed deletions' })).toBeNull()
+        for (const name of ['Include: Pier', 'Include: Description']) fireEvent.click(review.getByRole('switch', { name }))
+        expect(review.getByRole('button', { name: 'Save what I kept' })).toBeDisabled()
+        fireEvent.click(review.getByRole('switch', { name: 'Include: Pier' }))
+        fireEvent.click(review.getByRole('button', { name: 'Save what I kept' }))
+        await screen.findByText('Approved and saved to this workspace.')
+        expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(book, true, false, [0])
     })
 })

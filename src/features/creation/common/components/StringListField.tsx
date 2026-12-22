@@ -5,6 +5,9 @@
 import { useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { Chip, Field, Icon, Input } from '@/ui/primitives'
+import type { CardPlace } from '../copilot/cardEdits'
+import { CopilotFieldBody, CopilotFieldEnd } from '../copilot/CopilotField'
+import { useCopilotField } from '../copilot/copilotFields'
 
 export interface StringListFieldProps {
     values: string[]
@@ -13,6 +16,10 @@ export interface StringListFieldProps {
     helper?: string
     placeholder?: string
     removeLabel?: string
+    /** Where the card stores it, for a list the copilot writes. */
+    place?: CardPlace
+    /** The id of the text box, for whoever takes the author to it. */
+    inputId?: string
 }
 
 export function StringListField({
@@ -22,8 +29,11 @@ export function StringListField({
     helper,
     placeholder,
     removeLabel = 'Remove item',
+    place,
+    inputId,
 }: StringListFieldProps) {
     const [draft, setDraft] = useState('')
+    const copilot = useCopilotField(place)
 
     const commit = (raw: string) => {
         const next = raw.trim()
@@ -47,29 +57,37 @@ export function StringListField({
     }
 
     return (
-        <Field label={label} helper={helper}>
-            {values.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-2">
-                    {values.map((value, index) => (
-                        <Chip
-                            key={`${value}-${index}`}
-                            active
-                            onClick={() => remove(index)}
-                            title={removeLabel}
-                            icon={<Icon icon={X} size={13} />}
-                        >
-                            {value}
-                        </Chip>
-                    ))}
-                </div>
-            )}
-            <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onBlur={() => commit(draft)}
-                placeholder={placeholder}
-            />
+        <Field
+            label={label}
+            labelEnd={copilot ? <CopilotFieldEnd place={place} field={label} offers="fill" /> : undefined}
+            htmlFor={inputId}
+            helper={helper}
+        >
+            <CopilotFieldBody place={place}>
+                {values.length > 0 && (
+                    <div className="mb-2 flex flex-wrap gap-2">
+                        {values.map((value, index) => (
+                            <Chip
+                                key={`${value}-${index}`}
+                                active
+                                onClick={() => remove(index)}
+                                title={removeLabel}
+                                icon={<Icon icon={X} size={13} />}
+                            >
+                                {value}
+                            </Chip>
+                        ))}
+                    </div>
+                )}
+                <Input
+                    id={inputId}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    onBlur={() => commit(draft)}
+                    placeholder={placeholder}
+                />
+            </CopilotFieldBody>
         </Field>
     )
 }

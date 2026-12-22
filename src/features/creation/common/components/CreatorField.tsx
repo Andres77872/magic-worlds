@@ -6,6 +6,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Field, Input, Textarea } from '@/ui/primitives';
+import type { CardPlace } from '../copilot/cardEdits';
+import { CopilotFieldBody, CopilotFieldEnd } from '../copilot/CopilotField';
+import { useCopilotField } from '../copilot/copilotFields';
 
 export interface CreatorFieldProps {
     label: string;
@@ -20,6 +23,8 @@ export interface CreatorFieldProps {
      * (for a feminine noun) or «opcional». It takes the asterisk's place.
      */
     requirement?: 'required' | 'requiredFeminine' | 'optional';
+    /** Where the card stores it, for a field the copilot writes. */
+    place?: CardPlace;
     children: ReactNode;
     className?: string;
 }
@@ -31,10 +36,12 @@ export function CreatorField({
     tooltip,
     error,
     requirement,
+    place,
     children,
     className = ''
 }: CreatorFieldProps) {
     const { t } = useTranslation();
+    const copilot = useCopilotField(place);
     const labelNode = (
         <>
             {label}
@@ -51,8 +58,15 @@ export function CreatorField({
     );
 
     return (
-        <Field label={labelNode} htmlFor={htmlFor} helper={tooltip} error={error} className={className}>
-            {children}
+        <Field
+            label={labelNode}
+            labelEnd={copilot ? <CopilotFieldEnd place={place} field={label} /> : undefined}
+            htmlFor={htmlFor}
+            helper={tooltip}
+            error={error}
+            className={className}
+        >
+            <CopilotFieldBody place={place}>{children}</CopilotFieldBody>
         </Field>
     );
 }

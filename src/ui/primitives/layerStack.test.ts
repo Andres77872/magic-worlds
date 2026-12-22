@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { isTopLayer, lockScroll, openLayerCount, popLayer, pushLayer, unlockScroll } from './layerStack'
+import { closeLayers, isTopLayer, lockScroll, openLayerCount, popLayer, pushLayer, unlockScroll } from './layerStack'
 
 describe('layerStack', () => {
     beforeEach(() => {
@@ -29,6 +29,21 @@ describe('layerStack', () => {
         popLayer(b)
         expect(isTopLayer(a)).toBe(true)
         popLayer(a)
+        expect(openLayerCount()).toBe(0)
+    })
+
+    it('closes what covers the page, the frontmost first', () => {
+        const closed: string[] = []
+        const layers = ['drawer', 'dialog'].map((name) => {
+            const id = pushLayer(name, () => {
+                closed.push(name)
+                popLayer(id)
+            })
+            return id
+        })
+        expect(layers.map(isTopLayer)).toEqual([false, true])
+        closeLayers()
+        expect(closed).toEqual(['dialog', 'drawer'])
         expect(openLayerCount()).toBe(0)
     })
 

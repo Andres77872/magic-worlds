@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
     // Workspace R1: the committed workspace, the captured creation origin and scoped clients.
@@ -60,6 +60,7 @@ vi.mock('@/features/library/creationOrigin', async (importOriginal) => ({
 
 vi.mock('@/infrastructure/api', () => ({
     ApiError: class ApiError extends Error { status = 500; isTransient = true },
+    NOTIFICATIONS_CHANGED_EVENT: 'notifications:changed',
     resolveMediaUrl: (url?: string | null) => url ?? undefined,
     isProtectedMediaUrl: () => false,
     isWorkspaceApiError: (error: unknown, code: string) => (error as { code?: string } | null)?.code === code,
@@ -89,6 +90,7 @@ vi.mock('@/infrastructure/api', () => ({
     },
 }))
 
+import { i18n } from '@/app/i18n'
 import { ApiError, apiService } from '@/infrastructure/api'
 import {
     createWorkspaceTestState,
@@ -153,7 +155,7 @@ describe('ItemCreator guided payload', () => {
         fireEvent.click(screen.getByRole('menuitem', { name: /the key/i }))
 
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Silver Gate Key' } })
-        fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A narrow silver key.' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: 'A narrow silver key.' } })
 
         // Copy the template's ghost example into the guided Cost field.
         openRow('Use & limits')
@@ -229,7 +231,7 @@ describe('ItemCreator navigation', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
-        fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
 
         await waitFor(() => expect(mocks.createItem).toHaveBeenCalledTimes(1))
@@ -277,7 +279,7 @@ describe('ItemCreator workspace origin', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
-        fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
 
         await waitFor(() => expect(mocks.origin.returnToLibrary).toHaveBeenCalledWith({ cardType: 'item', cardId: 'item-1' }))
@@ -308,7 +310,7 @@ describe('ItemCreator workspace origin', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fireEvent.change(screen.getByPlaceholderText(/moonlit compass/i), { target: { value: 'Moonlit Compass' } })
-        fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'A brass compass.' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^description/i }), { target: { value: 'A brass compass.' } })
         fireEvent.click(screen.getByRole('button', { name: /^Create Item$/i }))
 
         expect(await screen.findByText(/collection this card was going into no longer exists/i)).toBeInTheDocument()
@@ -412,21 +414,21 @@ describe('ItemCreator essentials and depth', () => {
         expect(screen.getByText('Promptable')).toBeInTheDocument()
 
         // The step opens the row that holds the field and moves the focus to it.
-        fireEvent.click(screen.getByRole('button', { name: 'Add an effect' }))
-        expect(screen.getByRole('button', { name: 'Effects' })).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.click(screen.getAllByRole('button', { name: 'Effects' })[0])
+        expect(screen.getAllByRole('button', { name: 'Effects' })[1]).toHaveAttribute('aria-expanded', 'true')
         const effect = screen.getByPlaceholderText(/what it does when it works/i)
         expect(effect).toHaveFocus()
         fireEvent.change(effect, { target: { value: 'Points to what was lost' } })
         fireEvent.keyDown(effect, { key: 'Enter' })
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add how it is used' }))
+        fireEvent.click(screen.getByRole('button', { name: "How it's used" }))
         expect(screen.getByLabelText("How it's used")).toHaveFocus()
         fireEvent.change(screen.getByLabelText("How it's used"), { target: { value: 'Held flat in an open palm.' } })
         expect(screen.getByText('Playable')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Cost' }))
         fireEvent.change(screen.getByLabelText('Cost'), { target: { value: 'A small true memory.' } })
-        fireEvent.click(screen.getByRole('button', { name: 'Add an owner' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Owner' }))
         expect(screen.getByRole('button', { name: 'Whereabouts' })).toHaveAttribute('aria-expanded', 'true')
         fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'Mara.' } })
 
@@ -439,7 +441,7 @@ describe('ItemCreator essentials and depth', () => {
         expect(mocks.createItem).not.toHaveBeenCalled()
     })
 
-    it('reviews the item with local rules, a custom category included', () => {
+    it('reviews the item with local rules, a custom category included', async () => {
         render(<ItemCreator />)
         fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
         fillEssentials('Moonlit Compass')
@@ -447,27 +449,28 @@ describe('ItemCreator essentials and depth', () => {
         fireEvent.change(screen.getByLabelText('Name of a new category'), { target: { value: 'Legends' } })
         fireEvent.click(screen.getByRole('button', { name: 'Create category' }))
 
-        fireEvent.click(screen.getByRole('button', { name: 'Review' }))
-        const review = within(screen.getByRole('region', { name: 'Review' }))
-        const fix = (finding: RegExp) => within(review.getByText(finding).closest('li')!).getByRole('button')
-        expect(review.getByText('3 things to look at')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /open the copilot/i }))
+        const chat = within(screen.getByRole('dialog', { name: 'Copilot' }))
+        await waitFor(() => expect(chat.getByRole('button', { name: 'Review' })).toBeEnabled())
+        fireEvent.click(chat.getByRole('button', { name: 'Review' }))
+        const fix = (finding: RegExp) => within(chat.getByText(finding).closest('li')!).getByRole('button')
+        expect(fix(/^No effects/)).toHaveAccessibleName(/^Suggest: /)
+        expect(fix(/^No cost or limits/)).toHaveAccessibleName(/^Suggest: /)
 
-        fireEvent.click(fix(/^No effects/))
+        // The author can settle a finding by hand just as well: the review reads the form.
+        fireEvent.click(screen.getAllByRole('button', { name: 'Effects', hidden: true }).find((button) => button.hasAttribute('aria-expanded'))!)
         const effect = screen.getByPlaceholderText(/what it does when it works/i)
-        expect(effect).toHaveFocus()
         fireEvent.change(effect, { target: { value: 'Points to what was lost' } })
         fireEvent.keyDown(effect, { key: 'Enter' })
-
-        fireEvent.click(fix(/^No cost or limits/))
         fireEvent.change(screen.getByLabelText('Cost'), { target: { value: 'A small true memory.' } })
-        expect(review.getByText('It has an effect and a limit.')).toBeInTheDocument()
+        expect(chat.getByText('It has an effect and a limit.')).toBeInTheDocument()
 
         // A new category opens with a field waiting. Left blank it is not saved: the review says so and opens it.
-        expect(review.getByText('The category “Legends” has fields left empty. Only a field with a name and a value is saved.')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button', { name: 'Legends yours' }))
-        expect(screen.getByRole('button', { name: 'Legends yours' })).toHaveAttribute('aria-expanded', 'false')
-        fireEvent.click(fix(/^The category “Legends”/))
-        expect(screen.getByRole('button', { name: 'Legends yours' })).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Legends yours', hidden: true }))
+        expect(screen.getByRole('button', { name: 'Legends yours', hidden: true })).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.click(fix(/^The category “Legends” has fields left empty/))
+        expect(screen.getByRole('button', { name: 'Legends yours', hidden: true })).toHaveAttribute('aria-expanded', 'true')
+        expect(mocks.streamAssistantMessage).not.toHaveBeenCalled()
         expect(mocks.createItem).not.toHaveBeenCalled()
     })
 
@@ -546,5 +549,92 @@ describe('ItemCreator categories', () => {
         expect(mocks.saveCardDraft.mock.calls[0][2].category).toEqual([
             { name: 'Traits', description: 'Free-form item traits.', attributes: [{ Material: 'Blackened silver' }, { Weight: 'Heavier than it looks' }] },
         ])
+    })
+})
+
+describe('ItemCreator lists in Spanish', () => {
+    const field = (name: RegExp) => screen.getByRole('combobox', { name })
+    const pick = (name: RegExp, option: RegExp) => {
+        fireEvent.focus(field(name))
+        fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+    /** The option of a field's list that says what the card already has. */
+    const chosenIn = (name: RegExp) => {
+        fireEvent.focus(field(name))
+        const chosen = screen.queryByRole('option', { selected: true })?.textContent ?? ''
+        fireEvent.mouseDown(document.body)
+        return chosen
+    }
+
+    beforeEach(async () => {
+        vi.clearAllMocks()
+        mocks.isAuthenticated = true
+        mocks.editingItem = null
+        mocks.createItem.mockResolvedValue({ id: 'item-1', name: 'Campana de San Orven' })
+        mocks.getCardDraft.mockResolvedValue({ id: 'item-1', is_draft: false, latest_version_number: 1 })
+        mocks.saveCardDraft.mockResolvedValue({ id: 'item-1', is_draft: true, latest_version_number: 1 })
+        mocks.loadData.mockResolvedValue(undefined)
+        mocks.listAssistantConversations.mockResolvedValue({ conversations: [] })
+        await i18n.changeLanguage('es')
+    })
+
+    afterEach(async () => {
+        await act(async () => { await i18n.changeLanguage('en') })
+    })
+
+    it('saves the names the author picks from the lists, and opens with them again', async () => {
+        const first = render(<ItemCreator />)
+        fireEvent.click(screen.getByRole('button', { name: 'Empezar en blanco' }))
+        fireEvent.change(screen.getByRole('textbox', { name: /^Nombre/ }), { target: { value: 'Campana de San Orven' } })
+        fireEvent.change(screen.getByRole('textbox', { name: /^Descripción/ }), { target: { value: DESCRIPTION } })
+        pick(/^Tipo/, /^Reliquia/)
+        // "Poco común" is another option: a name is never read as part of a longer one.
+        pick(/^Rareza/, /^Común/)
+        openRow('Paradero')
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar Estado' }))
+        pick(/^Estado/, /^Bajo llave/)
+        fireEvent.click(screen.getByRole('button', { name: 'Crear objeto' }))
+
+        await waitFor(() => expect(mocks.createItem).toHaveBeenCalledOnce())
+        const saved = mocks.createItem.mock.calls[0][0]
+        expect(saved).toMatchObject({ type: 'Reliquia', rarity: 'Común' })
+        // What a guided field is filed under never follows the language; what it says does.
+        expect(saved.category).toEqual([expect.objectContaining({ name: 'Whereabouts', attributes: [{ Condition: 'Bajo llave' }] })])
+
+        first.unmount()
+        mocks.editingItem = { ...saved, id: 'item-1' }
+        render(<ItemCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRow('Paradero')
+        expect(field(/^Tipo/)).toHaveValue('Reliquia')
+        expect(field(/^Rareza/)).toHaveValue('Común')
+        expect(field(/^Estado/)).toHaveValue('Bajo llave')
+        expect(chosenIn(/^Rareza/)).toMatch(/^Común/)
+    })
+
+    it.each([
+        // The lists know the English names of their options, so they say which one the card has.
+        ['the English names of the options', { type: 'Armor / Worn', rarity: 'Cursed', condition: 'Hidden' }, { type: /^Armadura o prenda/, rarity: /^Maldito/, condition: /^Escondido/ }],
+        ['words of its author', { type: 'Campana votiva', rarity: 'solo hay tres', condition: 'Rajada' }, { type: /^$/, rarity: /^$/, condition: /^$/ }],
+    ])('opens a saved item with %s as it is, and saves it back the same', async (_what, saved, chosen) => {
+        const whereabouts = { name: 'Whereabouts', attributes: [{ Condition: saved.condition }] }
+        mocks.editingItem = {
+            id: 'item-1', name: 'Saint Orven Bell', type: saved.type, rarity: saved.rarity, description: DESCRIPTION,
+            effects: [], requirements: [], limitations: [], triggers: [], category: [whereabouts],
+        }
+        render(<ItemCreator />)
+        await waitFor(() => expect(mocks.getCardDraft).toHaveBeenCalled())
+        openRow('Paradero')
+
+        expect(chosenIn(/^Tipo/)).toMatch(chosen.type)
+        expect(chosenIn(/^Rareza/)).toMatch(chosen.rarity)
+        expect(chosenIn(/^Estado/)).toMatch(chosen.condition)
+        expect(field(/^Tipo/)).toHaveValue(saved.type)
+        expect(field(/^Rareza/)).toHaveValue(saved.rarity)
+        expect(field(/^Estado/)).toHaveValue(saved.condition)
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Guardar borrador' })[0])
+        await waitFor(() => expect(mocks.saveCardDraft).toHaveBeenCalledOnce())
+        expect(mocks.saveCardDraft.mock.calls[0][2]).toMatchObject({ type: saved.type, rarity: saved.rarity, category: [whereabouts] })
     })
 })

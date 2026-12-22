@@ -72,24 +72,29 @@ export function unlockScroll(): void {
 
 // ---------------------------------------------------------------- layer stack
 
-const stack: symbol[] = []
+const stack: { id: symbol; close?: () => void }[] = []
 
-/** Register a layer as opened and return its handle. */
-export function pushLayer(description = 'layer'): symbol {
+/** Register a layer as opened and return its handle. `close` lets the page ask for it to go away. */
+export function pushLayer(description = 'layer', close?: () => void): symbol {
     const id = Symbol(description)
-    stack.push(id)
+    stack.push({ id, close })
     return id
 }
 
 /** Remove a layer from the stack (safe to call for an id already removed). */
 export function popLayer(id: symbol): void {
-    const index = stack.lastIndexOf(id)
+    const index = stack.findIndex((layer) => layer.id === id)
     if (index !== -1) stack.splice(index, 1)
 }
 
 /** True when `id` is the frontmost open layer — the one that owns Escape/Tab. */
 export function isTopLayer(id: symbol): boolean {
-    return stack.length > 0 && stack[stack.length - 1] === id
+    return stack.length > 0 && stack[stack.length - 1].id === id
+}
+
+/** Close every open layer, the frontmost first: the author is being taken to the page they cover. */
+export function closeLayers(): void {
+    for (const layer of [...stack].reverse()) layer.close?.()
 }
 
 /** Test seam: number of currently open layers. */

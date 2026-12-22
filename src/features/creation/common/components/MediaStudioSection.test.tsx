@@ -146,6 +146,19 @@ describe('MediaStudioSection image actions', () => {
         expect(props.ensureSaved).not.toHaveBeenCalled()
     })
 
+    it.each([
+        ['character', 'portrait'],
+        ['world', 'setting image'],
+        ['item', 'item image'],
+        ['adventure_template', 'cover image'],
+    ] as const)('names the image of a %s on the button that makes it', (cardType, image) => {
+        const { unmount } = renderPanel({ cardType, layout: 'full' })
+        expect(screen.getByRole('button', { name: `Generate ${image}` })).toBeInTheDocument()
+        unmount()
+        renderPanel({ cardType, layout: 'full', imageUrl: '/portrait.png' })
+        expect(screen.getByRole('button', { name: `Regenerate ${image}` })).toBeInTheDocument()
+    })
+
     it('Remove clears the image via onImageUrl(undefined)', () => {
         const onImageUrl = vi.fn()
         renderPanel({ imageUrl: '/portrait.png', onImageUrl })
