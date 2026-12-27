@@ -60,9 +60,9 @@ export class VoiceSegmentQueue {
 
     resume(voiceSessionId: string, confirmedSeq?: number): void {
         if (this.call?.voiceSessionId !== voiceSessionId || !this.call.current()) return
-        if (this.awaitingReceipt !== null && confirmedSeq !== undefined && confirmedSeq >= this.awaitingReceipt) {
-            this.awaitingReceipt = null
-        }
+        // A receipt only covers the matching POST. It says nothing about a
+        // skipped sequence or the outcome of recognition.
+        if (confirmedSeq === this.awaitingReceipt) this.awaitingReceipt = null
         this.paused = false
         this.pump()
     }

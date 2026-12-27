@@ -113,6 +113,22 @@ describe('root’s app model console', () => {
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Restore version' })).not.toBeInTheDocument())
     })
 
+    it('saves a change to moderation alone as a new draft', async () => {
+        await renderConsole()
+        const card = screen.getByRole('heading', { name: 'Application storyteller' }).closest('div.flex.min-w-0.flex-col.gap-4')
+        fireEvent.click(within(card as HTMLElement).getByRole('button', { name: 'Edit' }))
+        const editor = within(await screen.findByRole('dialog', { name: 'Application storyteller' }))
+        const control = await editor.findByRole('switch', { name: 'Review content for this profile' })
+        expect(control).toBeChecked()
+        fireEvent.click(control)
+        expect(editor.getByText('Draft — unsaved changes')).toBeVisible()
+        fireEvent.click(editor.getByRole('button', { name: 'Save draft' }))
+        await waitFor(() => expect(apiService.saveLlmProfile).toHaveBeenCalledWith(
+            expect.objectContaining({ config: expect.objectContaining({ moderation_enabled: false }) }),
+            true, { id: appStoryteller.profile_id, version: appStorytellerDetail.row_version }))
+        expect(apiService.publishLlmProfile).not.toHaveBeenCalled()
+    })
+
     it('edits a model in three steps: configure, check, publish', async () => {
         await renderConsole()
         fireEvent.click(within(screen.getByRole('heading', { name: 'Application storyteller' }).closest('div.flex.min-w-0.flex-col.gap-4') as HTMLElement)

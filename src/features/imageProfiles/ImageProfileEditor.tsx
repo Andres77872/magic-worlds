@@ -3,6 +3,7 @@
  * settings and custom provider fields. Purely presentational: the page owns the
  * draft, the API calls and the busy flag.
  */
+import { ProfileModerationSwitch } from '@/ui/components/ai/ProfileModerationSwitch'
 import { useTranslation } from 'react-i18next'
 import { Archive, ImageIcon, KeyRound, Save } from 'lucide-react'
 import type { ImageCatalog, ImageCatalogModel, ImageCatalogSetting, ImageProfileMutation } from '@/shared/types/imageProfile.types'
@@ -122,6 +123,8 @@ export function ImageProfileEditor({ open, mode, systemAdmin, catalog, draft, pr
                 <Textarea value={draft.description} rows={2} maxLength={2000} disabled={busy}
                     onChange={event => onChange({ description: event.target.value })} />
             </Field>
+            <ProfileModerationSwitch value={draft.moderation_enabled} disabled={busy}
+                onChange={enabled => onChange({ moderation_enabled: enabled })} />
             {systemAdmin ? <Field label={t('imageProfiles.editor.model')}>
                 <CatalogPicker label={t('imageProfiles.editor.model')} icon={ImageIcon} disabled={busy || !!unknown.length}
                     selectedKey={draft.model_id ? identity(draft) : undefined}

@@ -66,6 +66,7 @@ const CALL_ERROR_CODE_KEY: Record<string, string> = {
     VOICE_CONNECTION_LOST: 'interaction.callError.connectionLost',
     VOICE_TURN_FAILED: 'interaction.callError.turnFailed',
     VOICE_UPLOAD_FAILED: 'interaction.callError.uploadFailed',
+    VOICE_AUDIO_RECEIPTS_REQUIRED: 'interaction.callError.deliveryConfirmation',
     VOICE_AUDIO_INTERRUPTED: 'interaction.callError.audioInterrupted',
     VOICE_TRANSCRIPT_UNAVAILABLE: 'interaction.callError.transcriptUnavailable',
     VOICE_SEGMENT_SUPERSEDED: 'interaction.callError.segmentSuperseded',
@@ -127,6 +128,10 @@ export function callErrorCopy(t: TFunction, error?: VoiceCallControllerError | n
     if (!error) return null
     const codeKey = error.code ? CALL_ERROR_CODE_KEY[error.code] : undefined
     if (codeKey) return t(codeKey)
+    if (error.code === 'PROVIDER_RATE_LIMITED' && typeof error.retryAfterSeconds === 'number'
+        && Number.isSafeInteger(error.retryAfterSeconds) && error.retryAfterSeconds >= 0) {
+        return t('interaction.callError.modelRetry', { seconds: error.retryAfterSeconds })
+    }
     const modelMessage = llmRecoveryMessage(error, t)
     if (modelMessage) return modelMessage
     if (error.code?.startsWith('VOICE_SEGMENT_')) return t('interaction.callError.segmentRejected')

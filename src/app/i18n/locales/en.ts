@@ -1,3 +1,4 @@
+import { moderationEn } from './moderation'
 import { lorePlan } from './lorePlan'
 import { loreStudio } from './loreStudio'
 import { creatorAids } from './creatorAids'
@@ -96,6 +97,7 @@ export const en = {
     aiSettings: aiSettingsEn,
     imageProfiles: imageProfilesEn,
     builtinAdmin: builtinAdminEn,
+    moderation: moderationEn,
     workspaces: workspacesEn,
     library: libraryEn,
     workspaceUi: workspaceUiEn,
@@ -1612,33 +1614,33 @@ export const en = {
                         },
                         contentSafety: {
                             title: 'Content safety',
-                            tagline: 'Reverie can check text before speaking it. Checks covering text, images and audio across the app are planned.',
-                            scope: 'The planned checks would cover what you send and what the app generates. An unavailable required check would stop the affected operation. Reports and account penalties are separate.',
+                            tagline: 'Checks can cover text, images and audio. The active checks depend on your group and the service you use.',
+                            scope: 'When a required check cannot finish, only that operation stops. You can continue in the same session. Reports and account penalties are separate.',
                             today: {
-                                speech: 'A configurable text check before synthesizing narration, call replies and voice previews',
-                                charges: 'You can still read the reply if a narration clip is blocked.',
-                                providers: 'Image providers\' own safety filters still apply',
+                                speech: 'Checks for requests, replies, uploads, generated images, narration, calls, voice samples and music',
+                                charges: 'A separate decision for narration keeps the approved text available if the audio cannot be delivered.',
+                                providers: 'Provider restrictions still apply.',
                             },
                             phases: {
                                 checker: {
                                     title: 'One check for every kind of content',
-                                    body: 'The app gets its own safety check that can review text, images and audio, independent of the AI models that write replies or make images.',
+                                    body: 'Reverie uses dedicated services to check text, images and audio. These checks are separate from the models you choose to create content.',
                                 },
                                 profiles: {
                                     title: 'Controls for services and model profiles',
-                                    body: 'The plan adds controls by service and a moderation setting enabled by default on existing and new text and image profiles. Required checks still apply when optional checks are off.',
+                                    body: 'Text and image profiles have a review setting that starts on. You can turn off optional checks for a profile when your group allows it.',
                                 },
                                 guards: {
                                     title: 'Checks before and after generation',
-                                    body: 'Check requests before sending them for generation and check generated text before delivery. Move spoken lines to the same review process.',
+                                    body: 'When checks are on, the service reviews the request before sending it to the provider and holds the reply until review is complete.',
                                 },
                                 media: {
                                     title: 'Images and audio checked before you see or hear them',
-                                    body: 'Review the actual images and sound before delivery, including uploads, narration, calls and music. A prompt or transcript alone would be insufficient.',
+                                    body: 'Review covers the image or sound itself, including uploaded images, narration, voice calls, samples and instrumental music.',
                                 },
                                 rollout: {
                                     title: 'Tested and measured before it is turned on',
-                                    body: 'Accuracy in English and Spanish, added delay and behavior when a check fails are measured before the new check is switched on.',
+                                    body: 'Before expanding access, the team checks accuracy in English and Spanish, wait times and what happens when a service is unavailable.',
                                 },
                             },
                         },
@@ -1744,8 +1746,8 @@ export const en = {
                         },
                         contentSafety: {
                             title: 'Content safety',
-                            current: 'Reverie can check the text of narration, call replies and voice previews before synthesis. Enforcement depends on service settings. The app-wide checks for text, images and audio are still planned.',
-                            next: 'Add checks before sending content to providers and before delivery, with service controls and default-on moderation settings for text and image profiles.',
+                            current: 'Reverie supports content checks by user group across nine services. The text and image profile setting applies when the group permits exceptions.',
+                            next: 'Validate the settings with a test group and measure accuracy and delay before extending the checks to more people.',
                             decision: 'Which thresholds work for each type of content, how much delay is acceptable and when to enable the new checks.',
                         },
                         billing: {
@@ -2237,8 +2239,8 @@ export const en = {
                             body: 'Choose New text or New Markdown to start a resource. Upload accepts .md, .txt and .pdf files. PDF conversion runs in Tasks and requires extractable text. If the PDF or its text exceeds the import limits, split the document before trying again.',
                         },
                         urlImport: {
-                            title: 'Import web pages as Markdown',
-                            body: 'From URL sends the public page through the authenticated importer, then places the converted Markdown into the editor so you can review it before saving.',
+                            title: 'Import a web page or PDF by URL',
+                            body: 'Choose From URL and paste a public link. Magic LLM sends the link to Jina Reader, which converts the page or PDF to Markdown. Review the text in the editor before saving.',
                             badge: 'Markdown',
                         },
                         previewSearch: {
@@ -2990,16 +2992,18 @@ export const en = {
                 urlImport: {
                     label: 'URL to import',
                     placeholder: 'https://example.com/source',
-                    helper: 'Imports a public page through the server and replaces the content below with Markdown.',
+                    helper: 'Jina Reader converts a public web page or PDF to Markdown. Importing replaces the text below.',
                     import: 'Import Markdown',
                     importing: 'Importing...',
                     success: 'Markdown imported.',
                     errors: {
                         invalidUrl: 'Enter a valid URL.',
                         unsupportedUrl: 'Only http and https URLs can be imported.',
-                        rateLimited: 'markdown.new rate limit reached for this IP address. Try again after the daily reset.',
-                        empty: 'markdown.new returned an empty response for that URL.',
-                        failed: 'Could not convert that URL with markdown.new.',
+                        rateLimited: 'Too many imports. Try again later.',
+                        notFound: 'Page or PDF not found. Check the URL.',
+                        tooLarge: 'The converted document is too large. Try a smaller source.',
+                        empty: 'The page or PDF contains no readable text.',
+                        failed: 'Could not import the page or PDF. Check that the link is public and try again.',
                     },
                 },
                 content: {
@@ -5672,6 +5676,7 @@ export const en = {
                     permissionDenied: 'Microphone permission was denied. Allow access in your browser and try again.',
                     providerFailed: 'The voice provider could not complete the request. Please try again.',
                     quotaLater: 'You have reached your voice limit for now. Please try again later.',
+                    modelRetry: 'The conversation model is busy. Try again in {{seconds}} s.',
                     quotaRetry: 'You have reached your voice limit. Try again in about {{minutes}} minute(s).',
                     auth: 'Your session expired. Please sign in again to keep calling.',
                     busy: 'The voice service is busy right now. Please try again in a moment.',
@@ -5685,6 +5690,7 @@ export const en = {
                     turnFailed: 'The character could not answer that. Try saying it again.',
                     unsupported: 'This browser cannot capture audio for calls. Try a recent Chrome, Edge, Firefox or Safari.',
                     uploadFailed: 'Your audio could not be sent. Check your connection.',
+                    deliveryConfirmation: 'Refresh the page to enable audio delivery confirmation. If calls are still unavailable, try again later.',
                     audioInterrupted: 'Part of the reply audio was lost. You can keep talking.',
                     transcriptUnavailable: 'The transcript could not be refreshed. You can keep talking.',
                     segmentSuperseded: 'Your earlier audio could not be confirmed. Please repeat it if needed.',
@@ -6067,7 +6073,7 @@ export const en = {
                         currentGroup: 'Current group',
                         planLabel: 'New group',
                         planPlaceholder: 'Choose a group',
-                        customNote: 'This changes feature access. The balance, prices and usage limits stay the same.',
+                        customNote: 'The group sets feature access and moderation filters for future operations. The balance, prices and usage limits stay the same.',
                         confirm: 'Assign group',
                         toastAssigned: 'Group assigned',
                         toastUnchanged: 'Already on that group',

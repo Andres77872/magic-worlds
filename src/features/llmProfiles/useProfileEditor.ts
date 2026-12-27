@@ -130,7 +130,7 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
         const model = usableModels(mainSearch.items)[0]
         if (!model) { setError(t('llmProfiles.catalogUnavailable')); return }
         setDraft({ name: '', description: '', config: { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision,
-            platform_connection_key: connectionFor(model.provider_target_key), roles: { primary: roleFor(model) } } })
+            platform_connection_key: connectionFor(model.provider_target_key), moderation_enabled: true, roles: { primary: roleFor(model) } } })
     }, [creating, mainSearch.status, mainSearch.items, connections, connectionFor, t])
 
     const act = (action: () => Promise<void>) => {
@@ -164,7 +164,7 @@ export function useProfileEditor(onChanged: () => void): ProfileEditorState {
         const roles: LlmProfileMutation['config']['roles'] = { primary: roleFor(model) }
         if (sameTarget) for (const helper of ['metadata', 'preflight'] as const) if (before.roles[helper]) roles[helper] = before.roles[helper] as LlmProfileRole
         const config: LlmProfileMutation['config'] = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision,
-            platform_connection_key: connectionFor(model.provider_target_key), roles }
+            platform_connection_key: connectionFor(model.provider_target_key), moderation_enabled: before.moderation_enabled ?? true, roles }
         if (sameTarget && before.provider_options) config.provider_options = before.provider_options
         else if (!sameTarget && (propsInvalid || Object.keys(before.provider_options ?? {}).length > 0)) { setPropsKey(key => key + 1); setPropsInvalid(false) }
         setDraft({ ...draft, config })

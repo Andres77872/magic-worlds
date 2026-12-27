@@ -35,7 +35,7 @@ export type LiveTranscriptEvent =
     | { type: 'assistant_start'; turnId: string }
     | { type: 'assistant_delta'; turnId: string; content: string }
     | { type: 'assistant_truncate'; turnId: string; keptChars: number }
-    | { type: 'assistant_end'; turnId: string; status: 'completed' | 'interrupted' | 'failed' }
+    | { type: 'assistant_end'; turnId: string; status: 'completed' | 'interrupted' | 'failed'; partial?: boolean }
     | { type: 'assistant_interrupted'; turnId: string }
     /** The call is over: nothing streams any more. */
     | { type: 'settle' }
@@ -64,9 +64,10 @@ function recoverTranscript(lines: readonly LiveTranscriptLine[], segments: reado
         turns.add(turnId)
         // A late read may predate a voluntary cut or contain only a prefix.
         // The user receipt holds the last segment of a merged utterance.
-        const keepVisible = prior && (prior.interrupted || (prior.text.length > text.length
+        const partial = role === 'assistant' && (segment.partial === true || segment.status === 'failed')
+        const keepVisible = !partial && prior && (prior.interrupted || (prior.text.length > text.length
             && (role === 'user' || prior.text.startsWith(text))))
-        confirmed.set(id, { id, turnId, role, text: keepVisible ? prior.text : text, streaming: false, interrupted: prior?.interrupted ?? false })
+        confirmed.set(id, { id, turnId, role, text: keepVisible ? prior.text : text, streaming: false, interrupted: partial || !!prior?.interrupted })
     }
     if (!confirmed.size) return lines
     for (const line of lines) turns.add(line.turnId)
@@ -143,7 +144,7 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
         case 'assistant_end':
             return updateAssistant(lines, event.turnId, (line) => {
                 if (event.status === 'failed' && !line.text.trim()) return null
-                const interrupted = line.interrupted || event.status === 'interrupted'
+                const interrupted = line.interrupted || event.status !== 'completed' || event.partial === true
                 if (!line.streaming && interrupted === line.interrupted) return line
                 return { ...line, streaming: false, interrupted }
             })

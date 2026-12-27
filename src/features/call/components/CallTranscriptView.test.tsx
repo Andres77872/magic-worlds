@@ -91,6 +91,17 @@ describe('CallTranscriptView', () => {
         expect(requestedMedia.filter(Boolean)).toEqual([])
     })
 
+    it('labels a recovered partial without offering a full recording', async () => {
+        getVoiceCallTranscript.mockResolvedValue({
+            call: CALL,
+            segments: [{ segment_id: 's1', seq: 1, role: 'assistant', text: 'A prefix.', partial: true, status: 'failed' }],
+        })
+        render(<CallTranscriptView call={CALL} characters={[]} onBack={vi.fn()} />)
+        expect(await screen.findByText('(interrupted)')).toBeInTheDocument()
+        expect(screen.getByText('A prefix.')).toBeInTheDocument()
+        expect(screen.queryByTestId('voice-clip-player')).not.toBeInTheDocument()
+    })
+
     it('reads a saved text-only reply without fetching a clip', async () => {
         getVoiceCallTranscript.mockResolvedValue({
             call: CALL,
@@ -116,6 +127,19 @@ describe('CallTranscriptView', () => {
         expect(screen.queryByText(/<#0\.5#>/)).toBeNull()
         // User lines are STT text: they render as transcribed.
         expect(screen.getByText(/Did you \(laughs\)\?/)).toBeInTheDocument()
+    })
+
+    it('hides Fish delivery cues on reopened replies but leaves the caller and ordinary brackets alone', async () => {
+        getVoiceCallTranscript.mockResolvedValue({
+            call: CALL,
+            segments: [
+                { segment_id: 's0', seq: 1, role: 'user', text: '¿Qué significa [happy]?' },
+                { segment_id: 's1', seq: 1, role: 'assistant', text: '[calm] Es una emoción [nota]. [short pause] ¿Seguimos?' },
+            ],
+        })
+        render(<CallTranscriptView call={CALL} characters={[]} onBack={vi.fn()} />)
+        expect(await screen.findByText('Es una emoción [nota]. ¿Seguimos?')).toBeInTheDocument()
+        expect(screen.getByText('¿Qué significa [happy]?')).toBeInTheDocument()
     })
 
     it('renders saved lines exactly as stored with stripMarkup off', async () => {

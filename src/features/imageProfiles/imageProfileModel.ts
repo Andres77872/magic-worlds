@@ -15,7 +15,7 @@ import { canUseImage, canUseInputs } from '@/shared/ai/mediaOffers'
 import { CLIENT_PRIVATE, parseProviderOptions, type ProviderOptionsResult } from '@/features/llmProfiles/llmProfileModel'
 
 // Mirrors RESERVED_PROVIDER_FIELDS: fields the adapters own on every request.
-const ADAPTER_FIELDS = ['prompt', 'negative_prompt', 'model', 'n', 'num_images', 'image_size', 'aspect_ratio', 'size',
+const ADAPTER_FIELDS = ['moderation', 'moderation_enabled', 'prompt', 'negative_prompt', 'model', 'n', 'num_images', 'image_size', 'aspect_ratio', 'size',
     'sync_mode', 'webhook_url', 'stream', 'image_url', 'image_urls', 'input_references', 'reference_image_urls',
     'mask_url', 'markup_image_url', 'user', 'api_key', 'authorization', 'fal_key', 'request_id', 'status_url', 'response_url', 'cancel_url']
 
@@ -54,6 +54,7 @@ export function emptyDraft(catalog: ImageCatalog | null): ImageProfileMutation {
         model_id: first?.model_id ?? '',
         settings: {},
         provider_options: {},
+        moderation_enabled: true,
     }
 }
 
@@ -65,6 +66,7 @@ export function draftFrom(profile: ImageProfile): ImageProfileMutation {
         model_id: profile.model_id,
         settings: { ...profile.settings },
         provider_options: { ...profile.provider_options },
+        moderation_enabled: profile.moderation_enabled ?? true,
     }
 }
 
@@ -150,5 +152,5 @@ export function chatDefaultProfileId(list: ImageProfileList | null): string | nu
 }
 
 export function sameDraft(a: ImageProfileMutation, b: ImageProfileMutation): boolean {
-    return JSON.stringify(a) === JSON.stringify(b)
+    return JSON.stringify({ moderation_enabled: true, ...a }) === JSON.stringify({ moderation_enabled: true, ...b })
 }

@@ -16,10 +16,10 @@ import {
     lorebookResourceFileTypeFromName,
 } from '../../lorebookResources'
 import {
-    MarkdownNewImportError,
+    MarkdownImportError,
     deriveMarkdownResourceIdentity,
     importMarkdownFromUrl,
-} from '../../markdownNewImport'
+} from '../../markdownImport'
 import { ResourceContentView, type ContentView } from './ResourceContentView'
 import { ResourceExtractionMetadata } from './ResourceExtractionMetadata'
 import { ModelPicker } from '@/features/llmProfiles/ModelPicker'
@@ -137,7 +137,7 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
                     contentLength: result.markdown.length,
                 }
                 if (isCreate && current.content.trim().length === 0) {
-                    const identity = deriveMarkdownResourceIdentity(result.markdown, result.sourceUrl)
+                    const identity = deriveMarkdownResourceIdentity(result.markdown, result.sourceUrl, result.title)
                     changes.title = identity.title
                     changes.fileName = identity.fileName
                     changes.fileType = 'md'
@@ -148,7 +148,7 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
             setUrlImportValue(result.sourceUrl)
             setUrlImportNotice(t('lorebookResourcesGallery.urlImport.success'))
         } catch (err) {
-            if (err instanceof MarkdownNewImportError) {
+            if (err instanceof MarkdownImportError) {
                 setUrlImportError(urlImportErrorMessage(err))
             } else {
                 setUrlImportError(t('lorebookResourcesGallery.urlImport.errors.failed'))
@@ -157,10 +157,12 @@ export function ResourceDetailView({ resource, isCreate, loading, saving, onSave
             setUrlImporting(false)
         }
     }
-    const urlImportErrorMessage = (error: MarkdownNewImportError): string => {
+    const urlImportErrorMessage = (error: MarkdownImportError): string => {
         if (error.code === 'invalid-url') return t('lorebookResourcesGallery.urlImport.errors.invalidUrl')
         if (error.code === 'unsupported-url') return t('lorebookResourcesGallery.urlImport.errors.unsupportedUrl')
         if (error.code === 'rate-limited') return t('lorebookResourcesGallery.urlImport.errors.rateLimited')
+        if (error.code === 'source-not-found') return t('lorebookResourcesGallery.urlImport.errors.notFound')
+        if (error.code === 'too-large') return t('lorebookResourcesGallery.urlImport.errors.tooLarge')
         if (error.code === 'empty-response') return t('lorebookResourcesGallery.urlImport.errors.empty')
         return t('lorebookResourcesGallery.urlImport.errors.failed')
     }

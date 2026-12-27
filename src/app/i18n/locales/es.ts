@@ -1,3 +1,4 @@
+import { moderationEs } from './moderation'
 import { lorePlan } from './lorePlan'
 import { loreStudio } from './loreStudio'
 import { creatorAids } from './creatorAids'
@@ -106,6 +107,7 @@ export const es = {
     aiSettings: aiSettingsEs,
     imageProfiles: imageProfilesEs,
     builtinAdmin: builtinAdminEs,
+    moderation: moderationEs,
     workspaces: workspacesEs,
     library: libraryEs,
     workspaceUi: workspaceUiEs,
@@ -1622,33 +1624,33 @@ export const es = {
                         },
                         contentSafety: {
                             title: 'Seguridad del contenido',
-                            tagline: 'Reverie puede revisar el texto antes de convertirlo en voz. Está prevista una revisión de texto, imágenes y audio en toda la app.',
-                            scope: 'La revisión prevista cubriría lo que envías y lo que genera la app. Si una comprobación obligatoria no estuviera disponible, se detendría la operación afectada. Las denuncias y sanciones se gestionan aparte.',
+                            tagline: 'Reverie puede revisar texto, imágenes y audio. Los controles activos dependen de tu grupo y del servicio que uses.',
+                            scope: 'Si una revisión obligatoria no puede terminar, se detiene solo esa operación. Puedes continuar en la misma sesión. Los reportes y las sanciones se gestionan por separado.',
                             today: {
-                                speech: 'Un control configurable del texto antes de sintetizar narraciones, respuestas de llamadas y muestras de voz',
-                                charges: 'Si se bloquea un clip de narración, puedes seguir leyendo la respuesta.',
-                                providers: 'Los filtros de seguridad propios de los proveedores de imágenes siguen aplicándose',
+                                speech: 'Revisión de solicitudes, respuestas, cargas, imágenes generadas, narraciones, llamadas, muestras de voz y música',
+                                charges: 'La narración se revisa por separado. Si el audio no se puede entregar, sigues teniendo el texto aprobado.',
+                                providers: 'Las restricciones de cada proveedor siguen vigentes.',
                             },
                             phases: {
                                 checker: {
                                     title: 'Una verificación para todo tipo de contenido',
-                                    body: 'La app tendrá su propia verificación de seguridad capaz de revisar texto, imágenes y audio, independiente de los modelos de IA que escriben respuestas o crean imágenes.',
+                                    body: 'Reverie usa servicios específicos para revisar texto, imágenes y audio. Son independientes de los modelos que eliges para crear contenido.',
                                 },
                                 profiles: {
                                     title: 'Controles por servicio y perfil de modelo',
-                                    body: 'El plan añade controles por servicio y un ajuste de moderación activado por defecto en los perfiles de texto e imagen nuevos y existentes. Los controles obligatorios se mantienen aunque se desactiven los opcionales.',
+                                    body: 'El ajuste de revisión de los perfiles de texto e imagen empieza activado. Puedes omitir revisiones opcionales para ese perfil si tu grupo lo permite.',
                                 },
                                 guards: {
                                     title: 'Verificaciones antes y después de generar',
-                                    body: 'Revisar las solicitudes antes de enviarlas a generar y el texto generado antes de entregarlo. Incorporar las líneas de voz al mismo proceso.',
+                                    body: 'Cuando los filtros están activos, el servicio revisa la solicitud antes de enviarla al proveedor y retiene la respuesta hasta que termine la revisión.',
                                 },
                                 media: {
                                     title: 'Imágenes y audio revisados antes de que los veas u oigas',
-                                    body: 'Revisar las imágenes y el sonido antes de entregarlos, incluidas las subidas, la narración, las llamadas y la música. Una descripción o transcripción por sí sola sería insuficiente.',
+                                    body: 'La revisión abarca la imagen o el sonido en sí, incluidas las cargas, la narración, las llamadas, las muestras de voz y la música instrumental.',
                                 },
                                 rollout: {
                                     title: 'Probado y medido antes de activarse',
-                                    body: 'Antes de activar la nueva verificación se miden la precisión en inglés y español, el retraso añadido y el comportamiento cuando una verificación falla.',
+                                    body: 'Antes de ampliar la activación, el equipo evalúa la precisión en español e inglés, el tiempo de espera y el comportamiento ante fallos.',
                                 },
                             },
                         },
@@ -1754,8 +1756,8 @@ export const es = {
                         },
                         contentSafety: {
                             title: 'Seguridad del contenido',
-                            current: 'Reverie puede revisar el texto de narraciones, respuestas de llamadas y muestras de voz antes de la síntesis. La aplicación del control depende de los ajustes del servicio. La revisión general de texto, imágenes y audio sigue en planificación.',
-                            next: 'Añadir controles antes de enviar contenido a proveedores y antes de entregarlo, con ajustes por servicio y moderación activada por defecto en los perfiles de texto e imagen.',
+                            current: 'Reverie permite configurar filtros por grupo de usuarios en nueve servicios. El ajuste de cada perfil de texto e imagen se aplica si el grupo permite excepciones.',
+                            next: 'Validar los ajustes con un grupo de pruebas y medir la precisión y la demora antes de extender los filtros a más personas.',
                             decision: 'Qué umbrales funcionan para cada tipo de contenido, qué demora es aceptable y cuándo activar los controles nuevos.',
                         },
                         billing: {
@@ -2247,8 +2249,8 @@ export const es = {
                             body: 'Elige Nuevo texto o Nuevo Markdown para empezar. Subir admite archivos .md, .txt y .pdf. La conversión de PDF se ejecuta en Tareas y requiere texto extraíble. Si el PDF o el texto superan los límites de importación, divide el documento antes de reintentarlo.',
                         },
                         urlImport: {
-                            title: 'Importa páginas web como Markdown',
-                            body: 'Desde URL envía la página pública mediante el importador autenticado y coloca el Markdown convertido en el editor para revisarlo antes de guardar.',
+                            title: 'Importa una página web o un PDF por URL',
+                            body: 'Elige Desde URL y pega un enlace público. Magic LLM envía el enlace a Jina Reader para convertir la página o el PDF a Markdown. Revisa el texto en el editor antes de guardar.',
                             badge: 'Markdown',
                         },
                         previewSearch: {
@@ -3000,16 +3002,18 @@ export const es = {
                 urlImport: {
                     label: 'URL para importar',
                     placeholder: 'https://example.com/fuente',
-                    helper: 'Importa una página pública mediante el servidor y reemplaza el contenido de abajo con Markdown.',
+                    helper: 'Jina Reader convierte una página web o un PDF público a Markdown. Al importar se reemplaza el texto de abajo.',
                     import: 'Importar Markdown',
                     importing: 'Importando...',
                     success: 'Markdown importado.',
                     errors: {
                         invalidUrl: 'Ingresa una URL válida.',
                         unsupportedUrl: 'Solo se pueden importar URLs http y https.',
-                        rateLimited: 'Se alcanzó el límite de markdown.new para esta dirección IP. Intenta de nuevo después del reinicio diario.',
-                        empty: 'markdown.new devolvió una respuesta vacía para esa URL.',
-                        failed: 'No se pudo convertir esa URL con markdown.new.',
+                        rateLimited: 'Se alcanzó el límite de importaciones. Inténtalo más tarde.',
+                        notFound: 'No se encontró la página o el PDF. Revisa la URL.',
+                        tooLarge: 'El documento convertido es demasiado grande. Prueba con una fuente más pequeña.',
+                        empty: 'La página o el PDF no contiene texto legible.',
+                        failed: 'No se pudo importar la página o el PDF. Comprueba que el enlace sea público y vuelve a intentarlo.'
                     },
                 },
                 content: {
@@ -5682,6 +5686,7 @@ export const es = {
                     permissionDenied: 'Se denegó el permiso del micrófono. Permite el acceso en tu navegador e inténtalo de nuevo.',
                     providerFailed: 'El proveedor de voz no pudo completar la solicitud. Inténtalo de nuevo.',
                     quotaLater: 'Has alcanzado tu límite de voz por ahora. Inténtalo más tarde.',
+                    modelRetry: 'El modelo de conversación está ocupado. Inténtalo de nuevo en {{seconds}} s.',
                     quotaRetry: 'Has alcanzado tu límite de voz. Inténtalo de nuevo en unos {{minutes}} minuto(s).',
                     auth: 'Tu sesión expiró. Vuelve a iniciar sesión para seguir llamando.',
                     busy: 'El servicio de voz está ocupado. Inténtalo de nuevo en un momento.',
@@ -5695,6 +5700,7 @@ export const es = {
                     turnFailed: 'El personaje no pudo responder a eso. Intenta decirlo de nuevo.',
                     unsupported: 'Este navegador no puede capturar audio para llamadas. Prueba una versión reciente de Chrome, Edge, Firefox o Safari.',
                     uploadFailed: 'No se pudo enviar tu audio. Revisa tu conexión.',
+                    deliveryConfirmation: 'Actualiza la página para poder confirmar la recepción del audio. Si la llamada sigue sin estar disponible, inténtalo más tarde.',
                     audioInterrupted: 'Se perdió parte del audio de la respuesta. Puedes seguir hablando.',
                     transcriptUnavailable: 'No se pudo actualizar la transcripción. Puedes seguir hablando.',
                     segmentSuperseded: 'No se pudo confirmar tu audio anterior. Repítelo si hace falta.',
@@ -6077,7 +6083,7 @@ export const es = {
                         currentGroup: 'Grupo actual',
                         planLabel: 'Nuevo grupo',
                         planPlaceholder: 'Elige un grupo',
-                        customNote: 'Este cambio afecta los permisos. Se conservan el saldo, las tarifas y los límites de uso.',
+                        customNote: 'El grupo determina los permisos y los filtros de moderación de las próximas operaciones. Se conservan el saldo, las tarifas y los límites de uso.',
                         confirm: 'Asignar grupo',
                         toastAssigned: 'Grupo asignado',
                         toastUnchanged: 'Ya está en ese grupo',

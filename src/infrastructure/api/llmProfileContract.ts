@@ -19,6 +19,9 @@ export function assertPublicLlmData(value: unknown): void {
         }
         if (typeof item !== 'object' || item === null) throw new Error('Invalid public LLM response.')
         for (const [key, child] of Object.entries(item)) {
+            if (key === 'moderation_enabled' && (typeof child !== 'boolean' || path.includes('provider_options'))) {
+                throw new Error('Invalid profile review setting.')
+            }
             if (key === 'custom_provider') {
                 const location = path.join('.')
                 if (!['', 'config', 'current.config', 'draft_config'].includes(location) || !isCustomProvider(child)) {
@@ -41,6 +44,7 @@ export function assertEffectiveLlmProfile(value: unknown): void {
     const data = value as Record<string, unknown>
     const required = ['project_hash', 'profile_id', 'revision_id', 'profile_scope', 'resolution_source', 'credential_mode',
         'provider_target_key', 'platform_connection_key', 'routing_revision', 'policy_revision', 'roles']
+    if ('moderation_enabled' in data) required.push('moderation_enabled')
     if (Object.keys(data).length !== required.length + ('custom_provider' in data ? 1 : 0) || required.some(key => !(key in data))) {
         throw new Error('Invalid effective LLM profile.')
     }

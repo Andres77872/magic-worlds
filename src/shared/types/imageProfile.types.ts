@@ -69,6 +69,7 @@ export interface ImageDefaultProblem {
 }
 
 export interface ImageProfile {
+    moderation_enabled?: boolean
     offer?: import('./builtinSelection.types').ImageOffer
     profile_id: string
     scope: ImageProfileScope
@@ -120,6 +121,7 @@ export interface ImageProfileList {
 }
 
 export interface ImageProfileMutation {
+    moderation_enabled?: boolean
     name: string
     description: string
     provider: ImageProvider

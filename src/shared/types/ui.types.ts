@@ -41,6 +41,7 @@ export type PageType =
     | 'admin-voices'
     | 'admin-credit-codes'
     | 'admin-accounts'
+    | 'admin-moderation'
     | 'docs'
     | 'about'
     | 'contact'

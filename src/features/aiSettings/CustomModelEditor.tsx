@@ -6,6 +6,7 @@
  *
  * Purely presentational over `useCustomModelEditor` and `useProfileTest`.
  */
+import { ProfileModerationSwitch } from '@/ui/components/ai/ProfileModerationSwitch'
 import { useId, type ReactNode } from 'react'
 import { useCredits } from '@/features/credits/context'
 import { useTranslation } from 'react-i18next'
@@ -172,6 +173,9 @@ export function CustomModelEditor({ state, test, activities }: CustomModelEditor
                             <Input value={state.name} maxLength={PROFILE_NAME_MAX} disabled={busy} onChange={event => actions.setName(event.target.value)} />
                         </Field>
                     </Step>
+
+                    {config && <ProfileModerationSwitch value={config.moderation_enabled} disabled={busy}
+                        onChange={enabled => actions.setConfig({ ...config, moderation_enabled: enabled })} />}
 
                     {config && <Disclosure title={t('aiSettings.custom.advanced')} hint={t('aiSettings.custom.advancedHint')}
                         defaultOpen={Boolean(state.propsServerError)}

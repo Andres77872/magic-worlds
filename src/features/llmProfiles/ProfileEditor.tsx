@@ -13,6 +13,7 @@
  * step says so instead of hiding buttons. Purely presentational over
  * `useProfileEditor` and `useProfileTest`.
  */
+import { ProfileModerationSwitch } from '@/ui/components/ai/ProfileModerationSwitch'
 import { useCredits } from '@/features/credits/context'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -137,6 +138,8 @@ export function ProfileEditor({ state, test, activities, defaultStep = 'configur
                         <Textarea value={draft.description} maxLength={PROFILE_DESCRIPTION_MAX} rows={2} disabled={busy}
                             onChange={event => actions.update({ ...draft, description: event.target.value })} />
                     </Field>
+                    <ProfileModerationSwitch value={config.moderation_enabled} disabled={busy}
+                        onChange={enabled => actions.update({ ...draft, config: { ...config, moderation_enabled: enabled } })} />
                 </Section>
 
                 <Section title={t('llmProfiles.editor.responseModel')} hint={t('llmProfiles.editor.responseModelHint')}>

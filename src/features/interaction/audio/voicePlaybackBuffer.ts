@@ -180,6 +180,7 @@ export class VoicePlaybackBuffer {
             if (this.turnFinished || (this.finalSeq !== null && seq > this.finalSeq)) return false
             if (seq < this.expectedSeq || this.pendingChunks.has(seq)) return false
         }
+        if (typeof frame.data_b64 !== 'string' || !frame.data_b64.trim()) return false
         let bytes: Uint8Array
         try {
             bytes = decodeBase64(frame.data_b64)

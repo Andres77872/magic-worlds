@@ -86,6 +86,7 @@ export interface VoiceAudioPreferences {
 }
 
 export interface VoiceClientCapabilities {
+    audio_receipts?: boolean
     media_source_mp3: boolean
     audio_worklet: boolean
     media_recorder: boolean
@@ -145,6 +146,8 @@ export type VoiceSocketClientFrame =
      * The server answers nothing.
      */
     | { type: 'voice_playback'; turn_id: string; played_ms: number }
+    /** Only the contiguous player buffer can acknowledge this one-use challenge. */
+    | { type: 'voice_audio_ack'; voice_session_id: string; turn_id: string; seq: number; receipt_id: string }
     /** `navigation`: the caller left the call screen (stored as the end reason). */
     | { type: 'voice_end'; reason: 'user' | 'navigation' }
     | { type: 'voice_ping'; voice_session_id?: string }
@@ -184,6 +187,7 @@ export type VoiceCancelReason = 'barge_in' | 'end_call' | 'superseded' | 'provid
 export type VoiceSocketServerFrame =
     | {
         type: 'voice_ready'
+        audio_receipts?: boolean
         credit_usage?: CallCreditUsage
         voice_session_id: string
         server_time_ms: number
@@ -205,6 +209,8 @@ export type VoiceSocketServerFrame =
         state: VoiceCallState
         status: string
         last_segment_seq: number
+        /** Server receipt, even when STT found no speech. Older snapshots may only echo last_segment_seq. */
+        confirmed_segment_seq?: number
         last_audio_seq: number
         turn_id?: string
         audio_final?: boolean
@@ -233,6 +239,7 @@ export type VoiceSocketServerFrame =
     | { type: 'voice_assistant_delta'; voice_session_id: string; turn_id: string; content: string }
     | {
         type: 'voice_audio_chunk'
+        receipt_id?: string
         voice_session_id: string
         turn_id: string
         seq: number
@@ -326,6 +333,8 @@ export interface CallSummary {
     started_at?: string | null
     ended_at?: string | null
     duration_seconds?: number | null
+    /** A call with inconclusive usage remains readable without inventing zero consumption. */
+    billing_status?: 'provisional' | 'confirmed' | 'review'
     billable_audio_seconds?: number | null
     billed_credits?: number | null
     segment_count?: number
@@ -333,6 +342,9 @@ export interface CallSummary {
 
 /** One transcript line of a call. Only `assistant` lines carry saved character audio. */
 export interface CallTranscriptSegment {
+    /** Older servers omit these on saved transcripts. */
+    status?: 'completed' | 'failed' | 'cancelled' | 'accepted' | 'rejected' | 'received' | 'stt_processing'
+    partial?: boolean
     segment_id: string
     seq: number
     role: 'user' | 'assistant'

@@ -71,6 +71,7 @@ describe('AdminAccountsPage', () => {
         await waitFor(() => expect(listCreditAccounts).toHaveBeenCalledWith(expect.objectContaining({ group_code: 'editors' })))
         fireEvent.click(within(screen.getByTestId('member-row-42')).getByRole('button', { name: 'Change group' }))
         const modal = screen.getByRole('dialog')
+        expect(within(modal).getByText(/moderation filters for future operations/)).toBeVisible()
         fireEvent.click(within(modal).getByRole('combobox'))
         fireEvent.click(await screen.findByRole('option', { name: /Default/ }))
         fireEvent.click(within(modal).getByRole('button', { name: 'Assign group' }))

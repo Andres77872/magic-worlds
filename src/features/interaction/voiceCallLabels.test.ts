@@ -24,6 +24,14 @@ describe('voiceCallLabels (Workspace R1)', () => {
 describe('voiceCallLabels (voice error codes, 09 §4.6)', () => {
     const es = i18n.getFixedT('es')
 
+    it('keeps the provider delay separate from an account quota', () => {
+        for (const translate of [t, es]) {
+            const error = { category: 'provider_submission' as const, code: 'PROVIDER_RATE_LIMITED', message: 'raw' }
+            expect(callErrorCopy(translate, { ...error, retryAfterSeconds: 17 })).toContain('17 s')
+            expect(callErrorCopy(translate, error)).toBe(translate('llmProfiles.recovery.PROVIDER_RATE_LIMITED'))
+        }
+    })
+
     it.each(['PROVIDER_CONTEXT_EXCEEDED', 'EXECUTION_INPUT_LIMIT_EXCEEDED', 'EXECUTION_MESSAGE_LIMIT_EXCEEDED',
         'COMPLETE_CONTEXT_EXCEEDS_TOKEN_LIMIT', 'COMPLETE_CONTEXT_EXCEEDS_MESSAGE_LIMIT'])('explains the call model limit %s', (code) => {
         for (const translate of [t, es]) {

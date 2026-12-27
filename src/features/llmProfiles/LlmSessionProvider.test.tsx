@@ -161,11 +161,11 @@ it('waits for the pick that is being saved before building the request', async (
     expect((await prepared)()).toEqual({ selection: { mode: 'inherit' }, expected_revision_id: appContext.models[0].revision_id })
 })
 
-it('keeps all fourteen builtin selections on their confirmed revision, including internal uses and callbot', async () => {
+it('keeps all thirteen builtin selections on their confirmed revision, including internal uses and callbot', async () => {
     const context = builtinText()
     document.value = context
     render(<LlmSessionProvider><span>Fixture</span></LlmSessionProvider>)
-    expect(context.activities).toHaveLength(14)
+    expect(context.activities).toHaveLength(13)
     for (const item of context.activities) {
         const send = await prepareLlmDispatch(item.feature)
         expect(send()).toEqual({ selection: { mode: 'inherit' }, expected_revision_id: item.effective!.revision_id })

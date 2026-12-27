@@ -31,6 +31,7 @@ it('creates a group with stable mutation identity on retry', () => {
     render(<GroupEditorDialog open mode="create" group={null} flags={flags} catalogRevision="1"
         saving={false} onUpdate={vi.fn()} onCreate={save} onClose={vi.fn()} />)
     const submit = screen.getByRole('button', { name: 'Create group' })
+    expect(screen.getByText(/Moderation filters start on/)).toBeVisible()
     expect(submit).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Group code'), { target: { value: 'writers' } })
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Writers' } })

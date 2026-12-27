@@ -81,7 +81,8 @@ export function SynthLab({ initialVoiceKey = null }: { initialVoiceKey?: string 
         option.label ?? (KNOWN_ALIASES.has(option.alias) ? t(`admin.voices.lab.models.${option.alias}`) : option.alias)
     const modelAvailable = model.available && (!voice || (voice.provider === 'fish_audio') === (['fish_drama_3', 'fish_s2_1_pro'].includes(model.alias)))
     const maxChars = labTextLimit(model, capabilities, learnedLimits[model.alias])
-    const tooLong = text.length > maxChars
+    const characterCount = Array.from(text).length
+    const tooLong = characterCount > maxChars
     // What this model offers, minus what the BFF refused for it; the selection falls back to the first offer.
     const refused = refusals[model.alias]
     const offeredFormats = model.outputFormats.filter((format) => !refused?.formats.includes(format))
@@ -245,7 +246,7 @@ export function SynthLab({ initialVoiceKey = null }: { initialVoiceKey?: string 
                     <Field label={t('admin.voices.lab.text')} htmlFor={textId} error={tooLong ? t('admin.voices.lab.tooLong', { max: maxChars }) : undefined}>
                         <Textarea id={textId} value={text} onChange={(event) => setText(event.target.value)} rows={8} />
                     </Field>
-                    <span className="text-right font-mono text-[11px] text-fg-muted">{t('admin.voices.common.chars', { count: text.length, max: maxChars })}</span>
+                    <span className="text-right font-mono text-[11px] text-fg-muted">{t('admin.voices.common.chars', { count: characterCount, max: maxChars })}</span>
                     {error && (
                         <p role="alert" className="font-ui text-sm text-blood-300">
                             {error}

@@ -209,11 +209,11 @@ const ASSISTANT_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: n
 
 /** Native moderation work packages as user-visible phases (MOD-01, 02/03, 04, 05, 06). */
 const SAFETY_PHASES: readonly { id: string; status: PhaseStatus; dependsOn: number[] }[] = [
-    { id: 'checker', status: 'planned', dependsOn: [] },
-    { id: 'profiles', status: 'planned', dependsOn: [1] },
-    { id: 'guards', status: 'planned', dependsOn: [1, 2] },
-    { id: 'media', status: 'planned', dependsOn: [1, 3] },
-    { id: 'rollout', status: 'planned', dependsOn: [3, 4] },
+    { id: 'checker', status: 'done', dependsOn: [] },
+    { id: 'profiles', status: 'done', dependsOn: [1] },
+    { id: 'guards', status: 'done', dependsOn: [1, 2] },
+    { id: 'media', status: 'done', dependsOn: [1, 3] },
+    { id: 'rollout', status: 'current', dependsOn: [3, 4] },
 ]
 
 const INITIATIVE_SOURCES: readonly {

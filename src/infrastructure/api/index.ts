@@ -1,3 +1,5 @@
+import type { DetectionSearch, ReviewPolicyUpdate, ReviewService } from '@/shared/types/adminModeration.types'
+import { parseDetection, parseDetections, parseModerationConfig, parseReviewRow } from './adminModerationContract'
 import type { NovelAssistantTurnPreview,NovelRefinementContext } from '@/shared/types/storyAssistant.types'
 import type { StoryVariantCreate,StoryVariantDecision,StoryVariantIntent,StoryVariantPage,StoryVariantQuery,StoryVariantRecord,StoryVariantSnapshot } from '@/shared/types/storyVariant.types'
 import { isStoryVariantCreate,isStoryVariantDecision,isStoryVariantIntent,isStoryVariantQuery,isStoryVariantReference,verifyStoryVariantCreation,verifyStoryVariantDecision,verifyStoryVariantPage,verifyStoryVariantRecord,verifyStoryVariantSnapshot } from './storyVariantContract'
@@ -2991,6 +2993,38 @@ class ApiService {
         }
         if (!response.ok) throw this.responseError(response.status, await this.extractError(response))
         await readEventStream(response, onInvalidate, { signal, assertOwner: () => this.assertCurrentOwner(owner) })
+    }
+
+    /** Root moderation is account-scoped. Only the group selector is in a URL. */
+    async moderationConfig(groupCode: string, signal?: AbortSignal) {
+        const result = await this.authenticatedRequest<unknown>(
+            '/admin/moderation?group_code=' + encodeURIComponent(groupCode), this.getStoredToken(),
+            { method: 'GET', omitWorkspaceScope: true, cache: 'no-store', signal })
+        return parseModerationConfig(result, groupCode)
+    }
+
+    async updateModeration(service: ReviewService, version: string, settings: ReviewPolicyUpdate,
+                           categories: readonly string[], signal?: AbortSignal) {
+        const result = await this.authenticatedRequest<unknown>(
+            '/admin/moderation/services/' + encodeURIComponent(service), this.getStoredToken(), {
+                method: 'PUT', headers: { 'If-Match': `"${version}"` }, body: JSON.stringify(settings),
+                omitWorkspaceScope: true, cache: 'no-store', signal,
+            })
+        return parseReviewRow(result, categories, service)
+    }
+
+    async moderationEvents(query: DetectionSearch, signal?: AbortSignal) {
+        const result = await this.authenticatedRequest<unknown>('/admin/moderation/events/search', this.getStoredToken(), {
+            method: 'POST', body: JSON.stringify({ ...query, page_size: 50 }), omitWorkspaceScope: true, cache: 'no-store', signal,
+        })
+        return parseDetections(result)
+    }
+
+    async moderationDetail(eventId: string, signal?: AbortSignal) {
+        const result = await this.authenticatedRequest<unknown>('/admin/moderation/events/detail', this.getStoredToken(), {
+            method: 'POST', body: JSON.stringify({ event_id: eventId }), omitWorkspaceScope: true, cache: 'no-store', signal,
+        })
+        return parseDetection(result, eventId)
     }
 
     /** Feature permissions per access group. Root only. */
@@ -6236,7 +6270,7 @@ class ApiService {
         return this.authenticatedRequest(`/tasks/${encodeURIComponent(operation)}/${encodeURIComponent(taskId)}/archive`, token, { method: 'POST' })
     }
 
-    async importMarkdownUrl(sourceUrl: string): Promise<{ source_url: string; markdown: string; rate_limit_remaining?: string | null }> {
+    async importMarkdownUrl(sourceUrl: string): Promise<{ source_url: string; markdown: string; title?: string | null; rate_limit_remaining?: string | null }> {
         const token = this.getStoredToken()
         return this.authenticatedRequest('/imports/markdown', token, {
             method: 'POST',

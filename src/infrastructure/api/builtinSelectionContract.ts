@@ -136,7 +136,7 @@ function imageOption(v: unknown, v2: boolean): v is ImageProfile {
         || !prose(v.name) || typeof v.description !== 'string' || !positive(v.row_version)
         || typeof v.available !== 'boolean' || v.status !== 'active' || !record(v.settings) || !record(v.provider_options)
         || (v.model_display_name !== null && !prose(v.model_display_name))
-        || ['supports_character_reference', 'supports_image_edit', 'supports_markup']
+        || ['moderation_enabled', 'supports_character_reference', 'supports_image_edit', 'supports_markup']
             .some(key => v[key] !== undefined && typeof v[key] !== 'boolean')) return false
     if (v.scope === 'user') {
         const endpoint = v.key_endpoint

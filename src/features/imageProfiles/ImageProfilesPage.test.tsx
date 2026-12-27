@@ -117,7 +117,7 @@ it('creates an app image model with its settings and no separate price', async (
         payload: { action: 'create', profile: expect.objectContaining({ provider: 'fal', model_id: 'fal-ai/krea-2/turbo' }) } }))
     fireEvent.click(await within(review).findByRole('button', { name: 'Create profile' }))
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Krea 2 Turbo', description: '', provider: 'fal',
-        model_id: 'fal-ai/krea-2/turbo', settings: {}, provider_options: {} }, true, publication.review_id))
+        model_id: 'fal-ai/krea-2/turbo', settings: {}, provider_options: {}, moderation_enabled: true }, true, publication.review_id))
 })
 
 it('reviews a missing starter set, cancels freely and never repeats a completed installation', async () => {

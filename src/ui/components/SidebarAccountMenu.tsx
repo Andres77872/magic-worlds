@@ -30,6 +30,7 @@ import {
     Ticket,
     UserRound,
     WalletCards,
+    ShieldCheck,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { PageType } from '../../shared'
@@ -350,6 +351,8 @@ export function SidebarAccountMenu({
                                     current={currentPage === 'admin-llm-profiles'} onClick={() => navigate('admin-llm-profiles')} />
                                 <AccountMenuRow icon={ImageIcon} label={t('imageProfiles.rootTitle')}
                                     current={currentPage === 'admin-image-profiles'} onClick={() => navigate('admin-image-profiles')} />
+                                <AccountMenuRow icon={ShieldCheck} label={t('moderation.title')}
+                                    current={currentPage === 'admin-moderation'} onClick={() => navigate('admin-moderation')} />
                                 <AccountMenuRow
                                     icon={WalletCards}
                                     label={t('sidebar.accountsAdmin')}

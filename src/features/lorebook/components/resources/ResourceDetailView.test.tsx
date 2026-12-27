@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
-import { apiService } from '@/infrastructure/api'
+import { ApiError, apiService } from '@/infrastructure/api'
 import type { LorebookResource } from '@/shared'
 import {
     OTHER_WORKSPACE_ID,
@@ -142,18 +142,10 @@ describe('ResourceDetailView', () => {
 
     it('imports markdown from a URL into a new empty resource draft', async () => {
         const onSave = vi.fn(async () => false)
-        const markdown = [
-            'Title: Example Domain',
-            '',
-            'URL Source: https://example.com',
-            '',
-            'Markdown Content:',
-            '# Example Domain',
-            '',
-            'Converted source notes.',
-        ].join('\n')
+        const markdown = 'Converted source notes.\n\n[Harbor](https://example.com/harbor)'
         const importMarkdownUrl = vi.spyOn(apiService, 'importMarkdownUrl').mockResolvedValue({
             source_url: 'https://example.com/',
+            title: 'Example Domain',
             markdown,
             rate_limit_remaining: '499',
         })
@@ -235,6 +227,30 @@ describe('ResourceDetailView', () => {
         )
     })
 
+    it('uses the PDF title for a new resource and keeps its text when the next URL is missing', async () => {
+        const importer = vi.spyOn(apiService, 'importMarkdownUrl')
+            .mockResolvedValueOnce({ source_url: 'https://example.com/download', title: 'Nácar.pdf', markdown: 'Marea 🌊' })
+            .mockRejectedValueOnce(new ApiError(502, 'upstream detail', { code: 'source_not_found' }))
+        render(<ResourceDetailView
+            resource={newLorebookResource('resource.md', '')}
+            isCreate loading={false} saving={false}
+            onSave={vi.fn()} onDelete={vi.fn()} onBack={vi.fn()}
+        />)
+        const open = (url: string) => {
+            fireEvent.change(screen.getByLabelText('URL to import'), { target: { value: url } })
+            fireEvent.click(screen.getByRole('button', { name: 'Import Markdown' }))
+        }
+        open('https://example.com/download')
+        await screen.findByText('Markdown imported.')
+        expect(screen.getByLabelText('Title')).toHaveValue('Nácar')
+        expect(screen.getByLabelText('File name')).toHaveValue('nacar.md')
+        open('https://example.com/missing.pdf')
+        await screen.findByText('Page or PDF not found. Check the URL.')
+        expect(importer).toHaveBeenCalledTimes(2)
+        expect(screen.getByRole('textbox', { name: 'Content' })).toHaveValue('Marea 🌊')
+        expect(screen.getByLabelText('Title')).toHaveValue('Nácar')
+    })
+
     it('shows a sanitized failure when the server cannot convert the URL', async () => {
         vi.spyOn(apiService, 'importMarkdownUrl').mockRejectedValue(new Error('private upstream detail'))
 
@@ -254,9 +270,9 @@ describe('ResourceDetailView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Import Markdown' }))
 
         await waitFor(() => {
-            expect(screen.getByText('Could not convert that URL with markdown.new.')).toBeInTheDocument()
+            expect(screen.getByText('Could not import the page or PDF. Check that the link is public and try again.')).toBeInTheDocument()
         })
-        expect(screen.queryByRole('button', { name: 'Open markdown.new' })).not.toBeInTheDocument()
+        expect(screen.queryByText(/private upstream detail/)).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Write' }))
         expect(screen.getByRole('textbox', { name: 'Content' })).toHaveValue('')
     })

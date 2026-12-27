@@ -6,6 +6,7 @@ import type { VoiceAudioCursor, VoiceSocketClientFrame, VoiceSocketServerFrame }
 type VoiceStartFrame = Extract<VoiceSocketClientFrame, { type: 'voice_start' }>
 type VoiceBargeInFrame = Extract<VoiceSocketClientFrame, { type: 'voice_barge_in' }>
 type VoiceEndReason = Extract<VoiceSocketClientFrame, { type: 'voice_end' }>['reason']
+type VoiceAudioAckFrame = Extract<VoiceSocketClientFrame, { type: 'voice_audio_ack' }>
 type VoiceReadyFrame = Extract<VoiceSocketServerFrame, { type: 'voice_ready' }>
 type VoiceStateSnapshotFrame = Extract<VoiceSocketServerFrame, { type: 'voice_state_snapshot' }>
 type VoiceStatusFrame = Extract<VoiceSocketServerFrame, { type: 'voice_status' }>
@@ -43,6 +44,7 @@ export interface VoiceCallSocketApi {
     socketStatus: VoiceSocketStatus
     start: (frame: VoiceStartFrame) => void
     bargeIn: (frame: VoiceBargeInFrame) => boolean
+    acknowledgeAudio: (frame: VoiceAudioAckFrame) => boolean
     /** WS-C2 playback progress (R-32). Optional so test doubles without it stay valid. */
     playback?: (turnId: string, playedMs: number) => boolean
     /** Record the highest uploaded segment seq (sent in `voice_resume`). */
@@ -165,6 +167,7 @@ export function useVoiceCallSocket(
     }, [])
 
     const bargeIn = useCallback((frame: VoiceBargeInFrame) => socketRef.current?.sendBargeIn(frame) ?? false, [])
+    const acknowledgeAudio = useCallback((frame: VoiceAudioAckFrame) => socketRef.current?.sendFrame(frame) ?? false, [])
     const playback = useCallback((turnId: string, playedMs: number) => socketRef.current?.sendPlayback(turnId, playedMs) ?? false, [])
     const noteSegmentSeq = useCallback((seq: number) => socketRef.current?.noteSegmentSeq(seq), [])
     const end = useCallback((reason?: VoiceEndReason) => {
@@ -176,5 +179,5 @@ export function useVoiceCallSocket(
         socketRef.current?.close()
     }, [])
 
-    return { socketStatus, start, bargeIn, playback, noteSegmentSeq, end, close }
+    return { socketStatus, start, bargeIn, acknowledgeAudio, playback, noteSegmentSeq, end, close }
 }

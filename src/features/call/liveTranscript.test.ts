@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reduceLiveTranscript, type LiveTranscriptEvent, type LiveTranscriptLine } from './liveTranscript'
+import { lineDisplayText, reduceLiveTranscript, type LiveTranscriptEvent, type LiveTranscriptLine } from './liveTranscript'
 
 function run(events: LiveTranscriptEvent[], start: readonly LiveTranscriptLine[] = []): readonly LiveTranscriptLine[] {
     return events.reduce(reduceLiveTranscript, start)
@@ -8,6 +8,23 @@ function run(events: LiveTranscriptEvent[], start: readonly LiveTranscriptLine[]
 const summary = (lines: readonly LiveTranscriptLine[]) => lines.map((line) => `${line.role}:${line.turnId}:${line.text}${line.interrupted ? ':cut' : ''}${line.streaming ? ':…' : ''}`)
 
 describe('reduceLiveTranscript', () => {
+    it('keeps the stored answer intact when a Fish cue spans deltas and is recovered', () => {
+        const partial = run([
+            { type: 'user_final', turnId: 'b', text: '¿Qué es [calm]?' },
+            { type: 'assistant_start', turnId: 'b' },
+            { type: 'assistant_delta', turnId: 'b', content: '[hap' },
+        ])
+        expect(partial.map(lineDisplayText)).toEqual(['¿Qué es [calm]?', ''])
+        const full = run([{ type: 'assistant_delta', turnId: 'b', content: 'py] Hola. [whis' }], partial)
+        expect(lineDisplayText(full[1])).toBe('Hola.')
+        const recovered = run([{ type: 'recover', segments: [{
+            segment_id: 'asst', seq: 2, role: 'assistant', turn_id: 'b', status: 'completed',
+            text: '[happy] Hola. [whisper] Todo sigue aquí.',
+        }] }], full)
+        expect(lineDisplayText(recovered[1])).toBe('Hola. Todo sigue aquí.')
+        expect(recovered[1].text).toBe('[happy] Hola. [whisper] Todo sigue aquí.')
+    })
+
     it('keeps the user line and the streamed reply of each turn, in order', () => {
         const lines = run([
             { type: 'user_final', turnId: 't1', text: ' Hello there ' },
@@ -63,7 +80,18 @@ describe('reduceLiveTranscript', () => {
             { type: 'assistant_delta', turnId: 't2', content: 'Half a' },
             { type: 'assistant_end', turnId: 't2', status: 'failed' },
         ])
-        expect(summary(failedPartial)).toEqual(['assistant:t2:Half a'])
+        expect(summary(failedPartial)).toEqual(['assistant:t2:Half a:cut'])
+    })
+
+    it('recovers the approved prefix once, even after a late completed snapshot', () => {
+        const segment = { segment_id: 's1', seq: 1, role: 'assistant' as const, turn_id: 't1',
+            status: 'failed' as const, partial: true, text: 'Hola.' }
+        const lines = run([
+            { type: 'recover', segments: [segment] },
+            { type: 'assistant_end', turnId: 't1', status: 'completed' },
+            { type: 'recover', segments: [segment] },
+        ])
+        expect(summary(lines)).toEqual(['assistant:t1:Hola.:cut'])
     })
 
     it('ignores frames of unknown turns and returns the same array when nothing changed', () => {

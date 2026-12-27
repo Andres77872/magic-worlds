@@ -85,6 +85,7 @@ const AdminVoicesPage = lazy(() => import('../../features/admin/voices/component
 const VoiceStudioPage = lazy(() => import('../../features/voices/components/VoiceStudioPage').then(m => ({ default: m.VoiceStudioPage })))
 const AdminCreditCodesPage = lazy(() => import('../../features/admin/creditCodes/components/AdminCreditCodesPage').then(m => ({ default: m.AdminCreditCodesPage })))
 const AdminAccountsPage = lazy(() => import('../../features/admin/accounts/components/AdminAccountsPage').then(m => ({ default: m.AdminAccountsPage })))
+const AdminModerationPage = lazy(() => import('@/features/admin/moderation/AdminModerationPage').then(m => ({ default: m.AdminModerationPage })))
 const NotFoundPage = lazy(() => import('../../features/errorPages/components/NotFoundPage').then(m => ({ default: m.NotFoundPage })))
 const GuestGateRoute = lazy(() => import('./GuestGateRoute').then(m => ({ default: m.GuestGateRoute })))
 
@@ -303,6 +304,7 @@ export function AppRouter() {
                                     {currentPage === 'admin-voices' && <AdminVoicesPage />}
                                     {currentPage === 'admin-credit-codes' && <AdminCreditCodesPage />}
                                     {currentPage === 'admin-accounts' && <AdminAccountsPage />}
+                                    {currentPage === 'admin-moderation' && <AdminModerationPage />}
                                     {currentPage === 'docs' && <DocsPage />}
                                     {currentPage === 'about' && <LegalPage page="about" />}
                                     {currentPage === 'contact' && <LegalPage page="contact" />}

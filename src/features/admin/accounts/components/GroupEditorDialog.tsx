@@ -7,7 +7,7 @@ import type {
     AccessGroupCreateRequest,
     AccessGroupUpdateRequest,
 } from '@/shared'
-import { Button, Field, Icon, Input, Modal, SwitchRow } from '@/ui/primitives'
+import { Button, Callout, Field, Icon, Input, Modal, SwitchRow } from '@/ui/primitives'
 
 export type GroupEditorMode = 'create' | 'edit'
 
@@ -79,6 +79,7 @@ export function GroupEditorDialog({
             title={editing ? t('admin.accounts.editor.editTitle') : t('admin.accounts.editor.createTitle')}
         >
             <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+                {!editing && <Callout tone="info">{t('moderation.newGroup')}</Callout>}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                         label={t('admin.accounts.editor.codeLabel')}

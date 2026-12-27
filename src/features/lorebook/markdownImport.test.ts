@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/infrastructure/api'
 import {
-    MarkdownNewImportError,
+    MarkdownImportError,
     deriveMarkdownResourceIdentity,
     importMarkdownFromUrl,
     normalizeMarkdownImportUrl,
-} from './markdownNewImport'
+} from './markdownImport'
 
 describe('server-side Markdown import helpers', () => {
     it('normalizes http URLs and strips fragments', () => {
@@ -14,7 +14,7 @@ describe('server-side Markdown import helpers', () => {
     })
 
     it('rejects unsupported protocols', () => {
-        expect(() => normalizeMarkdownImportUrl('ftp://example.com/source.txt')).toThrow(MarkdownNewImportError)
+        expect(() => normalizeMarkdownImportUrl('ftp://example.com/source.txt')).toThrow(MarkdownImportError)
         try {
             normalizeMarkdownImportUrl('ftp://example.com/source.txt')
         } catch (err) {
@@ -22,7 +22,7 @@ describe('server-side Markdown import helpers', () => {
         }
     })
 
-    it('imports trimmed markdown through the BFF and exposes rate-limit metadata', async () => {
+    it('preserves Markdown whitespace through the BFF and exposes rate-limit metadata', async () => {
         const importer = vi.fn(async () => ({
             source_url: 'https://example.com/',
             markdown: '\n# Source\n',
@@ -34,7 +34,7 @@ describe('server-side Markdown import helpers', () => {
         expect(importer).toHaveBeenCalledWith('https://example.com/')
         expect(result).toMatchObject({
             sourceUrl: 'https://example.com/',
-            markdown: '# Source',
+            markdown: '\n# Source\n',
             rateLimitRemaining: '499',
         })
     })
@@ -53,7 +53,21 @@ describe('server-side Markdown import helpers', () => {
         })
     })
 
-    it('derives resource title and markdown filename from markdown.new output', () => {
+    it.each([
+        ['source_not_found', 'source-not-found'],
+        ['response_too_large', 'too-large'],
+        ['unsafe_url', 'invalid-url'],
+        ['empty_response', 'empty-response'],
+    ])('maps %s without exposing provider details', async (code, expected) => {
+        const result = importMarkdownFromUrl('example.com', async () => {
+            throw new ApiError(502, 'private upstream error', { code })
+        })
+        await expect(result).rejects.toMatchObject({ code: expected, message: 'URL import failed.' })
+    })
+
+    it('derives resource title and markdown filename from the source title or Markdown', () => {
+        expect(deriveMarkdownResourceIdentity('Text only', 'https://example.org/file.pdf', 'Canal de Nácar.pdf'))
+            .toEqual({ title: 'Canal de Nácar', fileName: 'canal-de-nacar.md' })
         expect(deriveMarkdownResourceIdentity(
             'Title: Example Domain\n\nMarkdown Content:\n# Ignored heading',
             'https://example.com',

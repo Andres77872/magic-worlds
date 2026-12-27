@@ -172,6 +172,45 @@ describe('voiceVadProcessor.worklet', () => {
         expect(vadStates(posted)).toEqual(['speech_start', 'speech_end'])
     })
 
+    it.each([0, 39, 87])('keeps a stable quiet lead without cutting the first phoneme at offset %i', (offset) => {
+        const processor = createProcessor(16_000, { silenceMsToEnd: 550 })
+        const quiet = tone(16_000, 0.65, 370, 0.0018)
+        const speech = tone(16_000, 0.5, 440)
+        speech.fill(0, 0, offset)
+        speech[offset] = 0.003 // well below the VAD gate, already part of the onset
+        const [segment] = segments(drive(processor, concat(quiet, speech, silence(16_000, 1))))
+        const { samples, started_at_ms, silence_ms, speech_ms } = segment.message
+        const lead = 150 * 16
+        expect(samples.findIndex(value => Math.abs(value) > 65)).toBe(lead)
+        expect(samples.slice(lead, lead + speech.length - offset)).toEqual(Int16Array.from(speech.slice(offset), toPcm16))
+        expect(silence_ms + speech_ms).toBe(Math.round(samples.length / 16))
+        expect(started_at_ms).toBe(Math.round((quiet.length + offset) / 16 - 150))
+    })
+
+    it.each([25, 50, 110])('preserves a faint sound %i ms before speech without shifting the recognition window', (gap) => {
+        const processor = createProcessor(16_000, { silenceMsToEnd: 550 })
+        const quiet = tone(16_000, 0.8, 380, 0.0018)
+        const speech = tone(16_000, 0.5, 440)
+        quiet[quiet.length - gap * 16] = -0.003
+        const [segment] = segments(drive(processor, concat(quiet, speech, silence(16_000, 1))))
+        const { samples, started_at_ms, speech_ms, silence_ms } = segment.message
+        const start = samples.findIndex(value => Math.abs(value) > 500)
+        expect(start).toBe(150 * 16)
+        expect(samples[start - 1 - gap * 16]).toBe(toPcm16(-0.003))
+        expect(started_at_ms).toBe(650)
+        expect(speech_ms + silence_ms).toBe(Math.round(samples.length / 16))
+    })
+
+    it('preserves the whole pre-roll when it holds a soft onset below the speech gate', () => {
+        const processor = createProcessor(16_000)
+        const quiet = silence(16_000, 0.8)
+        const start = quiet.length - 300 * 16
+        quiet[start + 12] = -0.003
+        const [segment] = segments(drive(processor, concat(quiet, tone(16_000, 0.5, 440), silence(16_000, 1))))
+        expect(segment.message.samples[12]).toBe(toPcm16(-0.003))
+        expect(segment.message.silence_ms).toBe(500)
+    })
+
     it('prepends the pre-roll captured before the speech onset', () => {
         const processor = createProcessor(16_000, { preRollMs: 300 })
         const quiet = tone(16_000, 0.5, 97, 0.002)

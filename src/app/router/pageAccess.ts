@@ -43,6 +43,7 @@ export const PAGE_ACCESS: Readonly<Record<PageType, PageAccess>> = {
     'admin-voices': 'account',
     'admin-credit-codes': 'account',
     'admin-accounts': 'account',
+    'admin-moderation': 'account',
     docs: 'public',
     about: 'public',
     contact: 'public',

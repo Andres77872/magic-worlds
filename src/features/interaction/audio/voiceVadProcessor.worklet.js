@@ -43,6 +43,11 @@ const RENDER_QUANTUM = 128
 
 const DEFAULT_MAX_SEGMENT_MS = 7500
 const DEFAULT_PRE_ROLL_MS = 300
+// Keep the full look-back for soft onsets, but align quiet leads for STT.
+// 150 ms of context distinguished short Spanish words in the same capture
+// at both native and 16 kHz rates. The floor matches ServerVadConfig.
+const LEADING_SILENCE_KEEP_MS = 150
+const SILENCE_FLOOR_PCM = Math.floor(0.002 * 32768)
 const DEFAULT_LEVEL_INTERVAL_MS = 50
 // A pause-ended segment is sent with only this much of its trailing quiet: enough for
 // soft word endings, without uploading and transcribing the whole end-of-turn wait.
@@ -213,6 +218,7 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         this.speechSamples = 0
         this.trailingSilentSamples = 0
         this.frameIndex = 0
+        this.samplesSeen = 0
         this.smoothedLevel = 0
         this.noiseFloor = 0
         this.lastRms = 0
@@ -282,6 +288,7 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         if (this.speaking) this.appendToSegment(count, voiced, rms)
         else this.pushPreRoll(this.pcm, 0, count)
 
+        this.samplesSeen += count
         this.frameIndex += 1
         return true
     }
@@ -321,6 +328,8 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
             read = (read + 1) % capacity
         }
         this.segmentLength = take
+        this.prefixSamples = take
+        this.segmentStartSample = this.samplesSeen - take
         this.preRollStart = 0
         this.preRollLength = 0
     }
@@ -400,7 +409,25 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         // Discard sub-threshold blips that never became a real turn.
         if (!announced || length === 0) return
 
-        const samples = this.segment.slice(0, sent)
+        // Anchor the lead to the voiced quantum, including a quiet onset that
+        // straddles its boundary. A faint earlier tick inside the retained
+        // lead must not shift the whole recognition window. Keep the full
+        // pre-roll if trimming would remove anything above the silence floor.
+        let skip = 0
+        if (endedBySilence && this.prefixSamples) {
+            let onset = Math.max(0, this.prefixSamples - RENDER_QUANTUM)
+            const scan = Math.min(sent, this.prefixSamples + RENDER_QUANTUM)
+            while (onset < scan && Math.abs(this.segment[onset]) <= SILENCE_FLOOR_PCM) onset++
+            skip = Math.min(this.prefixSamples, Math.max(0, onset - msToSamples(LEADING_SILENCE_KEEP_MS)))
+            for (let i = 0; i < skip; i++) {
+                if (Math.abs(this.segment[i]) > SILENCE_FLOOR_PCM) {
+                    skip = 0
+                    break
+                }
+            }
+        }
+        const samples = this.segment.slice(skip, sent)
+        const speechMs = Math.round((speechSamples / TARGET_SAMPLE_RATE) * 1000)
         // Hashing can finish before the next MessagePort event. Give the
         // upload its timing with the bytes, even on that fast path.
         const ending = {
@@ -412,11 +439,11 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
             ...ending,
             samples,
             sample_rate: TARGET_SAMPLE_RATE,
-            started_at_ms: Math.max(0, this.elapsedMs() - Math.round((length / TARGET_SAMPLE_RATE) * 1000)),
-            speech_ms: Math.round((speechSamples / TARGET_SAMPLE_RATE) * 1000),
+            started_at_ms: Math.round(((this.segmentStartSample + skip) / TARGET_SAMPLE_RATE) * 1000),
+            speech_ms: speechMs,
             // Everything sent that wasn't voiced: pre-roll, pauses between words, the kept
             // start of the trailing silence.
-            silence_ms: Math.round(((sent - speechSamples) / TARGET_SAMPLE_RATE) * 1000),
+            silence_ms: Math.round((samples.length / TARGET_SAMPLE_RATE) * 1000) - speechMs,
         }, [samples.buffer])
         this.port.postMessage({
             type: 'vad',

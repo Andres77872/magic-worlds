@@ -87,18 +87,18 @@ describe('SynthLab (AC-R10)', () => {
         expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
     })
 
-    it('takes the v4 limit from the real capabilities (ElevenLabs narration), else the BFF lab cap', async () => {
+    it.each(['app', 'native'])('counts Unicode characters using the lab limit for %s markup', async (mode) => {
         mock().getVoiceCapabilities.mockResolvedValue(toVoiceCapabilities(BFF_R0_BODY))
         await renderLab()
         await waitFor(() => expect(mock().getVoiceCapabilities).toHaveBeenCalled())
-        fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'a'.repeat(1201) } })
-        expect(await screen.findByText('The text exceeds the model limit of 1200 characters.')).toBeInTheDocument()
-        expect(screen.getByText('1201 / 1200 characters')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
-        // Choosing v4 again keeps the narration row's 1,200 characters.
-        chooseOption('Model', 'v4')
-        expect(screen.getByText('1201 / 1200 characters')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: 'Synthesize' })).toBeDisabled()
+        if (mode === 'native') chooseOption('Markup mode', 'Model native')
+        for (const length of [3999, 4000, 4001, 5000, 5001]) {
+            fireEvent.change(screen.getByLabelText('Text'), { target: { value: '🌍'.repeat(length) } })
+            expect(screen.getByText(`${length} / 5000 characters`)).toBeInTheDocument()
+            const button = screen.getByRole('button', { name: 'Synthesize' })
+            if (length > 5000) expect(button).toBeDisabled()
+            else expect(button).toBeEnabled()
+        }
     })
 
     it('prefers an admin_lab surface over narration when the provider lists one', async () => {

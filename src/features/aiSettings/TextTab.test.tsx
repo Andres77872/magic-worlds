@@ -80,12 +80,15 @@ describe('your custom models', () => {
 
         // Choosing the model fills the name.
         expect(within(editor).getByLabelText('Name')).toHaveValue('Swift Small')
+        const review = within(editor).getByRole('switch', { name: 'Review content for this profile' })
+        expect(review).toBeChecked()
+        fireEvent.click(review)
         fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
         await waitFor(() => expect(apiService.saveLlmProfile).toHaveBeenCalledTimes(1))
         const [draft, systemAdmin, saved] = vi.mocked(apiService.saveLlmProfile).mock.calls[0]
         expect(systemAdmin).toBe(false)
         expect(saved).toBeUndefined()
-        expect(draft).toMatchObject({ name: 'Swift Small', config: { provider_target_key: 'fixture-router', routing_revision: swift.routing_revision,
+        expect(draft).toMatchObject({ name: 'Swift Small', config: { moderation_enabled: false, provider_target_key: 'fixture-router', routing_revision: swift.routing_revision,
             platform_connection_key: null, roles: { primary: { catalog_model_key: swift.catalog_model_key } } } })
         // The key is not part of what is saved.
         expect(JSON.stringify(draft)).not.toContain('FAKE_PROVIDER_KEY')

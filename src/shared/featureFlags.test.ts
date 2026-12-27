@@ -48,6 +48,5 @@ describe('account permissions', () => {
         expect(ACTIVE_FEATURE_KEYS).not.toContain('workspaces')
         expect(isPageFeatureEnabled('library')).toBe(true)
         expect(isPageFeatureEnabled('character-chat')).toBe(true)
-        expect(isLlmFeatureEnabled('moderation')).toBe(true)
     })
 })

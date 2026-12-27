@@ -46,7 +46,7 @@ describe('the recorded documents', () => {
 
     it('carry what a picker needs without a second request', () => {
         const context = parseAiContext(copy(memberWire))
-        expect(context.activities).toHaveLength(14)
+        expect(context.activities).toHaveLength(13)
         expect(context.policy).toBeUndefined()
         const byFeature = Object.fromEntries(context.activities.map(item => [item.feature, item]))
         expect(new Set(context.activities.flatMap(item => item.effective ? [item.effective.source] : [])))
@@ -66,7 +66,7 @@ describe('the recorded documents', () => {
         expect(Object.keys(context.unfit).length).toBeLessThan(context.models.length)
 
         const root = parseAiContext(copy(rootWire))
-        expect(root.policy?.unserved).toHaveLength(13)
+        expect(root.policy?.unserved).toHaveLength(root.activities.filter(item => !item.effective).length)
         expect(root.policy?.unserved[0]).toEqual({ feature: 'card_generation', code: 'PROVIDER_MODEL_UNAVAILABLE', role: 'primary' })
         expect(root.policy?.feature_profiles.novel).toBeDefined()
     })

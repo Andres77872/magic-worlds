@@ -413,12 +413,22 @@ describe('VoiceSocket', () => {
         const snapshot = { type: 'voice_state_snapshot', state: 'assistant_speaking', status: 'active',
             voice_session_id: 'voice-1', last_segment_seq: 0, last_audio_seq: 1, server_time_ms: 4 }
         next.emitMessage({ ...snapshot, voice_session_id: 'voice-2' })
+        next.emitMessage({ ...snapshot, voice_session_id: undefined, confirmed_segment_seq: 1 })
+        next.emitMessage({ ...snapshot, turn_id: 2, confirmed_segment_seq: 1 })
+        next.emitMessage({ ...snapshot, audio_interrupted: 'true', confirmed_segment_seq: 1 })
         next.emitMessage({ ...snapshot, last_audio_seq: -1 })
+        for (const receipt of [-1, 0.5, '1', null, true, Number.MAX_SAFE_INTEGER + 1]) {
+            next.emitMessage({ ...snapshot, confirmed_segment_seq: receipt })
+        }
         next.emitMessage({ type: 'voice_audio_chunk', voice_session_id: 'voice-1', turn_id: 'turn-2', seq: 3 })
         expect(socket.isResuming).toBe(true)
         expect(socket.sendBargeIn('turn-2')).toBe(false)
-        next.emitMessage(snapshot)
+        next.emitMessage({ ...snapshot, confirmed_segment_seq: 0 })
         expect(socket.isResuming).toBe(false)
+        const ack = { type: 'voice_segment_ack', voice_session_id: 'voice-1', status: 'received', seq: 1 }
+        next.emitMessage({ ...ack, voice_session_id: undefined })
+        next.emitMessage({ ...ack, status: 'unknown' })
+        next.emitMessage({ ...ack, seq: 1.1 })
         await vi.advanceTimersByTimeAsync(16_000)
         expect(onMessage.mock.calls.map(([message]) => message.type)).toEqual(['voice_ready', 'voice_state_snapshot'])
         for (const seq of [3, 2]) next.emitMessage({ type: 'voice_audio_chunk', voice_session_id: 'voice-1', turn_id: 'turn-2', seq })

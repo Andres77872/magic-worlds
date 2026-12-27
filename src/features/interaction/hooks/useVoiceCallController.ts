@@ -461,7 +461,13 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
      * upload's HTTP error. Keep the first (most specific) notice instead of a generic one.
      */
     const setNoticeUnlessShowing = useCallback((next: VoiceCallControllerError) => {
-        if (errorRef.current) return
+        const prior = errorRef.current
+        if (prior) {
+            // HTTP can finish after a generic socket terminal, including when
+            // the detailed voice_error frame was lost during reconnection.
+            if (prior.fatal || next.code !== 'PROVIDER_RATE_LIMITED') return
+            if (prior.code === next.code && prior.retryAfterSeconds !== undefined) return
+        }
         setControllerError(next)
     }, [setControllerError])
 
@@ -696,6 +702,16 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (lifecycleRef.current !== 'connecting' || voiceSessionIdRef.current !== null
             || typeof frame.voice_session_id !== 'string' || !frame.voice_session_id.trim()) return
         clearReadyTimeout()
+        // A server that charges on write could debit unheard packets. Refuse
+        // the pairing before sending any queued microphone segment.
+        if (frame.audio_receipts !== true) {
+            socketRef.current?.end()
+            stopLocalResources()
+            setControllerError({ category: 'conflict', code: 'VOICE_AUDIO_RECEIPTS_REQUIRED',
+                message: 'Voice delivery confirmation is unavailable.', fatal: true })
+            setLifecycle('error')
+            return
+        }
         voiceSessionIdRef.current = frame.voice_session_id
         setVoiceSessionId(frame.voice_session_id)
         setLimits(withCallUsage({ ...frame.limits, credit_usage: undefined }, frame.credit_usage))
@@ -717,7 +733,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         setLifecycle('live')
         void acquireWakeLock()
         startUploads(frame.voice_session_id)
-    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, ownsCall, startUploads, setLifecycle, startCallTimer])
+    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, ownsCall, startUploads, setLifecycle, startCallTimer, setControllerError, stopLocalResources])
 
     const recoverTranscript = useCallback(async (voiceId: string, turn: string | null, finished: boolean) => {
         const api = apiRef.current
@@ -751,11 +767,16 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             if (!current()) return
             const recovered: CallTranscriptSegment[] = []
             for (const message of messages) {
-                if (message.call?.voice_session_id !== voiceId || message.turn_id !== turn
-                    || message.status !== 'completed' || message.role === 'system') continue
+                if (message.call?.voice_session_id !== voiceId || message.turn_id !== turn || message.role === 'system') continue
                 if (message.role === 'assistant' && hasReply) continue
+                const metadata = message.metadata
+                const partial = message.role === 'assistant' && message.status === 'failed'
+                    && metadata?.partial === true && metadata.response_format === 'mw_spoken_v1'
+                if (!partial && message.status !== 'completed') continue
+                const text = partial ? metadata?.response_display_text : message.content
+                if (typeof text !== 'string' || !text.trim()) continue
                 recovered.push({ segment_id: String(message.message_id), seq: message.sequence_no,
-                    role: message.role, turn_id: turn, text: message.content })
+                    role: message.role, turn_id: turn, text, partial, status: partial ? 'failed' : 'completed' })
             }
             if (recovered.length) dispatchTranscript({ type: 'recover', segments: [...segments, ...recovered] })
         } catch {
@@ -813,7 +834,10 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clearBargeIn()
         setTurnPhase(serverTurnActiveRef.current ? 'thinking' : 'none')
         void recoverTranscript(voiceId, turn, finished)
-        uploadsRef.current?.resume(voiceId, identified ? frame.last_segment_seq : undefined)
+        // Older servers with no output cursor may just echo the last attempted
+        // upload. A server receipt is authoritative even without an output turn.
+        const receipt = frame.confirmed_segment_seq ?? (identified ? frame.last_segment_seq : undefined)
+        uploadsRef.current?.resume(voiceId, receipt)
     }, [clearBargeIn, ownsCall, recoverTranscript, setNoticeUnlessShowing, setTurnPhase, stopPlaybackProgress])
 
     const handleSocketStatus = useCallback((status: VoiceSocketStatus) => {
@@ -881,7 +905,18 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         }
         // Chunks of a turn the user already interrupted are dropped by the buffer;
         // they must not resurrect the "speaking" state (or a second barge-in).
-        if (!playbackRef.current?.appendChunk(frame)) return
+        const player = playbackRef.current
+        if (!player?.appendChunk(frame)) return
+        // An accepted out-of-order chunk may still be waiting behind a gap.
+        // Echo only control data, never the audio or any client-side duration.
+        if (typeof frame.receipt_id === 'string' && /^[0-9a-f]{32}$/.test(frame.receipt_id)
+            && frame.turn_id === serverTurnIdRef.current
+            && player.receivedAudioSeq(frame.voice_session_id, frame.turn_id) === frame.seq) {
+            socketRef.current?.acknowledgeAudio({
+                type: 'voice_audio_ack', voice_session_id: frame.voice_session_id,
+                turn_id: frame.turn_id, seq: frame.seq, receipt_id: frame.receipt_id,
+            })
+        }
         if (activeTurnIdRef.current !== frame.turn_id) {
             activeTurnIdRef.current = frame.turn_id
             setActiveTurnId(frame.turn_id)
@@ -904,12 +939,13 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const handleTurnEnd = useCallback((frame: VoiceTurnEndFrame) => {
         if (!ownsCall(frame.voice_session_id)) return
         if (frame.credit_usage) setLimits(current => withCallUsage(current, frame.credit_usage))
-        if (recoveringTurnRef.current === frame.turn_id) {
-            recoveringTurnRef.current = null
-            void recoverTranscript(frame.voice_session_id, frame.turn_id, frame.status === 'completed')
+        const recovering = recoveringTurnRef.current === frame.turn_id
+        if (recovering) recoveringTurnRef.current = null
+        if (recovering || (frame.status === 'failed' && frame.partial)) {
+            void recoverTranscript(frame.voice_session_id, frame.turn_id, frame.status === 'completed' || frame.partial)
         }
         truncateCaption(frame.turn_id, frame.truncated, frame.kept_chars)
-        dispatchTranscript({ type: 'assistant_end', turnId: frame.turn_id, status: frame.status })
+        dispatchTranscript({ type: 'assistant_end', turnId: frame.turn_id, status: frame.status, partial: frame.partial })
         // The end of a turn that was already superseded must not settle the new one.
         if (serverTurnIdRef.current !== null && frame.turn_id !== serverTurnIdRef.current) return
         serverTurnActiveRef.current = false
@@ -951,7 +987,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             retryAfterSeconds: frame.retry_after_seconds,
             fatal: frame.fatal === true || TERMINAL_ERROR_CATEGORIES.has(frame.category) || frame.code === ATTESTATION_REQUIRED_CODE,
         }
-        setControllerError(nextError)
+        if (!nextError.fatal && nextError.code === 'PROVIDER_RATE_LIMITED') {
+            setNoticeUnlessShowing(nextError)
+        } else {
+            setControllerError(nextError)
+        }
         // No retry: the call ends, and the user restarts it after attesting.
         if (frame.code === ATTESTATION_REQUIRED_CODE) void attestationRef.current?.requestAttestation()
         if (nextError.fatal) {
@@ -964,7 +1004,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         serverTurnIdRef.current = null
         clearBargeIn()
         settleTurnPhase()
-    }, [clearBargeIn, ownsCall, setControllerError, setLifecycle, settleTurnPhase, stopLocalResources])
+    }, [setNoticeUnlessShowing, clearBargeIn, ownsCall, setControllerError, setLifecycle, settleTurnPhase, stopLocalResources])
 
     const handleEnded = useCallback((frame: VoiceEndedFrame) => {
         if (!ownsCall(frame.voice_session_id)) return
@@ -1362,7 +1402,9 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [stopLocalResources])
 
     return {
-        state,
+        // Capture can restart after device loss or a silent stream while the
+        // socket is already live again. Only invite speech once it is ready.
+        state: state === 'listening' && capture.status === 'requesting_permission' ? 'requesting_permission' : state,
         socketStatus: socket.socketStatus,
         micStatus: capture.status,
         voiceSessionId,
@@ -1412,6 +1454,7 @@ function buildVoiceStartFrame({ clientCallId, voice, llm }: { clientCallId: stri
             vad: { source: 'audio_worklet', aggressiveness: 'balanced' },
         },
         capabilities: {
+            audio_receipts: true,
             media_source_mp3: canStreamMp3(),
             audio_worklet: audioWorklet,
             media_recorder: false,

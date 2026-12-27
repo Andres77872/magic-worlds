@@ -85,6 +85,7 @@ export function CharacterTranscriptLine({
     speaker: string
     stripMarkup?: boolean
 }) {
+    const { t } = useTranslation()
     return (
         <div className="border-l-2 border-arcane-500/30 py-2 pl-4 text-body text-parchment-100">
             <p>
@@ -93,8 +94,11 @@ export function CharacterTranscriptLine({
                     {speaker}
                 </span>{' '}
                 {lineText(segment.text, stripMarkup)}
+                {(segment.partial || segment.status === 'failed') && (
+                    <span className="ml-1.5 text-caption italic text-parchment-400">{t('call.live.interrupted')}</span>
+                )}
             </p>
-            {segment.audio_url && (
+            {segment.audio_url && !segment.partial && segment.status !== 'failed' && (
                 <SavedTranscriptAudioClip
                     audioUrl={segment.audio_url}
                     speaker={speaker}

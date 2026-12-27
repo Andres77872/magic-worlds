@@ -39,7 +39,7 @@ export interface VoiceVadTuning {
 /** `processorOptions` accepted by the worklet constructor. */
 export interface VoiceVadProcessorOptions extends VoiceVadTuning {
     aggressiveness?: VoiceVadAggressiveness
-    /** Audio (ms) kept from before the speech onset and prepended to the segment. Default 300. */
+    /** Look-back (ms) for soft onsets. Defaults to 300. Only surplus leading silence can be trimmed. */
     preRollMs?: number
     /** Interval (ms) between `level` messages. Default 50. */
     levelIntervalMs?: number

@@ -77,6 +77,8 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [config, setConfig] = useState<LlmProfileConfig | null>(null)
+    // Changing provider clears the model while a new one is picked.
+    const profileReview = useRef(true)
     const [provider, setProviderState] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
@@ -107,6 +109,7 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
         const saved = detail?.current?.config ?? null
         setEditing(detail)
         setName(detail?.name ?? ''); setDescription(detail?.description ?? '')
+        profileReview.current = saved?.moderation_enabled ?? true
         setConfig(saved ? structuredClone(saved) : null)
         setProviderState(saved ? saved.custom_provider ? CUSTOM_PROVIDER : saved.provider_target_key : null)
         filledName.current = ''
@@ -169,7 +172,8 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
                 if (next === provider) return
                 setProviderState(next)
                 // Another provider is another model, and the helper models and custom fields were its own.
-                setConfig(next === CUSTOM_PROVIDER ? customProfileConfig() : null)
+                profileReview.current = config?.moderation_enabled ?? profileReview.current
+                setConfig(next === CUSTOM_PROVIDER ? { ...customProfileConfig(), moderation_enabled: profileReview.current } : null)
                 setPropsInvalid(false); setPropsKey(key => key + 1)
             },
             chooseModel: model => {
@@ -177,7 +181,8 @@ export function useCustomModelEditor(store: ModelContextStore = modelContext): C
                 const sameTarget = config && config.provider_target_key === model.provider_target_key && config.routing_revision === model.routing_revision
                 const roles: LlmProfileConfig['roles'] = { primary: roleFor(model) }
                 if (sameTarget) for (const helper of ['metadata', 'preflight'] as const) if (config.roles[helper]) roles[helper] = config.roles[helper]
-                const next: LlmProfileConfig = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision, platform_connection_key: null, roles }
+                const next: LlmProfileConfig = { provider_target_key: model.provider_target_key, routing_revision: model.routing_revision, platform_connection_key: null, roles,
+                    moderation_enabled: config?.moderation_enabled ?? profileReview.current }
                 if (sameTarget && config.provider_options) next.provider_options = config.provider_options
                 setConfig(next)
                 if (!name.trim() || name === filledName.current) { setName(model.display_name); filledName.current = model.display_name }

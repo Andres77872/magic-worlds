@@ -1913,7 +1913,7 @@ export function InteractionCenterPanel({sessionId: initialSessionId, ensureSessi
                                                 incomplete={{
                                                     reason: unsavedReplyReason(turn),
                                                     detail: item.tail ? (readOnly ? workspaceNotice : inlineError?.message) : undefined,
-                                                    onRetry: item.tail && !readOnly ? handleRetryGeneration : undefined,
+                                                    onRetry: item.tail && !readOnly && !isCallReply(turn) ? handleRetryGeneration : undefined,
                                                     retrying: isLoading || isMutatingTurns || Boolean(inlineError && !inlineError.retryable),
                                                 }}
                                             />

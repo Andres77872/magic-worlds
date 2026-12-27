@@ -122,7 +122,7 @@ export const docsMcp = {
                 body: 'Add cards to a collection, remove them, or move them from one collection to another, up to 200 cards per request. The proposal lists every card that moves. Organizing never edits, deletes, or publishes a card.',
             },
             resourcesCreate: {
-                body: 'Propose a new saved resource from text the app writes, a .md or .txt file you attach in the app, or a public web page imported as Markdown. Each resource holds up to 524,288 characters: longer text is refused, never cut. Review the full text before approving. Saved resources are not linked to a lorebook and inform chats only after you generate their metadata. Apps never edit or delete resources. Files and web pages count against 6 imports per minute per user and client.',
+                body: 'Start with text, attach a .md, .txt or .pdf file in the connected app, or share a public link to a web page or PDF. Magic Worlds converts attached PDFs to Markdown on its server and uses offline OCR for scanned pages when available. Magic LLM sends public links to Jina Reader. Review the full text before approving. Each resource holds up to 524,288 characters. Longer text is rejected in full. Files and links share a limit of 6 imports per minute per user and client. To use the resource in chats, attach it to a lorebook and generate its metadata. Apps never edit or delete resources.',
             },
             changesAccept: {
                 body: 'Off by default. Share an edit tool first. This permission lets each connected app accept its own proposals in this workspace. The app must call accept, then apply on the original edit tool. The status approved means the change still needs saving. Check for committed and a receipt. Each user and client has 10 acceptance attempts per minute.',
@@ -207,8 +207,8 @@ export const docsMcp = {
             },
             collectResources: {
                 title: 'Gather source material as resources',
-                summary: 'Turn research notes, an attached Markdown file or a public wiki page into saved resources you can attach to lorebooks.',
-                prompt: 'In "My library", create a resource called "Port Ashfall history" from the attached port-ashfall.md, and another from https://example.com/wiki/port-ashfall with the triggers "Port Ashfall" and "Tide Guild".',
+                summary: 'Turn research notes, attachments and public links into resources for your lorebooks.',
+                prompt: 'In "My library", create a resource called "Port Ashfall history" from the attached port-ashfall.pdf, and another from https://example.com/wiki/port-ashfall with the triggers "Port Ashfall" and "Tide Guild".',
                 step1: 'In General assistant → Context, enable Read saved resources. Then share Read saved resources and Create resources in MCP connections → Permissions.',
                 step2: 'The app sends each source with a title. Open the proposal in Notifications → Needs approval, select Read the full text and approve it if it is right.',
                 step3: 'The resource appears in Resources. Attach it to a lorebook and generate its metadata when it should inform chats.',
@@ -353,7 +353,7 @@ export const docsMcp = {
                 body: 'Añade cartas a una colección, quítalas o muévelas de una colección a otra, hasta 200 cartas por solicitud. La propuesta enumera las cartas afectadas. Organizar nunca edita, elimina ni publica una carta.',
             },
             resourcesCreate: {
-                body: 'Propón un recurso nuevo a partir de un texto que escriba la app, un archivo .md o .txt que adjuntes en la app o una página web pública importada como Markdown. Cada recurso admite hasta 524.288 caracteres: un texto más largo se rechaza, nunca se recorta. Lee el texto completo antes de aprobar. Los recursos guardados no quedan vinculados a ningún lorebook y solo informan los chats cuando generes sus metadatos. Las apps nunca editan ni eliminan recursos. Los archivos y las páginas web cuentan para el límite de 6 importaciones por minuto de cada usuario y cliente.',
+                body: 'Usa texto, adjunta un archivo .md, .txt o .pdf en la app conectada o comparte el enlace público de una página web o un PDF. Magic Worlds convierte los PDF adjuntos a Markdown en su servidor y usa OCR sin conexión para las páginas escaneadas cuando está disponible. Magic LLM envía los enlaces públicos a Jina Reader. Lee el texto completo antes de aprobar. Si supera los 524.288 caracteres por recurso, se rechaza entero. Los archivos y enlaces comparten el límite de 6 importaciones por minuto por usuario y cliente. Para usar el recurso en los chats, vincúlalo a un lorebook y genera sus metadatos. Las apps nunca editan ni eliminan recursos.',
             },
             changesAccept: {
                 body: 'Está desactivado por defecto. Comparte primero una herramienta de edición. Este permiso permite que cada app conectada acepte sus propias propuestas en este espacio. La app debe llamar a accept y luego a apply en la herramienta de edición original. Un cambio en estado approved aún está sin guardar. El estado committed con recibo confirma el guardado. Cada usuario y cliente dispone de 10 intentos de aprobación por minuto.',
@@ -438,8 +438,8 @@ export const docsMcp = {
             },
             collectResources: {
                 title: 'Reunir material de consulta como recursos',
-                summary: 'Convierte notas de investigación, un archivo Markdown adjunto o una página wiki pública en recursos guardados que puedes adjuntar a tus lorebooks.',
-                prompt: 'En «Mi biblioteca», crea un recurso llamado «Historia de Puerto Ceniza» a partir del archivo adjunto puerto-ceniza.md, y otro desde https://example.com/wiki/puerto-ceniza con los activadores «Puerto Ceniza» y «Gremio de la Marea».',
+                summary: 'Convierte notas de investigación, archivos adjuntos y enlaces públicos en recursos para tus lorebooks.',
+                prompt: 'En «Mi biblioteca», crea un recurso llamado «Historia de Puerto Ceniza» a partir del archivo adjunto puerto-ceniza.pdf, y otro desde https://example.com/wiki/puerto-ceniza con los activadores «Puerto Ceniza» y «Gremio de la Marea».',
                 step1: 'En Asistente general → Contexto, activa Leer recursos guardados. Después comparte Leer recursos guardados y Crear recursos en Conexiones MCP → Permisos.',
                 step2: 'La app envía cada fuente con un título. Abre la propuesta en Notificaciones → Por aprobar, elige Leer el texto completo y apruébala si es correcta.',
                 step3: 'El recurso aparece en Recursos. Adjúntalo a un lorebook y genera sus metadatos cuando deba informar los chats.',

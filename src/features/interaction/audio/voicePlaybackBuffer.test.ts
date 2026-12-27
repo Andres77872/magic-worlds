@@ -170,6 +170,17 @@ describe('VoicePlaybackBuffer', () => {
             buffer.dispose()
         })
 
+        it('does not advance the receipt cursor for empty, malformed or out-of-order data', () => {
+            const buffer = new VoicePlaybackBuffer({ audio: document.createElement('audio'), autoPlay: false })
+            for (const payload of ['', '   ', 'not*base64']) expect(buffer.appendChunk(chunk(1, payload))).toBe(false)
+            expect(buffer.appendChunk(chunk(2, 'Ag=='))).toBe(true)
+            expect(buffer.receivedAudioSeq('voice-1', 'turn-1')).toBe(0)
+            expect(buffer.appendChunk(chunk(1, 'AQ=='))).toBe(true)
+            expect(buffer.receivedAudioSeq('voice-1', 'turn-1')).toBe(2)
+            expect(buffer.receivedAudioSeq('voice-2', 'turn-1')).toBe(0)
+            buffer.dispose()
+        })
+
         it('returns false for stale or duplicate seqs without changing state', () => {
             const buffer = new VoicePlaybackBuffer({ audio: document.createElement('audio'), autoPlay: false })
             buffer.appendChunk(chunk(1, 'AQ=='))

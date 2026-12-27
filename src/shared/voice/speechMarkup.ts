@@ -13,6 +13,22 @@ const INTERJECTIONS = ['laughs', 'sighs', 'gasps', 'inhale', 'exhale', 'humming'
 
 export const SPEECH_MARKUP_V1 = /<#([0-9]+(?:\.[0-9]+)?)#>|(?<!\()\((laughs|sighs|gasps|inhale|exhale|humming)\)(?!\))/g
 
+// Fish performance vocabulary from the call engine. Match only known cues
+// in assistant speech, preserving ordinary brackets, escapes and Markdown links.
+const FISH_CUES = new Set([
+    'happy', 'sad', 'angry', 'scared', 'afraid', 'surprised', 'calm', 'disgusted',
+    'laugh', 'laughs', 'laughing', 'chuckle', 'chuckles', 'sigh', 'sighs', 'sighing',
+    'gasp', 'gasps', 'gasping', 'breath', 'inhale', 'inhales', 'exhale', 'exhales',
+    'pause', 'short pause', 'long pause', 'whisper', 'whispers', 'whispering',
+    'soft', 'softly', 'slow', 'slowly', 'fast', 'quickly', 'forceful', 'emphasis',
+])
+const FISH_CUE = /(?<![\\[])\[([a-z \t]+)\](?!\]|\(|\[|:)/gi
+const FISH_TAIL = /(?<![\\[])\[([a-z \t]*)$/i
+
+function cueName(text: string): string {
+    return text.trim().toLowerCase().replace(/[ \t]+/g, ' ')
+}
+
 /** A removed token's place holder while the surrounding spacing is repaired (a private-use character). */
 const MARK = '\uE000'
 const MARK_RUN = /[ \t]*(?:\uE000[ \t]*)+/g
@@ -42,6 +58,16 @@ export interface StripSpeechMarkupOptions {
 export function stripSpeechMarkupV1(text: string, options: StripSpeechMarkupOptions = {}): string {
     if (!text) return text
     let out = text.replace(SPEECH_MARKUP_V1, MARK)
+    if (out.includes('[')) {
+        out = out.replace(FISH_CUE, (token, name: string) => FISH_CUES.has(cueName(name)) ? MARK : token)
+        if (options.partial) {
+            const tail = FISH_TAIL.exec(out)
+            if (tail) {
+                const prefix = cueName(tail[1])
+                if ([...FISH_CUES].some(name => name.startsWith(prefix))) out = out.slice(0, tail.index) + MARK
+            }
+        }
+    }
     if (out.includes(MARK)) {
         out = out.replace(MARK_RUN, (run: string, offset: number, whole: string) => {
             const before = whole[offset - 1]

@@ -66,6 +66,18 @@ describe('callTurnDisplay', () => {
         expect(segments[0].content).toBe(SPOKEN)
     })
 
+    it('removes Fish cues from call replies without editing user turns or text chat', () => {
+        const content = '[calm] Mira [el puerto].'
+        const metadata = { ...callMetadata(), voice: { tts_provider: 'fish_audio_streaming' } }
+        const original = turn({ content, metadata, segments: [{ ...segments[0], content }] })
+        const reply = callTurnDisplay(original)
+        expect(reply.content).toBe('Mira [el puerto].')
+        expect(reply.segments?.[0].content).toBe(reply.content)
+        expect(original.content).toBe(content)
+        expect(callTurnDisplay(turn({ type: 'user', content, metadata })).content).toBe(content)
+        expect(callTurnDisplay(turn({ content })).content).toBe(content)
+    })
+
     it('strips a call reply without a provider', () => {
         expect(callTurnDisplay(turn({ metadata: { conversation_mode: 'voice_call', voice: {} } })).content).toBe(SHOWN)
     })

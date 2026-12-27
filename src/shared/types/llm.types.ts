@@ -6,7 +6,7 @@ export const LLM_FEATURES = [
     'chat_adventure', 'chat_character', 'chat_group',
     'lorebook_assistant', 'lorebook_extraction',
     'image_prompt', 'theme_song_writer', 'callbot',
-    'app_assistant', 'novel_assistant', 'moderation',
+    'app_assistant', 'novel_assistant',
 ] as const
 export type LlmFeature = typeof LLM_FEATURES[number]
 

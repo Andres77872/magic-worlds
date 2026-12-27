@@ -73,3 +73,25 @@ describe('stripSpeechMarkupV1', () => {
         expect(stripSpeechMarkupV1('Wait (lau')).toBe('Wait (lau')
     })
 })
+
+describe('Fish performance tags in call replies', () => {
+    it.each([
+        ['[happy] ¡Hola!', '¡Hola!'],
+        ['[CALM] Uno [short pause] o [long   pause] dos.', 'Uno o dos.'],
+        ['[whispering] Hola [sighs], viajero. [softly] ¿Todo bien?', 'Hola, viajero. ¿Todo bien?'],
+        ['[laugh] [surprised] Hola. [exhale]', 'Hola.'],
+        ['[nota editorial] [happiness] [a] [42]', '[nota editorial] [happiness] [a] [42]'],
+        ['[happy](https://example.org) y [[calm]]', '[happy](https://example.org) y [[calm]]'],
+    ])('renders %j without hiding literal brackets or link text', (text, shown) => {
+        expect(stripSpeechMarkupV1(text)).toBe(shown)
+        expect(stripSpeechMarkupV1(shown)).toBe(shown)
+    })
+
+    it('hides only a possible unfinished cue while streaming', () => {
+        for (const tail of ['[', '[h', '[hap', '[CALM', '[short pa', '[ long  pau']) {
+            expect(stripSpeechMarkupV1('Hola ' + tail, { partial: true })).toBe('Hola')
+            expect(stripSpeechMarkupV1('Hola ' + tail)).toBe('Hola ' + tail)
+        }
+        expect(stripSpeechMarkupV1('Hola [calmar', { partial: true })).toBe('Hola [calmar')
+    })
+})

@@ -219,22 +219,6 @@
         "source": "user_feature"
       },
       "problem": null
-    },
-    {
-      "feature": "moderation",
-      "name": "Speech moderation",
-      "group": "internal",
-      "user_choice": "none",
-      "pick": {
-        "kind": "inherit"
-      },
-      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
-      "effective": {
-        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
-        "revision_id": "0efac5ae-fba7-4a4f-9a63-4298fa5da0c3",
-        "source": "system_default"
-      },
-      "problem": null
     }
   ],
   "models": [
@@ -370,10 +354,6 @@
       "callbot": {
         "code": "PROFILE_INCOMPATIBLE",
         "role": "primary"
-      },
-      "moderation": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary"
       }
     },
     "09a977bf-1aa6-4890-ae9c-471f6caf3160": {
@@ -400,14 +380,6 @@
         ]
       },
       "theme_song_writer": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary",
-        "missing": [
-          "json",
-          "json_schema"
-        ]
-      },
-      "moderation": {
         "code": "PROFILE_INCOMPATIBLE",
         "role": "primary",
         "missing": [
@@ -468,10 +440,6 @@
       "callbot": {
         "code": "MODEL_CONTEXT_INSUFFICIENT",
         "role": "primary"
-      },
-      "moderation": {
-        "code": "MODEL_CONTEXT_INSUFFICIENT",
-        "role": "primary"
       }
     },
     "f7ab4702-baa7-4067-832f-0b18e4d26f84": {
@@ -483,9 +451,6 @@
       },
       "callbot": {
         "code": "FEATURE_BYOK_DISABLED"
-      },
-      "moderation": {
-        "code": "FEATURE_BYOK_DISABLED"
       }
     },
     "1e8de5f3-f58c-4b01-9bc0-588196a32f07": {
@@ -496,9 +461,6 @@
         "code": "FEATURE_BYOK_DISABLED"
       },
       "callbot": {
-        "code": "FEATURE_BYOK_DISABLED"
-      },
-      "moderation": {
         "code": "FEATURE_BYOK_DISABLED"
       }
     }

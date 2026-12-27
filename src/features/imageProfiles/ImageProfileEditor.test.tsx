@@ -14,6 +14,17 @@ it('saves a valid draft', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
 })
 
+it.each([true, false])('keeps a saved opt-out in the editor (system %s)', systemAdmin => {
+    const change = vi.fn()
+    render(<ImageProfileEditor open mode="edit" systemAdmin={systemAdmin} catalog={imageCatalog}
+        draft={{ ...gptDraft, moderation_enabled: false }} propsKey={0} propsValid busy={false} error={null}
+        onChange={change} onChooseModel={vi.fn()} onPropsValidity={vi.fn()} onSave={vi.fn()} onClose={vi.fn()} />)
+    const review = screen.getByRole('switch', { name: 'Review content for this profile' })
+    expect(review).not.toBeChecked()
+    fireEvent.click(review)
+    expect(change).toHaveBeenCalledWith({ moderation_enabled: true })
+})
+
 it('flags a stored choice the model does not take instead of hiding it', () => {
     renderEditor({ ...gptDraft, settings: { quality: 'ultra' } })
     expect(screen.getByText('This model does not take this value. Pick another one or use the default.')).toBeInTheDocument()

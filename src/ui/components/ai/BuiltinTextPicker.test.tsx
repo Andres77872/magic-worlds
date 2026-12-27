@@ -102,7 +102,7 @@ it('drops an open panel and any late success when the same account signs in agai
     expect(screen.queryByText(/Model changed to/)).toBeNull()
 })
 
-it.each(['image_prompt', 'theme_song_writer', 'moderation'] as const)('keeps %s read-only in the personal surface', feature => {
+it.each(['image_prompt', 'theme_song_writer'] as const)('keeps %s read-only in the personal surface', feature => {
     const choice = connected(readModelChoice(view(), feature))
     render(picker(choice))
     expect(open().queryByRole('listbox')).toBeNull()

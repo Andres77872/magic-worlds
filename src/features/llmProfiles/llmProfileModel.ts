@@ -67,7 +67,7 @@ export function customRole(modelId = '', endpoint: LlmProfileRole['endpoint'] = 
 }
 
 export function customProfileConfig(): LlmProfileConfig {
-    return { provider_target_key: 'custom', routing_revision: 'custom', platform_connection_key: null,
+    return { moderation_enabled: true, provider_target_key: 'custom', routing_revision: 'custom', platform_connection_key: null,
         custom_provider: { protocol: 'openai', base_url: '', endpoint: 'chat_completions' }, roles: { primary: customRole() } }
 }
 
@@ -114,7 +114,8 @@ export function stableJson(value: unknown): string {
 /** Order-independent identity of a configuration; an empty `provider_options` equals none. */
 export function configKey(config: LlmProfileConfig | null | undefined): string {
     if (!config) return ''
-    const { provider_options: options, ...rest } = config
+    const { provider_options: options, ...fields } = config
+    const rest = { ...fields, moderation_enabled: config.moderation_enabled ?? true }
     return JSON.stringify(stable(options && Object.keys(options).length > 0 ? { ...rest, provider_options: options } : rest))
 }
 
@@ -131,7 +132,7 @@ export function withProviderOptions(config: LlmProfileConfig, options: Record<st
 }
 
 // Mirrors magic-worlds-api RESERVED_PROVIDER_OPTIONS (fields owned by the graph or the transport).
-const SERVER_RESERVED = ['model', 'messages', 'stream', 'stream_options', 'tools', 'tool_choice', 'functions', 'function_call',
+const SERVER_RESERVED = ['moderation', 'moderation_enabled', 'model', 'messages', 'stream', 'stream_options', 'tools', 'tool_choice', 'functions', 'function_call',
     'top_k', 'thinking', 'output_config', 'max_output_tokens', 'config', 'extra_data',
     'parallel_tool_calls', 'response_format', 'json_mode', 'json_output', 'max_tokens', 'max_completion_tokens',
     'temperature', 'top_p', 'reasoning_effort', 'reasoning', 'n', 'user', 'engine', 'endpoint', 'api_key',
@@ -142,7 +143,7 @@ const SERVER_RESERVED = ['model', 'messages', 'stream', 'stream_options', 'tools
 export const CLIENT_PRIVATE = ['credentials', 'api_key', 'provider_key', 'secret', 'secret_ref', 'secret_alias',
     'base_url', 'url', 'headers', 'authorization', 'api_info', 'env', 'graph', 'agt', '__proto__', 'constructor']
 const RESERVED_KEYS = new Set([...SERVER_RESERVED, ...CLIENT_PRIVATE])
-const PRIVATE_KEYS = new Set(CLIENT_PRIVATE)
+const PRIVATE_KEYS = new Set([...CLIENT_PRIVATE, 'moderation', 'moderation_enabled'])
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
 export const MAX_PROVIDER_OPTIONS = 16
 export const MAX_PROVIDER_OPTIONS_BYTES = 4096

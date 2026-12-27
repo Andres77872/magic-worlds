@@ -90,13 +90,13 @@ describe('getRoadmapContent', () => {
         expect(ids.indexOf('groupCalls')).toBe(ids.indexOf('calls') + 1)
     })
 
-    it('distinguishes implemented assistant tools from planned moderation work', () => {
+    it('keeps live calibration separate from implemented content checks', () => {
         const roadmap = getRoadmapContent(i18n.getFixedT('en'))
         const assistant = roadmap.initiatives.find((entry) => entry.id === 'appAssistant')
         const safety = roadmap.initiatives.find((entry) => entry.id === 'contentSafety')
         expect(roadmap.items.find((item) => item.id === 'appAssistant')?.initiative).toBe('appAssistant')
         expect(assistant?.phases.map((phase) => phase.status)).toEqual(['done', 'done', 'done', 'planned', 'considering'])
-        expect(safety?.phases.every((phase) => phase.status === 'planned')).toBe(true)
+        expect(safety?.phases.map(phase => phase.status)).toEqual(['done', 'done', 'done', 'done', 'current'])
         expect(safety?.stage).toBe('progress')
     })
 

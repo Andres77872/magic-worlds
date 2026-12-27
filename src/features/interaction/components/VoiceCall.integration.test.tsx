@@ -157,6 +157,7 @@ function capturedSegment(seq = 1): CapturedVoiceSegment {
 function readyFrame() {
     return {
         type: 'voice_ready' as const,
+        audio_receipts: true,
         voice_session_id: 'voice-session-1',
         server_time_ms: 1,
         limits: { max_call_seconds: 600, idle_timeout_seconds: 30, remaining_daily_seconds: 300 },
@@ -224,6 +225,7 @@ describe('Voice call integration proof', () => {
             socketStatus: 'closed',
             start: vi.fn(),
             bargeIn: vi.fn(() => true),
+            acknowledgeAudio: vi.fn(() => true),
             noteSegmentSeq: vi.fn(),
             end: vi.fn(() => true),
             close: vi.fn(),

@@ -18,6 +18,7 @@ export interface LlmProfileRole {
     settings: LlmSettings
 }
 export interface LlmProfileConfig {
+    moderation_enabled?: boolean
     provider_target_key: string
     routing_revision: string
     platform_connection_key: string | null
@@ -108,6 +109,7 @@ export interface LlmCatalogModel {
 }
 export interface LlmConnection { connection_key: string; provider_target_key: string; available: boolean }
 export interface EffectiveLlmProfile {
+    moderation_enabled?: boolean
     project_hash: string
     profile_id: string
     revision_id: string

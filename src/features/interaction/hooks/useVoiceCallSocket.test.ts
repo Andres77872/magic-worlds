@@ -12,6 +12,7 @@ const socketInstances: Array<{
     connect: ReturnType<typeof vi.fn>
     close: ReturnType<typeof vi.fn>
     sendBargeIn: ReturnType<typeof vi.fn>
+    sendFrame: ReturnType<typeof vi.fn>
     noteSegmentSeq: ReturnType<typeof vi.fn>
     end: ReturnType<typeof vi.fn>
 }> = []
@@ -27,6 +28,7 @@ vi.mock('@/infrastructure/api', () => ({
         connect = vi.fn()
         close = vi.fn()
         sendBargeIn = vi.fn(() => true)
+        sendFrame = vi.fn(() => true)
         noteSegmentSeq = vi.fn()
         end = vi.fn(() => true)
 
@@ -213,6 +215,16 @@ describe('useVoiceCallSocket', () => {
         expect(socketInstances[0].noteSegmentSeq).toHaveBeenCalledWith(3)
         expect(socketInstances[0].sendBargeIn).toHaveBeenCalledWith({ type: 'voice_barge_in', reason: 'barge_in' })
         expect(socketInstances[0].sendBargeIn.mock.calls[0][0]).not.toHaveProperty('audio')
+    })
+
+    it('does not queue an old receipt for a replacement socket', () => {
+        const { result, rerender } = renderHook(({ chat }) => useVoiceCallSocket(chat), { initialProps: { chat: 7 } })
+        const receipt = { type: 'voice_audio_ack' as const, voice_session_id: 'voice-1', turn_id: 'turn-1', seq: 1, receipt_id: 'a'.repeat(32) }
+        expect(result.current.acknowledgeAudio(receipt)).toBe(true)
+        expect(socketInstances[0].sendFrame).toHaveBeenCalledExactlyOnceWith(receipt)
+        act(() => result.current.close())
+        rerender({ chat: 8 })
+        expect(socketInstances[1].sendFrame).not.toHaveBeenCalled()
     })
 
     it('forwards the voice_end reason', () => {

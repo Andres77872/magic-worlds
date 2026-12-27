@@ -220,23 +220,6 @@
         "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
         "source": "system_default"
       }
-    },
-    {
-      "feature": "moderation",
-      "name": "Speech moderation",
-      "group": "internal",
-      "user_choice": "none",
-      "pick": {
-        "kind": "inherit"
-      },
-      "recommended_profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
-      "effective": null,
-      "problem": {
-        "code": "PROVIDER_MODEL_UNAVAILABLE",
-        "role": "primary",
-        "profile_id": "4d8ee0db-e601-4942-9474-da3ec0074c0f",
-        "source": "system_default"
-      }
     }
   ],
   "models": [
@@ -338,10 +321,6 @@
       "callbot": {
         "code": "PROFILE_INCOMPATIBLE",
         "role": "primary"
-      },
-      "moderation": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary"
       }
     },
     "09a977bf-1aa6-4890-ae9c-471f6caf3160": {
@@ -368,14 +347,6 @@
         ]
       },
       "theme_song_writer": {
-        "code": "PROFILE_INCOMPATIBLE",
-        "role": "primary",
-        "missing": [
-          "json",
-          "json_schema"
-        ]
-      },
-      "moderation": {
         "code": "PROFILE_INCOMPATIBLE",
         "role": "primary",
         "missing": [
@@ -436,10 +407,6 @@
       "callbot": {
         "code": "MODEL_CONTEXT_INSUFFICIENT",
         "role": "primary"
-      },
-      "moderation": {
-        "code": "MODEL_CONTEXT_INSUFFICIENT",
-        "role": "primary"
       }
     },
     "4d8ee0db-e601-4942-9474-da3ec0074c0f": {
@@ -492,10 +459,6 @@
         "role": "primary"
       },
       "callbot": {
-        "code": "PROVIDER_MODEL_UNAVAILABLE",
-        "role": "primary"
-      },
-      "moderation": {
         "code": "PROVIDER_MODEL_UNAVAILABLE",
         "role": "primary"
       }
@@ -570,11 +533,6 @@
       },
       {
         "feature": "callbot",
-        "code": "PROVIDER_MODEL_UNAVAILABLE",
-        "role": "primary"
-      },
-      {
-        "feature": "moderation",
         "code": "PROVIDER_MODEL_UNAVAILABLE",
         "role": "primary"
       }

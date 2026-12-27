@@ -1,14 +1,17 @@
 import { ApiError, apiService } from '@/infrastructure/api'
 
-export type MarkdownNewImportErrorCode =
+export type MarkdownImportErrorCode =
     | 'invalid-url'
     | 'unsupported-url'
     | 'rate-limited'
     | 'conversion-failed'
+    | 'source-not-found'
+    | 'too-large'
     | 'empty-response'
 
-export interface MarkdownNewImportResult {
+export interface MarkdownImportResult {
     sourceUrl: string
+    title?: string | null
     markdown: string
     rateLimitRemaining?: string | null
 }
@@ -18,13 +21,13 @@ export interface MarkdownResourceIdentity {
     fileName: string
 }
 
-export class MarkdownNewImportError extends Error {
-    code: MarkdownNewImportErrorCode
+export class MarkdownImportError extends Error {
+    code: MarkdownImportErrorCode
     status?: number
 
-    constructor(code: MarkdownNewImportErrorCode, message: string, options: { status?: number } = {}) {
+    constructor(code: MarkdownImportErrorCode, message: string, options: { status?: number } = {}) {
         super(message)
-        this.name = 'MarkdownNewImportError'
+        this.name = 'MarkdownImportError'
         this.code = code
         this.status = options.status
     }
@@ -35,7 +38,7 @@ type MarkdownImporter = typeof apiService.importMarkdownUrl
 export function normalizeMarkdownImportUrl(input: string): string {
     const trimmed = input.trim()
     if (!trimmed) {
-        throw new MarkdownNewImportError('invalid-url', 'Enter a URL to import.')
+        throw new MarkdownImportError('invalid-url', 'Enter a URL to import.')
     }
 
     const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
@@ -46,60 +49,66 @@ export function normalizeMarkdownImportUrl(input: string): string {
     try {
         url = new URL(candidate)
     } catch {
-        throw new MarkdownNewImportError('invalid-url', 'Enter a valid URL.')
+        throw new MarkdownImportError('invalid-url', 'Enter a valid URL.')
     }
 
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        throw new MarkdownNewImportError('unsupported-url', 'Only http and https URLs can be imported.')
+        throw new MarkdownImportError('unsupported-url', 'Only http and https URLs can be imported.')
     }
 
     url.hash = ''
     return url.toString()
 }
 
+function importErrorCode(error: ApiError): MarkdownImportErrorCode {
+    if (error.status === 429) return 'rate-limited'
+    switch (error.code) {
+        case 'source_not_found': return 'source-not-found'
+        case 'response_too_large': return 'too-large'
+        case 'empty_response': return 'empty-response'
+        case 'unsafe_url':
+        case 'invalid_url': return 'invalid-url'
+        default: return 'conversion-failed'
+    }
+}
+
 export async function importMarkdownFromUrl(
     input: string,
     importer: MarkdownImporter = apiService.importMarkdownUrl.bind(apiService),
-): Promise<MarkdownNewImportResult> {
+): Promise<MarkdownImportResult> {
     const sourceUrl = normalizeMarkdownImportUrl(input)
     let response: Awaited<ReturnType<MarkdownImporter>>
     try {
         response = await importer(sourceUrl)
     } catch (error) {
-        if (error instanceof ApiError && error.status === 429) {
-            throw new MarkdownNewImportError(
-                'rate-limited',
-                'markdown.new rate limit reached.',
-                { status: error.status },
-            )
+        if (error instanceof ApiError) {
+            throw new MarkdownImportError(importErrorCode(error), 'URL import failed.', { status: error.status })
         }
-        throw new MarkdownNewImportError(
-            'conversion-failed',
-            'The server could not convert that URL.',
-            { status: error instanceof ApiError ? error.status : undefined },
-        )
+        throw new MarkdownImportError('conversion-failed', 'The server could not convert that URL.')
     }
 
-    const markdown = response.markdown.trim()
-    if (!markdown) {
-        throw new MarkdownNewImportError(
+    const markdown = response.markdown
+    if (!markdown.trim()) {
+        throw new MarkdownImportError(
             'empty-response',
-            'markdown.new returned an empty response.',
+            'No readable text was returned.',
         )
     }
 
     return {
         sourceUrl: response.source_url,
+        title: response.title,
         markdown,
         rateLimitRemaining: response.rate_limit_remaining,
     }
 }
 
-export function deriveMarkdownResourceIdentity(markdown: string, sourceUrl: string): MarkdownResourceIdentity {
+export function deriveMarkdownResourceIdentity(markdown: string, sourceUrl: string, sourceTitle?: string | null): MarkdownResourceIdentity {
     const metadataTitle = markdown.match(/^Title:[ \t]*(.+)$/im)?.[1]
     const firstHeading = markdown.match(/^#\s+(.+)$/m)?.[1]
     const host = hostTitle(sourceUrl)
-    const title = cleanTitle(metadataTitle ?? firstHeading ?? host) || 'Imported resource'
+    const suggested = sourceTitle?.trim().replace(/\.pdf$/i, '') || metadataTitle || firstHeading || host
+    const title = cleanTitle(suggested) || 'Imported resource'
     return {
         title,
         fileName: `${slugifyFileStem(title || host || 'imported-resource')}.md`,
@@ -116,7 +125,7 @@ function hostTitle(sourceUrl: string): string {
 
 function cleanTitle(value: string): string {
     return value
-        .replace(/[*_`#>\[\]()]/g, '')
+        .replace(/[*_`#>[\]()]/g, '')
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 120)

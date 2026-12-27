@@ -474,6 +474,8 @@ export class VoiceSocket {
         if (this.voiceSessionId && 'voice_session_id' in message && message.voice_session_id !== this.voiceSessionId) return true
         if (this.isResuming) {
             if (message.type === 'voice_state_snapshot') {
+                // A missing identity must not clear the reconnect deadline.
+                if (message.voice_session_id !== this.voiceSessionId) return true
                 if (!['active', 'starting'].includes(message.status)) {
                     this.close()
                     this.emitError('internal', 'The call is no longer active.', true, 'VOICE_CONNECTION_LOST')
@@ -481,9 +483,19 @@ export class VoiceSocket {
                 }
                 return !['connecting', 'listening', 'assistant_thinking', 'assistant_speaking'].includes(message.state)
                     || !Number.isSafeInteger(message.last_segment_seq) || message.last_segment_seq < 0
+                    || (message.confirmed_segment_seq !== undefined
+                        && (!Number.isSafeInteger(message.confirmed_segment_seq) || message.confirmed_segment_seq < 0))
+                    || (message.turn_id !== undefined && (typeof message.turn_id !== 'string' || !message.turn_id.trim()))
+                    || [message.audio_interrupted, message.audio_final, message.turn_finished]
+                        .some(flag => flag !== undefined && typeof flag !== 'boolean')
                     || !Number.isSafeInteger(message.last_audio_seq) || message.last_audio_seq < 0
             }
             return message.type !== 'voice_error' && message.type !== 'voice_ended'
+        }
+        if (message.type === 'voice_segment_ack') {
+            return message.voice_session_id !== this.voiceSessionId
+                || !Number.isSafeInteger(message.seq) || message.seq < 1
+                || !['received', 'accepted', 'rejected'].includes(message.status)
         }
         if (message.type === 'voice_assistant_delta') {
             return message.voice_session_id !== this.voiceSessionId || this.cancelledTurns.has(turnKey(message.voice_session_id, message.turn_id))
