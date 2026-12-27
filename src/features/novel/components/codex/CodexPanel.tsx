@@ -16,14 +16,14 @@ import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
  */
 import { isLorebooksFeatureEnabled } from '@/shared/featureFlags'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookMarked, BookOpenText, LayoutGrid, Plus } from 'lucide-react'
+import { ArrowLeft, BookMarked, BookOpenText, LayoutGrid, PanelRightClose, Plus } from 'lucide-react'
 import type { StoryCardKind, StoryContextTrace } from '@/shared'
 import { EmptyState } from '@/ui/components/common/EmptyState'
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog'
 import { ReferenceGroup } from '@/ui/components'
-import { Badge, Callout, Button, Eyebrow, Icon, Select, controlBaseClass, cx } from '@/ui/primitives'
+import { Callout, Button, Icon, IconButton, Select, controlBaseClass, cx } from '@/ui/primitives'
 import type { CodexApi, CodexEntry } from '../../hooks/useCodex'
 import { CodexContextMeter } from './CodexContextMeter'
 import { CodexEntryDrawer } from './CodexEntryDrawer'
@@ -33,8 +33,16 @@ import { CodexLibraryReview } from './CodexLibraryReview'
 import { useCodexLibraryVersions } from '../../hooks/useCodexLibraryVersions'
 import { newerLibraryVersion } from '../../utils/codexLibrary'
 
+export interface CodexPanelHandle {
+    reveal: (id: string) => boolean
+}
+
 export interface CodexPanelProps {
+    ref?: Ref<CodexPanelHandle>
     codex: CodexApi
+    /** In the studio this shelf and its entries share one nonmodal column. */
+    onHide?: () => void
+    visible?: boolean
     /** The story's workspace — the lorebook picker browses it (default: the committed workspace). */
     workspaceId?: string | null
     /** Gate mutations behind login; returns false (and opens the modal) when logged out. */
@@ -56,16 +64,24 @@ export interface CodexScopeControl {
     scene: boolean
 }
 
-export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, contextTrace, scope }: CodexPanelProps) {
+export function CodexPanel({ ref, codex, workspaceId, requireAuth, onOpenCardPicker, contextTrace, scope, onHide, visible = true }: CodexPanelProps) {
     useFeatureFlags()
     const { t } = useTranslation()
     const [lorebookPickerOpen, setLorebookPickerOpen] = useState(false)
     const [editingEntry, setEditingEntry] = useState<CodexEntry | null>(null)
+    useImperativeHandle(ref, () => ({
+        reveal(id) {
+            const entry = codex.resolveEntry(id)
+            if (!entry || codex.busy || codex.pending) return false
+            setEditingEntry(entry)
+            return true
+        },
+    }), [codex])
     const [pendingRemove, setPendingRemove] = useState<CodexEntry | null>(null)
     const [operationFailed,setOperationFailed]=useState(false)
     const [filter, setFilter] = useState('')
     const [reviewing, setReviewing] = useState<string | null>(null)
-    const libraryVersions = useCodexLibraryVersions(codex.storyId, codex.contextRevision, workspaceId)
+    const libraryVersions = useCodexLibraryVersions(visible ? codex.storyId : null, codex.contextRevision, workspaceId)
     const libraryVersion = (entry: CodexEntry) => libraryVersions.changed.has(entry.id) ? 'changed' as const : newerLibraryVersion(entry.ref.snapshot, libraryVersions.versions.get(entry.id))
     const reviewed = reviewing ? codex.resolveEntry(reviewing) ?? null : null
     const reviewedScope = codex.referenceEntries.find((row) => row.id === reviewing)
@@ -88,115 +104,118 @@ export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, 
 
     return (
         <aside
-            className="flex min-h-0 flex-col border-t border-parchment-50/10 bg-ink-900/35 lg:border-l lg:border-t-0"
+            className={cx('flex min-h-0 flex-col', onHide && 'h-full')}
             aria-label={t('novelEditor.codex.title')}
             data-testid="codex-panel"
         >
-            <div className="flex items-center gap-2 px-3 py-2.5">
-                <Eyebrow tone="muted">{t('novelEditor.codex.title')}</Eyebrow>
-                <Badge tone="neutral">{codex.entries.length}</Badge>
-                <span className="ml-auto">{addMenu}</span>
-            </div>
-
-            {/* The scope belongs with the shelf it filters, not in a toolbar above the manuscript. */}
-            {scope && (
-                <div className="flex items-center gap-2 px-3 pb-2">
-                    <span className="shrink-0 font-ui text-caption text-parchment-400" aria-hidden="true">{t('novelEditor.codex.scope')}</span>
-                    <Select
-                        size="sm"
-                        className="min-w-0 flex-1"
-                        aria-label={t('novelEditor.structure.codexScope')}
-                        value={scope.value}
-                        onChange={(value) => scope.onChange(value as CodexScope)}
-                        options={[
-                            { value: 'novel', label: t('novelEditor.structure.scopes.novel') },
-                            { value: 'chapter', label: t('novelEditor.structure.scopes.chapter'), disabled: !scope.chapter },
-                            { value: 'scene', label: t('novelEditor.structure.scopes.scene'), disabled: !scope.scene },
-                        ]}
-                    />
+            {onHide && <div className="writing-panel-head">
+                {editingEntry && <IconButton size="sm" label={t('novelWriting.write.backCodex')}
+                    disabled={codex.busy} onClick={() => setEditingEntry(null)}><Icon icon={ArrowLeft} size={16} /></IconButton>}
+                <h2 className="min-w-0 flex-1 truncate text-body font-semibold" title={editingEntry?.label}>
+                    {editingEntry?.label ?? t('novelWriting.write.codex')}
+                </h2>
+                {!editingEntry && addMenu}
+                <IconButton size="sm" label={t('novelWriting.write.hideCodex')} onMouseDown={event=>event.preventDefault()} onClick={onHide}>
+                    <Icon icon={PanelRightClose} size={17}/>
+                </IconButton>
+            </div>}
+            <div hidden={Boolean(onHide && editingEntry)} className={onHide ? 'writing-panel-body writing-shelf' : 'flex min-h-0 flex-1 flex-col gap-2'}>
+                <div className="flex items-center gap-3">
+                    {scope && <>
+                        <span className="shrink-0 font-ui text-label text-fg-muted" aria-hidden="true">{t('novelEditor.codex.scope')}</span>
+                        <Select
+                            size="sm"
+                            className="min-w-0 flex-1"
+                            aria-label={t('novelEditor.structure.codexScope')}
+                            value={scope.value}
+                            onChange={(value) => scope.onChange(value as CodexScope)}
+                            options={[
+                                { value: 'novel', label: t('novelEditor.structure.scopes.novel') },
+                                { value: 'chapter', label: t('novelEditor.structure.scopes.chapter'), disabled: !scope.chapter },
+                                { value: 'scene', label: t('novelEditor.structure.scopes.scene'), disabled: !scope.scene },
+                            ]}
+                        />
+                    </>}
+                    {!onHide && <span className="ml-auto">{addMenu}</span>}
                 </div>
-            )}
 
-            <div className="px-3 pb-2">
-                <CodexContextMeter
+                {codex.entries.length > 0 && (
+                    <div className="pb-2">
+                        <input
+                            type="search"
+                            value={filter}
+                            onChange={(event) => setFilter(event.target.value)}
+                            placeholder={t('novelEditor.codex.filterPlaceholder')}
+                            aria-label={t('novelEditor.codex.filterPlaceholder')}
+                            className={cx(controlBaseClass, 'h-8 px-2.5 text-label')}
+                            data-testid="codex-filter"
+                        />
+                    </div>
+                )}
+
+                <div className={cx('flex flex-col gap-3 pb-3', onHide ? 'flex-auto' : 'min-h-0 flex-1 overflow-y-auto')}>
+                    {groups.length === 0&&!query ? (
+                        <EmptyState
+                            icon={<Icon icon={BookOpenText} size={32} />}
+                            message={t('novelEditor.codex.emptyTitle')}
+                            secondaryText={t('novelEditor.codex.emptyDescription')}
+                        />
+                    ) : noMatches ? (
+                        <p className="m-0 py-6 text-center font-ui text-xs text-parchment-400" data-testid="codex-no-matches">
+                            {t('novelEditor.codex.noMatches')}
+                        </p>
+                    ) : (
+                        groups.map((group) => (
+                            <ReferenceGroup
+                                key={group.kind}
+                                flush
+                                label={t(group.labelKey)}
+                                tone={groupTone(group.kind)}
+                                count={group.entries.length}
+                            >
+                                <div className="flex flex-col gap-1">
+                                    {group.entries.map((entry) => (
+                                        <CodexEntryRow
+                                            key={entry.id}
+                                            entry={entry}
+                                            disabled={codex.busy || blocked}
+                                            onToggle={(target) => {
+                                                if (!readOnly && requireAuth()) void codex.toggleEntry(target).catch(()=>setOperationFailed(true))
+                                            }}
+                                            onEdit={setEditingEntry}
+                                            onRemove={setPendingRemove}
+                                            libraryVersion={libraryVersion(entry)}
+                                            onReviewLibrary={(target) => setReviewing(target.id)}
+                                        />
+                                    ))}
+                                </div>
+                            </ReferenceGroup>
+                        ))
+                    )}
+                </div>
+
+                {codex.pending&&<Callout tone="warning" role="status" className="m-3">
+                    <p>{t('novelEditor.structure.codexPending')}</p>
+                    <Button variant="secondary" size="sm" disabled={codex.busy||!codex.canRetry} onClick={()=>void codex.retry().catch(()=>setOperationFailed(true))}>{t('novelEditor.save.retry')}</Button>
+                    {codex.storageFailed&&<p>{t('novelEditor.recovery.storageFailed')}</p>}
+                </Callout>}
+                {(operationFailed||codex.error)&&<Callout tone="warning" role="alert" className="m-3">{t('novelEditor.structure.'+(codex.error??'failed'))}</Callout>}
+                {codex.removedEntries.length>0&&<section className="space-y-2 border-t border-line p-3">
+                    <h3 className="font-ui text-label text-parchment-300">{t('novelEditor.structure.removed')}</h3>
+                    <p className="text-caption text-parchment-400">{t('novelEditor.structure.removedHelp')}</p>
+                    {codex.removedEntries.map((entry)=><div key={entry.id} className="flex flex-wrap items-center gap-2">
+                        <Button variant="ghost" size="sm" onClick={()=>setEditingEntry(entry)}>{entry.label}</Button>
+                        <Button variant="secondary" size="sm" disabled={blocked||codex.busy} onClick={()=>{if(requireAuth())void codex.restoreEntry(entry).catch(()=>setOperationFailed(true))}}>{t('novelEditor.structure.restoreEntry',{title:entry.label})}</Button>
+                    </div>)}
+                </section>}
+                {codex.entries.length > 0 && <CodexContextMeter
+                    inShelf={Boolean(onHide)}
                     enabledCount={codex.entries.filter((entry) => entry.enabled).length}
                     totalCount={codex.entries.length}
                     estimatedTokens={contextTrace ? contextTrace.totalEstimatedTokens : null}
                     sceneCount={contextTrace ? contextTrace.scenes.length : null}
-                />
+                />}
             </div>
-
-            {codex.entries.length > 0 && (
-                <div className="px-3 pb-2">
-                    <input
-                        type="search"
-                        value={filter}
-                        onChange={(event) => setFilter(event.target.value)}
-                        placeholder={t('novelEditor.codex.filterPlaceholder')}
-                        aria-label={t('novelEditor.codex.filterPlaceholder')}
-                        className={cx(controlBaseClass, 'h-8 px-2.5 text-label')}
-                        data-testid="codex-filter"
-                    />
-                </div>
-            )}
-
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3">
-                {groups.length === 0&&!query ? (
-                    <EmptyState
-                        icon={<Icon icon={BookOpenText} size={32} />}
-                        message={t('novelEditor.codex.emptyTitle')}
-                        secondaryText={t('novelEditor.codex.emptyDescription')}
-                    >
-                        <div className="flex justify-center">{addMenu}</div>
-                    </EmptyState>
-                ) : noMatches ? (
-                    <p className="m-0 py-6 text-center font-ui text-xs text-parchment-400" data-testid="codex-no-matches">
-                        {t('novelEditor.codex.noMatches')}
-                    </p>
-                ) : (
-                    groups.map((group) => (
-                        <ReferenceGroup
-                            key={group.kind}
-                            flush
-                            label={t(group.labelKey)}
-                            tone={groupTone(group.kind)}
-                            count={group.entries.length}
-                        >
-                            <div className="flex flex-col gap-1">
-                                {group.entries.map((entry) => (
-                                    <CodexEntryRow
-                                        key={entry.id}
-                                        entry={entry}
-                                        disabled={codex.busy || blocked}
-                                        onToggle={(target) => {
-                                            if (!readOnly && requireAuth()) void codex.toggleEntry(target).catch(()=>setOperationFailed(true))
-                                        }}
-                                        onEdit={setEditingEntry}
-                                        onRemove={setPendingRemove}
-                                        libraryVersion={libraryVersion(entry)}
-                                        onReviewLibrary={(target) => setReviewing(target.id)}
-                                    />
-                                ))}
-                            </div>
-                        </ReferenceGroup>
-                    ))
-                )}
-            </div>
-
-            {codex.pending&&<Callout tone="warning" role="status" className="m-3">
-                <p>{t('novelEditor.structure.codexPending')}</p>
-                <Button variant="secondary" size="sm" disabled={codex.busy||!codex.canRetry} onClick={()=>void codex.retry().catch(()=>setOperationFailed(true))}>{t('novelEditor.save.retry')}</Button>
-                {codex.storageFailed&&<p>{t('novelEditor.recovery.storageFailed')}</p>}
-            </Callout>}
-            {(operationFailed||codex.error)&&<Callout tone="warning" role="alert" className="m-3">{t('novelEditor.structure.'+(codex.error??'failed'))}</Callout>}
-            {codex.removedEntries.length>0&&<section className="space-y-2 border-t border-line p-3">
-                <h3 className="font-ui text-label text-parchment-300">{t('novelEditor.structure.removed')}</h3>
-                <p className="text-caption text-parchment-400">{t('novelEditor.structure.removedHelp')}</p>
-                {codex.removedEntries.map((entry)=><div key={entry.id} className="flex flex-wrap items-center gap-2">
-                    <Button variant="ghost" size="sm" onClick={()=>setEditingEntry(entry)}>{entry.label}</Button>
-                    <Button variant="secondary" size="sm" disabled={blocked||codex.busy} onClick={()=>{if(requireAuth())void codex.restoreEntry(entry).catch(()=>setOperationFailed(true))}}>{t('novelEditor.structure.restoreEntry',{title:entry.label})}</Button>
-                </div>)}
-            </section>}
             {isLorebooksFeatureEnabled() && <CodexLorebookPickerDrawer
                 open={lorebookPickerOpen}
                 workspaceId={workspaceId}
@@ -207,6 +226,7 @@ export function CodexPanel({ codex, workspaceId, requireAuth, onOpenCardPicker, 
                 onClone={codex.cloneLorebookEntries}
             />}
             <CodexEntryDrawer
+                docked={Boolean(onHide)}
                 visibilityOptions={codex.visibilityOptions}
                 workspaceId={workspaceId}
                 entry={editingEntry?(codex.resolveEntry(editingEntry.id)??editingEntry):null}

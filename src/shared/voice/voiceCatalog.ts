@@ -49,6 +49,7 @@ function language(value: unknown, provider: import('@/shared/types').VoiceProvid
         accent: text(wire.accent),
         accepted_models: tiers(wire.accepted_models),
         model_ids: strings(wire.model_ids).filter(id => isSpeechModel(provider, id)),
+        ...(provider === 'fish_audio' && isSpeechModel('fish_audio', wire.sample_model_id) ? { sample_model_id: wire.sample_model_id } : {}),
         sample_url: typeof wire.sample_url === 'string' ? wire.sample_url : '',
     }
 }

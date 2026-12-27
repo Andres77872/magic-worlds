@@ -622,7 +622,7 @@ export interface VoiceDesignSaveRequest {
  * The four aliases the console knows (R0), widened so a model listed only by
  * `GET /admin/voices/test/models` (A4) is still selectable (R1-FE-06).
  */
-export type LabModelAlias = 'el_v4' | 'fish_drama_3' | (string & {})
+export type LabModelAlias = 'el_v4' | 'fish_s3_pro' | 'fish_drama_3' | 'fish_s2_1_pro' | (string & {})
 export type LabMarkupMode = 'app' | 'native'
 export type LabTextNormalization = 'auto' | 'on' | 'off'
 

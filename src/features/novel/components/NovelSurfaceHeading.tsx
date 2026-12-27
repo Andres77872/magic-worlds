@@ -1,26 +1,31 @@
-/** The heading of a Plan or Review surface, with the way back to the manuscript. */
-
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PenLine } from 'lucide-react'
-import { Button, Eyebrow, Icon } from '@/ui/primitives'
+import { ArrowLeft } from 'lucide-react'
+import { Button, Icon } from '@/ui/primitives'
 
-export function NovelSurfaceHeading({ id, title, eyebrow, icon, onBack }: {
-    id: string; title: string; eyebrow: string; icon: ReactNode; onBack: () => void
+export function NovelSurfaceHeading({
+    id,
+    title,
+    actions,
+    onBack,
+}: {
+    id: string
+    title: string
+    actions?: ReactNode
+    onBack: () => void
 }) {
     const { t } = useTranslation()
     return (
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-parchment-50/10 pb-3">
-            <div className="flex min-w-0 items-start gap-3">
-                <span aria-hidden="true" className="mt-1 text-ember-400">{icon}</span>
-                <div className="min-w-0">
-                    <Eyebrow>{eyebrow}</Eyebrow>
-                    <h2 id={id} className="font-display text-h3 font-semibold text-parchment-50">{title}</h2>
-                </div>
+        <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+            <h2 id={id} className="min-w-0 font-display text-h1 font-semibold leading-tight text-fg">
+                {title}
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="ghost" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={onBack}>
+                    {t('novelEditor.surfaces.backToWrite')}
+                </Button>
+                {actions}
             </div>
-            <Button size="sm" variant="secondary" iconLeft={<Icon icon={PenLine} size={16} />} onClick={onBack}>
-                {t('novelEditor.surfaces.backToWrite')}
-            </Button>
-        </div>
+        </header>
     )
 }

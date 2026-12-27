@@ -1,274 +1,537 @@
-/**
- * BeatComposer — the one place you tell the AI what to do.
- *
- * Reached from "/" → Beat, from ⌘⏎ at the caret, and from the selection
- * toolbar's Beat. It is an INPUT surface only: the generated prose is written
- * straight into the manuscript and reviewed there, so nothing is ever previewed
- * here.
- *
- * It opens as one instruction box. Length and the context readout fold away
- * behind a disclosure, because on nine openings out of ten the only thing a
- * writer wants is to type a sentence and hit Enter — but the collapsed toggle
- * still names the current length, so folding hides the controls, never the
- * state.
- *
- * The instruction lives in React state rather than in the document — see
- * useBeatComposer for why that matters. Enter writes, Shift+Enter is a newline,
- * Escape cancels.
- */
-
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
-import { Button, Chip, Icon } from '@/ui/primitives'
-import type { BeatLength } from '../types'
-import { BEAT_PROMPT_MAX } from '../hooks/useBeatComposer'
+import {
+    ArrowDownToLine,
+    ArrowRight,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    History,
+    RotateCcw,
+    SlidersHorizontal,
+    Sparkles,
+    Square,
+    Trash2,
+    X,
+} from 'lucide-react'
+import { Button, Callout, Icon, IconButton, Popover } from '@/ui/primitives'
+import { BEAT_LENGTHS, BEAT_TEXT_MAX, documentSignature } from '@/shared/storyDocument'
+import type { StoryGeneration } from '@/shared'
+import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
+import { plainTextWordCount } from '../../utils/novelUtils'
+import { WritingContext, useWriting } from '../WritingContext'
+import { beatOffset, findBeat, focusBelow, insertAfterBeat } from '../extensions/aiBeat'
+import { beatInstruction, reusedInstruction } from '../beatInstruction'
+import { captureDocument } from '../manuscript'
 
-interface BeatComposerProps {
-    submitDisabled?: boolean
-    anchor: { left: number; top: number; caretTop: number }
-    /** The editor's scrollport — the composer flips above the caret inside it. */
-    containerRef: RefObject<HTMLElement | null>
-    instruction: string
-    length: BeatLength
-    /** Where the prose will land, in words: "after “…he agreed.”" or the selection. */
-    contextLine: string
-    /** Enabled codex entries — the same count the codex panel reports. */
-    contextCount: number
-    /** Changes the placeholder: a beat on a passage is not a continuation. */
-    targetsSelection: boolean
-    optionsOpen: boolean
-    onToggleOptions: () => void
-    onInstructionChange: (value: string) => void
-    onLengthChange: (value: BeatLength) => void
-    onSubmit: () => void
-    onCancel: () => void
+type Suggestion = {
+    text: string
+    generation?: StoryGeneration
+    base?: string
+    partial?: boolean
+    fromHistory?: boolean
+}
+type Stage = 'waiting' | 'status' | 'saving'
+
+/** This view owns only the instruction and an uncommitted suggestion. The
+ * paragraphs below the node are exclusively the author's, even on retry. */
+export function BeatComposer(props: NodeViewProps) {
+    const session = useContext(WritingContext)
+    // The same stored document can be inspected on other surfaces, including
+    // device copies and author variants. Those have no live generation target.
+    if (!session) {
+        const { prompt, instruction } = props.node.attrs
+        return (
+            <NodeViewWrapper contentEditable={false} className="writing-direction text-fg-muted">
+                {instruction && instruction !== prompt ? (
+                    <details>
+                        <summary className="cursor-pointer">{prompt}</summary>
+                        <p className="whitespace-pre-wrap">{instruction}</p>
+                    </details>
+                ) : (
+                    prompt
+                )}
+            </NodeViewWrapper>
+        )
+    }
+    return <LiveBeat {...props} />
 }
 
-const LENGTHS: readonly BeatLength[] = ['short', 'medium', 'long']
-
-/** Roughly eight lines of the composer's own type before it starts scrolling. */
-const MAX_TEXTAREA_HEIGHT = 176
-
-export function BeatComposer({
-    submitDisabled = false,
-    anchor,
-    containerRef,
-    instruction,
-    length,
-    contextLine,
-    contextCount,
-    targetsSelection,
-    optionsOpen,
-    onToggleOptions,
-    onInstructionChange,
-    onLengthChange,
-    onSubmit,
-    onCancel,
-}: BeatComposerProps) {
+function LiveBeat({ editor, node, updateAttributes, deleteNode }: NodeViewProps) {
     const { t } = useTranslation()
-    const rootRef = useRef<HTMLDivElement | null>(null)
-    const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-    const optionsRef = useRef<HTMLDivElement | null>(null)
-    const optionsId = useId()
-    // Was the disclosure already open when this composer mounted? If so it was
-    // restored from storage, not opened by the writer, and focus belongs in the
-    // instruction box.
-    const wasOpen = useRef(optionsOpen)
-
+    const b = (key: string) => t('novelWriting.beat.' + key)
+    const {
+        draft,
+        story,
+        studio,
+        openHistory,
+        working,
+        setWorking,
+        generate: requestProse,
+        discard,
+        accepted,
+        rejected,
+        plannedBeats,
+    } = useWriting()
+    const id = String(node.attrs.nodeId)
+    const prompt = String(node.attrs.prompt)
+    const length = node.attrs.length || 'medium'
+    const direction = useRef<HTMLTextAreaElement>(null)
+    const settings = useRef<HTMLButtonElement>(null)
+    const [menu, setMenu] = useState(false)
+    const [folded, setFolded] = useState(false)
+    const [suggestion, show] = useState<Suggestion>()
+    const [stage, setStage] = useState<Stage>()
+    const [error, setError] = useState('')
+    const request = useRef<AbortController | null>(null)
+    const savedBeforeRetry = useRef<Suggestion | undefined>(undefined)
+    const owner = useRef(false)
+    const disabled = studio.readOnly || !editor.isEditable
+    const sceneId = draft.sceneId
+    const latest = typeof node.attrs.generationId === 'string' ? node.attrs.generationId : undefined
+    const changed = Boolean(
+        suggestion?.generation &&
+        (suggestion.generation.baseRevision !== draft.getRevision() ||
+            (suggestion.base && suggestion.base !== documentSignature(draft.document))),
+    )
+    const copy = changed || suggestion?.partial || suggestion?.fromHistory
+    const busy = Boolean(stage)
     useEffect(() => {
-        const node = textareaRef.current
-        if (!node) return
-        node.focus()
-        // Caret to the end so a prefilled instruction can be extended, not retyped.
-        node.setSelectionRange(node.value.length, node.value.length)
-    }, [])
-
-    // Land in what you just revealed. Only on a real transition: on mount the
-    // disclosure may already be open from storage, and stealing focus from the
-    // instruction box then would be a trap of its own.
-    useEffect(() => {
-        if (optionsOpen && !wasOpen.current) {
-            optionsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+        owner.current = true
+        return () => {
+            owner.current = false
+            if (request.current) {
+                request.current.abort()
+                setWorking(null)
+            }
+            request.current = null
         }
-        wasOpen.current = optionsOpen
-    }, [optionsOpen])
-
-    // Grow with the instruction instead of scrolling three lines of it. Written
-    // straight to the node: a measured height in state would re-render on every
-    // keystroke to tell React something it cannot compute anyway.
-    const autoGrow = useCallback(() => {
-        const node = textareaRef.current
-        if (!node || !node.scrollHeight) return
-        node.style.height = 'auto'
-        node.style.height = `${Math.min(node.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
-    }, [])
-
-    // Expanding the options, or a long instruction, can push the composer past
-    // the bottom of the scrollport. Flip it above the caret when that happens,
-    // clamped to the top of the visible band — falling back to the position we
-    // already know overflows would teleport the box the writer is typing in.
-    // `left` is re-clamped too: it was measured against the scrollport when the
-    // composer opened, and a narrower one would otherwise push the right edge
-    // out and grow the horizontal scrollbar popoverAnchor exists to prevent.
-    const place = useCallback(() => {
-        const node = rootRef.current
-        const container = containerRef.current
-        if (!node || !container) return
-        const height = node.offsetHeight
-        if (!height) return
-        const above = anchor.caretTop - height - 6
-        const overflows = anchor.top + height > container.scrollTop + container.clientHeight
-        node.style.top = `${overflows ? Math.max(above, container.scrollTop) : anchor.top}px`
-        node.style.left = `${Math.min(anchor.left, Math.max(8, container.clientWidth - node.offsetWidth - 8))}px`
-    }, [anchor.caretTop, anchor.left, anchor.top, containerRef])
-
+    }, [setWorking])
     useLayoutEffect(() => {
-        autoGrow()
-        place()
-    }, [autoGrow, instruction, optionsOpen, place])
+        const field = direction.current
+        if (!field) return
+        const size = () => {
+            field.style.height = 'auto'
+            field.style.height = field.scrollHeight + 'px'
+        }
+        size()
+        const observer = new ResizeObserver((entries) => {
+            if (entries[0]?.contentRect.width) size()
+        })
+        observer.observe(field)
+        return () => observer.disconnect()
+    }, [prompt, folded])
 
-    // The anchor is frozen in content coordinates, so scrolling slides the
-    // visible band under a composer that cannot otherwise re-decide whether to
-    // flip; a resize changes both the left clamp and how the instruction wraps.
-    useEffect(() => {
-        const container = containerRef.current
-        const onResize = () => {
-            autoGrow()
-            place()
+    function changePrompt(next: string) {
+        setError(next.length > BEAT_TEXT_MAX ? t('novelWriting.beat.lengthError', { count: BEAT_TEXT_MAX }) : '')
+        // Keep the author's text on screen. The canonical document validator
+        // prevents an over-limit direction from being sent or silently clipped.
+        updateAttributes({ prompt: next, instruction: null })
+    }
+    function stop() {
+        if (stage === 'saving') return
+        request.current?.abort()
+    }
+    function dismiss() {
+        if (busy) return
+        const current = suggestion
+        if (current?.generation && !current.fromHistory && current.generation.status === 'candidate') {
+            const generationId = current.generation.id
+            void discard(story.id, generationId)
+                .then(() => {
+                    if (owner.current) rejected(generationId)
+                })
+                .catch(() => {
+                    if (owner.current) setError(b('notSaved'))
+                })
         }
-        container?.addEventListener('scroll', place, { passive: true })
-        window.addEventListener('resize', onResize)
-        return () => {
-            container?.removeEventListener('scroll', place)
-            window.removeEventListener('resize', onResize)
-        }
-    }, [autoGrow, containerRef, place])
+        show(savedBeforeRetry.current)
+        savedBeforeRetry.current = undefined
+        setError('')
+        direction.current?.focus({ preventScroll: true })
+    }
 
-    // Escape and an outside click dismiss it wherever focus happens to be —
-    // clicking a length chip or the disclosure moves focus out of the textarea,
-    // and a composer that can only be closed from one control is a trap.
-    useEffect(() => {
-        const onPointer = (event: MouseEvent) => {
-            if (!rootRef.current?.contains(event.target as Node)) onCancel()
-        }
-        const onKey = (event: globalThis.KeyboardEvent) => {
-            if (event.key !== 'Escape') return
-            event.preventDefault()
-            onCancel()
-        }
-        // Capture: the editor's own handlers must not swallow the click first.
-        document.addEventListener('mousedown', onPointer, true)
-        document.addEventListener('keydown', onKey)
-        return () => {
-            document.removeEventListener('mousedown', onPointer, true)
-            document.removeEventListener('keydown', onKey)
-        }
-    }, [onCancel])
-
-    const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Escape') {
-            event.preventDefault()
-            onCancel()
+    async function generate() {
+        if (disabled || !draft.online || working || request.current || !sceneId || !studio.workspace.isCurrent()) return
+        const instruction = beatInstruction(prompt, length, t)
+        if (prompt.length > BEAT_TEXT_MAX) {
+            setError(t('novelWriting.beat.lengthError', { count: BEAT_TEXT_MAX }))
             return
         }
-        if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault()
-            if (!submitDisabled) onSubmit()
+        const abort = new AbortController()
+        request.current = abort
+        const live = () =>
+            owner.current && request.current === abort && studio.workspace.isCurrent() && !editor.isDestroyed
+        const prior = suggestion
+        setWorking(id)
+        setStage('waiting')
+        setError('')
+        let received = ''
+        try {
+            if (!(await draft.flush())) {
+                if (live()) setError(b('warning'))
+                return
+            }
+            if (!live() || abort.signal.aborted) return
+            const baseRevision = await draft.getSettledSceneRevision(story.id, sceneId)
+            const pos = findBeat(editor, id)
+            if (baseRevision === null || pos === undefined || !live() || abort.signal.aborted) return
+            const cursorOffset = beatOffset(editor, pos)
+            if (cursorOffset < 0) {
+                setError(b('warning'))
+                return
+            }
+            const base = documentSignature(captureDocument(editor))
+            setStage('status')
+            const generation = await requestProse(
+                {
+                    cursorOffset,
+                    command: prompt.trim() ? 'custom' : 'continue',
+                    instruction,
+                    prompt,
+                },
+                {
+                    signal: abort.signal,
+                    onEvent: (event) => {
+                        if (event.type !== 'delta' || !live() || abort.signal.aborted) return
+                        received += event.delta
+                        show({ text: received })
+                    },
+                },
+            )
+            if (!live()) return
+            if (!generation.output.trim()) throw new Error('Empty generation')
+            savedBeforeRetry.current = undefined
+            show({ text: generation.output, generation, base })
+        } catch (failure) {
+            if (!live()) return
+            if (received) savedBeforeRetry.current = prior
+            show(received ? { text: received, partial: true } : prior)
+            if (!abort.signal.aborted) setError(llmRecoveryMessage(failure, t) ?? b('failed'))
+        } finally {
+            if (request.current === abort) {
+                request.current = null
+                if (owner.current) {
+                    setWorking(null)
+                    setStage(undefined)
+                }
+            }
         }
     }
 
+    async function accept() {
+        if (!suggestion?.text.trim() || disabled || working || !sceneId || !studio.workspace.isCurrent()) return
+        setWorking(id)
+        setStage('saving')
+        setError('')
+        try {
+            const gen = suggestion.generation
+            const revision = await draft.getSettledSceneRevision(story.id, sceneId)
+            if (revision === null || !owner.current || editor.isDestroyed) {
+                if (owner.current) setError(b('warning'))
+                return
+            }
+            // A stale suggestion can be pasted explicitly, never accepted as a
+            // replacement for an earlier revision or for any past insertion.
+            if (
+                !copy &&
+                (!gen ||
+                    gen.baseRevision !== revision ||
+                    suggestion.base !== documentSignature(captureDocument(editor)))
+            ) {
+                setError(b('changed'))
+                show({ ...suggestion, fromHistory: true })
+                return
+            }
+            if (!insertAfterBeat(editor, id, suggestion.text, gen?.id)) {
+                setError(t('novelWriting.write.invalid'))
+                return
+            }
+            // Dispatch updates the draft synchronously. From here, failed or
+            // interrupted saves belong to the existing draft recovery flow.
+            show(undefined)
+            savedBeforeRetry.current = undefined
+            const ok = copy || !gen ? await draft.flush() : await draft.acceptGeneration(gen.id)
+            if (ok && !copy && gen && owner.current) accepted(gen.id)
+            if (owner.current && !ok) setError(t('novelWriting.write.error'))
+        } finally {
+            if (owner.current) {
+                setStage(undefined)
+                setWorking(null)
+            }
+        }
+    }
+
+    function history() {
+        if (!sceneId) return
+        openHistory({
+            sceneId,
+            latest: suggestion?.generation?.id ?? latest,
+            insert: (generation) => {
+                if (!owner.current) return
+                setFolded(false)
+                show({ generation, text: generation.output, fromHistory: true })
+                setError('')
+            },
+            reuse: (value) => {
+                if (!owner.current) return
+                changePrompt(reusedInstruction(value, t))
+                setFolded(false)
+                requestAnimationFrame(() => direction.current?.focus())
+            },
+        })
+    }
+
     return (
-        <div
-            ref={rootRef}
-            className="absolute z-40 w-[420px] max-w-[calc(100%-16px)] overflow-hidden rounded-md border border-arcane-500/40 bg-ink-700 shadow-lg"
-            style={{ left: anchor.left, top: anchor.top }}
-            data-testid="beat-composer"
+        <NodeViewWrapper
+            contentEditable={false}
+            className="writing-direction"
+            data-direction-id={id}
+            data-folded={folded || undefined}
+            data-active={busy || Boolean(suggestion) || undefined}
         >
-            <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5">
-                <span className="text-arcane-400">
-                    <Icon icon={Sparkles} size={14} />
-                </span>
-                <span className="font-ui text-caption font-semibold uppercase tracking-[0.06em] text-arcane-300">
-                    {t('novelEditor.beat.title')}
-                </span>
-                <span className="min-w-0 truncate font-ui text-caption text-parchment-400">{contextLine}</span>
-            </div>
-
-            <div className="px-3 pb-2.5">
-                <textarea
-                    ref={textareaRef}
-                    rows={2}
-                    value={instruction}
-                    maxLength={BEAT_PROMPT_MAX}
-                    onChange={(event) => onInstructionChange(event.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder={t(targetsSelection ? 'novelEditor.beat.placeholderSelection' : 'novelEditor.beat.placeholder')}
-                    aria-label={t('novelEditor.beat.title')}
-                    className="w-full resize-none rounded-md border border-parchment-50/[.14] bg-ink-900/55 px-2.5 py-2 font-ui text-body text-parchment-100 outline-none transition-colors placeholder:text-parchment-400 focus-visible:border-arcane-500/65 focus-visible:shadow-input-focus-arcane"
-                    data-testid="beat-instruction"
-                />
-            </div>
-
-            {optionsOpen && (
-                <div ref={optionsRef} id={optionsId} className="px-3 pb-2.5" data-testid="beat-options">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span id={`${optionsId}-length`} className="font-ui text-meta text-parchment-400">
-                            {t('novelEditor.beat.length')}
-                        </span>
-                        {/* A named group, so a screen reader announces three
-                            pressed-states as one choice. The hint stays outside it
-                            or it is read as a fourth member. */}
-                        <div role="group" aria-labelledby={`${optionsId}-length`} className="flex items-center gap-2">
-                            {LENGTHS.map((value) => (
-                                <Chip
-                                    key={value}
-                                    active={value === length}
-                                    onClick={() => onLengthChange(value)}
-                                    aria-pressed={value === length}
-                                    data-testid={`beat-length-${value}`}
-                                >
-                                    {t(`novelEditor.beat.${value}`)}
-                                </Chip>
-                            ))}
-                        </div>
-                        <span className="w-full font-ui text-meta text-parchment-400">
-                            {t(`novelEditor.beat.${length}Hint`)}
-                        </span>
-                    </div>
-                    <p className="m-0 mt-2 truncate font-ui text-meta text-parchment-400">
-                        {t('novelEditor.beat.context', { count: contextCount })}
-                    </p>
-                </div>
-            )}
-
-            <div className="flex items-center gap-2 border-t border-parchment-50/[.08] px-3 py-2">
+            <div className="direction-line">
                 <button
                     type="button"
-                    onClick={onToggleOptions}
-                    aria-expanded={optionsOpen}
-                    aria-controls={optionsOpen ? optionsId : undefined}
-                    className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-xs px-1 py-0.5 font-ui text-meta text-parchment-400 transition-colors hover:text-parchment-100"
-                    data-testid="beat-options-toggle"
+                    className="direction-toggle"
+                    aria-label={b(folded ? 'show' : 'hide')}
+                    title={b(folded ? 'show' : 'hide')}
+                    aria-expanded={!folded}
+                    disabled={busy}
+                    onClick={() => setFolded(!folded)}
                 >
-                    {/* The revealed region sits above this control in the DOM, so
-                        expanding moves focus into it rather than leaving a keyboard
-                        user to Shift+Tab backwards for what they just opened. */}
-                    <Icon icon={optionsOpen ? ChevronDown : ChevronRight} size={13} />
-                    <span className="truncate">
-                        {optionsOpen
-                            ? t('novelEditor.beat.options')
-                            : t('novelEditor.beat.optionsSummary', { length: t(`novelEditor.beat.${length}`) })}
-                    </span>
+                    <Icon icon={Sparkles} size={16} />
+                    <span>{b('label')}</span>
+                    <Icon icon={folded ? ChevronRight : ChevronDown} size={13} />
                 </button>
-                <span className="flex-1" />
-                <Button variant="ghost" size="sm" onClick={onCancel}>
-                    {t('novelEditor.beat.cancel')}
-                </Button>
-                <Button variant="primary" size="sm" disabled={submitDisabled} onClick={onSubmit} data-testid="beat-write">
-                    {t('novelEditor.beat.write')}
-                </Button>
+                {folded ? (
+                    <button type="button" className="direction-summary" onClick={() => setFolded(false)}>
+                        {prompt || b('hint')}
+                    </button>
+                ) : (
+                    <textarea
+                        ref={direction}
+                        aria-label={b('direction')}
+                        className="direction-input"
+                        rows={1}
+                        value={prompt}
+                        readOnly={disabled || busy}
+                        placeholder={b('hint')}
+                        spellCheck={false}
+                        autoComplete="off"
+                        onChange={(e) => changePrompt(e.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.nativeEvent.isComposing) return
+                            event.stopPropagation()
+                            if (event.key === 'Escape') {
+                                event.preventDefault()
+                                if (stage) stop()
+                                else if (suggestion) dismiss()
+                                else if (!prompt && !latest && !disabled) deleteNode()
+                                else setFolded(true)
+                            } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                                event.preventDefault()
+                                if (event.repeat) return
+                                if (suggestion) void accept()
+                                else void generate()
+                            } else if (
+                                event.key === 'ArrowDown' &&
+                                event.currentTarget.selectionStart === prompt.length &&
+                                !busy
+                            ) {
+                                event.preventDefault()
+                                focusBelow(editor, id)
+                            }
+                        }}
+                    />
+                )}
+                <div className="direction-actions">
+                    <IconButton size="sm" label={b('history')} onClick={history} disabled={busy}>
+                        <Icon icon={History} size={16} />
+                    </IconButton>
+                    <IconButton
+                        size="sm"
+                        label={b('options') + ' · ' + b(length)}
+                        ref={settings}
+                        aria-expanded={menu}
+                        onClick={() => setMenu(!menu)}
+                        disabled={busy}
+                    >
+                        <Icon icon={SlidersHorizontal} size={16} />
+                    </IconButton>
+                    {!folded &&
+                        !disabled &&
+                        (stage ? (
+                            <Button
+                                variant="arcane"
+                                size="sm"
+                                disabled={stage === 'saving'}
+                                onClick={stop}
+                                iconLeft={<Icon icon={Square} size={12} />}
+                            >
+                                {stage === 'saving' ? b('saving') : b('stop')}
+                            </Button>
+                        ) : suggestion ? (
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={Boolean(working) || !suggestion.text.trim()}
+                                onClick={accept}
+                                title={b(copy ? 'copyHint' : 'acceptAt')}
+                                iconLeft={!copy && <Icon icon={Check} size={15} />}
+                            >
+                                {b(copy ? 'insertCopy' : 'accept')}
+                            </Button>
+                        ) : (
+                            <Button
+                                size="sm"
+                                variant="arcane"
+                                title={b(!prompt.trim() ? 'continueHint' : latest ? 'generateHint' : 'write')}
+                                disabled={!draft.online || Boolean(working) || prompt.length > BEAT_TEXT_MAX}
+                                onClick={generate}
+                                iconRight={!latest && <Icon icon={ArrowRight} size={14} />}
+                            >
+                                {b(!prompt.trim() ? 'continue' : latest ? 'regenerate' : 'write')}
+                            </Button>
+                        ))}
+                </div>
             </div>
-        </div>
+            <Popover open={menu} onClose={() => setMenu(false)} anchorRef={settings} label={b('options')} width={248}>
+                <div className="flex flex-col gap-0.5 overflow-y-auto p-2 text-label">
+                    <p className="px-3 py-2 font-semibold text-fg-muted">{b('length')}</p>
+                    {BEAT_LENGTHS.map((value) => (
+                        <button
+                            key={value}
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={value === length}
+                            className="flex cursor-pointer items-center justify-between rounded-sm px-3 py-2.5 text-left hover:bg-parchment-50/5 aria-pressed:text-arcane-300"
+                            onClick={() => {
+                                updateAttributes({ length: value, instruction: null })
+                                setMenu(false)
+                            }}
+                        >
+                            {b(value)}
+                            {value === length && <Icon icon={Check} size={15} />}
+                        </button>
+                    ))}
+                    {!disabled && !!plannedBeats?.length && (
+                        <div className="mt-2 border-t border-line pt-1">
+                            <p className="px-3 py-2 font-semibold text-fg-muted">{b('addStep')}</p>
+                            {plannedBeats.map((step, index) => (
+                                <button
+                                    key={index}
+                                    type="button"
+                                    className="flex w-full cursor-pointer items-start gap-2 rounded-sm px-3 py-2 text-left hover:bg-parchment-50/5"
+                                    onClick={() => {
+                                        changePrompt(prompt ? prompt + '\n' + step : step)
+                                        setFolded(false)
+                                        setMenu(false)
+                                        requestAnimationFrame(() => direction.current?.focus({ preventScroll: true }))
+                                    }}
+                                >
+                                    <span className="font-mono text-arcane-300">{index + 1}.</span>
+                                    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{step}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {!disabled && (
+                        <div className="mt-2 flex flex-col items-start border-t border-line pt-1">
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                    setMenu(false)
+                                    focusBelow(editor, id, true)
+                                }}
+                                iconLeft={<Icon icon={ArrowDownToLine} size={15} />}
+                            >
+                                {b('writeHere')}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="danger-ghost"
+                                disabled={!!suggestion}
+                                onClick={() => {
+                                    setMenu(false)
+                                    deleteNode()
+                                }}
+                                iconLeft={<Icon icon={Trash2} size={15} />}
+                            >
+                                {b('remove')}
+                            </Button>
+                            <p className="px-3 py-1 text-caption text-fg-muted">{b('removeHelp')}</p>
+                        </div>
+                    )}
+                </div>
+            </Popover>
+            {error && (
+                <Callout tone="warning" role="alert" className="mt-2">
+                    {error}
+                </Callout>
+            )}
+            {!folded && (stage || suggestion) && (
+                <div className="direction-review">
+                    <div className="direction-review-line">
+                        <span role="status" className="flex min-w-0 flex-1 items-center gap-2">
+                            {stage && <span className="size-2 animate-pulse rounded-full bg-arcane-300" />}
+                            {stage
+                                ? b(stage)
+                                : b(
+                                      suggestion?.fromHistory
+                                          ? 'historyPreview'
+                                          : suggestion?.partial
+                                            ? 'unfinished'
+                                            : 'preview',
+                                  )}
+                            {suggestion && !busy && (
+                                <span className="text-fg-muted">
+                                    · {t('novelWriting.write.count', { count: plainTextWordCount(suggestion.text) })}
+                                </span>
+                            )}
+                        </span>
+                        {!stage && (
+                            <>
+                                {!suggestion?.fromHistory && (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={generate}
+                                        disabled={
+                                            disabled || !draft.online || !!working || prompt.length > BEAT_TEXT_MAX
+                                        }
+                                        iconLeft={<Icon icon={RotateCcw} size={14} />}
+                                    >
+                                        {b('try')}
+                                    </Button>
+                                )}
+                                <IconButton
+                                    size="sm"
+                                    label={b(suggestion?.fromHistory ? 'close' : 'dismiss')}
+                                    onClick={dismiss}
+                                >
+                                    <Icon icon={X} size={16} />
+                                </IconButton>
+                            </>
+                        )}
+                    </div>
+                    {!stage && changed && !suggestion?.fromHistory && (
+                        <p className="mb-2 font-ui text-label text-fg-muted">{b('changed')}</p>
+                    )}
+                    {suggestion && (
+                        <div className="direction-passage" aria-label={b('preview')} role="group">
+                            {suggestion.text
+                                .replace(/\r\n?/g, '\n')
+                                .split('\n\n')
+                                .map((text, index) => (
+                                    <p key={index}>{text}</p>
+                                ))}
+                        </div>
+                    )}
+                </div>
+            )}
+        </NodeViewWrapper>
     )
 }

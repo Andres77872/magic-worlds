@@ -1,58 +1,72 @@
-/**
- * Write · Plan · Review (U01): one switch in the studio header chooses what the centre column shows. Write is the
- * quiet manuscript; Plan holds the board, timeline, matrix, facts and summaries; Review holds revision tasks and the
- * stash. The manuscript stays loaded behind the other two, so its draft, cursor and scroll position wait unchanged.
- */
-
 import { useRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LayoutGrid, ListChecks, PenLine, type LucideIcon } from 'lucide-react'
-import { Icon, cx } from '@/ui/primitives'
+import { FilePenLine, ListChecks, PanelsTopLeft } from 'lucide-react'
+import { Icon } from '@/ui/primitives'
 
 export type NovelSurface = 'write' | 'plan' | 'review'
 
-export function NovelSurfaceSwitch({ value, onChange, review, reviewCount }: {
+export function NovelSurfaceSwitch({
+    value,
+    onChange,
+    review,
+    reviewCount = 0,
+}: {
     value: NovelSurface
-    onChange: (surface: NovelSurface) => void
-    /** False while revision tasks and the stash are unavailable for this novel. */
+    onChange: (next: NovelSurface) => void
     review: boolean
-    /** Open revision tasks, once loaded. */
     reviewCount?: number
 }) {
     const { t } = useTranslation()
-    const copy = (key: string, values?: Record<string, unknown>) => t('novelEditor.surfaces.' + key, values)
-    const refs = useRef<(HTMLButtonElement | null)[]>([])
-    const options: { value: NovelSurface; icon: LucideIcon }[] = [
-        { value: 'write', icon: PenLine }, { value: 'plan', icon: LayoutGrid },
-        ...(review ? [{ value: 'review' as const, icon: ListChecks }] : []),
-    ]
-    const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-        const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
-        if (!step) return
+    const refs = useRef<Array<HTMLButtonElement | null>>([])
+    const options: NovelSurface[] = review ? ['write', 'plan', 'review'] : ['write', 'plan']
+    function change(event: KeyboardEvent, n: number) {
+        const step = ['ArrowRight', 'ArrowDown'].includes(event.key)
+            ? 1
+            : ['ArrowLeft', 'ArrowUp'].includes(event.key)
+              ? -1
+              : 0
+        if (!step && !['Home', 'End'].includes(event.key)) return
         event.preventDefault()
-        const next = (index + step + options.length) % options.length
-        onChange(options[next].value)
-        refs.current[next]?.focus()
+        const to =
+            event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? options.length - 1
+                  : (n + step + options.length) % options.length
+        onChange(options[to])
+        refs.current[to]?.focus()
     }
     return (
-        <div role="radiogroup" aria-label={copy('label')} data-testid="novel-surface-switch"
-            className="inline-flex items-center gap-0.5 rounded-lg border border-line-faint bg-surface-raised p-0.5">
-            {options.map((option, index) => {
-                const selected = option.value === value
-                const count = option.value === 'review' && reviewCount ? reviewCount : 0
-                const label = copy(option.value)
+        <div
+            role="radiogroup"
+            className="book-modes"
+            aria-label={t('novelEditor.surfaces.label')}
+            data-testid="novel-surface-switch"
+        >
+            {options.map((mode, i) => {
+                const count = mode === 'review' ? reviewCount : 0
+                const label = t('novelEditor.surfaces.' + mode)
                 return (
-                    <button key={option.value} ref={(node) => { refs.current[index] = node }} type="button" role="radio"
-                        aria-checked={selected} tabIndex={selected ? 0 : -1}
-                        aria-label={count ? copy('reviewCount', { count }) : label} title={label}
-                        onClick={() => onChange(option.value)} onKeyDown={(event) => move(event, index)}
-                        className={cx(
-                            'inline-flex h-8 items-center gap-1.5 rounded-md px-2 font-ui text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember-400',
-                            selected ? 'bg-ember-500/10 text-ember-300' : 'text-parchment-300 hover:bg-parchment-50/[.04] hover:text-parchment-100',
-                        )}>
-                        <Icon icon={option.icon} size={16} />
-                        <span aria-hidden="true" className="hidden @min-[56rem]/studio:inline">{label}</span>
-                        {count > 0 && <span aria-hidden="true" className="rounded-full bg-parchment-50/10 px-1.5 text-caption tabular-nums text-parchment-200">{count}</span>}
+                    <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        ref={(el) => {
+                            refs.current[i] = el
+                        }}
+                        aria-checked={mode === value}
+                        aria-label={count ? t('novelEditor.surfaces.reviewCount', { count }) : label}
+                        title={label}
+                        tabIndex={value === mode ? 0 : -1}
+                        onKeyDown={(e) => change(e, i)}
+                        onClick={() => onChange(mode)}
+                    >
+                        <Icon
+                            icon={mode === 'write' ? FilePenLine : mode === 'plan' ? PanelsTopLeft : ListChecks}
+                            size={16}
+                        />
+                        <span>{label}</span>
+                        {count > 0 && <span className="text-caption tabular-nums text-ember-300">{count}</span>}
                     </button>
                 )
             })}

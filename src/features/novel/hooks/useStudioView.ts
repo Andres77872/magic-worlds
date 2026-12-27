@@ -80,11 +80,49 @@ export function useStudioView(key: string | null) {
         selectedUnit: value.selectedUnit, ...value.panels,
         viewStorageUnavailable: value.selectionUnavailable || value.panelsUnavailable,
         selectUnit,
-        toggleFocusMode: () => panels((p) => ({ ...p, focusMode: !p.focusMode, narrowPanel: !p.focusMode ? null : p.narrowPanel })),
+        // Focus hides even the single reference area without changing its saved selection.
+        toggleFocusMode: () => panels((p) => ({ ...p, focusMode: !p.focusMode })),
         toggleTypewriter: () => panels((p) => ({ ...p, typewriter: !p.typewriter })),
         setOutlineOpen: (outlineOpen: boolean) => panels((p) => ({ ...p, outlineOpen, narrowPanel: !outlineOpen && p.narrowPanel === 'outline' ? null : p.narrowPanel })),
         setCodexOpen: (codexOpen: boolean) => panels((p) => ({ ...p, codexOpen, narrowPanel: !codexOpen && p.narrowPanel === 'codex' ? null : p.narrowPanel })),
-        setNarrowPanel: (narrowPanel: StudioPanels['narrowPanel']) => panels((p) => ({ ...p, narrowPanel, codexOpen: narrowPanel === 'codex' || p.codexOpen })),
+        setNarrowPanel: (narrowPanel: StudioPanels['narrowPanel']) => panels((p) => ({ ...p, narrowPanel })),
         setCodexScope: (codexScope: StudioPanels['codexScope']) => panels((p) => ({ ...p, codexScope })),
     }
+}
+
+/** Use the space left by the app sidebar. Switching widths never rewrites the
+ * author's desktop choices. All sizes share the same mounted manuscript. */
+export function useWritingPanels(view: ReturnType<typeof useStudioView>, bookId?: string) {
+    const workspace = useRef<HTMLDivElement>(null)
+    const [compact, setCompact] = useState(false)
+    useLayoutEffect(() => {
+        const node = workspace.current
+        if (!node) return
+        const measure = () => {
+            const width = node.clientWidth
+            // Two 16rem shelves and a 30rem editing column.
+            if (width) setCompact(width < 62 * parseFloat(getComputedStyle(document.documentElement).fontSize))
+        }
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(node)
+        return () => observer.disconnect()
+    }, [bookId])
+    const outline = !view.focusMode && (compact ? view.narrowPanel === 'outline' : view.outlineOpen)
+    const codex = !view.focusMode && (compact ? view.narrowPanel === 'codex' : view.codexOpen)
+    function setPanel(side: 'outline' | 'codex', visible: boolean) {
+        if (visible && view.focusMode) view.toggleFocusMode()
+        if (compact) view.setNarrowPanel(visible ? side : null)
+        else if (side === 'outline') view.setOutlineOpen(visible)
+        else view.setCodexOpen(visible)
+        if (!visible) {
+            const room = workspace.current?.closest('.writing-room')
+            // A keyboard user closing a shelf from within it needs a visible
+            // return point. A writer toggling from the page keeps the caret.
+            if (room?.querySelector('#writing-' + side)?.contains(document.activeElement)) {
+                room.querySelector<HTMLElement>('[aria-controls="writing-' + side + '"]')?.focus({ preventScroll: true })
+            }
+        }
+    }
+    return { workspace, outline, codex, setPanel }
 }

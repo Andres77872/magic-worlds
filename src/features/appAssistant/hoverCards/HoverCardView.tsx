@@ -54,6 +54,8 @@ export interface HoverCardViewProps extends Omit<HTMLAttributes<HTMLDivElement>,
     /** Other library names to link inside the text; null renders plain text (deepest card). */
     nameIndex?: HoverNameIndex | null
     renderLink?: (ref: HoverCardRef, text: string, key: string) => ReactNode
+    /** Actions in the host's own scope (e.g. a private manuscript snapshot). */
+    actions?: ReactNode
     handleProps?: Partial<DragHandleProps>
     onClose?: () => void
     onToggleFocus?: () => void
@@ -68,7 +70,9 @@ export interface HoverCardViewProps extends Omit<HTMLAttributes<HTMLDivElement>,
 }
 
 function initials(name: string): string {
-    return name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0)).join('').toUpperCase() || '?'
+    // A separator in a title such as “M39 · Mara del Faro” is not an initial.
+    return name.trim().split(/\s+/).map(word => word.match(/[\p{L}\p{N}]/u)?.[0])
+        .filter(Boolean).slice(0, 2).join('').toUpperCase() || '?'
 }
 
 function Portrait({ kind, title, src, loading }: { kind: HoverCardKind; title: string; src: string | null; loading: boolean }) {
@@ -106,6 +110,7 @@ export function HoverCardView({
     focus,
     nameIndex = null,
     renderLink,
+    actions,
     handleProps,
     onClose,
     onToggleFocus,
@@ -118,7 +123,7 @@ export function HoverCardView({
 }: HoverCardViewProps) {
     const { t } = useTranslation()
     const model = data.status === 'ready' ? data.model : null
-    const kindLabel = t(`appAssistant.focusKinds.${kind}`)
+    const kindLabel = model?.heading?.label ?? t(`appAssistant.focusKinds.${kind}`)
     const title = model?.title || label || kindLabel
 
     const segments = useMemo(
@@ -158,7 +163,7 @@ export function HoverCardView({
                 >
                     <span className="shrink-0 text-parchment-400"><Icon icon={GripVertical} size={14} /></span>
                     <Eyebrow tone="arcane" className="flex min-w-0 items-center gap-1 text-[10px]">
-                        <Icon icon={FOCUS_ICONS[kind]} size={12} />
+                        <Icon icon={model?.heading?.icon ?? FOCUS_ICONS[kind]} size={12} />
                         <span className="truncate">{model?.version ? `${kindLabel} · v${model.version}` : kindLabel}</span>
                     </Eyebrow>
                 </button>
@@ -263,7 +268,8 @@ export function HoverCardView({
                         </div>
                     )}
 
-                    <div className="mt-2.5 flex items-center justify-end gap-1.5 border-t border-parchment-50/[.07] py-2 pl-3.5 pr-2.5">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-parchment-50/[.07] py-2 pl-3.5 pr-2.5">
+                        {actions}
                         {focus && (
                             <span
                                 className="inline-flex"

@@ -28,7 +28,8 @@ it('restores selection/panels independently of reading and outline preferences w
     const reopened = renderHook(() => useStudioView(key))
     expect(reopened.result.current).toMatchObject({ selectedUnit: 'scene-two', focusMode: true, typewriter: true, narrowPanel: 'codex', codexScope: 'scene' })
     act(() => { reopened.result.current.toggleFocusMode(); reopened.result.current.toggleFocusMode() })
-    expect(reopened.result.current).toMatchObject({ focusMode: true, narrowPanel: null, codexOpen: true })
+    // ticket in Brave at 900 px. Returning from focus mode restores the pinned Codex.
+    expect(reopened.result.current).toMatchObject({ focusMode: true, narrowPanel: 'codex', codexOpen: true })
     act(() => reopened.result.current.setCodexOpen(false))
     expect(reopened.result.current).toMatchObject({ codexOpen: false, narrowPanel: null })
     expect(localStorage.getItem(key + ':reading')).toBe('Retain this independent record')
@@ -93,7 +94,7 @@ it('keeps controls usable during storage failure, batches toggles correctly and 
     expect(view.result.current.viewStorageUnavailable).toBe(false)
 })
 
-it('remembers a put-away outline, closing its narrow drawer with it, and reads records saved before the outline could be hidden', () => {
+it('remembers a put-away outline, closing its narrow panel with it, and reads records saved before the outline could be hidden', () => {
     const key = scope()
     const view = renderHook(() => useStudioView(key))
     expect(view.result.current.outlineOpen).toBe(true)
@@ -103,7 +104,7 @@ it('remembers a put-away outline, closing its narrow drawer with it, and reads r
     const reopened = renderHook(() => useStudioView(key))
     expect(reopened.result.current.outlineOpen).toBe(false)
     act(() => { reopened.result.current.setNarrowPanel('codex'); reopened.result.current.setOutlineOpen(true) })
-    // Bringing the outline back leaves the other drawer alone.
+    // Bringing the outline back leaves the other panel alone.
     expect(reopened.result.current).toMatchObject({ outlineOpen: true, narrowPanel: 'codex' })
     reopened.unmount()
 

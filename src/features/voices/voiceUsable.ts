@@ -13,6 +13,7 @@
  * **call** the language is the chat's, the one the call start will use, so the
  * row is disabled like any other.
  */
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import type { TFunction } from 'i18next'
 import type { CatalogVoice, SavedVoice, StoredCharacterVoice, VoiceUsableBySurface, VoiceUsableSurface } from '@/shared'
 import { builtinVoiceChoice, voiceEligibility } from '@/shared/ai/builtinSelection'
@@ -90,11 +91,11 @@ export function callVoiceVerdict(voice: StoredCharacterVoice | null, saved: read
     const preset = voice.preset_id ? saved.find(row =>
         row.is_global === true && row.preset_id === voice.preset_id && row.voice_key === voice.voice_key
         && row.provider === voice.provider && (row.provider !== 'fish_audio'
-            || (voice.provider === 'fish_audio' && (row.model_id ?? 'drama-3') === (voice.model_id ?? 'drama-3')))) : null
+            || (voice.provider === 'fish_audio' && (row.model_id ?? STORED_FISH_MODEL) === (voice.model_id ?? STORED_FISH_MODEL)))) : null
     const answer = preset ? preset.usable : base?.usable
     const offer = answer?.call.offer
     if (offer && (offer.provider_id !== voice.provider
-        || (voice.provider === 'fish_audio' && offer.model_id !== (voice.model_id ?? 'drama-3')))) return undefined
+        || (voice.provider === 'fish_audio' && offer.model_id !== (voice.model_id ?? STORED_FISH_MODEL)))) return undefined
     return answer
 }
 

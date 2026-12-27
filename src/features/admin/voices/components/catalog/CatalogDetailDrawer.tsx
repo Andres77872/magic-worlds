@@ -3,6 +3,7 @@
  * retire and replacement behind the impact view, display metadata, own
  * samples per language, and the double-confirmed provider delete.
  */
+import { isSpeechModel } from '@/shared/voice/speechAdapters'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock, RefreshCw, Send, Star, Trash2 } from 'lucide-react'
@@ -81,7 +82,7 @@ export function CatalogDetailDrawer({ voice, onClose, onUpdated, onDependentsMov
     const [repoint, setRepoint] = useState<PendingRepoint | null>(null)
     const { capabilities } = useVoiceCapabilities({ enabled: voice.provider === 'fish_audio' })
     const fishCallReady = providerSurface(capabilities, 'fish_audio', 'call')?.healthy === true
-        && voice.acceptance.some((entry) => entry.model_id === 'drama-3' && entry.language === voice.primary_language && entry.verdict === 'pass')
+        && voice.acceptance.some((entry) => isSpeechModel('fish_audio', entry.model_id) && entry.language === voice.primary_language && entry.verdict === 'pass')
 
     const published = isPublished(voice)
     const blockedL2 = isBlockedUntilL2(voice)

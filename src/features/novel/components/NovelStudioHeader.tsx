@@ -1,24 +1,17 @@
-/**
- * The writing-room header: where you are (novel / chapter · scene), which surface
- * is showing (Write · Plan · Review), the panel toggles, and one grouped overflow
- * menu for everything used less often.
- *
- * What stays out of the menu is what a writer reaches for constantly — the outline
- * and Codex toggles, focus mode and the assistant. The assistant remains visible on phones and in focus mode.
- */
-
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-    AlignVerticalSpaceAround,
     Archive,
     ArrowLeft,
     ArrowUpDown,
     AtSign,
     Bookmark,
+    BookOpen,
     BookOpenText,
     Camera,
+    Check,
     Download,
+    Eye,
     FileClock,
     History,
     Keyboard,
@@ -26,31 +19,27 @@ import {
     Maximize2,
     Minimize2,
     MoreHorizontal,
-    PanelLeftClose,
-    PanelLeftOpen,
-    PanelRightClose,
-    PanelRightOpen,
-    Replace,
+    NotebookPen,
+    PanelLeft,
+    Search,
     Settings2,
-    MessageSquareText,
+    Sparkles,
     StickyNote,
     TextSearch,
     TrendingUp,
     Type,
-    Undo2,
     type LucideIcon,
 } from 'lucide-react'
 import type { StoryOutline } from '@/shared'
-import { Button, Icon, IconButton, cx } from '@/ui/primitives'
+import { Button, Icon, IconButton, Popover } from '@/ui/primitives'
 import { NovelSurfaceSwitch, type NovelSurface } from './NovelSurfaceSwitch'
-
 export interface NovelStudioHeaderProps {
     story: StoryOutline
     chapterTitle: string
     focusMode: boolean
     codexOpen: boolean
     typewriter: boolean
-    /** The outline rail (docked) or its drawer (narrow) is showing. */
+    /** The chapter and scene panel is visible alongside the manuscript. */
     outlineOpen?: boolean
     onToggleFocusMode: () => void
     onToggleCodex: () => void
@@ -62,322 +51,300 @@ export interface NovelStudioHeaderProps {
     onOpenRevisions?: () => void
     /** Author versions kept on this device that never reached the account. */
     onOpenPrivateVersions?: () => void
-    onOpenSnapshots?:()=>void
-    onOpenExport?:()=>void
-    onOpenPackage?:()=>void
-    onOpenProgress?:()=>void
-    onOpenAnnotations?:()=>void
-    onOpenBookmarks?:()=>void
-    onOpenAssistantContext?:()=>void
-    onOpenManuscript?:()=>void
-    onOpenReading?:()=>void
-    onOpenTyping?:()=>void
-    onOpenLink?:()=>void
-    onOpenReferences?:()=>void
-    onOpenBlockMove?:()=>void
+    onOpenSnapshots?: () => void
+    onOpenExport?: () => void
+    onOpenPackage?: () => void
+    onOpenProgress?: () => void
+    onOpenAnnotations?: () => void
+    onOpenBookmarks?: () => void
+    onOpenAssistantContext?: () => void
+    onOpenManuscript?: () => void
+    onOpenReading?: () => void
+    onOpenTyping?: () => void
+    onOpenLink?: () => void
+    onOpenReferences?: () => void
+    onOpenBlockMove?: () => void
     /** Write, Plan or Review in the centre column (U01); hidden in focus mode, which is Write only. */
-    surface?:NovelSurface
-    onSurfaceChange?:(surface:NovelSurface)=>void
+    surface?: NovelSurface
+    onSurfaceChange?: (surface: NovelSurface) => void
     /** Review is offered when revision tasks and the stash are available. */
-    review?:boolean
-    reviewCount?:number
-    linkReadOnly?:boolean
-    onOpenSearch?:()=>void
+    review?: boolean
+    reviewCount?: number
+    linkReadOnly?: boolean
+    onOpenSearch?: () => void
     onOpenFind: () => void
     onBack: () => void
     onEditDetails: () => void
     /** The story's workspace is archived: the title is not editable. */
     readOnly?: boolean
+    onToggleBeats?: () => void
+    showBeats?: boolean
+    onOpenModel?: () => void
 }
 
-// The bindings are Ctrl **or** Cmd, so the hints must not claim ⌘ on Windows.
-const IS_APPLE =
-    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '')
-const FIND_KEY = IS_APPLE ? '⌘F' : 'Ctrl+F'
-/** Shown beside the focus toggle; the studio owns the binding itself. */
-const FOCUS_KEY = IS_APPLE ? '⌘⇧F' : 'Ctrl+Shift+F'
+type Tool = [string, LucideIcon, (() => void) | undefined, boolean?]
 
-const MENU_ITEM = '[role="menuitem"],[role="menuitemcheckbox"]'
-/** The menu's second column from `md` up: what the novel keeps (history, the book itself, how it looks). */
-const SECOND_COLUMN = new Set(['history', 'novel', 'view'])
-/** The menu's rows in order. Rows a breakpoint hides (`sm:hidden`) have no box; without layout (tests) every row counts. */
-function menuRows(list: HTMLElement | null): HTMLElement[] {
-    const rows = [...(list?.querySelectorAll<HTMLElement>(MENU_ITEM) ?? [])]
-    const shown = rows.filter((row) => row.getClientRects().length > 0)
-    return shown.length ? shown : rows
-}
-
-export function NovelStudioHeader({
-    story,
-    chapterTitle,
-    focusMode,
-    codexOpen,
-    typewriter,
-    outlineOpen = false,
-    onToggleFocusMode,
-    onToggleCodex,
-    onToggleTypewriter,
-    onToggleOutline,
-    onOpenHistory,
-    onOpenRevisions,
-    onOpenPrivateVersions,
-    onOpenSnapshots,
-    onOpenExport,
-    onOpenPackage,
-    onOpenProgress,
-    onOpenAnnotations,
-    onOpenBookmarks,
-    onOpenAssistantContext,
-    onOpenManuscript,
-    onOpenReading,
-    onOpenTyping,
-    onOpenLink,
-    onOpenReferences,
-    onOpenBlockMove,
-    surface = 'write',
-    onSurfaceChange,
-    review = false,
-    reviewCount,
-    linkReadOnly,
-    onOpenSearch,
-    onOpenFind,
-    onBack,
-    onEditDetails,
-    readOnly = false,
-}: NovelStudioHeaderProps) {
+export function NovelStudioHeader(p: NovelStudioHeaderProps) {
     const { t } = useTranslation()
-    const [menuOpen, setMenuOpen] = useState(false)
-    const menuRef = useRef<HTMLDivElement | null>(null)
-    const menuListRef = useRef<HTMLDivElement | null>(null)
-    const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
-    useEffect(() => {
-        if (!menuOpen) return
-        // A menu is a keyboard surface: it opens on its first row, like the app's other menus.
-        menuRows(menuListRef.current)[0]?.focus()
-        const handlePointer = (event: MouseEvent) => {
-            if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    const l = (key: string) => t('novelWriting.write.' + key)
+    const [menu, setMenu] = useState(false)
+    const ref = useRef<HTMLButtonElement>(null)
+    const menuRef = useRef<HTMLDivElement>(null)
+    const focusShortcut = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+        ? '⌘⇧F'
+        : 'Ctrl+Shift+F'
+    useLayoutEffect(() => {
+        if (menu) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    }, [menu])
+    function move(event: KeyboardEvent<HTMLDivElement>) {
+        if (event.key === 'Tab') {
+            setMenu(false)
+            return
         }
-        const handleKey = (event: globalThis.KeyboardEvent) => {
-            if (event.key !== 'Escape') return
-            event.preventDefault()
-            setMenuOpen(false)
-            menuTriggerRef.current?.focus()
-        }
-        document.addEventListener('mousedown', handlePointer)
-        document.addEventListener('keydown', handleKey)
-        return () => {
-            document.removeEventListener('mousedown', handlePointer)
-            document.removeEventListener('keydown', handleKey)
-        }
-    }, [menuOpen])
-
-    const runMenuItem = (action: () => void) => {
-        setMenuOpen(false)
-        // The clicked row unmounts with the menu, so focus would land on <body>.
-        // Hand it back to the trigger first; anything the action opens (drawer,
-        // find panel) claims focus for itself afterwards.
-        menuTriggerRef.current?.focus()
-        action()
-    }
-
-    // Arrow keys walk the rows (wrapping), Home/End jump, Tab leaves and closes.
-    const handleMenuKeys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-        if (event.key === 'Tab') { setMenuOpen(false); return }
-        const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-        if (!step && event.key !== 'Home' && event.key !== 'End') return
-        const rows = menuRows(menuListRef.current)
+        const next = ['ArrowDown', 'ArrowRight'].includes(event.key)
+            ? 1
+            : ['ArrowUp', 'ArrowLeft'].includes(event.key)
+              ? -1
+              : 0
+        if (!next && event.key !== 'Home' && event.key !== 'End') return
+        const rows = Array.from(event.currentTarget.querySelectorAll('button'))
         if (!rows.length) return
         event.preventDefault()
-        const current = rows.indexOf(document.activeElement as HTMLElement)
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
-            : current < 0 ? (step > 0 ? 0 : rows.length - 1) : (current + step + rows.length) % rows.length
-        rows[next].focus()
+        const index = rows.findIndex((row) => row === document.activeElement)
+        rows[
+            event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? rows.length - 1
+                  : (index + next + rows.length) % rows.length
+        ]?.focus()
     }
-
-    const item = (icon: LucideIcon, label: string, action: (() => void) | undefined, options: { hint?: string; checked?: boolean; compactOnly?: boolean } = {}) =>
-        action ? <MenuItem key={label} icon={icon} label={label} onSelect={() => runMenuItem(action)} {...options} /> : null
-    const writeSurface = !focusMode && surface === 'write'
-    const linkLabel = t((linkReadOnly ?? readOnly) ? 'novelEditor.links.inspect' : 'novelEditor.links.edit')
-    const groups: { id: string; label: string; compactOnly?: boolean; rows: ReactNode[] }[] = [
-        { id: 'panels', label: t('novelEditor.header.groups.panels'), compactOnly: !focusMode, rows: [
-            writeSurface ? item(PanelRightOpen, t('novelEditor.header.codex'), onToggleCodex, { checked: codexOpen, compactOnly: true }) : null,
-            focusMode ? null : item(Maximize2, t('novelEditor.header.focus'), onToggleFocusMode, { checked: focusMode, compactOnly: true }),
-        ] },
-        { id: 'find', label: t('novelEditor.header.groups.find'), rows: [
-            item(Replace, t('novelEditor.header.find'), onOpenFind, { hint: FIND_KEY }),
-            item(TextSearch, t('novelEditor.search.title'), onOpenSearch),
-        ] },
-        { id: 'read', label: t('novelEditor.header.groups.read'), rows: [
-            item(BookOpenText, t('novelEditor.reader.title'), onOpenManuscript),
-            item(StickyNote, t('novelEditor.annotations.title'), onOpenAnnotations),
-            item(Bookmark, t('novelEditor.bookmarks.title'), onOpenBookmarks),
-        ] },
-        { id: 'edit', label: t('novelEditor.header.groups.edit'), rows: [
-            item(Link, linkLabel, onOpenLink, { hint: IS_APPLE ? '⌘K' : 'Ctrl+K' }),
-            item(AtSign, t('novelEditor.references.inspect'), onOpenReferences, { hint: t('novelEditor.references.shortcut') }),
-            item(ArrowUpDown, t('novelEditor.blocks.open'), onOpenBlockMove, { hint: t('novelEditor.blocks.shortcut') }),
-        ] },
-        { id: 'history', label: t('novelEditor.header.groups.history'), rows: [
-            item(FileClock, t('novelEditor.revisions.title'), onOpenRevisions),
-            item(History, t('novelEditor.header.history'), onOpenHistory),
-            item(Camera, t('novelEditor.snapshots.title'), onOpenSnapshots),
-            item(Undo2, t('novelEditor.variants.device.entry'), onOpenPrivateVersions),
-        ] },
-        { id: 'novel', label: t('novelEditor.header.groups.novel'), rows: [
-            item(Settings2, t('novelEditor.structure.manage'), onEditDetails),
-            item(TrendingUp, t('novelEditor.writingProgress.menu'), onOpenProgress),
-            item(Download, t('novelEditor.export.menu'), onOpenExport),
-            item(Archive, t('novelEditor.package.menu'), onOpenPackage),
-        ] },
-        { id: 'view', label: t('novelEditor.header.groups.view'), rows: [
-            item(AlignVerticalSpaceAround, t('novelEditor.header.typewriter'), onToggleTypewriter, {
-                hint: typewriter ? t('novelEditor.header.typewriterOn') : t('novelEditor.header.typewriterOff'), checked: typewriter,
-            }),
-            item(Type, t('novelEditor.reading.title'), onOpenReading),
-            item(Keyboard, t('novelEditor.typing.title'), onOpenTyping),
-        ] },
-    ].map((group) => ({ ...group, rows: group.rows.filter(Boolean) })).filter((group) => group.rows.length > 0)
-
-    return (
-        <header className="@container/studio flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b border-parchment-50/10 bg-ink-900/70 px-2 sm:gap-2 sm:px-3">
-            <IconButton label={t('novelEditor.header.back')} size="sm" onClick={onBack}>
-                <Icon icon={ArrowLeft} size={16} />
-            </IconButton>
-            {!focusMode && onToggleOutline && (
-                <IconButton label={t('novelEditor.header.outline')} size="sm" aria-pressed={outlineOpen} onClick={onToggleOutline} data-testid="novel-header-outline">
-                    <Icon icon={outlineOpen ? PanelLeftClose : PanelLeftOpen} size={16} />
+    const groups: [string, Tool[]][] = [
+        [
+            'bookTools',
+            [
+                ['details', NotebookPen, p.onEditDetails],
+                ['progress', TrendingUp, p.onOpenProgress],
+                ['reader', BookOpen, p.onOpenManuscript],
+                ['export', Download, p.onOpenExport],
+                ['backup', Archive, p.onOpenPackage],
+            ],
+        ],
+        [
+            'versions',
+            [
+                ['revisions', FileClock, p.onOpenRevisions],
+                ['snapshots', Camera, p.onOpenSnapshots],
+                ['history', History, p.onOpenHistory],
+                ['retained', StickyNote, p.onOpenPrivateVersions],
+            ],
+        ],
+        [
+            'editTools',
+            [
+                ['search', Search, p.onOpenFind],
+                ['searchAll', TextSearch, p.onOpenSearch],
+                ['notesTab', NotebookPen, p.onOpenAnnotations],
+                ['bookmarks', Bookmark, p.onOpenBookmarks],
+                ['refs', AtSign, p.onOpenReferences],
+                ['link', Link, p.onOpenLink],
+                ['reorganize', ArrowUpDown, p.onOpenBlockMove],
+            ],
+        ],
+        [
+            'viewTools',
+            [
+                ['settings', Type, p.onOpenReading],
+                ['keyboard', Keyboard, p.onOpenTyping],
+                ['typewriter', Settings2, p.onToggleTypewriter, p.typewriter],
+                [p.showBeats ? 'hideInstructions' : 'showInstructions', Eye, p.onToggleBeats],
+                ['modelSettings', Sparkles, p.onOpenModel],
+                ['focus', Maximize2, p.onToggleFocusMode],
+            ],
+        ],
+    ]
+    if (p.focusMode)
+        return (
+            <div className="book-focus-tools">
+                <IconButton label={l('leaveFocus')} aria-keyshortcuts="Escape" onClick={p.onToggleFocusMode}>
+                    <Icon icon={Minimize2} />
                 </IconButton>
-            )}
-
-            <div className="flex min-w-0 flex-1 items-baseline gap-2">
                 <button
                     type="button"
-                    onClick={onEditDetails}
-                    aria-label={t('novelEditor.header.titleLabel')}
-                    aria-haspopup="dialog"
-                    aria-description={readOnly?t('novelEditor.structure.readOnly'):undefined}
-                    className="min-w-0 max-w-[38ch] cursor-pointer truncate rounded-xs px-1.5 py-0.5 text-left font-display text-xl font-semibold text-parchment-50 transition-colors hover:bg-parchment-50/[.06]"
-                    data-testid="novel-title"
+                    onClick={p.onToggleOutline ?? p.onEditDetails}
+                    aria-haspopup={p.onToggleOutline ? undefined : 'dialog'}
+                    aria-controls={p.onToggleOutline ? 'writing-outline' : undefined}
+                    aria-expanded={p.outlineOpen}
+                    className="min-w-0 cursor-pointer truncate font-display text-narrative"
                 >
-                    {story.title || t('novelEditor.header.untitled')}
+                    {p.story.title}
                 </button>
-                {/* The scene's own title sits right under the header; on a phone the crumb only steals the novel title's room. */}
-                <span className="hidden shrink-0 text-label text-parchment-500 sm:inline" aria-hidden="true">
-                    /
-                </span>
-                <span className="hidden min-w-0 truncate font-ui text-label text-parchment-300 sm:inline" data-testid="novel-header-chapter">
-                    {chapterTitle || t('novelEditor.studio.chapterTitlePlaceholder')}
-                </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:flex-wrap max-sm:justify-end sm:gap-2">
-                {!focusMode && onSurfaceChange && (
-                    <NovelSurfaceSwitch value={surface} onChange={onSurfaceChange} review={review} reviewCount={reviewCount} />
-                )}
-                {onOpenAssistantContext && (
-                    <Button variant="arcane" size="sm" className="min-h-11" iconLeft={<Icon icon={MessageSquareText} size={17} />} onClick={onOpenAssistantContext}
-                        aria-label={t('novelEditor.assistant.title')} title={t('novelEditor.assistant.title')} aria-haspopup="dialog" data-testid="novel-header-assistant">
-                        {t('assistantChat.open')}
-                    </Button>
-                )}
-                <div className="hidden items-center gap-2 sm:flex">
-                    {writeSurface && (
-                        <IconButton label={t('novelEditor.header.codex')} size="sm" aria-pressed={codexOpen} onClick={onToggleCodex}>
-                            <Icon icon={codexOpen ? PanelRightClose : PanelRightOpen} size={16} />
+                <div className="flex items-center gap-1">
+                    {p.onOpenAssistantContext && (
+                        <IconButton label={l('assistant')} onClick={p.onOpenAssistantContext}>
+                            <Icon icon={Sparkles} size={16} />
+                        </IconButton>
+                    )}
+                    {p.onOpenReading && (
+                        <IconButton label={l('settings')} onClick={p.onOpenReading}>
+                            <Icon icon={Type} />
                         </IconButton>
                     )}
                 </div>
-                {/* Focus mode keeps its own way out in view at every width. */}
-                <div className={cx('items-center', focusMode ? 'flex' : 'hidden sm:flex')}>
-                    <IconButton
-                        label={t('novelEditor.header.focus')}
-                        title={t('novelEditor.header.focusHint', { shortcut: FOCUS_KEY })}
-                        size="sm"
-                        tone={focusMode ? 'active' : 'default'}
-                        aria-pressed={focusMode}
-                        aria-keyshortcuts={IS_APPLE ? 'Meta+Shift+F' : 'Control+Shift+F'}
-                        onClick={onToggleFocusMode}
-                    >
-                        <Icon icon={focusMode ? Minimize2 : Maximize2} size={16} />
+            </div>
+        )
+    return (
+        <header className="writing-nav">
+            <div className="writing-nav-inner">
+                <div className="book-identity">
+                    <IconButton label={l('library')} onClick={p.onBack}>
+                        <Icon icon={ArrowLeft} size={18} />
                     </IconButton>
+                    <button
+                        type="button"
+                        data-testid="novel-title"
+                        aria-haspopup={p.onToggleOutline ? undefined : 'dialog'}
+                        aria-controls={p.onToggleOutline ? 'writing-outline' : undefined}
+                        onMouseDown={p.onToggleOutline ? event => event.preventDefault() : undefined}
+                        aria-label={
+                            p.onToggleOutline
+                                ? l('outline') + ' · ' + p.story.title
+                                : l('details') + ' · ' + p.story.title
+                        }
+                        onClick={p.onToggleOutline ?? p.onEditDetails}
+                        aria-expanded={p.outlineOpen}
+                        title={p.onToggleOutline ? l(p.outlineOpen ? 'hideOutline' : 'showOutline') : p.story.title}
+                        className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1 py-1 hover:text-ember-300"
+                    >
+                        <Icon icon={p.onToggleOutline ? PanelLeft : BookOpen} className="book-glyph shrink-0 text-ember-400" />
+                        <span className="truncate font-display font-semibold">{p.story.title}</span>
+                        <span className="sr-only" data-testid="novel-header-chapter">
+                            {p.chapterTitle}
+                        </span>
+                    </button>
                 </div>
-
-                <div className="relative" ref={menuRef}>
-                    <IconButton
-                        ref={menuTriggerRef}
-                        label={t('novelEditor.header.more')}
-                        size="sm"
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        onClick={() => setMenuOpen((open) => !open)}
-                        data-testid="novel-header-more"
-                    >
-                        <Icon icon={MoreHorizontal} size={16} />
-                    </IconButton>
-                    {menuOpen && (
-                        <div
-                            ref={menuListRef}
-                            role="menu"
-                            aria-label={t('novelEditor.header.more')}
-                            onKeyDown={handleMenuKeys}
-                            className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[calc(100dvh-8rem)] w-[272px] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-parchment-50/10 bg-ink-700 p-1 shadow-lg md:flex md:w-[544px] md:items-start md:gap-1 lg:max-h-[calc(100dvh-4.5rem)]"
-                            data-testid="novel-header-menu"
-                        >
-                            {/* One long list on a phone; two columns once there is room, so the whole menu reads at a glance.
-                                Below `lg` the app's own top bar sits above this header, hence the shorter cap there. */}
-                            {[groups.filter((group) => !SECOND_COLUMN.has(group.id)), groups.filter((group) => SECOND_COLUMN.has(group.id))].map((column, side) => column.length > 0 && (
-                                <div key={side} role="presentation" className={cx('min-w-0 md:flex-1', side === 1 && 'mt-1 border-t border-parchment-50/[.08] pt-1 md:mt-0 md:border-l md:border-t-0 md:pl-1 md:pt-0')}>
-                                    {column.map((group, index) => (
-                                        <div key={group.id} role="group" aria-label={group.label}
-                                            className={cx(group.compactOnly && 'sm:hidden', index > 0 && 'mt-1 border-t border-parchment-50/[.08] pt-1',
-                                                // From `sm` up the group above is not shown, so this one opens the column.
-                                                index === 1 && column[0].compactOnly && 'sm:mt-0 sm:border-t-0 sm:pt-0')}>
-                                            <p aria-hidden="true" className="px-2 pb-0.5 pt-1.5 font-ui text-eyebrow text-parchment-400">{group.label}</p>
-                                            {group.rows}
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
+                {p.onSurfaceChange && (
+                    <NovelSurfaceSwitch
+                        value={p.surface ?? 'write'}
+                        onChange={p.onSurfaceChange}
+                        review={Boolean(p.review)}
+                        reviewCount={p.reviewCount}
+                    />
+                )}
+                <nav aria-label={l('moreActions')} className="book-actions">
+                    {p.surface === 'write' && (
+                        <div className="book-reading-actions">
+                            {p.onOpenManuscript && <IconButton size="sm" label={l('reader')} onClick={p.onOpenManuscript}>
+                                <Icon icon={BookOpen} size={16} />
+                            </IconButton>}
+                            {p.onOpenReading && <IconButton size="sm" label={l('settings')} onClick={p.onOpenReading}>
+                                <Icon icon={Type} size={17} />
+                            </IconButton>}
+                            <IconButton size="sm" label={l('focus')} aria-keyshortcuts="Control+Shift+F Meta+Shift+F"
+                                onMouseDown={event=>event.preventDefault()} onClick={p.onToggleFocusMode}>
+                                <Icon icon={Maximize2} size={16} />
+                            </IconButton>
                         </div>
                     )}
-                </div>
+                    {p.onOpenSearch && (
+                        <span className="book-secondary">
+                            <IconButton size="sm" label={l('searchAll')} onClick={p.onOpenSearch}>
+                                <Icon icon={Search} size={17} />
+                            </IconButton>
+                        </span>
+                    )}
+                    <button
+                        type="button"
+                        className="book-tool"
+                        title={l(p.codexOpen ? 'hideCodex' : 'showCodex')}
+                        aria-label={l('codex')}
+                        aria-controls="writing-codex"
+                        aria-expanded={p.codexOpen}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={p.onToggleCodex}
+                    >
+                        <Icon icon={BookOpenText} size={17} />
+                        <span>{l('codex')}</span>
+                    </button>
+                    {p.onOpenAssistantContext && (
+                        <button
+                            type="button"
+                            className="book-tool book-assistant"
+                            title={l('assistant')}
+                            aria-label={l('assistant')}
+                            onClick={p.onOpenAssistantContext}
+                        >
+                            <Icon icon={Sparkles} size={16} />
+                            <span>{l('assistant')}</span>
+                        </button>
+                    )}
+                    <IconButton
+                        size="sm"
+                        label={l('moreBook')}
+                        data-testid="novel-header-more"
+                        ref={ref}
+                        aria-haspopup="menu"
+                        aria-expanded={menu}
+                        onClick={() => setMenu(!menu)}
+                    >
+                        <Icon icon={MoreHorizontal} />
+                    </IconButton>
+                </nav>
             </div>
+            <Popover open={menu} onClose={() => setMenu(false)} anchorRef={ref} label={l('moreBook')} width={500}>
+                <div
+                    ref={menuRef}
+                    role="menu"
+                    data-testid="novel-header-menu"
+                    aria-label={l('moreBook')}
+                    onKeyDown={move}
+                    className="grid min-h-0 gap-3 overflow-auto p-3 sm:grid-cols-2"
+                >
+                    {groups.map(
+                        ([key, tools]) =>
+                            tools.some((item) => item[2]) && (
+                                <section key={key} role="group" aria-label={l(key)}>
+                                    <h3 className="px-2 py-1 text-label font-semibold text-ember-300">{l(key)}</h3>
+                                    {tools.map(
+                                        ([name, icon, run, active]) =>
+                                            run && (
+                                                <button
+                                                    type="button"
+                                                    key={name}
+                                                    role={active === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                                                    aria-checked={active}
+                                                    tabIndex={-1}
+                                                    aria-keyshortcuts={
+                                                        name === 'focus' ? 'Control+Shift+F Meta+Shift+F' : undefined
+                                                    }
+                                                    title={
+                                                        name === 'focus'
+                                                            ? l(name) + ' (' + focusShortcut + ')'
+                                                            : undefined
+                                                    }
+                                                    className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-label text-fg-muted hover:bg-parchment-50/5 hover:text-fg pointer-coarse:min-h-11"
+                                                    onClick={() => {
+                                                        setMenu(false)
+                                                        ref.current?.focus({ preventScroll: true })
+                                                        run()
+                                                    }}
+                                                >
+                                                    <Icon icon={icon} size={15} className="shrink-0" />
+                                                    <span className="flex-1">{l(name)}</span>
+                                                    {active && <Icon icon={Check} size={14} />}
+                                                </button>
+                                            ),
+                                    )}
+                                </section>
+                            ),
+                    )}
+                </div>
+                <div className="flex justify-end border-t border-line px-2 sm:hidden">
+                    <Button size="sm" variant="ghost" onClick={() => setMenu(false)}>
+                        {l('close')}
+                    </Button>
+                </div>
+            </Popover>
         </header>
-    )
-}
-
-
-function MenuItem({
-    icon,
-    label,
-    hint,
-    checked,
-    compactOnly,
-    onSelect,
-}: {
-    icon: LucideIcon
-    label: string
-    hint?: string
-    checked?: boolean
-    /** The header shows this control itself from `sm` up. */
-    compactOnly?: boolean
-    onSelect: () => void
-}) {
-    return (
-        <button
-            type="button"
-            role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-            aria-checked={checked}
-            onClick={onSelect}
-            className={cx(
-                'h-8 w-full cursor-pointer items-center gap-2 rounded-xs px-2 text-left font-ui text-label text-parchment-100 transition-colors hover:bg-parchment-50/[.06] focus-visible:bg-parchment-50/[.06] pointer-coarse:h-11',
-                compactOnly ? 'flex sm:hidden' : 'flex',
-            )}
-            data-testid="novel-header-menu-item"
-        >
-            <Icon icon={icon} size={14} className={cx('shrink-0', checked ? 'text-ember-400' : 'text-parchment-300')} />
-            <span className="truncate">{label}</span>
-            {hint && <span className="ml-auto shrink-0 font-mono text-meta text-parchment-400">{hint}</span>}
-        </button>
     )
 }

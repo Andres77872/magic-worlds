@@ -2,6 +2,7 @@
  * Preset → stored voice copy (05 §4.3, 09 §3.2). A preset is copied by value
  * onto the card as a stored voice, keeping its preset linkage.
  */
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import type { StoredCharacterVoice, VoicePreset } from '@/shared'
 import { isSameVoice } from '@/shared/voice'
 
@@ -15,7 +16,7 @@ export function voiceFromPreset(preset: VoicePreset): StoredCharacterVoice {
         preset_name: preset.name,
     }
     return preset.provider === 'fish_audio'
-        ? { ...common, schema_version: 3, provider: 'fish_audio', model_id: preset.model_id ?? 'drama-3', settings: preset.settings ?? null,
+        ? { ...common, schema_version: 3, provider: 'fish_audio', model_id: preset.model_id ?? STORED_FISH_MODEL, settings: preset.settings ?? null,
             ...(preset.performance ? { performance: preset.performance } : {}) }
         : { ...common, schema_version: 2, provider: 'elevenlabs', settings: preset.settings ?? null }
 }

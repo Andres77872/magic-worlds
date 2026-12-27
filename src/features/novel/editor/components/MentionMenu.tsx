@@ -32,7 +32,7 @@ export function MentionMenu({ items, selectedIndex, anchor, onHover, onSelect, m
             style={{ left: anchor.left, top: anchor.top }}
             data-testid="mention-menu"
         >
-            <p className="px-3 py-2 font-ui text-caption text-parchment-300">{t('novelEditor.references.searchHelp')}</p>
+            <p className="sr-only">{t('novelEditor.references.searchHelp')}</p>
             <ul ref={listRef} className="m-0 flex max-h-64 list-none flex-col overflow-y-auto p-1">
                 {items.map((item, index) => (
                     <li key={item.id}>
@@ -41,6 +41,8 @@ export function MentionMenu({ items, selectedIndex, anchor, onHover, onSelect, m
                             type="button"
                             id={menuId ? `${menuId}-option-${index}` : undefined}
                             role="option"
+                            data-hover-link="codex"
+                            data-codex-id={item.id}
                             aria-selected={index === selectedIndex}
                             onMouseDown={(e) => e.preventDefault()}
                             onMouseEnter={() => onHover(index)}
@@ -54,7 +56,7 @@ export function MentionMenu({ items, selectedIndex, anchor, onHover, onSelect, m
                             <span className="text-ember-400">
                                 <Icon icon={KIND_ICONS[item.kind]} size={14} />
                             </span>
-                            <ReferenceEntrySummary entry={item} preview />
+                            <ReferenceEntrySummary entry={item} compact />
                         </Button>
                     </li>
                 ))}
@@ -62,6 +64,10 @@ export function MentionMenu({ items, selectedIndex, anchor, onHover, onSelect, m
                     <li className="px-2.5 py-2 font-ui text-xs text-parchment-300">{t('novelEditor.mention.noMatches')}</li>
                 )}
             </ul>
+            {items.length > 0 && <div className="flex items-center justify-between gap-2 border-t border-line-faint px-3 py-1.5 text-caption text-parchment-300">
+                <span>{t('novelEditor.references.inspect')}</span>
+                <kbd className="font-mono text-meta">{t('novelEditor.references.shortcut')}</kbd>
+            </div>}
         </div>
     )
 }

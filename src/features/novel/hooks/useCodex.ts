@@ -288,6 +288,7 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
         const inScope = inScopeIds.has(entry.id)
         const effective = effectiveIds.has(entry.id)
         return { id: entry.id, label: entry.label, kind: entry.kind, enabled: entry.enabled,
+            snapshot: entry.ref.snapshot, updatedAt: entry.ref.updatedAt,
             description: entry.description, aliases: entry.ref.snapshot.alias ? [entry.ref.snapshot.alias] : [],
             scope: entry.ref.sceneId ? 'scene' : entry.ref.chapterId ? 'chapter' : 'novel',
             scopeLabel: entry.ref.sceneId ? unitScene?.title : entry.ref.chapterId ? chapter?.title : story?.title,

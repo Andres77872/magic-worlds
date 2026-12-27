@@ -6,7 +6,7 @@ import type { TextGenerationOptions } from '@/shared/types/textGeneration.types'
  */
 
 import type { SessionLoreEntry } from '@/features/lorebook/loreTriggers'
-import type { StoryCardKind, StoryGeneration, StoryGenerationCommand, StoryManuscriptDocument,StorySelection } from '@/shared'
+import type { StoryCardKind, StoryCardSnapshot, StoryGeneration, StoryGenerationCommand, StoryManuscriptDocument,StorySelection } from '@/shared'
 import type { ManuscriptPosition } from './manuscript'
 import type { CodexDetectionName } from '../hooks/useCodex'
 import type { StoryVariantSnapshot } from '@/shared/types/storyVariant.types'
@@ -21,13 +21,15 @@ export type InlineAIPhase = 'idle' | 'prompting' | 'pending' | 'reviewing'
 /** How much prose a beat should produce. Appended to the instruction; no API field. */
 export type BeatLength = 'short' | 'medium' | 'long'
 
-
 export interface EditorCodexEntry {
     id: string
     label: string
     kind: StoryCardKind
     enabled: boolean
     description?: string
+    /** The novel's own copy. Only id and label are saved in a mention. */
+    snapshot?: StoryCardSnapshot
+    updatedAt?: string
     aliases?: string[]
     scope?: 'novel' | 'chapter' | 'scene'
     scopeLabel?: string
@@ -77,6 +79,7 @@ export interface NovelEditorHandle {
     cutSelection?: (expected: string) => boolean
     /** Inserts plain text (blank lines start paragraphs) at the cursor (writable, no live suggestion). */
     insertText?: (text: string) => boolean
+    insertCopy?: (text: string) => boolean
 }
 
 export interface SavedGenerationReview {
@@ -88,6 +91,13 @@ export interface SavedGenerationReview {
 }
 
 export interface NovelEditorProps {
+    /** The scene title, location and formatting tools scroll with this scene. */
+    heading?: import('react').ReactNode
+    sceneLabel?: string
+    spellcheck?: boolean
+    onEditor?: (editor: import('@tiptap/core').Editor | null) => void
+    onInvalid?: (invalid: boolean) => void
+    onInsertDirection?: (editor: import('@tiptap/core').Editor, prompt?: string) => void
     /** Device/offline writing keeps manual editing available while remote AI controls pause. */
     aiDisabled?: boolean
     showInvisibles?:boolean
@@ -116,6 +126,8 @@ export interface NovelEditorProps {
     loreEntries?: SessionLoreEntry[]
     /** Open the exact stored snapshot preview by identity. */
     onOpenCodexEntry?: (codexEntryId: string) => void
+    /** Reveal the exact copy in the existing docked Codex. */
+    onRevealCodexEntry?: (entry: EditorCodexEntry) => void
     /** Offer to add the current selection to the codex (selection toolbar). */
     onAddToCodex?: (selectedText: string) => void
     /** Hides the editor chrome / widens vertical breathing when focus mode is on. */
@@ -146,4 +158,30 @@ export interface NovelEditorProps {
      * copied and searched, but nothing in it can be edited or generated.
      */
     readOnly?: boolean
+}
+
+export interface BeatHistory {
+    sceneId: string
+    latest?: string
+    insert: (generation: StoryGeneration) => void
+    reuse: (instruction: string) => void
+}
+
+export interface WritingSession {
+    story: Pick<import('@/shared').StoryOutline, 'id'>
+    studio: { readOnly: boolean; workspace: { isCurrent: () => boolean } }
+    draft: Pick<
+        import('../hooks/useSceneDraft').SceneDraftApi,
+        'document' | 'getRevision' | 'online' | 'sceneId' | 'getSettledSceneRevision' | 'flush' | 'acceptGeneration'
+    >
+    plannedBeats?: readonly string[]
+    discard: (storyId: string, generationId: string) => Promise<unknown>
+    generate: NovelEditorProps['onGenerate']
+    accepted: (id: string) => void
+    rejected: (id: string) => void
+    openHistory: (target?: BeatHistory) => void
+    openCodex: (id?: string) => void
+    working: string | null
+    setWorking: (id: string | null) => void
+    insertBeat: (editor: import('@tiptap/core').Editor, prompt?: string, slash?: { from: number; to: number }) => void
 }

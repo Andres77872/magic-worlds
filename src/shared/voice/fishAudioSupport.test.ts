@@ -10,6 +10,7 @@ import { readEffectiveVoice } from './effectiveVoice'
 import { catalogQueryString, toCatalogVoice } from './voiceCatalog'
 import { voiceFromPreset } from '@/features/voices/voiceFromPreset'
 import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
+import { previewPlan } from '@/features/voices/previewPlan'
 import { previewRequestBody } from '@/features/voices/useVoicePreview'
 
 describe('Fish voice contract 3', () => {
@@ -23,6 +24,24 @@ describe('Fish voice contract 3', () => {
         expect(providerSurface(caps, 'fish_audio', 'call')?.healthy).toBe(true)
         expect(caps.consent_version_required).toBe('voice-v3')
     })
+    it('pins new catalog picks to the preferred approved model and keeps samples model-specific', () => {
+        const row = toCatalogVoice({
+            voice_key: contract.stored.voice_key, display_name: 'Lantern', provider: 'fish_audio',
+            profile_id: 'fish_s3_pro', primary_language: 'en',
+            languages: [{ language: 'en', native: true, model_ids: ['drama-3', 's3-pro'],
+                accepted_models: ['standard'], sample_url: '/showcase.mp3', sample_model_id: 's3-pro' }],
+        })!
+        expect(voiceFromCatalog(row)).toMatchObject({ provider: 'fish_audio', model_id: 's3-pro' })
+        expect(voiceFromCatalog({ ...row, languages: [{ ...row.languages[0], model_ids: ['drama-3'] }] }))
+            .toMatchObject({ provider: 'fish_audio', model_id: 'drama-3' })
+        const sample = (modelId: 's3-pro' | 'drama-3') => previewPlan({
+            voice: row, recipe: { provider: 'fish_audio', modelId }, fallback: 'en',
+        }).sample
+        expect(sample('s3-pro')?.url).toBe('/showcase.mp3')
+        expect(sample('drama-3')).toBeNull()
+        expect(voiceFromPreset(contract.preset as FishVoicePreset)).toMatchObject({ model_id: 'drama-3' })
+    })
+
     it('reads stored voices losslessly and copies provider identity through assignments', () => {
         expect(parseStoredVoice(contract.stored)).toBe(contract.stored)
         expect(voiceFromPreset(contract.preset as FishVoicePreset)).toMatchObject(contract.stored)
@@ -56,9 +75,10 @@ describe('Fish voice contract 3', () => {
         const ask = { provider: 'fish_audio' as const, voiceKey: contract.stored.voice_key, settings: null, emotion: 'calm' as const, textId: 'dialogue' as const, language: 'en' }
         // The model is always named: Fish falls back in silence on a request that names none.
         expect(previewRequestBody(ask)).toEqual({
-            schema_version: 3, provider: 'fish_audio', model_id: 'drama-3', voice_key: contract.stored.voice_key, settings: null,
+            schema_version: 3, provider: 'fish_audio', model_id: 's3-pro', voice_key: contract.stored.voice_key, settings: null,
             emotion: 'calm', text_id: 'dialogue', language: 'en',
         })
+        expect(previewRequestBody({ ...ask, modelId: 'drama-3' })).toMatchObject({ model_id: 'drama-3' })
         expect(previewRequestBody({ ...ask, modelId: 's2.1-pro' })).toMatchObject({ model_id: 's2.1-pro' })
     })
 })

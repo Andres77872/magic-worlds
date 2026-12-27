@@ -34,6 +34,28 @@ describe('AcceptanceModule (AC-R3)', () => {
         Object.assign(api, consoleApiMock())
     })
 
+    it('renders only S3 Pro by default for a Fish review and allows a second model explicitly', async () => {
+        const voice = { ...draftVoice, provider: 'fish_audio' as const, display_name: 'Test narrator' }
+        mock().listAdminCatalog.mockResolvedValue({ items: [voice], next_cursor: null, summary: null })
+        const items = auditRenders.items.map(item => ({ ...item, model_id: 's3-pro' }))
+        mock().renderAcceptance.mockResolvedValue({ ...auditRenders, items })
+        renderInConsole(<AcceptanceModule initialVoiceKey={voice.voice_key} />, 'acceptance')
+        expect(await screen.findByRole('checkbox', { name: 'Fish Audio · S3 Pro' })).toBeChecked()
+        const drama = screen.getByRole('checkbox', { name: 'Fish Audio · Drama 3' })
+        expect(drama).not.toBeChecked()
+        fireEvent.click(screen.getByRole('button', { name: 'Render scripts' }))
+        await screen.findByText('Rendered 1 voice.')
+        expect(mock().renderAcceptance).toHaveBeenCalledWith(
+            expect.objectContaining({ model_ids: ['s3-pro'] }), expect.any(AbortSignal),
+        )
+        expect(screen.getByRole('region', { name: 'Fish Audio · S3 Pro' })).toBeInTheDocument()
+        fireEvent.click(drama)
+        fireEvent.click(screen.getByRole('button', { name: 'Render scripts' }))
+        await waitFor(() => expect(mock().renderAcceptance).toHaveBeenLastCalledWith(
+            expect.objectContaining({ model_ids: ['s3-pro', 'drama-3'] }), expect.any(AbortSignal),
+        ))
+    })
+
     it('shows progress towards the R0 exit target', async () => {
         renderInConsole(<AcceptanceModule />, 'acceptance')
         expect(await screen.findByText('Published voices: 2 of 40')).toBeInTheDocument()

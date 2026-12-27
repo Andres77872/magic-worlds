@@ -144,7 +144,6 @@ const WORLD = {
     triggers: ['castle'],
 }
 const ITEM = { id: 'i1', name: 'Moonlit Compass', type: 'relic', rarity: 'rare', description: 'Finds safe roads.', triggers: ['compass'] }
-// No persona on the template: the card's title is the scenario's first words.
 const ADVENTURE = { id: 't1', name: 'Ring Quest', description: 'Destroy the ring', triggers: ['ring'] }
 
 const OTHER_CARDS = [
@@ -461,11 +460,11 @@ describe('LibraryPage card actions', () => {
     })
 
     it('exports an adventure card image from the share menu', async () => {
-        const { click } = mockDownload('Destroy-the-ring.png')
+        const { click } = mockDownload('Ring-Quest.png')
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        const menu = openMenu(within(cardNamed('Destroy the ring')).getByTestId('card-share-button'))
+        const menu = openMenu(within(cardNamed('Ring Quest')).getByTestId('card-share-button'))
         fireEvent.click(within(menu).getByRole('menuitem', { name: 'Download PNG' }))
 
         await waitFor(() => expect(api.exportCardImage).toHaveBeenCalledWith('adventure_template', 't1'))
@@ -598,9 +597,9 @@ describe('LibraryPage card actions', () => {
 
     it('opens the adventure editor on its template from the options menu', async () => {
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        const menu = openMenu(within(cardNamed('Destroy the ring')).getByTestId('card-options-button'))
+        const menu = openMenu(within(cardNamed('Ring Quest')).getByTestId('card-options-button'))
         fireEvent.click(within(menu).getByRole('menuitem', { name: 'Edit' }))
 
         expect(data.editTemplate).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
@@ -621,9 +620,9 @@ describe('LibraryPage card actions', () => {
         })
         api.getCardUsage.mockResolvedValue({ sessions: 3, stories: 0 })
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        const menu = openMenu(within(cardNamed('Destroy the ring')).getByTestId('card-options-button'))
+        const menu = openMenu(within(cardNamed('Ring Quest')).getByTestId('card-options-button'))
         fireEvent.click(within(menu).getByRole('menuitem', { name: 'Version history' }))
 
         const drawer = await screen.findByRole('dialog')
@@ -644,9 +643,9 @@ describe('LibraryPage card actions', () => {
             { card_type: 'adventure_template', card: { ...ADVENTURE, ...revision } },
         ])
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        for (const title of ['Eldoria', 'Moonlit Compass', 'Destroy the ring']) {
+        for (const title of ['Eldoria', 'Moonlit Compass', 'Ring Quest']) {
             const card = within(cardNamed(title))
             expect(card.getByText('Draft')).toBeInTheDocument()
             expect(card.getByText('v4')).toBeInTheDocument()
@@ -656,9 +655,9 @@ describe('LibraryPage card actions', () => {
 
     it('begins an adventure when an adventure card is activated', async () => {
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        fireEvent.click(cardNamed('Destroy the ring'))
+        fireEvent.click(cardNamed('Ring Quest'))
         const dialog = await screen.findByRole('dialog')
         fireEvent.click(within(dialog).getByRole('button', { name: 'Begin adventure' }))
 
@@ -672,9 +671,9 @@ describe('LibraryPage card actions', () => {
     it('keeps the persona picker open and reports an adventure start failure', async () => {
         data.startTemplate.mockRejectedValueOnce(new Error('Session service down'))
         renderLibrary()
-        await screen.findByText('Destroy the ring')
+        await screen.findByText('Ring Quest')
 
-        fireEvent.click(cardNamed('Destroy the ring'))
+        fireEvent.click(cardNamed('Ring Quest'))
         const dialog = await screen.findByRole('dialog')
         fireEvent.click(within(dialog).getByRole('button', { name: 'Begin adventure' }))
 

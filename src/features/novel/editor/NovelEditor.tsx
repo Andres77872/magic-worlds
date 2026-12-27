@@ -11,27 +11,9 @@ import { ManuscriptSearchHighlight,revealManuscriptSearchTarget,scrollManuscript
 import { createManuscriptLinks } from './extensions/manuscriptLinks'
 import { captureLinkTarget,type ManuscriptLinkTarget } from './manuscriptLinks'
 import { ManuscriptLinkDialog } from './components/ManuscriptLinkDialog'
-/**
- * NovelEditor — the manuscript surface. TipTap (markdown in/out, serif prose)
- * with custom layers: the inline AI lifecycle (beat composer → generation
- * previewed outside canonical prose → accept /
- * regenerate / decline from a row that sits with the text), codex @mentions,
- * inline reference detection (lorebook triggers + codex names), a selection
- * toolbar, and the "/" command menu.
- *
- * Ordinary prose edits continue into the local journal during review. Proposal
- * decorations never enter it; the studio suspends remote autosave through
- * onSuggestionPhaseChange. The studio must remount this component per chapter
- * (key={chapterId}) — initialBody is read once.
- *
- * `readOnly` (the story's workspace is archived) makes the manuscript a reader:
- * TipTap is not editable, so typing, "/" and "@" cannot start; the selection
- * toolbar, the beat composer and Replace are gone or disabled, and a beat note
- * cannot be removed. Selecting, copying, Find and Ctrl/Cmd-click on a detected
- * reference keep working. Turning read-only declines whatever the AI has live.
- */
-
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+/** The scene editor is also used by private versions and device drafts.
+ * Only the live writer may insert an AI instruction. */
+import { forwardRef, useLayoutEffect, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { manuscriptStarterKit } from './manuscriptStarterKit'
@@ -47,17 +29,18 @@ import { privateVariantSeed } from './privateVariantSeed'
 import { Button,Callout,Toast, cx } from '@/ui/primitives'
 import { useOpenLoreEntry } from '@/features/lorebook/hooks/useOpenLoreEntry'
 import type { AiActionRowModel } from './extensions/aiActionRow'
-import { AiBeat } from './extensions/aiBeat'
+import { AiBeat, focusBelow, insertHistoryCopy } from './extensions/aiBeat'
+import { isStoryDocument } from '@/shared/storyDocument'
 import { AiSuggestion } from './extensions/aiSuggestion'
 import { createCodexMention } from './extensions/codexMention'
 import { buildDetectionMatchers, createDetection, DETECTION_META, type DetectionMatchers } from './extensions/detection'
 import { SearchReplace } from './extensions/searchReplace'
 import { SLASH_COMMAND_PLUGIN_KEY, createSlashCommand, type SlashItem } from './extensions/slashCommand'
-import { BeatComposer } from './components/BeatComposer'
 import { EditorBubbleMenu } from './components/EditorBubbleMenu'
 import { FindReplacePanel } from './components/FindReplacePanel'
 import { MentionMenu } from './components/MentionMenu'
 import { ManuscriptReferenceDialog } from './components/ManuscriptReferenceDialog'
+import { ManuscriptHoverCards } from './components/ManuscriptHoverCards'
 import { referenceChoices, mentionChoices, type ManuscriptReferenceChoice } from './referenceChoices'
 import { createReferenceInspection } from './extensions/referenceInspection'
 import { createWritingShortcuts } from './extensions/writingShortcuts'
@@ -66,7 +49,6 @@ import { createBlockMovement } from './extensions/blockMovement'
 import { ManuscriptBlockMoveDialog } from './components/ManuscriptBlockMoveDialog'
 import { SlashCommandMenu } from './components/SlashCommandMenu'
 import { useAiActionRow } from './hooks/useAiActionRow'
-import { BEAT_PROMPT_MAX, useBeatComposer } from './hooks/useBeatComposer'
 import { useEditorChrome } from './hooks/useEditorChrome'
 import { useInlineAI } from './hooks/useInlineAI'
 import { useSuggestionMenu } from './hooks/useSuggestionMenu'
@@ -79,6 +61,13 @@ function detectionSignature(props: NovelEditorProps): string {
     const names = (props.detectionNames ?? []).map((n) => `${n.id}:${n.label}`).join('|')
     const lore = (props.loreEntries ?? []).map((l) => `${l.entry.id}:${l.entry.enabled ? 1 : 0}:${l.entry.keys.join(',')}`).join('|')
     return `${names}__${lore}`
+}
+
+const manuscriptLanguage=(language?:string|null) => {
+    const lang=language?.trim().toLowerCase()
+    if (lang && /^(?:español|espanol|castellano|spanish)$/.test(lang)) return 'es'
+    if (lang && /^(?:inglés|ingles|english)$/.test(lang)) return 'en'
+    return lang && /^[a-z]{2,3}(-[a-z]{2,4})?$/.test(lang) ? lang : ''
 }
 
 const CODEX_MENTION_SUGGESTION_KEY = new PluginKey('codexMentionSuggestion')
@@ -246,7 +235,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 space:tRef.current('novelEditor.writingMarks.space'),tab:tRef.current('novelEditor.writingMarks.tab'),lineBreak:tRef.current('novelEditor.writingMarks.lineBreak'),paragraph:tRef.current('novelEditor.writingMarks.paragraph'),
                 noBreakSpace:tRef.current('novelEditor.writingMarks.noBreakSpace'),zeroWidthSpace:tRef.current('novelEditor.writingMarks.zeroWidthSpace'),wordJoiner:tRef.current('novelEditor.writingMarks.wordJoiner'),byteOrderMark:tRef.current('novelEditor.writingMarks.byteOrderMark'),
             })}),
-            Placeholder.configure({ placeholder: tRef.current('novelEditor.editor.placeholder') }),
+            Placeholder.configure({ placeholder: tRef.current('novelWriting.write.firstScene') }),
             createAuthorTypography(()=>propsRef.current.typingPreferences??DEFAULT_TYPING,()=>propsRef.current.manuscriptLanguage),
             SearchReplace,
             ManuscriptIdentity,
@@ -255,26 +244,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
             createReferenceInspection((position) => inspectReferencesRef.current(position)),
             createWritingShortcuts({ onBeat: () => requestBeatRef.current(), onCompletion: () => requestCompletionRef.current() }),
             createBlockMovement((direction) => moveAdjacentBlocksRef.current(direction)),
-            AiBeat.configure({
-                getLabels: () => ({
-                    beat: tRef.current('novelEditor.beat.nodeLabel'),
-                    remove: tRef.current('novelEditor.beat.nodeRemove'),
-                    expand: tRef.current('novelEditor.beat.nodeExpand'),
-                    collapse: tRef.current('novelEditor.beat.nodeCollapse'),
-                    length: tRef.current('novelEditor.beat.length'),
-                    lengths: {
-                        short: tRef.current('novelEditor.beat.short'),
-                        medium: tRef.current('novelEditor.beat.medium'),
-                        long: tRef.current('novelEditor.beat.long'),
-                    },
-                    target: tRef.current('novelEditor.beat.nodeTarget'),
-                    targets: {
-                        cursor: tRef.current('novelEditor.beat.nodeTargetCursor'),
-                        selection: tRef.current('novelEditor.beat.nodeTargetSelection'),
-                    },
-                    sent: tRef.current('novelEditor.beat.nodeSent'),
-                }),
-            }),
+            AiBeat,
             AiSuggestion.configure({
                 onPhaseChange: (nextPhase) => {
                     phaseRef.current = nextPhase
@@ -313,7 +283,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 onSubmit: (item) => submitSlashRef.current(item),
             }),
             createCodexMention(() => codexRef.current).configure({
-                HTMLAttributes: { class: 'codex-mention' },
+                HTMLAttributes: { class: 'codex-mention', 'data-hover-link': 'mention' },
                 renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
                 suggestion: {
                     char: '@',
@@ -348,6 +318,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
     const readOnly = Boolean(props.readOnly)
     const editor = useEditor({
         extensions,
+        shouldRerenderOnTransaction: false,
+        enableContentCheck: true,
+        onContentError:({editor})=>{editor.setEditable(false,false);queueMicrotask(()=>propsRef.current.onInvalid?.(true))},
         content: props.initialDocument?.content ?? props.initialBody ?? '',
         ...(props.initialDocument ? {} : {contentType:'markdown' as const}),
         // Read once at creation; later changes go through setEditable below.
@@ -359,8 +332,12 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 'aria-readonly':readOnly?'true':'false',
                 tabindex: '0',
                 'aria-keyshortcuts': 'Alt+Enter Alt+Shift+ArrowUp Alt+Shift+ArrowDown',
-                'aria-label': tRef.current('novelEditor.editor.bodyLabel'),
-                class: 'story-editor-prose',
+                'aria-label': props.sceneLabel ?? t('novelEditor.editor.bodyLabel'),
+                class: 'writing-prose story-editor-prose',
+                spellcheck: String(Boolean(props.spellcheck)),
+                lang: manuscriptLanguage(props.manuscriptLanguage),
+                autocorrect: props.spellcheck?'on':'off',
+                translate:'no',
             },
         },
         onCreate: ({ editor: created }) => {
@@ -402,6 +379,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
             // to journal during pending/review. Only slash queries are transient.
             if (phaseRef.current === 'prompting'||SLASH_COMMAND_PLUGIN_KEY.getState(next.state)?.active) return
             const document = captureDocument(next)
+            const valid=isStoryDocument(document)
+            propsRef.current.onInvalid?.(!valid)
+            if (!valid) return
             const signature = documentSignature(document)
             // Doc changes that don't change the serialized body (mark removal on
             // accept) must not dirty the draft for a no-op save.
@@ -501,17 +481,23 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
         regenerate: async () => { if (!propsRef.current.aiDisabled) await inlineAI.regenerate() } }
     const { announcement } = useAiActionRow(editorRef, phase, connectedActions, rowModelRef)
 
-    const beat = useBeatComposer({ editorRef, containerRef, submit: inlineAI.submit })
-
-    // Turning read-only mid-flight: nothing the AI has live may land, and the
-    // composer must not stay open over a manuscript that can no longer change.
     const { resolve: resolveSuggestion } = inlineAI
-    const { open: beatOpen, cancel: cancelBeat } = beat
     useEffect(() => {
-        if (!readOnly) return
-        void resolveSuggestion('reject')
-        if (beatOpen) cancelBeat()
-    }, [beatOpen, cancelBeat, readOnly, resolveSuggestion])
+        if (readOnly) void resolveSuggestion('reject')
+    }, [readOnly,resolveSuggestion])
+
+    const {onEditor}=props
+    useLayoutEffect(()=>{
+        if (!editor||editor.isDestroyed||!onEditor) return
+        onEditor(editor)
+        return ()=>onEditor(null)
+    },[editor,onEditor])
+    function placeDirection(prompt='') {
+        const current=editorRef.current
+        if (!current||current.isDestroyed||!current.isEditable||propsRef.current.readOnly||!propsRef.current.onInsertDirection) return false
+        propsRef.current.onInsertDirection(current,prompt)
+        return true
+    }
 
     // A completion (A27) is the slash menu's Continue at the cursor, with the length the author chose.
     requestCompletionRef.current = () => {
@@ -520,12 +506,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
         void inlineAI.submit('continue', instruction)
         return true
     }
-    // Mod-Enter in the prose opens the beat composer at the cursor; otherwise the key falls through (Regenerate under review).
-    requestBeatRef.current = () => {
-        if (phaseRef.current !== 'idle' || propsRef.current.readOnly || propsRef.current.aiDisabled || beat.open) return false
-        beat.openAt('')
-        return true
-    }
+    requestBeatRef.current = () => phaseRef.current === 'idle' && placeDirection()
     submitSlashRef.current = (item) => {
         if (propsRef.current.readOnly) return
         if (item.type === 'block') {
@@ -535,7 +516,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
         }
         if (propsRef.current.aiDisabled) return
         if (item.type === 'beat') {
-            beat.openAt(item.instruction ?? '')
+            placeDirection(item.instruction ?? '')
             return
         }
         void inlineAI.submit(item.command)
@@ -590,11 +571,15 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 if (from === to || editorSelection(target)?.text !== expected) return false
                 return target.chain().focus().deleteRange({ from, to }).run()
             },
+            insertCopy: (text) => {
+                const target=editorRef.current
+                return Boolean(target && !propsRef.current.readOnly && phaseRef.current==='idle' && insertHistoryCopy(target,text))
+            },
             insertText: (text) => {
                 const target = editorRef.current
                 if (!target || propsRef.current.readOnly || phaseRef.current !== 'idle' || !text) return false
                 const paragraphs = text.split(/\n{2,}/)
-                const content = paragraphs.length === 1 ? text : paragraphs.map((paragraph) => ({ type: 'paragraph', content: paragraph ? [{ type: 'text', text: paragraph }] : [] }))
+                const content = paragraphs.length === 1 ? {type:'text',text} : paragraphs.map((paragraph) => ({ type: 'paragraph', content: paragraph ? [{ type: 'text', text: paragraph }] : [] }))
                 return target.chain().focus().insertContent(content).run()
             },
         }),
@@ -603,11 +588,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
 
     return (
         <>
-            {/* The shell is the editor's scrollport, so anything `absolute` inside it
-                is placed against the scrolled content, not the visible area. The Find
-                panel therefore lives in this non-scrolling wrapper and stays pinned
-                while findNext() scrolls matches into view. */}
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
                 <div
                     ref={containerRef}
                     onScroll={()=>{
@@ -616,28 +597,35 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                         const current=editorRef.current
                         if(current)emitPosition(current,containerRef.current?.scrollTop??0)
                     }}
-                    className={cx(
-                        'story-editor-shell relative flex min-h-0 flex-1 flex-col overflow-auto',
-                        armed && 'is-armed',
-                        // A beat note's remove control is a write; read-only shows the note alone.
-                        readOnly && '[&_.ai-beat-remove]:hidden',
-                    )}
+                    className={cx('relative min-h-0 flex-1 overflow-auto', props.heading?'writing-scroll':'writing-local',armed&&'is-armed')}
                     data-focus={props.focusMode ? 'true' : undefined}
                     data-typewriter={props.typewriter ? 'true' : undefined}
                     data-readonly={readOnly ? 'true' : undefined}
                     data-testid="novel-editor"
                     onPointerDown={()=>{interactionEpochRef.current++}}
+                    onMouseDownCapture={event=>{
+                        if (readOnly || !props.heading || !editor || editor.isDestroyed || !editor.isEditable
+                            || event.button!==0 || event.shiftKey || event.defaultPrevented || phaseRef.current!=='idle') return
+                        const target=event.target
+                        const prose=editor.view.dom
+                        if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)
+                            || (target!==prose && target!==event.currentTarget && !target.matches('.writing-page,.writing-content'))) return
+                        const rect=prose.getBoundingClientRect()
+                        const last=prose.lastElementChild
+                        if (!last || event.clientX<rect.left || event.clientX>rect.right || event.clientY<last.getBoundingClientRect().bottom) return
+                        // Blank paper is outside ProseMirror. A terminal instruction
+                        // has no text cursor until the author chooses to write here.
+                        event.preventDefault()
+                        const tail=editor.state.doc.lastChild
+                        if (tail?.type.name==='aiBeat') focusBelow(editor,tail.attrs.nodeId)
+                        else editor.commands.focus('end',{scrollIntoView:false})
+                    }}
                     onWheel={()=>{interactionEpochRef.current++}}
                     onTouchMove={()=>{interactionEpochRef.current++}}
                     onKeyDown={(event) => {
                         interactionEpochRef.current++
                         if(event.defaultPrevented)return
-                        // The composer is rendered inside this scrollport, so its
-                        // controls bubble here. It owns the keyboard while it is
-                        // open — otherwise Mod-Enter on a length chip re-opens it
-                        // and silently wipes the sentence being typed, and Mod-F
-                        // buries it under the find panel.
-                        if (beat.open) return
+                        if (event.target instanceof HTMLElement && event.target.closest('[data-direction-id]')) return
                         if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
                             event.preventDefault(); moveAdjacentBlocksRef.current(event.key === 'ArrowUp' ? 'up' : 'down'); return
                         }
@@ -664,22 +652,25 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                         }
                         if (event.key === 'Enter' && phaseRef.current === 'idle' && !readOnly && !propsRef.current.aiDisabled) {
                             event.preventDefault()
-                            beat.openAt('')
+                            placeDirection()
                         }
                     }}
                 >
-                    {editor && !readOnly && (
+                    {editor && !editor.isDestroyed && !readOnly && (
                         <EditorBubbleMenu
                             editor={editor}
                             phase={phase}
                             remoteDisabled={props.aiDisabled}
                             onSelectionCommand={handleSelectionCommand}
-                            onBeatOnSelection={() => { if (!propsRef.current.aiDisabled) beat.openAt('') }}
+                            onBeatOnSelection={()=>placeDirection()}
                             onAddToCodex={props.onAddToCodex ? handleAddToCodex : undefined}
                             onEditLink={()=>openLink()}
                         />
                     )}
-                    <EditorContent editor={editor} className="flex min-h-0 flex-1 flex-col" />
+                    <div className={props.heading?'writing-page':'writing-local-page'}>
+                        {props.heading}
+                        <EditorContent editor={editor} className="writing-content"/>
+                    </div>
                     {slash.menu && (
                         <SlashCommandMenu
                             menuId={slash.menuId}
@@ -700,27 +691,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                             onSelect={(item) => mention.menu?.command(item)}
                         />
                     )}
-                    {beat.open && beat.target && !readOnly && (
-                        <BeatComposer
-                            anchor={beat.target.anchor}
-                            containerRef={containerRef}
-                            instruction={beat.instruction}
-                            length={beat.length}
-                            contextLine={beat.contextLine}
-                            contextCount={props.enabledContextCount ?? 0}
-                            targetsSelection={Boolean(beat.target.replaceRange)}
-                            optionsOpen={beat.optionsOpen}
-                            onToggleOptions={beat.toggleOptions}
-                            onInstructionChange={beat.setInstruction}
-                            onLengthChange={beat.setLength}
-                            // An instruction longer than its stored field holds cannot be written; the button shows that instead of doing nothing.
-                            submitDisabled={props.aiDisabled || beat.instruction.trim().length > BEAT_PROMPT_MAX}
-                            onSubmit={() => { if (!propsRef.current.aiDisabled) beat.write() }}
-                            onCancel={beat.cancel}
-                        />
-                    )}
                 </div>
-                {editor && findOpen && (
+                {editor && !editor.isDestroyed && findOpen && (
                     <FindReplacePanel
                         editor={editor}
                         disabled={phase !== 'idle'}
@@ -736,6 +708,10 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
                 {announcement}
             </span>
             {linkTarget&&<ManuscriptLinkDialog key={linkTarget.id} target={linkTarget} editor={editor} readOnly={readOnly} blocked={phase!=='idle'} canWrite={()=>!propsRef.current.readOnly&&phaseRef.current==='idle'} onClose={()=>setLinkTarget(null)}/>}
+            <ManuscriptHoverCards root={containerRef} entries={props.referenceEntries ?? props.codexEntries}
+                disabled={phase !== 'idle' || Boolean(referenceInspection)}
+                canChangeContext={() => !propsRef.current.readOnly && phaseRef.current === 'idle'}
+                onSetContext={props.onSetReferenceContext} onPreview={props.onOpenCodexEntry} onReveal={props.onRevealCodexEntry} />
             {referenceInspection && <ManuscriptReferenceDialog choices={referenceInspection.choices} entries={props.referenceEntries ?? props.codexEntries}
                 canChangeContext={() => !propsRef.current.readOnly && phaseRef.current === 'idle'}
                 onSetContext={props.onSetReferenceContext} onPreview={props.onOpenCodexEntry} onClose={() => setReferenceInspection(null)} />}

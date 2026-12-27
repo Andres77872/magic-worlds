@@ -26,15 +26,20 @@ import { useDeviceWorkspaceStates } from '../hooks/useDeviceWorkspaceStates'
 import { useDeviceNovelState } from '../hooks/useDeviceNovelState'
 import { deviceSceneReadOnly, mergeNovelLifecycle, novelLifecycleObservation } from '../persistence/novelDeviceLifecycle'
 
-export function NovelDeviceLibrary({ showEntry = true }: { showEntry?: boolean }) {
+export function DeviceCopies() {
+    return <NovelDeviceLibrary inline/>
+}
+
+export function NovelDeviceLibrary({ showEntry = true,inline=false }: { showEntry?: boolean;inline?:boolean }) {
     const auth = useAuth(), workspace = useContext(WorkspaceContext), data = useData(), navigation = useNavigation()
+    if (!inline && navigation.currentPage==="gallery-stories" && workspace?.status==="ready") return null
     if (!auth.userHash || !auth.isAuthenticated || auth.sessionPhase !== 'authenticated') return null
     const userHash = auth.userHash, accountKey = auth.accountKey
     const current = () => {
         const live = authSession.getSnapshot()
         return live.userHash === userHash && live.accountKey === accountKey && live.sessionPhase === 'authenticated'
     }
-    return <NovelDeviceLibraryView key={accountKey} showEntry={showEntry} scope={deviceCacheScope(userHash)} current={current} lifecycleRetentionFailed={data.novelLifecycleStorageFailed}
+    return <NovelDeviceLibraryView key={accountKey} inline={inline} showEntry={showEntry} scope={deviceCacheScope(userHash)} current={current} lifecycleRetentionFailed={data.novelLifecycleStorageFailed}
         allWorkspaces registerNavigationInterceptor={navigation.registerNavigationInterceptor}
         canOpenAccount={(copy) => workspace?.status === 'ready' && workspace.selectedWorkspaceId === copy.workspace.id}
         canOpenAuthorAccount={(item) => workspace?.status === 'ready' && workspace.selectedWorkspaceId === item.scope.workspaceId}
@@ -63,6 +68,7 @@ export interface NovelDeviceLibraryViewProps {
     current: () => boolean
     store?: StudioReadStorage
     showEntry?: boolean
+    inline?: boolean
     initialOpen?: boolean
     allWorkspaces?: boolean
     lifecycleRetentionFailed?: boolean
@@ -77,7 +83,7 @@ export interface NovelDeviceLibraryViewProps {
 interface Selection { copy: CachedNovelRead; scene: CachedSceneRead }
 
 /** Explicit local surface. Its selection never commits a workspace or populates account state. */
-export function NovelDeviceLibraryView({ scope, current, store = studioReadStorage, showEntry = true, initialOpen = false, allWorkspaces = true, lifecycleRetentionFailed = false,
+export function NovelDeviceLibraryView({ scope, current, store = studioReadStorage, inline=false, showEntry = true, initialOpen = false, allWorkspaces = true, lifecycleRetentionFailed = false,
     canOpenAccount, onOpenAccount, onAccountOpened, canOpenAuthorAccount, onOpenAuthorAccount, onAuthorAccountOpened, registerNavigationInterceptor }: NovelDeviceLibraryViewProps) {
     const { t } = useTranslation(), text = (key: string, options?: Record<string, unknown>) => t('novelEditor.deviceCache.' + key, options)
     const [open, setOpen] = useState(initialOpen), [selected, setSelected] = useState<Selection | null>(null)
@@ -161,10 +167,8 @@ export function NovelDeviceLibraryView({ scope, current, store = studioReadStora
         finally { if (mounted.current && current()) setOpening(false) }
     }
     return <>
-        {/* A quiet utility link on the page's own gutter. Zero height: it sits in the page's top padding,
-            so the pages it appears on keep their header where every other page has it. */}
-        {showEntry && <div className="pointer-events-none relative z-[2] mx-auto flex h-0 w-full max-w-[1160px] justify-end px-5 sm:px-8">
-            <Button size="xs" variant="ghost" className="pointer-events-auto mt-2 shrink-0" iconLeft={<Icon icon={HardDrive} size={13} />} onClick={() => { if (current()) setOpen(true) }}>{text('entry')}</Button>
+        {showEntry && <div className={inline?'flex':'mx-auto flex w-full max-w-6xl justify-end px-5 pt-2 sm:px-8'}>
+            <Button size="sm" variant="ghost" iconLeft={<Icon icon={HardDrive} size={15}/>} onClick={()=>{if(current())setOpen(true)}}>{text('entry')}</Button>
         </div>}
         <Drawer bodyRef={drawerBody} open={open} onClose={close} title={text('title')} size="2xl" footer={<>
             {selected && <Button variant="ghost" disabled={opening} onClick={() => { if (preserve()) { setSelected(null); setAccountFailed(false) } }}>{text('back')}</Button>}

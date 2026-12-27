@@ -1,4 +1,27 @@
-import type { VoiceModelCapabilities, VoiceProvider } from '@/shared/types'
+import type { CatalogVoice, FishSpeechModel, VoiceModelCapabilities, VoiceProvider } from '@/shared/types'
+
+export const FISH_MODELS = ['s3-pro', 'drama-3', 's2.1-pro'] as const satisfies readonly FishSpeechModel[]
+export const DEFAULT_FISH_MODEL = FISH_MODELS[0]
+/** Persisted schema 3 voices without an id were created with Drama 3. */
+export const STORED_FISH_MODEL = 'drama-3'
+export const FISH_PROFILES = {
+    's3-pro': 'fish_s3_pro',
+    'drama-3': 'fish_drama_3',
+    's2.1-pro': 'fish_s2_1_pro',
+} as const satisfies Record<FishSpeechModel, string>
+export const FISH_LABELS = {
+    's3-pro': 'S3 Pro',
+    'drama-3': 'Drama 3',
+    's2.1-pro': 'S2.1 Pro',
+} as const satisfies Record<FishSpeechModel, string>
+export const FISH_ALIASES: ReadonlySet<string> = new Set(Object.values(FISH_PROFILES))
+
+/** The server's offer reflects locale and acceptance. Never upgrade a saved preset here. */
+export function preferredFishModel(voice?: Pick<CatalogVoice, 'usable' | 'languages'> | null): FishSpeechModel {
+    const offered = voice?.usable?.narration.offer?.model_id
+    if (isSpeechModel('fish_audio', offered)) return offered
+    return FISH_MODELS.find(id => voice?.languages.some(row => row.model_ids?.includes(id))) ?? DEFAULT_FISH_MODEL
+}
 
 /** Supported native recipe codecs. Registering a music or text route alone
  * cannot make a provider a voice. The server still decides live availability. */
@@ -9,7 +32,7 @@ export const speechAdapters = {
     },
     fish_audio: {
         identity: { provider: 'fish_audio', schema_version: 3 },
-        label: 'Fish Audio', models: ['drama-3', 's2.1-pro'],
+        label: 'Fish Audio', models: FISH_MODELS,
     },
 } as const satisfies { [P in VoiceProvider]: {
     identity: { provider: P; schema_version: 2 | 3 }

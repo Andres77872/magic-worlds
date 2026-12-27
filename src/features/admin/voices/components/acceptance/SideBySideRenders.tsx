@@ -1,3 +1,4 @@
+import { FISH_MODELS } from '@/shared/voice/speechAdapters'
 import { useTranslation } from 'react-i18next'
 import type { AcceptanceRender } from '@/shared'
 import { STANDARD_MODEL_ID, SCRIPT_KINDS } from '../../constants'
@@ -15,33 +16,34 @@ const FAILED_RENDER_KEYS: Readonly<Record<string, string>> = {
     acceptance_scripts_missing: 'admin.voices.acceptance.review.scriptsMissing',
 }
 
-const COLUMNS = [
-    { modelId: STANDARD_MODEL_ID, titleKey: 'admin.voices.acceptance.review.flashRender' },
-] as const
-
 /**
- * v4 renders of the same voice and script (05 §8.4 step 3).
+ * Renders of the same voice and script in playback preference order (05 §8.4 step 3).
  * Each render names its script version: per item (`acc-v1-<lang>` for a light
  * language), else the batch's.
  */
 export function SideBySideRenders({ renders, language, scriptVersion = null }: SideBySideRendersProps) {
     const { t } = useTranslation()
+    const fish = FISH_MODELS.filter(id => renders.some(render => render.model_id === id))
+    const models = fish.length ? fish : [STANDARD_MODEL_ID]
     return (
         <div className="grid gap-4 lg:grid-cols-2">
-            {(renders.some((item) => ['drama-3', 's2.1-pro'].includes(item.model_id)) ? [...new Set(renders.map(item => item.model_id))].filter(id => ['drama-3', 's2.1-pro'].includes(id)).map(modelId => ({ modelId, titleKey: 'admin.voices.acceptance.review.flashRender' })) : COLUMNS).map((column) => {
+            {models.map((modelId) => {
                 const items = renders
-                    .filter((render) => render.model_id === column.modelId)
+                    .filter((render) => render.model_id === modelId)
                     .sort((a, b) => SCRIPT_KINDS.indexOf(a.script_kind) - SCRIPT_KINDS.indexOf(b.script_kind))
                 return (
                     <section
-                        key={column.modelId}
-                        aria-label={t(`admin.voices.models.${column.modelId}`)}
+                        key={modelId}
+                        aria-label={t(`admin.voices.models.${modelId}`)}
                         className="flex flex-col gap-3 rounded-lg border border-line-faint bg-ink-800/70 p-4"
                     >
-                        <h4 className="font-display text-base font-semibold text-fg">{t(`admin.voices.models.${column.modelId}`)}</h4>
+                        <h4 className="font-display text-base font-semibold text-fg">{t(`admin.voices.models.${modelId}`)}</h4>
                         {items.length === 0 && <p className="font-ui text-sm text-fg-muted">{t('admin.voices.acceptance.review.noRenders')}</p>}
                         {items.map((render) => {
-                            const title = t(column.titleKey, { script: t(`admin.voices.acceptance.scripts.${render.script_kind}`) })
+                            const title = t('admin.voices.acceptance.review.modelRender', {
+                                model: t(`admin.voices.models.${modelId}`),
+                                script: t(`admin.voices.acceptance.scripts.${render.script_kind}`),
+                            })
                             const version = render.script_version?.trim() || scriptVersion
                             const failedKey = (render.error_code && FAILED_RENDER_KEYS[render.error_code]) || 'admin.voices.acceptance.review.renderFailed'
                             return (

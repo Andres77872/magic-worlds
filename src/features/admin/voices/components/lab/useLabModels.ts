@@ -10,6 +10,7 @@
  * malformed keeps the R0 value. Formats are kept only when the console can play
  * them (`LAB_OUTPUT_FORMATS_R1`).
  */
+import { FISH_ALIASES } from '@/shared/voice/speechAdapters'
 import { useEffect, useState } from 'react'
 import { apiService } from '@/infrastructure/api'
 import type { LabModelAlias, LabTextNormalization } from '@/shared'
@@ -45,8 +46,6 @@ export interface LabModels {
 const SETTING_KEYS: readonly LabSettingKey[] = ['stability', 'similarity_boost', 'style', 'use_speaker_boost', 'speed']
 const PLAYABLE_FORMATS: ReadonlySet<string> = new Set(LAB_OUTPUT_FORMATS_R1)
 const NORMALIZATIONS: ReadonlySet<string> = new Set(LAB_TEXT_NORMALIZATIONS)
-/** The lab aliases that play a Fish Audio model. */
-const FISH_ALIASES: ReadonlySet<string> = new Set(['fish_drama_3', 'fish_s2_1_pro'])
 
 function r0Option(profile: LabModelProfile): LabModelOption {
     return {

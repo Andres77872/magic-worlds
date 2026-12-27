@@ -1,7 +1,7 @@
 /**
  * Scene view-model — derives the discovery-gallery card shape from an adventure
- * template. A "scene" leads with its persona (who you become), set in its world,
- * tagged by its categories / triggers / world type. Keeping this mapping in one
+ * template. A scene uses the saved title, with the persona and world available
+ * for search alongside categories, triggers and world type. Keeping this mapping in one
  * place lets the featured hero, the grid cards, and search/filter stay in sync.
  */
 
@@ -30,8 +30,10 @@ function meaningful(value?: string | null): string {
     return text.length > 1 ? text : ''
 }
 
-/** Persona name reads best ("who will you become"); fall back to the scenario. */
+/** Only older templates without a saved title need a name derived from their contents. */
 export function sceneTitle(template: Adventure): string {
+    const title = template.name?.trim()
+    if (title) return title
     const persona = meaningful(template.persona?.name)
     if (persona) return persona
     const scenario = meaningful(template.scenario)
@@ -72,7 +74,7 @@ export function toScene(template: Adventure): Scene {
 export function sceneMatchesQuery(scene: Scene, query: string): boolean {
     const q = query.trim().toLowerCase()
     if (!q) return true
-    return [scene.title, scene.location, scene.description, ...scene.tags]
+    return [scene.title, scene.template.persona?.name, scene.location, scene.description, ...scene.tags]
         .filter((value): value is string => Boolean(value))
         .some((value) => value.toLowerCase().includes(q))
 }

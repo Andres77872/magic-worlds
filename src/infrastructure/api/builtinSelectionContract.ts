@@ -1,6 +1,6 @@
 /** Validate an entire selection before it enters a shared store. Legacy documents
  * have neither the selection discriminator nor any of the new offer fields. */
-import { isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
+import { STORED_FISH_MODEL, isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
 import { acceptsPersonalImageKey } from '@/shared/ai/mediaOffers'
 import type { PlatformConnections } from '@/shared/types/builtinSelection.types'
 import type { ImageCatalog, ImageProfile, ImageProfileList } from '@/shared/types/imageProfile.types'
@@ -76,7 +76,7 @@ export function verifyVoiceSelections(value: unknown, kind: 'catalog' | 'context
         if (provider !== 'fish_audio') return true
         const narration = (usable.narration as { offer: Row }).offer
         const call = (usable.call as { offer: Row }).offer
-        return narration.model_id === call.model_id && (!saved || narration.model_id === (row.model_id ?? 'drama-3'))
+        return narration.model_id === call.model_id && (!saved || narration.model_id === (row.model_id ?? STORED_FISH_MODEL))
     }
     const rows = kind === 'context' ? value.voices : value.items
     if (Array.isArray(rows) ? !rows.every(row => valid(row, false)) : v2) return false

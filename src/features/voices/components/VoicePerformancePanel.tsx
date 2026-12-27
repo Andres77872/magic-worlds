@@ -8,6 +8,7 @@
  * confirmation, one allowance. A change after a comparison keeps the clip and
  * says it was made before the change ("changed — play again").
  */
+import { DEFAULT_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiService } from '@/infrastructure/api'
@@ -44,7 +45,7 @@ export function VoicePerformancePanel(props: Props) {
     )
 }
 
-function PerformancePanel({ voiceKey, language, emotion, value, onChange, modelId = 'drama-3', scopedDelivery = modelId === 'drama-3' }: Props) {
+function PerformancePanel({ voiceKey, language, emotion, value, onChange, modelId = DEFAULT_FISH_MODEL, scopedDelivery = modelId === 's3-pro' || modelId === 'drama-3' }: Props) {
     const { t } = useTranslation()
     const key = (name: string) => t(`voices.performance.${name}`)
     const [capabilities, setCapabilities] = useState<VoicePerformanceCapabilities | null>(null)

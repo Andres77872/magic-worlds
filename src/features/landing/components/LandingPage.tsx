@@ -36,7 +36,7 @@ import { SearchResults } from './SearchResults'
 import { EmptyHome } from './EmptyHome'
 import { FirstChatSetup } from './FirstChatSetup'
 import { LandingFooter } from './LandingFooter'
-import { toScene, sceneMatchesFilter, genresFromScenes } from './sceneModel'
+import { toScene, sceneTitle, sceneMatchesFilter, genresFromScenes } from './sceneModel'
 import { type ResumeSession } from './resumeModel'
 import { searchDashboard, type DashboardSearchGroup } from './searchModel'
 import { itemCardProps, worldCardProps } from './libraryCards'
@@ -709,7 +709,7 @@ export function LandingPage() {
                     title={t('landing.delete.adventureTitle')}
                     message={
                         pendingDelete
-                            ? t('landing.delete.adventureMessage', { name: pendingDelete.scenario?.slice(0, 80) || t('landing.delete.thisAdventure') })
+                            ? t('landing.delete.adventureMessage', { name: sceneTitle(pendingDelete) })
                             : ''
                     }
                     confirmLabel={t('gallery.delete')}

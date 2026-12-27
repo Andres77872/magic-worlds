@@ -6,7 +6,7 @@
  */
 
 import { useState,type ReactNode } from 'react'
-import { BookOpenText, Feather, Sparkles } from 'lucide-react'
+import { BookOpenText, Feather, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { StoryCreateRequest,StoryWritingTemplate,StorySourceInput,StoryChapterCreateRequest } from '@/shared'
 import { isStoryWritingTemplate } from '@/shared/storyWritingTemplate'
@@ -55,7 +55,7 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
     const [replacement,setReplacement]=useState<Preset|null>(null)
     const [templateEpoch,setTemplateEpoch]=useState(0)
     const templateCopy=(key:string)=>t('novelEditor.templates.'+key)
-    const templateValid=template===null||isStoryWritingTemplate(template)
+    const templateValid=template?isStoryWritingTemplate(template):legacyChapters.every(chapter=>chapter.title.trim())
     function loadTemplate(next:Preset){
         const value=next==='blank'||next==='recovered'?null:writingTemplate(next,templateCopy)
         if(next==='blank')setLegacyChapters(defaultChapters())
@@ -64,7 +64,7 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
     }
     function chooseTemplate(next:Preset){
         if(next===preset)return
-        if(template&&JSON.stringify(template)!==baseline||preset==='recovered')setReplacement(next)
+        if(template&&JSON.stringify(template)!==baseline||preset==='recovered'||(preset==='blank'&&legacyChapters[0].title!==defaultChapters()[0].title))setReplacement(next)
         else loadTemplate(next)
     }
 
@@ -93,7 +93,7 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
             ...(initialRequest?.activeContext?{activeContext:initialRequest.activeContext}:{}),
             ...sources.selection,
             ...(sources.hasSources&&sources.current?{expectedSourceVersion:sources.current.value.sourceVersion}:{}),
-            ...(template?{template}:{chapters:legacyChapters}),
+            ...(template?{template}:{chapters:preset==='blank'?legacyChapters.map(chapter=>({...chapter,title:chapter.title.trim()})):legacyChapters}),
         })}catch(error){
             if(error instanceof ApiError&&error.code==='STORY_CREATION_SOURCE_CHANGED')sources.changed()
             else setSubmitError(true)
@@ -131,7 +131,7 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
                         variant="primary"
                         onClick={()=>void submit()}
                         disabled={creating || submitting || blocked || !templateValid || !sources.canCreate || replacement!==null || (sourceMode === 'card' && !sourceCard)}
-                        iconLeft={<Icon icon={Sparkles} size={15} />}
+                        iconRight={<Icon icon={ChevronRight} size={16} />}
                         data-testid="novel-create-submit"
                     >
                         {creating||submitting ? t('novelGallery.create.creating') : t('novelGallery.create.create')}
@@ -152,15 +152,6 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
                         data-testid="novel-create-title"
                     />
                 </Field>
-                <Field label={t('novelGallery.create.descriptionField')} helper={t('novelGallery.create.descriptionHelper')}>
-                    <Textarea
-                        value={description}
-                        disabled={creating||submitting||blocked}
-                        onChange={(e) => setDescription(e.target.value)}
-                        rows={3}
-                        placeholder={t('novelGallery.create.descriptionPlaceholder')}
-                    />
-                </Field>
                 <Field label={t('novelGallery.create.beginFrom')}>
                     {sourceOverride&&<p className="mb-2 text-body">{t('novelEditor.sources.savedAdventure')} · {sourceOverride.title}</p>}
                     <div className="flex flex-wrap items-center gap-2">
@@ -176,14 +167,32 @@ export function NovelCreateModal({ open, creating, onClose, onCreate,blocked=fal
                         </p>
                     )}
                 </Field>
-                <NovelCreationSources review={sources} disabled={creating||submitting||blocked} primaryKey={sourceCard&&sourceMode==='card'?sourceCard.type+':'+sourceCard.id:undefined}/>
-                <Field label={templateCopy('label')} helper={templateCopy('help')}>
-                    <Select value={preset} disabled={creating||submitting||blocked} onChange={(next)=>chooseTemplate(next as Preset)}
-                        options={(['blank','short_story','three_acts','custom',...(initialRequest?.chapters?['recovered' as const]:[])] as const).map((value)=>({value,label:templateCopy(value)}))}/>
-                </Field>
+                <div className={preset==='blank'?'grid gap-4 sm:grid-cols-2':'block'}>
+                    <Field label={templateCopy('label')}>
+                        <Select value={preset} disabled={creating||submitting||blocked} onChange={(next)=>chooseTemplate(next as Preset)}
+                            options={(['blank','short_story','three_acts','custom',...(initialRequest?.chapters?['recovered' as const]:[])] as const).map((value)=>({value,label:templateCopy(value)}))}/>
+                    </Field>
+                    {preset==='blank'&&<Field label={t('novelWriting.library.chapter')}>
+                        <Input value={legacyChapters[0].title} disabled={creating||submitting||blocked}
+                            onChange={e=>setLegacyChapters([{...legacyChapters[0],title:e.target.value}])}/>
+                    </Field>}
+                </div>
                 {preset==='recovered'&&<Callout tone="info"><p>{templateCopy('recoveredHelp')}</p><ul>{legacyChapters.map((chapter,index)=><li key={index}>{chapter.title}{chapter.wordGoal?' · '+t('novelEditor.sources.retainedGoal',{goal:chapter.wordGoal}):''}</li>)}</ul></Callout>}
                 {template&&<NovelTemplateEditor key={templateEpoch} value={template} onChange={setTemplate} disabled={creating||submitting||blocked}/>}
-                {!templateValid&&<Callout tone="warning" role="alert">{templateCopy('invalid')}</Callout>}
+                {!templateValid&&<Callout tone="warning" role="alert">{template?templateCopy('invalid'):t('novelEditor.recovery.title_blank')}</Callout>}
+                <Field label={t('novelGallery.create.descriptionField')} helper={t('novelGallery.create.descriptionHelper')}>
+                    <Textarea
+                        value={description}
+                        disabled={creating||submitting||blocked}
+                        onChange={(e) => setDescription(e.target.value)}
+                        rows={3}
+                        placeholder={t('novelGallery.create.descriptionPlaceholder')}
+                    />
+                </Field>
+                <details open={sources.hasSources||undefined} className="border-t border-line pt-3">
+                    <summary className="cursor-pointer pb-2 font-ui text-label font-semibold text-fg-muted">{t('novelEditor.sources.title')}</summary>
+                    <NovelCreationSources review={sources} disabled={creating||submitting||blocked} primaryKey={sourceCard&&sourceMode==='card'?sourceCard.type+':'+sourceCard.id:undefined}/>
+                </details>
             </div>
         </Modal><Modal open={open&&replacement!==null} title={templateCopy('replaceTitle')} onClose={()=>setReplacement(null)} size="sm" footer={<>
             <Button variant="ghost" onClick={()=>setReplacement(null)}>{t('common.cancel')}</Button>

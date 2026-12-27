@@ -5,14 +5,14 @@
  * preset linkage.
  */
 import type { CatalogVoice, StoredCharacterVoice } from '@/shared'
-import { isSpeechModel, speechAdapters } from '@/shared/voice/speechAdapters'
+import { preferredFishModel, speechAdapters } from '@/shared/voice/speechAdapters'
 import { parseStoredVoice } from '@/shared/voice'
 
-export function voiceFromCatalog(item: Pick<CatalogVoice, 'voice_key' | 'display_name' | 'provider' | 'usable'>): StoredCharacterVoice {
+export function voiceFromCatalog(item: Pick<CatalogVoice, 'voice_key' | 'display_name' | 'provider' | 'usable'> & Partial<Pick<CatalogVoice, 'languages'>>): StoredCharacterVoice {
     const identity = speechAdapters[item.provider ?? 'elevenlabs'].identity
-    const model = item.usable?.narration.offer?.model_id
-    const recipe = identity.provider === 'fish_audio' && isSpeechModel(identity.provider, model)
-        ? { ...identity, model_id: model } : identity
+    const recipe = identity.provider === 'fish_audio'
+        ? { ...identity, model_id: preferredFishModel({ usable: item.usable, languages: item.languages ?? [] }) }
+        : identity
     return {
         ...recipe,
         voice_key: item.voice_key,

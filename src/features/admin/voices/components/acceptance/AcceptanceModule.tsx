@@ -4,6 +4,7 @@
  * voice, then score the rubric and record the verdict per model and language.
  * A pass that leaves the language without an own sample renders it.
  */
+import { DEFAULT_FISH_MODEL, FISH_MODELS, isSpeechModel, isSpeechProvider } from '@/shared/voice/speechAdapters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Star } from 'lucide-react'
@@ -44,7 +45,7 @@ export function AcceptanceModule({ initialVoiceKey = null }: { initialVoiceKey?:
 
     const [selected, setSelected] = useState<string[]>(initialVoiceKey ? [initialVoiceKey] : [])
     const [languages, setLanguages] = useState<string[]>([initialLanguage])
-    const [models, setModels] = useState<string[]>([...ACCEPTANCE_MODELS])
+    const [models, setModels] = useState<string[]>([...ACCEPTANCE_MODELS, DEFAULT_FISH_MODEL])
     const [light, setLight] = useState(false)
     const [filter, setFilter] = useState('')
     const [run, setRun] = useState<RunState | null>(null)
@@ -70,8 +71,18 @@ export function AcceptanceModule({ initialVoiceKey = null }: { initialVoiceKey?:
     const visibleQueue = needle ? queueable.filter((voice) => voice.display_name.toLowerCase().includes(needle)) : queueable
     const progress = publishProgress(catalog.voices, catalog.summary)
 
+    const modelsFor = (key: string) => {
+        const provider = catalog.byKey.get(key)?.provider
+        if (!isSpeechProvider(provider)) return []
+        return models.filter(id => isSpeechModel(provider, id))
+    }
+    const queueModels = [
+        ...(selected.length === 0 || selected.some(key => catalog.byKey.get(key)?.provider === 'elevenlabs') ? ACCEPTANCE_MODELS : []),
+        ...(selected.some(key => catalog.byKey.get(key)?.provider === 'fish_audio') ? FISH_MODELS : []),
+    ]
+
     const runRenders = async () => {
-        if (selected.length === 0 || languages.length === 0 || models.length === 0) {
+        if (!selected.length || !languages.length || selected.some(key => !modelsFor(key).length)) {
             setRunMessage(t('admin.voices.acceptance.queue.needsSelection'))
             return
         }
@@ -86,7 +97,7 @@ export function AcceptanceModule({ initialVoiceKey = null }: { initialVoiceKey?:
         for (const voiceKey of queue) {
             try {
                 const response = await apiService.renderAcceptance(
-                    { voice_key: voiceKey, model_ids: catalog.byKey.get(voiceKey)?.provider === 'fish_audio' ? ['drama-3', 's2.1-pro'] : models, languages, script_version: SCRIPT_VERSION },
+                    { voice_key: voiceKey, model_ids: modelsFor(voiceKey), languages, script_version: SCRIPT_VERSION },
                     controller.signal,
                 )
                 if (controller.signal.aborted) return
@@ -228,7 +239,7 @@ export function AcceptanceModule({ initialVoiceKey = null }: { initialVoiceKey?:
 
                     <fieldset className="flex flex-col gap-1.5">
                         <legend className="mb-1 font-ui text-label font-semibold text-fg">{t('admin.voices.acceptance.queue.models')}</legend>
-                        {ACCEPTANCE_MODELS.map((modelId) => (
+                        {queueModels.map((modelId) => (
                             <CheckboxField
                                 key={modelId}
                                 label={t(`admin.voices.models.${modelId}`)}
@@ -346,7 +357,7 @@ export function AcceptanceModule({ initialVoiceKey = null }: { initialVoiceKey?:
                             </div>
 
                             <div className="grid gap-4 2xl:grid-cols-2">
-                                {(reviewVoice.provider === 'fish_audio' ? ['drama-3', 's2.1-pro'] : ACCEPTANCE_MODELS).map((modelId) => {
+                                {(reviewVoice.provider === 'fish_audio' ? [...FISH_MODELS] : ACCEPTANCE_MODELS).map((modelId) => {
                                     const stored =
                                         reviewVoice.acceptance.find((row) => row.model_id === modelId && row.language === reviewLanguage) ?? null
                                     const measured = measuredLufs(modelId)

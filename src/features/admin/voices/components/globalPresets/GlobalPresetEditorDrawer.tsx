@@ -11,7 +11,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { apiService } from '@/infrastructure/api'
 import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
 import { VoiceUseLabels } from '@/features/voices/components/VoiceUseSummary'
-import { isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
+import { DEFAULT_FISH_MODEL, isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
 import type { AdminGlobalPresetRow, VoiceEmotion, VoiceSurface } from '@/shared'
 import { Button, Callout, Drawer, Field, Icon, Input, Select, Textarea } from '@/ui/primitives'
 import {
@@ -54,7 +54,7 @@ export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: Gl
     const accepted = (provider?.models ?? []).filter(model => voice?.acceptance.some(entry =>
         entry.model_id === model.model_id && entry.verdict === 'pass'
         && (!draft.language_code || entry.language === draft.language_code)))
-    const selectedModel = accepted.find(model => model.model_id === (draft.model_id ?? 'drama-3'))
+    const selectedModel = accepted.find(model => model.model_id === (draft.model_id ?? DEFAULT_FISH_MODEL))
     const modelAvailable = !directed || Boolean(selectedModel)
     const supports = (surface: VoiceSurface) => Boolean(
         provider?.surfaces.some(entry => entry.surface === surface && entry.healthy)
@@ -197,7 +197,7 @@ export function GlobalPresetEditorDrawer({ preset = null, onClose, onSaved }: Gl
                 {directed && <>
                     <Field label={t('voices.recipe.model')}
                         error={!loading && !modelAvailable ? t('admin.voices.globalPresets.rules.modelUnavailable') : undefined}>
-                        <Select value={draft.model_id ?? 'drama-3'}
+                        <Select value={draft.model_id ?? DEFAULT_FISH_MODEL}
                             options={accepted.map(model => ({ value: model.model_id, label: model.label }))}
                             onChange={value => { if (isSpeechModel('fish_audio', value)) update({ model_id: value }) }} />
                     </Field>

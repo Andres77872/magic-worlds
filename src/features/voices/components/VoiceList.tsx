@@ -19,6 +19,7 @@
  * `sides="voices"` is the catalog alone, for the places that pick a voice to
  * give settings to (Voice Studio, the saved-voice editor).
  */
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useEffect, useMemo, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, AudioLines, Loader2 } from 'lucide-react'
@@ -104,7 +105,7 @@ function tuningOf(voice: StoredCharacterVoice): string {
     const settings = Object.entries(voice.settings ?? {})
         .filter(([, value]) => value !== null && value !== undefined)
         .sort(([a], [b]) => a.localeCompare(b))
-    return JSON.stringify([settings, loose.emotion ?? null, voice.provider === 'fish_audio' ? [loose.model_id ?? 'drama-3', loose.performance ?? null] : null])
+    return JSON.stringify([settings, loose.emotion ?? null, voice.provider === 'fish_audio' ? [loose.model_id ?? STORED_FISH_MODEL, loose.performance ?? null] : null])
 }
 
 /**

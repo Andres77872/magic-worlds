@@ -42,6 +42,7 @@ export interface EffectiveVoice {
 export type CatalogVoiceStatus = 'active' | 'hidden' | 'deprecating' | 'removed' | 'blocked'
 
 export interface CatalogVoiceLanguage {
+    sample_model_id?: import('./voicePreset.types').FishSpeechModel
     model_ids?: string[]
     language: string
     native: boolean
@@ -150,7 +151,7 @@ export interface VoiceProviderCapabilities {
 }
 
 export interface VoiceModelCapabilities {
-    model_id: 'eleven_v4' | 'eleven_v4_turbo' | 'drama-3' | 's2.1-pro'
+    model_id: 'eleven_v4' | 'eleven_v4_turbo' | import('./voicePreset.types').FishSpeechModel
     label: string
     settings: string[]
     surfaces: string[]

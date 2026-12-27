@@ -7,6 +7,7 @@
  * names inside a description so the card can nest links to them.
  */
 import type { TFunction } from 'i18next'
+import type { LucideIcon } from 'lucide-react'
 import type { CardPreview, CardPreviewTarget } from '@/features/cards/cardPreview'
 import { buildCardEditHash, buildLinkedEditorHash, legacyGalleryRoute } from '@/features/gallery/galleryLinks'
 import { parseLibraryHash } from '@/features/library/libraryUrl'
@@ -32,6 +33,8 @@ export interface HoverCardRelation {
 
 export interface HoverCardModel {
     ref: HoverCardRef
+    /** Local records such as individual lore entries have their own type and icon. */
+    heading?: { label: string; icon: LucideIcon }
     title: string
     badge: string | null
     description: string
@@ -234,8 +237,11 @@ export function hoverCardFromLibrary(library: KnowledgeLibrary, ref: HoverCardRe
     }
 }
 
-/** The preview for a card fetched by id (it is not in the library, so it cannot join focus). */
-export function hoverCardFromPreview(preview: CardPreview, ref: HoverCardRef): HoverCardModel {
+/** Shared display fields for a fetched card or a private snapshot. */
+export function hoverCardFromPreview(
+    preview: Pick<CardPreview, 'title' | 'description' | 'badge' | 'imageUrl' | 'versionNumber' | 'updatedAt' | 'createdAt' | 'triggers'>,
+    ref: HoverCardRef,
+): HoverCardModel {
     // An adventure preview's title is its whole scenario; keep the first sentence like the library does.
     const title = ref.kind === 'adventure' ? preview.title.split(/[.\n]/)[0] || preview.title : preview.title
     return {
@@ -269,18 +275,24 @@ export type HoverTextSegment = string | { text: string; ref: HoverCardRef }
  * case-insensitive "Dan" would also light up the Spanish verb "dan".
  */
 export function buildHoverNameIndex(library: Pick<KnowledgeLibrary, 'characters' | 'worlds' | 'items' | 'lorebooks'>): HoverNameIndex {
+    return indexHoverNames([
+        ...library.characters.map((card) => ({ name: card.name, ref: characterRef(card) })),
+        ...library.worlds.map((card) => ({ name: card.name, ref: { kind: 'world' as const, id: card.id } })),
+        ...library.items.map((card) => ({ name: card.name, ref: { kind: 'item' as const, id: card.id } })),
+        ...library.lorebooks.map((card) => ({ name: card.name, ref: { kind: 'lorebook' as const, id: card.id } })),
+    ])
+}
+
+/** Only the caller's visible names and aliases may become nested links. */
+export function indexHoverNames(names: Iterable<{ name?: string | null; ref: HoverCardRef }>): HoverNameIndex {
     const byName = new Map<string, HoverCardRef[]>()
-    const add = (name: string | null | undefined, ref: HoverCardRef) => {
+    for (const { name, ref } of names) {
         const key = (name ?? '').trim()
-        if (key.length < MIN_NAME_LENGTH) return
+        if (key.length < MIN_NAME_LENGTH) continue
         const refs = byName.get(key) ?? []
         if (!refs.some((entry) => entry.id === ref.id)) refs.push(ref)
         byName.set(key, refs)
     }
-    for (const card of library.characters) add(card.name, characterRef(card))
-    for (const card of library.worlds) add(card.name, { kind: 'world', id: card.id })
-    for (const card of library.items) add(card.name, { kind: 'item', id: card.id })
-    for (const lorebook of library.lorebooks) add(lorebook.name, { kind: 'lorebook', id: lorebook.id })
     if (!byName.size) return { pattern: null, byName }
     const alternatives = [...byName.keys()]
         .sort((a, b) => b.length - a.length)

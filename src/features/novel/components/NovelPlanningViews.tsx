@@ -11,7 +11,7 @@
 
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, LayoutGrid } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderPlus, Plus, NotebookPen } from 'lucide-react'
 import type { StoryOutline } from '@/shared'
 import { Badge, Button, Callout, Icon, IconButton, TabPanel, Tabs, cx } from '@/ui/primitives'
 import { NovelSurfaceHeading } from './NovelSurfaceHeading'
@@ -36,6 +36,9 @@ export interface NovelPlanningViewsProps {
     activeSceneId: string | null
     /** Resolves false when the writer's current change blocks leaving the scene. */
     onOpenScene: (sceneId: string) => Promise<boolean>
+    onAddChapter?: () => void
+    onAddScene?: () => void
+    busy?:boolean
     onEditScene?: (sceneId: string) => void
     /** Story facts for the Facts view; absent while planning items are unavailable. */
     facts?: PlanItems<'fact'>
@@ -68,9 +71,12 @@ export function NovelPlanningViews(props: NovelPlanningViewsProps) {
     // writing: in a 1,500-scene novel that cost about 95 ms per keystroke.
     if (!props.open) return null
     return (
-        <section aria-labelledby="novel-plan-title" className="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6" data-testid="novel-plan-surface">
-            <NovelSurfaceHeading id="novel-plan-title" title={t('novelEditor.planningViews.title')} eyebrow={t('novelEditor.planningViews.eyebrow')}
-                icon={<Icon icon={LayoutGrid} size={18} />} onBack={props.onClose} />
+        <section aria-labelledby="novel-plan-title" className="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-5 px-5 py-7 sm:px-9 sm:py-12" data-testid="novel-plan-surface">
+            <NovelSurfaceHeading id="novel-plan-title" title={t('novelEditor.planningViews.title')}
+                onBack={props.onClose} actions={!props.readOnly && props.onAddChapter &&
+                    <Button size="sm" variant="secondary" iconLeft={<Icon icon={FolderPlus} size={16}/>} disabled={props.busy} onClick={props.onAddChapter}>
+                        {t('novelWriting.write.newChapter')}
+                    </Button>}/>
             <PlanningContent {...props} state={state} />
         </section>
     )
@@ -87,7 +93,7 @@ interface PlanningState {
     boardOpen: ReadonlyMap<string, boolean>; setBoardOpen: Dispatch<SetStateAction<ReadonlyMap<string, boolean>>>
 }
 
-function PlanningContent({ onClose, story, activeSceneId, onOpenScene, onEditScene, facts, openTasks, readOnly = false, getSelection, appearances, codex, bulk, summaries, state }: NovelPlanningViewsProps & { state: PlanningState }) {
+function PlanningContent({ onClose, onAddScene, busy, story, activeSceneId, onOpenScene, onEditScene, facts, openTasks, readOnly = false, getSelection, appearances, codex, bulk, summaries, state }: NovelPlanningViewsProps & { state: PlanningState }) {
     const { t } = useTranslation()
     const copy = (key: string, values?: Record<string, unknown>) => t('novelEditor.planningViews.' + key, values)
     const { view, setView, opening, setOpening, blocked, setBlocked, appearance, setAppearance, selecting, setSelecting, chosen, setChosen, boardOpen, setBoardOpen } = state
@@ -143,21 +149,26 @@ function PlanningContent({ onClose, story, activeSceneId, onOpenScene, onEditSce
 
     return (
         <div className="flex flex-col gap-4" data-testid="novel-planning-views">
-            <p className="text-caption text-parchment-300">{copy('help')}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 max-w-full flex-auto">
             <Tabs idBase="novel-planning" aria-label={copy('label')} value={view} onChange={setView} className="overflow-x-auto"
                 options={[...(['board', 'timeline', 'matrix'] as const).map((value) => ({ value, label: copy('tabs.' + value) })), ...(facts ? [{ value: 'facts' as const, label: copy('facts.tab') }] : []), ...(summaries ? [{ value: 'summaries' as const, label: copy('summaries.tab') }] : [])]} />
+                </div>
+                {view==='board' && bulk && !readOnly && scenes.length>1 &&
+                    <div className="flex justify-end"><Button size="sm" variant={selecting?"secondary":"ghost"} aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setChosen([]) }}>{copy(selecting ? 'bulk.stop' : 'bulk.start')}</Button></div>
+                }
+            </div>
             {blocked && <Callout tone="warning" role="alert">{copy('blocked')}</Callout>}
             {!scenes.length && <p className="text-caption text-parchment-400">{copy('empty')}</p>}
 
             <TabPanel value="board" idBase="novel-planning" active={view} className="flex flex-col gap-6">
-                {bulk && !readOnly && scenes.length > 1 && <div className="flex flex-col gap-2">
-                    <div><Button size="sm" variant="secondary" aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setChosen([]) }}>{copy(selecting ? 'bulk.stop' : 'bulk.start')}</Button></div>
+                {bulk && !readOnly && scenes.length > 1 && selecting && <div className="flex flex-col gap-2">
                     <NovelBulkScenes story={story} selected={selecting ? chosen.filter((id) => scenes.some((scene) => scene.id === id)) : []} onClear={() => setChosen([])} bulk={bulk} />
                 </div>}
                 {large && <p className="text-caption text-parchment-400">{copy('boardCollapsed')}</p>}
                 {groups.map((group) => (
-                    <section key={group.id ?? 'none'} aria-label={group.title} className="flex flex-col gap-4">
-                        {(parts.length > 0) && <h3 className="font-display text-body font-semibold text-parchment-100">{group.title}</h3>}
+                    <section key={group.id ?? 'none'} aria-label={group.title} className="flex flex-col gap-8">
+                        {(parts.length > 0) && <h3 className="font-ui text-label font-semibold text-ember-300">{group.title}</h3>}
                         {group.chapters.map((chapter) => {
                             const rows = scenes.filter((scene) => scene.chapterId === chapter.id)
                             const shown = !large || (boardOpen.get(chapter.id) ?? chapter.id === activeChapterId)
@@ -168,29 +179,40 @@ function PlanningContent({ onClose, story, activeSceneId, onOpenScene, onEditSce
                                         {large && rows.length > 0 && <IconButton size="sm" aria-expanded={shown} aria-controls={shown ? listId : undefined}
                                             onClick={() => setBoardOpen((old) => new Map(old).set(chapter.id, !shown))}
                                             label={shown ? copy('hideScenes', { title: chapter.title }) : copy('showScenes', { count: rows.length, title: chapter.title })}><Icon icon={shown ? ChevronDown : ChevronRight} size={14} /></IconButton>}
-                                        <h4 className="font-ui text-label font-semibold text-parchment-200">{chapter.title}</h4>
+                                        <h4 className="min-w-0 flex-1 font-display text-h2 font-semibold text-fg [overflow-wrap:anywhere]">{chapter.title}</h4>
+                                        {chapter.id===activeChapterId && onAddScene && !readOnly &&
+                                            <Button variant="ghost" size="sm" iconLeft={<Icon icon={Plus} size={15}/>} disabled={busy} onClick={onAddScene}>{t('novelWriting.write.newScene')}</Button>}
                                     </div>
-                                    {shown && <ul id={listId} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                        {rows.map((scene) => (
-                                            <li key={scene.id} className={cx('flex min-w-0 flex-col gap-2 rounded-md border bg-ink-800/60 p-3',
-                                                scene.id === activeSceneId ? 'border-ember-500/50' : 'border-parchment-50/10')}>
-                                                <div className="flex min-w-0 items-start justify-between gap-2">
-                                                    {selecting && bulk && <input type="checkbox" className="mt-1.5 shrink-0" checked={chosen.includes(scene.id)} disabled={lockedScene(scene.id)}
+                                    {shown && <ul id={listId} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                        {rows.map((scene,index) => {
+                                            const notes=chapter.scenes.find(row=>row.id===scene.id)?.details?.plannedBeats
+                                            const current=scene.id===activeSceneId
+                                            return <li key={scene.id} className={cx('flex min-w-0 flex-col gap-3 rounded-lg border bg-surface-raised px-5 pb-4 pt-3',
+                                                current ? 'border-ember-400/50' : 'border-line')}>
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    {selecting && bulk && <input type="checkbox" checked={chosen.includes(scene.id)} disabled={lockedScene(scene.id)}
                                                         aria-label={copy('bulk.selectScene', { title: scene.title })} onChange={() => toggle(scene.id)} />}
-                                                    {sceneLink(scene)}
-                                                    {detailsButton(scene)}
+                                                    <span className={cx('flex-1 font-ui text-label font-semibold',current?'text-ember-300':'text-fg-muted')}>
+                                                        {t('novelWriting.write.scene')} {index+1}
+                                                    </span>
+                                                    {onEditScene && <IconButton size="sm" label={copy('detailsFor',{title:scene.title})} onClick={()=>onEditScene(scene.id)}>
+                                                        <Icon icon={NotebookPen} size={16}/>
+                                                    </IconButton>}
                                                 </div>
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {scene.id === activeSceneId && <Badge tone="ember">{copy('current')}</Badge>}
-                                                    {scene.status && <Badge tone="neutral">{t('novelEditor.structure.statuses.' + scene.status)}</Badge>}
-                                                    {scene.storyTimeOrder !== null && <Badge tone="neutral">{copy('storyTime', { order: scene.storyTimeOrder })}</Badge>}
-                                                    {(openTasks?.get(scene.id) ?? 0) > 0 && <Badge tone="warning">{copy('tasks', { count: openTasks?.get(scene.id) })}</Badge>}
-                                                    <Badge tone="neutral">{scene.words === null ? copy('wordsUnknown') : copy('words', { count: scene.words })}</Badge>
+                                                {sceneLink(scene,'text-h3 leading-tight')}
+                                                {scene.synopsis&&<p className="line-clamp-4 font-narrative text-body text-fg-muted [overflow-wrap:anywhere]">{scene.synopsis}</p>}
+                                                {!!notes?.length&&<ol className="list-decimal space-y-1 pl-4 text-label text-fg-muted marker:text-arcane-300">
+                                                    {notes.map((note,i)=><li key={i} className="[overflow-wrap:anywhere]">{note}</li>)}
+                                                </ol>}
+                                                {scene.povCardId&&<p className="text-label text-arcane-300">{copy('pov',{name:cardName(scene.povCardId)})}</p>}
+                                                <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 font-ui text-label text-fg-muted">
+                                                    {scene.status&&<span>{t('novelEditor.structure.statuses.'+scene.status)}</span>}
+                                                    {scene.storyTimeOrder!==null&&<span>{copy('storyTime',{order:scene.storyTimeOrder})}</span>}
+                                                    {(openTasks?.get(scene.id)??0)>0&&<span className="text-ember-300">{copy('tasks',{count:openTasks?.get(scene.id)})}</span>}
+                                                    <span className="ml-auto">{scene.words===null?copy('wordsUnknown'):copy('words',{count:scene.words})}</span>
                                                 </div>
-                                                {scene.povCardId && <p className="text-caption text-parchment-300">{copy('pov', { name: cardName(scene.povCardId) })}</p>}
-                                                {scene.synopsis && <p className="line-clamp-2 font-narrative text-caption text-parchment-300">{scene.synopsis}</p>}
                                             </li>
-                                        ))}
+                                        })}
                                     </ul>}
                                 </section>
                             )

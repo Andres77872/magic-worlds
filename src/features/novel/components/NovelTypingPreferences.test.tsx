@@ -40,3 +40,17 @@ it('turns completions on explicitly, offers their length only while on, and rese
     expect(screen.getByText(/Ctrl\+Shift\+Enter/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:'Reset typing preferences'}));expect(completions).toHaveBeenLastCalledWith(DEFAULT_COMPLETIONS)
 })
+
+// ticket: the connected Typing preferences drawer showed two identical switches.
+it('has one browser dictionary switch and resets it with the other typing preferences',()=>{
+    const spelling=vi.fn()
+    render(<NovelTypingPreferences open value={DEFAULT_TYPING} onChange={vi.fn()} onClose={vi.fn()} storageUnavailable={false}
+        spelling onSpelling={spelling}/>)
+    const control=screen.getByRole('switch',{name:'Browser spell check'})
+    expect(control).toBeChecked()
+    fireEvent.click(control)
+    expect(spelling).toHaveBeenCalledExactlyOnceWith(false)
+    fireEvent.click(screen.getByRole('button',{name:'Reset typing preferences'}))
+    expect(spelling).toHaveBeenCalledTimes(2)
+    expect(spelling).toHaveBeenLastCalledWith(false)
+})

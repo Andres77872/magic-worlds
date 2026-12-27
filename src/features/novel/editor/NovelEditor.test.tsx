@@ -1,8 +1,8 @@
-import { documentText, identifyDocument, isStoryDocument } from '@/shared/storyDocument'
-import type { StoryManuscriptDocument } from '@/shared'
-import { manuscript, storyGeneration } from '@/test/fixtures/story'
+import { documentText, identifyDocument } from '@/shared/storyDocument'
+import { manuscript } from '@/test/fixtures/story'
 import { novelAssistantReviewFixture } from '@/test/fixtures/novelAssistantReview'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { lorebookEntryFromSnapshot } from '../utils/codexUtils'
 import type { Editor } from '@tiptap/core'
 import { createRef,useState } from 'react'
 import { DEFAULT_READING, readingAttributes, readingPresets, type ReadingPreferences } from '../utils/readingPreferences'
@@ -141,6 +141,74 @@ describe('NovelEditor', () => {
         expect(screen.queryByRole('dialog', { name: 'Move manuscript blocks' })).not.toBeInTheDocument()
         expect(ref.current!.getDocument()).toEqual(initialDocument); expect(onDocumentChange).not.toHaveBeenCalled()
     })
+    // ticket, La boya in Brave: the plain alias and the stored @mention
+    // resolve to the same private copy. Only a button can change AI context.
+    it('previews a detected alias and saved mention without moving the cursor or writing to the manuscript', async () => {
+        const ref = createRef<NovelEditorHandle>()
+        const onDocumentChange = vi.fn(), onSetReferenceContext = vi.fn(), onOpenCodexEntry = vi.fn(), onRevealCodexEntry = vi.fn()
+        const entry = { id: 'pin-mara', kind: 'character' as const, label: 'M39 · Mara del Faro', enabled: true,
+            description: 'Mara es una cartógrafa adulta de la costa de Bruma.', aliases: ['Mara'], sourceId: 'other-library-id' }
+        const initialDocument = manuscript('Mara saltó al muelle. ', 'la-boya')
+        initialDocument.content.content![0].content!.push({ type: 'codexMention', attrs: { id: entry.id, label: entry.label } })
+        render(<NovelEditor ref={ref} {...props({ initialDocument, codexEntries: [entry], detectionNames: [{ ...entry, label: 'Mara' }],
+            onDocumentChange, onSetReferenceContext, onOpenCodexEntry, onRevealCodexEntry })} />)
+        const prose = await screen.findByLabelText('Scene manuscript')
+        const editor = ref.current!.getInstanceToken() as Editor
+        act(() => { editor.commands.setTextSelection(10) })
+        const before = ref.current!.getDocument(), cursor = editor.state.selection
+        const alias = within(prose).getByText('Mara')
+        const mention = within(prose).getByText('@' + entry.label)
+        fireEvent.pointerOver(alias, { pointerType: 'mouse', ctrlKey: true })
+        const first = await screen.findByRole('dialog', { name: entry.label })
+        expect(first).toHaveTextContent(entry.description)
+        expect(within(first).getByText('MM')).toBeInTheDocument()
+        expect(prose).not.toContainElement(first)
+        expect(within(first).queryByRole('link')).toBeNull()
+        expect(onSetReferenceContext).not.toHaveBeenCalled()
+        expect(editor.state.selection.eq(cursor)).toBe(true)
+        fireEvent.keyDown(prose, { key: 'Escape' })
+        expect(first).not.toBeInTheDocument()
+        fireEvent.pointerOver(mention, { pointerType: 'mouse' })
+        const card = await screen.findByRole('dialog', { name: entry.label })
+        expect(card).toHaveTextContent(entry.description)
+        await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'AI context', pressed: true })) })
+        expect(onSetReferenceContext).toHaveBeenCalledExactlyOnceWith(entry, false)
+        fireEvent.click(within(card).getByRole('button', { name: 'Codex' }))
+        expect(onRevealCodexEntry).toHaveBeenCalledExactlyOnceWith(entry)
+        expect(card).not.toBeInTheDocument()
+        fireEvent.pointerOver(alias, { pointerType: 'pen', metaKey: true })
+        const preview = await screen.findByRole('dialog', { name: entry.label })
+        fireEvent.click(within(preview).getByRole('button', { name: 'View' }))
+        expect(onOpenCodexEntry).toHaveBeenCalledExactlyOnceWith(entry.id)
+        expect(ref.current!.getDocument()).toEqual(before)
+        expect(onDocumentChange).not.toHaveBeenCalled()
+    })
+    // Real cloned entry from Atlas de luces. Its source entry ID and the
+    // novel's pin ID differ. The private copy mentions Mara by her alias.
+    it('nests a Codex alias in a lore trigger and closes each level independently', async () => {
+        const snapshot = { id: 'source-pier', name: 'El embarcadero', source_lorebook_id: 'atlas',
+            story_card_kind: 'lorebook_entry' as const, description: 'Cuando el agua baja se puede cruzar el embarcadero. M39 Mara conoce la ruta.' }
+        const entry = lorebookEntryFromSnapshot(snapshot, snapshot.id)
+        const onOpenCodexEntry = vi.fn(), onDocumentChange = vi.fn()
+        render(<NovelEditor {...props({ initialDocument: manuscript('El embarcadero. La boya se acercaba.', 'lore-pier'),
+            loreEntries: [{ entry, lorebookId: entry.lorebookId, lorebookName: 'M39 · Atlas de luces' }],
+            codexEntries: [
+                { id: 'novel-pier', label: entry.title, kind: 'lorebook_entry', enabled: true, description: entry.content, snapshot },
+                { id: 'novel-mara', label: 'M39 · Mara del Faro', kind: 'character', enabled: true, aliases: ['Mara'] },
+            ], onOpenCodexEntry, onDocumentChange })} />)
+        const prose = await screen.findByLabelText('Scene manuscript')
+        fireEvent.pointerOver(within(prose).getByText(entry.title), { pointerType: 'mouse', ctrlKey: true })
+        const lore = await screen.findByRole('dialog', { name: entry.title })
+        const nested = within(lore).getByRole('button', { name: 'Mara' })
+        fireEvent.pointerEnter(nested, { pointerType: 'mouse', ctrlKey: true })
+        const marasCard = await screen.findByRole('dialog', { name: 'M39 · Mara del Faro' })
+        expect(lore).toBeInTheDocument()
+        fireEvent.keyDown(prose, { key: 'Escape' })
+        expect(marasCard).not.toBeInTheDocument()
+        fireEvent.click(within(lore).getByRole('button', { name: 'View' }))
+        expect(onOpenCodexEntry).toHaveBeenCalledExactlyOnceWith('novel-pier')
+        expect(onDocumentChange).not.toHaveBeenCalled()
+    })
     it('opens an exact renamed saved reference by Alt+Enter in a reader without changing prose or context', async () => {
         const ref = createRef<NovelEditorHandle>(), initialDocument = manuscript('', 'reference-reader'), onDocumentChange = vi.fn(), onSetReferenceContext = vi.fn()
         initialDocument.content.content![0].content = [{ type: 'codexMention', attrs: { id: 'old-pin', label: 'Mira' } }, { type: 'text', text: ' waited.' }]
@@ -150,6 +218,11 @@ describe('NovelEditor', () => {
         ] })} />)
         const prose = await screen.findByLabelText('Scene manuscript')
         const beforeInspection = ref.current!.getDocument()
+        fireEvent.pointerOver(within(prose).getByText('@Mira'), { pointerType: 'mouse', ctrlKey: true })
+        const original = await screen.findByRole('dialog', { name: 'Mira before the storm' })
+        expect(original).toHaveTextContent('The original lighthouse keeper.')
+        expect(within(original).queryByRole('button', { name: 'AI context' })).not.toBeInTheDocument()
+        fireEvent.keyDown(prose, { key: 'Escape' })
         fireEvent.keyDown(prose, { key: 'Enter', altKey: true })
         await screen.findByRole('dialog', { name: 'Manuscript references' })
         expect(screen.getByText('The original lighthouse keeper.')).toBeInTheDocument()
@@ -194,8 +267,16 @@ describe('NovelEditor', () => {
         ], onSetReferenceContext })} />)
         const prose = await screen.findByLabelText('Scene manuscript')
         act(() => { const editor = ref.current!.getInstanceToken() as Editor; editor.commands.setTextSelection(4); editor.commands.insertContent('r') })
-        await screen.findByRole('option', { name: /original keeper/ })
+        const option = await screen.findByRole('option', { name: /original keeper/ })
         const before = ref.current!.getDocument()
+        // In Brave, Escape over the preview used to dismiss the @ list
+        // as well. Keep it available to continue choosing with the keyboard.
+        fireEvent.pointerOver(option, { pointerType: 'mouse', ctrlKey: true })
+        const card = await screen.findByRole('dialog', { name: 'Mira' })
+        expect(card).toHaveTextContent('The original keeper.')
+        fireEvent.keyDown(prose, { key: 'Escape' })
+        expect(card).not.toBeInTheDocument()
+        expect(option).toBeInTheDocument()
         act(() => {
             fireEvent.keyDown(prose, { key: 'ArrowDown' })
             fireEvent.keyDown(prose, { key: 'Enter', altKey: true })
@@ -296,12 +377,13 @@ describe('NovelEditor', () => {
         render(<NovelEditor {...props()} />)
 
         const shell = screen.getByTestId('novel-editor')
-        expect(shell).toHaveClass('flex', 'flex-col')
+        expect(shell).toHaveClass('min-h-0', 'flex-1', 'overflow-auto')
 
         const prose = await screen.findByLabelText('Scene manuscript')
         expect(prose).toHaveClass('story-editor-prose')
 
-        await waitFor(() => expect(prose.parentElement).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col'))
+        expect(shell).toContainElement(prose)
+        expect(screen.getAllByRole('textbox',{name:'Scene manuscript'})).toHaveLength(1)
     })
 
     it('reads the latest resume point at creation and does not replace its saved scroll with the initial zero', async () => {
@@ -487,160 +569,36 @@ describe('NovelEditor keyboard ownership', () => {
         vi.restoreAllMocks()
     })
 
-    async function openComposer() {
-        render(<NovelEditor {...props({ initialBody: 'The gate held.' })} />)
-        const shell = screen.getByTestId('novel-editor')
-        fireEvent.keyDown(shell, { key: 'Enter', ctrlKey: true })
-        return await screen.findByTestId('beat-instruction')
-    }
-
-    it('retains an unsent instruction across an offline transition while preventing keyboard and button submission', async () => {
-        const onGenerate = vi.fn(), baseProps = props({ initialBody: 'The gate held.', onGenerate })
-        const view = render(<NovelEditor {...baseProps} />)
-        fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
-        const instruction = await screen.findByTestId('beat-instruction')
-        fireEvent.change(instruction, { target: { value: 'Keep this instruction until the connection returns.' } })
-        view.rerender(<NovelEditor {...baseProps} aiDisabled />)
-        expect(screen.getByTestId('beat-instruction')).toHaveValue('Keep this instruction until the connection returns.')
-        expect(screen.getByTestId('beat-write')).toBeDisabled()
-        fireEvent.keyDown(screen.getByTestId('beat-instruction'), { key: 'Enter' })
-        expect(onGenerate).not.toHaveBeenCalled()
-        expect(screen.getByTestId('beat-instruction')).toHaveValue('Keep this instruction until the connection returns.')
-    })
-
     it('continues from the caret with Mod-Shift-Enter only while completions are on', async () => {
-        const onGenerate = vi.fn(() => new Promise<never>(() => {})), onRequestSaveFlush = vi.fn(async () => true)
-        const view = render(<NovelEditor {...props({ initialBody: 'The gate held.', onGenerate, onRequestSaveFlush })} />)
+        const onInsertDirection=vi.fn(),onGenerate = vi.fn(() => new Promise<never>(() => {})), onRequestSaveFlush = vi.fn(async () => true)
+        const view = render(<NovelEditor {...props({ initialBody: 'The gate held.', onGenerate, onInsertDirection, onRequestSaveFlush })} />)
         const surface = await screen.findByLabelText('Scene manuscript'), editor = (surface as HTMLElement & { editor: Editor }).editor
         // A real Enter (key code 13): the view cancels it, so only the prose keymap can answer.
         const press = () => fireEvent.keyDown(surface, { key: 'Enter', code: 'Enter', keyCode: 13, ctrlKey: true, shiftKey: true })
         act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
         press()
         // Off, the key opens the beat composer like Mod-Enter and generates nothing.
-        fireEvent.keyDown(await screen.findByTestId('beat-instruction'), { key: 'Escape' })
-        await waitFor(() => expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument())
+        expect(onInsertDirection).toHaveBeenCalledExactlyOnceWith(editor,'')
         expect(onGenerate).not.toHaveBeenCalled(); expect(editor.getMarkdown()).toBe('The gate held.')
-        view.rerender(<NovelEditor {...props({ initialBody: 'The gate held.', onGenerate, onRequestSaveFlush, completionInstruction: 'Write one or two sentences that continue from the cursor.' })} />)
+        view.rerender(<NovelEditor {...props({ initialBody: 'The gate held.', onGenerate, onInsertDirection, onRequestSaveFlush, completionInstruction: 'Write one or two sentences that continue from the cursor.' })} />)
         act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
         press()
         await waitFor(() => expect(onGenerate).toHaveBeenCalledOnce())
         expect(onGenerate).toHaveBeenCalledWith(expect.objectContaining({ command: 'continue', cursorOffset: 14,
             instruction: 'Write one or two sentences that continue from the cursor.' }), expect.anything())
-        expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument()
+        expect(onInsertDirection).toHaveBeenCalledOnce()
     })
 
-    it('keeps the whole beat that was used in the saved document once accepted', async () => {
-        const onDocumentChange = vi.fn()
-        const onGenerate = vi.fn(async () => storyGeneration({ id: 'gen-beat', command: 'custom', output: 'Then the gate broke.' }))
-        const onAcceptGeneration = vi.fn(async () => {})
-        render(<NovelEditor {...props({ initialBody: 'The gate held.', onDocumentChange, onGenerate,
-            getSettledSceneRevision: async () => 1, onAcceptGeneration })} />)
-        fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
-        fireEvent.change(await screen.findByTestId('beat-instruction'), { target: { value: 'make the gate fail' } })
-        fireEvent.click(screen.getByTestId('beat-options-toggle'))
-        fireEvent.click(screen.getByTestId('beat-length-long'))
-        fireEvent.click(screen.getByTestId('beat-write'))
-
-        fireEvent.click(await screen.findByTestId('ai-action-accept'))
-
-        await waitFor(() => expect(onDocumentChange).toHaveBeenCalled())
-        expect(onAcceptGeneration).toHaveBeenCalledExactlyOnceWith('gen-beat')
-        const calls = onDocumentChange.mock.calls, saved = calls[calls.length - 1][0] as StoryManuscriptDocument
-        expect(isStoryDocument(saved)).toBe(true)
-        expect(saved.content.content?.find((node) => node.type === 'aiBeat')?.attrs).toEqual({
-            nodeId: expect.any(String),
-            prompt: 'make the gate fail',
-            instruction: 'make the gate fail\n\nWrite a full scene.',
-            length: 'long',
-            target: 'cursor',
-            generationId: 'gen-beat',
-        })
-        // Collapsed by default; one click shows what the model was sent.
-        expect(screen.getByTestId('ai-beat-toggle')).toHaveAttribute('aria-expanded', 'false')
-        fireEvent.click(screen.getByTestId('ai-beat-toggle'))
-        expect(screen.getByTestId('ai-beat-instruction')).toHaveTextContent('Write a full scene.')
-    })
-
-    it('warns before inserting a beat when a save advances the scene revision during preview', async () => {
-        const ref = createRef<NovelEditorHandle>()
-        const onDocumentChange = vi.fn(), onAcceptGeneration = vi.fn(async () => {})
-        const onGenerate = vi.fn(async () => storyGeneration({ command: 'custom', output: 'Then the gate broke.' }))
-        let acknowledgeAutosave!: (revision: number) => void
-        const getSettledSceneRevision = vi.fn(() => new Promise<number>(resolve => { acknowledgeAutosave = resolve }))
-        render(<NovelEditor ref={ref} {...props({
-            initialBody: 'The gate held.\n\nMara waited.',
-            onDocumentChange, onAcceptGeneration, onGenerate, getSettledSceneRevision,
-        })} />)
-        fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
-        fireEvent.change(await screen.findByTestId('beat-instruction'), { target: { value: 'make the gate fail' } })
-        fireEvent.click(screen.getByTestId('beat-write'))
-        const accept = await screen.findByTestId('ai-action-accept')
-
-        const editor = ref.current!.getInstanceToken() as Editor
-        act(() => { editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' in the rain') })
-        const authorDraft = ref.current!.getDocument()
-        expect(documentText(authorDraft!)).toContain(' in the rain')
-        onDocumentChange.mockClear()
-        fireEvent.click(accept)
-
-        expect(ref.current!.getDocument()).toEqual(authorDraft)
-        expect(getSettledSceneRevision).toHaveBeenCalledWith('story-1', 'scene-1')
-        await act(async () => { acknowledgeAutosave(2) })
-
-        expect(screen.getByRole('alert')).toHaveTextContent('The scene changed after this suggestion was generated.')
-        expect(ref.current!.getDocument()).toEqual(authorDraft)
-        expect(onDocumentChange).not.toHaveBeenCalled()
-        expect(onAcceptGeneration).not.toHaveBeenCalled()
-
-        onGenerate.mockResolvedValueOnce(storyGeneration({
-            id: 'updated-beat', command: 'custom', baseRevision: 2, output: 'Then the gate creaked open.',
-        }))
-        getSettledSceneRevision.mockResolvedValue(2)
-        fireEvent.click(screen.getByTestId('ai-action-regenerate'))
-        fireEvent.click(await screen.findByTestId('ai-action-accept'))
-
-        await waitFor(() => expect(onAcceptGeneration).toHaveBeenCalledExactlyOnceWith('updated-beat'))
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-        expect(documentText(ref.current!.getDocument()!)).toContain('Mara waited. in the rain')
-        expect(documentText(ref.current!.getDocument()!)).toContain('Then the gate creaked open.')
-    })
-
-    it('opens the beat composer at the caret with Mod-Enter', async () => {
-        await openComposer()
-        expect(screen.getByTestId('beat-composer')).toBeInTheDocument()
-    })
-
-    it('opens the beat composer from a real Mod-Enter in the prose instead of inserting a line break', async () => {
-        const onGenerate = vi.fn()
-        render(<NovelEditor {...props({ initialBody: 'The gate held.', onGenerate })} />)
-        const surface = await screen.findByLabelText('Scene manuscript'), editor = (surface as HTMLElement & { editor: Editor }).editor
-        act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
-        // A real Enter (key code 13): the view cancels it, so only the prose keymap can answer, ahead of the hard break.
-        fireEvent.keyDown(surface, { key: 'Enter', code: 'Enter', keyCode: 13, ctrlKey: true })
-        expect(await screen.findByTestId('beat-composer')).toBeInTheDocument()
-        expect(editor.getMarkdown()).toBe('The gate held.')
+    it('routes a real Mod-Enter to the direction at the cursor before the line-break keymap',async()=>{
+        const onInsertDirection=vi.fn(),onGenerate=vi.fn()
+        render(<NovelEditor {...props({initialBody:'La boya se acercaba.',onInsertDirection,onGenerate})}/>)
+        const surface=await screen.findByLabelText('Scene manuscript')
+        const editor=(surface as HTMLElement & {editor:Editor}).editor
+        act(()=>{editor.commands.setTextSelection(editor.state.doc.content.size-1)})
+        fireEvent.keyDown(surface,{key:'Enter',code:'Enter',keyCode:13,ctrlKey:true})
+        expect(onInsertDirection).toHaveBeenCalledExactlyOnceWith(editor,'')
+        expect(editor.getMarkdown()).toBe('La boya se acercaba.')
         expect(onGenerate).not.toHaveBeenCalled()
-    })
-
-    it('does not re-open (and wipe) itself when Mod-Enter fires from its own controls', async () => {
-        const textarea = await openComposer()
-        fireEvent.change(textarea, { target: { value: 'she follows him' } })
-        expect(textarea).toHaveValue('she follows him')
-
-        // The composer lives inside the scrollport, so its controls bubble to
-        // the shell's shortcut handler.
-        fireEvent.keyDown(screen.getByTestId('beat-options-toggle'), { key: 'Enter', ctrlKey: true, bubbles: true })
-
-        expect(screen.getByTestId('beat-instruction')).toHaveValue('she follows him')
-    })
-
-    it('does not bury the composer under the find panel when Mod-F fires inside it', async () => {
-        const textarea = await openComposer()
-
-        fireEvent.keyDown(textarea, { key: 'f', ctrlKey: true, bubbles: true })
-
-        expect(screen.queryByRole('search')).not.toBeInTheDocument()
-        expect(screen.getByTestId('beat-composer')).toBeInTheDocument()
     })
 })
 
@@ -669,17 +627,12 @@ describe('NovelEditor read-only (archived workspace)', () => {
         const shell = screen.getByTestId('novel-editor')
         expect(shell).toHaveAttribute('data-readonly', 'true')
 
-        // A beat note is a record, not a control: removing it would be an edit.
-        fireEvent.click(screen.getByTestId('ai-beat-remove'))
-        expect(screen.getByTestId('ai-beat')).toHaveTextContent('More rain')
-        // Reading it in full is not: what was sent stays one click away.
-        fireEvent.click(screen.getByTestId('ai-beat-toggle'))
-        expect(screen.getByTestId('ai-beat-toggle')).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByTestId('ai-beat-instruction')).toHaveTextContent('Write about one paragraph.')
-
-        // Mod-Enter opens no composer.
+        const note=await screen.findByText('More rain')
+        expect(screen.queryByRole('button',{name:'Remove beat'})).toBeNull()
+        fireEvent.click(note)
+        expect(await screen.findByText(/Write about one paragraph/)).toBeVisible()
         fireEvent.keyDown(shell, { key: 'Enter', ctrlKey: true })
-        expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument()
+        expect(screen.queryByRole('textbox',{name:'Beat instruction'})).toBeNull()
 
         // Mod-F opens Find; Replace is disabled and says why.
         fireEvent.keyDown(shell, { key: 'f', ctrlKey: true })

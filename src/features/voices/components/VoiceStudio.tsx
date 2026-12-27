@@ -21,6 +21,7 @@
  *   the cards, the editor and its performance panel share one clip, one
  *   allowance and one credit confirmation.
  */
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AudioLines, Plus, RefreshCw, Settings2 } from 'lucide-react'
@@ -156,7 +157,7 @@ function Studio({ initialTab = 'catalog', onTabChange, onCreateVoice, onManageVo
         setSwitchingId(row.preset_id)
         try {
             await apiService.updateVoicePreset(row.preset_id, {
-                ...(row.provider === 'fish_audio' ? { schema_version: 3, provider: 'fish_audio', model_id: row.model_id ?? 'drama-3', performance: row.performance ?? null } : {}),
+                ...(row.provider === 'fish_audio' ? { schema_version: 3, provider: 'fish_audio', model_id: row.model_id ?? STORED_FISH_MODEL, performance: row.performance ?? null } : {}),
                 name: row.name,
                 description: row.description ?? null,
                 voice_key: replacement.voice_key,
@@ -401,7 +402,7 @@ function SavedVoiceCard({ row, context, appLanguage, switching, deleting, onSwit
     const input: Omit<VoicePreviewInput, 'key'> = {
         provider: row.provider,
         ...(row.is_global === true ? { displayedMaximum: costsCredit ? 1 : 0 } : {}),
-        ...(fish ? { modelId: row.model_id ?? 'drama-3' } : {}),
+        ...(fish ? { modelId: row.model_id ?? STORED_FISH_MODEL } : {}),
         ...(fish && row.performance ? { performance: row.performance } : {}),
         voiceKey: row.voice_key,
         settings: row.settings ?? null,

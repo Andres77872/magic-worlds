@@ -37,7 +37,7 @@ export interface CharacterVoiceV2 {
 
 /** Provider identity is paired with its versioned stored shape. */
 export type VoiceProvider = 'elevenlabs' | 'fish_audio'
-export type FishSpeechModel = 'drama-3' | 's2.1-pro'
+export type FishSpeechModel = 's3-pro' | 'drama-3' | 's2.1-pro'
 
 export interface CharacterVoiceV3 extends Omit<CharacterVoiceV2, 'schema_version' | 'provider' | 'settings'> {
   schema_version: 3

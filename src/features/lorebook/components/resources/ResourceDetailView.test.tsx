@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
-import { ApiError, apiService } from '@/infrastructure/api'
+import { apiService } from '@/infrastructure/api'
 import type { LorebookResource } from '@/shared'
 import {
     OTHER_WORKSPACE_ID,
@@ -228,9 +228,9 @@ describe('ResourceDetailView', () => {
     })
 
     it('uses the PDF title for a new resource and keeps its text when the next URL is missing', async () => {
-        const importer = vi.spyOn(apiService, 'importMarkdownUrl')
-            .mockResolvedValueOnce({ source_url: 'https://example.com/download', title: 'Nácar.pdf', markdown: 'Marea 🌊' })
-            .mockRejectedValueOnce(new ApiError(502, 'upstream detail', { code: 'source_not_found' }))
+        const importer = vi.spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(Response.json({ source_url: 'https://example.com/download', title: 'Nácar.pdf', markdown: 'Marea 🌊' }))
+            .mockResolvedValueOnce(Response.json({ detail: { code: 'source_not_found', message: 'Check the URL.' } }, { status: 404 }))
         render(<ResourceDetailView
             resource={newLorebookResource('resource.md', '')}
             isCreate loading={false} saving={false}
@@ -247,8 +247,10 @@ describe('ResourceDetailView', () => {
         open('https://example.com/missing.pdf')
         await screen.findByText('Page or PDF not found. Check the URL.')
         expect(importer).toHaveBeenCalledTimes(2)
+        expect(importer.mock.calls[1][0]).toMatch(/\/imports\/markdown$/)
         expect(screen.getByRole('textbox', { name: 'Content' })).toHaveValue('Marea 🌊')
         expect(screen.getByLabelText('Title')).toHaveValue('Nácar')
+        expect(screen.getByLabelText('File name')).toHaveValue('nacar.md')
     })
 
     it('shows a sanitized failure when the server cannot convert the URL', async () => {

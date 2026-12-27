@@ -3,6 +3,7 @@
  * one of them; the console shows them as checklists so root sees why an action
  * is disabled before trying it.
  */
+import { DEFAULT_FISH_MODEL, FISH_LABELS, isSpeechModel } from '@/shared/voice/speechAdapters'
 import type {
     AcceptanceScores,
     AcceptanceVerdict,
@@ -120,7 +121,7 @@ function replacementCheck(voice: AdminCatalogVoice, replacement: AdminCatalogVoi
  */
 export function publishChecklist(voice: AdminCatalogVoice, context: PublishContext): RuleCheck[] {
     if (voice.provider === 'fish_audio') {
-        const languages = voice.acceptance.filter((row) => ['drama-3', 's2.1-pro'].includes(row.model_id) && row.verdict === 'pass').map((row) => row.language)
+        const languages = voice.acceptance.filter((row) => isSpeechModel('fish_audio', row.model_id) && row.verdict === 'pass').map((row) => row.language)
         return [
             { id: 'fishAccepted', passed: languages.length > 0, labelKey: 'admin.voices.fish.accepted' },
             { id: 'samples', passed: languages.length > 0 && languages.every((language) => hasSample(voice, language)), labelKey: 'admin.voices.catalog.publishChecklist.samples' },
@@ -278,9 +279,9 @@ export function readinessChecks(voice: AdminCatalogVoice, language: string, lang
         { id: 'callEligible', passed: voice.call_eligible, labelKey: 'admin.voices.defaults.readiness.callEligible' },
         {
             id: 'flashAccepted',
-            passed: isAccepted(voice, STANDARD_MODEL_ID, language),
+            passed: isAccepted(voice, voice.provider === 'fish_audio' ? DEFAULT_FISH_MODEL : STANDARD_MODEL_ID, language),
             labelKey: 'admin.voices.defaults.readiness.flashAccepted',
-            labelValues: { language: languageName },
+            labelValues: { language: languageName, model: voice.provider === 'fish_audio' ? FISH_LABELS[DEFAULT_FISH_MODEL] : 'v4' },
         },
         {
             id: 'sample',

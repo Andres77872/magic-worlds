@@ -15,9 +15,10 @@ export interface CodexContextMeterProps {
     /** null until a generation has run — no trace means no numbers to show. */
     estimatedTokens: number | null
     sceneCount: number | null
+    inShelf?: boolean
 }
 
-export function CodexContextMeter({ enabledCount, totalCount, estimatedTokens, sceneCount }: CodexContextMeterProps) {
+export function CodexContextMeter({ enabledCount, totalCount, estimatedTokens, sceneCount, inShelf }: CodexContextMeterProps) {
     const { t } = useTranslation()
 
     const total = safeCount(totalCount)
@@ -38,7 +39,7 @@ export function CodexContextMeter({ enabledCount, totalCount, estimatedTokens, s
 
     return (
         <div
-            className="rounded-md border border-arcane-500/25 bg-arcane-500/[.07] p-2"
+            className={inShelf ? 'border-t border-line pt-3' : 'rounded-md border border-arcane-500/25 bg-arcane-500/[.07] p-2'}
             data-testid="codex-context-meter"
         >
             <div className="flex items-center justify-between gap-2">

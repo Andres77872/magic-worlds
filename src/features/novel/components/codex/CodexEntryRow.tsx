@@ -33,22 +33,27 @@ export function CodexEntryRow({ entry, disabled, onToggle, onEdit, onRemove, lib
     const { t } = useTranslation()
     const arcane = entry.kind === 'world' || entry.kind === 'lorebook' || entry.kind === 'lorebook_entry'
 
-    return (
+    const review = libraryVersion != null && onReviewLibrary && (
+        <button type="button" className="writing-codex-review w-fit max-w-full cursor-pointer rounded-full"
+            onClick={() => onReviewLibrary(entry)}
+            aria-label={libraryVersion === 'changed' ? t('novelEditor.codexLibrary.reviewRowChanged', { label: entry.label })
+                : t('novelEditor.codexLibrary.reviewRow', { label: entry.label, version: libraryVersion })}>
+            <Badge tone="arcane">{libraryVersion === 'changed' ? t('novelEditor.codexLibrary.badgeChanged') : t('novelEditor.codexLibrary.badge', { version: libraryVersion })}</Badge>
+        </button>
+    )
+
+    const row = (
         <ReferenceRow
             testId="codex-entry-row"
+            className="writing-codex-row"
             dimmed={!entry.enabled}
-            leading={<IconTile icon={KIND_ICONS[entry.kind]} tone={arcane ? 'arcane' : 'ember'} size="sm" />}
+            leading={<span className="writing-codex-kind"><IconTile icon={KIND_ICONS[entry.kind]} tone={arcane ? 'arcane' : 'ember'} size="sm" /></span>}
             title={entry.label}
             description={entry.description || undefined}
             onTitleClick={() => onEdit(entry)}
             titleAriaLabel={t('novelEditor.codexRow.edit', { label: entry.label })}
             trailing={
                 <>
-                    {libraryVersion != null && onReviewLibrary && <button type="button" className="rounded-full" onClick={() => onReviewLibrary(entry)}
-                        aria-label={libraryVersion === 'changed' ? t('novelEditor.codexLibrary.reviewRowChanged', { label: entry.label })
-                            : t('novelEditor.codexLibrary.reviewRow', { label: entry.label, version: libraryVersion })}>
-                        <Badge tone="arcane">{libraryVersion === 'changed' ? t('novelEditor.codexLibrary.badgeChanged') : t('novelEditor.codexLibrary.badge', { version: libraryVersion })}</Badge>
-                    </button>}
                     <IconButton
                         label={t('novelEditor.codexRow.remove', { label: entry.label })}
                         size="sm"
@@ -69,4 +74,5 @@ export function CodexEntryRow({ entry, disabled, onToggle, onEdit, onRemove, lib
             }
         />
     )
+    return review ? <div className="flex min-w-0 flex-col pb-1">{row}{review}</div> : row
 }

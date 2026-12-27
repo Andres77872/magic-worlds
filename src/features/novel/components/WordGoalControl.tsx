@@ -78,7 +78,7 @@ export function WordGoalControl({ words, goal, onSetGoal, readOnly = false }: Wo
                 aria-label={t('novelEditor.header.goalAria')}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                className="flex h-7 cursor-pointer items-center whitespace-nowrap rounded-xs px-1.5 font-mono text-[11px] text-parchment-400 transition-colors hover:bg-parchment-50/[.06] hover:text-parchment-200 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-parchment-400"
+                className="flex h-7 cursor-pointer items-center whitespace-nowrap rounded-xs px-1.5 font-ui text-label tabular-nums text-fg-muted transition-colors hover:bg-parchment-50/[.06] hover:text-parchment-200 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-parchment-400"
                 data-testid="novel-word-goal"
             >
                 {goal
@@ -89,7 +89,7 @@ export function WordGoalControl({ words, goal, onSetGoal, readOnly = false }: Wo
                 <div
                     role="dialog"
                     aria-label={t('novelEditor.header.goalLabel')}
-                    className="absolute bottom-[calc(100%+6px)] left-0 z-40 w-[220px] rounded-md border border-parchment-50/10 bg-ink-700 p-3 shadow-lg"
+                    className="absolute bottom-[calc(100%+6px)] left-0 z-40 w-56 rounded-md border border-parchment-50/10 bg-ink-700 p-3 shadow-lg"
                     data-testid="novel-word-goal-popover"
                 >
                     <label htmlFor="novel-word-goal-input" className="mb-1.5 block font-ui text-meta uppercase tracking-[0.14em] text-parchment-400">

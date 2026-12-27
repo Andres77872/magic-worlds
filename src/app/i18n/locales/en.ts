@@ -44,6 +44,7 @@ import { novelCodexLibrary } from './novelCodexLibrary'
 import { novelReferences } from './novelReferences'
 import { novelBlocks } from './novelBlocks'
 import { novelTyping } from './novelTyping'
+import { novelWriting } from './novelWriting'
 import { novelCopy } from './novelCopy'
 import { novelCreation } from './novelCreation'
 import { novelTemplates } from './novelTemplates'
@@ -3085,6 +3086,7 @@ export const en = {
                     loadFailed: 'Failed to load lorebooks',
                 },
             },
+            novelWriting: novelWriting.en,
             novelGallery: {
                 header: {
                     eyebrow: 'Your library',
@@ -6499,16 +6501,26 @@ export const en = {
                     checkFailed: 'The saved scene could not be verified. Your edits are intact. Try accepting again once the scene is saved.',
                 },
                 beat: {
-                    title: 'Beat',
+                    title: 'AI Beat',
+                    again: 'New draft',
+                    newHint: 'Draft another passage here and keep the existing text',
+                    insert: 'Insert here',
+                    replace: 'Replace selection',
+                    retry: 'Try again',
+                    discard: 'Discard',
+                    addStep: 'Add a step from this scene',
+                    hideAll: 'Hide beats',
+                    tooLong: 'The instruction exceeds the space available for this beat.',
+                    checkInput: 'Check the instruction and the selected passage before continuing.',
                     placeholder: 'Tell the AI what happens next…',
                     placeholderSelection: 'Tell the AI what to do with this passage…',
                     after: 'after “{{text}}”',
                     atStart: 'at the start of the chapter',
                     onSelection: 'on the selected passage',
                     nodeLabel: 'Beat',
-                    nodeRemove: 'Remove this beat note',
-                    nodeExpand: 'Show what was sent to the AI',
-                    nodeCollapse: 'Hide beat details',
+                    nodeRemove: 'Remove beat, keep the prose',
+                    nodeExpand: 'Show beat',
+                    nodeCollapse: 'Hide beat',
                     nodeTarget: 'Applied to',
                     nodeTargetCursor: 'Continued from the cursor',
                     nodeTargetSelection: 'Reworked a selected passage',
@@ -6519,13 +6531,13 @@ export const en = {
                     short: 'Short',
                     medium: 'Medium',
                     long: 'Long',
-                    shortHint: 'about a paragraph',
-                    mediumHint: 'two or three paragraphs',
-                    longHint: 'a full scene',
-                    context_one: 'Context: {{count}} codex entry · this chapter',
-                    context_other: 'Context: {{count}} codex entries · this chapter',
+                    shortHint: '1 paragraph',
+                    mediumHint: '2–3 paragraphs',
+                    longHint: 'Full scene',
+                    context_one: '{{count}} enabled Codex entry',
+                    context_other: '{{count}} enabled Codex entries',
                     cancel: 'Cancel',
-                    write: 'Write',
+                    write: 'Generate',
                 },
                 critique: {
                     eyebrow: 'Story studio',
@@ -6559,9 +6571,9 @@ export const en = {
                     removeMessage: 'Remove "{{label}}" from this novel\'s codex? Your manuscript is untouched.',
                     remove: 'Remove',
                     context: {
-                        title: 'Sent to the AI',
+                        title: 'Enabled entries',
                         count: '{{enabled}}/{{total}}',
-                        tokens: '~{{tokens}} tokens',
+                        tokens: 'Last generation · ~{{tokens}} tokens',
                         scenes_one:'{{count}} scene',scenes_other:'{{count}} scenes',
                         chapters_one: '{{count}} chapter',
                         chapters_other: '{{count}} chapters',

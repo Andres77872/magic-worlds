@@ -33,14 +33,13 @@ import type {
     VoiceSurfaceCapabilities,
 } from '@/shared/types'
 
-import { isSpeechModel, isSpeechProvider } from './speechAdapters'
+import { FISH_ALIASES, isSpeechModel, isSpeechProvider } from './speechAdapters'
 
 const CONTROL_KEYS: readonly VoiceControlKey[] = ['stability', 'similarity_boost', 'style', 'use_speaker_boost', 'speed']
 const SURFACES: readonly VoiceSurface[] = ['narration', 'call', 'preview', 'admin_lab']
 /** D13: these two ride along at their defaults and are never offered to users. */
 const NOT_USER_EDITABLE: ReadonlySet<VoiceControlKey> = new Set<VoiceControlKey>(['style', 'use_speaker_boost'])
 /** The only Fish profile the client renders recipes for. */
-const FISH_PROFILE_ID = 'fish_drama_3'
 
 /** Status when the server does not report one: nothing is paused or off. */
 export const FAIL_OPEN_VOICE_STATUS: VoiceCapabilityStatus = Object.freeze({
@@ -168,7 +167,7 @@ function providerEntries(raw: unknown): VoiceProviderCapabilities[] {
         const entry = record(item)
         if (!entry || !isSpeechProvider(entry.provider)) return []
         if (typeof entry.profile_id !== 'string' || !entry.profile_id) return []
-        if (entry.provider === 'fish_audio' && entry.profile_id !== FISH_PROFILE_ID) return []
+        if (entry.provider === 'fish_audio' && !FISH_ALIASES.has(entry.profile_id)) return []
         const provider: VoiceProvider = entry.provider
         const wire = record(entry.surfaces)
         return [{

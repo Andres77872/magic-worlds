@@ -6,6 +6,7 @@
  * than −6 dB, is blocked here with the reason the BFF would give, shown on the
  * loudness field (which then gets focus).
  */
+import { isSpeechModel } from '@/shared/voice/speechAdapters'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, PhoneCall, PhoneOff } from 'lucide-react'
@@ -91,8 +92,8 @@ export function RubricForm({ modelId, modelLabel, stored, measuredLufs, locale, 
                 {SCORE_KEYS.map((key) => (
                     <fieldset key={key} className="flex flex-col gap-1.5">
                         <legend className="mb-1 font-ui text-label font-semibold text-fg">
-                            {t('admin.voices.acceptance.rubric.scoreLegend', { label: t(['drama-3', 's2.1-pro'].includes(modelId) && key === 'consistency_vs_v4'
-                                ? 'admin.voices.fish.reviewConsistency' : ['drama-3', 's2.1-pro'].includes(modelId) && key === 'emotion_tags'
+                            {t('admin.voices.acceptance.rubric.scoreLegend', { label: t(isSpeechModel('fish_audio', modelId) && key === 'consistency_vs_v4'
+                                ? 'admin.voices.fish.reviewConsistency' : isSpeechModel('fish_audio', modelId) && key === 'emotion_tags'
                                   ? 'admin.voices.fish.reviewEmotion' : `admin.voices.acceptance.rubric.${key}`) })}
                         </legend>
                         <div className="flex gap-1.5">
@@ -206,7 +207,7 @@ export function RubricForm({ modelId, modelLabel, stored, measuredLufs, locale, 
                     ? callEligible
                         ? t('admin.voices.acceptance.callEligible.yes')
                         : t('admin.voices.acceptance.callEligible.no')
-                    : t(['drama-3', 's2.1-pro'].includes(modelId) ? 'admin.voices.fish.narrationOnly' : 'admin.voices.acceptance.callEligible.notApplicable')}
+                    : t(isSpeechModel('fish_audio', modelId) ? 'admin.voices.fish.narrationOnly' : 'admin.voices.acceptance.callEligible.notApplicable')}
             </p>
 
             {attempted && !complete && (

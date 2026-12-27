@@ -1,42 +1,9 @@
-/**
- * StudioStatusStrip — the footer under the manuscript, and the ONE place
- * the counters and the save state live. They used to sit in the masthead, far
- * from the words they describe; a word count belongs where a writer's eyes
- * already are.
- *
- * The right side says how the AI is reached from here: which model writes
- * (`aiControl`, the studio's profile chip) and the two bindings that summon it.
- * No AI review affordance, though. Those controls belong on the generated
- * passage itself, in the document — see aiActionRow.
- *
- * `readOnly` (the story's workspace is archived): the counter stays a readout
- * but no longer sets a goal, Retry is disabled, and the writing shortcuts —
- * which would only be refused — are not advertised.
- */
-
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCcw } from 'lucide-react'
-import { Button, Icon, cx } from '@/ui/primitives'
+import { Check, Cloud, CloudOff, FileClock } from 'lucide-react'
+import { Icon, IconButton } from '@/ui/primitives'
 import { formatSaveState, type NovelSaveState } from '../utils/novelUtils'
 import { WordGoalControl } from './WordGoalControl'
-
-const DOT: Record<NovelSaveState, string> = {
-    idle: 'bg-verdant-500',
-    saved: 'bg-verdant-500',
-    dirty: 'bg-ember-500',
-    saving: 'bg-ember-500',
-    error: 'bg-blood-500',
-    conflict: 'bg-blood-500',
-    offline: 'bg-amber-500',
-    checking: 'bg-ember-500',
-}
-
-// The beat binding is Mod-Enter (the editor's shell handler accepts ctrlKey or
-// metaKey), so the hint must not claim ⌘ on Windows.
-const IS_APPLE =
-    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '')
-const BEAT_KEY = IS_APPLE ? '⌘↵' : 'Ctrl+↵'
 
 export interface StudioStatusStripProps {
     words: number
@@ -44,82 +11,88 @@ export interface StudioStatusStripProps {
     onSetGoal: (goal: number | null) => void
     saveState: NovelSaveState
     lastSavedAt: Date | null
+    localSaved?: boolean
     onRetrySave: () => void
-    /** The story's workspace is archived: nothing here writes. */
     readOnly?: boolean
-    /** The model that writes here (the profile chip). It shrinks before the save state does. */
     aiControl?: ReactNode
-    /** The writing bindings only mean something on the Write surface. */
+    onRevisions?: () => void
     hints?: boolean
 }
-
 export function StudioStatusStrip({
     words,
     goal,
     onSetGoal,
     saveState,
     lastSavedAt,
-    onRetrySave,
-    readOnly = false,
-    aiControl,
+    localSaved,
     hints = true,
+    onRetrySave,
+    readOnly,
+    aiControl,
+    onRevisions,
 }: StudioStatusStripProps) {
     const { t } = useTranslation()
-
+    const text =
+        localSaved && saveState === 'dirty'
+            ? t('novelEditor.recovery.device')
+            : formatSaveState(saveState, lastSavedAt, t)
+    const retry = saveState === 'error' && !readOnly
+    const stored = saveState === 'idle' || saveState === 'saved'
+    const disabled = saveState === 'saving' || saveState === 'checking' || saveState === 'offline' || readOnly
     return (
-        // A container, so the bindings give way by the strip's own width (it follows the
-        // reading width and the panels), not the window's.
-        <div
-            className="@container mx-auto flex h-10 w-full max-w-[var(--width-manuscript)] shrink-0 items-center justify-between gap-3 border-t border-parchment-50/10 px-4 sm:px-7"
-            data-testid="novel-status-strip"
-        >
-            <div className="flex min-w-0 items-center gap-2.5">
-                {/* The counter IS the goal control — one readout, and clicking it
-                    is how a goal gets set. */}
-                <WordGoalControl words={words} goal={goal} onSetGoal={onSetGoal} readOnly={readOnly} />
-                <Divider />
-                <span className="flex min-w-0 items-center gap-1.5" data-testid="novel-save-state" role="status" aria-live="polite">
-                    <span className={cx('h-[5px] w-[5px] shrink-0 rounded-full', DOT[saveState])} aria-hidden="true" />
-                    <span className="truncate font-ui text-meta text-parchment-400">
-                        {formatSaveState(saveState, lastSavedAt, t)}
-                    </span>
-                </span>
-                {saveState === 'error' && (
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        iconLeft={<Icon icon={RotateCcw} size={14} />}
-                        onClick={onRetrySave}
-                        disabled={readOnly}
+        <footer className="writing-footer" data-testid="novel-status-strip">
+            <div className="writing-footer-inner">
+                <div className="flex min-w-0 items-center gap-2">
+                    <WordGoalControl words={words} goal={goal} onSetGoal={onSetGoal} readOnly={readOnly} />
+                    <span className="h-4 w-px bg-line" />
+                    <button
+                        type="button"
+                        onClick={stored ? onRevisions : onRetrySave}
+                        disabled={disabled && !stored}
+                        title={retry ? t('novelEditor.save.retry') : text}
+                        aria-label={retry ? t('novelEditor.save.retry') : text}
+                        className="flex min-w-0 items-center gap-1.5 px-1 py-2 text-label enabled:cursor-pointer enabled:hover:text-fg"
                     >
-                        {t('novelEditor.save.retry')}
-                    </Button>
-                )}
-            </div>
-
-            {/* Takes only what the save state leaves (basis 0, not a share of the shrink): a clipped
-                model name costs less than a clipped save state, and a proportional shrink would
-                still shave a sub-pixel off the save state and ellipsize it. */}
-            <div className="flex min-w-[4.5rem] flex-1 items-center justify-end gap-2.5">
-                {aiControl && <div className="flex min-w-0 items-center" data-testid="novel-status-ai">{aiControl}</div>}
-                {!readOnly && hints && (
-                    <div className="hidden shrink-0 items-center gap-2.5 font-ui text-meta text-parchment-400 @2xl:flex" data-testid="novel-status-hints">
-                        <span className="flex items-center gap-1.5">
-                            <kbd className="font-mono text-parchment-300">/</kbd>
+                        <Icon
+                            icon={stored ? Check : saveState === 'offline' ? CloudOff : Cloud}
+                            size={14}
+                            className={stored ? 'shrink-0 text-verdant-500' : 'shrink-0 text-ember-400'}
+                        />
+                        <span className="truncate" role="status" data-testid="novel-save-state">
+                            {text}
+                        </span>
+                        {retry && <span className="shrink-0 text-ember-300">{t('novelEditor.save.retry')}</span>}
+                    </button>
+                </div>
+                <div className="flex min-w-0 items-center justify-end gap-2">
+                    {hints && !readOnly && (
+                        <span
+                            data-testid="novel-status-hints"
+                            className="writing-shortcuts mr-3 items-center gap-2 text-label"
+                        >
+                            <kbd className="font-mono">/</kbd>
                             {t('novelEditor.slash.label')}
+                            <span className="mx-1 h-3 w-px bg-line" />
+                            <kbd className="font-mono">
+                                {/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+                                    ? '⌘↵'
+                                    : 'Ctrl+↵'}
+                            </kbd>
+                            {t('novelWriting.beat.label')}
                         </span>
-                        <Divider />
-                        <span className="flex items-center gap-1.5">
-                            <kbd className="font-mono text-parchment-300">{BEAT_KEY}</kbd>
-                            {t('novelEditor.beat.title')}
-                        </span>
-                    </div>
-                )}
+                    )}
+                    {onRevisions && (
+                        <IconButton size="sm" label={t('novelWriting.write.revisions')} onClick={onRevisions}>
+                            <Icon icon={FileClock} size={16} />
+                        </IconButton>
+                    )}
+                    {aiControl && (
+                        <div className="writing-md flex min-w-0" data-testid="novel-status-ai">
+                            {aiControl}
+                        </div>
+                    )}
+                </div>
             </div>
-        </div>
+        </footer>
     )
-}
-
-function Divider() {
-    return <span className="h-3 w-px shrink-0 bg-parchment-50/10" aria-hidden="true" />
 }

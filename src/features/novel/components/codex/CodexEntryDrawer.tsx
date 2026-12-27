@@ -10,7 +10,7 @@ import type { CodexApi } from '../../hooks/useCodex'
  * notice says why.
  */
 
-import { useRef,useState } from 'react'
+import { useRef,useState,type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive } from 'lucide-react'
 import { ARCHIVED_WORKSPACE_MESSAGE_KEY } from '@/shared/hooks/useWorkspaceReadOnly'
@@ -22,6 +22,7 @@ import type { CodexEntry } from '../../hooks/useCodex'
 import { KIND_ICONS, KIND_META } from '../../utils/codexUtils'
 
 interface CodexEntryDrawerProps {
+    docked?:boolean
     visibilityOptions?: CodexApi['visibilityOptions']
     entry: CodexEntry | null
     busy: boolean
@@ -38,7 +39,14 @@ export function CodexEntryDrawer(props:CodexEntryDrawerProps){
     const key=novelMutationKey('codex-details',{userHash,workspaceId:props.workspaceId,storyId:props.entry.ref.storyId},props.entry.id)
     return <SnapshotForm key={key??props.entry.id} {...props} entry={props.entry}/>
 }
-function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId,visibilityOptions}:CodexEntryDrawerProps&{entry:CodexEntry}){
+function EntryFrame({docked, ...props}:ComponentProps<typeof Drawer> & {docked?:boolean}) {
+    if (!docked) return <Drawer {...props}/>
+    return <>
+        <div className="writing-panel-body">{props.children}</div>
+        <div className="shrink-0 border-t border-line px-3 py-2">{props.footer}</div>
+    </>
+}
+function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId,visibilityOptions,docked}:CodexEntryDrawerProps&{entry:CodexEntry}){
     const {t}=useTranslation()
     const [error,setError]=useState<string|null>(null)
     const [comparing,setComparing]=useState(false)
@@ -80,7 +88,7 @@ function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId,visi
     }
 
     return <>
-        <Drawer
+        <EntryFrame docked={docked}
             open={entry !== null}
             onClose={onClose}
             eyebrow={metaLabel ?? t('novelEditor.entryDrawer.defaultEyebrow')}
@@ -158,7 +166,7 @@ function SnapshotForm({entry,busy,readOnly=false,onClose,onSave,workspaceId,visi
                     )}
                 </div>
             )}
-        </Drawer>
+        </EntryFrame>
         <Modal open={comparing} onClose={()=>setComparing(false)} title={t('novelEditor.recovery.compare')} size="lg" footer={<>
             <Button variant="secondary" disabled={busy||readOnly} onClick={()=>{draft.resolve(false);setComparing(false)}}>{t('novelEditor.structure.useAccountDetails')}</Button>
             <Button disabled={busy||readOnly} onClick={()=>{draft.resolve(true);setComparing(false)}}>{t('novelEditor.structure.keepDetailsChanges')}</Button>

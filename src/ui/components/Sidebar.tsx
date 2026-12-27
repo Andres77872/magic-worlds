@@ -303,6 +303,7 @@ export function SidebarShell({
     useFeatureFlags()
     const { t } = useTranslation()
     const { currentPage, setPage } = useNavigation()
+    const activeDestination = currentPage === 'story' ? 'gallery-stories' : currentPage
     const { isAuthenticated, user, accountKey } = useAuth()
     const { activeCount, openDrawer } = useBackgroundTasks()
     const { status: apiStatus, services, checkedAt } = useApiStatus()
@@ -468,7 +469,7 @@ export function SidebarShell({
                     <NavItemLink
                         key={item.page}
                         item={item}
-                        active={currentPage === item.page}
+                        active={activeDestination === item.page}
                         collapsed={collapsed}
                         panel={panel}
                         tooltipOnDesktop={tooltipOnDesktop}
@@ -493,7 +494,7 @@ export function SidebarShell({
                     const regionId = `sidebar-group-${group.id}`
                     // The icon rail has no group headers, so it always shows every item.
                     const folded = groupCollapsed && (panel || (desktop && !collapsed))
-                    const holdsCurrent = items.some((item) => item.page === currentPage)
+                    const holdsCurrent = items.some((item) => item.page === activeDestination)
                     const foldClass = panel
                         ? groupCollapsed
                             ? 'grid-rows-[0fr]'
@@ -551,7 +552,7 @@ export function SidebarShell({
                                         <NavItemLink
                                             key={item.page}
                                             item={item}
-                                            active={currentPage === item.page}
+                                            active={activeDestination === item.page}
                                             collapsed={collapsed}
                                             panel={panel}
                                             tooltipOnDesktop={tooltipOnDesktop}

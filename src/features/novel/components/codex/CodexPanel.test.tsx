@@ -217,7 +217,7 @@ describe('CodexPanel', () => {
         const { rerender } = render(<Harness refs={[]} />)
         expect(screen.getByText('Your codex is empty')).toBeInTheDocument()
         // The empty state offers the same single Add control as the header.
-        expect(screen.getAllByTestId('codex-add')).toHaveLength(2)
+        expect(screen.getAllByTestId('codex-add')).toHaveLength(1)
         expect(screen.queryByTestId('codex-filter')).not.toBeInTheDocument()
 
         rerender(<Harness refs={[ref({ id: 'a' }), WORLD_REF]} />)
@@ -248,7 +248,7 @@ describe('CodexPanel', () => {
         }
         rerender(<Harness refs={[ref({ id: 'a' }), ref({ id: 'b', enabled: false })]} trace={trace} />)
 
-        expect(within(screen.getByTestId('codex-context-meter')).getByText('~1420 tokens · 2 scenes')).toBeInTheDocument()
+        expect(within(screen.getByTestId('codex-context-meter')).getByText('Last generation · ~1420 tokens · 2 scenes')).toBeInTheDocument()
     })
 
     it('filters entries by label and description, then reports no matches', () => {
@@ -393,11 +393,11 @@ describe('CodexPanel in an archived workspace', () => {
         })
     })
 
-    it('disables Add in the header and the empty state', () => {
+    it('keeps a single disabled Add action in a read-only Codex', () => {
         render(<ArchivedHarness refs={[]} />)
 
         const adds = screen.getAllByTestId('codex-add')
-        expect(adds).toHaveLength(2)
+        expect(adds).toHaveLength(1)
         for (const add of adds) expect(add).toBeDisabled()
         fireEvent.click(adds[0])
         expect(screen.queryByRole('menu')).not.toBeInTheDocument()

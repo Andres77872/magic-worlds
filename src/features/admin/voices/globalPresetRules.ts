@@ -6,7 +6,7 @@
  * authority: eligibility (`voice_not_eligible`) is only known on write.
  */
 import type { AdminCatalogVoice, AdminGlobalPresetInput, VoiceEmotion, VoicePreset, VoiceSettingsV2 } from '@/shared'
-import { isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
+import { DEFAULT_FISH_MODEL, STORED_FISH_MODEL, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
 import { SETTING_RANGES, type LabSettingKey } from './constants'
 
 export const GLOBAL_PRESET_NAME_MAX = 255
@@ -47,7 +47,7 @@ export function emptyGlobalPresetDraft(): GlobalPresetDraft {
 export function draftFromPreset(preset: VoicePreset): GlobalPresetDraft {
     return {
         provider: preset.provider,
-        ...(preset.provider === 'fish_audio' ? { model_id: preset.model_id ?? 'drama-3', direction: preset.performance?.direction ?? '' } : {}),
+        ...(preset.provider === 'fish_audio' ? { model_id: preset.model_id ?? STORED_FISH_MODEL, direction: preset.performance?.direction ?? '' } : {}),
         name: preset.name,
         description: preset.description ?? '',
         voice_key: preset.voice_key,
@@ -116,7 +116,7 @@ export function toGlobalPresetInput(draft: GlobalPresetDraft): AdminGlobalPreset
     }
     if (identity.schema_version === 2) return { ...shared, ...identity, settings: compactSettings(draft.settings) }
     return {
-        ...shared, ...identity, model_id: draft.model_id ?? 'drama-3', settings: null,
+        ...shared, ...identity, model_id: draft.model_id ?? DEFAULT_FISH_MODEL, settings: null,
         performance: draft.direction?.trim() ? { version: 1 as const, direction: draft.direction.trim(), dictionary_refs: [] } : null,
     }
 }

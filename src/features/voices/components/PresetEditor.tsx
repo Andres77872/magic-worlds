@@ -39,6 +39,7 @@
  * - The drawer title names the saved voice, and closing it (Cancel, ×, Escape,
  *   the scrim) with unsaved changes asks before discarding them (05 §10 Modals).
  */
+import { DEFAULT_FISH_MODEL, STORED_FISH_MODEL, preferredFishModel } from '@/shared/voice/speechAdapters'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AudioLines, Headphones, Loader2, PenLine, Play, SlidersHorizontal, Square, WandSparkles } from 'lucide-react'
@@ -162,7 +163,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
     const providerDrafts = useRef<Partial<Record<'elevenlabs' | 'fish_audio', VoiceSettingsV2 | null>>>({})
     const [emotion, setEmotion] = useState<VoiceEmotion | null>(null)
     const [performance, setPerformance] = useState<VoicePerformance | null>(null)
-    const [modelId, setModelId] = useState<FishSpeechModel>('drama-3')
+    const [modelId, setModelId] = useState<FishSpeechModel>(DEFAULT_FISH_MODEL)
     const [textId, setTextId] = useState<PreviewTextId>('narration')
     /** A preview language chip the person chose; null follows the default (05 §5.5). */
     const [chosenLanguage, setChosenLanguage] = useState<string | null>(null)
@@ -200,7 +201,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
         setSettings(next.settings)
         setEmotion(next.emotion)
         setPerformance(source?.provider === 'fish_audio' ? source.performance ?? null : null)
-        setModelId(source?.provider === 'fish_audio' ? source.model_id ?? 'drama-3' : selected?.provider === 'fish_audio' && !selected.languages.some(entry => entry.model_ids?.includes('drama-3')) ? 's2.1-pro' : 'drama-3')
+        setModelId(source?.provider === 'fish_audio' ? source.model_id ?? STORED_FISH_MODEL : preferredFishModel(selected))
         setPickerOpen(!next.voiceKey || pickVoiceOnOpen)
         setTextId('narration')
         setChosenLanguage(null)
@@ -260,7 +261,7 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
     const nameOverLimit = name.trim().length > PRESET_NAME_LIMIT
     const descriptionOverLimit = description.length > PRESET_DESCRIPTION_LIMIT
     const canSave = name.trim().length > 0 && Boolean(voiceKey) && !nameOverLimit && !descriptionOverLimit && !saving && recipeAvailable
-    const dirty = draftChanged(seed, { name, description, voiceKey, settings, emotion }) || modelId !== (source?.provider === 'fish_audio' ? source.model_id ?? 'drama-3' : 'drama-3') || JSON.stringify(performance) !== JSON.stringify(source?.provider === 'fish_audio' ? source.performance ?? null : null)
+    const dirty = draftChanged(seed, { name, description, voiceKey, settings, emotion }) || modelId !== (source?.provider === 'fish_audio' ? source.model_id ?? STORED_FISH_MODEL : preferredFishModel(initialVoice)) || JSON.stringify(performance) !== JSON.stringify(source?.provider === 'fish_audio' ? source.performance ?? null : null)
 
     /** Cancel, ×, Escape and the scrim: ask before dropping unsaved changes (05 §10 Modals). */
     const requestClose = () => {
@@ -278,8 +279,8 @@ function SavedVoiceEditor({ open, mode, source, initialVoice, capabilities, capa
     }
 
     const chooseVoice = (next: CatalogVoice) => {
-        if (next.provider === 'fish_audio' && !next.languages.some(entry => entry.model_ids?.includes(modelId))) {
-            setModelId(next.languages.some(entry => entry.model_ids?.includes('drama-3')) ? 'drama-3' : 's2.1-pro')
+        if (next.provider === 'fish_audio' && (next.voice_key !== voiceKey || !next.languages.some(entry => entry.model_ids?.includes(modelId)))) {
+            setModelId(preferredFishModel(next))
         }
         if ((next.provider ?? 'elevenlabs') !== provider) {
             providerDrafts.current[provider] = settings

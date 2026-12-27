@@ -564,589 +564,528 @@
     text-decoration-color: var(--color-arcane-300);
   }
 
-  /* Codex reference: a plain-text occurrence of a codex entity name
-     (character / world / item / adventure). The ember mirror of .lore-trigger —
-     a quiet gold dotted underline that brightens on hover or while the editor is
-     "armed" (Ctrl/Cmd held); Ctrl/Cmd-click opens the entry's floating card. */
-  .codex-reference {
-    text-decoration: underline dotted;
-    text-decoration-color: rgba(232, 162, 74, 0.5);
-    text-underline-offset: 0.18em;
-    text-decoration-thickness: 1.5px;
-    border-radius: var(--radius-xs);
-    transition:
-      background-color var(--default-transition-duration) var(--ease-out),
-      color var(--default-transition-duration) var(--ease-out),
-      text-decoration-color var(--default-transition-duration) var(--ease-out);
-  }
-  .codex-reference:hover {
-    cursor: pointer;
-    color: var(--color-ember-300);
-    background: rgba(232, 162, 74, 0.14);
-    text-decoration-color: var(--color-ember-300);
-  }
-  .is-armed .codex-reference {
-    background: rgba(232, 162, 74, 0.14);
-    text-decoration-color: var(--color-ember-300);
-  }
-  /* Search & replace match highlights (find panel). */
-  .story-editor-prose .search-match {
-    border-radius: var(--radius-xs);
-    background: rgba(232, 162, 74, 0.18);
-  }
-  .story-editor-prose .search-match-active {
-    background: rgba(232, 162, 74, 0.38);
-    box-shadow: 0 0 0 1px rgba(232, 162, 74, 0.55);
-  }
-
-  /* No border, no radius, no tint: the page you are writing IS the page. The
-     old card treatment (bordered, filled, ember glow on focus-within) made the
-     manuscript look like a widget sitting on the manuscript. */
-  .story-editor-shell {
-    background: transparent;
-  }
-
-  .novel-reading-room {
-    --manuscript-font: var(--font-narrative);
-    --manuscript-heading-font: var(--font-display);
-    --manuscript-size: var(--text-manuscript-standard);
-    --manuscript-leading: var(--leading-manuscript-comfortable);
-    --manuscript-paragraph-gap: var(--spacing-manuscript-paragraph-comfortable);
-    --manuscript-foreground: var(--color-parchment-100);
-    --manuscript-subtle: var(--color-parchment-300);
-    --manuscript-background: var(--color-ink-800);
-  }
-  .novel-reading-room[data-reading-font="sans"] {
-    --manuscript-font: var(--font-ui);
-    --manuscript-heading-font: var(--font-ui);
-  }
-  .novel-reading-room[data-reading-size="small"] { --manuscript-size: var(--text-manuscript-small); }
-  .novel-reading-room[data-reading-size="large"] { --manuscript-size: var(--text-manuscript-large); }
-  .novel-reading-room[data-reading-spacing="compact"] {
-    --manuscript-leading: var(--leading-manuscript-compact);
-    --manuscript-paragraph-gap: var(--spacing-manuscript-paragraph-compact);
-  }
-  .novel-reading-room[data-reading-spacing="roomy"] {
-    --manuscript-leading: var(--leading-manuscript-roomy);
-    --manuscript-paragraph-gap: var(--spacing-manuscript-paragraph-roomy);
-  }
-  .novel-reading-room[data-reading-width="narrow"] { --width-manuscript: var(--width-manuscript-narrow); }
-  .novel-reading-room[data-reading-width="wide"] { --width-manuscript: var(--width-manuscript-wide); }
-  .novel-reading-room[data-reading-contrast="strong"] {
-    --manuscript-foreground: var(--color-parchment-50);
-    --manuscript-subtle: var(--color-parchment-100);
-    --manuscript-background: var(--color-ink-900);
-  }
-  .novel-reading-surface { background: var(--manuscript-background, var(--color-ink-800)); }
-
-  .story-editor-prose {
-    /* Keep the actual prose/tail height inside the outer scrollport. The flex
-       grow fills a tall editor; the floor only matters on a short one, where a
-       taller minimum would give an empty scene a scrollbar. */
-    flex: 1 0 auto;
-    min-height: 16rem;
-    /* Line length is the single biggest readability lever in a manuscript
-       editor, and it was unset. */
-    width: 100%;
-    max-width: var(--width-manuscript);
-    margin: 0 auto;
-    padding: 28px;
-    outline: none;
-    font-family: var(--manuscript-font, var(--font-narrative));
-    font-size: var(--manuscript-size, var(--text-manuscript-standard));
-    line-height: var(--manuscript-leading, var(--leading-manuscript-comfortable));
-    color: var(--manuscript-foreground, var(--color-parchment-100));
-    caret-color: var(--color-ember-400);
-  }
-  .story-editor-prose.manuscript-reader-prose { min-height: 0; padding: 0; white-space: pre-wrap; }
-  /* Inline references keep prose typography and selection instead of the
-     shared action button's layout. Explicit resets override utility layers. */
-  .manuscript-reader-reference {
-    display: inline !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: unset !important;
-    background: transparent !important;
-    font: inherit !important;
-    line-height: inherit !important;
-    color: var(--color-ember-300) !important;
-    white-space: normal !important;
-    user-select: text !important;
-    text-decoration: underline;
-    text-underline-offset: var(--spacing-manuscript-link-underline);
-  }
-
-  /* Focus mode hides the rails: give the measured column more vertical room
-     to breathe so drafting feels distraction-free. */
-  .story-editor-shell[data-focus] .story-editor-prose {
-    padding-top: 56px;
-    padding-bottom: 56px;
-  }
-  /* Typewriter mode keeps the active line centered; pad the tail so the last
-     lines can still scroll to the middle of the viewport. */
-  .story-editor-shell[data-typewriter] .story-editor-prose,
-  .story-editor-prose[data-manuscript-search-target] {
-    padding-bottom: var(--spacing-manuscript-scroll-tail);
-  }
-
-  .story-editor-prose:focus-visible {
-    box-shadow: none;
-  }
-  .story-editor-prose a[href] {
-    color: var(--color-ember-300);
-    text-decoration: underline;
-    text-decoration-color: var(--color-ember-400);
-    text-underline-offset: var(--spacing-manuscript-link-underline);
-    text-decoration-thickness: from-font;
-  }
-  .story-editor-prose a[href]:hover { color: var(--color-ember-200); }
-
-  .story-editor-prose > *:first-child { margin-top: 0; }
-  .story-editor-prose > *:last-child { margin-bottom: 0; }
-  .story-editor-prose p { margin: 0 0 var(--manuscript-paragraph-gap, var(--spacing-manuscript-paragraph-comfortable)); }
-  .story-editor-prose h1,
-  .story-editor-prose h2,
-  .story-editor-prose h3 {
-    margin: 1.5rem 0 0.75rem;
-    font-family: var(--manuscript-heading-font, var(--font-display));
-    color: var(--color-parchment-50);
-    font-weight: 600;
-    line-height: 1.16;
-  }
-  .story-editor-prose h1 { font-size: 36px; }
-  .story-editor-prose h2 { font-size: 29px; }
-  .story-editor-prose h3 { font-size: 23px; }
-  .story-editor-prose .manuscript-invisible-marker {
-    display: inline-block;
-    width: 0;
-    overflow: visible;
-    pointer-events: none;
-    user-select: none;
-    white-space: pre;
-    color: var(--manuscript-subtle, var(--color-parchment-300));
-    font-family: var(--font-ui);
-  }
-
-  .story-editor-prose .manuscript-invisible-marker::before { content: attr(data-invisible-symbol); }
-
-  .story-editor-prose mark.manuscript-highlight {
-    @apply bg-ember-500/20 text-inherit;
-  }
-
-  .story-editor-prose strong { color: var(--color-parchment-50); font-weight: 700; }
-  .story-editor-prose em { color: inherit; }
-  .story-editor-prose s { color: var(--manuscript-subtle, var(--color-parchment-300)); }
-  .story-editor-prose ul,
-  .story-editor-prose ol {
-    margin: 0.85rem 0 1rem;
-    padding-left: 1.4rem;
-  }
-  .story-editor-prose ul { list-style: disc; }
-  .story-editor-prose ol { list-style: decimal; }
-  .story-editor-prose li { margin: 0.35rem 0; padding-left: 0.2rem; }
-  .story-editor-prose li::marker { color: var(--color-ember-500); }
-  /* The author's own quotation: a quiet parchment rule. Arcane is reserved for
-     what the AI wrote (.ai-suggestion-text), and a violet-tinted quote read as
-     a suggestion waiting for review. */
-  .story-editor-prose blockquote {
-    margin: 1.25rem 0;
-    padding: 0.15rem 0 0.15rem 1.1rem;
-    border-left: 2px solid var(--color-line-strong);
-    color: var(--manuscript-foreground, var(--color-parchment-100));
-    font-style: italic;
-  }
-  /* Scene break: a centered ember ornament rather than a flat rule, so a
-     section break reads like a manuscript flourish. Serializes to plain `---`. */
-  .story-editor-prose hr {
-    margin: 2.4rem 0;
-    border: none;
-    height: auto;
-    background: none;
-    text-align: center;
-    overflow: visible;
-  }
-  .story-editor-prose hr::before {
-    content: '✦';
-    color: var(--color-ember-500);
-    font-size: 18px;
-    letter-spacing: 0.55em;
-    opacity: 0.85;
-  }
-  .story-editor-prose hr.ProseMirror-selectednode::before {
-    color: var(--color-ember-300);
-    opacity: 1;
-  }
-  .story-editor-prose code {
-    border: 1px solid rgba(246, 239, 226, 0.1);
-    border-radius: var(--radius-xs);
-    background: var(--color-ink-700);
-    color: var(--color-ember-300);
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    padding: 0.08rem 0.35rem;
-  }
-  .story-editor-prose pre {
-    margin: 1rem 0;
-    overflow-x: auto;
-    border: 1px solid rgba(246, 239, 226, 0.1);
-    border-radius: var(--radius-sm);
-    background: var(--color-ink-900);
-    padding: 1rem;
-  }
-  .story-editor-prose pre code {
-    border: 0;
-    background: transparent;
-    padding: 0;
-    color: var(--color-parchment-100);
-  }
-  .story-editor-prose p.is-editor-empty:first-child::before {
-    content: attr(data-placeholder);
-    float: left;
-    height: 0;
-    color: var(--color-parchment-500);
-    pointer-events: none;
-  }
-
-  /* --- novel editor: inline AI suggestion lifecycle --- */
-  /* Suggested prose is real text under review: arcane-tinted, dashed underline. */
-  .story-editor-prose .ai-suggestion-text {
-    color: var(--color-arcane-300);
-    background: rgba(143, 111, 227, 0.1);
-    border-bottom: 1px dashed rgba(143, 111, 227, 0.45);
-    transition:
-      color 220ms var(--ease-out),
-      background 220ms var(--ease-out);
-  }
-  /* Size suggestion prose to its content inside the editor scrollport. */
-  .story-editor-prose .ai-suggestion-text.story-editor-prose {
-    flex: none;
+  /* Novel. Type, toolbar and scene navigation share the same live measure. */
+  .writing-room {
+    --writing-type: var(--font-narrative);
+    --writing-size: var(--text-manuscript-standard);
+    --writing-leading: var(--leading-manuscript-comfortable);
+    --writing-gap: var(--spacing-manuscript-paragraph-comfortable);
+    --writing-width: calc(var(--width-manuscript) + 4rem);
+    --writing-ink: var(--color-parchment-100);
+    --writing-gutter: clamp(1rem, 4vw, 3rem);
+    container: room / inline-size;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
     min-height: 0;
-    padding: 0;
+    color: var(--color-fg);
+    background: var(--color-surface);
   }
-  /* Selected passage being rewritten while the request is in flight. */
-  .story-editor-prose .ai-pending-source {
-    background: rgba(143, 111, 227, 0.14);
-    border-bottom: 1px dashed rgba(143, 111, 227, 0.45);
+  .writing-room[data-font="sans"] { --writing-type: var(--font-ui); }
+  .writing-room[data-size="small"] { --writing-size: var(--text-manuscript-small); }
+  .writing-room[data-size="large"] { --writing-size: var(--text-manuscript-large); }
+  .writing-room[data-contrast="strong"] { --writing-ink: var(--color-fg); }
+  .writing-room[data-spacing="compact"] {
+    --writing-leading: var(--leading-manuscript-compact);
+    --writing-gap: var(--spacing-manuscript-paragraph-compact);
   }
-  /* The typed slash instruction reads as addressed to the AI. */
-  .story-editor-prose .slash-query {
-    color: var(--color-arcane-300);
+  .writing-room[data-spacing="roomy"] {
+    --writing-leading: var(--leading-manuscript-roomy);
+    --writing-gap: var(--spacing-manuscript-paragraph-roomy);
   }
-  /* Codex mention chip: an ember-lit name. */
-  .story-editor-prose .codex-mention {
-    border-radius: var(--radius-xs);
-    padding: 0.05rem 0.3rem;
-    background: rgba(232, 162, 74, 0.12);
-    border: 1px solid rgba(232, 162, 74, 0.28);
-    color: var(--color-ember-300);
-    font-family: var(--font-ui);
-    font-size: 0.85em;
-    font-weight: 600;
-    white-space: nowrap;
+  .writing-room[data-width="narrow"] { --writing-width: var(--width-manuscript-narrow); }
+  .writing-room[data-width="wide"] { --writing-width: var(--width-manuscript-wide); }
+  .writing-room[data-hide-beats] .writing-scroll .node-aiBeat { display: none; }
+  /* The shell spans the space left by the app navigation. Only the text and
+     its formatting tools follow the author's preferred reading width. */
+  .writing-workspace {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    --panel-width: clamp(16rem, min(21%, 12rem + 8.5%), 26rem);
   }
-}
-
-/* ============================================================
-   Novel editor — the in-document AI action row.
-
-   Generated prose is real document text, so the controls that act on it are
-   document content too: a widget decoration at the block boundary after the
-   run. It inherits the prose column's measure and padding, which is why it
-   needs no positioning of its own — and why the pill it replaces, which was
-   measured with coordsAtPos on every transaction, is gone.
-   ============================================================ */
-@layer components {
-  .story-editor-prose .ai-action-row {
-    position: relative;
+  .writing-center {
+    container: page / inline-size;
+    --writing-gutter: clamp(1rem, 4cqi, 3rem);
+  }
+  .writing-panel {
+    flex: 0 0 var(--panel-width);
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    /* Matches the paragraph rhythm exactly (theme .story-editor-prose p). */
-    margin: 0 0 1rem;
+    min-height: 0;
+    min-width: 0;
+    background: color-mix(in srgb, var(--color-surface-raised) 54%, var(--color-surface));
+    color: var(--color-fg);
     font-family: var(--font-ui);
-    font-size: var(--text-caption);
-    user-select: none;
+    container: shelf / inline-size;
   }
-  .story-editor-prose .ai-action-controls {
+  .writing-panel[hidden], .writing-panel [hidden] { display: none !important; }
+  .writing-outline { border-inline-end: 1px solid var(--color-line); }
+  .writing-codex { border-inline-start: 1px solid var(--color-line); }
+  .writing-panel-head {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    /* Claimed when the request starts, so the review state costs no reflow at
-       the moment the writer starts reading. */
-    min-height: 34px;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex: none;
+    min-height: 3.3125rem;
+    padding-inline: 1rem 0.625rem;
+    border-bottom: 1px solid var(--color-line-faint);
+    background: color-mix(in srgb, var(--color-surface-raised) 82%, transparent);
   }
-  /* What was asked for. A beat is a prompt AND its prose; showing only the prose
-     throws half the record away the moment the text lands. Present from the
-     first "Generating…" frame, so the box never changes height. */
-  .story-editor-prose .ai-action-prompt {
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .writing-panel-head [role=tablist] { align-self: stretch; }
+  .writing-panel-body {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    padding: 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  .writing-shelf { display: flex; flex-direction: column; gap: 0.75rem; }
+  .writing-shelf > * { flex-shrink: 0; }
+  .writing-shelf .writing-codex-row {
+    gap: 0.5rem !important;
+    padding-inline: 0.125rem !important;
+  }
+  .writing-shelf .writing-codex-row > button > span:first-child {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  /* Align the review action with the name, after the tile and row gap. */
+  .writing-codex-review { margin-inline-start: calc(0.125rem + 2.5rem + 0.5rem); }
+  @container shelf (width < 18.5rem) {
+    .writing-codex-kind { display: none; }
+    .writing-codex-review { margin-inline-start: 0.125rem; }
+  }
+  .writing-detail-save { bottom: -1.25rem; margin-inline: -1.5rem; padding-inline: 1.5rem; }
+  .writing-panel .writing-detail-save {
+    bottom: -1rem;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    background: var(--color-surface-raised);
+  }
+  @container shelf (width < 27rem) {
+    .writing-structure .grid { grid-template-columns: minmax(0, 1fr) !important; }
+    .writing-structure [data-planned-beat] { flex-direction: column !important; align-items: stretch !important; }
+    .writing-structure [data-planned-beat] > :last-child { justify-content: flex-end !important; }
+  }
+  @container room (width < 62rem) {
+    .writing-workspace { --panel-width: clamp(16rem, 33%, 19rem); }
+  }
+  @container room (width < 45rem) {
+    .writing-workspace { flex-direction: column; }
+    .writing-panel {
+      order: -1;
+      flex: 0 0 min(36%, 19rem);
+      border-inline: 0;
+      border-bottom: 1px solid var(--color-line-strong);
+    }
+    .writing-panel-head { min-height: 2.75rem; }
+    .writing-panel-body { padding-block: 0.75rem; }
+    .writing-panel .writing-detail-save { position: static !important; margin-inline: 0; padding-inline: 0; }
+  }
+  .writing-nav {
+    background: color-mix(in srgb, var(--color-ink-900) 70%, transparent);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .writing-nav-inner, .writing-toolbar-inner, .writing-footer-inner, .book-focus-tools {
+    width: 100%;
+    padding-inline: 1rem;
+  }
+  .writing-nav-inner {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+    gap: 1.25rem;
+  }
+  .writing-nav-inner { min-height: 3.75rem; }
+  .book-identity, .book-actions, .book-tool, .book-modes, .book-modes button, .writing-location, .location-chapter,
+  .writing-footer-inner, .book-reading-actions, .book-focus-tools {
+    display: flex;
+    align-items: center;
+  }
+  .book-identity { gap: 0.5rem; min-width: 0; font-size: var(--text-prose-h3); }
+  .book-actions { justify-content: flex-end; gap: 0.5rem; }
+  .book-reading-actions {
+    gap: 0.25rem;
+    padding-inline-end: 0.5rem;
+    border-inline-end: 1px solid var(--color-line);
+  }
+  @container room (width < 79rem) {
+    .book-reading-actions > :not(:last-child) { display: none !important; }
+  }
+  .book-tool, .book-modes button, .location-chapter {
+    cursor: pointer;
     font-family: var(--font-ui);
-    font-size: var(--text-meta);
-    line-height: 1.4;
-    color: var(--color-arcane-300);
+    font-size: var(--text-label);
+    font-weight: 600;
+    white-space: nowrap;
+    border-radius: var(--radius-xs);
+    line-height: var(--text-label--line-height);
+    gap: 0.5rem;
+    min-height: 2.25rem;
   }
-  .story-editor-prose > .ai-action-row:last-child {
-    margin-bottom: 0;
+  .book-tool { padding-inline: 0.7rem; color: var(--color-fg-muted); }
+  .book-tool:hover, .book-tool[aria-expanded=true] { background: var(--color-surface-overlay);color:var(--color-fg); }
+  .book-assistant { color: var(--color-arcane-300); background: color-mix(in srgb, var(--color-arcane-500) 14%, transparent); }
+  .book-assistant:hover { background: color-mix(in srgb,var(--color-accent-ai) 24%,transparent);color:var(--color-arcane-200); }
+  .book-modes { gap: 1rem; height: 100%; }
+  .book-modes button {
+    color: var(--color-fg-muted);
+    padding: 0.2rem 0.4rem;
+    position: relative;
+    height: 100%;
   }
-  /* Ties the row to the run above it. Inside the 28px prose padding, so it
-     costs nothing horizontally. */
-  .story-editor-prose .ai-action-row::before {
+  .book-modes button:hover { color: var(--color-fg); }
+  .book-modes button[aria-checked=true] { color: var(--color-ember-300); }
+  .book-modes button[aria-checked=true]::after {
     content: '';
     position: absolute;
-    left: -14px;
-    top: 2px;
-    bottom: 2px;
-    width: 2px;
-    border-radius: 1px;
-    background: color-mix(in srgb, var(--color-arcane-500) 45%, transparent);
-  }
-
-  .story-editor-prose .ai-action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 26px;
-    padding: 0 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-xs);
-    font-family: var(--font-ui);
-    font-size: var(--text-caption);
-    font-weight: 600;
-    line-height: 1;
-    cursor: pointer;
-    transition:
-      background-color var(--default-transition-duration) var(--ease-out),
-      border-color var(--default-transition-duration) var(--ease-out),
-      color var(--default-transition-duration) var(--ease-out);
-  }
-  /* The only filled control: accepting is the writer's commit. */
-  .story-editor-prose .ai-action-btn--accept {
-    height: 28px;
-    padding: 0 12px;
-    font-size: var(--text-label);
-    background: var(--color-ember-500);
-    color: var(--color-on-ember);
-  }
-  .story-editor-prose .ai-action-btn--accept:hover {
+    inset: auto 0 0;
+    height: 2px;
     background: var(--color-ember-400);
   }
-  .story-editor-prose .ai-action-btn--accept .ai-action-key {
-    color: var(--color-on-ember);
-    opacity: 0.65;
+  .book-focus-tools { justify-content: space-between; gap:1rem; padding-top:0.5rem; color:var(--color-fg-muted); }
+  .writing-toolbar {
+    container: toolbar / inline-size;
+    border-bottom: 1px solid var(--color-line-faint);
+    background: color-mix(in srgb,var(--color-surface-raised) 82%,transparent);
   }
-  .story-editor-prose .ai-action-btn--regen {
-    border-color: color-mix(in srgb, var(--color-arcane-500) 40%, transparent);
-    color: var(--color-arcane-300);
+  .writing-toolbar-inner { padding-inline: var(--writing-gutter); }
+  .writing-footer {
+    border-top: 1px solid var(--color-line-faint);
+    color: var(--color-fg-muted);
+    background: color-mix(in srgb,var(--color-ink-900) 54%,transparent);
   }
-  .story-editor-prose .ai-action-btn--regen:hover {
-    background: color-mix(in srgb, var(--color-arcane-500) 14%, transparent);
-    border-color: color-mix(in srgb, var(--color-arcane-500) 60%, transparent);
-  }
-  /* Decline destroys prose: kept furthest from the primary, with a wider gutter
-     than the 8px flex gap so a fast click cannot overshoot into it. */
-  .story-editor-prose .ai-action-btn--decline {
-    margin-left: 4px;
-    border-color: var(--color-line-faint);
-    color: var(--color-parchment-300);
-  }
-  .story-editor-prose .ai-action-btn--decline:hover {
-    background: color-mix(in srgb, var(--color-parchment-50) 6%, transparent);
-    border-color: var(--color-line);
-    color: var(--color-parchment-100);
-  }
-  .story-editor-prose .ai-action-key {
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    color: var(--color-parchment-500);
-  }
-  .story-editor-prose .ai-action-divider {
-    width: 1px;
-    height: 16px;
-    margin: 0 2px;
-    background: var(--color-line-faint);
-  }
-  .story-editor-prose .ai-action-meta {
-    margin-left: auto;
-    font-size: var(--text-meta);
-    color: var(--color-parchment-400);
-    font-variant-numeric: tabular-nums;
-  }
-  .story-editor-prose .ai-action-status {
+  .writing-footer-inner { gap: 0.75rem; justify-content: space-between; min-height: 3rem; }
+  .writing-shortcuts { display:none; }
+  @container page (width >= 65rem) { .writing-shortcuts { display:flex; } }
+  .writing-location {
+    gap: 0.375rem;
+    color: var(--color-fg-muted);
+    margin-top: -0.4rem;
     font-size: var(--text-label);
-    color: var(--color-arcane-400);
+    min-height: 2.25rem;
   }
-  /* One small spinner and a word — no shimmer sweep across a chip. */
-  .story-editor-prose .ai-action-spinner {
-    width: 13px;
-    height: 13px;
-    border-radius: 999px;
-    border: 1.5px solid color-mix(in srgb, var(--color-arcane-500) 30%, transparent);
-    border-top-color: var(--color-arcane-400);
-    animation: ai-action-spin 0.7s linear infinite;
+  .location-chapter { min-width: 0; color: var(--color-ember-300); gap: 0.375rem; }
+  .location-chapter:hover { color: var(--color-ember-200); }
+  .location-scenes { white-space: nowrap; padding-left: 0.375rem; }
+  .writing-local {
+    min-height: 0;
+    padding: 1rem;
+    background-color: var(--color-surface);
   }
-
-  /* Coarse pointers: real targets, and the row wraps rather than squeezing. */
-  @media (pointer: coarse) {
-    .story-editor-prose .ai-action-btn {
-      min-height: 44px;
-      padding: 0 16px;
-    }
-    .story-editor-prose .ai-action-btn--accept {
-      min-height: 44px;
-    }
+  .writing-local-page { max-width: var(--width-manuscript); margin-inline:auto; }
+  .writing-local .writing-prose { min-height: 7rem; }
+  .writing-local, .manuscript-reader-prose {
+    --writing-ink: var(--color-parchment-100);
+    --writing-type: var(--font-narrative);
+    --writing-size: var(--text-manuscript-standard);
+    --writing-leading: var(--leading-manuscript-comfortable);
+    --writing-gap: var(--spacing-manuscript-paragraph-comfortable);
   }
-}
-
-@keyframes ai-action-spin {
-  to {
-    transform: rotate(360deg);
+  .manuscript-reader-prose {
+    max-width: var(--width-manuscript);
+    margin-inline: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--writing-type);
+    font-size: var(--writing-size);
+    line-height: var(--writing-leading);
+    color: var(--writing-ink);
   }
-}
-
-/* ============================================================
-   Novel editor — the beat note.
-
-   The record of what was asked for, kept in the manuscript above the prose it
-   produced. Quiet by construction: it is an annotation on the writer's page,
-   not a card sitting on it, so it borrows the arcane gutter rule the generated
-   run already uses and adds no elevation of its own.
-   ============================================================ */
-@layer components {
-  .story-editor-prose .ai-beat {
-    margin: 0 0 0.6rem;
-    padding: 3px 6px 3px 6px;
-    border-left: 2px solid color-mix(in srgb, var(--color-arcane-500) 45%, transparent);
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-arcane-500) 7%, transparent);
-    font-family: var(--font-ui);
-    font-size: var(--text-meta);
-    line-height: 1.5;
-    user-select: none;
-    cursor: default;
-  }
-  .story-editor-prose .ai-beat.ProseMirror-selectednode {
-    background: color-mix(in srgb, var(--color-arcane-500) 16%, transparent);
-    border-left-color: var(--color-arcane-500);
-  }
-  .story-editor-prose .ai-beat-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  /* The label is the disclosure: collapsed is the beat as it always looked. */
-  .story-editor-prose .ai-beat-toggle {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 0 3px 0 1px;
-    border: 0;
-    border-radius: var(--radius-xs);
+  .manuscript-reader-prose > * + * { margin-top: var(--writing-gap); }
+  .manuscript-reader-prose li { list-style: revert; margin-left: 1.75rem; }
+  .manuscript-reader-prose :is(h1,h2,h3) { font-family: var(--font-display); font-size: var(--text-h3); font-weight: 600; }
+  .manuscript-reader-prose blockquote { padding-left: 1.5rem; border-left: 2px solid var(--color-line-strong); }
+  .manuscript-reader-prose button.manuscript-reader-reference {
+    display: inline;
+    height: auto;
+    min-height: 0;
+    padding: 0;
     background: transparent;
     font: inherit;
+    border: 0;
+    color: var(--color-ember-300);
+    white-space: normal;
+  }
+  [data-reading-font="sans"] .manuscript-reader-prose { --writing-type:var(--font-ui); }
+  [data-reading-contrast="strong"] .manuscript-reader-prose { --writing-ink:var(--color-fg); }
+  [data-reading-size="small"] .manuscript-reader-prose { --writing-size:var(--text-manuscript-small); }
+  [data-reading-size="large"] .manuscript-reader-prose { --writing-size:var(--text-manuscript-large); }
+  [data-reading-spacing="compact"] .manuscript-reader-prose { --writing-leading:var(--leading-manuscript-compact); --writing-gap:var(--spacing-manuscript-paragraph-compact); }
+  [data-reading-spacing="roomy"] .manuscript-reader-prose { --writing-leading:var(--leading-manuscript-roomy); --writing-gap:var(--spacing-manuscript-paragraph-roomy); }
+  [data-reading-width="narrow"] .manuscript-reader-prose { max-width:var(--width-manuscript-narrow); }
+  [data-reading-width="wide"] .manuscript-reader-prose { max-width:var(--width-manuscript-wide); }
+  .writing-prose :is(.codex-mention,.codex-reference), .manuscript-reader-prose a {
+    text-underline-offset: var(--spacing-manuscript-link-underline);
+    text-decoration: underline dotted color-mix(in srgb,var(--color-ember-400) 60%,transparent);
+  }
+  .writing-prose :is(.codex-reference,.codex-mention):hover, .is-armed .codex-reference { cursor:pointer;color:var(--color-ember-300); }
+  .writing-prose .manuscript-invisible-marker {
+    display:inline-block; position:relative; width:0; height:0;
+    pointer-events:none; user-select:none; overflow:visible;
+    color:var(--color-arcane-300); font-size:0.78em;
+  }
+  .manuscript-invisible-marker::after { content: attr(data-invisible-symbol); position:absolute; inset:auto auto 0 0; }
+  .writing-prose .ai-pending-source { background-color:color-mix(in srgb,var(--color-arcane-500) 20%, transparent); }
+  .writing-prose .ai-suggestion-text { display:block; white-space:pre-wrap; user-select:text; }
+  .writing-prose .ai-action-row {
+    margin-block:var(--writing-gap);
+    font-family:var(--font-ui);
+    color:var(--color-arcane-300);
+    font-size:var(--text-label);
+    line-height:var(--text-label--line-height);
+    cursor:default;
+    white-space:normal;
+  }
+  .writing-prose .ai-action-row .ai-action-prompt { margin-bottom:0.5rem; color:var(--color-fg-muted); }
+  .writing-prose .ai-action-row [aria-live=off] { font-family:var(--writing-type); font-size:var(--writing-size); line-height:var(--writing-leading); }
+  .ai-action-controls { display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center; padding-block:0.5rem; }
+  .ai-action-btn { display:flex; flex-wrap:nowrap; align-items:center; gap:0.5rem; cursor:pointer; min-height:2.125rem; padding:0.4rem 0.8rem; border-radius:var(--radius-sm); font-weight:600; }
+  .ai-action-btn:enabled:hover { background:var(--color-surface-overlay); }
+  .ai-action-btn--accept { background:var(--color-ember-500);color:var(--color-on-ember); }
+  .ai-action-btn--accept:enabled:hover { background:var(--color-ember-400); }
+  .ai-action-btn--decline { color:var(--color-fg-muted); }
+  .ai-action-btn:disabled { cursor:default;opacity:0.6; }
+  .ai-action-key { font-size:var(--text-caption); color:var(--color-fg-subtle); }
+  .ai-action-meta { margin-inline-start:auto; color:var(--color-fg-muted); }
+  @container room (width < 72rem) {
+    .book-tool span { display:none; }
+    .book-tool { padding-inline:0.5rem; }
+    .book-modes { gap:0.6rem; }
+    .writing-nav-inner { gap:0.6rem; }
+    .book-actions { gap:0.3rem; }
+  }
+  @container room (width < 57rem) {
+    .book-modes button svg { display:none; }
+    .writing-nav-inner { grid-template-columns:minmax(0,1fr) auto auto; }
+    .book-identity { font-size:var(--text-narrative); }
+  }
+  @container room (width < 44rem) {
+    .writing-nav-inner { grid-template-columns:minmax(0,1fr) auto; padding-inline:0.625rem; gap:0; }
+    .book-modes { grid-column:1/-1; grid-row:2; justify-content:center; gap:1rem; }
+    .book-modes button { min-height:2.5rem; }
+    .book-modes button svg { display:block; }
+    .book-secondary, .book-reading-actions { display:none; }
+    .book-identity { min-height:2.75rem; gap:0; }
+    .book-actions { gap:0; }
+  }
+  @container page (width < 34rem) {
+    .location-scenes { display:none; }
+    .writing-footer-inner { padding-inline:0.625rem; }
+    .writing-footer-inner .writing-md { display:none !important; }
+    .writing-location { gap:0; }
+  }
+  @container toolbar (width < 23rem) {
+    .writing-toolbar-inner { padding-inline:0.375rem; }
+  }
+
+  .writing-tools {
+    width: 100%;
+    max-width: var(--writing-width);
+    min-height: 3.25rem;
+    margin-inline: auto;
+    padding-block: 0.375rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .writing-tools .tool-separator {
+    background: var(--color-line-strong);
+    height: 1rem;
+    width: 1px;
+    margin-inline: 0.25rem;
+  }
+  .writing-tools .tool-wide { display: flex; align-items: center; gap: 0.125rem; }
+  .writing-tools .tool-paragraph { width: 8rem; }
+  .writing-tools .tool-paragraph button {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--color-fg-muted);
+    font-weight: 500;
+  }
+  .writing-tools .tool-paragraph button:hover { background: var(--color-ink-600); }
+  .writing-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable both-edges;
+    padding-inline: calc(var(--writing-gutter) - 0.5rem);
+    scroll-padding-block: 3rem 15vh;
+  }
+  .writing-page {
+    max-width: var(--writing-width);
+    margin-inline: auto;
+    padding-top: clamp(2.25rem, 5.8vh, 4.5rem);
+    padding-bottom: var(--spacing-manuscript-scroll-tail);
+    cursor: text;
+  }
+  .writing-title {
+    display: block;
+    width: 100%;
+    min-height: 1.2em;
+    margin-top: 0.6rem;
+    margin-bottom: 1.8rem;
+    padding: 0;
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: var(--color-fg);
+    font-family: var(--font-display);
+    font-size: clamp(var(--text-h2), 4.5cqi, 2.625rem);
+    font-weight: 600;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+    field-sizing: content;
+  }
+  .writing-title:focus-visible, .writing-prose:focus-visible, .direction-input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .writing-title::placeholder { color: var(--color-fg-faint); }
+  .writing-prose, .direction-passage {
+    font-family: var(--writing-type);
+    font-size: var(--writing-size);
+    line-height: var(--writing-leading);
+    color: var(--writing-ink);
+    letter-spacing: normal;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .writing-prose { min-height: 30vh; caret-color: var(--color-ember-300); }
+  .writing-prose p { min-height: 1lh; }
+  .writing-prose > * + *, .writing-prose blockquote > * + *, .direction-passage > * + * { margin-top: var(--writing-gap); }
+  .writing-prose :is(h1,h2,h3) {
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.24;
+    color: var(--color-fg);
+  }
+  .writing-prose h1 { font-size: var(--text-prose-h1); }
+  .writing-prose h2 { font-size: var(--text-prose-h2); }
+  .writing-prose h3 { font-size: var(--text-prose-h3); }
+  .writing-prose a[href] { color: var(--color-ember-300); text-decoration: underline; text-underline-offset: var(--spacing-manuscript-link-underline); }
+  .writing-prose :is(ul,ol) { padding-inline-start: 1.5em; }
+  .writing-prose ul { list-style-type: disc; }
+  .writing-prose ol { list-style-type: decimal; }
+  .writing-prose li + li { margin-top: 0.3em; }
+  .writing-prose blockquote { padding-inline-start: 1.25em; border-inline-start: 2px solid var(--color-line-strong); font-style: italic; }
+  .writing-prose hr { margin: 2.5em auto; width: 4em; color: var(--color-ember-400); }
+  .writing-prose mark, .writing-prose .search-match {
+    color: var(--color-fg);
+    background: color-mix(in srgb,var(--color-ember-400) 22%,transparent);
+  }
+  .writing-prose .search-match-active { background: var(--color-ember-300); color: var(--color-on-ember); }
+  .writing-prose .is-editor-empty:first-child::before {
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--color-fg-faint);
+    content: attr(data-placeholder);
+  }
+  .writing-reference {
+    color: var(--color-ember-300);
+    text-underline-offset: var(--spacing-manuscript-link-underline);
+    text-decoration: underline dotted;
     cursor: pointer;
   }
-  .story-editor-prose .ai-beat-chevron {
-    flex: none;
-    color: var(--color-arcane-400);
-    transition: transform var(--default-transition-duration) var(--ease-out);
+  .writing-room[data-hide-beats] .writing-prose > .node-aiBeat:first-child + * { margin-top: 0; }
+  .writing-direction {
+    container: direction / inline-size;
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    color: var(--color-fg);
+    white-space: normal;
+    cursor: default;
   }
-  .story-editor-prose .ai-beat[data-expanded='true'] .ai-beat-chevron {
-    transform: rotate(90deg);
+  .direction-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.625rem 0.5rem 0.875rem;
+    background: color-mix(in srgb,var(--color-arcane-500) 9%,var(--color-surface));
+    border: 1px solid color-mix(in srgb,var(--color-arcane-400) 26%,transparent);
+    border-radius: var(--radius-md);
   }
-  .story-editor-prose .ai-beat-label {
-    flex: none;
+  .direction-line:has(.direction-input:focus) { border-color: var(--color-arcane-400); }
+  .direction-toggle, .direction-actions, .direction-review-line {
+    display: flex;
+    align-items: center;
+    font-size: var(--text-label);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-arcane-400);
-    transition: color var(--default-transition-duration) var(--ease-out);
-  }
-  .story-editor-prose .ai-beat-toggle:hover .ai-beat-label {
+    line-height: var(--text-label--line-height);
     color: var(--color-arcane-300);
   }
-  /* Collapsed, one line: a long instruction must not push the prose down the
-     page. The full text stays on the title attribute, and expanding wraps it. */
-  .story-editor-prose .ai-beat-prompt {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--color-parchment-200);
-  }
-  .story-editor-prose .ai-beat[data-expanded='true'] .ai-beat-prompt {
-    overflow: visible;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .story-editor-prose .ai-beat-details {
-    margin: 4px 0 2px 16px;
-    padding-top: 6px;
-    border-top: 1px solid color-mix(in srgb, var(--color-parchment-50) 8%, transparent);
-    user-select: text;
-  }
-  .story-editor-prose .ai-beat-details[hidden] {
-    display: none;
-  }
-  .story-editor-prose .ai-beat-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 16px;
-    margin: 0 0 6px;
-  }
-  .story-editor-prose .ai-beat-meta > div {
-    display: flex;
-    gap: 6px;
-  }
-  .story-editor-prose .ai-beat-meta dt {
-    color: var(--color-parchment-400);
-  }
-  .story-editor-prose .ai-beat-meta dd {
-    margin: 0;
-    color: var(--color-parchment-200);
-  }
-  .story-editor-prose .ai-beat-sent-label {
-    display: block;
-    margin-bottom: 2px;
-    color: var(--color-parchment-400);
-  }
-  /* Exactly what the model received, length sentence included. */
-  .story-editor-prose .ai-beat-sent-text {
-    margin: 0;
-    padding: 4px 8px;
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-ink-900) 55%, transparent);
-    color: var(--color-parchment-300);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .story-editor-prose .ai-beat-remove {
-    flex: none;
-    width: 18px;
-    height: 18px;
+  .direction-toggle { gap: 0.375rem; min-height: 2.25rem; cursor: pointer; }
+  .direction-input, .direction-summary {
     border: 0;
-    border-radius: var(--radius-xs);
     background: transparent;
-    color: var(--color-parchment-400);
-    font-family: var(--font-ui);
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
-    transition: color var(--default-transition-duration) var(--ease-out);
+    width: 100%;
+    text-align: start;
+    min-width: 0;
+    min-height: 2.25rem;
+    padding: 0.375rem 0;
+    font: inherit;
+    line-height: 1.5rem;
+    color: var(--color-fg);
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    caret-color: var(--color-arcane-200);
   }
-  .story-editor-prose .ai-beat-remove:hover {
-    color: var(--color-parchment-50);
+  .direction-input::placeholder { color: var(--color-fg-muted); }
+  .direction-summary { white-space: nowrap; text-overflow: ellipsis; cursor: pointer; color: var(--color-fg-muted); }
+  .direction-actions { gap: 0.125rem; }
+  .direction-actions > button:nth-child(3) { margin-inline-start: 0.375rem; inline-size: 7rem; }
+  .writing-direction[data-folded] .direction-line { border-color: transparent; padding-block: 0; background: transparent; }
+  .direction-review-line { gap: 0.5rem; min-height: 2.75rem; margin-block: 0.25rem; }
+  .direction-passage { user-select: text; cursor: text; }
+  .direction-passage::after {
+    content: '';
+    display: block;
+    margin-top: 1rem;
+    height: 1px;
+    background: color-mix(in srgb,var(--color-arcane-300) 36%,transparent);
   }
-  @media (pointer: coarse) {
-    .story-editor-prose .ai-beat-remove {
-      width: 32px;
-      height: 32px;
+  @container toolbar (width < 47rem) {
+    .writing-tools { gap: 0.25rem; }
+    .writing-tools .tool-wide { display: none; }
+  }
+  @container toolbar (width < 38rem) {
+    .writing-tools :is(.tool-paragraph,.tool-rich,.tool-separator) { display: none; }
+  }
+  @container toolbar (width < 18rem) {
+    .writing-tools { gap: 0; }
+    .writing-tools .tool-emphasis { display: none !important; }
+  }
+  @container direction (width < 33rem) {
+    .direction-line { grid-template-columns: auto minmax(0,1fr); gap: 0.25rem 0.5rem; padding: 0.5rem 0.625rem; }
+    .direction-toggle span { display: none; }
+    .direction-actions { grid-column: 1/-1; justify-content: flex-end; }
+    .direction-input { font-size: var(--text-manuscript-small); }
+    .writing-direction[data-folded] .direction-actions { display: none; }
+    .direction-review-line { flex-wrap: wrap; }
+  }
+  @container page (width < 48rem) {
+    .writing-scroll { padding-inline: var(--writing-gutter); scrollbar-gutter: auto; }
+    .writing-page { padding-top: 1.75rem; }
+    .writing-title { margin-bottom: 1.25rem; }
+  }
+  @media (pointer:coarse) {
+    .direction-toggle,.direction-input { min-height: 2.75rem; }
+    .writing-tools .tool-wide { display: none; }
+    @container toolbar (width < 21rem) {
+      .writing-tools .tool-emphasis { display: none !important; }
     }
   }
 }

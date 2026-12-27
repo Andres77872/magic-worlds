@@ -8,6 +8,7 @@
  * (two MP3 formats, fixed `auto` normalization). A 422 refusal of a format or
  * a normalization narrows what is offered for that model.
  */
+import { FISH_ALIASES } from '@/shared/voice/speechAdapters'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TestTube2 } from 'lucide-react'
@@ -74,12 +75,12 @@ export function SynthLab({ initialVoiceKey = null }: { initialVoiceKey?: string 
     }, [])
 
     const voice = voiceKey ? catalog.byKey.get(voiceKey) : undefined
-    const models = labModels.models.filter((option) => !voice || (voice.provider === 'fish_audio') === (['fish_drama_3', 'fish_s2_1_pro'].includes(option.alias)))
+    const models = labModels.models.filter((option) => !voice || (voice.provider === 'fish_audio') === (FISH_ALIASES.has(option.alias)))
     const model: LabModelOption =
         models.find((profile) => profile.alias === modelAlias) ?? models.find((profile) => profile.available) ?? models[0] ?? labModels.models[0]
     const modelLabel = (option: LabModelOption) =>
         option.label ?? (KNOWN_ALIASES.has(option.alias) ? t(`admin.voices.lab.models.${option.alias}`) : option.alias)
-    const modelAvailable = model.available && (!voice || (voice.provider === 'fish_audio') === (['fish_drama_3', 'fish_s2_1_pro'].includes(model.alias)))
+    const modelAvailable = model.available && (!voice || (voice.provider === 'fish_audio') === (FISH_ALIASES.has(model.alias)))
     const maxChars = labTextLimit(model, capabilities, learnedLimits[model.alias])
     const characterCount = Array.from(text).length
     const tooLong = characterCount > maxChars

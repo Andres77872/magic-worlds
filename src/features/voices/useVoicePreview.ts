@@ -32,6 +32,7 @@
  *   rate-limit copy and retries once after that wait (`tokenBucketRetryDelayMs`).
  *   The daily allowance and the in-flight cap are never retried.
  */
+import { DEFAULT_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { llmRecoveryMessage } from '@/features/llmProfiles/llmRecovery'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -243,7 +244,7 @@ export function previewRequestBody(input: VoicePreviewInput): VoicePresetPreview
     return {
         voice_key: input.voiceKey,
         ...(input.provider === 'fish_audio' ? { schema_version: 3 as const, provider: 'fish_audio' as const } : {}),
-        ...(input.provider === 'fish_audio' ? { model_id: input.modelId ?? 'drama-3' } : {}),
+        ...(input.provider === 'fish_audio' ? { model_id: input.modelId ?? DEFAULT_FISH_MODEL } : {}),
         ...(input.provider === 'fish_audio' && input.performance ? { performance: input.performance } : {}),
         settings: input.settings ?? null,
         emotion: input.emotion ?? null,
@@ -316,7 +317,7 @@ export function useVoicePreview({ enabled = true, userHash = null, seed = null, 
 
         const once = () => input.authoredText !== undefined
             ? apiService.previewVoicePerformance({ voice_key: input.voiceKey, text: input.authoredText,
-                model_id: input.modelId ?? 'drama-3',
+                model_id: input.modelId ?? DEFAULT_FISH_MODEL,
                 language: input.language as 'en' | 'es', kind: input.textId, emotion: input.emotion,
                 performance: input.performance as UtterancePerformance, max_credit_cost: maxCreditCost }, abort.signal)
             : apiService.previewVoice({ ...previewRequestBody(input), max_credit_cost: maxCreditCost }, { signal: abort.signal })

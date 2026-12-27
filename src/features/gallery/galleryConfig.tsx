@@ -152,9 +152,7 @@ const adventureItems = (raw: unknown): GalleryItem[] =>
         id: template.id,
         // Same title/tags derivation as the dashboard's scene cards.
         title: sceneTitle(template),
-        // World name reads as a mono eyebrow above the title (matches the
-        // showcase card). No description: the title is already derived from the
-        // scenario when there's no persona, so a description line would just echo it.
+        // Keep the world separate from the adventure's own title.
         eyebrow: template.world?.name?.trim() || undefined,
         tags: sceneTags(template),
         imageUrl: resolveMediaUrl(template.image_url),

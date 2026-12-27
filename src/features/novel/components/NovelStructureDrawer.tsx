@@ -1,8 +1,8 @@
-import { useMemo,useRef,useState } from 'react'
+import { useMemo,useRef,useState,type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useData } from '@/app/hooks'
 import type { StoryOutline,StoryChapterOutline,StorySceneOutline,StoryStructureKind,StoryStructureOperation,StoryUnitMetadata } from '@/shared'
-import { Button,Callout,SwitchRow,Drawer,Field,Input,Modal,Select } from '@/ui/primitives'
+import { Button,Callout,SwitchRow,Drawer,Field,Input,Modal,Select,TabPanel,Tabs } from '@/ui/primitives'
 import { sumSceneWords } from '../utils/novelOutline'
 import { loadedStoryScene,isStudioSource,studioReviewVersion } from '@/shared/storyStudioState'
 import { NovelSceneExcerpts,type SceneExcerptReader } from './NovelSceneExcerpts'
@@ -15,6 +15,7 @@ import { NovelStructureHistory,type StoryHistorySource } from './NovelStructureH
 import type { StoryWorkspace } from '../hooks/useStoryWorkspace'
 
 interface Props {
+    docked?:boolean
     story:StoryOutline
     workspace:StoryWorkspace
     target:OutlineTarget
@@ -34,10 +35,15 @@ interface Props {
 }
 interface Preview {source:StoryOutline;operation?:StoryStructureOperation;rootAction?:'archive'|'trash'|'restore';label:string;scenes:StorySceneOutline[];help?:string;destination?:string}
 const ownReadOnly=(item:StoryOutline|StoryUnitMetadata)=>Boolean(item.trashedAt)||item.status==='archived'||('inheritance' in item&&Boolean(item.inheritance?.readOnly))
-export function NovelStructureDrawer({story,workspace,target,onSelect,onClose,readOnly,busy,beforeWrite,operate,splitCursor,activeSceneId,onCopyNovel,isCurrent=()=>true,pendingOperation,operationError,clearOperationError}:Props) {
+function StructureFrame({ docked, onClose, title, children }: Pick<Props,'docked'|'onClose'> & { title:string; children:ReactNode }) {
+    if (docked) return <div className="writing-structure">{children}</div>
+    return <Drawer open onClose={onClose} title={title} size="lg">{children}</Drawer>
+}
+export function NovelStructureDrawer({docked,story,workspace,target,onSelect,onClose,readOnly,busy,beforeWrite,operate,splitCursor,activeSceneId,onCopyNovel,isCurrent=()=>true,pendingOperation,operationError,clearOperationError}:Props) {
     const {t}=useTranslation()
     const copy=(key:string,options?:Record<string,unknown>)=>t('novelEditor.structure.'+key,options)
     const {storyLifecycle,refreshStory}=useData()
+    const [section,setSection]=useState<'info'|'organize'|'create'|'trash'>('info')
     const [copyTarget,setCopyTarget]=useState<{kind:'chapter'|'scene';id:string;title:string}|null>(null)
     const [title,setTitle]=useState('')
     const [createTitle,setCreateTitle]=useState('')
@@ -70,7 +76,7 @@ export function NovelStructureDrawer({story,workspace,target,onSelect,onClose,re
     }
     const all=[{kind:'novel' as const,unit:story},...story.parts.map((unit)=>({kind:'part' as const,unit})),...story.chapters.flatMap((unit)=>[{kind:'chapter' as const,unit},...unit.scenes.map((scene)=>({kind:'scene' as const,unit:scene}))])]
     const found=all.find((item)=>item.kind===target.kind&&item.unit.id===target.id)
-    if(!found)return <Drawer open onClose={onClose} title={copy('manage')} size="lg"><Callout tone="warning" role="alert">{copy('targetUnavailable')}</Callout></Drawer>
+    if(!found)return <StructureFrame docked={docked} onClose={onClose} title={copy('manage')}><Callout tone="warning" role="alert">{copy('targetUnavailable')}</Callout></StructureFrame>
     const {unit,kind}=found
     const rootReadOnly=ownReadOnly(story)
     const disabled=readOnly||rootReadOnly||ownReadOnly(unit)||busy||pending
@@ -142,19 +148,27 @@ export function NovelStructureDrawer({story,workspace,target,onSelect,onClose,re
         review({op:'reorder',kind,parentId:currentParent,ids},copy(direction===-1?'up':'down'))
     }
     return <>
-        <Drawer open onClose={onClose} title={copy('manage')} size="lg">
-            <div className="space-y-6">
-                <Field label={copy('select')}><Select value={kind+':'+unit.id} onChange={(value)=>{
+        <StructureFrame docked={docked} onClose={onClose} title={copy('manage')}>
+            <div className={docked ? 'space-y-3' : 'space-y-6'}>
+                <Field label={docked ? undefined : copy('select')}><Select aria-label={copy('select')} size={docked ? 'sm' : 'md'} value={kind+':'+unit.id} onChange={(value)=>{
                     const item=all.find((item)=>item.kind+':'+item.unit.id===value)
-                    if(item){onSelect({kind:item.kind,id:item.unit.id});setContainer('');setBeforeId('');setError(null)}
+                    if(item){onSelect({kind:item.kind,id:item.unit.id});if(section==='trash')setSection('organize');setContainer('');setBeforeId('');setError(null)}
                 }} options={all.map(({kind,unit})=>({value:kind+':'+unit.id,label:copy('scopes.'+kind)+' · '+unit.title+(unit.trashedAt?' · '+copy('trashTitle'):unit.status==='archived'?' · '+copy('statuses.archived'):'')}))}/></Field>
                 {error&&<Callout tone="warning" role="alert">{error}</Callout>}
-                <section className="space-y-4"><h2 className="font-display text-h3 text-parchment-100">{copy('details')}</h2>
+                <Tabs idBase="book-structure" value={section} onChange={setSection} size={docked ? 'sm' : 'md'} aria-label={copy('manage')}
+                    className={docked ? 'flex-wrap gap-x-3! gap-y-0! [&>button]:px-0!' : 'overflow-x-auto'}
+                    options={[
+                        {value:'info',label:t('novelWriting.write.unitInfo')},
+                        {value:'organize',label:t('novelWriting.write.organize')},
+                        {value:'create',label:copy('create')},
+                        {value:'trash',label:t('novelWriting.write.organizeHistory')},
+                    ]}/>
+                <TabPanel value="info" active={section} idBase="book-structure" className="space-y-5">
                     <NovelUnitDetails key={kind+unit.id} story={story} workspace={workspace} kind={kind} unit={unit} readOnly={disabled} beforeWrite={beforeWrite}/>
                     {kind==='novel'&&story.copiedFrom&&<NovelCopyOrigin key={story.id} story={story}/>}
                     {kind==='novel'&&!story.copiedFrom&&<NovelCreationOrigin key={story.id} story={story} workspace={workspace}/>}
-                </section>
-                <section className="space-y-4 border-t border-line pt-5"><h2 className="font-display text-h3 text-parchment-100">{copy('actions')}</h2>
+                </TabPanel>
+                <TabPanel value="organize" active={section} idBase="book-structure" className="space-y-4">
                     <p className="text-caption text-parchment-400">{affected(scenes)}</p>
                     {kind==='scene'&&<Field label={copy('splitTitle')}><Input value={title} maxLength={255} disabled={disabled} onChange={(event)=>setTitle(event.target.value)}/></Field>}
                     <div className="flex flex-wrap gap-2">
@@ -185,24 +199,24 @@ export function NovelStructureDrawer({story,workspace,target,onSelect,onClose,re
                         <Button variant="secondary" size="sm" disabled={disabled} onClick={()=>lifecycle('trash')}>{copy('trash')}</Button>
                         {(unit.trashedAt||unit.status==='archived')&&<Button size="sm" disabled={readOnly||busy||pending||kind!=='novel'&&rootReadOnly||!restoreValid} onClick={()=>lifecycle('restore')}>{copy('restore')}</Button>}
                     </div>
-                </section>
-                <section className="space-y-4 border-t border-line pt-5"><h2 className="font-display text-h3 text-parchment-100">{copy('create')}</h2>
+                </TabPanel>
+                <TabPanel value="create" active={section} idBase="book-structure" className="space-y-4">
                     <Field label={copy('newItemTitle')}><Input value={createTitle} maxLength={255} disabled={readOnly||rootReadOnly||busy} onChange={(event)=>setCreateTitle(event.target.value)}/></Field>
                     <Field label={copy('kind')}><Select value={createKind} onChange={(value)=>{setCreateKind(value as StoryStructureKind);setContainer('')}} options={(['part','chapter','scene'] as const).map((value)=>({value,label:copy('scopes.'+value)}))} disabled={readOnly||rootReadOnly||busy}/></Field>
                     {createKind!=='part'&&<Field label={copy('createParent')}><Select value={createParentValid?createParent??'':'__choose_create__'} onChange={(value)=>changeCreation(value||null)} options={[{value:'__choose_create__',label:copy('chooseContainer'),disabled:true},...createParents]} disabled={readOnly||rootReadOnly||busy}/></Field>}
                     <Field label={copy('insertionPosition')} helper={copy('insertionHelp')}><Select value={createPositionValid?createPosition:'__choose_position__'} onChange={(value)=>changeCreation(createParent,value as 'end'|'before'|'after')}
                         options={[{value:'__choose_position__',label:copy('choosePosition'),disabled:true},{value:'end',label:copy('end')},...(relativeCreate?[{value:'before',label:copy('beforeTitle',{title:createAnchor!.title})},{value:'after',label:copy('afterTitle',{title:createAnchor!.title})}]:[])]} disabled={readOnly||rootReadOnly||busy}/></Field>
                     <Button size="sm" disabled={readOnly||rootReadOnly||busy||!createTitle.trim()||!createParentValid||!createPositionValid} onClick={()=>review({op:'create',kind:createKind,title:createTitle.trim(),parentId:createKind==='part'?null:createParent,...(createPosition==='before'?{beforeId:createAnchor!.id}:createPosition==='after'?{afterId:createAnchor!.id}:{})},copy('create'),undefined,[])}>{copy('create')}</Button>
-                </section>
-                <section className="space-y-3 border-t border-line pt-5"><h2 className="font-display text-h3 text-parchment-100">{copy('trashTitle')}</h2><p className="text-caption text-parchment-400">{copy('trashHelp')}</p>
-                    {all.filter(({kind,unit})=>kind!=='novel'&&(unit.trashedAt||unit.status==='archived')).map(({kind,unit})=><Button key={kind+unit.id} size="sm" variant="ghost" onClick={()=>onSelect({kind,id:unit.id})}>{copy('scopes.'+kind)+' · '+unit.title}</Button>)}
-                </section>
+                </TabPanel>
+                <TabPanel value="trash" active={section} idBase="book-structure" className="space-y-4"><p className="text-caption text-parchment-400">{copy('trashHelp')}</p>
+                    {all.filter(({kind,unit})=>kind!=='novel'&&(unit.trashedAt||unit.status==='archived')).map(({kind,unit})=><Button key={kind+unit.id} size="sm" variant="ghost" onClick={()=>{onSelect({kind,id:unit.id});setSection('organize')}}>{copy('scopes.'+kind)+' · '+unit.title}</Button>)}
+                </TabPanel>
                 <section className="space-y-3 border-t border-line pt-5">
                     <Button size="sm" variant="secondary" onClick={()=>setHistoryOpen((value)=>!value)} aria-expanded={historyOpen}>{t('novelEditor.structureHistory.open')}</Button>
                     {historyOpen&&<NovelStructureHistory source={historySource} structureRevision={story.structureRevision} readOnly={readOnly||rootReadOnly} busy={busy||pending} pendingOperation={pendingOperation} operationError={operationError} clearOperationError={clearOperationError} beforeWrite={beforeWrite} operate={operate}/>}
                 </section>
             </div>
-        </Drawer>
+        </StructureFrame>
         {copyTarget&&!readOnly&&!rootReadOnly&&<NovelUnitCopyModal key={story.id+':'+copyTarget.kind+':'+copyTarget.id} source={copyTarget} busy={busy} pendingOperation={pendingOperation} operationError={operationError} clearError={clearOperationError}
             loadSource={async()=>{if(!await beforeWrite()||!isCurrent())return null;const saved=await refreshStory(story.id);return isCurrent()?saved:null}}
             loadAnnotations={async()=>{const api=isCurrent()?workspace.detachedApi():null;if(!api)return null;const value=await api.getStoryAnnotationCopyPreview(story.id);return isCurrent()?value:null}}

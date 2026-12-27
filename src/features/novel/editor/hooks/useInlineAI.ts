@@ -20,17 +20,15 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { StoryGeneration, StoryGenerationCommand } from '@/shared'
 import { wordCount,plainTextWordCount } from '../../utils/novelUtils'
-import type { BeatLength, InlineAIPhase, NovelEditorProps, SavedGenerationReview } from '../types'
+import type { InlineAIPhase, NovelEditorProps, SavedGenerationReview } from '../types'
 import { savedGenerationTarget } from '../savedGenerationTarget'
 import { editorCursorOffset, editorRangeSelection, type DocumentSelection } from '../documentSelection'
 import { aiTrackKey } from '../extensions/aiSuggestion'
-import type { BeatRecord } from '../extensions/aiBeat'
 import type { StoryVariantSnapshot } from '@/shared/types/storyVariant.types'
 import { documentText } from '@/shared/storyDocument'
 
-// Commands that REPLACE a selected passage rather than adding after it. 'custom'
-// is here because a beat fired on a selection means "do this to that passage".
-const SELECTION_COMMANDS: ReadonlySet<StoryGenerationCommand> = new Set(['rewrite', 'expand', 'condense', 'custom'])
+// Only explicit passage edits have a replacement target.
+const SELECTION_COMMANDS: ReadonlySet<StoryGenerationCommand> = new Set(['rewrite', 'expand', 'condense'])
 
 export interface InlineAISubmitOptions {
     /** Markdown offsets for the backend prompt. */
@@ -39,10 +37,8 @@ export interface InlineAISubmitOptions {
     replaceRange?: { from: number; to: number }
     /** Row anchor; defaults to the current selection end. */
     anchorPos?: number
-    /** The writer's own words, shown back to them while the beat is alive. */
+    /** The writer's own words, shown back to them during a selection rewrite. */
     prompt?: string
-    /** The beat length chosen, recorded on the beat block. */
-    length?: BeatLength
 }
 
 /** Everything needed to replay a request verbatim. */
@@ -57,19 +53,6 @@ interface InlineAIRequestState {
     replacedWords: number | null
     /** The writer's own words. Replayed with the request, so Regenerate keeps it. */
     prompt?: string
-    length?: BeatLength
-}
-
-/** The beat block a request leaves on accept: what was typed, and what the model was actually sent. */
-function beatRecord(request: InlineAIRequestState, generationId: string): BeatRecord | undefined {
-    if (!request.prompt) return undefined
-    return {
-        prompt: request.prompt,
-        instruction: request.instruction,
-        length: request.length,
-        target: request.isReplace ? 'selection' : 'cursor',
-        generationId,
-    }
 }
 
 export interface InlineAICallbacks {
@@ -237,7 +220,7 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
                 return
             }
             const json = target.markdown!.parse(generation.output)
-            if (!target.commands.aiInsertGeneration(json, { inline: request.isReplace, beat: beatRecord(request, generation.id) })) {
+            if (!target.commands.aiInsertGeneration(json, { inline: request.isReplace })) {
                 target.commands.aiCancelPending()
                 setError(tRef.current('novelEditor.editor.emptyGeneration'))
                 void callbacksRef.current.onDiscardGeneration(generation.id).catch(() => {})
@@ -285,7 +268,6 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
                 isReplace,
                 replacedWords: isReplace && options.selection ? plainTextWordCount(options.selection.text) : null,
                 prompt: options.prompt?.trim() || undefined,
-                length: options.length,
             }
             lastRequestRef.current = request
             setCanRegenerate(command !== 'critique')

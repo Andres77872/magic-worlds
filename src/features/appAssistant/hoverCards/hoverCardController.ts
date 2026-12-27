@@ -60,11 +60,15 @@ export function hoverCardDomId(uid: number): string {
 }
 
 function markAnchor(anchor: HTMLElement, uid: number): void {
+    // Rich text views own these nodes. Writing attributes through their
+    // mutation observers can look like a document edit.
+    if (anchor.closest('[contenteditable]')) return
     anchor.setAttribute(HOVER_ACTIVE_ATTR, '')
     anchor.setAttribute('aria-describedby', hoverCardDomId(uid))
 }
 
 function unmarkAnchor(anchor: HTMLElement): void {
+    if (!anchor.hasAttribute(HOVER_ACTIVE_ATTR)) return
     anchor.removeAttribute(HOVER_ACTIVE_ATTR)
     anchor.removeAttribute('aria-describedby')
 }
@@ -91,6 +95,13 @@ export class HoverCardController {
     }
 
     getSnapshot = (): HoverCardsSnapshot => this.snapshot
+
+    /** Touch and drag selection keep the host's own behavior. */
+    pointerOver(anchor: HTMLElement, ref: HoverCardRef, event: Pick<PointerEvent, 'pointerType' | 'buttons' | 'ctrlKey' | 'metaKey'>): void {
+        if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && !event.buttons) {
+            this.intent(anchor, ref, { instant: event.ctrlKey || event.metaKey })
+        }
+    }
 
     /** A link was hovered or keyboard-focused. */
     intent(anchor: HTMLElement, ref: HoverCardRef, options: { instant?: boolean } = {}): void {

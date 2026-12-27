@@ -35,6 +35,30 @@ export function useEditorChrome(editor: Editor | null, { containerRef, typewrite
         }
     }, [])
 
+    // A shelf can narrow the text or take a row above it. Reflow may leave a
+    // focused caret below the visible page even though its offset was kept.
+    // Move just the manuscript scrollport, never the document or selection.
+    useEffect(() => {
+        const page = containerRef.current
+        if (!page || !editor) return
+        const observer = new ResizeObserver(() => {
+            const active = document.activeElement
+            if (editor.isDestroyed || !active || !page.contains(active) || !page.clientHeight) return
+            const bounds = page.getBoundingClientRect()
+            let caret
+            if (active === editor.view.dom && editor.state.selection.empty) {
+                caret = editor.view.coordsAtPos(editor.state.selection.head)
+            } else if (active instanceof HTMLTextAreaElement) {
+                caret = active.getBoundingClientRect()
+                if (caret.height > bounds.height) return
+            } else return
+            if (caret.bottom > bounds.bottom) page.scrollTop += caret.bottom - bounds.bottom + 16
+            else if (caret.top < bounds.top) page.scrollTop += caret.top - bounds.top - 16
+        })
+        observer.observe(page)
+        return () => observer.disconnect()
+    }, [containerRef, editor])
+
     // Keep the caret line vertically centered. Never runs while the AI owns the
     // document — that lifecycle scrolls once, on its own terms.
     useEffect(() => {

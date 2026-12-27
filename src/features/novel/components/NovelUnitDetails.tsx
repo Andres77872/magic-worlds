@@ -111,8 +111,20 @@ function MetadataForm({story,unit,kind,readOnly,beforeWrite,workspace}:Props) {
         {draft.remoteChanged&&!draft.pending&&draft.dirty&&<Callout tone="warning">{copy('detailsChanged')}</Callout>}
         {draft.conflict&&<Button variant="secondary" size="sm" onClick={()=>setComparing(true)}>{t('novelEditor.recovery.compare')}</Button>}
         {draft.pending&&<Callout tone="warning" role="status">{copy('detailsPending')}</Callout>}
-        {draft.saved&&<p role="status" className="text-caption text-parchment-300">{copy('saved')}</p>}
         <Field label={copy('titleLabel')} error={!titleValid?t('novelEditor.covers.invalidTitle'):undefined}><Input value={title} disabled={disabled} onChange={(event)=>edit('title',event.target.value)}/></Field>
+        {kind!=='novel'&&<>
+            <Field label={copy('synopsis')}><Textarea rows={3} value={String(details.synopsis??'')} disabled={disabled}
+                onChange={event=>setDetail('synopsis',event.target.value||null)}/></Field>
+            <NovelPlannedBeats value={details.plannedBeats} disabled={disabled} onChange={(value)=>setDetail('plannedBeats',value)}/>
+        </>}
+        {kind==='novel'&&<Field label={copy('description')} error={!descriptionValid?t('novelEditor.covers.invalidDescription'):undefined}><Textarea rows={3} value={form.description} disabled={disabled} onChange={(event)=>edit('description',event.target.value)}/></Field>}
+        {kind==='novel'&&<>
+            <Field label={t('novelEditor.covers.defaultPov')} helper={t('novelEditor.covers.povHelp')}><Select disabled={disabled} value={String(details.povCardId??'')} onChange={(id)=>setDetail('povCardId',id||null)} options={[
+                ...cardOptions('povCardId'),...(details.povCardId&&!applicable.some((ref)=>ref.kind==='character'&&ref.cardId===details.povCardId)?[{value:String(details.povCardId),label:cardName(details.povCardId)+' · '+t('novelEditor.covers.unavailableCharacter')}]:[]),
+            ]}/></Field>
+            <NovelCoverField assetId={details.coverAssetId} alt={details.coverAlt} title={title} disabled={disabled} workspaceId={story.organization?.workspace_id??workspace?.workspaceId??null} sessionKey={draft.scopeKey} api={mediaApi} onAsset={(id)=>setDetail('coverAssetId',id)} onAlt={(value)=>setDetail('coverAlt',value)}/>
+        </>}
+        <h3 className="border-t border-line pt-5 font-display text-h3 font-semibold">{kind==='novel'?t('novelWriting.write.schedule'):t('novelWriting.write.targetAndStatus')}</h3>
         <div className="grid gap-4 sm:grid-cols-2">
             <Field label={copy('status')} helper={inheritanceHint('status')}><Select value={status} disabled={disabled} onChange={(value)=>edit('status',value)} options={[
                 ...(kind==='novel'?[]:[{value:'',label:copy('inherit')}]),...['draft','revising','complete','archived'].map((value)=>({value,label:copy('statuses.'+value),disabled:value==='archived'})),
@@ -124,21 +136,11 @@ function MetadataForm({story,unit,kind,readOnly,beforeWrite,workspace}:Props) {
             <Field label={progress('daily')} helper={progress('dailyHint')} error={dailyValid?undefined:progress('invalidDaily')}><Input type="number" min={1} max={1_000_000} step={1} value={details.dailyWordGoal==null?'':String(details.dailyWordGoal)} disabled={disabled}
                 onChange={(event)=>{const raw=event.target.value.trim();const value=Number(raw);setDetail('dailyWordGoal',raw===''?null:Number.isSafeInteger(value)?value:raw)}}/></Field>
         </div>}
-        {kind==='novel'&&<Field label={copy('description')} error={!descriptionValid?t('novelEditor.covers.invalidDescription'):undefined}><Textarea rows={3} value={form.description} disabled={disabled} onChange={(event)=>edit('description',event.target.value)}/></Field>}
-        {kind==='novel'&&<>
-            <Field label={t('novelEditor.covers.defaultPov')} helper={t('novelEditor.covers.povHelp')}><Select disabled={disabled} value={String(details.povCardId??'')} onChange={(id)=>setDetail('povCardId',id||null)} options={[
-                ...cardOptions('povCardId'),...(details.povCardId&&!applicable.some((ref)=>ref.kind==='character'&&ref.cardId===details.povCardId)?[{value:String(details.povCardId),label:cardName(details.povCardId)+' · '+t('novelEditor.covers.unavailableCharacter')}]:[]),
-            ]}/></Field>
-            <NovelCoverField assetId={details.coverAssetId} alt={details.coverAlt} title={title} disabled={disabled} workspaceId={story.organization?.workspace_id??workspace?.workspaceId??null} sessionKey={draft.scopeKey} api={mediaApi} onAsset={(id)=>setDetail('coverAssetId',id)} onAlt={(value)=>setDetail('coverAlt',value)}/>
-        </>}
+        <h3 className="border-t border-line pt-5 font-display text-h3 font-semibold">{t('novelWriting.write.styleAndCast')}</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
         {inheritedFields.map((key)=><Field key={key} label={copy(key)} helper={inheritanceHint(key)}><Input value={String(details[key]??'')} placeholder={kind==='novel'?undefined:copy('inherit')} disabled={disabled} onChange={(event)=>setDetail(key,event.target.value||null)}/></Field>)}
-        {(kind==='novel'?novelTextFields:unitTextFields).map((key)=><Field key={key} label={copy(key)} helper={key==='summary'&&kind==='scene'&&details.summary&&'revision' in unit?(draft.summaryRevision==null?copy('summaryUnpinned'):draft.summaryRevision!==unit.revision?copy('summaryStale',{revision:draft.summaryRevision,current:unit.revision}):undefined):key==='summary'?wideSummaryHint:undefined}><Textarea rows={3} value={String(details[key]??'')} disabled={disabled} onChange={(event)=>setDetail(key,event.target.value||null)}/></Field>)}
-        {kind==='scene'&&<Field label={copy('storyTimeOrder')} helper={copy('storyTimeOrderHelp')}><Input type="number" inputMode="decimal" step="any" value={details.storyTimeOrder==null?'':String(details.storyTimeOrder)} disabled={disabled}
-            onChange={(event)=>{const raw=event.target.value.trim();const value=Number(raw);setDetail('storyTimeOrder',raw===''?null:Number.isFinite(value)?value:raw)}}/></Field>}
-        {kind==='novel'&&<NovelStyleSheet value={details.styleSheet} refs={story.activeCardRefs} disabled={disabled} onChange={(value)=>setDetail('styleSheet',value)}/>}
-        <Field label={copy('tags')} helper={t('novelEditor.planning.tagsHelp')}><MetadataLineList value={details.tags} disabled={disabled} onChange={(value)=>setDetail('tags',value)}/></Field>
+        </div>
         {kind!=='novel'&&<>
-            <NovelPlannedBeats value={details.plannedBeats} disabled={disabled} onChange={(value)=>setDetail('plannedBeats',value)}/>
             <div className="grid gap-4 sm:grid-cols-2"><Field label={copy('pov')} helper={inheritanceHint('povCardId')}><Select value={pov} onChange={(value)=>edit('pov',value)} disabled={disabled} options={cardOptions('povCardId')}/></Field>
                 <Field label={copy('location')} helper={inheritanceHint('locationCardId')}><Select value={location} onChange={(value)=>edit('location',value)} disabled={disabled} options={cardOptions('locationCardId')}/></Field></div>
             <Field label={copy('cast')}><Select value="" disabled={disabled} placeholder={copy('addCast')} onChange={(id)=>setDetail('castIds',[...(Array.isArray(details.castIds)?details.castIds:[]),id])}
@@ -149,6 +151,14 @@ function MetadataForm({story,unit,kind,readOnly,beforeWrite,workspace}:Props) {
                 return <Chip key={id} disabled={disabled} aria-label={copy('removeCast',{title:label})} onClick={()=>setDetail('castIds',(details.castIds as string[]).filter((value)=>value!==id))}>{label} ×</Chip>
             })}</div>
             <Field label={copy('threads')}><MetadataLineList value={details.plotThreads} disabled={disabled} onChange={(value)=>setDetail('plotThreads',value)}/></Field>
+        </>}
+        {(kind==='novel'?novelTextFields:unitTextFields.filter(key=>key!=='synopsis')).map((key)=><Field key={key} label={copy(key)} helper={key==='summary'&&kind==='scene'&&details.summary&&'revision' in unit?(draft.summaryRevision==null?copy('summaryUnpinned'):draft.summaryRevision!==unit.revision?copy('summaryStale',{revision:draft.summaryRevision,current:unit.revision}):undefined):key==='summary'?wideSummaryHint:undefined}><Textarea rows={3} value={String(details[key]??'')} disabled={disabled} onChange={(event)=>setDetail(key,event.target.value||null)}/></Field>)}
+        {kind==='scene'&&<Field label={copy('storyTimeOrder')} helper={copy('storyTimeOrderHelp')}><Input type="number" inputMode="decimal" step="any" value={details.storyTimeOrder==null?'':String(details.storyTimeOrder)} disabled={disabled}
+            onChange={(event)=>{const raw=event.target.value.trim();const value=Number(raw);setDetail('storyTimeOrder',raw===''?null:Number.isFinite(value)?value:raw)}}/></Field>}
+        {kind==='novel'&&<NovelStyleSheet value={details.styleSheet} refs={story.activeCardRefs} disabled={disabled} onChange={(value)=>setDetail('styleSheet',value)}/>}
+        {kind!=='novel'&&<h3 className="border-t border-line pt-5 font-display text-h3 font-semibold">{t('novelWriting.write.configuration')}</h3>}
+        <Field label={copy('tags')} helper={t('novelEditor.planning.tagsHelp')}><MetadataLineList value={details.tags} disabled={disabled} onChange={(value)=>setDetail('tags',value)}/></Field>
+        {kind!=='novel'&&<>
             {(['includeInAI','includeInExport'] as const).map((key)=><Field key={key} label={copy(key)} helper={inheritanceHint(key)}><Select disabled={disabled} value={details[key]===true?'yes':details[key]===false?'no':''} onChange={(value)=>setDetail(key,value==='yes'?true:value==='no'?false:null)} options={[
                 {value:'',label:copy('inherit')},{value:'yes',label:copy('yes')},{value:'no',label:copy('no')},
             ]}/></Field>)}
@@ -158,7 +168,10 @@ function MetadataForm({story,unit,kind,readOnly,beforeWrite,workspace}:Props) {
                 ...STORY_BACK_MATTER.map((role)=>({value:role,label:copy('backMatter',{role:roleLabel(role)})})),
             ]}/></Field>}
         </>}
+        <div className="writing-detail-save sticky z-10 flex items-center justify-end gap-3 border-t border-line bg-ink-800 py-3">
+            {draft.saved&&<p role="status" className="text-label text-fg-muted">{copy('saved')}</p>}
         <Button onClick={()=>void draft.save()} disabled={readOnly&&!draft.canRetry||draft.busy||Boolean(draft.recovery)||!metadataValid&&!draft.pending||!draft.dirty&&!draft.pending}>{draft.pending?t('novelEditor.save.retry'):copy('save')}</Button>
+        </div>
         <Modal open={comparing&&Boolean(account)} onClose={()=>setComparing(false)} title={t('novelEditor.recovery.compare')} size="lg" footer={<>
             <Button variant="secondary" disabled={draft.busy} onClick={()=>void draft.accountVersion(false).then((ok)=>{if(ok)setComparing(false)})}>{copy('useAccountDetails')}</Button>
             <Button disabled={draft.busy} onClick={()=>void draft.accountVersion(true).then((ok)=>{if(ok)setComparing(false)})}>{copy('keepDetailsChanges')}</Button>

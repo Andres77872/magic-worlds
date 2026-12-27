@@ -144,7 +144,10 @@ function buildDecorations(doc: PMNode, matchers: DetectionMatchers, labels: Dete
             if (overlaps(match.start, match.end)) continue
             occupied.push([match.start, match.end])
             decorations.push(
-                Decoration.inline(from, to, { class: 'lore-trigger', 'data-lore-entry': match.entry.id, title: labels.lore(match.lorebookName) }),
+                Decoration.inline(from, to, {
+                    class: 'lore-trigger', 'data-hover-link': 'lore', 'data-lore-entry': match.entry.id,
+                    'data-lore-book': match.entry.lorebookId, 'aria-description': labels.lore(match.lorebookName),
+                }),
             )
         }
         for (const match of scanText(text, nameMatcher, { includeOverlaps: true })) {
@@ -154,7 +157,10 @@ function buildDecorations(doc: PMNode, matchers: DetectionMatchers, labels: Dete
             if (overlaps(match.start, match.end)) continue
             occupied.push([match.start, match.end])
             decorations.push(
-                Decoration.inline(from, to, { class: 'codex-reference', 'data-codex-id': match.entry.id, title: labels.codex(match.keyword) }),
+                Decoration.inline(from, to, {
+                    class: 'codex-reference', 'data-hover-link': 'codex', 'data-codex-id': match.entry.id,
+                    'aria-description': labels.codex(match.keyword),
+                }),
             )
         }
         return false

@@ -5,13 +5,12 @@ import { FloatingWindowsProvider } from '@/app/providers/FloatingWindowsProvider
 import { API_BASE_URL } from '@/infrastructure/api/baseUrl'
 import { apiStorageOrigin, workspaceStorageKey } from '@/shared/workspaceStorage'
 import type { StoryManuscriptDocument } from '@/shared'
-import { Button, Callout, Drawer, Field, Select, cx } from '@/ui/primitives'
+import { Button, Callout, Field, Select } from '@/ui/primitives'
 import { manuscript, novel, storyChapter, storyScene } from '@/test/fixtures/story'
 import { NovelEditor } from '../editor/NovelEditor'
 import type { NovelEditorHandle } from '../editor/types'
 import { useScenePosition } from '../hooks/useScenePosition'
-import { useStudioView } from '../hooks/useStudioView'
-import { useStudioLayout } from '../hooks/useStudioLayout'
+import { useStudioView, useWritingPanels } from '../hooks/useStudioView'
 import { NovelStudioHeader } from './NovelStudioHeader'
 
 const auth = { userHash: 'controlled-novel-view-author' } as NonNullable<ComponentProps<typeof AuthContext.Provider>['value']>
@@ -33,32 +32,24 @@ function Scene({ sceneId, document, onChange, editorRef, focusMode, typewriter }
 }
 function Room({ documents, onDocument, onClose }: { documents: Record<string, StoryManuscriptDocument>; onDocument: (id: string, document: StoryManuscriptDocument) => void; onClose: () => void }) {
     const view = useStudioView(viewKey)
-    const {containerRef,outlineDocked,inspectorDocked} = useStudioLayout()
     const editor = useRef<NovelEditorHandle | null>(null)
     const scene = scenes.find((value) => value.id === view.selectedUnit) ?? scenes[0]
-    const narrow = view.narrowPanel === 'outline' && !outlineDocked ? 'outline' : view.narrowPanel === 'codex' && !inspectorDocked ? 'codex' : null
+    const { workspace: workspaceRef, outline: outlineVisible, codex: codexVisible, setPanel } = useWritingPanels(view, story.id)
     const outline = <div className="space-y-2 p-3">{scenes.map((value) => <Button key={value.id} variant={scene.id === value.id ? 'secondary' : 'ghost'} onClick={() => view.selectUnit(value.id)}>{value.title}</Button>)}</div>
     const codex = <aside className="space-y-3 p-3"><h2 className="font-display text-h3">Codex</h2><Field label="Context scope"><Select value={view.codexScope} onChange={(value) => view.setCodexScope(value as typeof view.codexScope)} options={['novel', 'chapter', 'scene'].map((value) => ({ value, label: value }))} /></Field></aside>
-    const showOutline = !view.focusMode && outlineDocked && view.outlineOpen
-    const showCodex = !view.focusMode && view.codexOpen && inspectorDocked
-    return <div ref={containerRef} className="novel-reading-room flex h-screen flex-col">
-        <NovelStudioHeader story={story} chapterTitle={scene.title} focusMode={view.focusMode} codexOpen={inspectorDocked ? view.codexOpen : narrow === 'codex'} typewriter={view.typewriter}
-            outlineOpen={outlineDocked ? view.outlineOpen : narrow === 'outline'}
-            onToggleOutline={() => outlineDocked ? view.setOutlineOpen(!view.outlineOpen) : view.setNarrowPanel(narrow === 'outline' ? null : 'outline')}
-            onToggleFocusMode={view.toggleFocusMode} onToggleCodex={() => inspectorDocked ? view.setCodexOpen(!view.codexOpen) : view.setNarrowPanel(narrow === 'codex' ? null : 'codex')}
+    return <div className="writing-room flex h-screen flex-col">
+        <NovelStudioHeader story={story} chapterTitle={scene.title} focusMode={view.focusMode} codexOpen={codexVisible} typewriter={view.typewriter}
+            outlineOpen={outlineVisible}
+            onToggleOutline={() => setPanel('outline', !outlineVisible)}
+            onToggleFocusMode={view.toggleFocusMode} onToggleCodex={() => setPanel('codex', !codexVisible)}
             onToggleTypewriter={view.toggleTypewriter} onOpenFind={() => editor.current?.openFind()} onOpenHistory={() => {}} onBack={onClose} onEditDetails={() => {}} />
         <div className="flex flex-wrap gap-2 p-3"><Button variant="secondary" onClick={onClose}>Close writing room</Button></div>
         {view.viewStorageUnavailable && <Callout tone="warning">This browser could not retain the view.</Callout>}
-        <div className={cx('grid min-h-0 flex-1 grid-cols-1',
-            showOutline && showCodex && 'grid-cols-[224px_minmax(0,1fr)_300px]',
-            showOutline && !showCodex && 'grid-cols-[224px_minmax(0,1fr)]',
-            !showOutline && showCodex && 'grid-cols-[minmax(0,1fr)_300px]')}>
-            {showOutline && outline}
-            <section className="novel-reading-surface flex min-h-0 min-w-0 flex-col"><h1 className="mx-auto w-full max-w-[var(--width-manuscript)] px-7 pt-6 font-display text-h3">{scene.title}</h1><Scene key={scene.id} sceneId={scene.id} document={documents[scene.id]} onChange={(document) => onDocument(scene.id, document)} editorRef={editor} focusMode={view.focusMode} typewriter={view.typewriter} /></section>
-            {showCodex && codex}
+        <div className="writing-workspace" ref={workspaceRef}>
+            <div className="writing-panel writing-outline" id="writing-outline" hidden={!outlineVisible}>{outline}</div>
+            <section className="writing-center flex min-h-0 min-w-0 flex-1 flex-col"><h1 className="mx-auto w-full max-w-[var(--writing-width)] px-7 pt-6 font-display text-h3">{scene.title}</h1><Scene key={scene.id} sceneId={scene.id} document={documents[scene.id]} onChange={(document) => onDocument(scene.id, document)} editorRef={editor} focusMode={view.focusMode} typewriter={view.typewriter} /></section>
+            <div className="writing-panel writing-codex" id="writing-codex" hidden={!codexVisible}>{codex}</div>
         </div>
-        <Drawer open={narrow === 'outline'} onClose={() => view.setNarrowPanel(null)} title="Scenes">{outline}</Drawer>
-        <Drawer open={narrow === 'codex'} onClose={() => view.setNarrowPanel(null)} title="Codex">{codex}</Drawer>
     </div>
 }
 function ViewResume() {

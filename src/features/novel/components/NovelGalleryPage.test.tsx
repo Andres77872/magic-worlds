@@ -28,8 +28,10 @@ vi.mock('@/app/hooks/usePlaylist', () => ({
     }),
 }))
 
-vi.mock('@/app/hooks', () => ({
-    useAuth: () => ({ isAuthenticated: authed, userHash: authed ? 'gallery-author' : null, openLoginModal }),
+// Both the gallery and its scoped resume link must observe the same account.
+vi.mock('@/app/hooks/useAuth',()=>({useAuth:()=>({isAuthenticated:authed,userHash:authed?'gallery-author':null,openLoginModal})}))
+vi.mock('@/app/hooks', async () => ({
+    ...await import('@/app/hooks/useAuth'),
     useNavigation: () => ({ setPage }),
     useData: () => ({ createStory, openStory, deleteStory,storyLifecycle,forgetErasedStory,pendingStoryLifecycle:[] }),
 }))

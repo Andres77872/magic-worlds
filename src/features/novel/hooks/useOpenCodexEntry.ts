@@ -1,8 +1,7 @@
 /**
  * useOpenCodexEntry — opens a codex entry's read-only floating preview window.
- * Its one caller is the editor's inline codex detection (Ctrl/Cmd-click on a
- * highlighted name): the codex panel row opens the edit drawer instead, so an
- * entry has exactly one editing surface. Lorebook entries open a lore card;
+ * The reference inspector and the hover card share this View action.
+ * Editing stays in the docked Codex. Lorebook entries open a lore card;
  * library cards (character/world/item/adventure) open a card preview.
  */
 

@@ -25,6 +25,7 @@ const navigation = vi.hoisted(() => ({ setPage: vi.fn(), interceptors: new Set<(
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
     useNavigation: () => ({
+        replaceHash: vi.fn(),
         setPage: navigation.setPage,
         registerNavigationInterceptor: (interceptor: (proceed: () => void) => boolean) => {
             navigation.interceptors.add(interceptor)
@@ -118,22 +119,26 @@ describe('NovelStudio in an archived workspace', () => {
         render(inWorkspace(<NovelStudio />))
 
         // The manuscript is not editable.
-        const prose = await screen.findByLabelText('Scene manuscript')
+        const prose = await screen.findByLabelText('Scene text')
         expect(prose).toHaveAttribute('contenteditable', 'false')
         expect(screen.getByTestId('novel-scene-title')).toHaveAttribute('readonly')
-        expect(screen.getByTestId('novel-title')).toHaveAttribute('aria-haspopup','dialog')
+        expect(screen.getByTestId('novel-title')).toHaveAttribute('aria-expanded', 'true')
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
         // Chapters: no add, no delete.
-        expect(screen.getByTestId('novel-chapter-add')).toBeDisabled()
+        expect(await screen.findByTestId('novel-chapter-add')).toBeDisabled()
         expect(screen.queryByRole('button', {name:'Move to Trash'})).not.toBeInTheDocument()
 
         // Generation: the beat shortcut opens nothing and the model picker is off.
+        fireEvent.click(screen.getByRole('button', { name: 'Hide contents' }))
+        expect(screen.getByTestId('novel-chapter-add')).not.toBeVisible()
+        expect(screen.getByTestId('novel-title')).toHaveAttribute('aria-expanded', 'false')
         fireEvent.keyDown(screen.getByTestId('novel-editor'), { key: 'Enter', ctrlKey: true })
-        expect(screen.queryByTestId('beat-composer')).not.toBeInTheDocument()
+        expect(screen.queryByRole('textbox',{name:'Beat instruction'})).not.toBeInTheDocument()
         expect(screen.getByTestId('model-picker')).toHaveAttribute('data-disabled', 'true')
 
         // Codex: entries stay readable, nothing adds, removes or toggles.
-        const codex = screen.getByTestId('codex-panel')
+        const codex = await screen.findByTestId('codex-panel')
         expect(within(codex).getByText('Aria')).toBeInTheDocument()
         expect(within(codex).getByTestId('codex-add')).toBeDisabled()
         expect(within(codex).getByRole('button', { name: 'Remove Aria' })).toBeDisabled()
@@ -154,13 +159,13 @@ describe('NovelStudio in an archived workspace', () => {
         workspace = createWorkspaceTestState({ selectedWorkspaceId: OTHER_WORKSPACE_ID, workspaces: workspaces(true) })
         data.activeStory = story(OTHER_WORKSPACE_ID)
         render(inWorkspace(<NovelStudio />))
-        await screen.findByLabelText('Scene manuscript')
+        await screen.findByLabelText('Scene text')
 
-        fireEvent.click(screen.getAllByTestId('novel-chapter-row')[1])
+        fireEvent.click((await screen.findAllByTestId('novel-chapter-row'))[1])
 
         await waitFor(() => expect(screen.getByTestId('novel-header-chapter')).toHaveTextContent('The Wall'))
-        expect(screen.getByLabelText('Scene manuscript')).toHaveTextContent('The wall fell.')
-        expect(screen.getByLabelText('Scene manuscript')).toHaveAttribute('contenteditable', 'false')
+        expect(screen.getByLabelText('Scene text')).toHaveTextContent('The wall fell.')
+        expect(screen.getByLabelText('Scene text')).toHaveAttribute('contenteditable', 'false')
 
         // An app navigation is let straight through: there is nothing to save.
         const [interceptor] = navigation.interceptors
@@ -175,10 +180,10 @@ describe('NovelStudio in an archived workspace', () => {
         workspace = createWorkspaceTestState({ selectedWorkspaceId: OTHER_WORKSPACE_ID, workspaces: workspaces(true) })
         data.activeStory = story(OTHER_WORKSPACE_ID)
         render(inWorkspace(<NovelStudio />))
-        await screen.findByLabelText('Scene manuscript')
+        await screen.findByLabelText('Scene text')
 
         fireEvent.click(screen.getByTestId('novel-header-more'))
-        fireEvent.click(screen.getByRole('menuitem', { name: /Find/ }))
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Find' }))
 
         fireEvent.change(await screen.findByTestId('find-input'), { target: { value: 'gate' } })
         await waitFor(() => expect(screen.getByTestId('find-count')).toHaveTextContent('1'))
@@ -194,7 +199,48 @@ describe('NovelStudio in an archived workspace', () => {
         render(inWorkspace(<NovelStudio />))
 
         expect(await screen.findByTestId('novel-archived-notice')).toHaveTextContent(ARCHIVED)
-        expect(screen.getByLabelText('Scene manuscript')).toHaveAttribute('contenteditable', 'false')
+        expect(screen.getByLabelText('Scene text')).toHaveAttribute('contenteditable', 'false')
+    })
+
+    // ticket. Brave on the connected studio exposed three blocking dialogs over the same paragraph.
+    it('keeps the same editable manuscript while inspecting a character and scene or folding either side', async () => {
+        workspace = createWorkspaceTestState({ selectedWorkspaceId: OTHER_WORKSPACE_ID, workspaces: workspaces(false) })
+        data.activeStory = story(OTHER_WORKSPACE_ID)
+        render(inWorkspace(<NovelStudio />))
+        const manuscript = await screen.findByLabelText('Scene text')
+        const title = screen.getByTestId('novel-title')
+        const codex = screen.getByRole('button', { name: 'Codex' })
+        const panel = screen.getByTestId('codex-panel')
+        expect(screen.getByRole('tab', { name: 'Contents' })).toHaveAttribute('aria-selected', 'true')
+        expect(screen.getByRole('button', { name: 'Add chapter' })).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: 'Scene details' }))
+        fireEvent.click(within(panel).getByRole('button', { name: 'Edit Aria' }))
+        const description = await screen.findByTestId('codex-entry-content')
+        const synopsis = screen.getByRole('textbox', { name: 'Synopsis' })
+        expect(description).toBeVisible()
+        expect(synopsis).toBeVisible()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(codex)
+        expect(description).not.toBeVisible()
+        expect(synopsis).toBeVisible()
+        fireEvent.click(codex)
+        fireEvent.click(title)
+        expect(description).toBeVisible()
+        expect(synopsis).not.toBeVisible()
+        fireEvent.click(title)
+        expect(synopsis).toBeVisible()
+        expect(screen.getByLabelText('Scene text')).toBe(manuscript)
+        expect(manuscript).toHaveAttribute('contenteditable', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Back to entries' }))
+        expect(within(panel).getByRole('button', {name: 'Edit Aria'})).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: 'Focus mode' }))
+        expect(panel).not.toBeVisible()
+        expect(synopsis).not.toBeVisible()
+        fireEvent.keyDown(manuscript, { key: 'Escape', keyCode: 27 })
+        await waitFor(() => expect(panel).toBeVisible())
+        expect(synopsis).toBeVisible()
+        expect(screen.getByLabelText('Scene text')).toBe(manuscript)
+        expectNoWrites()
     })
 
     it('stays a writing room while the workspace is active', async () => {
@@ -202,9 +248,12 @@ describe('NovelStudio in an archived workspace', () => {
         data.activeStory = story(OTHER_WORKSPACE_ID)
         render(inWorkspace(<NovelStudio />))
 
-        expect(await screen.findByLabelText('Scene manuscript')).toHaveAttribute('contenteditable', 'true')
-        expect(screen.getByTestId('novel-chapter-add')).toBeEnabled()
-        expect(screen.getByTestId('codex-add')).toBeEnabled()
+        expect(await screen.findByLabelText('Scene text')).toHaveAttribute('contenteditable', 'true')
+        expect(await screen.findByTestId('codex-add')).toBeEnabled()
+        fireEvent.click(screen.getByRole('button', {name:'Hide Codex'}))
+        expect(screen.getByTestId('codex-add')).not.toBeVisible()
+        expect(screen.getByRole('button',{name:'Codex'})).toHaveAttribute('aria-expanded','false')
+        expect(await screen.findByTestId('novel-chapter-add')).toBeEnabled()
         expect(screen.queryByTestId('novel-archived-notice')).not.toBeInTheDocument()
 
         data.changeStoryStructure.mockResolvedValue({structureRevision:2,selectedId:'ch-3',story:{...story(TEST_WORKSPACE_ID),chapters:[chapter('ch-3','Chapter 3','',2)]}})

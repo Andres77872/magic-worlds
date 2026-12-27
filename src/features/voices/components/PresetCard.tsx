@@ -26,6 +26,7 @@
  * changing name gives two contradictory signals, WAI-ARIA APG): the clip's own
  * play button (`VoiceClipPlayer`) carries `aria-pressed` while it plays.
  */
+import { FISH_LABELS, STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Loader2, Pencil, Play, Square, Trash2 } from 'lucide-react'
@@ -106,7 +107,7 @@ export function PresetCard({
                 <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <p className="min-w-0 break-words font-ui text-body font-semibold text-parchment-50">{row.name}</p>
-                        {row.provider === 'fish_audio' && <Badge tone="neutral">Fish Audio · {row.model_id === 's2.1-pro' ? 'S2.1 Pro' : 'Drama 3'}</Badge>}
+                        {row.provider === 'fish_audio' && <Badge tone="neutral">Fish Audio · {FISH_LABELS[row.model_id ?? STORED_FISH_MODEL]}</Badge>}
                         {row.is_global && <Badge tone="arcane">{t('voices.picker.recommended')}</Badge>}
                     </div>
                     <EffectiveVoiceLabel

@@ -17,6 +17,7 @@ it('requires preview and a successful save barrier before moving a scene to Tras
     const before=vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
     const operate=vi.fn().mockResolvedValue(story)
     render(<NovelStructureDrawer workspace={workspace} story={story} target={{kind:'scene',id:scene.id}} onSelect={vi.fn()} onClose={vi.fn()} readOnly={false} busy={false} beforeWrite={before} operate={operate} splitCursor={()=>null} activeSceneId={scene.id}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     fireEvent.click(screen.getByRole('button',{name:'Move to Trash'}))
     const review=await screen.findByRole('dialog',{name:'Review organization change'})
     expect(within(review).getByText('The gate held.')).toBeInTheDocument()
@@ -42,7 +43,9 @@ it('keeps details readable and all mutations disabled in an archived workspace',
     render(<NovelStructureDrawer workspace={workspace} story={story} target={{kind:'scene',id:scene.id}} onSelect={vi.fn()} onClose={vi.fn()} readOnly busy={false} beforeWrite={vi.fn()} operate={operate} splitCursor={()=>null} activeSceneId={scene.id}/>)
     expect(screen.getByLabelText('Word goal for this item')).toBeDisabled()
     expect(screen.getByRole('button',{name:'Save details'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     expect(screen.getByRole('button',{name:'Move to Trash'})).toBeDisabled()
+    fireEvent.click(screen.getByRole('tab',{name:'Create'}))
     expect(screen.getByRole('button',{name:'Create'})).toBeDisabled()
     expect(operate).not.toHaveBeenCalled()
 })
@@ -60,6 +63,7 @@ it('opens a fresh saved-source copy review through the editor barrier without re
     const api=apiService.withWorkspace('11111111-1111-4111-8111-111111111111')
     const counts=vi.spyOn(apiService,'getStoryAnnotationCopyPreview').mockImplementation(async(_id,kind)=>({storyId:story.id,annotationRevision:7,...(kind==='bookmark'?{kind}:{}),scenes:[{sceneId:scene.id,open:kind==='bookmark'?1:2,resolved:0,trashed:0}]}))
     render(<NovelStructureDrawer workspace={{...workspace,detachedApi:()=>api}} story={story} target={{kind:'scene',id:scene.id}} onSelect={vi.fn()} onClose={vi.fn()} readOnly={false} busy={false} beforeWrite={before} operate={operate} splitCursor={()=>null} activeSceneId={scene.id}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     fireEvent.click(screen.getByRole('button',{name:'Duplicate'}))
     const review=await screen.findByRole('dialog',{name:'Duplicate chapter or scene'})
     await within(review).findByText('The gate held.')
@@ -75,6 +79,7 @@ it('requires an active destination and freezes it in restore review behind the s
     const source=novel({chapters:[storyChapter({id:'old-chapter',title:'Trashed parent',trashedAt:'2026-10-16T10:00:00',scenes:[hidden]}),storyChapter({id:'destination',title:'A safe chapter',scenes:[]})]})
     const before=vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),operate=vi.fn().mockResolvedValue(source)
     render(<NovelStructureDrawer workspace={workspace} story={source} target={{kind:'scene',id:hidden.id}} onSelect={vi.fn()} onClose={vi.fn()} readOnly={false} busy={false} beforeWrite={before} operate={operate} splitCursor={()=>null} activeSceneId={hidden.id}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     expect(screen.getByRole('button',{name:'Restore'})).toBeDisabled()
     fireEvent.click(screen.getByRole('combobox',{name:'Restore into'}))
     expect(screen.queryByRole('option',{name:'Trashed parent'})).not.toBeInTheDocument()
@@ -95,6 +100,7 @@ it('does not transfer a restore destination to a different trashed unit',()=>{
     const source=novel({chapters:[storyChapter({id:'old-chapter',trashedAt:'2026-10-16T10:00:00',scenes:[first,second]}),storyChapter({id:'safe-chapter',title:'Safe destination',scenes:[]})]})
     const props={workspace,story:source,onSelect:vi.fn(),onClose:vi.fn(),readOnly:false,busy:false,beforeWrite:async()=>true,operate:vi.fn(),splitCursor:()=>null,activeSceneId:first.id}
     const view=render(<NovelStructureDrawer {...props} target={{kind:'scene',id:first.id}}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     fireEvent.click(screen.getByRole('combobox',{name:'Restore into'}));fireEvent.click(screen.getByRole('option',{name:'Safe destination'}))
     expect(screen.getByRole('button',{name:'Restore'})).toBeEnabled()
     view.rerender(<NovelStructureDrawer {...props} target={{kind:'scene',id:second.id}}/>)
@@ -104,6 +110,7 @@ it('does not transfer a restore destination to a different trashed unit',()=>{
 it('reviews exact insertion after the selected scene and keeps the anchor identity through the save barrier',async()=>{
     const before=vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),operate=vi.fn().mockResolvedValue(story)
     render(<NovelStructureDrawer workspace={workspace} story={story} target={{kind:'scene',id:scene.id}} onSelect={vi.fn()} onClose={vi.fn()} readOnly={false} busy={false} beforeWrite={before} operate={operate} splitCursor={()=>null} activeSceneId={scene.id}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Create'}))
     fireEvent.change(screen.getByLabelText('New item title'),{target:{value:'An author title'}})
     fireEvent.click(screen.getByRole('combobox',{name:'Item type'}));fireEvent.click(screen.getByRole('option',{name:'Scene'}))
     fireEvent.click(screen.getByRole('combobox',{name:'Insertion position'}));fireEvent.click(screen.getByRole('option',{name:'After “Scene 1”'}))
@@ -127,6 +134,7 @@ it('does not substitute the novel for a selected item that disappeared',()=>{
 it('blocks a relative insertion if its anchor moves out of the reviewed container',()=>{
     const operate=vi.fn(),props={workspace,story,target:{kind:'scene' as const,id:scene.id},onSelect:vi.fn(),onClose:vi.fn(),readOnly:false,busy:false,beforeWrite:async()=>true,operate,splitCursor:()=>null,activeSceneId:scene.id}
     const view=render(<NovelStructureDrawer {...props}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Create'}))
     fireEvent.change(screen.getByLabelText('New item title'),{target:{value:'A positioned scene'}})
     fireEvent.click(screen.getByRole('combobox',{name:'Item type'}));fireEvent.click(screen.getByRole('option',{name:'Scene'}))
     fireEvent.click(screen.getByRole('combobox',{name:'Insertion position'}));fireEvent.click(screen.getByRole('option',{name:'After “Scene 1”'}))
@@ -144,6 +152,7 @@ it('requires another explicit organization review when saving changes the review
     refresh.mockResolvedValue(changed)
     const props={workspace:owner,story:original,target:{kind:'scene' as const,id:scene.id},onSelect:vi.fn(),onClose:vi.fn(),readOnly:false,busy:false,beforeWrite:async()=>true,operate,splitCursor:()=>null,activeSceneId:scene.id}
     const view=render(<NovelStructureDrawer {...props}/>)
+    fireEvent.click(screen.getByRole('tab',{name:'Organize'}))
     fireEvent.click(screen.getByRole('button',{name:'Move to Trash'}))
     const review=await screen.findByRole('dialog',{name:'Review organization change'})
     await waitFor(()=>expect(within(review).getByRole('button',{name:'Apply change'})).toBeEnabled())

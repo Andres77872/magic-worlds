@@ -11,9 +11,8 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListChecks } from 'lucide-react'
 import type { StoryPlanItem, StoryTaskState } from '@/shared'
-import { Badge, Button, Callout, Field, Icon, Input, TabPanel, Tabs, Textarea } from '@/ui/primitives'
+import { Badge, Button, Callout, Field, Input, TabPanel, Tabs, Textarea } from '@/ui/primitives'
 import { NovelSurfaceHeading } from './NovelSurfaceHeading'
 import type { PlanItems } from '../hooks/usePlanItems'
 import type { PassageSelection } from './NovelFactsPanel'
@@ -53,8 +52,8 @@ export function NovelReviewDrawer({ open, onClose, tasks, stash, readOnly, scene
     }
     if (!open) return null
     return (
-        <section aria-labelledby="novel-review-title" className="mx-auto flex w-full min-w-0 max-w-4xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6" data-testid="novel-review-surface">
-            <NovelSurfaceHeading id="novel-review-title" title={copy('title')} eyebrow={copy('eyebrow')} icon={<Icon icon={ListChecks} size={18} />} onBack={onClose} />
+        <section aria-labelledby="novel-review-title" className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col gap-5 px-5 py-7 sm:px-9 sm:py-12" data-testid="novel-review-surface">
+            <NovelSurfaceHeading id="novel-review-title" title={copy('title')} onBack={onClose} />
             <div className="flex flex-col gap-4" data-testid="novel-review">
                 <Tabs idBase="novel-review" aria-label={copy('label')} value={view} onChange={(value) => { setView(value); setNotice(null) }}
                     options={(['tasks', 'stash'] as const).map((value) => ({ value, label: copy('tabs.' + value),
@@ -102,7 +101,6 @@ function TaskList({ tasks, readOnly, busy, run, sceneTitle, getSelection, onOpen
     }
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-caption text-parchment-400">{copy('help')}</p>
             {tasks.error && <Callout tone="warning" role="alert">{t('novelEditor.review.loadFailed')} <Button size="sm" variant="secondary" onClick={() => void tasks.refresh()}>{t('novelEditor.review.retry')}</Button></Callout>}
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={copy('filter')}>
                 {(['open', 'done', 'all'] as const).map((value) => (
@@ -124,7 +122,10 @@ function TaskList({ tasks, readOnly, busy, run, sceneTitle, getSelection, onOpen
                     </div>
                 </form>
             )}
-            {!shown.length && !tasks.loading && <p className="text-caption text-parchment-400">{copy('empty')}</p>}
+            {!shown.length && !tasks.loading && !draft && !tasks.error && <div className="flex flex-col items-center gap-3 border-t border-line py-14 text-center">
+                <h3 className="font-display text-h2 font-semibold">{copy('empty')}</h3>
+                {!readOnly && <p className="max-w-sm text-balance text-body text-fg-muted">{copy('help')}</p>}
+            </div>}
             <ul className="flex flex-col gap-2">
                 {shown.map((task) => {
                     const scene = task.data.sceneId ? sceneTitle(task.data.sceneId) : null
@@ -186,7 +187,7 @@ function StashList({ stash, readOnly, busy, run, sceneTitle, getSelection, cutSe
     const insert = (item: Stashed) => notify(insertText(item.data.text) ? { tone: 'info', text: copy('inserted') } : { tone: 'warning', text: copy('insertBlocked') })
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-caption text-parchment-400">{copy('help')}</p>
+            <p className="text-body text-fg-muted">{copy('help')}</p>
             {stash.error && <Callout tone="warning" role="alert">{t('novelEditor.review.loadFailed')} <Button size="sm" variant="secondary" onClick={() => void stash.refresh()}>{t('novelEditor.review.retry')}</Button></Callout>}
             {!readOnly && (
                 <div className="flex flex-wrap gap-2">

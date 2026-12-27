@@ -219,6 +219,19 @@ describe('LibraryPage (Workspace R1)', () => {
         expect(api.listLibraryCards).toHaveBeenCalledWith(TEST_WORKSPACE_ID, { limit: 24, offset: 0 }, expect.objectContaining({ signal: expect.anything() }))
     })
 
+    it('distinguishes adventures with the same persona by their saved titles', async () => {
+        const names = ['El segundo reflejo', 'El turno de la torre']
+        api.listLibraryCards.mockResolvedValue(page(names.map((name, index) => ({
+            card_type: 'adventure_template',
+            card: { id: 'adv-' + index, name, description: 'La misma premisa', persona: CARDS[1].card },
+        }))))
+        renderLibrary()
+        for (const name of names) {
+            expect(await screen.findByRole('button', { name: 'Begin adventure: ' + name })).toBeInTheDocument()
+        }
+        expect(screen.queryByRole('button', { name: 'Begin adventure: Aria' })).not.toBeInTheDocument()
+    })
+
     it('pages 24 cards at a time with Load more', async () => {
         const first = Array.from({ length: 24 }, (_, index) => character(`c${index}`, `Hero ${index}`))
         const second = Array.from({ length: 6 }, (_, index) => character(`c${24 + index}`, `Hero ${24 + index}`))

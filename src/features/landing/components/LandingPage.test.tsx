@@ -62,6 +62,8 @@ const CHARACTERS: Character[] = [
 const TEMPLATES: Adventure[] = [
     {
         id: 't1',
+        name: 'The Last Watch',
+        persona: CHARACTERS[0],
         scenario: 'The Tavern at the Edge of Sleep',
         characters: [],
         turns: [],
@@ -331,6 +333,17 @@ describe('LandingPage (returning dashboard)', () => {
         expect(resumeCharacterChat).toHaveBeenCalledWith(CHATS[0])
         expect(startCharacterChat).not.toHaveBeenCalled()
         expect(setPage).toHaveBeenCalledWith('character-chat')
+    })
+
+    it('names the same adventure on the card and in the delete confirmation', async () => {
+        render(<LandingPage />)
+        const templates = within(screen.getByTestId('begin-zone'))
+        expect(templates.getByRole('heading', { name: 'The Last Watch' })).toBeInTheDocument()
+        fireEvent.click(templates.getByRole('button', { name: 'Actions for The Last Watch' }))
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+        const dialog = screen.getByRole('dialog', { name: 'Delete adventure' })
+        expect(within(dialog).getByText('Delete "The Last Watch"? This cannot be undone.')).toBeInTheDocument()
+        expect(deleteTemplate).not.toHaveBeenCalled()
     })
 
     it('shows the group title in the chat delete dialog', async () => {

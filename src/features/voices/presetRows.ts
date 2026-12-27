@@ -7,6 +7,7 @@
  * What a preview plays (its language, and whether it is the voice's free
  * sample) is `previewPlan`'s, for every screen.
  */
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import type { TFunction } from 'i18next'
 import type { CatalogVoice, VoiceBadgeKey, VoiceEmotion, VoicePreset, VoiceSettingsV2 } from '@/shared'
 import { isEffectiveVoice } from '@/shared/voice'
@@ -111,7 +112,7 @@ export function presetLanguage(row: VoicePreset | null | undefined, preferredLan
 /** What a saved voice's preview auditions (`previewPlan`'s recipe): its provider, model, settings, emotion and direction. */
 export function savedVoicePreview(row: VoicePreset): PreviewVoice {
     return row.provider === 'fish_audio'
-        ? { provider: 'fish_audio', modelId: row.model_id ?? 'drama-3', settings: null, emotion: row.emotion ?? null, performance: row.performance ?? null }
+        ? { provider: 'fish_audio', modelId: row.model_id ?? STORED_FISH_MODEL, settings: null, emotion: row.emotion ?? null, performance: row.performance ?? null }
         : { provider: 'elevenlabs', settings: row.settings ?? null, emotion: row.emotion ?? null }
 }
 

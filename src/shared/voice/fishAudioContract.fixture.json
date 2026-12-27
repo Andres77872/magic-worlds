@@ -25,7 +25,7 @@
     "providers": [
       {
         "provider": "fish_audio",
-        "profile_id": "fish_drama_3",
+        "profile_id": "fish_s3_pro",
         "label": "Fish Audio",
         "surfaces": {
           "preview": {
@@ -65,6 +65,20 @@
           "narration"
         ],
         "models": [
+          {
+            "model_id": "s3-pro",
+            "label": "S3 Pro",
+            "settings": [],
+            "supports_emotion": true,
+            "supports_direction": true,
+            "supports_pronunciation": true,
+            "supports_scoped_delivery": true,
+            "surfaces": [
+              "preview",
+              "narration",
+              "admin_lab"
+            ]
+          },
           {
             "model_id": "drama-3",
             "label": "Drama 3",

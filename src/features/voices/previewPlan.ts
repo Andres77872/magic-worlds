@@ -15,6 +15,7 @@
  *   sample (free) or renders the line with the settings (counted against the
  *   day's previews, and past the free ones 1 credit).
  */
+import { DEFAULT_FISH_MODEL, STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import type { CatalogVoice, FishSpeechModel, VoiceEmotion, VoicePerformance, VoiceProvider, VoiceSettingsV2 } from '@/shared'
 import { normalizeLanguage } from '@/app/i18n/languages'
 import { acceptedLanguages } from './catalogBadges'
@@ -51,11 +52,12 @@ export function voiceSample(voice: CatalogVoice | null | undefined, language?: s
  * sample, else the primary language's. Unlike `voiceSample` there is no "first one" fallback: for any other language
  * the server renders the line.
  */
-function untunedSample(voice: CatalogVoice | null | undefined, language: string): VoiceSampleChoice | null {
+function untunedSample(voice: CatalogVoice | null | undefined, language: string, model?: FishSpeechModel): VoiceSampleChoice | null {
     if (!voice) return null
     for (const code of [baseLanguageCode(language), baseLanguageCode(voice.primary_language)]) {
         if (!code) continue
-        const sample = sampleOf(voice.languages.find(entry => baseLanguageCode(entry.language) === code && Boolean(entry.sample_url)))
+        const sample = sampleOf(voice.languages.find(entry => baseLanguageCode(entry.language) === code && Boolean(entry.sample_url)
+            && (!model || (entry.sample_model_id ?? STORED_FISH_MODEL) === model)))
         if (sample) return sample
     }
     return null
@@ -126,8 +128,9 @@ export function previewPlan({ voice, recipe = null, wanted = [], preferred = nul
         const accepted = offered ?? previewLanguages(voice)
         language = previewLanguage(candidates.find(code => accepted.includes(code)) ?? accepted[0] ?? candidates[0] ?? fallback)
     }
-    // A Fish voice with direction, or on its other model, has no recorded sample of what is being auditioned.
-    const directed = recipe?.provider === 'fish_audio' && (Boolean(recipe.performance) || (recipe.modelId ?? 'drama-3') !== 'drama-3')
-    const sample = !directed && isUntuned(recipe?.settings, recipe?.emotion) ? untunedSample(voice, language) : null
+    // A free sample must match the exact voice, language and Fish model being auditioned.
+    const model = recipe?.provider === 'fish_audio' ? recipe.modelId ?? DEFAULT_FISH_MODEL : undefined
+    const sample = !recipe?.performance && isUntuned(recipe?.settings, recipe?.emotion)
+        ? untunedSample(voice, language, model) : null
     return { language, sample, free: sample !== null }
 }

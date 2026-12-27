@@ -1,10 +1,10 @@
 /**
- * HoverCard — one open card: resolves its record (library first, then one
- * cached request), loads the portrait only now, follows its link while
+ * HoverCard — resolves a local snapshot or a library record, loads the
+ * portrait only now, follows its link while
  * transient, and tears off into a free-floating card once dragged (pointer
  * past a small threshold, or arrow keys on the handle).
  */
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { CardPreview } from '@/features/cards/cardPreview'
@@ -22,7 +22,7 @@ import {
     type HoverNameIndex,
 } from './hoverCardModel'
 import { placeHoverCard } from './hoverCardPlacement'
-import { HoverCardLink } from './HoverCardLink'
+import { HoverCardButton, HoverCardLink } from './HoverCardLink'
 import { HoverCardView, type HoverCardData, type HoverCardFocusState } from './HoverCardView'
 
 export interface HoverCardFocusApi {
@@ -33,13 +33,25 @@ export interface HoverCardFocusApi {
     canFocus: (ref: HoverCardRef) => boolean
 }
 
+interface LibrarySource {
+    library: KnowledgeLibrary
+    focus: HoverCardFocusApi
+    onToggleFocus: (ref: HoverCardRef) => void
+}
+
+/** These are private identities, never candidates for a library/network fallback. */
+export interface LocalHoverSource {
+    resolve: (ref: HoverCardRef) => HoverCardModel | null
+    renderActions: (ref: HoverCardRef, dismiss: () => void) => ReactNode
+}
+
+export type HoverCardSource = LibrarySource | LocalHoverSource
+
 interface HoverCardProps {
     entry: HoverCardEntry
     controller: HoverCardController
-    library: KnowledgeLibrary
+    source: HoverCardSource
     nameIndex: HoverNameIndex
-    focus: HoverCardFocusApi
-    onToggleFocus: (ref: HoverCardRef) => void
     onView: (ref: HoverCardRef) => void
 }
 
@@ -58,16 +70,17 @@ function initialRemote(ref: HoverCardRef, workspaceId: string | null): RemoteSta
 }
 
 /**
- * The library record when it is there (no request); otherwise one cached fetch
- * by id. `retry` asks again after a failed request (failures are not cached).
+ * Only the Library can fall back to a cached fetch. A local snapshot
+ * remains private even when the source was deleted or its ID was reused.
  */
-function useHoverCardData(ref: HoverCardRef, library: KnowledgeLibrary, t: TFunction): { data: HoverCardData; retry: () => void } {
-    const local = useMemo(() => hoverCardFromLibrary(library, ref, t), [library, ref, t])
+function useHoverCardData(ref: HoverCardRef, source: HoverCardSource, t: TFunction): { data: HoverCardData; retry: () => void } {
+    const local = useMemo(() => 'resolve' in source ? source.resolve(ref) : hoverCardFromLibrary(source.library, ref, t), [source, ref, t])
     // Lorebooks have no preview endpoint: outside the library they are simply gone.
-    const remote = !local && ref.kind !== 'lorebook'
+    const remote = 'library' in source && !local && ref.kind !== 'lorebook'
     // Workspace R1: a record outside the library is read in the committed workspace
     // (optional context: stories render hover cards without one).
-    const workspaceId = useContext(WorkspaceContext)?.selectedWorkspaceId ?? null
+    const workspace = useContext(WorkspaceContext)
+    const workspaceId = remote ? workspace?.selectedWorkspaceId ?? null : null
     const [state, setState] = useState<RemoteState>(() => initialRemote(ref, workspaceId))
     const [stateWorkspaceId, setStateWorkspaceId] = useState(workspaceId)
     if (stateWorkspaceId !== workspaceId) {
@@ -110,11 +123,11 @@ function focusStateFor(model: HoverCardModel | null, focus: HoverCardFocusApi, t
     return { inFocus, blockedReason }
 }
 
-export function HoverCard({ entry, controller, library, nameIndex, focus, onToggleFocus, onView }: HoverCardProps) {
+export function HoverCard({ entry, controller, source, nameIndex, onView }: HoverCardProps) {
     const { t } = useTranslation()
     const { ref: dragRef, position, style, dragHandleProps } = useDraggable({ viewportPadding: 8, defaultSize: CARD_SIZE })
     const pressRef = useRef<{ x: number; y: number } | null>(null)
-    const { data, retry } = useHoverCardData(entry.ref, library, t)
+    const { data, retry } = useHoverCardData(entry.ref, source, t)
     const model = data.status === 'ready' ? data.model : null
     const media = useHoverMedia(model?.imageUrl)
     const panelRef = dragRef as RefObject<HTMLDivElement | null>
@@ -125,11 +138,14 @@ export function HoverCard({ entry, controller, library, nameIndex, focus, onTogg
     useLayoutEffect(() => {
         const panel = panelRef.current
         if (!anchored || !panel || !anchor) return
+        const list = anchor.closest('[role="listbox"]')
+        const host = list ?? anchor.closest(`[${HOVER_CARD_ATTR}]`)
         const place = () => {
             if (!anchor.isConnected) return
-            const host = anchor.closest(`[${HOVER_CARD_ATTR}]`)
+            // Keep all the choices accessible when previewing an autocomplete
+            // option. On a narrow viewport flip above/below the entire list.
             const { left, top } = placeHoverCard({
-                anchor: anchor.getBoundingClientRect(),
+                anchor: (list ?? anchor).getBoundingClientRect(),
                 host: host ? host.getBoundingClientRect() : null,
                 size: { width: panel.offsetWidth || CARD_SIZE.width, height: panel.offsetHeight || CARD_SIZE.height },
                 viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -142,6 +158,7 @@ export function HoverCard({ entry, controller, library, nameIndex, focus, onTogg
         window.addEventListener('resize', place)
         const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
         observer?.observe(panel)
+        if (list) observer?.observe(list)
         return () => {
             window.removeEventListener('scroll', place, true)
             window.removeEventListener('resize', place)
@@ -178,7 +195,8 @@ export function HoverCard({ entry, controller, library, nameIndex, focus, onTogg
 
     // The deepest card of the chain shows plain text; a torn card starts a new chain.
     const canNest = entry.torn || entry.depth < HOVER_MAX_DEPTH - 1
-    const focusState = focusStateFor(model, focus, t)
+    const focusState = 'library' in source ? focusStateFor(model, source.focus, t) : null
+    const dismiss = () => controller.dismissTransient()
 
     return (
         <HoverCardView
@@ -193,21 +211,26 @@ export function HoverCard({ entry, controller, library, nameIndex, focus, onTogg
             torn={entry.torn}
             focus={focusState}
             nameIndex={canNest ? nameIndex : null}
-            renderLink={(ref, text, key) => (
+            renderLink={(ref, text, key) => 'resolve' in source ? (
+                <HoverCardButton key={key} target={ref} onActivate={onView} className={NESTED_LINK_CLASS}>
+                    {text}
+                </HoverCardButton>
+            ) : (
                 <HoverCardLink key={key} href={focusLink(ref)} showIcon={false} onActivate={onView} className={NESTED_LINK_CLASS}>
                     {text}
                 </HoverCardLink>
             )}
             handleProps={handleProps}
             onClose={() => controller.closeTorn(uid)}
-            onToggleFocus={model ? () => onToggleFocus(model.ref) : undefined}
-            onView={model ? () => {
-                controller.dismissTransient()
+            actions={model && 'resolve' in source && source.renderActions(model.ref, dismiss)}
+            onToggleFocus={model && 'library' in source ? () => source.onToggleFocus(model.ref) : undefined}
+            onView={model && 'library' in source ? () => {
+                dismiss()
                 onView(model.ref)
             } : undefined}
             // Only the reader's own records have an editor to open.
-            editorHref={model?.inLibrary ? hoverCardEditorHref(model.ref) : null}
-            onOpenEditor={() => controller.dismissTransient()}
+            editorHref={'library' in source && model?.inLibrary ? hoverCardEditorHref(model.ref) : null}
+            onOpenEditor={dismiss}
             onRetry={retry}
             style={style}
             className={cx('fixed left-[-9999px] top-0', entry.torn ? 'z-[47]' : 'z-[48]')}

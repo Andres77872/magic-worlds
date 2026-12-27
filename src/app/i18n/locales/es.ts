@@ -44,6 +44,7 @@ import { novelCodexLibrary } from './novelCodexLibrary'
 import { novelReferences } from './novelReferences'
 import { novelBlocks } from './novelBlocks'
 import { novelTyping } from './novelTyping'
+import { novelWriting } from './novelWriting'
 import { novelCopy } from './novelCopy'
 import { novelCreation } from './novelCreation'
 import { novelTemplates } from './novelTemplates'
@@ -3095,6 +3096,7 @@ export const es = {
                     loadFailed: 'No se pudieron cargar los lorebooks',
                 },
             },
+            novelWriting: novelWriting.es,
             novelGallery: {
                 header: {
                     eyebrow: 'Tu biblioteca',
@@ -6509,16 +6511,26 @@ export const es = {
                     checkFailed: 'No se pudo verificar la escena guardada. Tus cambios siguen intactos. Vuelve a aceptar la sugerencia cuando se guarde la escena.',
                 },
                 beat: {
-                    title: 'Beat',
+                    title: 'AI Beat',
+                    again: 'Nuevo borrador',
+                    newHint: 'Proponer otro pasaje aquí y conservar el texto actual',
+                    insert: 'Insertar aquí',
+                    replace: 'Reemplazar selección',
+                    retry: 'Otra versión',
+                    discard: 'Descartar',
+                    addStep: 'Añadir un paso de esta escena',
+                    hideAll: 'Ocultar beats',
+                    tooLong: 'La instrucción supera el espacio disponible para este beat.',
+                    checkInput: 'Comprueba la instrucción y el pasaje seleccionado antes de continuar.',
                     placeholder: 'Dile a la IA qué pasa a continuación…',
                     placeholderSelection: 'Dile a la IA qué hacer con este pasaje…',
                     after: 'después de “{{text}}”',
                     atStart: 'al principio del capítulo',
                     onSelection: 'sobre el pasaje seleccionado',
                     nodeLabel: 'Beat',
-                    nodeRemove: 'Quitar esta nota de beat',
-                    nodeExpand: 'Mostrar lo que se envió a la IA',
-                    nodeCollapse: 'Ocultar detalles del beat',
+                    nodeRemove: 'Quitar el beat y conservar la prosa',
+                    nodeExpand: 'Mostrar beat',
+                    nodeCollapse: 'Ocultar beat',
                     nodeTarget: 'Aplicado a',
                     nodeTargetCursor: 'Continuó desde el cursor',
                     nodeTargetSelection: 'Reescribió un pasaje seleccionado',
@@ -6529,13 +6541,13 @@ export const es = {
                     short: 'Corto',
                     medium: 'Medio',
                     long: 'Largo',
-                    shortHint: 'un párrafo aproximadamente',
-                    mediumHint: 'dos o tres párrafos',
-                    longHint: 'una escena completa',
-                    context_one: 'Contexto: {{count}} entrada del codex · este capítulo',
-                    context_other: 'Contexto: {{count}} entradas del codex · este capítulo',
+                    shortHint: '1 párrafo',
+                    mediumHint: '2–3 párrafos',
+                    longHint: 'Escena completa',
+                    context_one: '{{count}} entrada activa del Codex',
+                    context_other: '{{count}} entradas activas del Codex',
                     cancel: 'Cancelar',
-                    write: 'Escribir',
+                    write: 'Generar',
                 },
                 critique: {
                     eyebrow: 'Estudio de historias',
@@ -6569,9 +6581,9 @@ export const es = {
                     removeMessage: '¿Quitar "{{label}}" del codex de esta novela? Tu manuscrito no se toca.',
                     remove: 'Quitar',
                     context: {
-                        title: 'Enviado a la IA',
+                        title: 'Entradas activas',
                         count: '{{enabled}}/{{total}}',
-                        tokens: '~{{tokens}} tokens',
+                        tokens: 'Última generación · ~{{tokens}} tokens',
                         scenes_one:'{{count}} escena',scenes_other:'{{count}} escenas',
                         chapters_one: '{{count}} capítulo',
                         chapters_other: '{{count}} capítulos',

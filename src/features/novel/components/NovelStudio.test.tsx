@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/app/hooks', () => ({
     useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
     useNavigation: () => ({
+        replaceHash: vi.fn(),
         setPage: mocks.setPage,
         registerNavigationInterceptor: (interceptor: (proceed: () => void) => boolean) => {
             mocks.interceptors.add(interceptor)
@@ -61,7 +62,8 @@ vi.mock('@/features/codex', () => ({
         return null
     },
 }))
-vi.mock('@/ui/primitives', () => ({
+vi.mock('@/ui/primitives', async original => ({
+    ...await original<typeof import('@/ui/primitives')>(),
     Modal: () => null,
     Field: () => null, Select: () => null,
     Button: ({ children, onClick, disabled, 'aria-label': label }: { children: ReactNode; onClick?: () => void; disabled?: boolean; 'aria-label'?: string }) => <button type="button" onClick={onClick} disabled={disabled} aria-label={label}>{children}</button>,
@@ -72,10 +74,10 @@ vi.mock('@/ui/primitives', () => ({
     cx: (...values: unknown[]) => values.filter(Boolean).join(' '),
 }))
 vi.mock('../editor/NovelEditor', () => ({
-    NovelEditor: (props: { onGenerate: typeof mocks.editor.onGenerate }) => {
+    NovelEditor: (props: { heading?:ReactNode; onGenerate: typeof mocks.editor.onGenerate }) => {
         mocks.editor.onGenerate = props.onGenerate
         mocks.editor.props = props
-        return null
+        return props.heading??null
     },
 }))
 vi.mock('../hooks/useAssistantContextSource',()=>({useAssistantContextSource:()=>mocks.assistantSource}))
@@ -182,7 +184,7 @@ describe('NovelStudio word goal persistence', () => {
             setCodexScope: vi.fn(),
             typewriter: false,
             toggleTypewriter: vi.fn(),
-            historyOpen: false,
+            historyOpen: true,
             setHistoryOpen: vi.fn(),
         })
         mocks.useWordGoal.mockReturnValue({ goal: 1800, setGoal: mocks.setGoal })
@@ -484,10 +486,10 @@ describe('NovelStudio word goal persistence', () => {
         await waitFor(()=>expect(toggle).toHaveBeenCalledOnce())
     })
 
-    it('stacks no toolbar rows above the manuscript: their actions reach the header instead',()=>{
+    it('keeps new scene beside the title and book actions in the header',()=>{
         render(<NovelStudio/>)
         expect(screen.queryByRole('button',{name:'Recover private versions'})).not.toBeInTheDocument()
-        expect(screen.queryByRole('button',{name:'Add scene'})).not.toBeInTheDocument()
+        expect(screen.getByRole('button',{name:'Add scene'})).toBeEnabled()
         expect(typeof mocks.headerProps.onOpenRevisions).toBe('function')
         expect(typeof mocks.headerProps.onToggleOutline).toBe('function')
         expect(typeof mocks.headerProps.onEditDetails).toBe('function')

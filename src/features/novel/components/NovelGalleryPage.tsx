@@ -1,17 +1,16 @@
-/**
- * NovelGalleryPage — full-page, server-searched library of the user's novels.
- * A structural twin of the card GalleryPage: masthead search (debounced
- * server query over title/description/chapter text), skip/limit infinite
- * scroll, image-forward GalleryCard grid, and DataProvider-backed actions.
- *
- * Workspace R1: lists the committed workspace's stories. A committed switch
- * remounts the view — list from offset 0, closed dialogs, cleared search — and
- * an open/create that completes after the switch does not navigate. While that
- * workspace is archived the library is read-only: novels open, read and search
- * as usual, while New and Delete are disabled (the app shell's archived banner
- * says why; a blocked attempt repeats it).
- */
-
+/** Workspace-scoped shelf. Keep the same card actions, pagination, search,
+ * retained writes and recovery as the other galleries. The most recently
+ * changed book can be resumed directly from its saved scene. */
+import { useEffect } from 'react'
+import { Archive, ArchiveRestore, ArrowRight, Feather } from 'lucide-react'
+import { featureArt } from '@/assets/marketing'
+import { initialStudioScene } from '@/shared/storyStudioSelection'
+import { useWorkspaceStorageScope } from '@/app/hooks/useWorkspace'
+import { workspaceStorageKey } from '@/shared/workspaceStorage'
+import { readStudioSelection } from '../hooks/useStudioView'
+import { DeviceCopies } from './NovelDeviceLibrary'
+import { AuthenticatedImage } from '@/ui/primitives'
+import { CardOptions } from '@/ui/components'
 import { AskAssistantButton } from '@/features/appAssistant/components/AskAssistantButton'
 import { useMemo, useState,useRef,useLayoutEffect, type ReactNode } from 'react'
 import { BookOpenText, Copy, FileUp, Loader2, Plus, Search, Trash2, X } from 'lucide-react'
@@ -62,7 +61,7 @@ function NovelGalleryScope(){
 }
 function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boolean;setTrashed:(value:boolean)=>void;filters:StoryLibraryFilters;setFilters:(value:StoryLibraryFilters)=>void}) {
     const { t } = useTranslation()
-    const { api,capture,isCurrent:workspaceCurrent }=useWorkspace()
+    const { api,selectedWorkspace,capture,isCurrent:workspaceCurrent }=useWorkspace()
     const mounted=useRef(true)
     useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
     const isCurrent=(scope:Parameters<typeof workspaceCurrent>[0])=>mounted.current&&workspaceCurrent(scope)
@@ -172,11 +171,17 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
         }
     }
 
-    const restoreNovel=async(item:NovelGalleryItem)=>{
+    const [pendingArchive,setPendingArchive]=useState<NovelGalleryItem|null>(null)
+    const changeState=async(item:NovelGalleryItem,action:'restore'|'archive'='restore')=>{
+        setPendingArchive(null)
         if(readOnly)return
         const owner=capture()
         setDeletingId(item.id)
-        try{await storyLifecycle(item.id,'restore');if(isCurrent(owner))gallery.removeItem(item.id)}
+        try{await storyLifecycle(item.id,action)
+            if(isCurrent(owner)) {
+                if(trashed) gallery.removeItem(item.id)
+                else gallery.refresh()
+            }}
         catch{if(isCurrent(owner))setActionNotice({tone:'error',title:t('novelEditor.structure.failed')})}
         finally{if(isCurrent(owner))setDeletingId(null)}
     }
@@ -191,11 +196,17 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
             type:'custom',icon:<Icon icon={Copy} size={15}/>,label:t('novelEditor.copyNovel.title'),
             onClick:()=>requireWritable(()=>setCopySource({id:item.id,title:item.title})),disabled:readOnly||copies.hasPending(item.id)||erases.hasPending(item.id),
         },
+        ...(!trashed?[{
+            type:'custom' as const,icon:<Icon icon={item.source.status==='archived'?ArchiveRestore:Archive} size={15}/>,
+            label:t('novelWriting.library.'+(item.source.status==='archived'?'restore':'archive')),
+            onClick:()=>requireWritable(()=>{if(item.source.status==='archived')void changeState(item);else setPendingArchive(item)}),
+            disabled:readOnly||erases.hasPending(item.id)||copies.hasPending(item.id)||!!pendingStoryLifecycle?.some(row=>row.storyId===item.id),
+        }]:[]),
         {
             type: 'custom',
             icon: <Icon icon={Trash2} size={15} />,
             label: trashed?t('novelEditor.structure.restore'):t('novelEditor.structure.trash'),
-            onClick: () => requireWritable(() => {if(trashed)void restoreNovel(item);else setPendingDelete(item)}),
+            onClick: () => requireWritable(() => {if(trashed)void changeState(item);else setPendingDelete(item)}),
             disabled: readOnly||erases.hasPending(item.id),
             danger: !trashed,
         },
@@ -206,10 +217,15 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
         }]:[]),
     ]
 
+    const l=(key:string)=>t('novelWriting.library.'+key)
     const hasQuery = gallery.query.trim().length > 0
     const hasFilters=Object.keys(filters).length>0
     const searchLabel=filters.searchIn&&filters.searchIn!=='all'?t('novelEditor.library.search.'+filters.searchIn):galleryConfig.searchPlaceholder
 
+    const books=gallery.items.filter(item=>!erases.isErased(item.id))
+    const lead=!trashed&&!hasQuery&&!hasFilters&&!gallery.loading&&!gallery.error ?
+        books.find(item=>item.source.status!=='archived') : undefined
+    const others=books.filter(item=>item!==lead)
     const emptyAction: ReactNode = hasQuery||hasFilters ? (
         <Button variant="secondary" size="sm" onClick={() => {gallery.setQuery('');setFilters({})}}>
             {hasFilters?t('novelEditor.library.reset'):t('novelGallery.actions.clearSearch')}
@@ -227,13 +243,14 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
     )
 
     return (
-        <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-5 py-8 sm:px-8 sm:py-10">
+        <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 px-4 pb-20 pt-6 sm:px-8 lg:pt-10">
             <PageHeader
-                eyebrow={galleryConfig.eyebrow}
+                eyebrow={selectedWorkspace?.name??galleryConfig.eyebrow}
                 title={galleryConfig.title}
                 size="lg"
                 actions={
                     <div className="flex flex-wrap items-center gap-3">
+                        <DeviceCopies/>
                         <AskAssistantButton />
                         <Button
                             variant="secondary"
@@ -257,7 +274,9 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                 }
             />
 
-            {/* The same toolbar every gallery has: what is shown on the left, the search on the right. */}
+            {lead&&<ResumeBook lead={lead} disabled={!!openingId||deletingId===lead.id} readOnly={readOnly}
+                optionsFor={optionsFor} onOpen={()=>openNovel(lead)}/>}
+
             <div className="flex flex-wrap items-center gap-3 border-b border-line-faint pb-5">
                 <Select className="w-full sm:w-44" aria-label={t('novelEditor.structure.libraryView')} value={trashed?'trash':'library'} onChange={(value)=>setTrashed(value==='trash')} options={[
                     {value:'library',label:t('novelEditor.structure.library')},{value:'trash',label:t('novelEditor.library.trash')},
@@ -304,7 +323,7 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
             </div>
 
             <NovelPendingLifecycle readOnly={readOnly} onResolved={gallery.refresh}/>
-            <NovelPendingCreations onResolved={gallery.refresh}/>
+            {!createOpen&&<NovelPendingCreations onResolved={gallery.refresh}/>}
             <NovelPendingCopies copies={copies} onResolved={gallery.refresh}/>
             <NovelPendingErases key={erases.scopeKey} erases={erases} onResolved={eraseResolved}/>
             {gallery.error && (
@@ -329,8 +348,8 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
             />
 
             {retainedLifecycle.failed && <Callout tone="warning" role="status">{t('novelEditor.deviceCache.lifecycleRetentionFailed')}</Callout>}
-            {(!gallery.error || gallery.items.length > 0) && <CardGrid
-                items={gallery.items.filter((item)=>!erases.isErased(item.id))}
+            {(!gallery.error || books.length > 0) && (!lead||others.length>0||gallery.hasMore) && <CardGrid
+                items={others}
                 layout={cardGridLayout(layoutView)}
                 density={cardGridDensity(layoutView)}
                 getItemKey={(item) => item.id}
@@ -353,7 +372,7 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                         id={item.id}
                         view={galleryCardView(layoutView)}
                         title={item.title}
-                        badge={item.badge}
+                        badge={item.source.source.kind==='blank'?t('novelEditor.structure.statuses.'+item.source.status):item.badge}
                         tags={item.tags}
                         imageUrl={item.imageUrl}
                         deleting={deletingId === item.id}
@@ -364,6 +383,9 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
                 )}
             />}
 
+            <ConfirmDialog visible={!!pendingArchive&&!readOnly}
+                title={l('archive')} message={t('novelWriting.library.confirmArchive',{title:pendingArchive?.title})}
+                confirmLabel={l('archive')} onConfirm={()=>{if(pendingArchive)void changeState(pendingArchive,'archive')}} onCancel={()=>setPendingArchive(null)}/>
             <ConfirmDialog
                 visible={pendingDelete !== null && !readOnly}
                 title={t('novelEditor.structure.trash')}
@@ -390,4 +412,68 @@ function NovelGalleryView({trashed,setTrashed,filters,setFilters}:{trashed:boole
             {copySource&&!readOnly&&<NovelCopyModal key={copySource.id} source={copySource} copies={copies} onClose={()=>setCopySource(null)} onCopied={gallery.refresh}/>}
         </div>
     )
+}
+
+function ResumeBook({lead,disabled,readOnly,onOpen,optionsFor}:{
+    lead:NovelGalleryItem
+    disabled:boolean
+    readOnly:boolean
+    onOpen:()=>void
+    optionsFor:(item:NovelGalleryItem)=>CardOption[]
+}) {
+    const {t}=useTranslation()
+    const l=(key:string)=>t('novelWriting.library.'+key)
+    return (
+    <section className="relative isolate overflow-hidden rounded-xl border border-line bg-ink-900">
+        {lead.imageUrl?
+            <AuthenticatedImage src={lead.imageUrl} alt={lead.source.details.coverAlt??''}
+                className="absolute inset-y-0 right-0 -z-20 h-full w-2/3 object-cover opacity-85"/>:
+            <img src={featureArt.novel} alt="" className="absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-center opacity-55 sm:w-2/3 sm:opacity-95"/>}
+        <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-r from-ink-900 via-ink-900/90 to-ink-900/10 sm:via-ink-900/75"/>
+        <div className="flex min-h-60 max-w-2xl flex-col items-start justify-center gap-3 p-6 sm:min-h-72 sm:p-10">
+            <div className="flex items-center gap-2 font-ui text-label font-semibold text-ember-300">
+                <Icon icon={Feather} size={16}/>{l('recent')}
+            </div>
+            <h2 className="max-w-full text-balance font-display text-h1 font-semibold leading-tight text-fg [overflow-wrap:anywhere]">
+                <button type="button" disabled={disabled} className="text-left enabled:cursor-pointer enabled:hover:text-ember-300" onClick={onOpen} data-testid="gallery-card">{lead.title}</button>
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
+                {lead.source.source.kind!=='blank'&&<span>{lead.badge}</span>}
+                {lead.tags.map(tag=><span key={tag}>{tag}</span>)}
+            </div>
+            <ResumeScene key={lead.id} id={lead.id}/>
+            <div className="mt-3 flex items-center gap-3">
+                <Button variant="secondary" iconRight={<Icon icon={ArrowRight} size={16}/>} disabled={disabled} onClick={onOpen}>
+                    {l(readOnly?'open':'resume')}
+                </Button>
+                <CardOptions options={optionsFor(lead)} aria-label={t('galleryCard.actions',{title:lead.title})}/>
+            </div>
+        </div>
+    </section>
+    )
+}
+
+/** Resume from the same scene that DataProvider will open. The list endpoint
+ * is metadata-only. Request a single verified excerpt for this book. */
+function ResumeScene({id}:{id:string}) {
+    const {api}=useWorkspace()
+    const scope=useWorkspaceStorageScope()
+    const [sample,setSample]=useState<{title:string;text:string}>()
+    useEffect(()=>{
+        if (!api||!scope) return
+        const signal=new AbortController()
+        const key=workspaceStorageKey('magic-worlds:novel-view:v1:'+id,scope)
+        const load=async()=>{
+            const index=await api.getStoryStudioIndex(id,{signal:signal.signal})
+            const scene=initialStudioScene(index,readStudioSelection(key))
+            if (!scene||signal.signal.aborted) return
+            const page=await api.getStoryStudioExcerpts(index,[scene],{signal:signal.signal})
+            if (!signal.signal.aborted) setSample({title:scene.title,text:page.items.find(item=>item.sceneId===scene.id)?.text??''})
+        }
+        void load().catch(()=>{ /* A preview is optional, opening always rechecks the saved book. */ })
+        return ()=>signal.abort()
+    },[id,scope,api])
+    return sample ? <p className="line-clamp-2 max-w-prose font-narrative text-body text-parchment-100 [overflow-wrap:anywhere]">
+        <span className="italic text-fg-muted">{sample.title}</span>{sample.text&&' — '+sample.text}
+    </p>:null
 }
