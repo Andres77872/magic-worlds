@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, BookText, FileText, FileType, Hash, MessageSquareText, Palette, Printer, Sparkles } from 'lucide-react'
+import { MAX_GLOSSARY_TERMS } from '@/infrastructure/api/storyExportContract'
 import { ApiError } from '@/infrastructure/api'
 import type { StoryExportDocument, StoryExportFormat, StoryExportGlossaryCandidate, StoryExportManifest, StoryExportOptions, StoryExportPdfLayout } from '@/shared/types/storyExport.types'
 import { Button, Callout, Field, Icon, Modal, SegmentedControl, Select, SwitchRow } from '@/ui/primitives'
@@ -102,6 +103,11 @@ export function NovelExportDialog({ open, onClose, source, savedVersion }: Props
         if (!on) choose({ glossary: [] })
     }
     const pick = (refs: string[]) => choose({ glossary: refs })
+    const chosen = new Set(options.glossary)
+    const available = candidates.state === 'ready' ? candidates.items : []
+    const additions = available.filter(item => !chosen.has(item.refId))
+        .slice(0, Math.max(0, MAX_GLOSSARY_TERMS - chosen.size))
+    const limited = available.length > MAX_GLOSSARY_TERMS
     const chooseFormat = (format: StoryExportFormat) => choose({ format, pdf: format === 'pdf' ? layout : null })
     const chooseDocument = (document: StoryExportDocument) => choose({ document, resolvedNotes: document === 'review_notes' && options.resolvedNotes })
     const arrange = (change: Partial<StoryExportPdfLayout>) => { const next = { ...layout, ...change }; setLayout(next); choose({ pdf: next }) }
@@ -168,14 +174,20 @@ export function NovelExportDialog({ open, onClose, source, savedVersion }: Props
                     <Button size="sm" variant="secondary" className="mt-2" onClick={() => setCandidates({ state: 'loading' })}>{text('retry')}</Button></Callout>}
                 {glossaryOn && candidates.state === 'ready' && (candidates.items.length === 0 ? <p className="text-caption text-parchment-300">{text('glossary.none')}</p> : <>
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-caption text-parchment-300">{text('glossary.chosen', { count: options.glossary.length, total: candidates.items.length })}</span>
-                        <Button size="sm" variant="ghost" onClick={() => pick(candidates.items.slice(0, 200).map((item) => item.refId))}>{text('glossary.all')}</Button>
+                        <span role="status" className="text-caption text-parchment-300">{text('glossary.chosen', { count: chosen.size, total: available.length })}</span>
+                        <Button size="sm" variant="ghost" disabled={!additions.length}
+                            onClick={() => pick([...options.glossary, ...additions.map(item => item.refId)])}>
+                            {limited ? text(additions.length ? 'glossary.addNext' : 'glossary.full', { count: additions.length }) : text('glossary.all')}
+                        </Button>
                         <Button size="sm" variant="ghost" disabled={!options.glossary.length} onClick={() => pick([])}>{text('glossary.clear')}</Button>
                     </div>
+                    {limited && <p className="text-caption text-fg-muted">
+                        {text('glossary.limit', { limit: MAX_GLOSSARY_TERMS })}
+                    </p>}
                     <ul className="max-h-60 space-y-1 overflow-y-auto pr-1" aria-label={text('glossary.entries')}>
                         {candidates.items.map((item) => <li key={item.refId}><label className="flex items-start gap-2 text-caption text-parchment-200">
-                            <input type="checkbox" className="mt-1 shrink-0" checked={options.glossary.includes(item.refId)}
-                                disabled={!options.glossary.includes(item.refId) && options.glossary.length >= 200}
+                            <input type="checkbox" className="mt-1 shrink-0" checked={chosen.has(item.refId)}
+                                disabled={!chosen.has(item.refId) && chosen.size >= MAX_GLOSSARY_TERMS}
                                 onChange={(event) => pick(event.target.checked ? [...options.glossary, item.refId] : options.glossary.filter((ref) => ref !== item.refId))} />
                             <span><span className="font-semibold text-parchment-100">{item.term}</span>{item.definition && <span className="block line-clamp-2 text-parchment-400">{item.definition}</span>}</span>
                         </label></li>)}

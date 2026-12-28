@@ -3,9 +3,38 @@
 
 import type { MarkdownParseHelpers, MarkdownToken } from '@tiptap/core'
 import Mention from '@tiptap/extension-mention'
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
 import type { EditorCodexEntry } from '../types'
 
 export const CODEX_MENTION_NAME = 'codexMention'
+
+/** A reference ID belongs to a novel, not the library card it came from.
+ * Keep the visible label and inline marks when the destination cannot resolve it.
+ * Matching by label would silently choose between homonyms. */
+export function resolvePastedMentions(slice: Slice, entries: EditorCodexEntry[], doc: PMNode) {
+    const known = new Set(entries.map(entry => entry.id))
+    if (!entries.length) {
+        // Device drafts can open without a catalog. Preserve their own known mentions.
+        doc.descendants(node => {
+            if (node.type.name === CODEX_MENTION_NAME) known.add(node.attrs.id)
+        })
+    }
+    let unresolved = 0
+    function resolve(fragment: Fragment): Fragment {
+        const nodes: PMNode[] = []
+        fragment.forEach(node => {
+            if (node.type.name === CODEX_MENTION_NAME && !known.has(node.attrs.id)) {
+                unresolved++
+                nodes.push(node.type.schema.text(`@${node.attrs.label ?? node.attrs.id ?? ''}`, node.marks))
+            } else {
+                nodes.push(node.isLeaf ? node : node.copy(resolve(node.content)))
+            }
+        })
+        return Fragment.fromArray(nodes)
+    }
+    const content = resolve(slice.content)
+    return { slice: unresolved ? new Slice(content, slice.openStart, slice.openEnd) : slice, unresolved }
+}
 
 type CodexMentionToken = MarkdownToken & {
     entryId: string

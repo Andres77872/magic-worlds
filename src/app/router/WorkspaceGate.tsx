@@ -4,17 +4,19 @@
  * unsaved content stays until the user chooses Reload.
  */
 import { useState } from 'react'
-import { CloudOff, RefreshCw } from 'lucide-react'
+import { CloudOff, HardDrive, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button, Card, Icon, Modal } from '@/ui/primitives'
 
 interface WorkspaceUnavailableGateProps {
     /** Re-runs the handshake; the gate also retries on the health-poll cadence. */
     onRetry: () => Promise<void> | void
+    offline?: boolean
+    onOpenCopies?: () => void
 }
 
-/** "Your library is unavailable while the service is updating" — never an empty library. */
-export function WorkspaceUnavailableGate({ onRetry }: WorkspaceUnavailableGateProps) {
+/** A browser without a connection cannot establish the state of the service. */
+export function WorkspaceUnavailableGate({ onRetry, offline, onOpenCopies }: WorkspaceUnavailableGateProps) {
     const { t } = useTranslation()
     const [retrying, setRetrying] = useState(false)
 
@@ -37,11 +39,16 @@ export function WorkspaceUnavailableGate({ onRetry }: WorkspaceUnavailableGatePr
                         <Icon icon={CloudOff} size={24} />
                     </span>
                     <div>
-                        <h2 className="font-display text-h3 text-parchment-50">{t('workspaces.unavailable.title')}</h2>
-                        <p className="mt-2 font-ui text-sm text-parchment-300">{t('workspaces.unavailable.body')}</p>
+                        <h2 className="font-display text-h3 text-parchment-50">{t(offline ? 'workspaces.unavailable.offlineTitle' : 'workspaces.unavailable.title')}</h2>
+                        <p className="mt-2 font-ui text-sm text-parchment-300">{t(offline ? 'workspaces.unavailable.offlineBody' : 'workspaces.unavailable.body')}</p>
                     </div>
+                    {onOpenCopies && (
+                        <Button variant="primary" iconLeft={<HardDrive size={16} />} onClick={onOpenCopies}>
+                            {t('novelEditor.deviceCache.entry')}
+                        </Button>
+                    )}
                     <Button
-                        variant="primary"
+                        variant={onOpenCopies ? 'secondary' : 'primary'}
                         iconLeft={<RefreshCw size={15} strokeWidth={1.75} />}
                         onClick={() => void retry()}
                         disabled={retrying}

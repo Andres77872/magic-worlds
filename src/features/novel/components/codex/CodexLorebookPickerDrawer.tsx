@@ -1,3 +1,4 @@
+import { CODEX_ADD_BATCH } from '../../persistence/codexJournal'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * CodexLorebookPickerDrawer — two-step lorebook cloning: search lorebooks
@@ -37,10 +38,10 @@ interface CodexLorebookPickerDrawerProps {
     /** Entry ids already cloned into the codex. */
     existingEntryIds: Set<string>
     onClose: () => void
-    onClone: (lorebook: Lorebook, entryIds: string[]) => Promise<void>
+    onClone: (lorebook: Lorebook, entryIds: string[], onAdded?: (ids: string[]) => void) => Promise<void>
 }
 
-export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = false, existingEntryIds, onClose, onClone }: CodexLorebookPickerDrawerProps) {
+export function CodexLorebookPickerDrawer({ open, workspaceId, busy: writing, readOnly = false, existingEntryIds, onClose, onClone }: CodexLorebookPickerDrawerProps) {
     const featureFlagGeneration = useFeatureFlags().generation
     const { t } = useTranslation()
     const api = useScopedApi(workspaceId)
@@ -51,6 +52,8 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
     const [error, setError] = useState<string | null>(null)
     const [picked, setPicked] = useState<Lorebook | null>(null)
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+    const [progress, setProgress] = useState<{ added: number; total: number } | null>(null)
+    const busy = writing || progress !== null
     const seqRef = useRef(0)
 
     useEffect(() => {
@@ -83,6 +86,8 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
         setPicked(null)
         setSelectedIds(new Set())
         setQuery('')
+        setProgress(null)
+        setError(null)
     }
 
     const close = () => {
@@ -119,25 +124,35 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
     const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
 
     const submit = async () => {
-        if (!picked) return
+        if (!picked || busy) return
         if (readOnly) {
             setError(t(ARCHIVED_WORKSPACE_MESSAGE_KEY))
             return
         }
         const scope = capture()
         setError(null)
+        const remaining = new Set([...selectedIds].filter(id => !existingEntryIds.has(id)))
+        const total = remaining.size
+        setProgress({ added: 0, total })
         try {
-            await onClone(picked, Array.from(selectedIds))
+            await onClone(picked, Array.from(remaining), ids => {
+                if (!isCurrent(scope)) return
+                for (const id of ids) remaining.delete(id)
+                setSelectedIds(new Set(remaining))
+                setProgress({ added: total - remaining.size, total })
+            })
             if (isCurrent(scope)) close()
-        } catch (cause) {
-            if (isCurrent(scope)) setError(cause instanceof Error ? cause.message : t('novelEditor.save.failed'))
+        } catch {
+            if (isCurrent(scope)) setError(t('novelEditor.lorebookPicker.interrupted', { added: total - remaining.size, total }))
+        } finally {
+            if (isCurrent(scope)) setProgress(null)
         }
     }
 
     return (
         <Drawer
             open={open}
-            onClose={close}
+            onClose={() => { if (!busy) close() }}
             eyebrow={t('novelEditor.codex.title')}
             title={picked ? picked.name : t('novelEditor.lorebookPicker.title')}
             icon={<Icon icon={BookMarked} size={18} />}
@@ -170,7 +185,10 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
                 ) : undefined
             }
         >
-            {readOnly && (
+            {progress && progress.total > CODEX_ADD_BATCH && <p role="status" className="mb-2 text-caption text-fg-muted">
+                {t('novelEditor.lorebookPicker.progress', progress)}
+            </p>}
+            {readOnly && !busy && (
                 <Callout tone="warning" role="status" icon={<Icon icon={Archive} size={16} />} className="mb-4" data-testid="codex-lorebook-archived">
                     {t(ARCHIVED_WORKSPACE_MESSAGE_KEY)}
                 </Callout>
@@ -228,11 +246,12 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
             ) : (
                 <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
-                        <IconButton label={t('novelEditor.lorebookPicker.back')} size="sm" onClick={() => setPicked(null)}>
+                        <IconButton label={t('novelEditor.lorebookPicker.back')} size="sm" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>
                             <Icon icon={ArrowLeft} size={15} />
                         </IconButton>
                         <p className="m-0 font-ui text-xs text-parchment-400">
                             {t('novelEditor.lorebookPicker.pickHint')}
+                            {!busy && selectedIds.size > CODEX_ADD_BATCH && <> {t('novelEditor.lorebookPicker.batches', { size: CODEX_ADD_BATCH })}</>}
                         </p>
                     </div>
                     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -244,7 +263,7 @@ export function CodexLorebookPickerDrawer({ open, workspaceId, busy, readOnly = 
                                     <button
                                         type="button"
                                         onClick={() => !inCodex && !readOnly && toggleEntry(entry.id)}
-                                        disabled={inCodex || readOnly}
+                                        disabled={inCodex || readOnly || busy}
                                         aria-pressed={isSelected}
                                         className={cx(
                                             'flex w-full items-start gap-2.5 rounded-md border px-3 py-2.5 text-left transition-colors',

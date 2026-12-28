@@ -7,7 +7,9 @@ const title=(value:unknown,max=255):value is string=>text(value,max)&&Boolean(va
 const key=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9._:-]{1,64}$/.test(value)
 const bytes=(value:unknown,max=1_000_000)=>{try{return new TextEncoder().encode(JSON.stringify(value)).length<=max}catch{return false}}
 function snapshot(value:unknown):boolean {
-    if(!isRecord(value)||!fields(value,['id','name','alias','description','race','type','category','source_card_id','source_lorebook_id','source_card_version_id','source_card_version_number','story_card_kind']))return false
+    if(!isRecord(value)||!fields(value,['id','name','alias','description','race','type','category','source_card_id','source_lorebook_id','source_card_version_id','source_card_version_number','story_card_kind','source_base']))return false
+    // verifyStoryReference validates the base and its state id below.
+    if(value.source_base!=null && !['adventure_template','lorebook_entry'].includes(String(value.story_card_kind)))return false
     if(['name','alias','race','type'].some((key)=>value[key]!==undefined&&value[key]!==null&&typeof value[key]!=='string'))return false
     if(['source_card_id','source_lorebook_id'].some((key)=>value[key]!==undefined&&value[key]!==null&&!title(value[key],64)))return false
     if(value.category!==undefined&&value.category!==null&&(!Array.isArray(value.category)||!value.category.every((item)=>isRecord(item)&&fields(item,['name','description','attributes'])

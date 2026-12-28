@@ -1,4 +1,5 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { chapterOrder, ordered } from '@/shared/storyStudioSelection'
 import { useTranslation } from 'react-i18next'
 import { useAuth, useData, useNavigation } from '@/app/hooks'
 import { WorkspaceContext } from '@/app/providers/workspaceContext'
@@ -30,16 +31,24 @@ export function DeviceCopies() {
     return <NovelDeviceLibrary inline/>
 }
 
-export function NovelDeviceLibrary({ showEntry = true,inline=false }: { showEntry?: boolean;inline?:boolean }) {
+export interface DeviceLibraryHandle { open: () => void }
+
+export function NovelDeviceLibrary({ ref, showEntry = true, inline = false }: {
+    ref?: Ref<DeviceLibraryHandle>
+    showEntry?: boolean
+    inline?: boolean
+}) {
     const auth = useAuth(), workspace = useContext(WorkspaceContext), data = useData(), navigation = useNavigation()
-    if (!inline && navigation.currentPage==="gallery-stories" && workspace?.status==="ready") return null
+    // Once the gallery has its own entry, hide only this launcher. An open
+    // device editor must survive the workspace handshake and keep its draft.
+    const galleryReady = navigation.currentPage === 'gallery-stories' && workspace?.status === 'ready'
     if (!auth.userHash || !auth.isAuthenticated || auth.sessionPhase !== 'authenticated') return null
     const userHash = auth.userHash, accountKey = auth.accountKey
     const current = () => {
         const live = authSession.getSnapshot()
         return live.userHash === userHash && live.accountKey === accountKey && live.sessionPhase === 'authenticated'
     }
-    return <NovelDeviceLibraryView key={accountKey} inline={inline} showEntry={showEntry} scope={deviceCacheScope(userHash)} current={current} lifecycleRetentionFailed={data.novelLifecycleStorageFailed}
+    return <NovelDeviceLibraryView ref={ref} key={accountKey} inline={inline} showEntry={showEntry && (inline || !galleryReady)} scope={deviceCacheScope(userHash)} current={current} lifecycleRetentionFailed={data.novelLifecycleStorageFailed}
         allWorkspaces registerNavigationInterceptor={navigation.registerNavigationInterceptor}
         canOpenAccount={(copy) => workspace?.status === 'ready' && workspace.selectedWorkspaceId === copy.workspace.id}
         canOpenAuthorAccount={(item) => workspace?.status === 'ready' && workspace.selectedWorkspaceId === item.scope.workspaceId}
@@ -64,6 +73,7 @@ export function NovelDeviceLibrary({ showEntry = true,inline=false }: { showEntr
 }
 
 export interface NovelDeviceLibraryViewProps {
+    ref?: Ref<DeviceLibraryHandle>
     scope: AccountStorageScope
     current: () => boolean
     store?: StudioReadStorage
@@ -83,13 +93,16 @@ export interface NovelDeviceLibraryViewProps {
 interface Selection { copy: CachedNovelRead; scene: CachedSceneRead }
 
 /** Explicit local surface. Its selection never commits a workspace or populates account state. */
-export function NovelDeviceLibraryView({ scope, current, store = studioReadStorage, inline=false, showEntry = true, initialOpen = false, allWorkspaces = true, lifecycleRetentionFailed = false,
+export function NovelDeviceLibraryView({ ref, scope, current, store = studioReadStorage, inline=false, showEntry = true, initialOpen = false, allWorkspaces = true, lifecycleRetentionFailed = false,
     canOpenAccount, onOpenAccount, onAccountOpened, canOpenAuthorAccount, onOpenAuthorAccount, onAuthorAccountOpened, registerNavigationInterceptor }: NovelDeviceLibraryViewProps) {
     const { t } = useTranslation(), text = (key: string, options?: Record<string, unknown>) => t('novelEditor.deviceCache.' + key, options)
     const [open, setOpen] = useState(initialOpen), [selected, setSelected] = useState<Selection | null>(null)
     const [list, setList] = useState<DeviceCacheList | null>(null), [leaveFailed, setLeaveFailed] = useState(false)
     const [opening, setOpening] = useState(false), [accountFailed, setAccountFailed] = useState(false)
     const guard = useRef<() => boolean>(() => true), mounted = useRef(true), live = useRef({ current, scope, erased: false })
+    useImperativeHandle(ref, () => ({
+        open: () => { if (live.current.current()) setOpen(true) },
+    }), [])
     const drawerBody = useRef<HTMLDivElement>(null), previousSelection = useRef<string | null>(null)
     const reviewSafe = useRef(true), reviewState = useCallback((safe: boolean) => { reviewSafe.current = safe }, [])
     const registerGuard = useCallback((check: () => boolean) => {
@@ -201,9 +214,9 @@ export function NovelDeviceLibraryView({ scope, current, store = studioReadStora
                         return <section key={copy.key} className="space-y-3 rounded-lg border border-parchment-50/10 bg-ink-700 p-4">
                             <h3 className="font-display text-h3">{text('novel', { title: copy.index.title, workspace: workspaceFor(copy).name })}</h3>
                             <p className="text-caption text-parchment-300">{text('scenes', { count: Object.keys(copy.scenes).length })}</p>
-                            {copy.index.chapters.map((chapter) => <section key={chapter.id} className="space-y-2">
+                            {[...copy.index.chapters].sort(chapterOrder(copy.index)).map((chapter) => <section key={chapter.id} className="space-y-2">
                                 <h4 className="font-ui text-label">{chapter.title}</h4>
-                                <ul className="space-y-2">{chapter.scenes.map((head) => <li key={head.id}>
+                                <ul className="space-y-2">{[...chapter.scenes].sort(ordered).map((head) => <li key={head.id}>
                                     <Button data-device-scene={copy.key + ':' + head.id} variant="secondary" size="sm" disabled={!copy.scenes[head.id]} onClick={() => choose(copy, copy.scenes[head.id])}>
                                         {copy.scenes[head.id] ? text('scene', { title: head.title, revision: copy.scenes[head.id].read.scene.revision }) : head.title + ' · ' + text('notCached')}
                                     </Button>

@@ -15,6 +15,9 @@ authSession.subscribe((next) => { if (next.sessionPhase !== 'authenticated' && n
 
 /** Outcomes that spend a request ID: the next attempt must be a new request. */
 const SPENT = new Set([
+    // A refused writing budget creates no plan to recover. The next click
+    // must resolve the author's new settings and model as a fresh intent.
+    'STORY_CONTEXT_BUDGET_EXCEEDED', 'STORY_WRITER_PROFILE_LIMIT',
     'LLM_EXECUTION_FINISHED', 'LLM_EXECUTION_UPSTREAM_FAILED', 'LLM_EXECUTION_INTENT_CHANGED',
     'TOOL_CONNECTION_UNAVAILABLE', 'TOOL_AUTHORIZATION_FAILED',
     'BYOK_CREDENTIAL_REJECTED', 'PROVIDER_AUTHENTICATION_REJECTED', 'PROVIDER_PERMISSION_DENIED',

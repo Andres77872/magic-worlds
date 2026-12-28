@@ -13,7 +13,7 @@ import { Badge, type BadgeTone, Button, Callout } from '@/ui/primitives'
 import { downloadBlob } from '@/utils/download'
 import type { ManuscriptExportSource } from '../hooks/useManuscriptExportSource'
 
-type Jobs = { state: 'loading' } | { state: 'ready'; items: StoryExportJob[] } | { state: 'failed' }
+type Jobs = { state: 'loading' } | { state: 'ready'; items: StoryExportJob[]; stale?: boolean } | { state: 'failed' }
 type Notice = { tone: 'info' | 'warning'; key: string; values?: Record<string, unknown> }
 const POLL_MS = 1500
 const active = (job: StoryExportJob) => job.status === 'queued' || job.status === 'running'
@@ -38,14 +38,19 @@ export function NovelExportJobs({ source, manifest, onSourceChanged }: Props) {
     // 'build' or the id of the job an action is running on; one action at a time.
     const [busy, setBusy] = useState<string | null>(null)
     const [notice, setNotice] = useState<Notice | null>(null)
-    const running = jobs.state === 'ready' && jobs.items.some(active)
+    const stale = jobs.state === 'ready' && jobs.stale
+    const running = jobs.state === 'ready' && !stale && jobs.items.some(active)
 
     useEffect(() => {
         const controller = new AbortController()
         source.jobs.list(controller.signal)
             .then((items) => { if (!controller.signal.aborted && source.isCurrent()) setJobs({ state: 'ready', items }) })
-            // A failed poll keeps the list it has; only a first read that fails says so.
-            .catch(() => { if (!controller.signal.aborted && source.isCurrent()) setJobs((current) => current.state === 'ready' ? current : { state: 'failed' }) })
+            // Retain the last known files, but make a failed refresh visible.
+            // The user can read the list again without starting another job.
+            .catch(() => {
+                if (controller.signal.aborted || !source.isCurrent()) return
+                setJobs(current => current.state === 'ready' ? { ...current, stale: true } : { state: 'failed' })
+            })
         return () => controller.abort()
     }, [source, poll])
 
@@ -113,8 +118,13 @@ export function NovelExportJobs({ source, manifest, onSourceChanged }: Props) {
         <div><Button size="sm" variant="secondary" disabled={!manifest || busy !== null} onClick={() => void build()}>{text(busy === 'build' ? 'building' : 'build')}</Button></div>
         {notice && <Callout tone={notice.tone} role={notice.tone === 'info' ? 'status' : 'alert'}>{text(notice.key, notice.values)}</Callout>}
         {jobs.state === 'loading' && <p role="status" className="text-caption text-parchment-300">{text('loading')}</p>}
-        {jobs.state === 'failed' && <Callout tone="warning" role="alert"><p>{text('loadFailed')}</p>
-            <Button size="sm" variant="secondary" className="mt-2" onClick={() => { setJobs({ state: 'loading' }); setPoll((value) => value + 1) }}>{text('reload')}</Button></Callout>}
+        {(jobs.state === 'failed' || stale) && <Callout tone="warning" role="alert">
+            <p>{text(stale ? 'stale' : 'loadFailed')}</p>
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => {
+                if (jobs.state === 'failed') setJobs({ state: 'loading' })
+                setPoll(value => value + 1)
+            }}>{text(stale ? 'refresh' : 'reload')}</Button>
+        </Callout>}
         {jobs.state === 'ready' && (jobs.items.length === 0 ? <p className="text-caption text-parchment-300">{text('none')}</p>
             : <ul className="flex flex-col gap-2" aria-label={text('list')}>{jobs.items.map((job) => <li key={job.id} className="flex flex-col gap-1 rounded-md border border-parchment-50/10 p-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +140,7 @@ export function NovelExportJobs({ source, manifest, onSourceChanged }: Props) {
                 {job.file && !job.file.removed && <p className="break-all font-mono text-caption text-parchment-400">{t('novelEditor.export.hash', { hash: job.file.sha256 })}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                     {job.file && !job.file.removed && <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void download(job)}>{text(busy === job.id ? 'downloading' : 'download')}</Button>}
-                    {active(job) && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void cancel(job)}>{text('cancel')}</Button>}
+                    {active(job) && !stale && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void cancel(job)}>{text('cancel')}</Button>}
                     {(job.status === 'failed' || job.status === 'canceled') && <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void retry(job)}>{text('retry')}</Button>}
                 </div>
                 <details><summary className="cursor-pointer text-caption text-parchment-300">{text('log')}</summary>

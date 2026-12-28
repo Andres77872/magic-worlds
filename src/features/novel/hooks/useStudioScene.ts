@@ -25,7 +25,6 @@ interface Options {
 /** The active canonical seed and a bounded disposable confirmed-read cache. */
 export function useStudioScene({story,requested,unitId,workspace,confirmation,onSelect}:Options){
     const {userHash,accountKey}=useAuth(),{refreshStory,consumeSceneConfirmation}=useData()
-    const { remember: rememberDurable, status: deviceCacheStatus } = useStudioReadStorage(story, workspace, confirmation)
     const scope=JSON.stringify([apiStorageOrigin(API_BASE_URL),userHash,accountKey,workspace.workspaceId,story?.id??null])
     const readable=workspace.isCurrent()
     const ownerCache=useMemo(()=>({scope,cache:new StudioSceneCache()}),[scope])
@@ -62,6 +61,7 @@ export function useStudioScene({story,requested,unitId,workspace,confirmation,on
             statistics:head.revision===scene.revision&&head.contentHash===scene.contentHash?head.statistics:scene.statistics,
             activeCardRefs:sceneReferences(story,{id:scene.id,chapterId:chapter.id})}
     },[seed,scope,readable,story,confirmation,requested])
+    const { remember: rememberDurable, status: deviceCacheStatus, limit: deviceCacheLimit } = useStudioReadStorage(story, workspace, confirmation, visible?.id)
     const visibleRef=useRef(visible)
     useLayoutEffect(()=>{visibleRef.current=visible},[visible])
 
@@ -161,5 +161,5 @@ export function useStudioScene({story,requested,unitId,workspace,confirmation,on
         }catch{if(current.current.scope===owner.scope)setStatus({scope:owner.scope,loading:false,error:'failed',unitId:id});return false}
     },[refreshStory,scope,select,status])
     return {scene:visible,select,retry,setSelectionGuard,recheckSelection,loading:status.scope===scope&&status.loading,
-        error:status.scope===scope?status.error:null,pendingUnitId:status.scope===scope?status.unitId:null,cacheSize:ownerCache.cache.size,deviceCacheStatus}
+        error:status.scope===scope?status.error:null,pendingUnitId:status.scope===scope?status.unitId:null,cacheSize:ownerCache.cache.size,deviceCacheStatus,deviceCacheLimit}
 }

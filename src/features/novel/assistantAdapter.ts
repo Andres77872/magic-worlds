@@ -7,7 +7,9 @@ import { presetReference } from '@/infrastructure/api/storyAssistantPresetContra
 export const novelAssistantAdapter:AssistantAdapter<'novel'>={
     kind:'novel',lifecycle:'panel',reviewed:true,
     scope:binding=>({kind:'novel',story_id:binding.storyId}),
-    title:(_binding,firstMessage)=>Array.from(firstMessage.trim()).slice(0,255).join(''),
+    // The conversation Title column accepts 255 code points and forbids
+    // outer whitespace. Only the automatic label uses this prefix.
+    title:(_binding,firstMessage)=>Array.from(firstMessage.trim()).slice(0,255).join('').trimEnd(),
     turnBody(binding,message,bound){
         const preview=binding.preview,context=preview?.context
         if(!preview||!context||preview.storyId!==binding.storyId||context.storyId!==binding.storyId||context.request.message!==message

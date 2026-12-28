@@ -8,6 +8,7 @@ import type { StoryOutline, StoryGenerationDetail } from '@/shared/types/storySt
 import type { StoryGeneration } from '@/shared'
 import { Badge, Button, Callout, Card, Modal } from '@/ui/primitives'
 import type { NovelAssistantSource } from '../hooks/useNovelAssistantSource'
+import { NovelCitationChecks } from './NovelCitationChecks'
 import { NovelAssistantSources } from './NovelAssistantSources'
 import { NovelRefinementSummary } from './NovelRefinementSummary'
 import { NovelPresetProvenance } from './NovelPresetProvenance'
@@ -128,7 +129,13 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
     const badges = (record: NovelAssistantRecord) => <>{record.result.facts?.length ? <Badge tone="arcane">{text('facts.count', { count: record.result.facts.length })}</Badge> : null}{record.result.issues?.length ? <Badge tone="warning">{text('issues.count', { count: record.result.issues.length })}</Badge> : null}{record.result.notes?.length ? <Badge tone="arcane">{text('notes.count', { count: record.result.notes.length })}</Badge> : null}{record.result.plan ? <Badge tone="ember">{text('plan.count', { count: record.result.plan.steps.length })}</Badge> : null}{record.result.structure?.length ? <Badge tone="arcane">{text('structure.count', { count: record.result.structure.length })}</Badge> : null}</>
     const actions = (turn: AssistantTurn) => {
         const row = records.find(item => item.id === turn.message.message_id)
-        return row ? <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant={row.record.result.proposal ? 'primary' : 'secondary'} onClick={() => void inspect(row.record, row.id)}>{text(row.record.result.proposal ? 'readProposal' : 'inspectEvidence')}</Button>{badges(row.record)}</div> : null
+        return row ? <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+            <NovelCitationChecks record={row.record} />
+            <Button size="sm" variant={row.record.result.proposal ? 'primary' : 'secondary'} onClick={() => void inspect(row.record, row.id)}>
+                {text(row.record.result.proposal ? 'readProposal' : 'inspectEvidence')}
+            </Button>
+            {badges(row.record)}
+        </div> : null
     }
     return <>
         {children && <>{children(actions)}<NovelAssistantTogether records={records.map(row => row.record)} story={story} together={together} readOnly={readOnly} /></>}
@@ -147,6 +154,7 @@ export function NovelAssistantEvidence({ turns, story, source, readOnly, onRevie
         </div> : undefined}>
             {selected && <div className="space-y-4">
                 {/* The same rendering as the reply in the conversation, so Markdown reads as formatting, not symbols. */}
+                <NovelCitationChecks record={selected} />
                 <AssistantMarkdown content={selected.result.answer} />
                 {chapterPlan && <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="secondary" onClick={() => { const answer = selected.result.answer; close(); outline!(answer) }}>{t('novelEditor.outlineImport.fromReply')}</Button>

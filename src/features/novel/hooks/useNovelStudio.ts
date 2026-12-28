@@ -63,5 +63,5 @@ export function useNovelStudio() {
     return {story:activeStory,workspace,workspaceReadOnly,readOnly,chapters,activeChapter,activeScene,scenes,viewKey,...outline,
         selectChapter:selectScene,selectScene,addChapter,addScene,deleteChapter,structure,
         ...view, selectedUnit, viewStorageUnavailable:view.viewStorageUnavailable||outline.outlineStorageUnavailable,
-        historyOpen,setHistoryOpen,sceneLoading:load.loading,sceneLoadError:load.error,retryScene:load.retry,setSelectionGuard:load.setSelectionGuard,recheckSelection:load.recheckSelection,deviceCacheStatus:load.deviceCacheStatus}
+        historyOpen,setHistoryOpen,sceneLoading:load.loading,sceneLoadError:load.error,retryScene:load.retry,setSelectionGuard:load.setSelectionGuard,recheckSelection:load.recheckSelection,deviceCacheStatus:load.deviceCacheStatus,deviceCacheLimit:load.deviceCacheLimit}
 }

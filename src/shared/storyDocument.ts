@@ -106,8 +106,21 @@ export const documentText = (document: StoryManuscriptDocument): string => proje
 export const documentMarkdown = (document: StoryManuscriptDocument): string => project(document.content, true)
 
 export const nodeText = (node: StoryDocumentNode): string => project(node, false)
-/** JSON object key order is not manuscript identity. Arrays retain their order. */
-export const documentSignature = (document: StoryManuscriptDocument): string => canonicalJson(document)
+/** ProseMirror omits empty inline content. Splitting and merging can leave
+ * content: [] in a saved paragraph. Keep that block, its identity and all
+ * attributes. Only the two encodings of its empty text are equivalent. */
+function comparableNode(node: StoryDocumentNode): StoryDocumentNode {
+    if (!node.content) return node
+    if (node.content.length === 0 && (node.type === 'paragraph' || node.type === 'heading')) {
+        const result = { ...node }
+        delete result.content
+        return result
+    }
+    return { ...node, content: node.content.map(comparableNode) }
+}
+
+export const documentSignature = (document: StoryManuscriptDocument): string =>
+    canonicalJson({ ...document, content: comparableNode(document.content) })
 
 /** Reject unsupported saved content instead of normalizing it into an empty doc. */
 export function isStoryDocument(value: unknown): value is StoryManuscriptDocument {

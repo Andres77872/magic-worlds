@@ -4,11 +4,13 @@ export const novelLinks={
         invalid:'Use a complete http://, https://, mailto: or tel: destination, without spaces or control characters.',changed:'The passage changed. Your URL is retained here. Close this dialog and select the passage again before applying.',review:'Finish the current AI review before changing links.',
         applyFailed:'The link could not fit within this scene’s limits. Try a shorter URL/title or a smaller passage.',
         pastedAsText:'{{count}} links with unsupported content were kept as plain text, including their destinations.',
+        unlinkedMentions:'Mentions outside this Codex were pasted as text ({{count}}). To link a name, replace it with @ and choose an entry in this novel.',
     },
     es:{readerHelp:'Inspecciona el destino del enlace. Abrirlo o copiarlo conserva tu texto intacto.',mixed:'Este pasaje contiene distintos destinos. Aplicar asigna una URL a toda la selección; Quitar elimina los enlaces y conserva el texto.',title:'Enlace del manuscrito',edit:'Añadir o editar enlace',inspect:'Inspeccionar enlace',noLink:'Coloca el cursor dentro de un enlace y vuelve a inspeccionar su destino.',noText:'Coloca el cursor en un párrafo o selecciona texto antes de añadir un enlace.',insertHelp:'Añade un destino en el cursor. La URL aparecerá como texto del enlace.',selectionHelp:'Aplica el enlace a este pasaje exacto, conservando su texto y formato. Al quitar el enlace, se mantiene el texto.',
         destination:'URL de destino',label:'Título del enlace (opcional)',save:'Aplicar enlace',remove:'Quitar enlace',cancel:'Cerrar',open:'Abrir destino',copy:'Copiar URL',copied:'URL copiada.',copyFailed:'No se pudo copiar. Selecciona la URL de arriba y cópiala.',
         invalid:'Usa un destino completo http://, https://, mailto: o tel:, sin espacios ni caracteres de control.',changed:'El pasaje cambió. Tu URL se conserva aquí. Cierra este diálogo y vuelve a seleccionar el pasaje antes de aplicar.',review:'Termina la revisión de IA antes de cambiar enlaces.',
         applyFailed:'El enlace no cabe dentro de los límites de esta escena. Usa una URL/título más corto o un pasaje menor.',
         pastedAsText:'Se conservaron {{count}} enlaces con contenido no admitido como texto, incluidos sus destinos.',
+        unlinkedMentions:'Las menciones ajenas a este Códice se pegaron como texto ({{count}}). Para vincular un nombre, sustitúyelo por @ y elige una ficha de esta novela.',
     },
 }

@@ -199,7 +199,7 @@ export function NovelAssistantDrawerView({ open, onClose, source, story, readOnl
                     disabled={cannotSend} placeholder={text('question')} onSend={send} onStop={() => void model.stop()}
                     notice={<KeyBar features="novel_assistant" className="mb-2" />} />
             </div>
-        </> : <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
+        </> : <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-4 wrap-anywhere">
             <Button variant="ghost" size="sm" iconLeft={<Icon icon={ArrowLeft} size={16} />} onClick={toChat}>{text('back')}</Button>
             <section className="space-y-4"><h3 className="font-display text-h3">{text('sources')}</h3>
                 <p className="text-body text-parchment-200">{t('novelEditor.assistantContext.savedOnly')}</p>

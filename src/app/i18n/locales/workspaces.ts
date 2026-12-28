@@ -3,6 +3,8 @@ export const workspacesEn = {
     unavailable: {
         title: 'Your library is unavailable while the service is updating',
         body: 'Your content is safe. This page tries again automatically.',
+        offlineTitle: 'You’re offline',
+        offlineBody: 'Reconnect to open your account library. This page will try again automatically.',
         retry: 'Try again',
         retrying: 'Trying again…',
     },
@@ -21,6 +23,8 @@ export const workspacesEs: typeof workspacesEn = {
     unavailable: {
         title: 'Tu biblioteca no está disponible mientras el servicio se actualiza',
         body: 'Tu contenido está a salvo. Esta página lo vuelve a intentar automáticamente.',
+        offlineTitle: 'Sin conexión',
+        offlineBody: 'Vuelve a conectarte para abrir la biblioteca de tu cuenta. La página lo intentará de nuevo automáticamente.',
         retry: 'Reintentar',
         retrying: 'Reintentando…',
     },

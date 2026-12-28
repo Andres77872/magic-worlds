@@ -30,6 +30,7 @@ import { useManuscriptExportSource } from '../hooks/useManuscriptExportSource'
 import { useNovelPackageSource } from '../hooks/useNovelPackageSource'
 import type { StoryReadingPage,StoryReadingItem } from '@/shared/types/storyReading.types'
 import { matchesReadingScene } from '@/shared/storyReading'
+import { DEVICE_CACHE_ACCOUNT_BYTES, DEVICE_CACHE_NOVEL_BYTES } from '../persistence/studioReadStorage'
 import { documentText,documentSignature } from '@/shared/storyDocument'
 import type { StorySearchMatch,StorySearchPage,StorySearchResult } from '@/shared/types/storySearch.types'
 import type { TextGenerationOptions } from '@/shared/types/textGeneration.types'
@@ -530,7 +531,7 @@ export function NovelStudio() {
     const referenceLabels=codex.referenceEntries.map((entry)=>entry.label)
     const factCodex:FactCodex={
         entries:codex.referenceEntries.filter((entry)=>!entry.removed).map((entry)=>{
-            const snapshot=codex.resolveEntry(entry.id)?.ref.snapshot
+            const snapshot=entry.snapshot
             return {id:entry.id,label:entry.label,kind:entry.kind,description:entry.description??'',scopeLabel:entry.scopeLabel,sourceId:entry.sourceId??'',
                 values:{name:snapshot?.name??entry.label,alias:snapshot?.alias??'',race:snapshot?.race??'',type:snapshot?.type??''}}
         }),
@@ -897,7 +898,15 @@ export function NovelStudio() {
             {draft.online === false && <Callout tone="warning" role="status" className="m-3">
                 <strong>{t('novelEditor.offline.title')}</strong><p>{t('novelEditor.offline.help')}</p>
             </Callout>}
-            {(studio.deviceCacheStatus === 'limit' || studio.deviceCacheStatus === 'unavailable' || studio.deviceCacheStatus === 'invalid') && <Callout tone="warning" role="status" className="m-3">{t('novelEditor.deviceCache.cacheFailed')}</Callout>}
+            {(studio.deviceCacheStatus === 'limit' || studio.deviceCacheStatus === 'unavailable' || studio.deviceCacheStatus === 'invalid') && (
+                <Callout tone="warning" role="status" className="m-3">
+                    {t('novelEditor.deviceCache.cacheFailed')}
+                    {studio.deviceCacheLimit && <> {t(studio.deviceCacheLimit === 'novel'
+                        ? 'novelEditor.deviceCache.novelLimit' : 'novelEditor.deviceCache.accountLimit', {
+                        size: (studio.deviceCacheLimit === 'novel' ? DEVICE_CACHE_NOVEL_BYTES : DEVICE_CACHE_ACCOUNT_BYTES) / (1024 * 1024),
+                    })}</>}
+                </Callout>
+            )}
             {draft.storageFailed && <Callout tone="warning" role="alert" className="m-3">{t('novelEditor.recovery.storageFailed')}</Callout>}
             {wordGoal.pending&&<Callout tone="warning" role="status" className="m-3">
                 <p>{t('novelEditor.structure.goalPending',{goal:wordGoal.pending.wordGoal??t('novelEditor.structure.notSet')})}</p>
@@ -1134,6 +1143,26 @@ export function NovelStudio() {
                 <div id="writing-codex" className="writing-panel writing-codex" hidden={!codexVisible} key={'codex:' + panelScope}>
                     <CodexPanel ref={codexPanelRef} codex={codex} workspaceId={storyWorkspace.workspaceId} requireAuth={requireAuth}
                         onOpenCardPicker={() => openCardPicker()} contextTrace={latestTrace} scope={codexScopeControl}
+                        budget={{
+                            tokens: story.activeContext.tokenBudget,
+                            save: async tokenBudget => {
+                                if (!await beforeStructureWrite() || !storyWorkspace.isCurrent()) return 'failed'
+                                try {
+                                    await updateStory(story.id, {
+                                        requestId: makeRequestId('writing-budget'),
+                                        expectedMetadataRevision: story.metadataRevision,
+                                        activeContext: { ...story.activeContext, tokenBudget },
+                                    })
+                                    return 'saved'
+                                } catch (error) {
+                                    if (error instanceof ApiError && error.status === 409) {
+                                        await refreshStory(story.id)
+                                        return 'changed'
+                                    }
+                                    return 'failed'
+                                }
+                            },
+                        }}
                         visible={codexVisible} onHide={toggleCodex} />
                 </div>
             </div>

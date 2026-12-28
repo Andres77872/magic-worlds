@@ -464,7 +464,8 @@ export interface StoryGenerateRequest {
 }
 export interface StoryGenerateResponse {
     generation: StoryGeneration
-    scene: StoryScene
+    /** Identifies the base scene. History and reference snapshots have dedicated reads. */
+    scene: Pick<StoryScene, 'id' | 'revision'>
     stagedCardUpdates: unknown[]
     llm_execution: import('./llm.types').LlmExecutionProvenance
 }

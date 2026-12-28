@@ -36,6 +36,9 @@ export const DETECTION_PLUGIN_KEY = new PluginKey<DetectionState>('novelDetectio
 export const DETECTION_META = 'novelDetection$'
 
 export interface DetectionMatchers {
+    // ProseMirror retains immutable nodes for unchanged paragraphs. Keep
+    // block-relative hits only for this matcher, never absolute positions.
+    blocks: WeakMap<PMNode, { lore: TriggerMatch[]; names: TriggerMatch[] }>
     loreMatcher: TriggerMatcher | null
     nameMatcher: TriggerMatcher | null
     /** synthetic-entry id (= codex entry id) → codex name, for click resolution. */
@@ -104,6 +107,7 @@ export function buildDetectionMatchers(names: CodexDetectionName[], loreEntries:
     const loreBuilt = buildTriggerMatcher(loreEntries)
     const nameBuilt = buildTriggerMatcher(names.map((name) => ({ entry: nameToLoreEntry(name), lorebookId: 'codex', lorebookName: '' })))
     return {
+        blocks: new WeakMap(),
         loreMatcher: loreBuilt.keys.length > 0 ? loreBuilt : null,
         nameMatcher: nameBuilt.keys.length > 0 ? nameBuilt : null,
         codexById: new Map(names.map((name) => [name.id, name])),
@@ -127,17 +131,25 @@ function buildDecorations(doc: PMNode, matchers: DetectionMatchers, labels: Dete
     doc.descendants((node, pos) => {
         if (!node.isTextblock) return true
         const blockStart = pos + 1
-        let text = ''
-        node.forEach((child) => {
-            text += child.isText ? child.text ?? '' : ATOM_PLACEHOLDER.repeat(child.nodeSize)
-        })
-        if (!text.trim()) return false
+        let matches = matchers.blocks.get(node)
+        if (!matches) {
+            let text = ''
+            node.forEach((child) => {
+                text += child.isText ? child.text ?? '' : ATOM_PLACEHOLDER.repeat(child.nodeSize)
+            })
+            if (!text.trim()) return false
+            matches = {
+                lore: scanText(text, loreMatcher, { includeOverlaps: true }),
+                names: scanText(text, nameMatcher, { includeOverlaps: true }),
+            }
+            matchers.blocks.set(node, matches)
+        }
 
         const occupied: Array<[number, number]> = []
         const overlaps = (start: number, end: number) => occupied.some(([s, e]) => start < e && end > s)
 
         // Lore wins on overlap with a codex name.
-        for (const match of scanText(text, loreMatcher, { includeOverlaps: true })) {
+        for (const match of matches.lore) {
             const from = blockStart + match.start
             const to = blockStart + match.end
             hits.push({ from, to, kind: 'lore', match })
@@ -150,7 +162,7 @@ function buildDecorations(doc: PMNode, matchers: DetectionMatchers, labels: Dete
                 }),
             )
         }
-        for (const match of scanText(text, nameMatcher, { includeOverlaps: true })) {
+        for (const match of matches.names) {
             const from = blockStart + match.start
             const to = blockStart + match.end
             hits.push({ from, to, kind: 'name', codexId: match.entry.id })

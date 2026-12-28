@@ -22,7 +22,7 @@ export interface CachedNovelRead {
     savedAt: number
 }
 export type DeviceCacheStatus = 'saved' | 'unavailable' | 'limit' | 'invalid' | 'retired'
-export interface DeviceCacheResult { status: DeviceCacheStatus; bytes?: number }
+export interface DeviceCacheResult { status: DeviceCacheStatus; bytes?: number; limit?: 'novel' | 'account' }
 export interface DeviceCacheList { items: CachedNovelRead[]; unavailable: boolean; unreadable: number; bytes: number; workspaceStates?: Record<string, CachedWorkspace>; workspaceUnreadableIds?: string[]; workspaceUnreadable?: number }
 export interface StudioReadStorage {
     list: (scope: AccountStorageScope) => Promise<DeviceCacheList>
@@ -271,7 +271,7 @@ export const studioReadStorage: StudioReadStorage = {
                 const transaction = db!.transaction([STORE, USAGE], 'readwrite'), store = transaction.objectStore(STORE), usage = transaction.objectStore(USAGE)
                 const request = store.get(initial.key), counter = usage.get(deviceCachePrefix(scope))
                 let outcome: DeviceCacheResult = { status: 'unavailable' }, refused = false, remaining = 2
-                const refuse = (status: DeviceCacheStatus) => { outcome = { status }; refused = true; transaction.abort() }
+                const refuse = (status: DeviceCacheStatus, limit?: DeviceCacheResult['limit']) => { outcome = { status, limit }; refused = true; transaction.abort() }
                 const ready = () => {
                     remaining -= 1
                     if (remaining) return
@@ -293,7 +293,8 @@ export const studioReadStorage: StudioReadStorage = {
                                 if (!candidate) { refuse('invalid'); return }
                                 const packed = packCachedNovel(candidate)
                                 const candidateBytes = storedBytes(packed), total = bytes - previousBytes + candidateBytes
-                                if (candidateBytes > DEVICE_CACHE_NOVEL_BYTES || total > DEVICE_CACHE_ACCOUNT_BYTES) { refuse('limit'); return }
+                                if (candidateBytes > DEVICE_CACHE_NOVEL_BYTES) { refuse('limit', 'novel'); return }
+                                if (total > DEVICE_CACHE_ACCOUNT_BYTES) { refuse('limit', 'account'); return }
                                 store.put(packed); usage.put({ key: deviceCachePrefix(scope), schema: 1, bytes: total })
                                 outcome = { status: 'saved', bytes: total }
                             })

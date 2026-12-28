@@ -1,3 +1,5 @@
+import { useBrowserConnectivity } from '@/features/novel/hooks/useBrowserConnectivity'
+import type { DeviceLibraryHandle } from '@/features/novel/components/NovelDeviceLibrary'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
  * Application routing logic
@@ -109,6 +111,8 @@ export function AppRouter() {
     const coordinator = useContext(NavigationCoordinatorContext)
     const cardPreview = useCardPreviewModal()
     const mainRef = useRef<HTMLElement>(null)
+    const online = useBrowserConnectivity()
+    const [deviceLibrary, setDeviceLibrary] = useState<DeviceLibraryHandle | null>(null)
     const [assistantDock, setAssistantDock] = useState<HTMLDivElement | null>(null)
     // A login change retires only assistant drafts. It must not remount public routes such as email verification.
     const assistantDrafts = useMemo(() => createMessageDrafts(accountKey), [accountKey])
@@ -217,10 +221,12 @@ export function AppRouter() {
                 )}
                 {needsWorkspace && workspaceGate === null && routeStatus === 'ready' && <ArchivedWorkspaceBanner />}
                 {isAuthenticated && isPageFeatureEnabled('story') && ['library', 'gallery-stories', 'story'].includes(currentPage) && <Suspense fallback={null}>
-                    <NovelDeviceLibrary key={accountKey} showEntry={currentPage !== 'story' || workspaceGate !== null} />
+                    <NovelDeviceLibrary ref={setDeviceLibrary} key={accountKey}
+                        showEntry={workspaceGate === 'unavailable' ? online : currentPage !== 'story' || workspaceGate !== null} />
                 </Suspense>}
                 {workspaceGate === 'unavailable' ? (
-                    <WorkspaceUnavailableGate onRetry={workspace.refreshWorkspaces} />
+                    <WorkspaceUnavailableGate onRetry={workspace.refreshWorkspaces} offline={!online}
+                        onOpenCopies={!online ? deviceLibrary?.open : undefined} />
                 ) : workspaceGate === 'stale' ? (
                     <WorkspaceStaleNotice onReload={reloadPage} />
                 ) : routeStatus === 'unavailable' ? (

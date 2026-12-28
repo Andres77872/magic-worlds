@@ -32,7 +32,7 @@ import type { AiActionRowModel } from './extensions/aiActionRow'
 import { AiBeat, focusBelow, insertHistoryCopy } from './extensions/aiBeat'
 import { isStoryDocument } from '@/shared/storyDocument'
 import { AiSuggestion } from './extensions/aiSuggestion'
-import { createCodexMention } from './extensions/codexMention'
+import { createCodexMention, resolvePastedMentions } from './extensions/codexMention'
 import { buildDetectionMatchers, createDetection, DETECTION_META, type DetectionMatchers } from './extensions/detection'
 import { SearchReplace } from './extensions/searchReplace'
 import { SLASH_COMMAND_PLUGIN_KEY, createSlashCommand, type SlashItem } from './extensions/slashCommand'
@@ -57,7 +57,7 @@ import type { EditorCodexEntry, InlineAIPhase, NovelEditorHandle, NovelEditorPro
 
 /** A stable signature for the detection inputs — when it changes, the decoration
  *  plugin recomputes once (instead of rebuilding the whole editor). */
-function detectionSignature(props: NovelEditorProps): string {
+function detectionSignature(props: Pick<NovelEditorProps, 'detectionNames' | 'loreEntries'>): string {
     const names = (props.detectionNames ?? []).map((n) => `${n.id}:${n.label}`).join('|')
     const lore = (props.loreEntries ?? []).map((l) => `${l.entry.id}:${l.entry.enabled ? 1 : 0}:${l.entry.keys.join(',')}`).join('|')
     return `${names}__${lore}`
@@ -88,7 +88,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
 
     // Inline detection: matchers are rebuilt only when the codex changes (the
     // memo key), then read live by the decoration plugin through a ref.
-    const detectionSig = detectionSignature(props)
+    const { detectionNames, loreEntries } = props
+    const detectionSig = useMemo(() => detectionSignature({ detectionNames, loreEntries }), [detectionNames, loreEntries])
     // eslint-disable-next-line react-hooks/exhaustive-deps -- detectionSig captures the inputs
     const detectionMatchers = useMemo<DetectionMatchers>(() => buildDetectionMatchers(props.detectionNames ?? [], props.loreEntries ?? []), [detectionSig])
     const detectionRef = useRef<DetectionMatchers>(detectionMatchers)
@@ -125,6 +126,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
     const editorRef = useRef<ReturnType<typeof useEditor> | null>(null)
     const [linkTarget,setLinkTarget]=useState<ManuscriptLinkTarget|null>(null)
     const [pasteAsText,setPasteAsText]=useState(0)
+    const [unlinkedMentions, setUnlinkedMentions] = useState(0)
     const [linkUnavailable,setLinkUnavailable]=useState(false)
     const openLink=(position?:number)=>{
         const editor=editorRef.current
@@ -326,6 +328,11 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
         // Read once at creation; later changes go through setEditable below.
         editable: !readOnly,
         editorProps: {
+            transformPasted(slice, view) {
+                const resolved = resolvePastedMentions(slice, propsRef.current.referenceEntries ?? codexRef.current, view.state.doc)
+                if (resolved.unresolved) setUnlinkedMentions(resolved.unresolved)
+                return resolved.slice
+            },
             attributes: {
                 role: 'textbox',
                 'aria-multiline': 'true',
@@ -719,6 +726,10 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(funct
             {blockMoveTarget && <ManuscriptBlockMoveDialog key={blockMoveTarget.id} target={blockMoveTarget} blocked={readOnly || phase !== 'idle'} canWrite={canMoveBlocks} onClose={() => setBlockMoveTarget(null)} onMoved={afterDialogBlockMove} />}
             {blockNotice && <Callout role="status">{t(`novelEditor.blocks.${blockNotice}`)} <Button variant="ghost" size="sm" onClick={() => setBlockNotice(null)}>{t('common.close')}</Button></Callout>}
             {pasteAsText>0&&<Callout role="status">{t('novelEditor.links.pastedAsText',{count:pasteAsText})} <Button variant="ghost" size="sm" onClick={()=>setPasteAsText(0)}>{t('novelEditor.links.cancel')}</Button></Callout>}
+            {unlinkedMentions > 0 && <Callout tone="warning" role="status">
+                {t('novelEditor.links.unlinkedMentions', { count: unlinkedMentions })}
+                <Button variant="ghost" size="sm" onClick={() => setUnlinkedMentions(0)}>{t('common.close')}</Button>
+            </Callout>}
             {linkUnavailable&&<Callout role="status">{t(readOnly?'novelEditor.links.noLink':'novelEditor.links.noText')} <Button variant="ghost" size="sm" onClick={()=>setLinkUnavailable(false)}>{t('novelEditor.links.cancel')}</Button></Callout>}
             {phase === 'reviewing' && inlineAI.acceptanceWarning && (
                 <Callout tone="warning" role="alert">

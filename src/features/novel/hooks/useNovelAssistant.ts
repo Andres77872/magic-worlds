@@ -142,6 +142,14 @@ export function useNovelAssistant({ open, handoffId, onHandoff, source, workspac
             return true
         } catch (failure) {
             if (!owned()) return false
+            if (!captured.conversationId && !draftRef.current.write.conversationId
+                && failure instanceof ApiError && failure.status === 422) {
+                // Only a definite creation rejection allows a different title
+                // and request ID. Keep uncertain attempts for reconciliation.
+                save({ creation: null })
+                setNotice(t('novelEditor.assistant.invalidTitle'))
+                return false
+            }
             // The conversation this draft wrote to is gone: the next review starts another one for it.
             const gone = failure instanceof ApiError && failure.status === 404 && failure.code === 'assistant_conversation_not_found'
                 && draftRef.current.write.conversationId === captured.conversationId && Boolean(save({ conversationId: null, creation: null, outcome: null }))

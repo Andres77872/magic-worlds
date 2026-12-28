@@ -26,6 +26,7 @@ import {
     snapshotLabel,
 } from '../utils/codexUtils'
 import type { StoryWorkspace } from './useStoryWorkspace'
+import { CODEX_ADD_BATCH } from '../persistence/codexJournal'
 import { useCodexMutation } from './useCodexMutation'
 import type { EditorCodexEntry } from '../editor/types'
 
@@ -64,7 +65,7 @@ export interface CodexApi {
     /** Lorebook entry ids already cloned (picker "In codex" badges). */
     existingEntryIds: Set<string>
     addCards: (cards: Array<{ kind: StoryCardKind; cardId: string }>) => Promise<void>
-    cloneLorebookEntries: (lorebook: Lorebook, entryIds: string[]) => Promise<void>
+    cloneLorebookEntries: (lorebook: Lorebook, entryIds: string[], onAdded?: (ids: string[]) => void) => Promise<void>
     toggleEntry: (entry: CodexEntry) => Promise<void>
     saveSnapshot: (entry: CodexEntry, patch: { label: string; description: string; visibility?: StoryCardSnapshot['loreVisibility'] | null }) => Promise<void>
     /** Write reviewed details into the novel's copy only; an empty alias clears it, source pins stay. */
@@ -133,7 +134,10 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
     const refs = useMemo(() => storedRefs.filter((ref) => isContentTypeFeatureEnabled(ref.kind)), [storedRefs, featureFlagGeneration])
 
     const allEntries=useMemo<CodexEntry[]>(()=> (story?.activeCardRefs??[]).filter((ref)=>isContentTypeFeatureEnabled(ref.kind)).map((ref)=>({id:ref.id,kind:ref.kind,label:snapshotLabel(ref),description:snapshotDescription(ref),enabled:ref.enabled,ref,contextRevision:story?.contextRevision})),[story?.activeCardRefs,story?.contextRevision, featureFlagGeneration])
-    const entries=useMemo(()=>allEntries.filter((entry)=>refs.some((ref)=>ref.id===entry.id)).sort((a,b)=>a.ref.precedence-b.ref.precedence),[allEntries, refs])
+    const entries = useMemo(() => {
+        const included = new Set(refs.map(ref => ref.id))
+        return allEntries.filter(entry => included.has(entry.id)).sort((a, b) => a.ref.precedence - b.ref.precedence)
+    }, [allEntries, refs])
     const effectiveEntries=useMemo(()=>{
         const seen=new Set<string>()
         return [...entries].sort((a,b)=>(b.ref.sceneId?2:b.ref.chapterId?1:0)-(a.ref.sceneId?2:a.ref.chapterId?1:0)||a.ref.precedence-b.ref.precedence||a.id.localeCompare(b.id)).filter((entry)=>{
@@ -147,15 +151,14 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
     const restoreEntry=useCallback(async(entry:CodexEntry)=>{if(storyId)await track({op:'restore',id:entry.id},entry.contextRevision)},[storyId, track])
 
     const scopedRefs=useMemo(()=>refs.filter((ref)=>scope==='scene'?ref.sceneId===scene?.id:scope==='chapter'?ref.chapterId===chapterId:!ref.chapterId&&!ref.sceneId),[refs, scope, scene?.id, chapterId])
-    const groups = useMemo(
-        () =>
-            KIND_META.map((meta) => ({
-                kind: meta.kind,
-                labelKey: meta.pluralKey,
-                entries: entries.filter((entry) => entry.kind === meta.kind&&scopedRefs.some((ref)=>ref.id===entry.id)),
-            })).filter((group) => group.entries.length > 0),
-        [entries, scopedRefs],
-    )
+    const groups = useMemo(() => {
+        const scoped = new Set(scopedRefs.map(ref => ref.id))
+        return KIND_META.map((meta) => ({
+            kind: meta.kind,
+            labelKey: meta.pluralKey,
+            entries: entries.filter((entry) => entry.kind === meta.kind && scoped.has(entry.id)),
+        })).filter((group) => group.entries.length > 0)
+    }, [entries, scopedRefs])
 
     const existingCardKeys = useMemo(() => new Set(scopedRefs.map((ref) => `${ref.kind}:${ref.cardId}`)), [scopedRefs])
     const existingEntryIds = useMemo(() => clonedEntryIds(scopedRefs), [scopedRefs])
@@ -186,11 +189,12 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
     )
 
     const cloneLorebookEntries = useCallback(
-        async (lorebook: Lorebook, entryIds: string[]) => {
+        async (lorebook: Lorebook, entryIds: string[], onAdded?: (ids: string[]) => void) => {
             if (!storyId || entryIds.length === 0) return
             if (!isContentTypeFeatureEnabled('lorebook_entry')) return
             let precedence = nextPrecedence()
-            const selected = lorebook.entries.filter((entry) => entryIds.includes(entry.id))
+            const wanted = new Set(entryIds)
+            const selected = lorebook.entries.filter((entry) => wanted.has(entry.id))
             const payloads:StoryCodexReferenceInput[] = selected.map((entry) => ({
                 kind: 'lorebook_entry',
                 cardId: entry.id,
@@ -201,9 +205,18 @@ export function useCodex({ story, workspace, scene, scope='novel',chapterId:pare
                 sceneId: scope==='scene'?scene?.id??null:null,
                 snapshot: lorebookEntrySnapshot(lorebook, entry),
             }))
-            await track({op:'add',refs:payloads})
+            // Journal each request separately. Never advance the next batch
+            // past an unconfirmed revision or re-add a confirmed selection.
+            let revision = story?.contextRevision
+            for (let offset = 0; offset < payloads.length; offset += CODEX_ADD_BATCH) {
+                const batch = payloads.slice(offset, offset + CODEX_ADD_BATCH)
+                const ack = await track({ op: 'add', refs: batch }, revision)
+                if (!ack) throw new Error('STORY_SCOPE_CHANGED')
+                revision = ack.contextRevision
+                onAdded?.(batch.map(ref => ref.cardId))
+            }
         },
-        [nextPrecedence, storyId, track,scope,scene?.id,chapterId, featureFlagGeneration],
+        [nextPrecedence, storyId, story?.contextRevision, track, scope, scene?.id, chapterId, featureFlagGeneration],
     )
 
     const toggleEntry = useCallback(

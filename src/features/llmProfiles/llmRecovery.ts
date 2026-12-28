@@ -41,6 +41,7 @@ export const LLM_RECOVERY_CODES: readonly string[] = [
     'PROVIDER_UNAVAILABLE', 'BYOK_TRANSPORT_UNSUPPORTED', 'CUSTOM_PROVIDER_URL_FORBIDDEN', 'LLM_CREDENTIAL_HTTPS_REQUIRED',
     // A request over the model's context window or the profile's own budgets, and a reply that ran out of time.
     'PROVIDER_CONTEXT_EXCEEDED', 'EXECUTION_INPUT_LIMIT_EXCEEDED', 'EXECUTION_MESSAGE_LIMIT_EXCEEDED', 'PROVIDER_TIMEOUT',
+    'STORY_CONTEXT_BUDGET_EXCEEDED', 'STORY_WRITER_PROFILE_LIMIT',
     // What is always sent (instructions and the current message) alone is over the profile's budgets.
     'COMPLETE_CONTEXT_EXCEEDS_TOKEN_LIMIT', 'COMPLETE_CONTEXT_EXCEEDS_MESSAGE_LIMIT',
     // The app's own transport bounds and a reply that did not arrive whole.

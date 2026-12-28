@@ -7,6 +7,8 @@ import { canonicalJson } from '@/utils/json'
 const exact = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every((key) => key in v)
 const id = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64 && v === v.trim()
 const count = (v: unknown, min = 0): v is number => Number.isSafeInteger(v) && Number(v) >= min
+// StoryExportRequest in the API accepts up to 200 glossary terms per file.
+export const MAX_GLOSSARY_TERMS = 200
 const OPTIONS = ['includeArchived', 'titlePage', 'partTitles', 'chapterTitles', 'sceneTitles', 'chapterBreaks', 'contents'] as const
 const FORMATS = { markdown: ['text/markdown; charset=utf-8', '.md'], text: ['text/plain; charset=utf-8', '.txt'], docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'],
     epub: ['application/epub+zip', '.epub'], pdf: ['application/pdf', '.pdf'] }
@@ -30,7 +32,7 @@ export function isStoryExportRequest(v: unknown): v is StoryExportRequest {
         && (v.document === 'manuscript' || (Object.keys(MANUSCRIPT_DEFAULTS) as Array<keyof typeof MANUSCRIPT_DEFAULTS>).every((key) => v[key] === MANUSCRIPT_DEFAULTS[key])
             && Array.isArray(v.glossary) && v.glossary.length === 0)
         && Object.prototype.hasOwnProperty.call(FORMATS, String(v.format)) && OPTIONS.every((key) => typeof v[key] === 'boolean')
-        && Array.isArray(v.glossary) && v.glossary.length <= 200 && v.glossary.every(id) && new Set(v.glossary).size === v.glossary.length
+        && Array.isArray(v.glossary) && v.glossary.length <= MAX_GLOSSARY_TERMS && v.glossary.every(id) && new Set(v.glossary).size === v.glossary.length
 }
 
 function scene(v: unknown, extra: string[]): v is Record<string, unknown> {

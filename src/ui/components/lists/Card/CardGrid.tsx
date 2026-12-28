@@ -248,6 +248,7 @@ export function CardGrid<T>({
             <div
                 key={getItemKey ? getItemKey(item, index) : `card-${index}`}
                 className={wrapperClass}
+                role="listitem"
                 data-card-wrapper={layout}
             >
                 {renderCard(item, index)}

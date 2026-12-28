@@ -220,7 +220,25 @@ export function useInlineAI(editor: Editor | null, callbacks: InlineAICallbacks)
                 return
             }
             const json = target.markdown!.parse(generation.output)
-            if (!target.commands.aiInsertGeneration(json, { inline: request.isReplace })) {
+            // Describe keeps the selected subject. Fit a one-paragraph aside
+            // inside the sentence instead of splitting the sentence into blocks.
+            const description = request.command === 'describe' && request.selection
+                && json.content?.length === 1 && json.content[0].type === 'paragraph'
+            const position = aiTrackKey.getState(target.state)?.pendingPos
+            const point = description && position != null ? target.state.doc.resolve(position) : null
+            const inlineDescription = Boolean(point?.parent.isTextblock && point.parentOffset < point.parent.content.size)
+            if (inlineDescription && point) {
+                const content = json.content?.[0].content
+                const first = content?.[0]?.text, last = content?.[content.length - 1]?.text
+                const before = point.nodeBefore?.text, after = point.nodeAfter?.text
+                if (before && first && /\S$/u.test(before) && /^[\p{L}\p{N}]/u.test(first)) {
+                    content?.unshift({ type: 'text', text: ' ' })
+                }
+                if (last && after && /\S$/u.test(last) && /^[\p{L}\p{N}]/u.test(after)) {
+                    content?.push({ type: 'text', text: ' ' })
+                }
+            }
+            if (!target.commands.aiInsertGeneration(json, { inline: request.isReplace || inlineDescription })) {
                 target.commands.aiCancelPending()
                 setError(tRef.current('novelEditor.editor.emptyGeneration'))
                 void callbacksRef.current.onDiscardGeneration(generation.id).catch(() => {})

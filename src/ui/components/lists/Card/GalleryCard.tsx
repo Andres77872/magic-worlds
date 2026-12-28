@@ -5,7 +5,7 @@
  * in a hover-revealed menu so a wall of cards stays calm until pointed at.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Folder, ListMusic, Loader2, Pause, Play, Share2 } from 'lucide-react'
 import { usePlaylist } from '@/app/hooks/usePlaylist'
@@ -140,6 +140,7 @@ export function GalleryCard({
         : null
     const collectionBadgeTitle = collectionNames && collectionNames.length > 0 ? collectionNames.join(', ') : undefined
     const cardRef = useRef<HTMLDivElement>(null!)
+    const primaryRef = useRef<HTMLButtonElement>(null!)
     const [menuOpen, setMenuOpen] = useState(false)
     const [themeDownloadState, setThemeDownloadState] = useState<{
         url: string
@@ -256,35 +257,29 @@ export function GalleryCard({
     const contextMenu = useCardActionContextMenu({
         options: staticCard ? [] : contextOptions,
         disabled: deleting,
-        returnFocusRef: cardRef,
+        returnFocusRef: interactive ? primaryRef : cardRef,
         onOpenChange: setMenuOpen,
     })
 
-    const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-        if (contextMenu.handleContextMenuKeyDown(e)) return
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            onClick?.()
-        }
-    }
-
-    const handleClick = (e: MouseEvent<HTMLDivElement>) => {
-        if (contextMenu.suppressClickAfterLongPress(e)) return
-        onClick?.()
-    }
-
-    // Shared pointer/keyboard wiring for the root surface — identical for the
-    // portrait tile and the list row so both honour click, context menu, and
-    // long-press the same way.
-    const rootHandlers = {
-        onClick: interactive ? handleClick : undefined,
-        onKeyDown: interactive ? handleKeyDown : undefined,
+    const contextHandlers = {
         onContextMenu: contextMenu.handleContextMenu,
-        onPointerDown: contextMenu.pointerHandlers.onPointerDown,
-        onPointerMove: contextMenu.pointerHandlers.onPointerMove,
-        onPointerCancel: contextMenu.pointerHandlers.onPointerCancel,
-        onPointerLeave: contextMenu.pointerHandlers.onPointerLeave,
-        onPointerUp: contextMenu.pointerHandlers.onPointerUp,
+        ...contextMenu.pointerHandlers,
+    }
+    // The primary native button owns keyboard activation. Menus, tags and
+    // footer controls are independent focus stops, never nested in it.
+    const primary = interactive && (
+        <button
+            ref={primaryRef}
+            type="button"
+            aria-label={actionLabel || title}
+            className="absolute inset-0 z-[2] cursor-pointer rounded-[inherit] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ember-400"
+            onClick={event => { if (!contextMenu.suppressClickAfterLongPress(event)) onClick?.() }}
+            onKeyDown={contextMenu.handleContextMenuKeyDown}
+            {...contextHandlers}
+        />
+    )
+    const rootHandlers = {
+        ...(!interactive ? contextHandlers : {}),
         draggable: canDrag || undefined,
         onDragStart: canDrag ? onDragStart : undefined,
         onDragEnd: canDrag ? onDragEnd : undefined,
@@ -307,9 +302,8 @@ export function GalleryCard({
             <Card
                 ref={cardRef}
                 interactive={interactive}
-                role={interactive ? 'button' : 'article'}
-                tabIndex={interactive ? 0 : undefined}
-                aria-label={actionLabel || title}
+                role="article"
+                aria-label={title}
                 aria-busy={deleting || undefined}
                 {...rootHandlers}
                 className={cx(
@@ -321,6 +315,7 @@ export function GalleryCard({
                 data-gallery-card-id={id}
                 data-testid={testId}
             >
+                {primary}
                 <Portrait
                     name={title}
                     src={imageUrl}
@@ -377,7 +372,7 @@ export function GalleryCard({
                                             onTagClick(tag)
                                         }}
                                         aria-label={t('galleryCard.searchFor', { tag })}
-                                        className="min-w-0 max-w-[40%] shrink cursor-pointer truncate whitespace-nowrap rounded-full bg-ink-600 px-2 py-[2px] font-ui text-micro font-semibold text-parchment-200 transition-colors hover:bg-ember-500/25 hover:text-ember-300"
+                                        className="relative z-[3] min-w-0 max-w-[40%] shrink cursor-pointer truncate whitespace-nowrap rounded-full bg-ink-600 px-2 py-[2px] font-ui text-micro font-semibold text-parchment-200 transition-colors hover:bg-ember-500/25 hover:text-ember-300"
                                     >
                                         {tag}
                                     </button>
@@ -394,7 +389,7 @@ export function GalleryCard({
                 </div>
 
                 {(footer || rowMenu) && (
-                    <div className="flex shrink-0 items-center gap-2" onClick={(e: MouseEvent) => e.stopPropagation()}>
+                    <div className="relative z-[3] flex shrink-0 items-center gap-2" onClick={(e: MouseEvent) => e.stopPropagation()}>
                         {footer && <div className="hidden items-center sm:flex">{footer}</div>}
                         {rowMenu}
                     </div>
@@ -415,9 +410,8 @@ export function GalleryCard({
         <Card
             ref={cardRef}
             interactive={interactive}
-            role={interactive ? 'button' : 'article'}
-            tabIndex={interactive ? 0 : undefined}
-            aria-label={actionLabel || title}
+            role="article"
+            aria-label={title}
             aria-busy={deleting || undefined}
             {...rootHandlers}
             className={cx(
@@ -466,6 +460,7 @@ export function GalleryCard({
                         {hasDraft && <Badge tone="ember">{t('cardVersions.gallery.draftPending')}</Badge>}
                     </div>
                 )}
+                {primary}
                 {hasBubble && (
                 <div
                     className="absolute right-2 top-2 z-[4] flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full border border-parchment-50/10 bg-ink-900/55 p-1 opacity-100 shadow-md backdrop-blur-md transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover:opacity-100 sm:pointer-coarse:opacity-100"
@@ -490,7 +485,7 @@ export function GalleryCard({
                 </div>
                 )}
 
-                <div className={cx('absolute inset-x-0 bottom-0 z-[2] flex flex-col', compact ? 'gap-1 p-3' : 'gap-1.5 p-4')}>
+                <div className={cx('absolute inset-x-0 bottom-0 z-[2] flex flex-col', interactive && 'pointer-events-none [&_button]:pointer-events-auto', compact ? 'gap-1 p-3' : 'gap-1.5 p-4')}>
                     {eyebrow && (
                         <div className={cx('truncate font-mono text-ember-400', compact ? 'text-micro' : 'text-meta')}>
                             {eyebrow}
@@ -546,7 +541,7 @@ export function GalleryCard({
                     )}
                     {usage && <CardUsageLine usage={usage} className="truncate text-parchment-300" />}
                     {footer && (
-                        <div className="pt-1" onClick={(e: MouseEvent) => e.stopPropagation()}>
+                        <div className="pointer-events-auto pt-1" onClick={(e: MouseEvent) => e.stopPropagation()}>
                             {footer}
                         </div>
                     )}

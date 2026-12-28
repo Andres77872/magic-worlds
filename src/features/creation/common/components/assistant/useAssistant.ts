@@ -398,7 +398,8 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         () => attachAppliedChanges(messages, liveActions).map((turn) => ({
             ...turn,
             isStreaming: turn.message.message_id === streamingMessageId,
-            isInterrupted: interruptedIds.has(turn.message.message_id),
+            isInterrupted: interruptedIds.has(turn.message.message_id)
+                || (turn.message.status === 'failed' && turn.message.metadata?.partial === true),
         })),
         [messages, liveActions, streamingMessageId, interruptedIds],
     )
@@ -598,8 +599,11 @@ export function useAssistant<K extends AssistantKind, T extends AssistantTargetO
         try {
             return await createConversation(workspaceClient(workspace), scope, title, controller.signal, requestId)
         } catch (error) {
-            if (activeRequestRef.current === owner && workspaceRef.current === workspace && !controller.signal.aborted) reportError(error)
-            return null
+            if (activeRequestRef.current !== owner || workspaceRef.current !== workspace || controller.signal.aborted) return null
+            reportError(error)
+            // The novel draft owns the creation request. It must distinguish
+            // a rejected title from an acknowledgement lost in transit.
+            throw error
         } finally {
             if (activeRequestRef.current === owner) {
                 activeRequestRef.current = null

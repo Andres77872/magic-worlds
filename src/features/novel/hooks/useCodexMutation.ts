@@ -29,7 +29,7 @@ export function useCodexMutation(story:StoryOutline|null,workspace:StoryWorkspac
     },[identity,key])
     async function perform(operation?:StoryCodexOperation,expectedContextRevision?:number):Promise<StoryCodexAcknowledgement|undefined>{
         const current=live.current
-        if(!current.story||!current.workspace.isCurrent())throw new ApiError(409,'The novel workspace changed. Your request is retained.',{code:'STORY_SCOPE_CHANGED'})
+        if(!mounted.current||identity!==current.identity||!current.story||!current.workspace.isCurrent())throw new ApiError(409,'The novel workspace changed. Your request is retained.',{code:'STORY_SCOPE_CHANGED'})
         if(flights.current.has(current.identity))throw new ApiError(409,'The Codex request is still running.',{code:'STORY_PENDING_OPERATION'})
         if(!current.isAuthenticated){openLoginModal();return}
         const record=attempts.current.get(current.identity)??readCodexJournal(current.key)
