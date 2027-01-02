@@ -1,163 +1,206 @@
 # Cards
 
-A card is a reusable piece of the author's library. There are four types: character, world, item and adventure template. A character card is either an AI character or a persona, which is who the author plays.
+A card describes one reusable piece of your stories: a character, who you play, a place, an object or the start of an adventure. You write a card once and use it in chats, adventures and novels.
 
-Access to each type is in [feature availability](FEATURE_STATUS.md). The request bodies and routes are in the API repository, `docs/api_usage/cards.md` and the guide of each type.
+| | |
+|---|---|
+| **Open it** | Sidebar → **Library** → **New**, or `#/character`, `#/world`, `#/item` and `#/adventure`. To edit a card, select it in the Library. For an adventure card, use **Edit** in its menu, because selecting it begins the adventure. |
+| **Who can use it** | Every signed-in account. Adventure cards need the **Adventures** permission. See [Feature availability](FEATURE_STATUS.md). |
+| **Related** | [Library and collections](library.md), [Images, theme songs and music](media.md), [Assistants](assistants.md), [Chara Studio](chara_studio.md), [Sharing and Community](community.md) |
 
-## What a card holds
+## Card types and what they hold
 
-| Type | Own fields | Guided categories |
+Every card can hold a name, a description, triggers, an image, a theme song and any categories you add. An adventure calls its description **Premise**.
+
+| Type | What it is | Own fields | Recommended categories |
+|---|---|---|---|
+| Character | Someone the AI plays. In the editor: **AI character** | **First message**, **Roleplay direction**, **Race / Species**, **Narration voice**, **Default 1:1 chat persona** | **Drives & Fears**, **Voice & Direction**, **Ties**, **Traits & Stats** |
+| Persona | Who you play. In the editor: **User persona** | **How the AI should treat you**, **Race / Species**, **Use as default persona**, and a **First message** if you add it | **What Drives You**, **Your Table Rules**, **Ties**, **Voice & Direction**, **Traits & Stats** |
+| World | A place, from a landmark to a whole plane | **Place type**, **Genre / vibe** | **Atmosphere**, **Powers**, **Pressure**, **Secrets**, **On the ground** |
+| Item | An object that matters in a scene | **Type**, **Rarity**, **Alias**, **Effects**, **Requirements**, **Limitations**, **Origin**, **Value** | **Effects**, **Use & limits**, **Whereabouts**, **Story** |
+| Adventure | The template that adventures start from | **Cast**, **Persona**, **World**, objectives | **Who takes part**, **Opening**, **Stakes**, **Opposition**, **Objectives**, **Direction** |
+
+Characters and personas share one editor. The switch at the top of the form turns one into the other and keeps what you wrote.
+
+Every type also has a category for its image and song, **Portrait and theme** (**Cover and theme** in an adventure), and one for its triggers, **When it enters a scene**. Characters and personas also have **Chat settings**, and their **Race / Species** is in **Portrait and theme**.
+
+**Narration voice** is in **Voice & Direction** and needs the **Voices** permission. See [Voices and narration](voices.md).
+
+### Fields in each category
+
+| Category | Fields |
+|---|---|
+| **Drives & Fears**, **What Drives You** | Archetype, motivation, fear, secret, quirks, values, pressure. A persona calls two of them **What you're after** (motivation) and **Under pressure** |
+| **Voice & Direction** | Roleplay direction (or how the AI should treat you) and speech style. Characters also have narration voice, catchphrase, example dialogue and what they won't discuss |
+| **Ties** | Allies, rivals, debts and bonds. A persona calls the last one **Ties to the cast** |
+| **Your Table Rules** | Player agency (what the AI may not decide for you), address and pronouns, lines and veils (what to keep out of the story or off-screen), skills and limits, known secrets |
+| **Traits & Stats** | Any trait or number you add, such as Strength or Charisma |
+| **Atmosphere** | Sights, sounds, smells and air, weather and light |
+| **Powers** | Ruling power, rival power, wildcard |
+| **Pressure** | Active conflict, scarcity, what's changing |
+| **Secrets** | Hidden truth, who knows, reveal condition |
+| **On the ground** | Things to do, landmarks, dangers |
+| **Effects** | What the item does, one effect per line |
+| **Use & limits** | Requirements, limitations, how it's used, activation, cost |
+| **Whereabouts** | Owner, location, condition |
+| **Story** | Origin, value, hidden truth, reveal condition, who wants it, complication |
+| **Who takes part** | Cast, persona and world. See [Set up an adventure card](#set-up-an-adventure-card) |
+| **Opening** | Opening scene, inciting incident, first choice |
+| **Stakes** | What's at stake, ticking clock, what happens if they fail |
+| **Opposition** | Antagonist, their goal, their next move |
+| **Objectives** | Your list of objectives, possible beats (scenes the story can pass through), likely places |
+| **Direction** | Tone, pacing, narration style, player agency |
+
+## Start a card
+
+The first screen asks one question, such as **Who are they?**, and offers three ways in:
+
+- **Write the card.** Describe your idea in 5 to 4,000 characters. You can choose the text model first. The editor opens and the AI fills in the empty fields while you watch. **Cancel** stops it before the editor opens. **Stop** ends it later, and what is already written stays. In an adventure, you choose the cast, the persona and the world yourself.
+- **Start blank.** You get the essential fields and the recommended categories, all empty.
+- **Start from a template.** Each template opens the fields that suit it and shows a faint example in each one. You write the text.
+
+| Card | Templates |
+|---|---|
+| Character | **Loyal Companion**, **The Adversary**, **The Mentor**, **The Storykeeper** |
+| Persona | **The Adventurer**, **Everyday You** |
+| World | **Fantasy Realm**, **City of Intrigue**, **The Haunted Place**, **Frontier Colony** |
+| Item | **The Artifact**, **The Key**, **The Clue**, **Trusty Equipment**, **The Consumable** |
+| Adventure | **Heroic Quest**, **The Investigation**, **The Long Night**, **Quiet Days** |
+
+Nothing goes to your library until you create the card. A character, world or item needs a name and a description. An adventure needs a premise, and its name follows the premise until you write your own. Nothing else is required.
+
+The top bar says **Not saved** and where the card will go. The button under the essential fields creates it: **Create Character**, **Create World**, **Create Item** or **Create Adventure**. Composing a [theme song](media.md#compose-a-theme-song) also creates it.
+
+If you started from the Library, you go back there and the card is highlighted. Otherwise, a character, world or item stays open in the editor, and an adventure takes you back to the page you came from.
+
+## Fill in the categories
+
+Categories are rows under **Add depth**. They are closed, except **Who takes part** in a new adventure. A row says what it holds, for example "2 of 7". Open it to write.
+
+- Every guided field is optional and holds free text. Some suggest values, and you can always type your own.
+- **Use example** copies the faint example into an empty field.
+- **Add a field** lists the fields of that category that are not on screen. The cross beside a field removes it. The app asks first if the field has text.
+- **I do not need this: hide it** hides an empty category. This browser remembers the choice for your account and that card type. A category with content is never hidden.
+- **Add category**, the last row, brings a hidden category back or starts one of your own. It also suggests names, such as **Occupation** for a character or **History** for a world.
+- A category of your own has the mark **yours** and the fields you give it. Its name must be different from the others. Only a field with both a name and a value is saved. **Remove category** asks first if it holds something.
+
+**Live preview** shows the card as you write. On a narrow screen it is a bar that you open. While **Copilot** is open beside the form, the preview is one tab away, in **Preview**.
+
+**Copilot**, in the top bar, can write, complete or review the card with you. See [Assistants](assistants.md). For a character or persona, **Chara Studio** in the same bar opens its images. See [Chara Studio](chara_studio.md).
+
+## Triggers
+
+Triggers are words or phrases that bring the card into the scene when they appear in a chat. Use names, nicknames, titles or places. Press Enter or comma to add one. Upper and lower case count as the same word.
+
+The editor gives advice when a trigger has three characters or fewer or is a very common word, such as "king" or "city", because it would bring the card into almost every scene. A card without triggers only enters a scene when you choose it by hand.
+
+## Level and Review
+
+The level says how ready the card is for a scene. It is a guide: it never stops you from saving. **Next step** names the one thing that helps most and takes you to it.
+
+| Level | Name | The card has |
 |---|---|---|
-| Character | Race, greeting, instructions, voice, preferred persona | Personality, Voice, Relationships |
-| Persona | Race, instructions, default persona | Personality, Voice, Relationships, Boundaries |
-| World | Genre and kind of place | Sensory, Factions, Conflict, Secrets, Scenes |
-| Item | Alias, type, rarity, effects, requirements, limitations, origin, value | Use, Whereabouts, Story |
-| Adventure template | Persona, cast and worlds | Opening, Stakes, Opposition, Scenes, Objectives, Direction |
+| 0 | **Empty shell** | No description |
+| 1 | **Displayable** | A description of fewer than 60 characters |
+| 2 | **Promptable** | A description of 60 characters or more |
+| 3 | **Playable** | Level 2 and what the next table asks for |
+| 4 | **Scene-ready** | Level 3 and what the next table asks for |
 
-Every type also has a name, a description, triggers, a cover, a theme song and categories of the author's own.
-
-A guided category holds text. It does not run a game rule or change any state by itself. The list of guided fields is in the `fields.ts` of each type, for example [character](../src/features/creation/character/fields.ts). The API's prompts name the same fields, so a change needs both.
-
-## Where a card is used
-
-- **Chats.** The Codex of a one-to-one or group chat holds frozen copies of characters, worlds, items and adventure templates. Each copy can be turned on or off. See [CharacterChatCodexPanel](../src/features/characterChat/components/CharacterChatCodexPanel.tsx).
-- **Adventures.** A session holds its own copies of the persona, cast, worlds and template, with the version each one came from. Editing a copy never changes the library card.
-- **Triggers.** Every card that is on is part of what the model reads. A trigger match adds focus to that card. It does not decide whether the card is included.
-
-An adventure template has no list of items.
-
-## Creating and editing
-
-- A new card needs a name and a description. Nothing else is required, and there is no mandatory wizard.
-- The creator offers three ways in: write a sentence and have the card generated, start blank, or start from a template.
-- A generated card goes into the open form. It reaches the library when the author creates it.
-- The assistant in an editor proposes, and the form applies. Nothing it writes is saved until the author saves.
-- The assistant in Chara Studio and the [General assistant](assistants.md) save a change to the draft of an existing card.
-- A new card that is not created yet is kept in the tab, so it survives a reload.
-- Creating a cast member from the adventure editor leaves that editor.
-- Generating a theme song saves the card first.
-
-### Level and review
-
-The level says how far a card is from holding a scene. It only guides the author and never blocks a save. The rules are local and use no model.
-
-| Level | Name | When |
+| Type | Playable | Scene-ready |
 |---|---|---|
-| 0 | Empty shell | There is no description |
-| 1 | Displayable | The description has fewer than 60 characters |
-| 2 | Promptable | The description has 60 characters or more |
-| 3 | Playable | See the next table |
-| 4 | Scene-ready | See the next table |
-
-| Type | Level 3 needs | Level 4 also needs |
-|---|---|---|
-| Character | A motivation, and a greeting or a trigger | A greeting, a fear or a secret, and a tie |
+| Character | A motivation, and a first message or a trigger | A first message, a fear or a secret, and a tie |
 | Persona | A motivation | A fear or a secret, and a tie |
 | World | An active conflict, and something to do or a landmark | A ruling or rival power, and a hidden truth |
 | Item | An effect, and how it is used or a trigger | A cost or a limitation, and an owner or a location |
-| Adventure template | What is at stake, and a cast member or an opening scene | An opening scene, an antagonist and a cast member |
+| Adventure | What is at stake, and a cast member or an opening scene | An opening scene, an antagonist and a cast member |
 
-The review lists what is missing or risky: no name, no description or a short one, a trigger that is too short or too common, an empty category of the author's own, and the gaps of each type. The form also warns about a world or item secret with no way to reveal it, and an item effect with no requirement, limitation or cost.
+A tie is any field of **Ties**.
 
-Code: [cardDepth.ts](../src/features/creation/common/engine/cardDepth.ts), [cardReview.ts](../src/features/creation/common/engine/cardReview.ts) and the `*Depth.ts` file of each type. The API applies the same rules for [connected apps](mcp.md). Both repositories run the cases in [cardReviewCases.json](../src/test/fixtures/cardReviewCases.json), so a rule changes in both.
+**Review**, in the copilot, lists what is missing or risky and what is already good. Most points have a button to fix them. The check uses fixed rules and no AI. It looks for:
 
-## Drafts
+- No name, no description or a short one.
+- Triggers that are too short or too common.
+- Your own categories with no fields or with empty ones.
+- The gaps of each type: first message and motivation for a character, motivation for a persona, conflict and something to do for a world, effects and limits for an item, stakes, opening scene and cast for an adventure.
 
-A draft is a private working copy of something already saved. Cards and [lorebooks](lorebooks.md) have one. The images of [Chara Studio](chara_studio.md) do not: each change there is saved at once.
+The form also gives advice when a world or item has a hidden truth but no reveal condition, and when an item has effects but no requirement, limitation or cost.
 
-| | Cards | Lorebooks |
-|---|---|---|
-| Copies | The published card, one draft and the list of published versions | The published lorebook and one draft |
-| New item | In use as soon as it is created, with no version yet | Published as soon as it is created |
-| Publish | The draft becomes the card and adds a version | The draft becomes the lorebook |
-| Restore | Loads an old version into the draft | Not available |
-| The draft changed elsewhere | The save is refused. The author loads the newer draft or keeps their own | The save is refused and both copies are shown |
-| The published copy changed elsewhere | Not detected | The draft must be brought up to date before it is published |
+## Drafts, publishing and versions
 
-The first publish of a card creates version 1 from the draft. The text the card was created with is not kept as a version.
+Creating a card makes it usable at once. Later edits go to a draft: a private copy that only changes the card when you publish it. This works the same for characters, personas, worlds, items and adventures.
 
-**Who reads what.** Chats, adventures, calls, novels, duplicates and copies to another workspace use the published copy. The editor, the assistants and connected apps read the draft when there is one. The Library and the galleries list and search the published name. The Chara Studio index shows and finds both names.
+1. Edit the card and select **Save draft**. The top bar shows that there are unpublished changes.
+2. Select **Publish** and confirm. You can add a label to the version.
+3. The draft becomes the published card and the app adds a numbered version.
 
-**Who writes where**
+**Publish** takes the draft as you last saved it, so save your edits first. The button appears only when there is a draft.
 
-| Writer | Result |
+**Version history** is in the **More actions** menu of the editor. It lists each version with its label and date, and says how many sessions (chats and adventures) and novels use the card. You can also publish from there. The list is empty until you publish for the first time.
+
+| Action | What it does |
 |---|---|
-| Save draft in an editor, an assistant that saves, or an approved change from a connected app | The draft |
-| Cover and theme song | The published card and its draft, at once |
-| Default persona | The published card |
-| A fact reviewed in Story Studio | The draft of a card. For a lorebook entry, the published lorebook |
-| Visual sheet and chat reference | Saved at once, outside the draft |
+| **Discard draft** | Deletes the draft and goes back to the published card. The app asks first. It cannot be undone |
+| **View** | Shows a version in the editor, read-only. **Restore this version to edit** loads it into the draft |
+| **Restore** | Loads a version into the draft, in place of what the draft had. Publish it to make it the card |
 
-Code: [useCardDraft.ts](../src/features/creation/common/engine/useCardDraft.ts), [CardDraftControls.tsx](../src/features/creation/common/components/CardDraftControls.tsx), [LorebookStudio.tsx](../src/features/lorebook/components/LorebookStudio.tsx).
+**Version history** in a card's Library menu shows the same list without these actions. **Edit to publish changes** opens the editor. The Library marks a card that has a draft with **Draft** and shows its version number.
 
-## Known defects
+If something else changed the draft while you had the card open, for example a novel that added a fact, your save is not applied. Choose **Load the newer draft**, which replaces the unsaved edits in the editor, or **Save mine over it**. If you were publishing, the app only offers the newer draft.
 
-### Reproduced
+### Draft or published card
 
-- A card whose draft has another name cannot be found by the name the Library shows. Card search by the assistant or by a connected app matches only the draft's name.
-- Leaving the lorebook editor with unsaved edits gives no warning. The edits survive a reload, but not closing the tab.
+A chat or an adventure that you start uses the published card.
 
-### Read in source, not reproduced
-
-Card editors:
-
-- Publish sends the saved draft and ignores unsaved edits in the form, with no warning. The lorebook editor blocks this case.
-- Restore replaces the current draft without asking. View replaces the form without the unsaved-changes prompt.
-- An old version has no way back to the draft except Restore. Its fields stay editable, and Publish stays active for a draft that is not on screen.
-- If reading the draft fails, the editor shows no error. It then saves without the check against newer changes, so it can overwrite them.
-- With no draft, the form starts from the copy in the tab's list, while the change check uses the card as it is on the server. Saving an old copy can undo newer published content.
-- In Chara Studio, a change the assistant makes from a saved form can overwrite one that another writer left in the draft.
-- A portrait that a background job finishes goes only to the published card. Publishing an older draft puts the previous cover back.
-- "Set as default persona" on a card with a draft says it publishes the card and discards the draft. It does neither, and publishing that draft later can undo the default.
-- A failed discard or restore reports "Could not publish".
-- Escape inside a dialog also leaves the world, item and adventure editors.
-
-Lorebook editor:
-
-- The activation test uses the published lorebook when the draft has no unsaved edits, and the edited draft when it has. The screen does not say which.
-- "Keep my draft" also drops published changes that did not conflict.
-- Publish is one click, with no summary of what changes or is deleted.
-
-## Not built
-
-### One visible draft model
-
-A proposal. Parts of it exist: one state badge, and Publish shown only when there is a draft.
-
-**Decision to take.** Show the same draft state and the same actions in the card, lorebook and Chara Studio editors. The stored data does not need to be unified.
-
-**Scope**
-
-- Say who changed the draft last, and when.
-- Compare a card's draft with the published card.
-- After approving a change from a connected app, offer to open the item and to publish it.
-- Show both names where they differ, and search by both.
-- Mark a waiting change whose target changed after it was prepared.
-- Use the same exit warning, publish confirmation and recovery after a reload in both editors.
-- Use one word for each thing: unsaved changes, draft and published. Chara Studio's waiting images need a different word from draft.
-
-**Open questions**
-
-- Do lorebooks get a version history?
-- Can "Approve and publish" be one step when the draft had no other change?
-
-### Card enrichment
-
-Proposals, with no decision or order.
-
-| Topic | Scope |
+| What you do | Where it lands |
 |---|---|
-| Quality rules | A rule for a sixth level, campaign-ready. Warnings for a description with appearance and no behaviour, a trigger that the description never mentions, and a character secret with no way to reveal it. A note when a session's copy differs from the library card |
-| Context shown to the reader | Which cards a reply used, and whether a trigger brought them in, without showing prompts |
-| Items in adventures | A list of items in the template and the session, with the version, owner, location and condition of each |
-| Reusable director card | Tone, pacing, narration style and player agency live in one adventure's Direction category. A card would share them |
-| Cards from play | Propose a new card from what happened in a session, with a preview, without changing the originals |
-| Portable format | Import and export of Character Card V2, and a dialogue field for it |
-| Session history and clocks | What changed during a session, kept apart from card versions |
+| **Save draft**, **Restore** | The draft |
+| Text that the copilot writes | The form. It is saved when you save |
+| A change from a [connected app](mcp.md), once approved | The draft |
+| Generate, upload, choose or remove the image, or set the theme song | The card at once, without **Publish** |
+| **Set as default persona** in the Library | The card at once, without **Publish** |
+| **Use as default persona** and **Default 1:1 chat persona** in the editor | The draft, with the rest of the form |
 
-**Open questions**
+## Choose who you play by default
 
-- Is an item's state a category, or fields of its own?
-- What do giving, equipping and using up an item mean?
-- Does an alias match without being a trigger, and can a card have several?
-- Which rule wins when a director card, an adventure and a persona disagree?
+One persona can be your default. In the Library, open its menu and select **Set as default persona**. It gets the **Default** mark. If the persona has a draft, the app warns you that its changes will be discarded, and asks you to confirm with **Publish and set default**.
+
+A character can have its own preference: **Chat settings** → **Default 1:1 chat persona**. A one-to-one chat started from that card uses this persona. Without one it uses your default persona. Without either, the app asks you to choose.
+
+## Set up an adventure card
+
+**Who takes part** has three choices, and all of them are optional:
+
+- **Cast**: the AI characters of the story. You can choose several.
+- **Persona**: the protagonist you have in mind. Personas come first in the list, then the other characters. Whoever begins the adventure chooses their own persona, which takes this place.
+- **World**: the setting. Without one, the setting stays open.
+
+The adventure keeps its own copy of each card you choose. To bring in later changes of a card, take it out and choose it again. To play the adventure, see [Adventures](adventures.md).
+
+## Use, duplicate or delete a card
+
+Open the menu of a card in the Library.
+
+- **Edit** opens the editor.
+- **New chat** and **Call** start with that character. **Begin adventure** starts from that adventure. **Write** starts a novel with the card. **Call** needs the **Voice calls** permission, and **Write** needs **Story Studio**.
+- **Duplicate** saves a second card in the same workspace. Inside a collection, the copy goes to that collection.
+- **Delete** asks first and cannot be undone.
+
+The same menu puts the card in collections and copies it to another workspace. See [Library and collections](library.md). To share a card or download it as a picture, see [Sharing and Community](community.md).
+
+In an archived workspace you can open cards and see their versions, but not change them. See [Workspaces](workspaces.md).
+
+## Preview a card
+
+The **Card** window shows a card without opening its editor: image, theme song, type, description, the narration voice of a character, version and dates, how much the card is used, the first triggers and some of its details.
+
+It opens when you select the card in the [music player](media.md#listen-with-the-music-player) or in a reply of the [General assistant](assistants.md), and before you import a shared card. Chats, adventures and novels open similar previews in [floating windows](home.md#floating-previews).
+
+## Leave with unsaved work
+
+- If you leave the editor with unsaved changes, the app asks **Leave without saving?** Select **Keep editing** to stay or **Leave** to drop them. The browser also warns you before you close or reload the tab.
+- A card that you have not created survives a reload of the same tab. The editor tells you that it put your text back. **Start over** clears it, after asking.
+- **Back** in the form of a card that you have not created returns to the first screen and keeps what you wrote.
+
+---
+
+[Wiki home](README.md) · Source: [`src/features/creation`](../src/features/creation/), [`src/features/cards`](../src/features/cards/), [`src/features/gallery`](../src/features/gallery/)

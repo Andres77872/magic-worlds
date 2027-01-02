@@ -7,6 +7,7 @@ import { authSession } from '@/infrastructure/api/authSession'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import fishContract from '@/shared/voice/fishAudioContract.fixture.json'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, testWorkspace, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import { installVoiceNarrationCopy } from '@/test-utils/voiceNarrationCopy'
 import { voiceFromCatalog } from '@/features/voices/voiceFromCatalog'
@@ -75,6 +76,11 @@ const FISH: CharacterVoiceV3 = {
 }
 const FISH_ENTRY = listVoice({ voice_key: LIST_KEYS.wren, display_name: 'Marisol', provider: 'fish_audio', usable: refusedEverywhere('provider_unavailable') })
 const ELEVEN: CharacterVoiceV2 = voiceFromCatalog(MAREN) as CharacterVoiceV2
+const savedFish = (model_id: 'drama-3' | 's3-pro') => savedVoice({
+    preset_id: 'saved-marisol', name: 'Marisol · Español', provider: 'fish_audio', schema_version: 3,
+    model_id, settings: null, emotion: null, language_code: 'es',
+    voice: { ...FISH_ENTRY, usable: USABLE }, usable: USABLE,
+})
 
 const catalogPage = (): CatalogPage => ({ items: [ELDRIN, MAREN], next_cursor: null, version: 'cat-call' })
 const callContext = (extra: Partial<VoiceContext> = {}) => listContext({ saved: [SAVED_HARBOUR, SAVED_LIGHTHOUSE], voices: [FISH_ENTRY, MAREN, ORRIN_NARRATION_ONLY], ...extra })
@@ -83,16 +89,16 @@ let account = 0
 let getVoiceContext: ReturnType<typeof vi.spyOn>
 let listVoiceCatalog: ReturnType<typeof vi.spyOn>
 
-function renderCall(voice: StoredCharacterVoice | null, onSwitchToText = vi.fn()) {
+function renderCall(voice: StoredCharacterVoice | null, onSwitchToText = vi.fn(), initialSessionId = 7) {
     const character = { id: 'char-1', name: 'Lyra', role: 'character', image_url: null, voice } as unknown as Character
     const workspace = createWorkspaceTestState({ workspaces: [testWorkspace(TEST_WORKSPACE_ID, 'Main library')] })
-    const element = () => (
+    const element = (sessionId = initialSessionId) => (
         <WorkspaceTestProvider state={workspace}>
-            <CallScreen character={character} sessionId={7} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={onSwitchToText} />
+            <CallScreen character={character} sessionId={sessionId} workspaceId={TEST_WORKSPACE_ID} onSwitchToText={onSwitchToText} />
         </WorkspaceTestProvider>
     )
     const view = render(element())
-    return { ...view, rerenderCall: () => view.rerender(element()) }
+    return { ...view, rerenderCall: (sessionId?: number) => view.rerender(element(sessionId)) }
 }
 
 const startButton = () => screen.getByRole('button', { name: 'I consent and start call' })
@@ -124,6 +130,21 @@ afterEach(() => {
 })
 
 describe('CallScreen call setup', () => {
+    it('uses the chat microphone disclosure even with an ElevenLabs playback voice', async () => {
+        const capabilities = toVoiceCapabilities({
+            ...BFF_R0_BODY, call_input: {
+                mode: 'pcm_v1', provider: 'fish', model: 'transcribe-stream-2', consent_version: 'voice-v4',
+            },
+        })
+        getVoiceContext.mockResolvedValue(callContext({ capabilities }))
+        renderCall(ELEVEN)
+        await waitFor(() => expect(startButton()).toBeEnabled())
+        expect(startDialog()).toHaveTextContent('Fish Audio receives live audio')
+        expect(startDialog()).toHaveTextContent('Silero')
+        expect(startDialog()).not.toHaveTextContent('Groq')
+        expect(controller.options).toMatchObject({ consentVersion: 'voice-v4' })
+    })
+
     it('holds a call the server says cannot start on its voice, until another voice is picked in the same dialog', async () => {
         renderCall(FISH)
 
@@ -263,32 +284,56 @@ describe('CallScreen call setup', () => {
     // The same personal preset was edited between two calls.
     // The chat itself had a different voice. The setup, saved list and controller must agree.
     it('follows a personal voice from Drama 3 to S3 Pro when returning from Voice Studio', async () => {
-        const gabriel = (model_id: 'drama-3' | 's3-pro') => savedVoice({
-            preset_id: 'my-gabriel', name: 'Gabriel · Español', provider: 'fish_audio', schema_version: 3,
-            model_id, settings: null, emotion: null, language_code: 'es',
-            voice: { ...FISH_ENTRY, display_name: 'Gabriel', usable: USABLE }, usable: USABLE,
-        })
-        const previous = voiceFromPreset(gabriel('drama-3'))
+        const previous = voiceFromPreset(savedFish('drama-3'))
         saveCallVoicePick('user-a', 'char-1', previous)
-        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('drama-3')] }))
+        getVoiceContext.mockResolvedValue(callContext({ saved: [savedFish('drama-3')] }))
         renderCall(ELEVEN)
         await waitFor(() => expect(getVoiceContext).toHaveBeenCalled())
         expect(controller.options?.callVoice).toEqual(previous)
 
-        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('s3-pro')] }))
+        getVoiceContext.mockResolvedValue(callContext({ saved: [savedFish('s3-pro')] }))
         // Voice Studio publishes only a refresh notification. Selection data comes from the API.
         fireEvent(window, new StorageEvent('storage', { key: 'magic_worlds:refresh:voice', newValue: '1' }))
         expect(startButton()).toBeDisabled()
-        await waitFor(() => expect(controller.options?.callVoice).toEqual(voiceFromPreset(gabriel('s3-pro'))))
+        await waitFor(() => expect(controller.options?.callVoice).toEqual(voiceFromPreset(savedFish('s3-pro'))))
         expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Fish Audio · S3 Pro')
         fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
         expect(screen.getByTestId('voice-picker-current')).toHaveTextContent('Fish Audio · S3 Pro')
         expect(screen.getByTestId('saved-voice-row')).toHaveTextContent('S3 Pro')
         expect(screen.queryByText(/Drama 3/)).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Back to call setup' }))
-        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('drama-3')] }))
+        getVoiceContext.mockResolvedValue(callContext({ saved: [savedFish('drama-3')] }))
         fireEvent.focus(window)
         await waitFor(() => expect(controller.options?.callVoice).toEqual(previous))
+    })
+
+    it('keeps the confirmed Fish model visible while a draft becomes a chat and loads its voices', async () => {
+        const fish = fishContract.capabilities.providers[0]
+        const capabilities = toVoiceCapabilities({
+            consent_version_required: 'voice-v3',
+            status: { calls_available: true, narration_available: true, auto_narration_paused: false },
+            providers: [{ ...fish, operations: [...fish.operations, 'call'], surfaces: { ...fish.surfaces, call: fish.surfaces.preview } }],
+        })!
+        vi.mocked(apiService.getVoiceCapabilities).mockResolvedValue(capabilities)
+        const current = savedFish('s3-pro')
+        // The browser remembers the same personal preset from before the edit in Studio.
+        saveCallVoicePick('user-a', 'char-1', voiceFromPreset(savedFish('drama-3')))
+        const context = callContext({ saved: [current], capabilities })
+        getVoiceContext.mockResolvedValue(context)
+        const view = renderCall(ELEVEN, vi.fn(), Number.NaN)
+        await waitFor(() => expect(startButton()).toBeEnabled())
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('S3 Pro')
+
+        let finishStart!: (started: boolean) => void
+        controller.startCall.mockImplementationOnce(() => new Promise(resolve => { finishStart = resolve }))
+        fireEvent.click(startButton())
+        let finishRead!: (value: VoiceContext) => void
+        getVoiceContext.mockImplementationOnce(() => new Promise<VoiceContext>(resolve => { finishRead = resolve }))
+        view.rerenderCall(7)
+        await waitFor(() => expect(finishRead).toBeDefined())
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('S3 Pro')
+        expect(controller.options?.callVoice).toEqual(voiceFromPreset(current))
+        await act(async () => { finishRead(context); finishStart(true) })
     })
 
     it('waits for a conversation model before the call can start', async () => {

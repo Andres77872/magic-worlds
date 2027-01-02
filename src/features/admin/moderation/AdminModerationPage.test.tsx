@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import { ApiError, apiService } from '@/infrastructure/api'
 import { AdminModerationPage } from './AdminModerationPage'
-import { exampleConfig, examplePage } from './moderationFixtures'
+import { exampleConfig as sample, examplePage, exampleOps, exampleOverview } from './moderationFixtures'
+
+function exampleConfig(group?: string, available?: boolean) {
+    return { ...sample(group, available), capabilities: { can_publish: true, can_edit_drafts: true,
+        can_manage_alerts: true, can_run_lab: true, can_review_cases: false } }
+}
 
 const auth = { user: { user_type: 'root', user_hash: 'actor' }, accountKey: 'actor', authEpoch: 1, isAuthenticated: true }
 const nav = { currentHash: '', setPage: vi.fn(), replaceHash: vi.fn() }
@@ -274,5 +279,31 @@ describe('detection history', () => {
         expect(screen.queryByText('provider detail')).toBeNull()
         expect(button('Actualizar')).toBeDisabled()
         expect(apiService.moderationEvents).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('operations with protected policies', () => {
+    it('keeps zero-traffic services visible, pauses refresh and opens details without publishing', async () => {
+        nav.currentHash = base + '?tab=overview'
+        const ops = vi.spyOn(apiService, 'moderationOps').mockImplementation(async path => exampleOps(path))
+        render(view())
+        expect(await screen.findByText(/Solo lectura/)).toBeVisible()
+        expect(screen.getAllByRole('button', { name: /Chat/ })).toHaveLength(exampleOverview().groups.length)
+        fireEvent.click(button('Pausar'))
+        expect(button('Reanudar')).toBeVisible()
+        fireEvent.click(screen.getAllByRole('button', {name:/Chat/})[0])
+        expect(await screen.findByRole('dialog')).toBeVisible()
+        expect(ops).toHaveBeenCalledWith('health', expect.objectContaining({ service:'chat', group_code:'default' }), expect.any(AbortSignal))
+        expect(apiService.updateModeration).not.toHaveBeenCalled()
+    })
+
+    it('shows the operator inbox without root write actions in a protected installation', async () => {
+        nav.currentHash = base + '?tab=alerts'
+        vi.spyOn(apiService, 'moderationOps').mockImplementation(async path => exampleOps(path))
+        render(view())
+        expect(await screen.findByText(/necesita vigilancia externa/)).toBeVisible()
+        fireEvent.click(await screen.findByRole('button', { name:/Monitor sin actividad/ }))
+        expect(await screen.findByText(/Solo lectura/)).toBeInTheDocument()
+        expect(screen.queryByText('Marcar en seguimiento')).toBeNull()
     })
 })

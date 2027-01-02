@@ -8,6 +8,37 @@ function run(events: LiveTranscriptEvent[], start: readonly LiveTranscriptLine[]
 const summary = (lines: readonly LiveTranscriptLine[]) => lines.map((line) => `${line.role}:${line.turnId}:${line.text}${line.interrupted ? ':cut' : ''}${line.streaming ? ':…' : ''}`)
 
 describe('reduceLiveTranscript', () => {
+    const caption = (seq: number, revision: number, state: 'draft' | 'final' | 'discarded', text: string): LiveTranscriptEvent => ({
+        type: 'user_input', frame: { type: 'voice_input_text', generation: 1, turn_seq: seq, revision, state, text },
+    })
+
+    it('replaces provisional words and keeps the following phrase after the admitted reply', () => {
+        const lines = run([
+            caption(1, 1, 'draft', 'Ho'),
+            caption(1, 2, 'draft', 'Hola'),
+            caption(1, 1, 'draft', 'Ho'),
+            caption(1, 3, 'final', 'Hola.'),
+            caption(2, 1, 'draft', '¿Me escuchas?'),
+            { type: 'user_final', turnId: 'one', seq: 1, text: 'Hola.' },
+            { type: 'assistant_start', turnId: 'one' },
+        ])
+        expect(lines.map(line => [line.role, line.text, line.streaming])).toEqual([
+            ['user', 'Hola.', false], ['assistant', '', true], ['user', '¿Me escuchas?', true],
+        ])
+        expect(run([caption(2, 2, 'discarded', '')], lines)).toEqual(lines.slice(0, 2))
+        expect(run([{ type: 'clear_drafts' }], lines)).toEqual(lines.slice(0, 2))
+    })
+
+    it('reconciles a confirmed caption by sequence and keeps an unrelated live draft after a history read', () => {
+        const lines = run([
+            caption(1, 1, 'final', 'Hola.'),
+            caption(2, 1, 'draft', '¿Qué tal?'),
+            { type: 'recover', segments: [{ segment_id: 'greeting', seq: 1, role: 'user', turn_id: 'one', text: 'Hola.' }] },
+        ])
+        expect(lines.map(line => line.text)).toEqual(['Hola.', '¿Qué tal?'])
+        expect(summary(run([{ type: 'settle' }], lines))).toEqual(['user:one:Hola.'])
+    })
+
     it('keeps the stored answer intact when a Fish cue spans deltas and is recovered', () => {
         const partial = run([
             { type: 'user_final', turnId: 'b', text: '¿Qué es [calm]?' },

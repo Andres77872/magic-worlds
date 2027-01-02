@@ -50,6 +50,7 @@ export default defineConfig({
   define: {
     __MW_BUILD_INFO__: JSON.stringify(buildInfo),
   },
+  worker: { format: 'es' },
   plugins: [react(), tailwindcss(), appVersionPlugin(), offlineShellPlugin(buildInfo.buildId)],
   resolve: {
     alias: {

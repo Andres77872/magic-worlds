@@ -10,7 +10,7 @@
 
 import type { NarrationTier } from './auth.types'
 import type { VoiceUsableBySurface } from './voiceContext.types'
-import type { VoiceProvider } from './voicePreset.types'
+import type { FishSpeechModel, VoiceProvider } from './voicePreset.types'
 
 /** 03 §5.4.2 — values verbatim. */
 export type VoiceSubstitutionReason =
@@ -42,7 +42,8 @@ export interface EffectiveVoice {
 export type CatalogVoiceStatus = 'active' | 'hidden' | 'deprecating' | 'removed' | 'blocked'
 
 export interface CatalogVoiceLanguage {
-    sample_model_id?: import('./voicePreset.types').FishSpeechModel
+    sample_model_id?: FishSpeechModel
+    sample_urls_by_model?: Partial<Record<FishSpeechModel, string>>
     model_ids?: string[]
     language: string
     native: boolean
@@ -183,7 +184,9 @@ export interface VoiceCapabilities {
     /** Every provider, ElevenLabs included; read one surface with `providerSurface`. */
     providers: VoiceProviderCapabilities[]
     // Client switches (09 §1.5): fail-open defaults when the server does not send them.
-    /** Fish calls require the expanded processing disclosure in voice-v3. */
+    /** Selected by the server for eligible callers, independently of the reply voice. */
+    call_input?: { mode: 'pcm_v1'; provider: 'fish'; model: 'transcribe-stream-2'; consent_version: 'voice-v4' }
+    /** Consent for calls that send recordings. */
     consent_version_required: 'voice-v2' | 'voice-v3'
     status: VoiceCapabilityStatus
     /** EP-11; always sent by the BFF, optional on read (all-off when missing, see `readSafeguards`). */

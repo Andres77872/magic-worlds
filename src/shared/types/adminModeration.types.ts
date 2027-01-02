@@ -61,6 +61,7 @@ export interface EngineMeasurement extends DurationSummary {
     unavailable: number
 }
 export interface ModerationConfig {
+    capabilities?: import('./moderationOps.types').Capabilities
     catalog_revision: string
     as_of: string
     group_code: string

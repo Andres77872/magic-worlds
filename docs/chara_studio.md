@@ -1,252 +1,232 @@
 # Chara Studio
 
-Chara Studio keeps the images of one character or persona together: cover, full body, expressions, poses and other views, with their saved versions.
-Character chats can use those images as references when they illustrate a reply.
+Chara Studio keeps the images of one character or persona together: cover, full body, expressions, poses and any other view you add. Character chats can use them as references: images that the model looks at to draw the same character in a scene.
 
-World, item and adventure cards do not use it. They keep the image controls of their own editors.
-
-The user guide is inside the app, in English and Spanish: **Docs → Chara Studio**, `#/docs?view=chara-studio`.
-It covers each button, the step-by-step workflows, Mara's example images and the MCP skill.
-This document covers the rules behind the screens and the files that the repository ships.
-
-## Opening it
-
-| Entry | Route |
+| | |
 |---|---|
-| **Create → Chara Studio** lists the characters and personas of the workspace | `#/chara-studio` |
-| **New character** opens an empty visual sheet | `#/chara-studio?new=1` |
-| **Create by chat** designs the character in conversation | `#/chara-studio?new=1&view=chat` |
-| An existing card | `#/chara-studio?card=<id>` |
+| **Open it** | Sidebar → **Create** → **Chara Studio**, or `#/chara-studio` |
+| **Who can use it** | Every signed-in account. |
+| **Related** | [Cards](cards.md), [Scene images](chat_images.md), [Images, theme songs and music](media.md), [Assistants](assistants.md), [Connected apps](mcp.md), [Credits and limits](credits.md) |
 
-**Edit Character → Chara Studio** opens the same studio over the open draft. Unsaved text stays in the editor.
-The General assistant and the character card assistant can also prepare an image request and open the studio with it.
+World, item and adventure cards do not use the studio. They keep the image controls of their own editors. In an archived workspace the studio is read only: you can look at the images but not change them.
 
-A new character keeps its image choices in the draft until the card is saved.
-Saving from the studio needs a name, a species and a description.
-If the card is created but its images fail to link, only the link is retried.
+## Ways to open it
 
-## Code
+| Where you are | What to choose | What opens |
+|---|---|---|
+| Anywhere | Sidebar → **Chara Studio** | The characters and personas of the workspace, with **Search characters**. A card whose draft has another name shows both names. |
+| That list | **New character** or **Start from scratch** | An empty visual sheet, at `#/chara-studio?new=1` |
+| That list, or the top of the studio | **Create by chat** | The visual sheet with a conversation. For a new character the address is `#/chara-studio?new=1&view=chat`. |
+| The editor of a character or persona | **Chara Studio** at the top, or **Portrait and theme** → **Open Chara Studio** | The visual sheet of that card. Unsaved text stays in the editor, and **Character card** takes you back to it. |
+| The General assistant, or the copilot of a character | **Chara Studio**, above the conversation | The preparation of an image. See [Prepare an image from an assistant](#prepare-an-image-from-an-assistant). |
 
-| Part | Files |
-|---|---|
-| List, studio and image editor | [CharaStudioHome](../src/features/charaStudio/CharaStudioHome.tsx), [CharaStudio](../src/features/charaStudio/CharaStudio.tsx), [ImageEditor](../src/features/charaStudio/ImageEditor.tsx) |
-| Templates and grids | [studioModel](../src/features/charaStudio/studioModel.ts) |
-| Drag and drop, facial sheet detection | [imageDrop](../src/features/charaStudio/imageDrop.ts), [faceLayout](../src/features/charaStudio/faceLayout.ts) |
-| Private library, revision and undo | [useCharacterVisual](../src/features/creation/character/useCharacterVisual.ts) |
-| Identity used in chats | [visualReferences](../src/shared/visualReferences.ts) |
-| **Try in chat** | [ScenePreview](../src/features/charaStudio/ScenePreview.tsx) |
-| Images sent by connected apps | [StudioImports](../src/features/charaStudio/StudioImports.tsx) |
+## Create a new character here
 
-The server contracts are in the API repository, under `docs/api_usage/`: `image_generation.md` (studio requests, room references, the automatic image), `characters.md` (private visual library), `assistant.md` (image suggestions), `mcp.md` (images from connected apps) and `credits.md` (quotes).
+1. Choose **New character**, or **Create by chat** to talk the idea through first. For a persona, open the studio from the editor of a new persona.
+2. Select the pencil, **Edit character details**, to write who the character is. A name is enough to create images.
+3. Create, upload or choose the images you want.
+4. Choose **Save character**. A new character needs a name, a species and a description.
+
+Until you save, your image choices exist only on that page. If the character is saved but its images are not, **Retry saving** saves them without creating a second character.
+
+On a saved character, each image choice is saved as soon as you make it. **Save character** saves the text to the draft of the card. It needs a name and a species.
+
+In **Create by chat**, **Start with a portrait**, **Three poses** and **Eight expressions** fill in a first message. The chat can write a new character, which is saved at once, or change the draft of a saved one. To delete a new character that the chat has just written, choose **Character card** and then **Discard it**, and confirm. While you write, a button such as **Prepare Cover** turns your message into an image request, which you review before it runs.
 
 ## Templates
 
-Every template is optional. The ratio and grid below are the defaults for a whole image.
+The visual sheet is the main page of the studio. It has one tile for each template, and every template is optional. An image with several figures is called a sheet.
 
-| Template | Ratio | Columns × rows |
+| Template | Format | Columns × rows | What it is for |
+|---|---|---|---|
+| **Cover** | 3:4 | 1 × 1 | Main portrait |
+| **Full body** | 3:4 | 1 × 1 | The character from head to toe |
+| **Expressions** | 16:9 | 4 × 2 | Eight close-ups of the same face |
+| **Poses** | 16:9 | 3 × 1 | Three full-body poses |
+| **Angles** | 16:9 | 4 × 1 | Front, three-quarter view, profile and back |
+| **Outfits** | 16:9 | 3 × 1 | Everyday, travelling and formal clothes |
+| **Test scene** | 16:9 | 1 × 1 | The character in a setting |
+| **Custom idea** | 3:4 | 1 × 1 | A composition of your own |
+
+The first four are always there. **Add template** adds one of the other four to this character, with your own **Template name**, **Reusable instruction**, **Columns** and **Rows**. A grid holds up to 1,024 figures. A **Custom idea** with more columns than rows starts in 16:9.
+
+**Image settings** sets the format of the next image: 3:4, 16:9 or 1:1.
+
+## Start from a description or an image
+
+| Start from | How |
+|---|---|
+| A description | Open a template, write the **Art direction** and choose **Create image**. Every template except **Custom idea** starts with a text that you can change. |
+| Your gallery or a file | **Gallery** and **Choose an original or upload** open the images of the workspace, and **Upload image** adds a file. Double-click an image, press Enter or choose **Open in studio**. From the visual sheet, an image that is not on the sheet opens under **Cover**. |
+| Another image of the character | Outside **Cover**, a new image starts from the portrait you are working on, the chat reference, the cover or a saved portrait, in that order. **Identity reference** lets you choose another image, or **None** to use only text. |
+| The style of another image | **Style reference**, in **Image settings** |
+| A finished sheet | In **Expressions**, choose **Open an existing sheet**. In the other templates, use **Choose an original or upload**. |
+| A dropped image | Drag a file, or a thumbnail from **Saved versions**, onto a template |
+
+Uploads accept PNG, JPEG and WebP files of up to 15 MiB. When a single image is open, **Start from text** begins again without it.
+
+### What a drop does
+
+While you drag, each tile that can take the image says how it will use it. A drop never creates an image and never adds one to the sheet.
+
+| You drop | On | Result |
 |---|---|---|
-| Cover | 3:4 | 1 × 1 |
-| Full body | 3:4 | 1 × 1 |
-| Expressions | 16:9 | 4 × 2 |
-| Poses | 16:9 | 3 × 1 |
-| Angles | 16:9 | 4 × 1 |
-| Outfits | 16:9 | 3 × 1 |
-| Test scene | 16:9 | 1 × 1 |
-| Custom idea | 3:4 | 1 × 1 until the author sets columns and rows |
+| A new file | A template with one figure | Opens as the original |
+| A new file | A template with several figures | Becomes the reference for a new sheet |
+| A new file that already shows eight faces on white | **Expressions** | Opens as a finished sheet |
+| A saved image or sheet | Its own template | Opens as the original |
+| A saved single image | **Cover** | Opens as the original |
+| A saved single image | Any other template | Becomes the reference |
 
-**Add template** saves a template with its own name, instruction and grid on the card.
-A grid can have up to 1,024 positions. The limit protects the browser's memory.
+A saved sheet opens only in its own template. After you drop a new file, the editor offers its other use: **Use it as the reference instead**, **Open it as the original instead** or **It's already a finished sheet**.
 
-## Choices that stay separate
+Drop one image at a time. If the template holds work that is not saved, the studio asks before it replaces it.
 
-Generating an image changes nothing on the card. The result waits as a proposal until the author decides.
+## Create an image and compare it
 
-- **Save to sheet** links a version to the private library.
-- **Use as cover** changes the image that identifies the card.
-- **Use in chats** pins the identity that new chats use.
+1. Choose the image model at the top of the studio. Your default model stays the same.
+2. Write what you want. Short buttons such as **Smile**, **Outfit** or **Profile** fill in an example.
+3. Choose **Create image**, or **Try edit** to change the image that is open.
+4. With one of the **App models**, **Review image** shows the model, the card details, your text and the input images. Nothing is created until you choose **Generate**. With one of **Your models**, the request starts at once. If this tab does not hold your provider key, the app asks for it first.
+5. Look at the result. If it comes from an original, **Original**, **Compare** and **Edit** switch the view. On a sheet, the third one is **Proposal**. In **Compare**, drag the divider or move it with the arrow keys.
 
-None of these replaces another.
-**Unlink from sheet** removes the link and leaves the file in the gallery.
-**Image history** lists work in progress and finished proposals. **Recover request** looks for a request whose answer was lost before another one is ordered.
+The result is a proposal: it changes nothing on the card until you save it. **Adjust** closes the proposal and keeps your instruction, so that you can try again. **Discard** also resets the instruction. The original is always kept.
 
-The library has its own revision, separate from the card's text.
-If another tab changed it, the studio asks the author to reload and review before writing.
-Saving or publishing the text leaves the library as it is.
-Shared copies of a card leave out private versions and notes.
+You can move between templates without losing your work. A tile marked **In this session** shows the image you have open instead of the saved one. If you go back to the visual sheet and would lose an instruction, a note or a grid change, the studio asks you first.
 
-An image sent by a connected app waits in **Image drafts**. See [MCP](mcp.md).
-Saving it as a draft changes neither the sheet, the cover nor the chat reference.
+Creating an image uses [credits](credits.md) or your own provider key. Comparing, saving, organizing and confirming positions do not create images.
 
-## Dropping an image on a template
+## Save, cover and chat reference
 
-A template accepts one file from the computer or one thumbnail from **Saved versions**.
-While the author drags, each template says what it will do with the image.
-A new file is uploaded and stays in the gallery. The drop itself generates nothing and adds nothing to the sheet.
+These are three separate choices. You can use a different image for each one.
 
-| Dropped image | Target | Result |
-|---|---|---|
-| New file | Template with a single image | Opens as the original |
-| New file | Template with a grid | Becomes the identity reference for a new sheet |
-| New file that already shows eight faces on white | Expressions | Opens as a finished sheet, so its positions can be reviewed |
-| Saved version | Its own template | Opens as the original |
-| Saved single image | Cover | Opens as the original |
-| Saved single image | Any other template | Becomes the identity reference |
-| Saved sheet | Any other template | Not accepted. A sheet keeps its positions and opens only in its own template |
+| Choice | What it does |
+|---|---|
+| **Save to sheet** | Keeps the image on the visual sheet as a version, with the **Version name** you give it |
+| **Use as cover** | Makes it the picture of the card, without adding a version to the sheet. **Remove cover** takes it away. |
+| **Use in chats** | Fixes it as the identity: the image that tells new chats what the character looks like. It also stays on the sheet. |
 
-For a new file, the editor says how it opened and offers the other use: reference or original. On a template with a grid, the original is the finished sheet.
+**Use as cover** and **Use in chats** are for images of one figure. They are not offered for sheets. In the card editor, **Choose reference** or **Change reference**, under **Portrait and theme**, also sets the image for chats.
 
-The file must be a PNG, JPEG or WebP of up to 15 MiB, the same limit as **Upload image**.
-Another type, a larger file or several files at once show a notice and are not uploaded.
-If the template has unfinished work, the studio asks before it uploads the file.
-There are no drop targets in read-only mode, during a save or while a dialog is open.
+- **Saved versions** shows every image on the sheet. Choose one to open it.
+- **Undo** reverts the last change saved to the visual sheet or the cover, and **Redo** brings it back. Only one change can be undone.
+- **Unlink from sheet** removes a version. The file stays in your gallery.
+- If the images changed in another tab, the studio asks you to **Reload reference** before you save again.
 
-## Sheets and positions
+Shared copies of a card leave out your private versions and notes.
 
-The author confirms the positions of a sheet before editing one of them. **Save without positions** keeps the sheet whole.
-On a 4 × 2 facial sheet, the studio suggests boundaries from the white gaps and names the pairs of faces that are close together.
-Boundaries must stay inside the image and cannot overlap.
+## Image history and lost requests
 
-Editing one position changes only that rectangle. The rest of the sheet stays identical.
-Inside the rectangle, markers and notes guide the model. They do not guarantee that only the marked spot changes.
-Every accepted edit is a new version, and the previous one is kept.
-**Scene labels** describe each position for the chat agent. Editing notes are never sent to it.
+**Image history** shows the saved drafts from connected apps, the saved versions and the images that the studio created for this character, with the status of each request. Open a finished image to continue with it.
 
-## Chat references
+If the connection drops during a request, the button changes to **Recover request**. It looks for that result instead of ordering another image. An image that is still being made also appears in [Tasks](tasks_and_notifications.md).
 
-A chat uses one identity image for each character. The first match wins:
+If the visual sheet changed after you asked for an image, the studio does not apply the result. For a whole image it can offer **Open this image separately**, so that you can still save it.
 
-1. The image pinned with **Use in chats**.
-2. The card's own cover.
-3. A saved portrait.
-4. A saved full-body image.
+## Work with a sheet
 
-A sheet with positions or a pending image draft is never used as an identity.
+### Confirm the positions
 
-Each chat keeps the references it started with.
-**Update images in this chat** brings in later changes from the card. Earlier illustrations stay as they were.
-References can come from the characters of the chat, the persona and the character cards enabled in the chat's Codex.
+The studio must know where each figure is before you can change one of them. After you create a sheet, choose **Review positions**. A sheet that you upload opens on this step.
 
-**Try in chat** opens a saved conversation with this card, or a new chat for a character. A persona needs an existing chat.
+1. Check that each face or figure fits inside its frame. For eight faces on a white background, the studio suggests the frames and warns about faces that are close together.
+2. Correct the selected frame with **Left (%)**, **Top (%)**, **Width (%)** and **Height (%)**. **Use suggested frames** and **Reset grid** start again. Frames cannot overlap.
+3. Choose **Confirm positions and save**.
 
-## Automatic scene references
+**Save without positions** keeps the sheet whole. **Adjust boundaries** changes the frames later. **Zoom in**, **Hide guides** and **Expand image** help you look at the details.
 
-This applies to one-on-one and group character chats with images turned on.
+### Change one figure
 
-- The agent reports who is visible in the reply. The app matches those people by their place in the cast and never by name.
-- Each visible character gets an identity image first. Expressions and poses use the inputs that remain in the model's limit.
-- The automatic image is skipped when the cast is empty or ambiguous, when a visible character has no identity image, or when the model cannot take one reference for each visible character. The reply completes, and no image is charged.
-- A character chat never replaces a missing reference with a text-only automatic image.
-- Some chats run on an agent that cannot match references. The studio says so, and that chat has no automatic illustrations.
+1. Choose **Edit one expression**, **Edit one pose** or **Edit one figure**.
+2. Select the figure with the pointer, with **Previous figure** and **Next figure**, or with the keys 1 to 9.
+3. Describe the change and choose **Try change**. On a face, the button says **Change expression 5**, with the number of your figure. If you leave the text empty, it says **Regenerate expression 5** and draws the same expression again.
+4. Compare the result, check its edges and choose **Apply only to expression 5**, **Apply only to pose 3** or **Apply only to figure 2**.
 
-Adventure scenes do not use character references. They are illustrated from text.
+Only that figure changes, and the sheet is saved as another version. If your text names another number, the studio asks which one you mean.
 
-**Image details → References used** shows the identities and crops behind an illustration.
-See [Chat images](chat_images.md) for how the image reaches the chat.
+Two fields are optional. **Additional reference (optional)**, in **Image settings**, gives the model another image to look at. **Expression 5 for the next sheet (optional)**, next to the result of a face, gives the expression a name for the next time you regenerate the sheet.
 
-## Models
+### Markers and notes
 
-The studio opens with any image model.
-References and edits from an image work with GPT Image 2.5 and GPT Image 2.6, Flare and Sunburst, on fal.
-With another model the app shows "This model won't use character references." and can generate from text.
-Changing the model keeps the sheet, the versions and the history.
+A marker points at a spot of the selected figure and carries a note. Choose **Add marker** or press M, place it with a tap or the arrow keys, select **Keep** or **Change**, and write the note. Enter saves it.
 
-The image provider receives the prompt and the images or crops chosen for that request.
-See [Models and voices](models_and_voices.md) for how a model is chosen and [Credits](credits.md) for prices.
+Markers tell the model where to look. They do not guarantee that only that spot changes. The notes of a figure go to the image model with that request, and chats never use them. When you apply a change, the notes of that figure stay with the previous version.
 
-## Downloads
+### Scene labels
 
-### Mara's images
+After you confirm the positions of an expression or pose sheet, you can name each one in **Scene labels**, for example "Surprise" or "Reading a map". Chats use these names to match a figure to the story. A standard sheet already has labels. If yours has another order, change them and choose **Save labels**.
 
-The in-app guide serves nine original images from `public/chara-studio/mara/`, their previews from `public/chara-studio/mara/previews/` and all nine originals in `public/chara-studio/mara.zip`.
-The file names are defined in [maraArtwork.ts](../src/features/charaStudio/maraArtwork.ts).
-Portrait images are 1200 × 1600 px and landscape images are 1920 × 1080 px. Previews are 288 px high.
+### Regenerate or switch sheets
 
-After changing an image, update its preview and rebuild the pack from the repository root:
+- **Regenerate all 8**, with the number of figures of your sheet, draws the whole sheet again. You can change the reference, the name of each expression, the directions for the set, the model and the format. Then choose **Review positions** to accept it, or **Back to the previous sheet**.
+- **Switch sheet** lists the versions of the sheet. Opening an older one only shows it. **Make this the current sheet** makes it the one that opens first.
+- **Sheet options** → **New sheet** starts over.
 
-```sh
-(cd public/chara-studio/mara && zip -0 -X -FS ../mara.zip mara-*.webp)
-```
+## Images from a connected app
 
-### MCP skill
+An app that you connect can send images to a saved character or persona. They wait in **Image drafts** and do not change the sheet, the cover or the chat reference.
 
-The guide offers a skill that teaches a connected app to write a card and send its art to Chara Studio.
-It lives in `src/features/docs/assets/magic-worlds-chara-studio/`: [SKILL.md](../src/features/docs/assets/magic-worlds-chara-studio/SKILL.md) and [agents/openai.yaml](../src/features/docs/assets/magic-worlds-chara-studio/agents/openai.yaml).
-The skill is in English and tells the assistant to work in the author's language.
+- **Save as draft** or **Reject image** decides on an image that waits for your approval. If you let the app accept its own changes, its images arrive as saved drafts.
+- **Add to visual sheet** moves a saved draft to the sheet. For a portrait, **Use as cover** does the same and also makes it the cover.
+- **Remove draft** takes it off the list and leaves the file in your gallery.
 
-The ZIP is built by hand, and no test compares it with the folder.
-Rebuild it after every change to either file:
+Saved drafts stay on the character when you leave, and appear on the tile of their template. See [Connected apps](mcp.md) for permissions and for the files an app can send.
 
-```sh
-cd src/features/docs/assets
-zip -X -FS magic-worlds-chara-studio.zip magic-worlds-chara-studio/SKILL.md magic-worlds-chara-studio/agents/openai.yaml
-```
+## Prepare an image from an assistant
 
-After a change to the guide's text, run `pnpm assistant:guide` so the assistant searches the same text. It writes to the API repository.
+Write the request in the [General assistant](assistants.md) or in the copilot of a character and choose **Chara Studio**. You do not need to send the message. If you send it, the conversation can offer a button such as **Prepare Expressions**, or **Use reply as art direction**.
 
-## Live browser check
+**Prepare an image** lets you check the action (**Create**, **Edit**, **Regenerate** or **Organize**), the template, the position and the original before the editor opens. **Back to the assistant** returns to the same conversation.
 
-[chara-studio-live.py](../tests/browser/chara-studio-live.py) drives Chromium against a running local app and its real services.
-It needs Python with Playwright, Chromium and Pillow, the app in English and the saved browser state of a test account.
-`CHARA_CHROMIUM` sets the path of another Chromium.
+The General assistant needs the **App assistant** permission. Its **Context** must have **Library cards**, **Read and search cards** and **Create and edit cards** on. If it asks for a character, choose one, or start with **New character** or **New persona**.
 
-```sh
-python tests/browser/chara-studio-live.py --session "$CHARA_QA_SESSION"
-python tests/browser/chara-studio-live.py --session "$CHARA_QA_SESSION" --verify-gesture 5
-```
+## How chats use the images
 
-| Mode | What it does | Spends credits |
-|---|---|---|
-| Default | Reopens the saved sheet, its receipt and the current quote | No |
-| `--verify-gesture 1..8` | Also checks that a saved edit of that position changed nothing outside its rectangle | No |
-| `--generate-for-credits N` | Uploads the portrait and orders one sheet, only if the quote is exactly `N` credits | Yes, one generation |
+One-to-one and group character chats can use references. Adventures do not. For each character, the chat takes the first image it finds in this order:
 
-The last two modes cannot be combined.
+1. The image fixed with **Use in chats**
+2. The cover of the card
+3. A saved portrait
+4. A saved full-body image
 
-The script protects the account in these ways:
+A sheet with positions or a pending draft never identifies a character.
 
-- It refuses an account whose username does not start with `chara_e2e_`, and any address that is not the local machine.
-- Before a paid order it writes a `.chara-submitted` file next to the session file. It then refuses a second order for that session.
-- It rewrites the session file, because the login renews during the run. That file contains credentials. Keep it private and outside the repository.
+- **Chat reference**, at the bottom of the studio, shows the image in use. Select it to fix another saved image. **Use automatic identity** goes back to the order above.
+- **Scene references** shows what a scene can match: the identity, and each confirmed position of your expression and pose sheets. Other sheets are not matched.
+- Each chat keeps its own copy of the references, so changes to the card reach new chats only. **Update images in this chat** brings them into a chat you already have. It is in the details panel of the chat, in the details of its images and in **Try in chat**. Earlier illustrations stay as they are.
+- References can come from the characters, from your persona and from the character cards turned on in the [Codex of the chat](chats.md).
 
-The test account needs a saved character named Mara with a pinned portrait and a generated expression sheet in its history.
-`--verify-gesture` also needs that sheet saved with positions and a saved edit of the chosen position.
+### Automatic images
 
-## Not built
+With images turned on in the chat and a model that accepts references, you only continue the story. The chat works out who is visible, gives each one their identity image first, and adds expressions and poses while the model has room for more images.
 
-- Painted masks. The author points with markers and notes.
-- Character references in adventure scenes.
-- A keyboard equivalent for dragging. **Gallery** and **Choose an original or upload** do the same job.
-- A studio for worlds or objects, described below.
+The reply continues without an automatic image if the chat cannot tell who is visible, if the identity image of a visible character is missing, or if the model does not accept references. If a chat cannot match references at all, it says so, and its illustrations with references are paused.
 
-## Proposal: world and object art
+[Scene images](chat_images.md) explains how to turn images on, how to illustrate one reply by hand and where to see **References used**.
 
-This is a proposal. Nothing in this section is built, and no decision has been made.
-Today the API accepts studio requests and private image libraries for characters and personas only. Image suggestions from the assistants and images from connected apps have the same scope.
+### Try in chat
 
-### Decision to make
+**Try in chat** shows what the next scene will use. Choose a saved **Conversation** or **New chat** to see the previous illustration, the references and the image model. **Open chat** takes that choice to the chat for the next scene. In a new chat, you choose your persona first.
 
-Extend the one studio instead of building one for each card type.
-It would open from a character, world or object card, and the card type would set the templates.
-Writing would stay in the current editors. Cover, private library and chat reference would stay separate.
+The character must be saved first. A persona needs a chat that already uses it. If images are off in the chat, turn them on there.
 
-- **Places.** Several views of one place, such as facade, courtyard, interior and lighting variants. The author picks the view that matches the scene.
-- **Objects and effects.** A detail of the picture, so that other items in it are not sent. If the original changes, the crop is checked again and is never replaced by the whole image. A spell can use its visible effect as a reference. A concept with no visible form can have none.
-- **Try in chat.** The previous illustration stays as the main picture. The references for the next one appear beside it, and each can be replaced on its own. An enlarged view helps to check small or similar inputs.
+## Models that accept references
 
-### Scope, in order
+Every model in the list can create an image from text. Using a reference, or changing an existing image, depends on the model. The in-app guide points to GPT Image 2.5 and 2.6 on fal, in their Flare and Sunburst versions.
 
-1. Keep the editor draft when the studio opens from a world or object. Separate the quick cover from a private candidate. Give each card type its private library.
-2. Extend prices, prompt wording, inputs and crops by purpose: identity, setting or effect. Places and objects need their own composition text, because the current one describes faces, bodies and clothing.
-3. Allow manual references to places and objects in character and group chats.
-4. Add automatic visibility, assistant suggestions and images from connected apps, each on its own.
+| Situation | What the app says |
+|---|---|
+| The model does not use references in scenes | This model won't use character references. |
+| You create from a reference and the model cannot use it | This model can't generate from a reference. Choose a compatible model or remove the reference to use text only. |
+| You change an existing image and the model cannot edit | This model can't edit an existing image. Choose an image model that supports editing. |
+| The request has more images than the model accepts | Too many images for this model. Remove a reference or a view. |
 
-Adventures are out of scope. Their sessions have a different contract.
+Changing the model keeps the sheet, its versions and the history. The image provider receives the prompt and the images or crops used for that request. To add models or your own key, see [AI settings](ai_settings.md).
 
-### Open questions
+## Examples and skill to download
 
-- Is the entry route a set of templates in the studio, the card assistant, or both?
-- Do places start from a sheet of views or from a side-by-side comparison of one original and its edit?
-- Do objects start from prepared details or from a free crop of the original?
-- Is a crop stored as coordinates on the original or as a separate file?
-- Which card fields does a world or object image request send, and how does the author leave some out?
-- How are two unsaved cards told apart before they have an id?
+**Docs** → **Chara Studio**, at `#/docs?view=chara-studio`, has a worked example with Mara, a fox cartographer. You can download her nine images one by one or together, and copy a prompt for each template. The same page offers a skill: instructions that teach a connected app to write a character card, create its images and send each one to the studio. Connect the app first, as [Connected apps](mcp.md) explains.
+
+---
+
+[Wiki home](README.md) · Source: [`src/features/charaStudio`](../src/features/charaStudio/), [`src/features/docs/components/charaStudio`](../src/features/docs/components/charaStudio/)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { INPUT_FRAME_MS } from '@/shared/voice/voiceInput'
 import type { VoiceVadAggressiveness, VoiceVadSource } from '@/shared/types/voice.types'
 import {
     type CapturedVoiceSegment,
@@ -9,6 +10,7 @@ import {
     type VoiceVadSpeechEndMessage,
     type VoiceVadTuning,
     VoiceVadWorkletSegmenter,
+    type VoiceVadProcessorMessage,
     type VoiceVadWorkletMessage,
 } from '../audio/voiceVadWorklet'
 
@@ -35,6 +37,8 @@ export type MicrophoneCaptureErrorCode =
 export interface UseMicrophoneCaptureOptions {
     consentGranted: boolean
     onSegment?: (segment: CapturedVoiceSegment) => void
+    onPcm?: (samples: Int16Array<ArrayBuffer>) => void
+    onDeviceReset?: () => void
     onVadState?: (state: 'speech_start' | 'speech_end' | 'silence', details?: { seq?: number; at_ms: number; rms?: number }) => void
     /** Live input level (0..1) — at most ~15 Hz and only on changes ≥ 0.02, so it can drive React state. */
     onLevel?: (level: number) => void
@@ -56,7 +60,9 @@ export interface MicrophoneCaptureApi {
     echoCancellation: boolean | null
     /** True once the no-input watchdog restarted capture with raw constraints (echo cancellation off). */
     rawFallbackActive: boolean
-    start: () => Promise<boolean>
+    start: (mode?: 'pcm_v1') => Promise<boolean>
+    resetPcm?: () => void
+    finishPcm?: () => Promise<Int16Array | undefined>
     stop: () => void
     mute: () => void
     unmute: () => void
@@ -174,6 +180,12 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
     // Bumped by a user-facing start()/stop(): segments of an ended session are dropped.
     const sessionGenRef = useRef(0)
     const mutedRef = useRef(false)
+    const pcmRef = useRef(false)
+    const pcmEpochRef = useRef(0)
+    const resetPcm = useCallback(() => {
+        if (!pcmRef.current) return
+        workletNodeRef.current?.port.postMessage({ type: 'reset_pcm', epoch: ++pcmEpochRef.current })
+    }, [])
     const constraintsRef = useRef<MediaTrackConstraints>(PROCESSED_AUDIO_CONSTRAINTS)
     const tuningOverridesRef = useRef<VoiceVadTuning>({})
     const errorCodeRef = useRef<MicrophoneCaptureErrorCode | null>(null)
@@ -230,6 +242,33 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
             livenessTimerRef.current = null
         }
     }, [])
+
+    const finishPcm = useCallback(async (): Promise<Int16Array | undefined> => {
+        const node = workletNodeRef.current
+        if (!pcmRef.current || !node || mutedRef.current) return
+        // Stop collecting immediately. Allow one packet interval for the
+        // render thread to return samples it had already collected.
+        clearLivenessTimer()
+        detachTrackListenersRef.current?.()
+        detachTrackListenersRef.current = null
+        streamRef.current?.getAudioTracks().forEach(track => track.stop())
+        const epoch = pcmEpochRef.current
+        return new Promise(resolve => {
+            const port = node.port
+            const previous = port.onmessage
+            const timeout = setTimeout(() => resolve(undefined), INPUT_FRAME_MS)
+            port.onmessage = event => {
+                if (event.data?.type !== 'pcm_tail') {
+                    previous?.call(port, event)
+                    return
+                }
+                clearTimeout(timeout)
+                const current = node === workletNodeRef.current && epoch === pcmEpochRef.current
+                resolve(current && event.data.epoch === epoch ? event.data.samples : undefined)
+            }
+            port.postMessage({ type: 'finish_pcm', epoch })
+        })
+    }, [clearLivenessTimer])
 
     /** Releases the current capture graph. Keeps session state (mute, seqs, tuning) so an
      *  internal restart continues where it left off. */
@@ -301,7 +340,9 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
     }, [teardown])
 
     const handleLevel = useCallback((rms: number | undefined) => {
-        const level = Math.max(0, Math.min(1, rms ?? 0))
+        const energy = Math.max(0, Math.min(1, rms ?? 0))
+        // Expose low-amplitude signals before any speech decision.
+        const level = pcmRef.current ? Math.sqrt(energy) : energy
         maxObservedLevelRef.current = Math.max(maxObservedLevelRef.current, level)
         if (level > 0) {
             // Signal is flowing: a later device loss gets its own restart attempt, and a
@@ -315,7 +356,8 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
             console.info('[voice-call][MIC] rms=', level.toFixed(4), 'maxSoFar=', maxObservedLevelRef.current.toFixed(4), 'ctx=', audioContextRef.current?.state)
         }
         const last = lastLevelEmitRef.current
-        if (now - last.at < LEVEL_EMIT_INTERVAL_MS || Math.abs(level - last.value) < LEVEL_EMIT_MIN_DELTA) return
+        const edge = (level === 0) !== (last.value === 0)
+        if (!edge && (now - last.at < LEVEL_EMIT_INTERVAL_MS || Math.abs(level - last.value) < LEVEL_EMIT_MIN_DELTA)) return
         lastLevelEmitRef.current = { at: now, value: level }
         optionsRef.current.onLevel?.(level)
     }, [clearError])
@@ -352,6 +394,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         const tuning: VoiceVadTuning = { ...optionsRef.current.vad, ...tuningOverridesRef.current }
         const aggressiveness = optionsRef.current.aggressiveness ?? 'balanced'
         const processorOptions: VoiceVadProcessorOptions = {
+            ...(pcmRef.current ? { inputPcm: true } : {}),
             aggressiveness,
             silenceMsToEnd: tuning.silenceMsToEnd,
             minSpeechMs: tuning.minSpeechMs,
@@ -366,7 +409,8 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         gain.connect(context.destination)
 
         const sessionGen = sessionGenRef.current
-        const segmenter = new VoiceVadWorkletSegmenter({
+        pcmEpochRef.current = 0
+        const segmenter = pcmRef.current ? null : new VoiceVadWorkletSegmenter({
             order: segmentOrderRef.current,
             onSegment: (segment) => {
                 // A segment still hashing when the user hung up belongs to the ended session.
@@ -378,19 +422,25 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
             startSeq: Math.max(seqCursorRef.current, nextSeqRef.current),
         })
         segmenterRef.current = segmenter
-        workletNode.port.onmessage = (event: MessageEvent<VoiceVadWorkletMessage | { type?: string; state?: string; seq?: number; rms?: number }>) => {
+        workletNode.port.onmessage = (event: MessageEvent<VoiceVadWorkletMessage | VoiceVadProcessorMessage>) => {
+            if (sessionGen !== sessionGenRef.current || gen !== captureGenRef.current || mutedRef.current) return
             const data = event.data
+            if (data?.type === 'pcm' && 'samples' in data && 'epoch' in data && data.epoch === pcmEpochRef.current) {
+                if (pcmRef.current) optionsRef.current.onPcm?.(data.samples)
+                return
+            }
             if (data?.type === 'level') {
                 handleLevel((data as { rms?: number }).rms)
                 return
             }
+            if (!segmenter) return
             if (data?.type === 'vad' && 'state' in data && typeof data.state === 'string') {
                 if (import.meta.env.DEV) console.info('[voice-call][VAD]', data.state, 'rms=', data.rms)
                 // R0-BE-37: stamp the segment this speech_end closed with its end of speech
                 // (arrival minus the hang-over); its upload measures from there.
                 if (data.state === 'speech_end') segmenter.noteSpeechEnd(data as Partial<VoiceVadSpeechEndMessage>)
                 optionsRef.current.onVadState?.(data.state as 'speech_start' | 'speech_end' | 'silence', {
-                    seq: data.seq,
+                    seq: 'seq' in data && typeof data.seq === 'number' ? data.seq : undefined,
                     at_ms: Math.max(0, Math.round(performance.now() - captureStartedAtRef.current)),
                     rms: data.rms,
                 })
@@ -429,8 +479,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
                 ctx: audioContextRef.current?.state,
                 muted: track?.muted,
                 readyState: track?.readyState,
-                label: track?.label,
-                settings: track?.getSettings?.(),
+                rate: track?.getSettings?.().sampleRate,
             })
             if (!rawRetryDoneRef.current) {
                 rawRetryDoneRef.current = true
@@ -467,6 +516,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
     }, [fail, teardown])
 
     const startWithConstraints = useCallback(async (constraints: MediaTrackConstraints): Promise<boolean> => {
+        if (pcmRef.current && workletNodeRef.current) optionsRef.current.onDeviceReset?.()
         teardown()
         const gen = captureGenRef.current
         const isStale = () => gen !== captureGenRef.current
@@ -509,10 +559,9 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         const firstTrack = audioTracks[0]
         if (import.meta.env.DEV) {
             console.info('[voice-call][MIC] track acquired', {
-                label: firstTrack?.label,
                 muted: firstTrack?.muted,
                 readyState: firstTrack?.readyState,
-                settings: firstTrack?.getSettings?.(),
+                rate: firstTrack?.getSettings?.().sampleRate,
                 constraints,
             })
         }
@@ -546,13 +595,14 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         startWithConstraintsRef.current = startWithConstraints
     })
 
-    const start = useCallback(async (): Promise<boolean> => {
+    const start = useCallback(async (mode?: 'pcm_v1'): Promise<boolean> => {
+        pcmRef.current = mode === 'pcm_v1'
         clearError()
         if (!optionsRef.current.consentGranted) {
             safeSetStatus('consent_required')
             return false
         }
-        if (!navigator.mediaDevices?.getUserMedia || !globalThis.crypto?.subtle?.digest) {
+        if (!navigator.mediaDevices?.getUserMedia || (!pcmRef.current && !globalThis.crypto?.subtle?.digest)) {
             fail('unsupported', 'Microphone capture is not supported in this browser.', 'unsupported')
             return false
         }
@@ -576,6 +626,7 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
 
     const mute = useCallback(() => {
         mutedRef.current = true
+        resetPcm()
         streamRef.current?.getAudioTracks().forEach((track) => {
             track.enabled = false
         })
@@ -583,16 +634,17 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         // dead stream and trigger a raw-constraints restart.
         clearLivenessTimer()
         setMuted(true)
-    }, [clearLivenessTimer])
+    }, [clearLivenessTimer, resetPcm])
 
     const unmute = useCallback(() => {
+        resetPcm()
         mutedRef.current = false
         streamRef.current?.getAudioTracks().forEach((track) => {
             track.enabled = true
         })
         if (livenessPendingRef.current && streamRef.current && !livenessTimerRef.current) armLivenessWatchdog()
         setMuted(false)
-    }, [armLivenessWatchdog])
+    }, [armLivenessWatchdog, resetPcm])
 
     const configure = useCallback((tuning: Partial<VoiceVadTuning>) => {
         const next = definedTuning(tuning)
@@ -620,6 +672,8 @@ export function useMicrophoneCapture(options: UseMicrophoneCaptureOptions): Micr
         echoCancellation,
         rawFallbackActive,
         start,
+        resetPcm,
+        finishPcm,
         stop,
         mute,
         unmute,

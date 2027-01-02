@@ -1,6 +1,9 @@
+import { opsEn, opsEs } from './moderationOps'
+
 export const moderationEs = {
+    ops: opsEs,
     title: 'Moderación',
-    subtitle: 'Configura los filtros de cada grupo y consulta las operaciones detenidas por contenido.',
+    subtitle: 'Supervisa los nueve servicios, compara políticas y consulta las alertas y detecciones de cada grupo.',
     engines: 'Motores',
     detections: 'Detecciones',
     access: 'Esta sección requiere una sesión de administrador raíz.',
@@ -258,8 +261,9 @@ export const moderationEs = {
 }
 
 export const moderationEn = {
+    ops: opsEn,
     title: 'Moderation',
-    subtitle: 'Configure filters by group and review operations stopped for content reasons.',
+    subtitle: 'Monitor the nine services, compare policies and review alerts and detections by group.',
     engines: 'Engines',
     detections: 'Detections',
     access: 'Sign in as a root administrator to use this section.',

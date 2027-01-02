@@ -1,3 +1,4 @@
+import type { Overview, OpsCell, OpsResponses } from '@/shared/types/moderationOps.types'
 /** Synthetic console data, shared only by stories and tests. */
 import {
     FACETS, SERVICE_MODALITIES, type Detection, type DetectionPage, type ModerationConfig, type ReviewModality,
@@ -80,4 +81,53 @@ export function examplePage(empty = false): DetectionPage {
             interval: 'hour', evaluated: null, activation_rate: null,
             latency: empty ? [] : [{ engine: 'openai', measure: 'engine_ms', measured: 1, missing: 0, p50_ms: 78, p95_ms: 78 }] },
     }
+}
+
+/** Protected console contract. Deliberately no classified requests or user data. */
+export function exampleOverview(): Overview {
+    const config = exampleConfig()
+    const groups = config.groups.map(({group_code, display_name}) => ({group_code, display_name, restricted_voices: 0}))
+    return {
+        schema: 1, as_of: config.as_of, from: '2026-12-25T20:30:00Z', to: config.as_of, coverage_from: null,
+        totals: { enabled: 0, total: 4, skipped: 4, checks: 0, failed: 0, denied: 0 },
+        source_status: 'ok', inactive_totals: { operations: 0, checks: 0, detections: 0 },
+        capabilities: {can_publish:false,can_edit_drafts:false,can_manage_alerts:false,can_review_cases:false,can_run_lab:false},
+        services: config.services.map(s => s.service), groups,
+        linkage: config.services.map(r => ({ service:r.service,eligible:0,linked:0,durable:0,durable_linked:0,rate:null,status:'partial' })),
+        cells: groups.flatMap(g => config.services.map((row): OpsCell => {
+            const total = g.group_code === 'default' && row.service === 'chat' ? 4 : 0
+            return {
+                group_code:g.group_code, service:row.service, enabled:false, rule_origin:'group_default',
+                row_version:'0', allow_profile_override:false,last_seen_at: total ? config.as_of : null,
+                modalities:SERVICE_MODALITIES[row.service].map(modality => ({
+                    modality,engine:row.engines[modality]!,configured:modality!=='audio',health:'unknown',
+                    missing:modality==='audio'?'thresholds_missing':null,last_success_at:null,
+                })),
+                operations:{total,skipped:total,pending:0,allow:0,deny:0,unavailable:0,off:total,exception:0,unknown:0,
+                    required:0,disabled:total,optional_skip:0,unknown_policy:0,with_verdict:0,observed_rate:total?0:null},
+                checks:{allow:0,deny:0,unavailable:0,running:0,denial_rate:null},
+                detections:{local_rule:0,adapter:0,destination:0},
+                delivery:{delivered:0,failed:0,stopped:0,cancelled:0,unknown:total},
+            }
+        })),
+    }
+}
+
+export function exampleOps<K extends keyof OpsResponses>(path: K): OpsResponses[K] {
+    const data = exampleOverview()
+    const base = { schema:1 as const,as_of:data.as_of }
+    const pages: Partial<OpsResponses> = {
+        overview:data,health:{...base,from:data.from,to:data.to,source_status:'ok',monitor_last_seen_at:null,rows:[]},
+        'drafts/read':{...base,draft:null},
+        'alerts/search':{...base,external_delivery:false,monitor_last_seen_at:data.as_of,next_cursor:null,
+            items:[{alert_id:'da4bb0d0-2813-48cc-8e51-128af24d8e82',rule:'monitor_stale',severity:'critical',state:'open',
+                dimensions:{},observed:300,threshold:180,sample:1,opened_at:data.from,last_seen_at:data.as_of,
+                silenced_until:null,delivery_state:'console',version:1}]},
+        'revisions/search':{...base,next_cursor:null,items:[{version:0,recorded_at:null,actor_label:null,
+            source:'initial',source_version:null,catalog_revision:null,settings:{engines:{text:'openai'},enabled:false,
+                allow_profile_override:false,thresholds:{}}}]},
+    }
+    const page = pages[path]
+    if (!page) throw new Error('Read-only example')
+    return page
 }

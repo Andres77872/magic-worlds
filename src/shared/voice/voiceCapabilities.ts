@@ -206,10 +206,19 @@ export function toVoiceCapabilities(raw: unknown): VoiceCapabilities | null {
     const body = record(raw)
     if (!body) return null
     const companionSafeguards = safeguards(body.safeguards)
+    const mic = record(body.call_input)
+    const streaming = mic?.mode === 'pcm_v1' && mic.provider === 'fish'
+        && mic.model === 'transcribe-stream-2' && mic.consent_version === 'voice-v4'
     return {
         providers: providerEntries(body.providers),
+        ...(streaming ? { call_input: {
+            mode: 'pcm_v1' as const, provider: 'fish' as const,
+            model: 'transcribe-stream-2' as const, consent_version: 'voice-v4' as const,
+        } } : {}),
         consent_version_required: body.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
-        status: status(body.status),
+        status: body.call_input != null && !streaming
+            ? { ...status(body.status), calls_available: false }
+            : status(body.status),
         ...(companionSafeguards ? { safeguards: companionSafeguards } : {}),
     }
 }

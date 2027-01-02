@@ -29,21 +29,21 @@ export interface VoiceSampleChoice {
 
 type CatalogLanguage = CatalogVoice['languages'][number]
 
-function sampleOf(entry: CatalogLanguage | undefined): VoiceSampleChoice | null {
-    return entry?.sample_url ? { url: entry.sample_url, language: entry.language } : null
+function sampleOf(entry: CatalogLanguage, model?: FishSpeechModel): VoiceSampleChoice | null {
+    const matchesDefault = !model || (entry.sample_model_id ?? STORED_FISH_MODEL) === model
+    const url = (model && entry.sample_urls_by_model?.[model]) || (matchesDefault && entry.sample_url)
+    return url ? { url, language: entry.language } : null
 }
 
 /** The sample a row's play button plays: in `language`, else in the voice's primary language, else its first. */
 export function voiceSample(voice: CatalogVoice | null | undefined, language?: string | null, model?: FishSpeechModel): VoiceSampleChoice | null {
     if (!voice) return null
-    const samples = voice.languages.filter(entry => entry.sample_url && (!model || (entry.sample_model_id ?? STORED_FISH_MODEL) === model))
+    const samples = voice.languages.map(entry => sampleOf(entry, model)).filter(sample => sample !== null)
     const wanted = baseLanguageCode(language)
     const primary = baseLanguageCode(voice.primary_language)
-    return sampleOf(
-        (wanted ? samples.find(entry => baseLanguageCode(entry.language) === wanted) : undefined)
+    return (wanted ? samples.find(entry => baseLanguageCode(entry.language) === wanted) : undefined)
         ?? samples.find(entry => baseLanguageCode(entry.language) === primary)
-        ?? samples[0],
-    )
+        ?? samples[0] ?? null
 }
 
 /**
@@ -55,9 +55,11 @@ function untunedSample(voice: CatalogVoice | null | undefined, language: string,
     if (!voice) return null
     for (const code of [baseLanguageCode(language), baseLanguageCode(voice.primary_language)]) {
         if (!code) continue
-        const sample = sampleOf(voice.languages.find(entry => baseLanguageCode(entry.language) === code && Boolean(entry.sample_url)
-            && (!model || (entry.sample_model_id ?? STORED_FISH_MODEL) === model)))
-        if (sample) return sample
+        for (const entry of voice.languages) {
+            if (baseLanguageCode(entry.language) !== code) continue
+            const sample = sampleOf(entry, model)
+            if (sample) return sample
+        }
     }
     return null
 }

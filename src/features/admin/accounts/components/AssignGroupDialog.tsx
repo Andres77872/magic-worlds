@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Info, Loader2, UserRoundCog } from 'lucide-react'
+import { apiService } from '@/infrastructure/api'
+import type { Overview } from '@/shared/types/moderationOps.types'
 import type { CreditAccount, AccessGroup } from '@/shared'
 import { Badge, Button, Callout, Field, Icon, Modal, Select, type SelectOption } from '@/ui/primitives'
 
@@ -20,7 +22,23 @@ export function AssignGroupDialog({ open, member, groups, assigning, onConfirm, 
 
     const selected = activeGroups.find((group) => group.group_code === groupCode) ?? null
     const unchanged = member != null && groupCode === member.group_code
-    const canSubmit = selected != null && !unchanged && !assigning
+    const [snapshot, setSnapshot] = useState<Overview>()
+    const [unavailable, setUnavailable] = useState(false)
+    useEffect(() => {
+        const controller = new AbortController()
+        apiService.moderationOps('overview', { period: '1h' }, controller.signal).then(result => {
+            if (!controller.signal.aborted) setSnapshot(result)
+        }, () => { if (!controller.signal.aborted) setUnavailable(true) })
+        return () => controller.abort()
+    }, [])
+    const source = activeGroups.find(g => g.group_code === member?.group_code)
+    const before = snapshot?.cells.filter(c => c.group_code === member?.group_code) ?? []
+    const after = snapshot?.cells.filter(c => c.group_code === groupCode) ?? []
+    const flags = Object.keys({ ...source?.feature_flags, ...selected?.feature_flags })
+        .filter(key => !!source?.feature_flags[key] !== !!selected?.feature_flags[key])
+    const restricted = (code?: string) => snapshot?.groups.find(g => g.group_code === code)?.restricted_voices ?? '—'
+    const blocked = !snapshot?.capabilities.can_publish && after.some(c => c.enabled)
+    const canSubmit = selected != null && !unchanged && !assigning && !blocked && after.length > 0
 
     const options: SelectOption[] = activeGroups.map((group) => ({
         value: group.group_code,
@@ -74,6 +92,23 @@ export function AssignGroupDialog({ open, member, groups, assigning, onConfirm, 
                     />
                 </Field>
 
+                {unavailable && <Callout tone="warning">{t('moderation.errors.unavailable')}</Callout>}
+                {!unchanged && snapshot && <div className="space-y-2 text-xs text-fg-subtle">
+                    <strong>{t('moderation.ops.features')}</strong>
+                    <p>{flags.map(k => (selected?.feature_flags[k] ? '+ ' : '− ') + t('featureFlags.labels.' + k, { defaultValue:k })).join(' · ') || t('moderation.ops.same')}</p>
+                    <p>{t('moderation.ops.groupVoices')} · {restricted(member?.group_code)} → {restricted(groupCode)}</p>
+                    <div className="grid grid-cols-[1fr_auto] gap-1">
+                        {after.map(c => {
+                            const prev = before.find(x => x.service === c.service)
+                            const state = (v: typeof c) => t(!v.enabled ? 'moderation.ops.off' : v.allow_profile_override ? 'moderation.profileOn' : 'moderation.on')
+                            return <div className="contents" key={c.service}>
+                                <span>{t('moderation.services.' + c.service)}</span>
+                                <span>{prev ? state(prev) : '—'} → {state(c)}</span>
+                            </div>
+                        })}
+                    </div>
+                    {blocked && <Callout tone="warning">{t('moderation.ops.locked')}</Callout>}
+                </div>}
                 <Callout tone="info" icon={<Icon icon={Info} size={16} />}>
                     {t('admin.accounts.assign.customNote')}
                 </Callout>

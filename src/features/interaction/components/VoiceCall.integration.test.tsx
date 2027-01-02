@@ -4,6 +4,9 @@ beforeEachGrantedFeatures(() => {
     localStorage.clear()
     grantFixtureFeatures(true)
 })
+import { signInTestUser } from '@/test-utils/authSession'
+import { BFF_R0_BODY } from '@/shared/voice/voiceCapabilities.fixtures'
+import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +20,8 @@ import { ChatroomPage } from '../../characterChat/components/ChatroomPage'
 
 const integration = vi.hoisted(() => ({
     apiService: {
+        getVoiceContext: vi.fn(),
+        getVoiceCapabilities: vi.fn(),
         saveVoiceConsent: vi.fn(),
         uploadVoiceSegment: vi.fn(),
         endVoiceCall: vi.fn(),
@@ -194,13 +199,21 @@ function emitPlayback(status: VoicePlaybackState['status'], turnId: string | nul
 
 async function startVoiceCallThroughConsent() {
     // CallScreen opens the consent modal automatically — no separate "Start" button.
-    fireEvent.click(screen.getByRole('button', { name: 'I consent and start call' }))
+    const accept = screen.getByRole('button', { name: 'I consent and start call' })
+    await waitFor(() => expect(accept).toBeEnabled())
+    fireEvent.click(accept)
     await waitFor(() => expect(integration.microphoneApi!.start).toHaveBeenCalled())
 }
 
 describe('Voice call integration proof', () => {
     beforeEach(() => {
+        signInTestUser()
         setTestFeatureFlags({ calls: true })
+        const capabilities = toVoiceCapabilities(BFF_R0_BODY)
+        integration.apiService.getVoiceCapabilities.mockResolvedValue(capabilities)
+        integration.apiService.getVoiceContext.mockResolvedValue({
+            version: 'file-call', capabilities, saved: [], voices: [], previewTexts: {}, allowance: null, preferredLanguage: null,
+        })
         integration.isAuthenticated = true
         integration.characterChats = CHATS
         integration.socketHandlers = null

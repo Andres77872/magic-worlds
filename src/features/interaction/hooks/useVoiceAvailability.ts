@@ -5,12 +5,11 @@ import type { ApiService } from '@/infrastructure/api'
 import type { VoiceCapabilities, VoiceCapabilityStatus, VoiceProvider } from '@/shared'
 import { FAIL_OPEN_VOICE_STATUS, providerSurface } from '@/shared/voice'
 
-/** The consent copy version the server requires (D25): only `voice-v2` after the voice purge (I-68). */
-export type VoiceConsentVersion = 'voice-v2' | 'voice-v3'
+export type VoiceConsentVersion = 'voice-v2' | 'voice-v3' | 'voice-v4'
 
 /** The server switches plus the consent copy version a call records (R1-FE-05). */
 export interface VoiceAvailability extends VoiceCapabilityStatus {
-    /** Always `voice-v2`: the version the BFF records and requires. */
+    /** The version displayed and recorded for this call. */
     consentVersion: VoiceConsentVersion
 }
 
@@ -27,7 +26,7 @@ function availabilityOf(capabilities: VoiceCapabilities, provider: VoiceProvider
             calls_available: capabilities.status?.calls_available === true
                 && providerSurface(capabilities, provider, 'call')?.healthy === true,
         } : {}),
-        consentVersion: capabilities.consent_version_required === 'voice-v3' ? 'voice-v3' : 'voice-v2',
+        consentVersion: capabilities.call_input?.consent_version ?? capabilities.consent_version_required ?? 'voice-v2',
     }
 }
 

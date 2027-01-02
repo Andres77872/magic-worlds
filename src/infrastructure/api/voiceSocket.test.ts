@@ -116,6 +116,60 @@ describe('VoiceSocket', () => {
         expect(MockWebSocket.instances[0].send).toHaveBeenCalledWith(JSON.stringify(startFrame()))
     })
 
+    it('admits microphone bytes only on the acknowledged generation and ignores old captions after reconnect', async () => {
+        vi.useFakeTimers()
+        const onMessage = vi.fn()
+        const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage })
+        const start = startFrame()
+        start.capabilities.input_pcm_v1 = true
+        start.audio.preferred_encoding = 'audio/pcm;codec=pcm_s16le'
+        start.audio.vad = { source: 'silero' }
+        const input = { mode: 'pcm_v1', provider: 'fish', model: 'transcribe-stream-2',
+            sample_rate: 16000, channels: 1, frame_ms: 40, generation: 1 }
+        const block = new ArrayBuffer(1288)
+        new DataView(block).setUint32(0, 1)
+        new DataView(block).setUint32(4, 1)
+        socket.connect(start)
+        const wire = MockWebSocket.instances[0]
+        wire.emitOpen()
+        expect(socket.sendInput(block)).toBe(false)
+        wire.emitMessage({ ...READY_FRAME, input })
+        expect(socket.sendInput(block.slice(0, 8))).toBe(false)
+        expect(socket.sendInput(block)).toBe(true)
+        expect(wire.send).toHaveBeenLastCalledWith(block)
+        wire.emitClose(1006)
+        expect(socket.sendInput(block)).toBe(false)
+        await vi.advanceTimersByTimeAsync(1000)
+        const next = MockWebSocket.instances[1]
+        next.emitOpen()
+        next.emitMessage({ type: 'voice_state_snapshot', voice_session_id: 'voice-1', status: 'active',
+            state: 'listening', last_segment_seq: 0, last_audio_seq: 0, input: { ...input, generation: 2 } })
+        expect(socket.sendInput(block)).toBe(false)
+        const text = { type: 'voice_input_text', generation: 1, turn_seq: 1, revision: 1, state: 'draft', text: 'Hola.' }
+        onMessage.mockClear()
+        next.emitMessage(text)
+        next.emitMessage({ ...text, generation: 2 })
+        expect(onMessage).toHaveBeenCalledOnce()
+        expect(onMessage).toHaveBeenCalledWith({ ...text, generation: 2 })
+        socket.close()
+    })
+
+    it('refuses a different input route before sending any buffered microphone data', () => {
+        const onMessage = vi.fn()
+        const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage })
+        const start = startFrame()
+        start.capabilities.input_pcm_v1 = true
+        socket.connect(start)
+        const wire = MockWebSocket.instances[0]
+        wire.emitOpen()
+        wire.emitMessage({ ...READY_FRAME, input: { mode: 'segment_v1', provider: 'groq', model: 'whisper-large-v3' } })
+        expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'voice_error', code: 'asr_config_mismatch', fatal: true,
+        }))
+        expect(socket.sendInput(new ArrayBuffer(1288))).toBe(false)
+        expect(wire.close).toHaveBeenCalledOnce()
+    })
+
     it('sends heartbeat voice_ping every 25 seconds after voice_ready', async () => {
         vi.useFakeTimers()
         const socket = new VoiceSocket(7, WORKSPACE_ID, { onMessage: vi.fn() })

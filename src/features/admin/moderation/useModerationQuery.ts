@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '@/infrastructure/api'
 
 export type AccessLost = () => void
@@ -47,6 +47,7 @@ export function useModerationQuery<T>(read: (signal: AbortSignal) => Promise<T>,
         const timer = window.setTimeout(() => setCooldown(left => left - 1), 1000)
         return () => window.clearTimeout(timer)
     }, [cooldown])
+    const reload = useCallback(() => { if (!cooldown) setAttempt(n => n + 1) }, [cooldown])
     const same = answer?.read === read
     const current = same && answer.attempt === attempt
     return {
@@ -54,7 +55,7 @@ export function useModerationQuery<T>(read: (signal: AbortSignal) => Promise<T>,
         loading: !current,
         error: current ? answer.error : undefined,
         cooldown,
-        reload: () => { if (!cooldown) setAttempt(n => n + 1) },
+        reload,
         update: (change: (data: T) => T) => setAnswer(last => last?.read === read && last.data
             ? { ...last, data: change(last.data) } : last),
     }

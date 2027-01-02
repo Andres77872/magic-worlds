@@ -17,6 +17,7 @@
  */
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { FishSpeechModel } from '@/shared'
 import { voiceStore } from '@/shared/voice/voiceStore'
 import { voiceSample } from '../previewPlan'
 import { useSamplePlayer } from '../useSamplePlayer'
@@ -29,6 +30,7 @@ export interface HeardVoice {
 
 interface VoiceSampleOptions {
     voiceKey?: string | null
+    model?: FishSpeechModel
     language?: string | null
     /** Finds the voice when the host has no `voiceKey` (e.g. an effective-voice read). */
     resolveKey?: () => Promise<string | null>
@@ -36,7 +38,7 @@ interface VoiceSampleOptions {
     scope?: string
 }
 
-export function useVoiceSample({ voiceKey = null, language = null, resolveKey, scope = '' }: VoiceSampleOptions = {}) {
+export function useVoiceSample({ voiceKey = null, model, language = null, resolveKey, scope = '' }: VoiceSampleOptions = {}) {
     const { t } = useTranslation()
     const player = useSamplePlayer()
     const [resolving, setResolving] = useState(false)
@@ -44,7 +46,7 @@ export function useVoiceSample({ voiceKey = null, language = null, resolveKey, s
     const [heard, setHeard] = useState<(HeardVoice & { tag: string }) | null>(null)
     const seq = useRef(0)
     const { play, stop: stopPlayer } = player
-    const tag = JSON.stringify([scope, voiceKey, language])
+    const tag = JSON.stringify([scope, voiceKey, language, model])
 
     const stop = useCallback(() => {
         seq.current += 1
@@ -61,7 +63,7 @@ export function useVoiceSample({ voiceKey = null, language = null, resolveKey, s
             const key = voiceKey || (resolveKey ? await resolveKey() : null)
             if (key) await voiceStore.load(null, [key])
             const item = key ? voiceStore.context(null).voice(key) : null
-            const sample = voiceSample(item, language)
+            const sample = voiceSample(item, language, model)
             if (mine !== seq.current) return
             if (!item || !sample) throw new Error('No sample for this voice.')
             setHeard({ name: item.display_name, language: sample.language, tag })
@@ -72,7 +74,7 @@ export function useVoiceSample({ voiceKey = null, language = null, resolveKey, s
         } finally {
             if (mine === seq.current) setResolving(false)
         }
-    }, [language, play, resolveKey, stopPlayer, t, tag, voiceKey])
+    }, [language, model, play, resolveKey, stopPlayer, t, tag, voiceKey])
 
     return {
         clip: player.clip,

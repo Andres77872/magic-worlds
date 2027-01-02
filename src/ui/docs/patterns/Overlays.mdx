@@ -27,15 +27,19 @@ above it, and a Toast is never buried. From the page up:
 | Rung | Layer |
 |---|---|
 | `z-0` / `z-2` / `z-10` | page content (base, sticky, raised) |
+| `z-40` | the sidebar, the phone top bar and panels docked to a page |
 | `z-[45]` | PlaylistDock (the floating audio dock, bottom-right only) |
+| `46`–`49` | floating preview windows and the assistant's hover cards |
 | `z-50` | **Modal** and **Drawer** (and the mobile nav drawer) |
 | `z-[60]` | ImageLightbox (full-bleed media, above a Modal that launched it) |
+| `z-[90]` | a background Toast on a phone, at the top of the screen |
 | `z-[100]` | popovers — `Popover` panels, `Select` / `SuggestInput` listboxes, card action menus |
-| `z-[110]` | **Toast** — always on top |
+| `z-[110]` | every other **Toast** — always on top |
 
 The two key ideas: **popovers sit above dialogs** (so a `Select` inside a Drawer
 opens over it, not behind it), and **Toast sits above everything** so feedback is
-never occluded. Popovers and toasts all portal to `<body>` to escape any ancestor
+never occluded. The one exception is a background Toast on a phone, which stays
+under an open picker sheet. Popovers and toasts all portal to `<body>` to escape any ancestor
 `overflow`, `transform`, or `backdrop-filter` that would otherwise clip or re-anchor
 them.
 
@@ -62,7 +66,7 @@ for errors — so it announces without stealing focus.
 
 ## Sizes
 
-- **Modal** — `sm` / `md` / `lg` (`max-w-sm` → `max-w-lg`); `md` is the default. Header (serif title + optional icon + close) and footer (right-aligned actions) bands are optional.
+- **Modal** — `sm` / `md` / `lg` / `xl` (`max-w-sm` → `max-w-4xl`); `md` is the default and `xl` is for two columns side by side. Header (serif title + optional icon + close) and footer (right-aligned actions) bands are optional.
 - **Drawer** — `sm` / `md` / `lg` / `xl` / `2xl` (`max-w-sm` → `max-w-3xl`); fills viewport height, body scrolls, optional eyebrow above the title. Slides over a ~220ms transition and stays mounted through its exit.
 - **Popover** — `width` in px (360 by default) on a desktop, the full width as a bottom sheet under 640px. It opens above or below its control, picks the side once and keeps it while open; its content scrolls inside it.
 - **Toast** — one size; clamps to `min(100vw − 2rem, 24rem)`, bottom-center on mobile and bottom-right on larger screens.

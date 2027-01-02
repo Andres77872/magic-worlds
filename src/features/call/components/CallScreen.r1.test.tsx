@@ -129,7 +129,7 @@ afterEach(() => {
 
 const acceptButton = () => screen.getByRole('button', { name: 'I consent and start call' })
 
-describe('CallScreen consent copy (R1-FE-05; always voice-v2, I-68)', () => {
+describe('CallScreen file consent with legacy capabilities', () => {
     it('shows the voice-v2 copy without a version read, and consent is possible at once', async () => {
         const read = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_R0_BODY))
         renderCall()
@@ -157,6 +157,8 @@ describe('CallScreen consent copy (R1-FE-05; always voice-v2, I-68)', () => {
     it('reopens the consent in its review state on consent_stale (a stored older consent)', async () => {
         const read = vi.spyOn(apiService, 'getVoiceCapabilities').mockResolvedValue(caps(BFF_R0_BODY))
         const view = renderCall()
+        // Let the call context resolve its microphone route before consenting.
+        await waitFor(() => expect(acceptButton()).toBeEnabled())
         fireEvent.click(acceptButton())
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 

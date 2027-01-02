@@ -100,6 +100,19 @@ export class VoicePlaybackBuffer {
     private turnGainRead = false
     /** The element volume carries a turn's gain, so a later turn without one restores it. */
     private gainApplied = false
+    private beforeAttenuation: number | null = null
+
+    /** Speech can be a backchannel. Lower the character temporarily while
+     * the recognizer checks it, without committing a playback interruption. */
+    attenuate(active: boolean): void {
+        if (active && this.beforeAttenuation === null && this.currentState.status === 'playing') {
+            this.beforeAttenuation = this.audio.volume
+            this.audio.volume *= 0.25
+        } else if (!active && this.beforeAttenuation !== null) {
+            this.audio.volume = this.beforeAttenuation
+            this.beforeAttenuation = null
+        }
+    }
 
     private readonly onUpdateEnd = () => this.pump()
     private readonly onStartStreaming = () => this.pump()
@@ -289,6 +302,7 @@ export class VoicePlaybackBuffer {
      */
     private applyTurnGain(frame: VoiceAudioChunkFrame): void {
         if (this.turnGainRead) return
+        this.attenuate(false)
         if (clipGainDb(frame.gain_db) !== null) {
             this.turnGainRead = true
             this.audio.volume = clipVolume(1, frame.gain_db, 'speech')

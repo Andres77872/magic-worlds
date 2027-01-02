@@ -38,6 +38,7 @@ export interface VoiceVadTuning {
 
 /** `processorOptions` accepted by the worklet constructor. */
 export interface VoiceVadProcessorOptions extends VoiceVadTuning {
+    inputPcm?: boolean
     aggressiveness?: VoiceVadAggressiveness
     /** Look-back (ms) for soft onsets. Defaults to 300. Only surplus leading silence can be trimmed. */
     preRollMs?: number
@@ -50,6 +51,7 @@ export type VoiceVadConfigureMessage = { type: 'configure' } & VoiceVadTuning
 
 /** Worklet → main thread. `speech_start` comes once `minSpeechMs` of speech accumulated. */
 export type VoiceVadProcessorMessage =
+    | { type: 'pcm' | 'pcm_tail'; samples: Int16Array<ArrayBuffer>; epoch: number }
     | { type: 'vad'; state: 'speech_start'; at_ms: number; rms: number }
     | VoiceVadSpeechEndMessage
     | { type: 'level'; rms: number }

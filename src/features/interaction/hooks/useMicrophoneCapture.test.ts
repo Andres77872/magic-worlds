@@ -211,6 +211,34 @@ describe('useMicrophoneCapture — restarts, mute, tuning and level', () => {
         return hook
     }
 
+    it('emits continuous PCM and level before a VAD event, and clears partial blocks on mute', async () => {
+        const onLevel = vi.fn()
+        const onPcm = vi.fn()
+        const onSegment = vi.fn()
+        const { result } = renderHook(() => useMicrophoneCapture({ consentGranted: true, onPcm, onLevel, onSegment }))
+        await act(async () => { expect(await result.current.start('pcm_v1')).toBe(true) })
+        const node = lastNode()
+        expect(node.options?.processorOptions?.inputPcm).toBe(true)
+        const frame = { type: 'pcm', epoch: 0, samples: new Int16Array(640) }
+        act(() => {
+            node.emit({ type: 'level', rms: 0.01 })
+            node.emit(frame)
+            node.emit(segmentMessage())
+        })
+        expect(onLevel).toHaveBeenCalledWith(expect.any(Number))
+        expect(onPcm).toHaveBeenCalledExactlyOnceWith(frame.samples)
+        expect(onSegment).not.toHaveBeenCalled()
+        act(() => result.current.mute())
+        node.emit(frame)
+        act(() => result.current.unmute())
+        node.emit(frame)
+        expect(onPcm).toHaveBeenCalledOnce()
+        const reset = node.port.postMessage.mock.lastCall![0]
+        expect(reset.type).toBe('reset_pcm')
+        node.emit({ ...frame, epoch: reset.epoch })
+        expect(onPcm).toHaveBeenCalledTimes(2)
+    })
+
     it('rebuilds the AudioContext at the device rate when the 16 kHz one rejects the mic (Firefox)', async () => {
         const contexts: Array<MockAudioContext & { requestedRate?: number }> = []
         class FirefoxAudioContext extends MockAudioContext {

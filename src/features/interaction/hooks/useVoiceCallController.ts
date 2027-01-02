@@ -16,6 +16,7 @@ import type {
     VoiceCallState,
     VoiceEndReason,
     VoiceErrorCategory,
+    VoiceInputEvent,
     VoiceSocketClientFrame,
     VoiceSocketServerFrame,
 } from '@/shared/types/voice.types'
@@ -25,6 +26,8 @@ import { isSubstitutionReason, readEffectiveVoice } from '@/shared/voice/effecti
 import { VoicePlaybackBuffer, type VoicePlaybackState } from '../audio/voicePlaybackBuffer'
 import { DEFAULT_CALL_AUDIO_FORMAT, isPlayableCallChunk } from '../audio/audioFormat'
 import type { CapturedVoiceSegment } from '../audio/voiceVadWorklet'
+import { CONFIRMED_VOICE_MS, hasDistinctSpeech } from '../audio/voiceActivity'
+import { createVoiceActivityWorker, VoiceInputFrames, type InputFailure } from '../audio/voiceInputFrames'
 import { VoiceSegmentQueue } from '../audio/voiceSegmentQueue'
 import { isCallsFeatureEnabled } from '@/shared/featureFlags'
 import { type MicrophoneCaptureApi, type MicrophoneCaptureStatus, type VoiceVadTuning, useMicrophoneCapture } from './useMicrophoneCapture'
@@ -80,7 +83,7 @@ export interface UseVoiceCallControllerOptions {
     ensureSession?: () => Promise<number>
     authKey?: string | null
     consentGranted: boolean
-    consentVersion?: 'voice-v2' | 'voice-v3'
+    consentVersion?: 'voice-v2' | 'voice-v3' | 'voice-v4'
     enabled?: boolean
     clientCallId?: string
     autoBargeIn?: boolean
@@ -94,6 +97,7 @@ export interface VoiceCallControllerApi {
     state: VoiceCallState
     socketStatus: VoiceCallSocketApi['socketStatus']
     micStatus: MicrophoneCaptureStatus
+    inputProgress: 'device' | 'capturing' | 'confirming' | null
     voiceSessionId: string | null
     activeTurnId: string | null
     limits: VoiceCallLimits | null
@@ -153,9 +157,8 @@ const SEGMENT_LIMIT_MARGIN_MS = 500
  */
 const BARGE_IN_MIN_SPEECH_MS = 500
 /**
- * Echo cancellation needs a moment to converge on the character's voice, so the
- * first seconds of the call's first reply never auto-interrupt (LiveKit
- * `aec_warmup_duration`). The manual Interrupt button always works.
+ * File calls have no live transcription against which to check speaker
+ * echo. Allow their echo canceller to settle before the first interruption.
  */
 const AEC_WARMUP_MS = 3_000
 const DEFAULT_MIN_SPEECH_MS = 250
@@ -334,6 +337,38 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const voiceSessionIdRef = useRef<string | null>(null)
     const activeTurnIdRef = useRef<string | null>(null)
     const uploadsRef = useRef<VoiceSegmentQueue | null>(null)
+    const inputRef = useRef<VoiceInputFrames | null>(null)
+    const standbyWorkerRef = useRef<Worker | null>(null)
+    const [awaitingInput, setAwaitingInput] = useState(false)
+    const [hasSamples, setHasSamples] = useState(false)
+    const inputAckRef = useRef(false)
+    const inputBargeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const interruption = useRef({ sustained: false, distinct: false })
+    const captionLinesRef = useRef(transcriptLines)
+    useLayoutEffect(() => { captionLinesRef.current = transcriptLines }, [transcriptLines])
+    const inputTiming = useRef({ gesture: 0, firstBlock: 0, ready: 0, firstAck: 0, firstText: 0, firstPlayback: 0 })
+    // Preload only on the initial setup. Recreating the worker as the call
+    // ends can start a second WASM download just before leaving the screen.
+    useEffect(() => {
+        if (lifecycle !== 'idle' || options.consentVersion !== 'voice-v4' || !featureEnabled
+            || typeof Worker === 'undefined') return
+        let worker: Worker
+        try {
+            worker = createVoiceActivityWorker()
+        } catch {
+            return
+        }
+        standbyWorkerRef.current = worker
+        const release = () => {
+            if (standbyWorkerRef.current === worker) {
+                standbyWorkerRef.current = null
+                worker.terminate()
+            }
+        }
+        worker.onerror = release
+        worker.onmessage = event => { if (event.data?.type === 'failed') release() }
+        return release
+    }, [featureEnabled, lifecycle, options.consentVersion])
     const profilePreparationRef = useRef<AbortController | null>(null)
     const handledRejectionsRef = useRef<Set<number>>(new Set())
     const serverTurnActiveRef = useRef(false)
@@ -521,10 +556,24 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         }, PLAYBACK_PROGRESS_MS)
     }, [stopPlaybackProgress])
 
+    const releaseAttenuation = useCallback(() => {
+        if (inputBargeTimer.current) clearTimeout(inputBargeTimer.current)
+        inputBargeTimer.current = null
+        interruption.current = { sustained: false, distinct: false }
+        playbackRef.current?.attenuate?.(false)
+    }, [])
+
     const stopLocalResources = useCallback((stopOptions?: { closeSocket?: boolean; cancelPlayback?: boolean }) => {
         profilePreparationRef.current?.abort()
         profilePreparationRef.current = null
         stopPlaybackProgress()
+        releaseAttenuation()
+        inputRef.current?.close()
+        inputRef.current = null
+        if (mountedRef.current) {
+            setAwaitingInput(false)
+            setInputLevel(0)
+        }
         captureRef.current?.stop()
         callOwnerRef.current = null
         historyReadRef.current += 1
@@ -551,7 +600,16 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // the id (the end request) read it before calling this.
         voiceSessionIdRef.current = null
         if (mountedRef.current) setVoiceSessionId(null)
-    }, [clearBargeIn, clearCallTimer, clearReadyTimeout, releaseWakeLock, stopPlaybackProgress])
+    }, [clearBargeIn, clearCallTimer, clearReadyTimeout, releaseAttenuation, releaseWakeLock, stopPlaybackProgress])
+
+    const failInput = useCallback((code: InputFailure) => {
+        if (!mountedRef.current || !ACTIVE_LIFECYCLES.has(lifecycleRef.current)) return
+        inputRef.current?.close()
+        socketRef.current?.end()
+        stopLocalResources()
+        setControllerError({ category: 'stt_failed', code, message: 'Microphone input stopped.', fatal: true })
+        setLifecycle('error')
+    }, [setControllerError, setLifecycle, stopLocalResources])
 
     const mapError = useCallback((unknownError: unknown, fallback: VoiceCallControllerError): VoiceCallControllerError => {
         if (typeof unknownError !== 'object' || unknownError === null) return fallback
@@ -660,9 +718,27 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // Only interrupt what the user can hear: buffering before the first audio is not speech yet.
         if (audiblePlaybackStatus(playbackStatusRef.current, playbackTurnIdRef.current, audibleTurnIdRef.current) !== 'playing') return
         const firstPlaybackAt = firstPlaybackAtRef.current
-        if (firstPlaybackAt !== null && Date.now() - firstPlaybackAt < AEC_WARMUP_MS) return
+        if (inputRef.current) {
+            if (!userSpeakingRef.current || !interruption.current.sustained || !interruption.current.distinct) return
+            releaseAttenuation()
+        } else if (firstPlaybackAt !== null && Date.now() - firstPlaybackAt < AEC_WARMUP_MS) return
         sendBargeIn()
-    }, [sendBargeIn])
+    }, [releaseAttenuation, sendBargeIn])
+
+    const handleLocalActivity = useCallback((speaking: boolean) => {
+        userSpeakingRef.current = speaking
+        releaseAttenuation()
+        if (speaking && playbackStatusRef.current === 'playing' && optionsRef.current.autoBargeIn !== false) {
+            playbackRef.current?.attenuate?.(true)
+            // The draft and sustained local voice may arrive in either order.
+            inputBargeTimer.current = setTimeout(() => {
+                inputBargeTimer.current = null
+                interruption.current.sustained = true
+                if (inputRef.current) maybeAutoBargeIn()
+            }, BARGE_IN_MIN_SPEECH_MS - CONFIRMED_VOICE_MS)
+        }
+        recompute()
+    }, [maybeAutoBargeIn, recompute, releaseAttenuation])
 
     const handlePlaybackState = useCallback((playbackState: VoicePlaybackState) => {
         const previous = playbackStatusRef.current
@@ -676,20 +752,45 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         } else if (playbackState.status !== 'playing') {
             stopPlaybackProgress()
         }
+        const input = inputRef.current
+        if (input && previous !== playbackState.status) {
+            const playing = playbackState.status === 'playing'
+            input.setPlaying(playing)
+            if (captureRef.current?.rawFallbackActive || captureRef.current?.echoCancellation === false) {
+                // Without echo cancellation the loudspeaker must not feed
+                // the character's own speech back as a new paid turn.
+                input.setMuted(playing || captureRef.current.isMuted)
+            }
+            if (!playing) releaseAttenuation()
+        }
         if (playbackState.status === 'playing' && previous !== 'playing') {
+            if (input && !inputTiming.current.firstPlayback) {
+                inputTiming.current.firstPlayback = performance.now()
+                if (import.meta.env.DEV) {
+                    const t = inputTiming.current
+                    console.info('[voice-call] start timings (ms)', {
+                        samples: Math.round(t.firstBlock - t.gesture), ready: Math.round(t.ready - t.gesture),
+                        firstAck: Math.round(t.firstAck - t.gesture), firstText: Math.round(t.firstText - t.gesture),
+                        playback: Math.round(t.firstPlayback - t.gesture),
+                    })
+                }
+            }
             firstPlaybackAtRef.current ??= Date.now()
-            captureRef.current?.configure({ minSpeechMs: Math.max(BARGE_IN_MIN_SPEECH_MS, optionsRef.current.vad?.minSpeechMs ?? 0) })
+            if (!input) captureRef.current?.configure({ minSpeechMs: Math.max(BARGE_IN_MIN_SPEECH_MS, optionsRef.current.vad?.minSpeechMs ?? 0) })
             // Audio became audible while the user is mid-utterance: don't talk over them.
-            if (userSpeakingRef.current) maybeAutoBargeIn()
+            if (userSpeakingRef.current) {
+                if (input) handleLocalActivity(true)
+                else maybeAutoBargeIn()
+            }
         } else if (playbackState.status === 'idle' && previous !== 'idle') {
-            captureRef.current?.configure({ minSpeechMs: optionsRef.current.vad?.minSpeechMs ?? DEFAULT_MIN_SPEECH_MS })
+            if (!input) captureRef.current?.configure({ minSpeechMs: optionsRef.current.vad?.minSpeechMs ?? DEFAULT_MIN_SPEECH_MS })
             if (!serverTurnActiveRef.current) {
                 activeTurnIdRef.current = null
                 if (mountedRef.current) setActiveTurnId(null)
             }
         }
         recompute()
-    }, [maybeAutoBargeIn, recompute, startPlaybackProgress, stopPlaybackProgress])
+    }, [handleLocalActivity, maybeAutoBargeIn, recompute, releaseAttenuation, startPlaybackProgress, stopPlaybackProgress])
 
     useEffect(() => playbackRef.current?.addStateListener(handlePlaybackState), [handlePlaybackState])
 
@@ -735,8 +836,15 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         startCallTimer()
         setLifecycle('live')
         void acquireWakeLock()
-        startUploads(frame.voice_session_id)
-    }, [acquireWakeLock, applySegmentLimit, clearReadyTimeout, ownsCall, startUploads, setLifecycle, startCallTimer, setControllerError, stopLocalResources])
+        if (inputRef.current) {
+            inputTiming.current.ready = performance.now()
+            inputRef.current.bind(frame.input)
+            if (frame.input?.mode === 'pcm_v1' && frame.input.terms_omitted) setNoticeUnlessShowing({
+                category: 'stt_failed', code: 'input_terms_omitted', message: 'Some names could not be used.',
+            })
+        } else if (frame.input && frame.input.mode !== 'segment_v1') failInput('asr_config_mismatch')
+        else startUploads(frame.voice_session_id)
+    }, [acquireWakeLock, failInput, setNoticeUnlessShowing, applySegmentLimit, clearReadyTimeout, ownsCall, startUploads, setLifecycle, startCallTimer, setControllerError, stopLocalResources])
 
     const recoverTranscript = useCallback(async (voiceId: string, turn: string | null, finished: boolean) => {
         const api = apiRef.current
@@ -840,12 +948,22 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // Older servers with no output cursor may just echo the last attempted
         // upload. A server receipt is authoritative even without an output turn.
         const receipt = frame.confirmed_segment_seq ?? (identified ? frame.last_segment_seq : undefined)
-        uploadsRef.current?.resume(voiceId, receipt)
+        if (inputRef.current) {
+            captureRef.current?.resetPcm?.()
+            inputRef.current.bind(frame.input)
+        } else uploadsRef.current?.resume(voiceId, receipt)
     }, [clearBargeIn, ownsCall, recoverTranscript, setNoticeUnlessShowing, setTurnPhase, stopPlaybackProgress])
 
     const handleSocketStatus = useCallback((status: VoiceSocketStatus) => {
-        if (lifecycleRef.current !== 'live' || status !== 'connecting' || reconnectingRef.current) return
+        if (lifecycleRef.current !== 'live' || reconnectingRef.current) return
+        if (status !== 'connecting' && !(status === 'closed' && inputRef.current)) return
         reconnectingRef.current = true
+        if (inputRef.current) {
+            inputRef.current.disconnect()
+            inputAckRef.current = false
+            setAwaitingInput(true)
+            dispatchTranscript({ type: 'clear_drafts' })
+        }
         uploadsRef.current?.pause()
         recompute()
     }, [recompute])
@@ -866,7 +984,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clearNotice()
         serverTurnActiveRef.current = true
         serverTurnIdRef.current = frame.turn_id
-        dispatchTranscript({ type: 'user_final', turnId: frame.turn_id, text: frame.text })
+        dispatchTranscript({ type: 'user_final', turnId: frame.turn_id, seq: frame.seq, text: frame.text })
         setTurnPhase('thinking')
     }, [clearNotice, ownsCall, setTurnPhase])
 
@@ -991,6 +1109,11 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             retryAfterSeconds: frame.retry_after_seconds,
             fatal: frame.fatal === true || TERMINAL_ERROR_CATEGORIES.has(frame.category) || frame.code === ATTESTATION_REQUIRED_CODE,
         }
+        if (!nextError.fatal && nextError.code === 'input_unconfirmed') {
+            setNoticeUnlessShowing(nextError)
+            if (!serverTurnActiveRef.current) settleTurnPhase()
+            return
+        }
         if (!nextError.fatal && nextError.code === 'PROVIDER_RATE_LIMITED') {
             setNoticeUnlessShowing(nextError)
         } else {
@@ -1054,10 +1177,40 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     // end. A call already ending sent its own voice_end.
     useEffect(() => () => {
         if (!voiceSessionIdRef.current || lifecycleRef.current !== 'live') return
+        inputRef.current?.close()
         socketRef.current?.end('navigation')
     }, [])
 
+    const handleInput = useCallback((frame: VoiceInputEvent) => {
+        const input = inputRef.current
+        if (!input || lifecycleRef.current !== 'live' || reconnectingRef.current) return
+        if (frame.type === 'voice_input_ack') {
+            input.ack(frame.generation, frame.frame_seq)
+            if (!inputAckRef.current) {
+                inputTiming.current.firstAck ||= performance.now()
+                inputAckRef.current = true
+                setAwaitingInput(false)
+            }
+        } else if (frame.type === 'voice_input_text') {
+            if (frame.text) inputTiming.current.firstText ||= performance.now()
+            if (frame.state === 'draft' && userSpeakingRef.current && playbackStatusRef.current === 'playing') {
+                const reply = captionLinesRef.current.find(line =>
+                    line.role === 'assistant' && line.turnId === playbackTurnIdRef.current)
+                interruption.current.distinct = hasDistinctSpeech(frame.text, reply?.text ?? '')
+                maybeAutoBargeIn()
+            }
+            dispatchTranscript({ type: 'user_input', frame })
+            if (frame.state === 'final') {
+                socketRef.current?.noteSegmentSeq(frame.turn_seq)
+                setTurnPhase('thinking')
+            } else if (!serverTurnActiveRef.current) {
+                setTurnPhase(frame.state === 'draft' ? 'transcribing' : 'none')
+            }
+        }
+    }, [maybeAutoBargeIn, setTurnPhase])
+
     const socket = useVoiceCallSocket(sessionId, {
+        onInput: handleInput,
         getAudioCursor: (voiceId) => {
             if (!ownsCall(voiceId)) return undefined
             const turn = captionTurnIdRef.current ?? activeTurnIdRef.current
@@ -1085,7 +1238,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const handleLevel = useCallback((level: number) => {
         const last = lastLevelRef.current
         const now = performance.now()
-        const settled = level === 0 && last.value !== 0
+        const settled = (level === 0) !== (last.value === 0)
         if (!settled && (now - last.at < LEVEL_UPDATE_INTERVAL_MS || Math.abs(level - last.value) < LEVEL_UPDATE_EPSILON)) return
         lastLevelRef.current = { value: level, at: now }
         if (mountedRef.current) setInputLevel(level)
@@ -1094,6 +1247,22 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     const capture = useMicrophoneCapture({
         consentGranted: featureEnabled && options.consentGranted,
         onSegment: handleCapturedSegment,
+        onPcm: samples => {
+            if (!inputTiming.current.firstBlock) {
+                inputTiming.current.firstBlock = performance.now()
+                setHasSamples(true)
+            }
+            inputRef.current?.push(samples)
+        },
+        onDeviceReset: () => {
+            const input = inputRef.current
+            if (!input) return
+            input.setMuted(true)
+            dispatchTranscript({ type: 'clear_drafts' })
+            const capture = captureRef.current
+            input.setMuted(capture?.isMuted === true || (playbackStatusRef.current === 'playing'
+                && (capture?.rawFallbackActive === true || capture?.echoCancellation === false)))
+        },
         onVadState: handleVadState,
         onLevel: handleLevel,
         vad: { maxSegmentMs: DEFAULT_MAX_SEGMENT_MS, ...options.vad },
@@ -1149,6 +1318,17 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             return false
         }
 
+        // Creating the chat changes the voice catalog scope. Send the complete
+        // choice from this click, even if a later render sees an older preset.
+        const voice = options.callVoice ?? null
+        const streaming = options.consentVersion === 'voice-v4'
+        const gesture = performance.now()
+        inputTiming.current = { gesture, firstBlock: 0, ready: 0, firstAck: 0, firstText: 0, firstPlayback: 0 }
+        inputAckRef.current = false
+        setAwaitingInput(streaming)
+        setHasSamples(false)
+        lastLevelRef.current = { at: 0, value: 0 }
+
         // Request browser microphone access immediately after the explicit consent
         // click. Do not put a network round-trip between the user gesture and
         // getUserMedia; backend consent is still saved before voice_start/segments.
@@ -1160,7 +1340,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         callOwnerRef.current = owner
         uploadsRef.current?.close()
         let previousDepth = 0
-        uploadsRef.current = new VoiceSegmentQueue((depth) => {
+        uploadsRef.current = streaming ? null : new VoiceSegmentQueue((depth) => {
             if (!mountedRef.current) return
             setUploadQueueDepth(depth)
             if (depth === 0 && previousDepth > 0 && lifecycleRef.current === 'live' && callOwnerRef.current === owner) {
@@ -1172,7 +1352,22 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             previousDepth = depth
         })
         setLifecycle('requesting_permission')
-        const captureStarted = await captureRef.current?.start()
+        if (streaming) {
+            try {
+                const worker = standbyWorkerRef.current ?? createVoiceActivityWorker()
+                standbyWorkerRef.current = null
+                inputRef.current = new VoiceInputFrames(worker, {
+                    send: block => callOwnerRef.current === owner && authSession.isCurrent(owner)
+                        && workspaceActiveRef.current && socketRef.current?.sendInput?.(block) === true,
+                    activity: handleLocalActivity,
+                    failure: failInput,
+                })
+            } catch {
+                failInput('input_detector_failed')
+                return false
+            }
+        }
+        const captureStarted = await (streaming ? captureRef.current?.start('pcm_v1') : captureRef.current?.start())
         // Ended (or switched away) while the permission prompt was open.
         if (callOwnerRef.current !== owner || lifecycleRef.current !== 'requesting_permission') {
             return false
@@ -1183,6 +1378,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
                 : 'unsupported_media'
             uploadsRef.current?.close()
             uploadsRef.current = null
+            inputRef.current?.close()
+            inputRef.current = null
             callOwnerRef.current = null
             console.error(`[voice-call][${voiceErrorCode(category)}] microphone capture failed`, { status: captureRef.current?.status })
             setControllerError({ category, code: voiceErrorCode(category), message: category === 'permission_denied' ? 'Microphone permission was denied.' : 'Voice capture is not supported.', fatal: true })
@@ -1203,11 +1400,15 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             }
             // A 428 (D26) opens the attestation prompt and retries the consent once.
             const consentSessionId = currentSessionId
-            const saveConsent = () => options.consentVersion === 'voice-v3'
-                ? api.saveVoiceConsent(consentSessionId, { consentVersion: 'voice-v3' })
+            const saveConsent = () => options.consentVersion === 'voice-v3' || streaming
+                ? api.saveVoiceConsent(consentSessionId, { consentVersion: options.consentVersion })
                 : api.saveVoiceConsent(consentSessionId)
             const consent = await (attestationRef.current?.withAttestation(saveConsent) ?? saveConsent())
             if (!mountedRef.current || lifecycleRef.current !== 'requesting_permission' || callOwnerRef.current !== owner) return false
+            if (streaming && (consent.status !== 'accepted' || consent.consent_version !== 'voice-v4')) {
+                failInput('asr_config_mismatch')
+                return false
+            }
             setLimits({ ...consent.limits, credit_usage: undefined })
             applySegmentLimit(consent.limits)
         } catch (consentError) {
@@ -1216,7 +1417,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             if (isSessionPersonaError(consentError)) {
                 setControllerError({ category: 'conflict', code: 'SESSION_PERSONA_INVALID', message: i18n.t('ui.personaPicker.invalidPersona'), fatal: true })
             } else {
-                console.error('[voice-call][VOICE_CONSENT_REQUIRED] voice consent could not be saved', consentError)
+                console.error('[voice-call][VOICE_CONSENT_REQUIRED] voice consent could not be saved')
                 setControllerError(mapError(consentError, { category: 'consent_required', code: 'VOICE_CONSENT_REQUIRED', message: 'Voice consent could not be saved.', fatal: true }))
             }
             setLifecycle('error')
@@ -1248,9 +1449,9 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         clientCallIdRef.current = options.clientCallId ?? createClientCallId()
         voiceSessionIdRef.current = null
         setVoiceSessionId(null)
-        console.info('[voice-call][CONNECTING] starting voice call', { sessionId: currentSessionId, clientCallId: clientCallIdRef.current })
+        if (import.meta.env.DEV) console.info('[voice-call][CONNECTING] starting voice call')
         setLifecycle('connecting')
-        const frame = buildVoiceStartFrame({ clientCallId: clientCallIdRef.current, voice: optionsRef.current.callVoice ?? null, llm })
+        const frame = buildVoiceStartFrame({ clientCallId: clientCallIdRef.current, voice, llm, streaming })
         socketRef.current?.start(budget ? { ...frame, credit_budget: budget } : frame)
         // If voice_ready never arrives, captured segments queue silently and the call sits
         // on "Connecting" forever — surface an error instead of waiting endlessly.
@@ -1263,7 +1464,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
             setLifecycle('error')
         }, VOICE_READY_TIMEOUT_MS)
         return true
-    }, [applySegmentLimit, clearReadyTimeout, featureEnabled, mapError, options.authKey, options.clientCallId, options.consentGranted, options.consentVersion, options.ensureSession, sessionId, setControllerError, setLifecycle, setTurnPhase, stopLocalResources])
+    }, [applySegmentLimit, clearReadyTimeout, failInput, featureEnabled, handleLocalActivity, mapError, options.authKey, options.callVoice, options.clientCallId, options.consentGranted, options.consentVersion, options.ensureSession, sessionId, setControllerError, setLifecycle, setTurnPhase, stopLocalResources])
 
     /** Local teardown of a call the user (or a workspace switch) ends; false when it already ended. */
     const teardownForEnd = useCallback((): boolean => {
@@ -1274,6 +1475,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         if (currentSessionId !== null && currentVoiceSessionId) {
             pendingEndRef.current = { sessionId: currentSessionId, voiceSessionId: currentVoiceSessionId }
         }
+        inputRef.current?.close()
         socketRef.current?.end()
         stopLocalResources({ closeSocket: true })
         voiceSessionIdRef.current = null
@@ -1298,6 +1500,13 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }, [syncCallRegistration])
 
     const endCall = useCallback(async () => {
+        const input = inputRef.current
+        const capture = captureRef.current
+        if (input && lifecycleRef.current === 'live' && !reconnectingRef.current && capture?.finishPcm) {
+            const tail = await capture.finishPcm().catch(() => undefined)
+            if (input !== inputRef.current) return
+            input.close(tail)
+        }
         if (!teardownForEnd()) return
         try {
             await acknowledgeEnd()
@@ -1335,8 +1544,18 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         return sendBargeIn()
     }, [sendBargeIn])
 
-    const mute = useCallback(() => captureRef.current?.mute(), [])
-    const unmute = useCallback(() => captureRef.current?.unmute(), [])
+    const mute = useCallback(() => {
+        captureRef.current?.mute()
+        inputRef.current?.setMuted(true)
+        if (inputRef.current) dispatchTranscript({ type: 'clear_drafts' })
+        setInputLevel(0)
+    }, [])
+    const unmute = useCallback(() => {
+        const capture = captureRef.current
+        capture?.unmute()
+        const echo = capture?.rawFallbackActive || capture?.echoCancellation === false
+        inputRef.current?.setMuted(echo && playbackStatusRef.current === 'playing')
+    }, [])
     const resumePlayback = useCallback(async () => {
         await playbackRef.current?.resume()
     }, [])
@@ -1410,7 +1629,12 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     return {
         // Capture can restart after device loss or a silent stream while the
         // socket is already live again. Only invite speech once it is ready.
-        state: state === 'listening' && capture.status === 'requesting_permission' ? 'requesting_permission' : state,
+        state: state === 'listening' && capture.status === 'requesting_permission' ? 'requesting_permission'
+            : state === 'requesting_permission' && capture.status === 'capturing' ? 'connecting'
+            : state === 'listening' && awaitingInput && !capture.isMuted ? 'connecting' : state,
+        inputProgress: awaitingInput && capture.status === 'capturing' && !capture.isMuted
+            ? !hasSamples ? 'device' : voiceSessionId ? 'confirming' : 'capturing'
+            : null,
         socketStatus: socket.socketStatus,
         micStatus: capture.status,
         voiceSessionId,
@@ -1447,7 +1671,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     }
 }
 
-function buildVoiceStartFrame({ clientCallId, voice, llm }: { clientCallId: string; voice: StoredCharacterVoice | null; llm: VoiceStartFrame['llm'] }): VoiceStartFrame {
+function buildVoiceStartFrame({ clientCallId, voice, llm, streaming }: { clientCallId: string; streaming: boolean; voice: StoredCharacterVoice | null; llm: VoiceStartFrame['llm'] }): VoiceStartFrame {
     const audioWorklet = canUseAudioWorklet()
     return {
         type: 'voice_start',
@@ -1455,12 +1679,13 @@ function buildVoiceStartFrame({ clientCallId, voice, llm }: { clientCallId: stri
         ...(voice ? { voice } : {}),
         llm,
         audio: {
-            preferred_encoding: 'audio/wav;codec=pcm_s16le',
+            preferred_encoding: streaming ? 'audio/pcm;codec=pcm_s16le' : 'audio/wav;codec=pcm_s16le',
             sample_rate: 16000,
             channels: 1,
-            vad: { source: 'audio_worklet', aggressiveness: 'balanced' },
+            vad: streaming ? { source: 'silero' } : { source: 'audio_worklet', aggressiveness: 'balanced' },
         },
         capabilities: {
+            ...(streaming ? { input_pcm_v1: true } : {}),
             audio_receipts: true,
             media_source_mp3: canStreamMp3(),
             audio_worklet: audioWorklet,

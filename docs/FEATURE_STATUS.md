@@ -1,43 +1,52 @@
 # Feature availability
 
-Every product feature below is implemented. What an account can use depends on its access group. What a server can offer also depends on its configuration and providers.
+Which features an account can use, and what a person sees when a feature is not available.
 
-## Gate rules
+Some features are open to every signed-in account. The others need one of nine permissions. Permissions belong to an access group. A root account, which is an administrator of the app, assigns each account to a group in [Administration](administration.md). Root accounts can use every feature.
 
-The client reads `GET /user/me/features` and refreshes the answer when the server says it changed.
+## Features that need a permission
 
-- Only an explicit `true` grant enables a feature. Missing, null and unknown keys are off.
-- A feature that needs another one is off while its parent is off.
-- Root accounts pass every gate. Signed-out visitors pass none.
-- While the answer is loading, expired, unavailable or from another catalog version, access is denied.
-- The default group grants the nine features. A new group starts with none.
+| Feature | Permission | Also needs | What it opens |
+|---|---|---|---|
+| [Sharing and Community](community.md) | Community card sharing | | The Community page, shared card pages, unlisted links, public cards and importing a card |
+| [Lorebooks](lorebooks.md) | Lorebooks | | The Lorebooks page and its studio, session memory, the lore of a reply, and lorebook entries in chats, adventures and novels |
+| [Lorebook resources](resources.md) | Lorebook resources | Lorebooks | The Resources page and the resources of a lorebook |
+| [Voices and narration](voices.md) | Voices | | Voice Studio, narration of replies, and the voice of a character or a narrator |
+| [Voice calls](calls.md) | Voice calls | Voices | The Calls page, every call button and the call history |
+| [Story Studio](novel.md) | Story Studio | | The Novels page, the editor, its assistant, and import and export |
+| [Group chats](chats.md) | Group chats | | Starting a chat with several characters and opening the ones that exist |
+| [Adventures](adventures.md) | Adventures | | Adventure cards and their creator, the Adventures page and play |
+| [General assistant](assistants.md) and [connected apps](mcp.md) | App assistant | | The General assistant, **Ask the assistant**, and the access of connected apps |
 
-A feature that is off disappears from the navigation. Its direct route shows [FeatureAccessGate](../src/features/errorPages/components/FeatureAccessGate.tsx) with the reason. Unknown routes show Not Found. The API checks every request again on its side.
+A permission that also needs another one works only when the account has both.
 
-| Feature | Key | Needs | Covers | Reference |
-|---|---|---|---|---|
-| Community | `communityCards` | | Sharing, the community gallery and shared card routes | |
-| Lorebooks | `lorebooks` | | Books, entries, attachments, activation and their assistant | [Lorebooks](lorebooks.md) |
-| Lorebook resources | `lorebookResources` | `lorebooks` | Text, PDF and URL resources, and metadata extraction | [Lorebooks](lorebooks.md) |
-| Voices | `voices` | | Voice catalog, Voice Studio and narration | [Voice](voice.md) |
-| Calls | `calls` | `voices` | One-to-one voice calls, the Calls page, call history and transcripts | [Voice](voice.md) |
-| Story Studio | `novels` | | Scene editor, generation, Codex, assistant, import and export | [Story Studio](novel.md) |
-| Group chats | `groupChats` | | Conversations with several characters | [Chatroom](chatroom_reading.md) |
-| Adventures | `adventures` | | Adventure creator, gallery and sessions | |
-| App assistant | `appAssistant` | | The general assistant and the permissions of connected apps | [Assistants](assistants.md), [MCP](mcp.md) |
+## Features open to every signed-in account
 
-Code: [catalog](../src/shared/featureFlagCatalog.ts), [evaluation](../src/shared/featureFlags.ts), [provider](../src/app/providers/FeatureFlagProvider.tsx), [wire contract](../src/infrastructure/api/featureFlagContract.ts). To add or remove a key, follow [feature flags](feature_flags.md).
+| Area | Features |
+|---|---|
+| Library | [Workspaces](workspaces.md), [Library and collections](library.md), and [cards](cards.md) for characters, personas, worlds and items |
+| Play | [One-to-one chats](chats.md) and [scene images](chat_images.md) |
+| Create | [Chara Studio](chara_studio.md), and [images and theme songs](media.md) |
+| AI | The copilot of the [card editors](assistants.md), and [AI settings](ai_settings.md). Each activity appears when the account can use its feature |
+| Account | [Profile](account.md), [credits and limits](credits.md), and [tasks and notifications](tasks_and_notifications.md) |
 
-## Without a feature key
+[Administration](administration.md) is for root accounts only.
 
-| Area | Who can use it | Reference |
-|---|---|---|
-| Workspaces | Every signed-in account. The default workspace cannot be archived or deleted. | [Workspaces](workspaces.md) |
-| Characters, worlds, items and one-to-one chat | Every signed-in account | [Cards](cards.md) |
-| Chara Studio | Every signed-in account, with any image model. References and edits need a model that accepts them. | [Chara Studio](chara_studio.md) |
-| AI settings | Every signed-in account. Each control follows the feature it belongs to. | [Models and voices](models_and_voices.md) |
-| Card assistant | Every signed-in account, when the server serves the `card` kind | [Assistants](assistants.md) |
-| Credits | Every signed-in account. There is no payment integration. | [Credits](credits.md) |
-| Card PNG export | Every signed-in account. Adventure templates need `adventures`. | |
-| Root consoles | Root accounts | |
-| Maintenance page | A build made with `VITE_MAINTENANCE_MODE=true`. It is not a runtime switch. | [README](../README.md#maintenance-page) |
+## When a feature is not available
+
+- Its entry does not appear in the sidebar, and its buttons and filters do not appear in other pages.
+- Its address shows a message instead of the page.
+
+| Message | Meaning |
+|---|---|
+| **Sign in to use this feature.** | Nobody is signed in |
+| **Checking feature access…** | The app is reading the permissions of the account |
+| **This feature is not available for your account.** | The group of the account does not include the permission |
+| **Feature access is temporarily unavailable. Please try again.** | The permissions could not be read. Features that need no permission keep working |
+| **Update the app to continue with this feature.** | The open page is out of date. Choose **Reload app** |
+
+Signed-out visitors can read the public home, the in-app Docs and the legal pages. They can also open the editors of characters, worlds and items, and must sign in to save. The other pages ask them to sign in.
+
+---
+
+[Wiki home](README.md) · Source: [`src/shared`](../src/shared/)

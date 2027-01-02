@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogVoice } from '@/shared'
+import { toCatalogVoice } from '@/shared/voice/voiceCatalog'
 import { isUntuned, previewLanguages, previewPlan, voiceSample } from './previewPlan'
 import { ELDRIN, IDRIS_SPANISH, LIST_KEYS, MAREN, listVoice, sampleUrl } from './voiceListFixtures'
 
@@ -14,6 +15,21 @@ const POLYGLOT: CatalogVoice = listVoice({
 })
 
 describe('voiceSample', () => {
+    it('keeps the free Drama 3 recording for an explicit preset when S3 Pro becomes the catalog default', () => {
+        const url = `/voices/catalog/${LIST_KEYS.idris}/preview.mp3?lang=es`
+        const main = url + '&h=' + 'a'.repeat(64)
+        const alternate = url + '&h=' + 'b'.repeat(64)
+        const voice = toCatalogVoice({ ...IDRIS_SPANISH, provider: 'fish_audio', languages: [{
+            ...IDRIS_SPANISH.languages[0], model_ids: ['s3-pro', 'drama-3'], sample_model_id: 's3-pro',
+            sample_url: main, sample_urls_by_model: { 's3-pro': main, 'drama-3': alternate },
+        }] })
+        expect(voiceSample(voice, 'es')?.url).toBe(main)
+        expect(voiceSample(voice, 'es', 'drama-3')?.url).toBe(alternate)
+        const plan = previewPlan({ voice, recipe: { provider: 'fish_audio', modelId: 'drama-3' }, fallback: 'en' })
+        expect(plan).toMatchObject({ free: true, sample: { url: alternate } })
+        expect(voiceSample(voice, 'es', 's2.1-pro')).toBeNull()
+    })
+
     it('does not play the Gabriel S3 Pro catalog sample for a Drama 3 pick', () => {
         const sample = { ...IDRIS_SPANISH.languages[0], sample_model_id: 's3-pro' as const }
         const fish = listVoice({ provider: 'fish_audio', languages: [sample], primary_language: 'es' })

@@ -6,7 +6,9 @@
  * JS MIME type in BOTH dev and prod. Its message/option types are mirrored by hand in
  * `voiceVadWorklet.ts`.
  *
- * Per render quantum it:
+ * Streaming bypasses calibration, minimum speech and WAV segmentation.
+ * It posts every 40 ms of PCM (including silence) plus independent RMS levels.
+ * For file input, per render quantum it:
  *   1. resamples the input to 16 kHz (pass-through when the context already runs at
  *      16 kHz). Firefox can't feed a getUserMedia stream into a 16 kHz context, so 44.1 /
  *      48 kHz input is a normal case — the resampler handles any ratio exactly;
@@ -193,6 +195,11 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         this.resampler = new StreamingResampler(this.sourceSampleRate, TARGET_SAMPLE_RATE)
         this.resampled = new Float64Array(this.resampler.capacityFor(RENDER_QUANTUM))
         this.pcm = new Int16Array(this.resampled.length)
+        this.streaming = opts.inputPcm === true
+        this.finished = false
+        this.packet = new Int16Array(640)
+        this.packetLength = 0
+        this.epoch = 0
 
         const levelIntervalMs = isNumberAtLeast(opts.levelIntervalMs, 1) ? opts.levelIntervalMs : DEFAULT_LEVEL_INTERVAL_MS
         this.levelFrameInterval = Math.max(1, Math.round(levelIntervalMs / this.frameMs))
@@ -238,11 +245,24 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         this.port.onmessage = (event) => {
             const data = event && event.data
             if (data && data.type === 'configure') this.configure(data)
+            if (data && data.type === 'finish_pcm' && this.streaming && !this.finished && data.epoch === this.epoch) {
+                this.finished = true
+                const samples = this.packet.subarray(0, this.packetLength)
+                this.port.postMessage({ type: 'pcm_tail', samples, epoch: this.epoch }, [samples.buffer])
+            }
+            if (data && data.type === 'reset_pcm' && this.streaming && !this.finished) {
+                this.epoch = data.epoch
+                this.packet.fill(0)
+                this.packetLength = 0
+                this.smoothedLevel = 0
+                this.resampler = new StreamingResampler(this.sourceSampleRate, TARGET_SAMPLE_RATE)
+            }
         }
     }
 
     /** Applies tuning; omitted/invalid fields keep their current value. */
     configure(config) {
+        if (this.streaming) return
         if (isNumberAtLeast(config.speechThreshold, 0)) this.speechThreshold = config.speechThreshold
         if (isNumberAtLeast(config.minSpeechMs, 0)) this.minSpeechSamples = msToSamples(config.minSpeechMs)
         if (isNumberAtLeast(config.silenceMsToEnd, 1)) {
@@ -261,6 +281,7 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
     }
 
     process(inputs) {
+        if (this.finished) return false
         const channel = inputs[0] && inputs[0][0]
         if (!channel) return true
 
@@ -279,6 +300,23 @@ class VoiceVadProcessor extends AudioWorkletProcessor {
         }
 
         const count = this.resampleQuantum(channel)
+        if (this.streaming) {
+            let offset = 0
+            while (offset < count) {
+                const n = Math.min(count - offset, this.packet.length - this.packetLength)
+                this.packet.set(this.pcm.subarray(offset, offset + n), this.packetLength)
+                this.packetLength += n
+                offset += n
+                if (this.packetLength === this.packet.length) {
+                    const samples = this.packet
+                    this.port.postMessage({ type: 'pcm', samples, epoch: this.epoch }, [samples.buffer])
+                    this.packet = new Int16Array(640)
+                    this.packetLength = 0
+                }
+            }
+            this.frameIndex++
+            return true
+        }
         const calibrating = this.frameIndex < this.calibrationFrames
         const gate = Math.max(this.speechThreshold, this.noiseFloor * NOISE_FLOOR_MULTIPLIER)
         const voiced = !calibrating && rms >= (this.speaking ? gate * STAY_IN_SPEECH_RATIO : gate)

@@ -13,6 +13,7 @@ const socketInstances: Array<{
     close: ReturnType<typeof vi.fn>
     sendBargeIn: ReturnType<typeof vi.fn>
     sendFrame: ReturnType<typeof vi.fn>
+    sendInput: ReturnType<typeof vi.fn>
     noteSegmentSeq: ReturnType<typeof vi.fn>
     end: ReturnType<typeof vi.fn>
 }> = []
@@ -29,6 +30,7 @@ vi.mock('@/infrastructure/api', () => ({
         close = vi.fn()
         sendBargeIn = vi.fn(() => true)
         sendFrame = vi.fn(() => true)
+        sendInput = vi.fn(() => true)
         noteSegmentSeq = vi.fn()
         end = vi.fn(() => true)
 
@@ -63,6 +65,20 @@ describe('useVoiceCallSocket', () => {
         socketHandlers = null
         socketInstances.length = 0
         vi.clearAllMocks()
+    })
+
+    it('never queues microphone data for an unbound call and routes its own transport acknowledgement', () => {
+        const onInput = vi.fn()
+        const { result, rerender } = renderHook(({ session }: { session: number | null }) =>
+            useVoiceCallSocket(session, { onInput }, 'token-1'), { initialProps: { session: null as number | null } })
+        const packet = new ArrayBuffer(1288)
+        expect(result.current.sendInput?.(packet)).toBe(false)
+        rerender({ session: 7 })
+        expect(socketInstances[0].sendInput).not.toHaveBeenCalled()
+        expect(result.current.sendInput?.(packet)).toBe(true)
+        const ack = { type: 'voice_input_ack', generation: 1, frame_seq: 1 } as const
+        act(() => socketHandlers?.onMessage(ack))
+        expect(onInput).toHaveBeenCalledExactlyOnceWith(ack)
     })
 
     it('waits for a committed workspace before creating the call socket', () => {

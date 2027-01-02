@@ -39,16 +39,29 @@ function tiers(value: unknown): NarrationTier[] {
     return Array.isArray(value) ? value.filter((entry): entry is NarrationTier => entry === 'standard' || entry === 'expressive') : []
 }
 
-function language(value: unknown, provider: import('@/shared/types').VoiceProvider): CatalogVoiceLanguage | null {
+function language(value: unknown, provider: import('@/shared/types').VoiceProvider, voiceKey: string): CatalogVoiceLanguage | null {
     const wire = record(value)
     const code = text(wire?.language)
     if (!wire || !code) return null
+    const models = strings(wire.model_ids).filter(id => isSpeechModel(provider, id))
+    const samples: CatalogVoiceLanguage['sample_urls_by_model'] = {}
+    if (provider === 'fish_audio') {
+        const urls = record(wire.sample_urls_by_model)
+        const prefix = `/voices/catalog/${voiceKey}/preview.mp3?lang=${code}&h=`
+        for (const model of models) {
+            const url = text(urls?.[model])
+            if (isSpeechModel('fish_audio', model) && url?.startsWith(prefix) && /^[a-f0-9]{64}$/.test(url.slice(prefix.length))) {
+                samples[model] = url
+            }
+        }
+    }
     return {
         language: code,
         native: wire.native === true,
         accent: text(wire.accent),
         accepted_models: tiers(wire.accepted_models),
-        model_ids: strings(wire.model_ids).filter(id => isSpeechModel(provider, id)),
+        model_ids: models,
+        ...(Object.keys(samples).length ? { sample_urls_by_model: samples } : {}),
         ...(provider === 'fish_audio' && isSpeechModel('fish_audio', wire.sample_model_id) ? { sample_model_id: wire.sample_model_id } : {}),
         sample_url: typeof wire.sample_url === 'string' ? wire.sample_url : '',
     }
@@ -95,7 +108,7 @@ export function toCatalogVoice(raw: unknown): CatalogVoice | null {
     if (!wire || !voiceKey || !displayName) return null
     const provider = wire.provider ?? 'elevenlabs'
     const languages = Array.isArray(wire.languages)
-        ? wire.languages.map(item => language(item, provider)).filter((entry): entry is CatalogVoiceLanguage => entry !== null)
+        ? wire.languages.map(item => language(item, provider, voiceKey)).filter((entry): entry is CatalogVoiceLanguage => entry !== null)
         : []
     const status = STATUSES.find((value) => value === wire.status) ?? 'active'
     const usable = toVoiceUsable(wire.usable)

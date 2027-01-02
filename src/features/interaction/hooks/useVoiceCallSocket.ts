@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { VoiceSocket, type VoiceSocketStatus } from '@/infrastructure/api'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
-import type { VoiceAudioCursor, VoiceSocketClientFrame, VoiceSocketServerFrame } from '@/shared/types/voice.types'
+import type { VoiceInputControl, VoiceInputEvent, VoiceAudioCursor, VoiceSocketClientFrame, VoiceSocketServerFrame } from '@/shared/types/voice.types'
 
 type VoiceStartFrame = Extract<VoiceSocketClientFrame, { type: 'voice_start' }>
 type VoiceBargeInFrame = Extract<VoiceSocketClientFrame, { type: 'voice_barge_in' }>
@@ -22,6 +22,7 @@ type VoiceErrorFrame = Extract<VoiceSocketServerFrame, { type: 'voice_error' }>
 type VoiceEndedFrame = Extract<VoiceSocketServerFrame, { type: 'voice_ended' }>
 
 export interface VoiceCallSocketHandlers {
+    onInput?: (event: VoiceInputEvent) => void
     /** Transport status; `connecting` after ready means the call is being resumed. */
     onSocketStatus?: (status: VoiceSocketStatus) => void
     getAudioCursor?: (voiceSessionId: string) => VoiceAudioCursor | undefined
@@ -41,6 +42,7 @@ export interface VoiceCallSocketHandlers {
 }
 
 export interface VoiceCallSocketApi {
+    sendInput?: (frame: VoiceInputControl | ArrayBuffer) => boolean
     socketStatus: VoiceSocketStatus
     start: (frame: VoiceStartFrame) => void
     bargeIn: (frame: VoiceBargeInFrame) => boolean
@@ -103,6 +105,11 @@ export function useVoiceCallSocket(
                 if (socketRef.current !== socket) return
                 const current = handlersRef.current
                 switch (message.type) {
+                    case 'voice_input_ack':
+                    case 'voice_input_text':
+                    case 'voice_input_activity':
+                        current.onInput?.(message)
+                        break
                     case 'voice_ready':
                         current.onReady?.(message)
                         break
@@ -167,6 +174,7 @@ export function useVoiceCallSocket(
     }, [])
 
     const bargeIn = useCallback((frame: VoiceBargeInFrame) => socketRef.current?.sendBargeIn(frame) ?? false, [])
+    const sendInput = useCallback((frame: VoiceInputControl | ArrayBuffer) => socketRef.current?.sendInput(frame) ?? false, [])
     const acknowledgeAudio = useCallback((frame: VoiceAudioAckFrame) => socketRef.current?.sendFrame(frame) ?? false, [])
     const playback = useCallback((turnId: string, playedMs: number) => socketRef.current?.sendPlayback(turnId, playedMs) ?? false, [])
     const noteSegmentSeq = useCallback((seq: number) => socketRef.current?.noteSegmentSeq(seq), [])
@@ -179,5 +187,5 @@ export function useVoiceCallSocket(
         socketRef.current?.close()
     }, [])
 
-    return { socketStatus, start, bargeIn, acknowledgeAudio, playback, noteSegmentSeq, end, close }
+    return { socketStatus, start, sendInput, bargeIn, acknowledgeAudio, playback, noteSegmentSeq, end, close }
 }

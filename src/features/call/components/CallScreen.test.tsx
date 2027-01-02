@@ -31,6 +31,20 @@ function baseProps(overrides: Partial<CallScreenViewProps> = {}): CallScreenView
 }
 
 describe('CallScreenView', () => {
+    it('shows real microphone movement during connection and waits for delivery before inviting speech', () => {
+        const props = baseProps({ state: 'connecting', inputProgress: 'capturing', consentVersion: 'voice-v4' })
+        const { rerender } = render(<CallScreenView {...props} />)
+        const bar = screen.getByTestId('call-waveform').firstElementChild as HTMLElement
+        const quiet = bar.style.transform
+        expect(screen.getByText('Microphone on · Connecting')).toBeVisible()
+        rerender(<CallScreenView {...props} inputLevel={0.8} inputProgress="confirming" />)
+        expect(bar.style.transform).not.toBe(quiet)
+        expect(screen.getByText('Checking audio delivery')).toBeVisible()
+        expect(screen.queryByTestId('call-first-turn-hint')).toBeNull()
+        rerender(<CallScreenView {...props} inputProgress={null} state="listening" />)
+        expect(screen.getByTestId('call-first-turn-hint')).toBeVisible()
+    })
+
     it('shows the character identity and the state-driven status label', () => {
         render(<CallScreenView {...baseProps({ state: 'listening' })} />)
 

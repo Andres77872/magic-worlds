@@ -9,14 +9,17 @@ import { editRow, mergeEdits, policyChange, probability, type Draft } from './po
 import { PolicyComparison } from './PolicyComparison'
 import { panelError, useModerationQuery, type AccessLost, type PanelError } from './useModerationQuery'
 
-export function EnginesTab({ loseAccess }: { loseAccess: AccessLost }) {
+import { RevisionDrawer } from './RevisionDrawer'
+import type { Selection } from './OverviewTab'
+
+export function EnginesTab({ loseAccess, selection, active: visible }: { loseAccess: AccessLost; selection?: Selection; active: boolean }) {
     const { t, i18n } = useTranslation()
-    const [group, setGroup] = useState('default')
+    const [group, setGroup] = useState(selection?.group ?? 'default')
     const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map())
     const [next, setNext] = useState<string>()
     const [saving, setSaving] = useState(0)
     const read = useCallback(async (signal: AbortSignal) => {
-        const fresh = await apiService.moderationConfig(group, signal)
+        const fresh = await apiService.moderationConfig(group, signal, true)
         if (!signal.aborted) setDrafts(before => {
             const after = new Map(before)
             for (const row of fresh.services) {
@@ -33,6 +36,21 @@ export function EnginesTab({ loseAccess }: { loseAccess: AccessLost }) {
     const missing = active.filter(s => s.availability !== 'available')
     const credentials = data?.engines.filter(e => !e.available).map(e => t(`moderation.providers.${e.engine}`))
     const displayTime = data && new Date(data.as_of).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
+
+    const [handled, setHandled] = useState(selection)
+    if (visible && selection && handled !== selection && saving === 0) {
+        setHandled(selection)
+        if (selection.group !== group) {
+            if (drafts.size) setNext(selection.group)
+            else setGroup(selection.group)
+        }
+    }
+
+    useEffect(() => {
+        if (visible && selection?.group === group && selection.service && !loading && data) {
+            document.getElementById('review-' + selection.service)?.scrollIntoView?.({ block: 'nearest' })
+        }
+    }, [visible, selection, group, loading, data])
 
     function swapGroup(code: string) {
         setDrafts(new Map())
@@ -72,6 +90,7 @@ export function EnginesTab({ loseAccess }: { loseAccess: AccessLost }) {
             {error && <Callout tone="danger">{t(`moderation.errors.${error}`, { count: cooldown })}</Callout>}
             {loading && !data && <p role="status" className="py-6 text-fg-subtle">{t('moderation.loading')}</p>}
             {data && <>
+                {!data.capabilities?.can_publish && <Callout tone="info">{t('moderation.ops.restricted')}</Callout>}
                 <p className="text-sm leading-relaxed text-fg-subtle">{t('moderation.groupHelp')}</p>
                 {!!credentials?.length && <Callout tone="warning" icon={<Icon icon={Info} size={17} />}>
                     {t('moderation.credentials', { engines: credentials.join(', ') })}
@@ -131,6 +150,7 @@ interface RowProps {
 
 function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPending, onReload, disabled, refreshing }: RowProps) {
     const { t } = useTranslation()
+    const [showHistory, setShowHistory] = useState(false)
     const [failedRow, setFailedRow] = useState<ReviewRow>()
     const draft = local ?? editRow(row, config.catalog_revision)
     const change = policyChange(row, config, draft)
@@ -149,7 +169,7 @@ function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPendi
     const uncertain = status === 'conflict' || status === 'unavailable' || status === 'missing'
     const reloadFirst = uncertain && failedRow === row
     const compared = !reloadFirst && (uncertain || change.changedVersion)
-    const locked = disabled || busy || reloadFirst || (compared && change.dirty)
+    const locked = disabled || busy || reloadFirst || (compared && change.dirty) || !config.capabilities?.can_edit_drafts
     const turningOff = row.enabled && !draft.enabled
     const types: readonly ReviewModality[] = SERVICE_MODALITIES[row.service]
     const canOverride = !['voice_studio', 'image_upload'].includes(row.service)
@@ -166,7 +186,7 @@ function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPendi
         setDialog(undefined)
     }
     async function save() {
-        if (!change.canSave || pending.current || locked || wait) return
+        if (!config.capabilities?.can_publish || !change.canSave || pending.current || locked || wait) return
         const controller = new AbortController()
         pending.current = controller
         onPending(true)
@@ -191,14 +211,14 @@ function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPendi
             onPending(false)
         }
     }
-    const saveButton = (
+    const saveButton = config.capabilities?.can_publish && (
         <Button size="sm" disabled={!change.canSave || locked || wait > 0}
             onClick={() => turningOff ? setDialog('disable') : void save()}>
             {busy ? t('moderation.saving') : t('moderation.save')}
         </Button>
     )
     return (
-        <section aria-label={label} className={cx('min-w-0 px-4 py-4 sm:px-5', change.dirty && 'bg-arcane-500/5')}>
+        <section id={'review-' + row.service} aria-label={label} className={cx('min-w-0 px-4 py-4 sm:px-5', change.dirty && 'bg-arcane-500/5')}>
             <div className="grid min-w-0 items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
                 <SwitchRow variant="plain" className="py-1" label={label} checked={draft.enabled} disabled={locked}
                     description={change.dirty ? t('moderation.unsaved') : !row.enabled ? t('moderation.off') :
@@ -209,11 +229,16 @@ function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPendi
                         disabled={locked || turningOff}
                         onChange={key => update({ engines: { ...draft.engines, [type]: key } })} />)}
                 </div>
+                <div className="flex flex-wrap items-center gap-1 lg:flex-col lg:items-end">
                 <Button variant="ghost" size="sm" className="justify-self-start lg:mt-2"
                     iconLeft={<Icon icon={Settings2} size={16} />} iconRight={<Icon icon={ChevronRight} size={14} />}
                     onClick={() => setDialog('settings')} aria-label={t('moderation.configure', { service: label })}>
                     {t('moderation.options')}
                 </Button>
+                <Button variant="ghost" size="sm" disabled={busy || disabled || change.invalid} onClick={() => setShowHistory(true)}>
+                    {t('moderation.ops.history')}
+                </Button>
+                </div>
             </div>
             {(change.dirty || status || reloadFirst || wait > 0) && (
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-2" role="status">
@@ -239,6 +264,12 @@ function ServiceRow({ row, config, loseAccess, onSaved, local, setLocal, onPendi
                     </>}
                 </div>
             )}
+            {showHistory && <RevisionDrawer row={row} settings={change.settings} config={config} loseAccess={loseAccess}
+                close={() => setShowHistory(false)} refresh={onReload} load={settings => {
+                    const candidate = editRow({ ...row, ...settings }, config.catalog_revision)
+                    setLocal({ ...candidate, original: row })
+                    setShowHistory(false)
+                }} />}
             <Drawer open={dialog === 'settings'} title={label} eyebrow={t('moderation.options')}
                 onClose={() => setDialog(undefined)} footer={<>
                     <Button variant="ghost" size="sm" onClick={() => setDialog(undefined)}>{t('moderation.close')}</Button>

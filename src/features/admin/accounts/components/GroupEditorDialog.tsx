@@ -79,7 +79,7 @@ export function GroupEditorDialog({
             title={editing ? t('admin.accounts.editor.editTitle') : t('admin.accounts.editor.createTitle')}
         >
             <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
-                {!editing && <Callout tone="info">{t('moderation.newGroup')}</Callout>}
+                {!editing && <Callout tone="info">{t('moderation.newGroup')} {t('moderation.ops.restrictedNew')}</Callout>}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                         label={t('admin.accounts.editor.codeLabel')}

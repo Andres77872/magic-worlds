@@ -23,6 +23,7 @@ import { EffectiveVoiceLabel } from '@/features/voices/components/EffectiveVoice
 import { VoiceFieldSample } from '@/features/voices/components/VoiceFieldSample'
 import { useLeavingVoice } from '@/features/voices/hooks/useLeavingVoice'
 import { storedVoiceLanguage } from '@/shared/voice/storedVoiceLanguage'
+import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { voiceFieldErrorKey } from '@/features/voices/voiceFieldError'
 import { voiceWriteErrorMessage } from '@/features/voices/voiceWriteError'
 import { useNavigation, useData, useAuth } from '@/app/hooks'
@@ -1297,6 +1298,7 @@ function CharacterCreatorForm({ onStartOver }: { onStartOver: () => void }) {
                                             <VoiceFieldSample
                                                 className="mt-2"
                                                 voiceKey={heardVoiceKey}
+                                                model={voice.provider === 'fish_audio' ? voice.model_id ?? STORED_FISH_MODEL : undefined}
                                                 name={effectiveVoice?.display_name || voiceDisplayName(voice) || t('voices.display.fallbackName')}
                                                 language={storedVoiceLanguage(voice)}
                                             />

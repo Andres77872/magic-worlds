@@ -17,9 +17,11 @@ interface SearchState {
     index: number
 }
 
-export function DetectionsTab({ loseAccess }: { loseAccess: AccessLost }) {
+export function DetectionsTab({ loseAccess, selection }: { loseAccess: AccessLost; selection?: import('./OverviewTab').Selection }) {
     const { t, i18n } = useTranslation()
-    const [search, setSearch] = useState<SearchState>({ applied: { period: '24h' }, cursors: [], index: 0 })
+    const [search, setSearch] = useState<SearchState>({ applied: selection ? {
+        period: selection.period, filters: { service: [selection.service], group_code: [selection.group] },
+    } : { period: '24h' }, cursors: [], index: 0 })
     const [filtering, setFiltering] = useState(false)
     const [detail, setDetail] = useState<string>()
     const [removed, setRemoved] = useState(false)

@@ -26,7 +26,7 @@ import type { VoiceCallLimits, VoiceCallState, VoiceEndReason } from '@/shared/t
 import { isCallsFeatureEnabled, isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
 import { Avatar, Badge, Button, GlowBackdrop, Icon, IconButton, cx, useIsDesktop, useMediaQuery } from '@/ui/primitives'
-import { useVoiceCallController, type VoiceCallControllerError } from '@/features/interaction/hooks/useVoiceCallController'
+import { useVoiceCallController, type VoiceCallControllerApi, type VoiceCallControllerError } from '@/features/interaction/hooks/useVoiceCallController'
 import { useVoiceAvailability } from '@/features/interaction/hooks/useVoiceAvailability'
 import { useVoiceCapabilities } from '@/features/voices/hooks/useVoiceCapabilities'
 import { BreakNudge, CrisisResourcesPanel } from '@/features/safety'
@@ -77,7 +77,9 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const { isAuthenticated, token, userHash, authEpoch } = useAuth()
     const voiceEnabled = isCallsFeatureEnabled()
     const [consentOpen, setConsentOpen] = useState(true)
-    const [isAccepting, setIsAccepting] = useState(false)
+    const [starting, setStarting] = useState<{ voice: StoredCharacterVoice | null; consent: ConsentVersion } | null>(null)
+    const [acceptedVersion, setAcceptedVersion] = useState<ConsentVersion | null>(null)
+    const isAccepting = starting !== null
 
     // Call setup: the voice picked for calls with this character (remembered per character),
     // else the chat's own voice. Re-read when the character or the account changes.
@@ -120,15 +122,22 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     })
     const savedPick = linked ? voiceContext.saved.find(row => row.preset_id === remembered.preset_id
         && !row.is_global && row.provider === remembered.provider && row.voice_key === remembered.voice_key) : null
-    const callVoice = savedPick ? voiceFromPreset(savedPick) : remembered
+    // Keep the confirmed choice on screen while the new chat loads its own
+    // catalog. After this attempt, edits in Voice Studio apply to the next call.
+    const callVoice = starting ? starting.voice : savedPick ? voiceFromPreset(savedPick) : remembered
     const usedVoice = callVoice ?? characterVoice
     const fishCall = usedVoice?.provider === 'fish_audio'
     const availability = fishCall ? fishAvailability : generalAvailability
+    // A chat-specific read can finish before the account-level one. Pin
+    // what was displayed through draft creation and the entire handshake.
+    const scoped = voiceContext.context?.capabilities
+    const consentVersion = starting?.consent ?? scoped?.call_input?.consent_version
+        ?? scoped?.consent_version_required ?? availability.consentVersion
     // Whether the voice can start a call is the server's answer, read with the chat the call
     // would start in (`usable.call`, the check `voice_start` runs). Until it arrives, and for
     // a chat with no voice of its own, the provider's call surface decides (fail closed).
     const usable = savedPick?.usable ?? callVoiceVerdict(usedVoice, voiceContext.saved, voiceContext.voice(usedVoice?.voice_key))
-    const checkingVoice = !!((linked || (usedVoice && chatId && consentOpen)) && (voiceContext.reading || voiceContext.status === 'idle'))
+    const checkingVoice = !!((linked || consentOpen) && (voiceContext.reading || voiceContext.status === 'idle'))
     const pickReadFailed = linked && !checkingVoice && voiceContext.failed
     const callUsable = usable?.call
     const voiceUnavailable = callStartBlocked(usable, callVoice !== null)
@@ -144,15 +153,11 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
         ensureSession,
         authKey: token ?? null,
         consentGranted: true,
-        consentVersion: availability.consentVersion,
+        consentVersion,
         enabled: voiceEnabled,
         callVoice,
-        // VAD turn-taking tuning. Add `speechThreshold` here (0..1 RMS) to override the
-        // worklet default if mics under-/over-trigger; lower = more sensitive.
-        // 550 ms of silence ends a turn (fixed-silence voice agents use 400-550 ms). A pause
-        // that was only a breath still works: the server supersedes the cut turn and merges
-        // its text with the continuation while that turn is not yet admitted.
-        vad: { silenceMsToEnd: 550, minSpeechMs: 250 },
+        // Continuous calls use Fish's endpoint. Only the file route segments locally.
+        vad: consentVersion === 'voice-v4' ? undefined : { silenceMsToEnd: 550, minSpeechMs: 250 },
     })
 
     const name = character?.name?.trim() || t('call.screen.fallbackName')
@@ -160,8 +165,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     // 09 §7: the server reports calls switched off for this account (`capabilities.status`,
     // fail open).
 
-    // Consent copy (D25): always the voice-v2 copy, the version the BFF records and
-    // requires (I-68), so the consent needs no version read and is never pending.
+    // Call input and synthesis may be supplied by different providers.
     // A `consent_stale` refusal (a stored older consent) reopens the consent in its review state.
     // Adjusted during render (no effect): each new refusal opens the consent once.
     const consentStaleError = controller.error?.category === 'consent_stale' ? controller.error : null
@@ -188,7 +192,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const idle = !ACTIVE_CALL_STATES.has(controller.state) && controller.state !== 'ending'
     // 09 §7: calls switched off for this account. Say so before the socket opens; a call
     // already running continues. A voice that cannot call is the setup's to fix, not a block.
-    const callsAvailable = generalAvailability.calls_available
+    const callsAvailable = generalAvailability.calls_available && scoped?.status?.calls_available !== false
     // Companion safeguards (EP-11): every capabilities read carries them; all off on a failed read.
     const { capabilities: voiceCapabilities } = useVoiceCapabilities({ enabled: voiceActive && isVoicesFeatureEnabled() })
     const startBlocked: VoiceCallControllerError | null = readOnly && idle
@@ -207,18 +211,23 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     // before its first await (iOS only allows that inside a user gesture).
     const acceptConsent = async () => {
         if (isAccepting || startBlocked || checkingVoice || pickReadFailed || voiceUnavailable || modelUnassigned) return
-        setIsAccepting(true)
+        if (!consentOpen && acceptedVersion !== consentVersion) {
+            setConsentOpen(true)
+            return
+        }
+        setStarting({ voice: callVoice, consent: consentVersion })
         try {
             const budget = consentOpen && credits.budget
             credits.clear()
             const started = await controller.startCall(budget || undefined, selection.mode === 'profile' ? selection : undefined)
             if (started) {
+                setAcceptedVersion(consentVersion)
                 setOverride(null)
                 setConsentOpen(false)
                 setSetupReopened(false)
             }
         } finally {
-            setIsAccepting(false)
+            setStarting(null)
         }
     }
 
@@ -302,7 +311,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
 
     return (
         <CallScreenView
-            consentVersion={availability.consentVersion}
+            consentVersion={consentVersion}
             setup={<>{setup}{credits.field}</>}
             setupStep={voiceStep}
             setupBlocked={checkingVoice || pickReadFailed || voiceUnavailable || modelUnassigned}
@@ -320,6 +329,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             remainingSeconds={controller.remainingSeconds}
             limits={controller.limits}
             inputLevel={controller.inputLevel}
+            inputProgress={controller.inputProgress}
             transcript={controller.transcript}
             assistantText={controller.assistantText}
             transcriptLines={controller.transcriptLines}
@@ -328,7 +338,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             endReason={controller.endReason}
             autoplayBlocked={controller.autoplayBlocked}
             echoCancellationOff={controller.echoCancellationOff}
-            consentOpen={consentOpen && !startBlocked}
+            consentOpen={consentOpen && !startBlocked && !(isAccepting && controller.micStatus === 'capturing')}
             isAccepting={isAccepting}
             onAcceptConsent={acceptConsent}
             onCallAgain={pickReadFailed || voiceUnavailable ? undefined : acceptConsent}
@@ -374,6 +384,7 @@ export interface CallScreenViewProps {
     limits?: VoiceCallLimits | null
     /** Live mic level 0..1 for the reactive waveform. */
     inputLevel: number
+    inputProgress?: VoiceCallControllerApi['inputProgress']
     transcript?: string | null
     assistantText?: string
     /** The running transcript of this call; captions show its last exchange, the panel shows it all. */
@@ -426,6 +437,7 @@ export function CallScreenView({
     remainingSeconds = null,
     limits,
     inputLevel,
+    inputProgress,
     transcript,
     assistantText,
     transcriptLines,
@@ -495,8 +507,10 @@ export function CallScreenView({
             ? 'opacity-80'
             : ''
 
-    const waveTone = isAssistant ? 'arcane' : isUserTurn ? 'ember' : 'idle'
-    const statusLabel = consentOpen && !isActive ? t('call.screen.calling', { name }) : callStateLabel(t, state)
+    const waveTone = isSpeaking ? 'arcane' : isActive && !isMuted ? 'ember' : 'idle'
+    const statusLabel = consentOpen && !isActive ? t('call.screen.calling', { name })
+        : state === 'connecting' && inputProgress ? t(`call.screen.input.${inputProgress}`)
+        : callStateLabel(t, state)
     // Captions follow the conversation in order: the last user line, then the reply to it.
     // Without a running transcript (stories, older callers) they fall back to the two caption props.
     const captionLines: { key: string; role: 'user' | 'assistant'; text: string; interrupted?: boolean }[] = transcriptLines
@@ -580,7 +594,7 @@ export function CallScreenView({
                             {limits?.credit_usage && <p className="text-label text-parchment-100" aria-live="polite">
                                 {t('accountCredits.callUsage', { seconds: limits.credit_usage.billable_ms / 1000 })}
                             </p>}
-                            <p className={cx('font-ui text-sm font-semibold tracking-wide', isAssistant ? 'text-arcane-300' : isUserTurn ? 'text-ember-300' : 'text-parchment-300')}>
+                            <p role={isActive ? 'status' : undefined} className={cx('font-ui text-sm font-semibold tracking-wide', isAssistant ? 'text-arcane-300' : isUserTurn ? 'text-ember-300' : 'text-parchment-300')}>
                                 {isConnecting && <Icon icon={Loader2} size={13} className="mr-1 inline animate-spin" />}
                                 {isSpeaking && <Icon icon={Volume2} size={13} className="mr-1 inline" />}
                                 {statusLabel}
@@ -648,7 +662,7 @@ export function CallScreenView({
                     </Button>
                 </div>
             )}
-            {!isOver && visibleError && (
+            {!isOver && !consentOpen && visibleError && (
                 <div className="relative z-10 flex shrink-0 justify-center px-6 pt-2">
                     <div role="alert" className="flex w-full min-w-0 max-w-[560px] items-start gap-2 rounded-lg border border-blood-500/30 bg-blood-500/10 px-3 py-2 text-left text-sm text-blood-500">
                         <Icon icon={AlertTriangle} size={16} className="mt-0.5 shrink-0" />
@@ -728,7 +742,7 @@ export function CallScreenView({
             )}
 
             <p className="relative z-10 shrink-0 px-6 pb-4 text-center text-caption text-parchment-400">
-                {t(consentVersion === 'voice-v3' ? 'call.transcript.privacyNote' : 'call.screen.privacyNote')}
+                {t(consentVersion !== 'voice-v2' ? 'call.transcript.privacyNote' : 'call.screen.privacyNote')}
             </p>
 
             <VoiceConsentModal
@@ -736,7 +750,12 @@ export function CallScreenView({
                 open={consentOpen}
                 staleConsent={error?.category === 'consent_stale'}
                 isAccepting={isAccepting}
-                setup={setup}
+                setup={consentOpen && visibleError && error?.category !== 'consent_stale' ? (
+                    <>
+                        <p role="alert" className="text-sm text-blood-500">{visibleError}</p>
+                        {setup}
+                    </>
+                ) : setup}
                 step={setupStep}
                 startDisabled={setupBlocked}
                 onAccept={onAcceptConsent}

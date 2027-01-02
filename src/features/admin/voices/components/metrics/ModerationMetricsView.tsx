@@ -28,6 +28,9 @@ export function ModerationMetricsView({ envelope, locale }: { envelope: Moderati
 
     return (
         <>
+            <a href="#/admin/moderation?tab=overview" className="text-sm font-semibold text-ember-300 hover:underline">
+                {t('moderation.title')} · {t('moderation.ops.overview')}
+            </a>
             <MetricsPanel title={t('admin.voices.metrics.moderation.jobsTitle')}>
                 <MetricsTable
                     caption={t('admin.voices.metrics.moderation.jobsCaption')}

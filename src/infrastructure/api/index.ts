@@ -1,3 +1,5 @@
+import type { OpsResponses } from '@/shared/types/moderationOps.types'
+import { parseCapabilities, parseOps } from './moderationOpsContract'
 import type { DetectionSearch, ReviewPolicyUpdate, ReviewService } from '@/shared/types/adminModeration.types'
 import { parseDetection, parseDetections, parseModerationConfig, parseReviewRow } from './adminModerationContract'
 import type { NovelAssistantTurnPreview,NovelRefinementContext } from '@/shared/types/storyAssistant.types'
@@ -2977,10 +2979,22 @@ class ApiService {
     }
 
     /** Root moderation is account-scoped. Only the group selector is in a URL. */
-    async moderationConfig(groupCode: string, signal?: AbortSignal) {
+    async moderationOps<K extends keyof OpsResponses>(path: K, query: object, signal?: AbortSignal, version?: number) {
+        const data = await this.authenticatedRequest<unknown>('/admin/moderation/ops/' + path, this.getStoredToken(), {
+            method: 'POST', omitWorkspaceScope: true, cache: 'no-store', signal, body: JSON.stringify(query),
+            ...(version !== undefined && { headers: { 'If-Match': '"' + version + '"' } }),
+        })
+        return parseOps(path, data, query)
+    }
+
+    async moderationConfig(groupCode: string, signal?: AbortSignal, operations = false) {
         const result = await this.authenticatedRequest<unknown>(
-            '/admin/moderation?group_code=' + encodeURIComponent(groupCode), this.getStoredToken(),
+            '/admin/moderation?group_code=' + encodeURIComponent(groupCode) + (operations ? '&operations=1' : ''), this.getStoredToken(),
             { method: 'GET', omitWorkspaceScope: true, cache: 'no-store', signal })
+        if (operations && result && typeof result === 'object' && 'capabilities' in result) {
+            const { capabilities, ...config } = result
+            return { ...parseModerationConfig(config, groupCode), capabilities: parseCapabilities(capabilities) }
+        }
         return parseModerationConfig(result, groupCode)
     }
 
@@ -5641,7 +5655,7 @@ class ApiService {
 
     /* ------------------------------ voice call ------------------------------ */
 
-    async saveVoiceConsent(sessionId: number, options: { signal?: AbortSignal; consentVersion?: 'voice-v2' | 'voice-v3' } = {}): Promise<VoiceConsentResponse> {
+    async saveVoiceConsent(sessionId: number, options: { signal?: AbortSignal; consentVersion?: 'voice-v2' | 'voice-v3' | 'voice-v4' } = {}): Promise<VoiceConsentResponse> {
         this.assertCallsEnabled()
         const token = this.getStoredToken()
         return this.authenticatedRequest<VoiceConsentResponse>(`/character-chats/${sessionId}/voice-consent`, token, {

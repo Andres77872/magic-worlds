@@ -1,133 +1,114 @@
-# Credits
+# Credits and limits
 
-Generating content uses credits. Every account follows the same policy, `credits.6`. There is no plan to choose, no subscription and no payment integration.
+Credits measure the AI work that the app pays for. Limits say how much of each activity you can do in a day.
 
-An access group decides what an account can open. Credits decide how much it can generate. The two are separate, and changing a group never adds credits.
+| | |
+|---|---|
+| **Open it** | Account menu → **Your profile** → **Usage** or **Promotions**, or `#/profile?tab=usage` and `#/profile?tab=promotions` |
+| **Who can use it** | Every signed-in account. |
+| **Related** | [AI settings](ai_settings.md), [Account and profile](account.md), [Voices and narration](voices.md), [Voice calls](calls.md) |
 
-The client reads the balance, the limits and every price from `GET /user/credits` and shows them in Profile and beside each action. It does not hold a price list of its own. The tables below restate the published policy. The HTTP contract is in the API repository, `docs/api_usage/credits.md`.
+## Where credits come from
 
-Code: [credits.types.ts](../src/shared/types/credits.types.ts), [creditsContract.ts](../src/infrastructure/api/creditsContract.ts), [features/credits](../src/features/credits/).
+| Source | How you get it | When it is used |
+|---|---|---|
+| Included credits | Every account has the same amount. It renews by itself. | First, without asking which source to use. |
+| Promotional credits | You redeem a code or claim a promotion sent by email. | Only after you agree, for one request or one call. |
+| Test credits | An administrator grants them. | Only after you agree, for one request or one call. |
 
-## Allowance
+Included credits have two limits: one for each day and one for each 30-day cycle. What you can use is the smaller of the two amounts that are left. The day starts at midnight UTC. The cycle has its own renewal date.
 
-- An account gets **100 included credits per UTC day**, which starts at 00:00 UTC.
-- It also has **1,000 included credits per 30-day cycle**. Each account has its own cycle start.
-- The amount available now is the lower of the two remainders. With 70 left today and 12 left in the cycle, 12 can be spent.
-- All workspaces of an account share the balance and the limits.
-- Credits are reserved when an action starts and settled when the result is delivered. What was reserved and not used returns to the balance.
-- Promotional credits come from codes and email offers. Test credits are granted by an administrator. Both are kept apart from the included credits.
-- When the included credits do not cover an action, the app asks before it uses another source. One source pays for the whole action, and in a call for each charge. Automatic images and narration use included credits only.
+Credits, limits and activity belong to your account, not to a workspace. A model that runs on your own provider key uses no credits. Your provider can bill you for it.
 
-A chat turn can produce several charges. Text, an illustration and narration are priced separately.
+## See your limits and activity
 
-## Prices and limits
+The **Usage** tab shows your activity this month, with one row for each measured activity: **Creation and assistants**, **Chat**, **Scenes**, **Card portraits**, **Resource extraction**, **Theme songs**, **Narration**, **Voice previews** and **Calls**.
 
-Prices apply to work that runs on the app's own provider keys. Rows that share a limit share it across all workspaces.
+Each row shows:
 
-| Activity | Price in credits | Limit per UTC day | At the same time |
-| --- | --- | --- | ---: |
-| One-to-one chat | 2 per turn | 50 chat turns | 2 |
-| Group chat | 3 per turn, whatever the cast size | 50 chat turns | 2 |
-| Adventure | 3 per turn | 50 chat turns | 2 |
-| Generate a card | 2 | 40 creation actions | 2 |
-| Card assistant | 3 per turn | 40 creation actions | 2 |
-| Lorebook assistant | 1 per turn | 40 creation actions | 2 |
-| General assistant | 5 per turn | 40 creation actions | 2 |
-| Story Studio writing | 2 per generation | 40 creation actions | 2 |
-| Novel assistant | 5 per turn | 40 creation actions | 2 |
-| Extract a lorebook resource | 8 per resource | 5 extractions | 1 |
-| Scene illustration | 1 to 3, or 2 to 20 with references | 20 images | 2 |
-| Card image or Chara Studio sheet | 2 to 5, or 4 to 22 with references | 5 images | 1 |
-| Theme song | By model and length | 1 song | 1 |
-| Narration | By length and voice model | 12 turns and 2,400 characters | 2 |
-| Voice call | 1 per 10 seconds of audio, or part of it | 30 credits and 300 seconds | 1 |
-| Voice preview | 0 for the first three new previews of the day, then 1 | 6 previews | 1 |
+- What you used today and your daily limit. Narration also counts characters. Calls count seconds of audio instead of requests.
+- How many requests are in progress and how many can run at the same time.
+- Your total for the month.
 
-More credits do not raise a daily limit. An account that has made its five card images waits for the next UTC day.
+A chat reply, its scene image and its narration count in separate rows.
 
-An attempt that fails after it was sent to a provider can still count against the daily limit, even when its credits are returned.
+**Your provider key (BYOK)**, below the list, counts the requests made on your own key, today and this month. BYOK means "bring your own key".
 
-### Text
+You see your use as limits and activity. The app does not show a credit balance or the price of an action.
 
-The price is fixed per activity. The length of the message, the history and the reply do not change it. Claude Sonnet 5.5, Claude Sonnet 5.6, Claude Haiku 5.5 and GPT-6.2 Sol cost the same. A model without a price cannot run on the app's key, and the API refuses it with `CREDIT_TARIFF_UNAVAILABLE`.
+Other screens also show what is left or what you used:
 
-### Images without references
+| Screen | What it shows |
+|---|---|
+| Voice Studio, in **Saved voices** | **Today**: previews, narration characters and call time left. |
+| A chat where you use narration | Narration characters left today. |
+| The setup of a call | Audio time available for this call and left today. |
+| [AI settings](ai_settings.md), in **Keys and usage** | Model requests today and this month, by who provides the key. |
 
-| Model | Scene, 16:9 | Card, 16:9 | Card, 3:4 | Card, 1:1 |
-| --- | ---: | ---: | ---: | ---: |
-| FLUX.1 schnell | 1 | 2 | 2 | 2 |
-| Z-Image Turbo, FLUX.2 klein 9B | 1 | 3 | 3 | 3 |
-| Krea 2 Turbo, Muse Image | 2 | 3 | 3 | 3 |
-| GPT Image 2.5 Flare or Sunburst | 1 | 3 | 3 | 3 |
-| GPT Image 2.6 Flare or Sunburst | 3 | 4 | 5 | 5 |
+## What the app tells you before an action
 
-A card image includes the model that writes its description.
+| Situation | What the app does |
+|---|---|
+| The action fits your included credits | It starts. Some requests first open **Confirm request**, where you select **Continue**. |
+| The action needs more than your included credits | If you have other credits, the app opens **Confirm additional access**. Select **Use promotion** or **Use test access** to continue, or **Cancel** to stop. Your answer applies only to that request. |
+| An image or a song needs more than your included credits | A line says it before you start: **You'll need to confirm this request before generation.** |
+| An image runs on your own key | A line says that the request uses your key and counts toward your daily limit. |
+| The option is unavailable | The app says so before you start. Choose another model or option. |
+| Something changed while you decided | The app asks you to check the selected model and try again. |
 
-### Images with references, and edits
+Three features have their own rule:
 
-Only the GPT Image models accept references. The price depends on the number of different input images, from 1 to 16. The image being edited counts as one input. A crop and its full image are two inputs. The same file used twice counts once.
+| Feature | Rule |
+|---|---|
+| Voice calls | If you have additional credits, **When this call reaches its time limit** lets you choose **End the call** or an extension. The choice applies only to that call. |
+| Automatic narration | It uses only included credits. Turn it on in the chat and fill in **Automatic narration · limit per turn**. Without that limit, or without included credits left, the app skips the narration and tells you. You can still play the reply yourself. Set the limit again each time you open the chat or turn the switch on, and when another day starts. |
+| Automatic scene images | They use only included credits. If those do not cover the image, the reply arrives without it. See [Scene images](chat_images.md). |
 
-| Model and format | 1 input | 2 | 3 | 4 | 8 | 16 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| GPT Image 2.5, scene | 2 | 3 | 4 | 5 | 10 | 18 |
-| GPT Image 2.5, card, any format | 4 | 5 | 6 | 7 | 11 | 20 |
-| GPT Image 2.6, scene | 4 | 5 | 6 | 7 | 11 | 20 |
-| GPT Image 2.6, card 16:9 | 5 | 6 | 7 | 8 | 12 | 21 |
-| GPT Image 2.6, card 3:4 | 6 | 7 | 8 | 9 | 13 | 22 |
-| GPT Image 2.6, card 1:1 | 6 | 8 | 9 | 10 | 14 | 22 |
+## What uses no credits
 
-### Theme songs
+- Opening a chat. Nothing is sent until you send a message.
+- Voice samples marked **Free: voice sample**.
+- Requests on your own provider key.
+- Playing audio that already exists. When the app asks you to confirm a narration, it counts only the new characters.
 
-A server offers one length. The price covers the writing of the song. The final length of the file and the instrumental option do not change it.
+Some generated voice previews are free each day. Before the first one that is not free, the app asks **Generate a new preview?** Your answer holds for the rest of the browser session, unless a preview that was shown as free is not. All generated previews count toward your daily preview limit.
 
-| Model | 60 s | 120 s | 240 s |
-| --- | ---: | ---: | ---: |
-| ACE-Step | 4 | 6 | 9 |
-| Lyria 4 | 14 | 14 | 14 |
-| MiniMax Music 3 | 19 | 35 | 67 |
+## When you reach a limit
 
-### Narration
+Each activity has its own daily limit. Reaching it stops only that activity. All activities share the included credits.
 
-Only new audio is charged. Segments that were already generated are free. All new segments of a turn are added together and rounded up once.
+| What happened | What you see and do |
+|---|---|
+| You reached the daily limit of an activity | **You reached the daily limit for this activity.** Wait for the next day. |
+| The request is larger than what is left today | The app asks you to try again after midnight UTC. |
+| The request is larger than what is left in the 30-day cycle | The app asks you to try again in the next cycle. |
+| You reached the daily limit of requests on your own key | The request is not sent. The limit resets at midnight UTC. |
+| Too many requests of the same type are running | **Wait for another task of this type to finish.** |
+| Voice previews reached their daily limit | **Daily preview limit reached. Previews reset tomorrow.** |
+| Narration reached its daily limit | **Daily voice limit reached. Narration resumes tomorrow.** |
+| A narration is longer than what you have left | **Choose what to narrate** lets you pick complete parts that fit. |
+| A call reached its time limit | The call ends, unless you chose an extension in its setup. |
+| Requests are paused | **New requests are paused. You can still review previous activity.** |
 
-| Voice model | Measured in | Credits per 1,000 units |
-| --- | --- | ---: |
-| ElevenLabs v4 | Characters | 11 |
-| Fish Audio Drama 3 | UTF-8 bytes | 2 |
-| Fish Audio S2.1 Pro | UTF-8 bytes | 2 |
-| Fish Audio S3 Pro | UTF-8 bytes | 2 |
+Your own key does not remove the daily limits. Additional credits let a request continue when the included credits are not enough. They do not raise the daily limit of an activity.
 
-The daily limit always counts characters, also for models that are measured in bytes. Accented letters and emoji take more than one byte.
+## Redeem a code
 
-### Calls and previews
+1. Open your profile and select **Promotions**.
+2. Select **Redeem a code**.
+3. Paste the code exactly as you received it.
+4. Select **Redeem**.
 
-A call adds the recognized speech of the player and the speech delivered by the character. Silence costs nothing. The model that answers and its voice are included.
+The app confirms with **Code redeemed**. If the code cannot be used, it says **Could not redeem that code.** Each code works once.
 
-Catalog samples and previews that were generated before are free and do not count against the six daily previews.
+## Claim a promotion sent by email
 
-## Actions that cost nothing
+An email promotion belongs to an email address. To claim it, that address must be verified in your account. See [Account and profile](account.md).
 
-- Text or images on a personal provider key. The daily limits still apply, and the provider can charge the owner of the key. Other media of the same turn keep their price.
-- Editing by hand, uploading an image, storing a resource or importing a PDF.
-- Viewing, comparing, linking or undoing something already generated, and playing existing audio.
-- Reading and proposing changes from a connected app through [MCP](mcp.md), including an image that app provides.
+- **Email promotions** appears at the top of **Promotions** when one is waiting. Select **Claim promotions** to claim all of them.
+- If you open the link in the email, the app claims them for you. If you are signed out, it asks you to sign in first.
+- The [Notifications](tasks_and_notifications.md) page also tells you when a promotion is available or active.
 
-## Not built: quota groups
+---
 
-Today the allowance and the daily limits are the same for every account, administrators included. This proposal would let an administrator change them by group.
-
-**Decision needed.** Whether to add quota groups beside access groups. An access group would keep saying what an account can open. A quota group would say how much it can use. An account would have one of each.
-
-**Scope.**
-
-- Each group could set the included credits per day and per cycle, the daily limit and the simultaneous limit of each activity, the narration characters, the call time and the free previews.
-- Accounts of one group share the settings. Each account keeps its own counters, common to all its workspaces.
-- The default group keeps the limits listed above. A second group with higher limits would serve testing.
-- Prices, provider limits and technical limits stay the same for everyone.
-- An administrator creates, copies and edits groups, assigns accounts and sees the limits that apply to each member.
-
-**Open questions.**
-
-- Which accounts get a group with higher limits?
-- When does a lower limit take effect for an account that has already used more than that?
-- What happens to open quotes and running jobs when an account changes group?
+[Wiki home](README.md) · Source: [`src/features/credits`](../src/features/credits/), [`src/features/profile`](../src/features/profile/)

@@ -122,6 +122,40 @@ describe('voiceVadProcessor.worklet', () => {
         vi.unstubAllGlobals()
     })
 
+    it.each([16_000, 44_100, 48_000])('streams the first sound and following silence at %i Hz without a local endpoint', rate => {
+        const processor = createProcessor(rate, { inputPcm: true })
+        const posted = drive(processor, concat(tone(rate, 0.32), silence(rate, 0.8)))
+        const packets = posted.filter(entry => entry.message.type === 'pcm')
+        expect(packets).toHaveLength(28)
+        expect(packets.every(({ message }) => message.samples instanceof Int16Array && message.samples.length === 640)).toBe(true)
+        expect((packets[0].message.samples as Int16Array).some(value => value !== 0)).toBe(true)
+        expect((packets[packets.length - 1].message.samples as Int16Array).every(value => value === 0)).toBe(true)
+        expect(posted.some(({ message }) => message.type === 'level' && Number(message.rms) > 0)).toBe(true)
+        expect(vadStates(posted)).toEqual([])
+        expect(segments(posted)).toEqual([])
+    })
+
+    it('flushes only the valid samples once on an orderly microphone stop', () => {
+        const processor = createProcessor(16_000, { inputPcm: true })
+        const audio = tone(16_000, 0.056)
+        drive(processor, audio)
+        processor.port.onmessage!({ data: { type: 'finish_pcm', epoch: 0 } })
+        const tail = processor.port.postMessage.mock.lastCall![0]
+        expect(tail.type).toBe('pcm_tail')
+        expect(tail.samples).toEqual(Int16Array.from(audio.subarray(640), toPcm16))
+        expect(processor.process([[silence(16000, 0.008)]])).toBe(false)
+    })
+
+    it('drops partial microphone samples when a new capture epoch begins', () => {
+        const processor = createProcessor(16_000, { inputPcm: true })
+        drive(processor, tone(16_000, 0.024))
+        processor.port.onmessage!({ data: { type: 'reset_pcm', epoch: 3 } })
+        const packets = drive(processor, silence(16_000, 0.04)).filter(e => e.message.type === 'pcm')
+        expect(packets).toHaveLength(1)
+        expect(packets[0].message.epoch).toBe(3)
+        expect(packets[0].message.samples).toEqual(new Int16Array(640))
+    })
+
     it.each([44_100, 48_000])('resamples %i Hz to 16 kHz without a speed or pitch shift', (rate) => {
         const processor = createProcessor(rate, { preRollMs: 0, maxSegmentMs: 1_000 })
         const lead = silence(rate, 0.5)

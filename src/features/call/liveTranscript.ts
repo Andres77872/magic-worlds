@@ -14,7 +14,7 @@
  * - a failed turn that said nothing drops its empty line.
  */
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
-import type { CallTranscriptSegment } from '@/shared/types/voice.types'
+import type { CallTranscriptSegment, VoiceInputEvent } from '@/shared/types/voice.types'
 
 export interface LiveTranscriptLine {
     /** `${role}:${turnId}` — stable React key. */
@@ -26,12 +26,16 @@ export interface LiveTranscriptLine {
     streaming: boolean
     /** Character line cut short (barge-in, cancel, truncation). */
     interrupted: boolean
+    /** Temporary microphone caption until the stored turn ID arrives. */
+    input?: { generation: number; seq: number; revision: number }
 }
 
 export type LiveTranscriptEvent =
     | { type: 'reset' }
     | { type: 'recover'; segments: readonly CallTranscriptSegment[] }
-    | { type: 'user_final'; turnId: string; text: string }
+    | { type: 'user_input'; frame: Extract<VoiceInputEvent, { type: 'voice_input_text' }> }
+    | { type: 'clear_drafts' }
+    | { type: 'user_final'; turnId: string; text: string; seq?: number }
     | { type: 'assistant_start'; turnId: string }
     | { type: 'assistant_delta'; turnId: string; content: string }
     | { type: 'assistant_truncate'; turnId: string; keptChars: number }
@@ -51,7 +55,10 @@ function lineId(role: LiveTranscriptLine['role'], turnId: string): string {
 }
 
 function recoverTranscript(lines: readonly LiveTranscriptLine[], segments: readonly CallTranscriptSegment[]): readonly LiveTranscriptLine[] {
-    const live = new Map(lines.map((line) => [line.id, line]))
+    const storedInputs = new Set(segments.filter(segment => segment.role === 'user' && segment.text?.trim())
+        .map(segment => segment.seq))
+    const remaining = lines.filter(line => !line.input || !storedInputs.has(line.input.seq))
+    const live = new Map(remaining.map((line) => [line.id, line]))
     const confirmed = new Map<string, LiveTranscriptLine>()
     // The response is ordered by utterance. Group the two roles by turn,
     // including a live reply whose user line was the only persisted one.
@@ -70,7 +77,7 @@ function recoverTranscript(lines: readonly LiveTranscriptLine[], segments: reado
         confirmed.set(id, { id, turnId, role, text: keepVisible ? prior.text : text, streaming: false, interrupted: partial || !!prior?.interrupted })
     }
     if (!confirmed.size) return lines
-    for (const line of lines) turns.add(line.turnId)
+    for (const line of remaining) turns.add(line.turnId)
     const merged: LiveTranscriptLine[] = []
     for (const turnId of turns) {
         for (const role of ['user', 'assistant'] as const) {
@@ -103,10 +110,39 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
             return lines.length ? EMPTY : lines
         case 'recover':
             return recoverTranscript(lines, event.segments)
+        case 'clear_drafts':
+            return lines.some(line => line.input && line.streaming) ? lines.filter(line => !line.input || !line.streaming) : lines
+        case 'user_input': {
+            const { generation, turn_seq: seq, revision, state } = event.frame
+            const index = lines.findIndex(line => line.input?.generation === generation && line.input.seq === seq)
+            const prior = lines[index]
+            if (prior?.input && revision <= prior.input.revision) return lines
+            if (state === 'discarded' || !event.frame.text.trim()) {
+                return prior ? lines.filter(line => line !== prior) : lines
+            }
+            const turnId = 'input-' + generation + '-' + seq
+            const caption: LiveTranscriptLine = {
+                id: lineId('user', turnId), turnId, role: 'user', text: event.frame.text, streaming: state === 'draft',
+                interrupted: false, input: { generation, seq, revision },
+            }
+            if (!prior) return [...lines, caption]
+            return lines.map(line => line === prior ? caption : line)
+        }
         case 'settle':
-            return lines.some((line) => line.streaming) ? lines.map((line) => (line.streaming ? { ...line, streaming: false } : line)) : lines
+            return lines.some(line => line.streaming)
+                ? lines.filter(line => !line.input || !line.streaming).map(line => line.streaming ? { ...line, streaming: false } : line)
+                : lines
         case 'user_final': {
             const text = event.text.trim()
+            if (event.seq !== undefined) {
+                const position = lines.findIndex(line => line.input?.seq === event.seq)
+                if (position >= 0) {
+                    const confirmed = reduceLiveTranscript(lines.slice(0, position), {
+                        type: 'user_final', turnId: event.turnId, text,
+                    })
+                    return [...confirmed, ...lines.slice(position + 1)]
+                }
+            }
             if (!text) return lines
             const existing = lines.findIndex((line) => line.role === 'user' && line.turnId === event.turnId)
             if (existing >= 0) {
@@ -117,7 +153,7 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
             }
             const last = lines[lines.length - 1]
             // The server merged an unanswered utterance into this turn: the new text contains it.
-            if (last?.role === 'user' && normalize(text).includes(normalize(last.text))) {
+            if (last?.role === 'user' && !last.input && normalize(text).includes(normalize(last.text))) {
                 return [...lines.slice(0, -1), { ...last, id: lineId('user', event.turnId), turnId: event.turnId, text }]
             }
             return [...lines, { id: lineId('user', event.turnId), turnId: event.turnId, role: 'user', text, streaming: false, interrupted: false }]
@@ -125,8 +161,13 @@ export function reduceLiveTranscript(lines: readonly LiveTranscriptLine[], event
         case 'assistant_start': {
             if (lines.some((line) => line.role === 'assistant' && line.turnId === event.turnId)) return lines
             // Any older reply still marked streaming is over once a new one starts.
-            const settled = lines.map((line) => (line.streaming ? { ...line, streaming: false } : line))
-            return [...settled, { id: lineId('assistant', event.turnId), turnId: event.turnId, role: 'assistant', text: '', streaming: true, interrupted: false }]
+            const settled = lines.map((line) => (line.streaming && !line.input ? { ...line, streaming: false } : line))
+            const user = settled.findIndex(line => line.role === 'user' && line.turnId === event.turnId)
+            settled.splice(user < 0 ? settled.length : user + 1, 0, {
+                id: lineId('assistant', event.turnId), turnId: event.turnId, role: 'assistant',
+                text: '', streaming: true, interrupted: false,
+            })
+            return settled
         }
         case 'assistant_delta':
             if (!event.content) return lines

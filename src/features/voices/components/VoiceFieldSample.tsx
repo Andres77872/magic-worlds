@@ -12,6 +12,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Loader2, Play, Square } from 'lucide-react'
+import type { FishSpeechModel } from '@/shared'
 import { VoiceClipPlayer } from '@/ui/components/audio'
 import { Button, Icon, cx } from '@/ui/primitives'
 import { useVoiceSample } from '../hooks/useVoiceSample'
@@ -20,6 +21,7 @@ import { languageLabel } from './VoiceBadges'
 interface VoiceFieldSampleProps {
     /** The catalog voice the card plays as (`effective_voice.voice_key`). */
     voiceKey: string
+    model?: FishSpeechModel
     /** Its display name, until the catalog read names it. */
     name: string
     /** The sample language (the stored voice's), else the voice's primary one. */
@@ -27,9 +29,9 @@ interface VoiceFieldSampleProps {
     className?: string
 }
 
-export function VoiceFieldSample({ voiceKey, name, language = null, className }: VoiceFieldSampleProps) {
+export function VoiceFieldSample({ voiceKey, model, name, language = null, className }: VoiceFieldSampleProps) {
     const { t, i18n } = useTranslation()
-    const sample = useVoiceSample({ voiceKey, language, scope: 'voice-field' })
+    const sample = useVoiceSample({ voiceKey, model, language, scope: 'voice-field' })
     const heardName = sample.heard?.name || name
     const label = sample.heard?.language
         ? t('voices.catalog.playSampleIn', { name: heardName, language: languageLabel(sample.heard.language, i18n.language) })

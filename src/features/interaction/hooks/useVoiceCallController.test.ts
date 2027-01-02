@@ -8,7 +8,7 @@ import type { VoicePlaybackBuffer, VoicePlaybackState } from '../audio/voicePlay
 import type { CapturedVoiceSegment } from '../audio/voiceVadWorklet'
 import type { MicrophoneCaptureApi, UseMicrophoneCaptureOptions } from './useMicrophoneCapture'
 import type { VoiceCallSocketApi, VoiceCallSocketHandlers } from './useVoiceCallSocket'
-import { deriveVoiceCallState, useVoiceCallController } from './useVoiceCallController'
+import { deriveVoiceCallState, useVoiceCallController, type UseVoiceCallControllerOptions } from './useVoiceCallController'
 import { SessionPersonaError } from '@/utils/characterRoles'
 import { signInTestUser } from '@/test-utils/authSession'
 import { configureLlmPreparation } from '@/infrastructure/api/llmPreparation'
@@ -221,6 +221,70 @@ describe('useVoiceCallController', () => {
         vi.useRealTimers()
     })
 
+    it('buffers before authorization, meters before ready, then sends Fish PCM without a segment POST', async () => {
+        // Worker scheduling is synchronous in this hook test. Silero inference
+        // is exercised independently by the compiled browser worker.
+        const created = vi.fn()
+        class WorkerPort {
+            constructor() { created() }
+            onmessage?: (event: { data: object }) => void
+            postMessage(message: { type: string }) {
+                if (message.type === 'frame') this.onmessage?.({ data: { ...message, speaking: false } })
+            }
+            terminate() {}
+        }
+        vi.stubGlobal('Worker', WorkerPort)
+        try {
+            let grant!: () => void
+            const gate = new Promise<void>(resolve => { grant = resolve })
+            mocks.apiService.saveVoiceConsent.mockImplementationOnce(async () => {
+                await gate
+                return { status: 'accepted', consent_version: 'voice-v4', limits: readyFrame().limits }
+            })
+            const send = vi.fn(() => true)
+            mocks.socketApi!.sendInput = send
+            const { result } = renderController({ consentVersion: 'voice-v4' })
+            let opening!: Promise<boolean>
+            await act(async () => { opening = result.current.startCall() })
+            expect(mocks.microphoneApi!.start).toHaveBeenCalledWith('pcm_v1')
+            expect(mocks.apiService.saveVoiceConsent).toHaveBeenCalledWith(7, { consentVersion: 'voice-v4' })
+            act(() => {
+                mocks.microphoneOptions?.onPcm?.(new Int16Array(640).fill(13))
+                mocks.microphoneOptions?.onLevel?.(0.4)
+            })
+            expect(result.current.inputLevel).toBe(0.4)
+            expect(send).not.toHaveBeenCalled()
+            await act(async () => {
+                grant()
+                await expect(opening).resolves.toBe(true)
+            })
+            expect(mocks.socketApi!.start).toHaveBeenCalledWith(expect.objectContaining({
+                audio: expect.objectContaining({ preferred_encoding: 'audio/pcm;codec=pcm_s16le', vad: { source: 'silero' } }),
+                capabilities: expect.objectContaining({ input_pcm_v1: true }),
+            }))
+            expect(send).not.toHaveBeenCalled()
+            act(() => mocks.socketHandlers!.onReady!({ ...readyFrame(), input: {
+                mode: 'pcm_v1', provider: 'fish', model: 'transcribe-stream-2', generation: 1,
+                sample_rate: 16000, channels: 1, frame_ms: 40,
+            } }))
+            expect(result.current.state).toBe('connecting')
+            expect(send).toHaveBeenCalledWith(expect.any(ArrayBuffer))
+            act(() => mocks.socketHandlers!.onInput!({ type: 'voice_input_ack', generation: 1, frame_seq: 1 }))
+            expect(result.current.state).toBe('listening')
+            act(() => mocks.socketHandlers!.onInput!({ type: 'voice_input_text', generation: 1,
+                turn_seq: 1, revision: 1, state: 'draft', text: 'Hola.' }))
+            expect(result.current.transcriptLines).toHaveLength(1)
+            act(() => result.current.mute())
+            expect(result.current.transcriptLines).toHaveLength(0)
+            await act(async () => { await result.current.endCall() })
+            expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'voice_input_end', last_seq: 1 }))
+            expect(created).toHaveBeenCalledOnce()
+            expect(mocks.apiService.uploadVoiceSegment).not.toHaveBeenCalled()
+        } finally {
+            vi.unstubAllGlobals()
+        }
+    })
+
     it('leaves a new call as a local draft until consent and microphone access succeed', async () => {
         const ensureSession = vi.fn(async () => 19)
         const { result } = renderController({ sessionId: null, ensureSession })
@@ -232,6 +296,37 @@ describe('useVoiceCallController', () => {
         expect(mocks.socketApi!.start).toHaveBeenCalledTimes(1)
         expect(mocks.microphoneApi!.stop).not.toHaveBeenCalled()
         expect(mocks.socketApi!.close).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['drama-3', 's3-pro'],
+        ['s3-pro', 'drama-3'],
+    ] as const)('sends the change from %s to %s confirmed on a draft while the new chat loads its voices', async (before, after) => {
+        // A personal voice edited in Studio can differ from the copy remembered by the browser.
+        const remembered = { schema_version: 3, provider: 'fish_audio', voice_key: 'vk_call_pick',
+            voice_name: 'Mar', preset_id: 'saved-mar', model_id: before } as const
+        const selected = { ...remembered, model_id: after }
+        let accept!: () => void
+        const consent = new Promise<void>(resolve => { accept = resolve })
+        mocks.apiService.saveVoiceConsent.mockImplementationOnce(async () => {
+            await consent
+            return { status: 'accepted', consent_version: 'voice-v3', limits: readyFrame().limits }
+        })
+        const ensureSession = async () => 19
+        const initialProps: Pick<UseVoiceCallControllerOptions, 'sessionId' | 'callVoice'> = {
+            sessionId: null, callVoice: remembered,
+        }
+        const { result, rerender } = renderHook(props => useVoiceCallController({
+            ...props, ensureSession, consentGranted: true, consentVersion: 'voice-v3',
+            playbackBuffer: mocks.playback as unknown as VoicePlaybackBuffer,
+        }), { initialProps })
+        rerender({ sessionId: null, callVoice: selected })
+        let started!: Promise<boolean>
+        await act(async () => { started = result.current.startCall() })
+        expect(mocks.apiService.saveVoiceConsent).toHaveBeenCalledWith(19, { consentVersion: 'voice-v3' })
+        rerender({ sessionId: 19, callVoice: remembered })
+        await act(async () => { accept(); expect(await started).toBe(true) })
+        expect(mocks.socketApi!.start).toHaveBeenCalledWith(expect.objectContaining({ type: 'voice_start', voice: selected }))
     })
 
     it('cleans up capture and reports persona setup failure separately from voice consent', async () => {
@@ -660,6 +755,54 @@ describe('useVoiceCallController', () => {
         act(() => mocks.microphoneOptions?.onVadState?.('speech_start'))
         expect(mocks.socketApi!.bargeIn).toHaveBeenCalledTimes(1)
         expect(result.current.state).toBe('user_speaking')
+    })
+
+    it('attenuates on Silero activity and interrupts the first audible reply as soon as distinct speech is confirmed', async () => {
+        vi.useFakeTimers()
+        class SpeakingWorker {
+            onmessage?: (event: { data: object }) => void
+            postMessage(message: { type: string }) {
+                if (message.type === 'frame') this.onmessage?.({ data: { ...message, speaking: true, onset: 2560 } })
+            }
+            terminate() {}
+        }
+        vi.stubGlobal('Worker', SpeakingWorker)
+        try {
+            const attenuate = vi.fn()
+            Object.assign(mocks.playback!, { attenuate })
+            mocks.socketApi!.sendInput = vi.fn(() => true)
+            mocks.apiService.saveVoiceConsent.mockResolvedValueOnce({
+                status: 'accepted', consent_version: 'voice-v4', limits: readyFrame().limits,
+            })
+            const { result } = renderController({ consentVersion: 'voice-v4' })
+            await act(async () => { await result.current.startCall() })
+            const handlers = mocks.socketHandlers!
+            act(() => handlers.onReady!({ ...readyFrame(), input: {
+                mode: 'pcm_v1', provider: 'fish', model: 'transcribe-stream-2', generation: 1,
+                sample_rate: 16000, channels: 1, frame_ms: 40,
+            } }))
+            act(() => {
+                handlers.onTurnStart!(turnStart())
+                handlers.onAssistantDelta!({ type: 'voice_assistant_delta', voice_session_id: 'voice-1',
+                    turn_id: 'turn-1', content: 'El jardín tiene tres fuentes.' })
+                handlers.onAudioChunk!(chunk())
+            })
+            emitPlayback('playing')
+            act(() => mocks.microphoneOptions!.onPcm!(new Int16Array(640)))
+            expect(attenuate).toHaveBeenLastCalledWith(true)
+            act(() => vi.advanceTimersByTime(360))
+            expect(mocks.socketApi!.bargeIn).not.toHaveBeenCalled()
+            const draft = { type: 'voice_input_text', generation: 1, turn_seq: 2, state: 'draft' } as const
+            act(() => handlers.onInput!({ ...draft, revision: 1, text: 'El jardin' }))
+            expect(mocks.socketApi!.bargeIn).not.toHaveBeenCalled()
+            act(() => handlers.onInput!({ ...draft, revision: 2, text: 'Espera, una pregunta.' }))
+            expect(attenuate).toHaveBeenLastCalledWith(false)
+            expect(mocks.socketApi!.bargeIn).toHaveBeenCalledExactlyOnceWith({
+                type: 'voice_barge_in', reason: 'barge_in', turn_id: 'turn-1',
+            })
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 
     it('auto-interrupts audible playback after the echo-cancellation warm-up', async () => {

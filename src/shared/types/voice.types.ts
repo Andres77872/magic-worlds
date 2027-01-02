@@ -3,10 +3,9 @@
  *
  * These types intentionally live outside interaction.types.ts so the existing
  * text ChatSocket remains text/control-only. Client JSON frames carry the call
- * lifecycle, barge-in, playback progress and per-turn client metrics only; VAD
- * stays local. Microphone bytes (with their segment and VAD metadata) are sent
- * through the authenticated segment upload endpoint, never as VoiceSocket JSON
- * payloads and never through ChatSocket.
+ * lifecycle, barge-in, playback progress and microphone controls. PCM is
+ * binary only and requires an explicit voice_ready input contract. Older
+ * deployments and prior-review calls use authenticated segment uploads.
  */
 
 import type { EffectiveVoice, VoiceSubstitutionReason } from './voiceCatalog.types'
@@ -76,16 +75,14 @@ export type VoiceErrorCategory =
     | 'internal'
 
 export interface VoiceAudioPreferences {
-    preferred_encoding: VoiceAudioEncoding
+    preferred_encoding: VoiceAudioEncoding | 'audio/pcm;codec=pcm_s16le'
     sample_rate: 16000
     channels: 1
-    vad: {
-        source: VoiceVadSource
-        aggressiveness: VoiceVadAggressiveness
-    }
+    vad: { source: VoiceVadSource; aggressiveness: VoiceVadAggressiveness } | { source: 'silero' }
 }
 
 export interface VoiceClientCapabilities {
+    input_pcm_v1?: boolean
     audio_receipts?: boolean
     media_source_mp3: boolean
     audio_worklet: boolean
@@ -118,7 +115,34 @@ export interface VoiceAudioCursor {
     last_received_audio_seq: number
 }
 
+export interface VoicePcmInput {
+    mode: 'pcm_v1'
+    provider: 'fish'
+    model: 'transcribe-stream-2'
+    generation: number
+    sample_rate: 16000
+    channels: 1
+    frame_ms: 40
+    terms_omitted?: boolean
+}
+
+export type VoiceInput = VoicePcmInput | {
+    mode: 'segment_v1'
+    provider: 'groq'
+    model: 'whisper-large-v3'
+}
+
+export type VoiceInputControl =
+    | { type: 'voice_input_state'; generation: number; last_seq: number; muted: boolean; playing: boolean; speaking: boolean; from_seq?: number }
+    | { type: 'voice_input_end'; generation: number; last_seq: number; valid_samples: number }
+
+export type VoiceInputEvent =
+    | { type: 'voice_input_ack'; generation: number; frame_seq: number }
+    | { type: 'voice_input_activity'; generation: number; from_seq: number; state: 'voice' | 'quiet' }
+    | { type: 'voice_input_text'; generation: number; turn_seq: number; revision: number; state: 'draft' | 'final' | 'discarded'; text: string }
+
 export type VoiceSocketClientFrame =
+    | VoiceInputControl
     | {
         type: 'voice_start'
         client_call_id: string
@@ -185,8 +209,10 @@ export type VoiceEndReason =
 export type VoiceCancelReason = 'barge_in' | 'end_call' | 'superseded' | 'provider_disconnected'
 
 export type VoiceSocketServerFrame =
+    | VoiceInputEvent
     | {
         type: 'voice_ready'
+        input?: VoiceInput
         audio_receipts?: boolean
         credit_usage?: CallCreditUsage
         voice_session_id: string
@@ -206,6 +232,7 @@ export type VoiceSocketServerFrame =
     }
     | {
         type: 'voice_state_snapshot'
+        input?: VoiceInput
         credit_usage?: CallCreditUsage
         voice_session_id: string
         state: VoiceCallState

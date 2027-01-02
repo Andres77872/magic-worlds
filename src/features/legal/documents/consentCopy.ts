@@ -1,12 +1,12 @@
 /**
  * Provider-specific call consent. The default is `voice-v2` for ElevenLabs;
- * capabilities select `voice-v3` for Fish Audio calls. The backend records and
+ * `voice-v3` adds Fish synthesis and `voice-v4` authorizes streaming input. The backend records and
  * checks those versions independently.
  */
 import type { LegalDraft } from './legalPending'
 
 /** Consent versions selected by the backend capabilities response. */
-export type ConsentVersion = 'voice-v2' | 'voice-v3'
+export type ConsentVersion = 'voice-v2' | 'voice-v3' | 'voice-v4'
 
 /** Default consent for callers without a provider-specific capabilities response. */
 export const CURRENT_CONSENT_VERSION: ConsentVersion = 'voice-v2'
@@ -17,6 +17,16 @@ export interface ConsentCopy {
 }
 
 export const CONSENT_COPY: Record<ConsentVersion, LegalDraft<ConsentCopy>> = {
+    'voice-v4': {
+        id: 'voice-v4',
+        status: 'final',
+        en: {
+            processing: "While your microphone is on, Fish Audio receives live audio, including pauses and background sounds, and the character and persona names for transcription. Silero detects speech on this device. ElevenLabs or Fish Audio generates the selected voice. Reverie saves the transcript and spoken replies with your chat and does not store raw microphone audio. Providers may retain requests under their own policies.",
+        },
+        es: {
+            processing: 'Mientras el micrófono esté activo, Fish Audio recibe el audio en directo, incluidas las pausas y el sonido de fondo, y los nombres del personaje y de tu perfil de juego para la transcripción. Silero detecta la voz en este dispositivo. ElevenLabs o Fish Audio genera la voz elegida. Reverie guarda la transcripción y las respuestas habladas en el chat, sin almacenar el audio original del micrófono. Los proveedores pueden conservar las solicitudes según sus políticas.',
+        },
+    },
     'voice-v3': {
         id: 'voice-v3',
         status: 'final',

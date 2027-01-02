@@ -1,43 +1,86 @@
-# Documentation
+# Reverie wiki
 
-Start with [feature availability](FEATURE_STATUS.md) and the [roadmap](ROADMAP.md). There is one document per area. It describes what the client does today, then what is not built.
+Reverie is an app for roleplay and storytelling with AI characters. You write characters, worlds and adventures, play them in chats and calls, and turn them into images, voices and novels.
 
-| Area | Document |
+This wiki has one page for each feature. Every page says what the feature is for, where it is, who can use it and how it works.
+
+If the app is new to you, read [Home and navigation](home.md), then [Cards](cards.md) and [Character chats](chats.md).
+
+- [Feature availability](FEATURE_STATUS.md): which features need a permission.
+- [Feature roadmap](ROADMAP.md): what you can use and what is coming.
+
+## Start
+
+| Page | What it covers |
 |---|---|
-| Chat, adventure, call and novel lists | [Activity views](activity_views.md) |
-| Assistants | [Assistants](assistants.md) |
-| Cards and drafts | [Cards](cards.md) |
-| Character images | [Chara Studio](chara_studio.md) |
-| Chat images | [Chat images](chat_images.md) |
-| Chatroom reading design | [Chatroom](chatroom_reading.md), [narrative prose](../src/ui/docs/foundations/NarrativeProse.mdx) |
-| Connected apps | [MCP](mcp.md) |
-| Credits | [Credits](credits.md) |
-| Feature flags | [Feature flags](feature_flags.md) |
-| First visit and home | [Landing components](../src/features/landing/components/README.md), [onboarding](onboarding.md) |
-| Lorebooks and resources | [Lorebooks](lorebooks.md) |
-| Models, voices and keys | [Models and voices](models_and_voices.md) |
-| Story Studio | [Story Studio](novel.md), [working offline](novel_offline.md) |
-| Voice and calls | [Voice](voice.md) |
-| Workspaces and Library | [Workspaces](workspaces.md) |
+| [Home and navigation](home.md) | The public home, the first chat, the signed-in Home and how to move around |
+| [Account and profile](account.md) | Signing up, signing in, email, password, profile and deleting your data |
 
-Component and design documentation is in Storybook (`pnpm storybook`), from `src/ui/docs`.
+## Library
 
-The API repository is private. It owns the HTTP and WebSocket contracts, the database, deployment, security and moderation. Documents here name its guides as plain text, for example: the API repository, `docs/api_usage/mcp.md`.
+| Page | What it covers |
+|---|---|
+| [Workspaces](workspaces.md) | Separate spaces for your work: switching, archiving and deleting |
+| [Library and collections](library.md) | Finding, organizing and copying cards |
+| [Cards](cards.md) | Characters, personas, worlds, items and adventure templates: writing, drafts and versions |
+| [Sharing and Community](community.md) | Links, public cards, importing and downloading a card as an image |
 
-## Rules
+## Play
 
-This repository is public.
+| Page | What it covers |
+|---|---|
+| [Character chats](chats.md) | One-to-one and group conversations |
+| [Adventures](adventures.md) | Sessions led by an AI Game Master |
+| [Voice calls](calls.md) | Talking with a character by voice |
+| [Scene images](chat_images.md) | Illustrations inside chats and adventures |
 
-- Write in English. Keep one document per area and describe the present.
-- Delete a plan, audit or research note when its work is done. Move what is still open to the area's document or to the [roadmap](ROADMAP.md).
-- Do not write credentials, server addresses, local paths, links to other checkouts, tickets, or the ids of real users, workspaces or cards.
-- Do not describe an unfixed security weakness here. Record it in the API repository.
-- Put screenshots, captures and working files outside the repository.
+## Create
+
+| Page | What it covers |
+|---|---|
+| [Story Studio](novel.md) | Writing a novel: structure, editor, saving and history |
+| [Planning and review](novel_planning.md) | Board, timeline, facts, revision tasks and notes of a novel |
+| [AI writing](novel_ai.md) | AI Beat, inline commands, the Codex and the writing assistant |
+| [Import and export](novel_import_export.md) | Bringing a manuscript in, exporting a book and project packages |
+| [Offline writing](novel_offline.md) | Writing a novel without a connection and choosing between two versions |
+| [Chara Studio](chara_studio.md) | The images of a character: cover, expressions, poses and chat reference |
+| [Voices and narration](voices.md) | Voice Studio, saved voices and replies read aloud |
+
+## Assets
+
+| Page | What it covers |
+|---|---|
+| [Lorebooks](lorebooks.md) | Background facts that reach the AI when a conversation touches them |
+| [Lorebook resources](resources.md) | Texts, PDF files and web pages as sources for lorebooks |
+| [Images, theme songs and music](media.md) | Card covers, songs, the Media gallery and the player |
+
+## AI and credits
+
+| Page | What it covers |
+|---|---|
+| [Assistants](assistants.md) | The General assistant and the copilots of the editors |
+| [Connected apps (MCP)](mcp.md) | Working with your library from an external AI app |
+| [AI settings](ai_settings.md) | Models, your own models and provider keys |
+| [Credits and limits](credits.md) | What uses credits, daily limits and promotions |
+
+## Account-wide
+
+| Page | What it covers |
+|---|---|
+| [Tasks and notifications](tasks_and_notifications.md) | Work in the background and what needs your attention |
+| [Safety and legal](safety.md) | Age confirmation, help resources, reports and policies |
+| [Administration](administration.md) | The consoles of the people who run the app |
 
 ## In-app documentation
 
-The Guide, MCP, Chara Studio and Roadmap views at `#/docs` read [frontend content](../src/features/docs/components/) and [translations](../src/app/i18n/locales/) in English and Spanish.
+The app has its own guide at `#/docs`, in English and Spanish, with four views: Guide, MCP, Chara Studio and Roadmap. It shows what each account can use.
 
-After a Guide change, run `pnpm assistant:guide` and check the two generated guide files in the paired API. A running API process keeps each guide in memory until it restarts.
+## Rules
 
-After a workflow change, check the English and Spanish Guide, `docsMcp.ts`, `docsCharaStudio.ts` and `roadmapContent.ts`. Change the review date only after checking the implementation.
+This repository is public. A page of this wiki:
+
+- describes one feature as it works, in English, for the person who uses it;
+- is checked against the code of this repository before it changes;
+- holds no plans, defects, audits or test notes. What is coming goes in the [roadmap](ROADMAP.md), as features;
+- says nothing about the API. Its documentation does not go here;
+- never holds credentials, server addresses, local paths, ticket numbers, costs, or data of real users.

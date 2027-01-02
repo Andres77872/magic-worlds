@@ -2,8 +2,8 @@
  * VoiceSocket — per-character-chat WebSocket transport for live voice calls.
  *
  * This is intentionally separate from ChatSocket. It carries voice lifecycle,
- * transcript/status, barge-in controls, and assistant MP3 chunks; microphone
- * bytes are uploaded through the HTTP voice-segments route instead.
+ * transcript/status, barge-in and assistant MP3 chunks. Only an explicitly
+ * negotiated PCM connection accepts binary microphone packets.
  *
  * After `voice_ready`, an abnormal close does not end the call: the server keeps
  * it alive for a short grace period, so the socket reconnects with
@@ -11,7 +11,8 @@
  * gives up once RESUME_WINDOW_MS has passed.
  */
 
-import type { VoiceAudioCursor, VoiceErrorCategory, VoiceSocketClientFrame, VoiceSocketServerFrame } from '../../shared/types/voice.types'
+import { INPUT_BACKLOG_BYTES, INPUT_PACKET_BYTES, isPcmInput, isSegmentInput } from '@/shared/voice/voiceInput'
+import type { VoiceInputControl, VoiceAudioCursor, VoiceErrorCategory, VoiceSocketClientFrame, VoiceSocketServerFrame } from '../../shared/types/voice.types'
 import { CREDIT_POLICY } from '@/shared/types/credits.types'
 import { creditsChanged } from './creditTransport'
 import { API_BASE_URL } from './baseUrl'
@@ -53,6 +54,9 @@ function voiceCloseLabel(code: number): string {
 
 const SERVER_FRAME_TYPES = new Set([
     'voice_ready',
+    'voice_input_ack',
+    'voice_input_activity',
+    'voice_input_text',
     'voice_state_snapshot',
     'voice_status',
     'voice_segment_ack',
@@ -156,6 +160,9 @@ export class VoiceSocket {
     private lastFrameAt = 0
     private socketOwner: Pick<AuthSessionSnapshot, 'authEpoch' | 'accountKey' | 'userHash'> | null = null
     private startFrame: VoiceStartFrame | null = null
+    private inputGeneration = 0
+    private finalInputSeq = 0
+    private readonly inputRevisions = new Map<number, number>()
     private voiceSessionId: string | null = null
     private lastSegmentSeq = 0
     /** Set while a post-ready connection is being resumed; the deadline ends the call. */
@@ -179,6 +186,8 @@ export class VoiceSocket {
             // A new start is a new call: forget the previous call's identity so the
             // handshake is `voice_start`, never a `voice_resume` of an ended call.
             this.startFrame = startFrame
+            this.inputGeneration = this.finalInputSeq = 0
+            this.inputRevisions.clear()
             this.voiceSessionId = null
             this.lastSegmentSeq = 0
             this.clearResume()
@@ -241,6 +250,23 @@ export class VoiceSocket {
 
     ping(): boolean {
         return this.sendFrame({ type: 'voice_ping', voice_session_id: this.voiceSessionId ?? undefined })
+    }
+
+    /** One bounded binary path. No send queue or reconnect replay at this layer. */
+    sendInput(frame: ArrayBuffer | VoiceInputControl): boolean {
+        const socket = this.ws
+        if (!this.isOpen || !socket || !this.inputGeneration || this.closedByUser || this.isResuming) return false
+        try {
+            if (!(frame instanceof ArrayBuffer)) {
+                return frame.generation === this.inputGeneration && this.sendFrame(frame)
+            }
+            if (frame.byteLength !== INPUT_PACKET_BYTES || new DataView(frame).getUint32(0) !== this.inputGeneration
+                || socket.bufferedAmount > INPUT_BACKLOG_BYTES - INPUT_PACKET_BYTES) return false
+            socket.send(frame)
+            return true
+        } catch {
+            return false
+        }
     }
 
     sendFrame(frame: VoiceSocketClientFrame): boolean {
@@ -457,6 +483,19 @@ export class VoiceSocket {
         const message = parsed as VoiceSocketServerFrame
         this.lastFrameAt = Date.now()
         if (this.shouldDropStaleFrame(message)) return
+        if (message.type === 'voice_ready' || message.type === 'voice_state_snapshot') {
+            const wantsPcm = this.startFrame?.capabilities.input_pcm_v1 === true
+            const pcm = isPcmInput(message.input) ? message.input : undefined
+            const wrongGeneration = pcm && this.inputGeneration > 0
+                && (this.isResuming ? pcm.generation <= this.inputGeneration : pcm.generation !== this.inputGeneration)
+            if ((wantsPcm ? !pcm : !isSegmentInput(message.input)) || wrongGeneration) {
+                this.close()
+                this.emitError('upstream_contract', 'The microphone settings changed.', true, 'asr_config_mismatch')
+                return
+            }
+            if (this.inputGeneration !== pcm?.generation) this.inputRevisions.clear()
+            this.inputGeneration = pcm?.generation ?? 0
+        }
         this.trackServerFrame(message)
         // The server announces a rejected token with a typed frame and then closes 4401.
         // The close owns the outcome (refresh-and-retry, or a terminal auth error), so the
@@ -491,6 +530,23 @@ export class VoiceSocket {
                     || !Number.isSafeInteger(message.last_audio_seq) || message.last_audio_seq < 0
             }
             return message.type !== 'voice_error' && message.type !== 'voice_ended'
+        }
+        if (message.type === 'voice_input_ack' || message.type === 'voice_input_text' || message.type === 'voice_input_activity') {
+            if (!this.inputGeneration || message.generation !== this.inputGeneration) return true
+            if (message.type === 'voice_input_ack') return !Number.isSafeInteger(message.frame_seq) || message.frame_seq < 1
+            if (message.type === 'voice_input_activity') return !Number.isSafeInteger(message.from_seq)
+                || message.from_seq < 1 || !['voice', 'quiet'].includes(message.state)
+            if (typeof message.text !== 'string' || !Number.isSafeInteger(message.turn_seq)
+                || message.turn_seq <= this.finalInputSeq || !Number.isSafeInteger(message.revision)
+                || message.revision <= (this.inputRevisions.get(message.turn_seq) ?? 0)
+                || !['draft', 'final', 'discarded'].includes(message.state)) return true
+            if (message.state === 'final') {
+                this.finalInputSeq = message.turn_seq
+                for (const seq of this.inputRevisions.keys()) if (seq <= message.turn_seq) this.inputRevisions.delete(seq)
+            } else {
+                this.inputRevisions.set(message.turn_seq, message.revision)
+            }
+            return false
         }
         if (message.type === 'voice_segment_ack') {
             return message.voice_session_id !== this.voiceSessionId

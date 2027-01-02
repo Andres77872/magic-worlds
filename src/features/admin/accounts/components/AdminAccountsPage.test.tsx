@@ -21,6 +21,7 @@ vi.mock('@/app/hooks', () => ({
 
 vi.mock('@/infrastructure/api', () => ({
     apiService: {
+        moderationOps: async () => (await import('@/features/admin/moderation/moderationFixtures')).exampleOverview(),
         getCreditOverview: (...args: unknown[]) => getCreditOverview(...args),
         listAccessGroups: (...args: unknown[]) => listAccessGroups(...args),
         listCreditAccounts: (...args: unknown[]) => listCreditAccounts(...args),
@@ -74,7 +75,9 @@ describe('AdminAccountsPage', () => {
         expect(within(modal).getByText(/moderation filters for future operations/)).toBeVisible()
         fireEvent.click(within(modal).getByRole('combobox'))
         fireEvent.click(await screen.findByRole('option', { name: /Default/ }))
-        fireEvent.click(within(modal).getByRole('button', { name: 'Assign group' }))
+        const submit = within(modal).getByRole('button', { name: 'Assign group' })
+        await waitFor(() => expect(submit).toBeEnabled())
+        fireEvent.click(submit)
         await waitFor(() => expect(assignAccessGroup).toHaveBeenCalledWith({ user_id: 42, group_code: 'default' }))
     })
 

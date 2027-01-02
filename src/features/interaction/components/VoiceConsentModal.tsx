@@ -32,7 +32,7 @@ export interface VoiceConsentStep {
 /**
  * The disclosures, in order (`interaction.voiceConsent.disclosures.*`). `processing`
  * is not a locale key: it is the consent copy of the version the BFF requires and
- * records (`voice-v2` for everyone, I-68), from the legal registry.
+ * records for the selected microphone and playback route.
  */
 const DISCLOSURES = ['aiInteraction', 'micAccess', 'processing', 'transcripts', 'noRecordings', 'endAnytime'] as const
 
@@ -104,7 +104,6 @@ export function VoiceConsentModal({ open, consentVersion = 'voice-v2', staleCons
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="ember" icon={<Icon icon={Waves} size={12} />}>{t('interaction.voiceConsent.badgeMicrophone')}</Badge>
                     <Badge tone="arcane" icon={<Icon icon={Bot} size={12} />}>{t('interaction.voiceConsent.badgeAiVoice')}</Badge>
-                    {/* What is kept, as the voice-v2 copy and the Privacy page say: never a "transcript only" claim. */}
                     <Badge tone="neutral">{t('interaction.voiceConsent.badgeSavedWithChat')}</Badge>
                     {staleConsent && <Badge tone="danger">{t('interaction.voiceConsent.badgeUpdateRequired')}</Badge>}
                 </div>
