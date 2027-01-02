@@ -8,7 +8,6 @@ import { API_STATUS_BANNER_OFFLINE_THRESHOLD, ApiStatusProvider } from './ApiSta
 vi.mock('@/infrastructure/api', () => ({
     apiService: {
         getDependencyHealth: vi.fn(),
-        getHealth: vi.fn(),
     },
 }))
 

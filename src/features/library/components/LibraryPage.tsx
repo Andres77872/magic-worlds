@@ -1,7 +1,7 @@
 import { AskAssistantButton } from '@/features/appAssistant/components/AskAssistantButton'
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
- * LibraryPage — the Workspace R1 unified card browser (document 08 "Selected
+ * LibraryPage — the Workspace R1 unified card browser (docs/workspaces.md "Selected
  * library browsing contract"): `#/library?workspace=<uuid>[&collection=…][&q=…]
  * [&card_type=…&character_role=…][&uncollected=true]`.
  *

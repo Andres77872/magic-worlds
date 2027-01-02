@@ -12,7 +12,7 @@ import {
  * The read-only card preview modal. Workspace R1: a card the local library does
  * not hold is fetched through the current workspace's scoped client, a late
  * result after a switch is ignored, and an open preview closes once the user
- * commits another workspace (document 08: previews close on a committed switch).
+ * commits another workspace (docs/workspaces.md: previews close on a committed switch).
  */
 export function useCardPreviewModal() {
     const { characters, worlds, items, templateAdventures } = useData()

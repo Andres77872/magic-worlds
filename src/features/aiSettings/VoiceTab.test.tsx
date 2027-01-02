@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
 import wire from '@/test/fixtures/builtinMedia.json'
 import type { ThemeSongModelList } from '@/shared/types/media.types'
-import { musicModelList, sketchModel, songModel, withMusicChoice } from '@/features/musicModels/musicModelFixtures'
+import { musicModelList, sketchModel, songModel } from '@/features/musicModels/musicModelFixtures'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import { setAllTestFeatureFlags, setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
@@ -80,19 +80,6 @@ describe('the Voice tab of AI settings', () => {
         expect(screen.queryByRole('link', { name: 'Open Voice Studio' })).toBeNull()
         await screen.findByRole('button', { name: new RegExp(`^Music model: ${songModel.name}`) })
         expect(apiService.getVoiceContext).not.toHaveBeenCalled()
-    })
-
-    it('saves on a legacy server without guessing whether the old model was inherited', async () => {
-        const preference = vi.spyOn(apiService, 'setThemeSongPreference').mockResolvedValue(withMusicChoice(sketchModel.alias))
-        render(<VoiceTab />)
-        fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Music model: ${songModel.name}`) }))
-        fireEvent.click(await screen.findByRole('option', { name: new RegExp(sketchModel.name) }))
-        await waitFor(() => expect(preference).toHaveBeenCalledWith(sketchModel.alias))
-        expect(await screen.findByText(`Theme songs now use "${sketchModel.name}".`)).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
-
-        // A v1 list exposes only the effective model. Undo must never guess whether it was pinned.
-        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     })
 
     it('undo restores inheritance even when pinning the very same music model', async () => {

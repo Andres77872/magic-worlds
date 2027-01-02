@@ -1,7 +1,7 @@
 /**
  * The live voice call of this tab, for the workspace switch coordinator
- * (Workspace R1, document 08 "Selected URL and browser-history algorithm",
- * step 6): after the editor guards approve a switch, the coordinator ends an
+ * (Workspace R1, docs/workspaces.md "Workspace-switch state machine", step 3):
+ * after the editor guards approve a switch, the coordinator ends an
  * active call and awaits the server's end/quota-release acknowledgement before
  * it commits; if that fails it keeps the source workspace and offers retry.
  * A cancelled switch never touches the call. Archiving a workspace with a live

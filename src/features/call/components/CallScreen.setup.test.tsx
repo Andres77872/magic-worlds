@@ -18,12 +18,14 @@ import {
     ORRIN_NARRATION_ONLY,
     SAVED_HARBOUR,
     SAVED_LIGHTHOUSE,
+    USABLE,
     listContext,
     listVoice,
     refusedEverywhere,
+    savedVoice,
 } from '@/features/voices/voiceListFixtures'
 import { clearVoiceListMemory } from '@/features/voices/voiceListMemory'
-import { readCallVoicePick } from '../callVoicePick'
+import { readCallVoicePick, saveCallVoicePick } from '../callVoicePick'
 import { CallScreen } from './CallScreen'
 
 const controller = vi.hoisted(() => ({
@@ -256,6 +258,37 @@ describe('CallScreen call setup', () => {
         expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Maren')
         expect(controller.options?.callVoice).toEqual(ELEVEN)
         await waitFor(() => expect(startButton()).toBeEnabled())
+    })
+
+    // The same personal preset was edited between two calls.
+    // The chat itself had a different voice. The setup, saved list and controller must agree.
+    it('follows a personal voice from Drama 3 to S3 Pro when returning from Voice Studio', async () => {
+        const gabriel = (model_id: 'drama-3' | 's3-pro') => savedVoice({
+            preset_id: 'my-gabriel', name: 'Gabriel · Español', provider: 'fish_audio', schema_version: 3,
+            model_id, settings: null, emotion: null, language_code: 'es',
+            voice: { ...FISH_ENTRY, display_name: 'Gabriel', usable: USABLE }, usable: USABLE,
+        })
+        const previous = voiceFromPreset(gabriel('drama-3'))
+        saveCallVoicePick('user-a', 'char-1', previous)
+        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('drama-3')] }))
+        renderCall(ELEVEN)
+        await waitFor(() => expect(getVoiceContext).toHaveBeenCalled())
+        expect(controller.options?.callVoice).toEqual(previous)
+
+        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('s3-pro')] }))
+        // Voice Studio publishes only a refresh notification. Selection data comes from the API.
+        fireEvent(window, new StorageEvent('storage', { key: 'magic_worlds:refresh:voice', newValue: '1' }))
+        expect(startButton()).toBeDisabled()
+        await waitFor(() => expect(controller.options?.callVoice).toEqual(voiceFromPreset(gabriel('s3-pro'))))
+        expect(screen.getByTestId('call-setup-voice')).toHaveTextContent('Fish Audio · S3 Pro')
+        fireEvent.click(screen.getByRole('button', { name: 'Change voice' }))
+        expect(screen.getByTestId('voice-picker-current')).toHaveTextContent('Fish Audio · S3 Pro')
+        expect(screen.getByTestId('saved-voice-row')).toHaveTextContent('S3 Pro')
+        expect(screen.queryByText(/Drama 3/)).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Back to call setup' }))
+        getVoiceContext.mockResolvedValue(callContext({ saved: [gabriel('drama-3')] }))
+        fireEvent.focus(window)
+        await waitFor(() => expect(controller.options?.callVoice).toEqual(previous))
     })
 
     it('waits for a conversation model before the call can start', async () => {

@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MediaQuoteRequest } from '@/shared/types/credits.types'
+import { generateImage, renderWithCredits } from '@/test-utils/generateImage'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
 import { proposalEvent } from '@/test/assistantFixtures'
 import { openCardRequest } from '@/test/openCardFixture'
@@ -33,7 +35,7 @@ const mocks = vi.hoisted(() => ({
     updateWorld: vi.fn(),
     deleteWorld: vi.fn(),
     generateCardPortrait: vi.fn(),
-    getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+    getImageProfiles: vi.fn(async () => (await import('@/features/imageProfiles/imageProfileFixtures')).appList),
     getWorld: vi.fn(),
     getCardDraft: vi.fn(),
     saveCardDraft: vi.fn(),
@@ -84,6 +86,7 @@ vi.mock('@/infrastructure/api', () => ({
         deleteWorld: mocks.deleteWorld,
         generateCardPortrait: mocks.generateCardPortrait,
         getImageProfiles: mocks.getImageProfiles,
+        quoteMedia: vi.fn(async (request: MediaQuoteRequest) => (await import('@/test/fixtures/mediaQuote')).mediaQuote(request)),
         getWorld: mocks.getWorld,
         getCardDraft: mocks.getCardDraft,
         saveCardDraft: mocks.saveCardDraft,
@@ -281,10 +284,10 @@ describe('WorldCreator portrait persistence', () => {
     })
 
     it('persists a generated image to the published body immediately (no Save click)', async () => {
-        render(<WorldCreator />)
+        renderWithCredits(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
+        await generateImage(/generate setting image/i)
 
         await waitFor(() =>
             expect(mocks.generateCardPortrait).toHaveBeenCalledWith(
@@ -312,10 +315,10 @@ describe('WorldCreator portrait persistence', () => {
 
     it('surfaces a card-link failure instead of swallowing it', async () => {
         mocks.setCardMedia.mockRejectedValueOnce(new Error('write failed'))
-        render(<WorldCreator />)
+        renderWithCredits(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
+        await generateImage(/generate setting image/i)
 
         expect(await screen.findByText(/image was created, but linking it to this card failed/i)).toBeInTheDocument()
     })
@@ -494,10 +497,10 @@ describe('WorldCreator workspace origin', () => {
         mocks.getCardDraft.mockResolvedValue({ id: 'world-1', is_draft: false, latest_version_number: 0 })
         mocks.setCardMedia.mockResolvedValue({})
         mocks.generateCardPortrait.mockResolvedValue({ job_id: 'job-1', status: 'completed', assets: [{ url: '/generated-images/w.png' }] })
-        render(<WorldCreator />)
+        renderWithCredits(<WorldCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate setting image/i }))
+        await generateImage(/generate setting image/i)
 
         await waitFor(() => expect(mocks.setCardMedia).toHaveBeenCalledTimes(1))
         expect(scopeOf(mocks.setCardMedia)).toEqual({ workspaceId: OTHER_WORKSPACE_ID, initialCollectionIds: [] })

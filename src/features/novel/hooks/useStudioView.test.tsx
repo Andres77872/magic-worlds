@@ -28,7 +28,7 @@ it('restores selection/panels independently of reading and outline preferences w
     const reopened = renderHook(() => useStudioView(key))
     expect(reopened.result.current).toMatchObject({ selectedUnit: 'scene-two', focusMode: true, typewriter: true, narrowPanel: 'codex', codexScope: 'scene' })
     act(() => { reopened.result.current.toggleFocusMode(); reopened.result.current.toggleFocusMode() })
-    // ticket in Brave at 900 px. Returning from focus mode restores the pinned Codex.
+    // In Brave at 900 px. Returning from focus mode restores the pinned Codex.
     expect(reopened.result.current).toMatchObject({ focusMode: true, narrowPanel: 'codex', codexOpen: true })
     act(() => reopened.result.current.setCodexOpen(false))
     expect(reopened.result.current).toMatchObject({ codexOpen: false, narrowPanel: null })

@@ -1,6 +1,6 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
- * A collection as a compact folder entry in the Library browser (document 08
+ * A collection as a compact folder entry in the Library browser (docs/workspaces.md
  * "Selected library browsing contract"): folder icon, the word Collection, its
  * name, optional description, and card count. Never a portrait-sized card.
  * Supports drag-and-drop card organization with Reverie candlelit drop-target

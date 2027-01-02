@@ -6,24 +6,24 @@
 
 A React frontend for AI roleplay and storytelling. Modules cover card creation, conversations, writing and media.
 
-**Account credits and access.** Every development account uses the same [credit policy](docs/credits/07-estado.md). The nine product permissions come from the account's access group. Root bypasses those feature gates and spends credits for product actions. Workspaces are available to every signed-in user. These source/configuration facts do not establish deployed availability or release acceptance. Chara Studio supports references and image edits on compatible profiles. Painted masks remain under consideration. See the [documentation index](docs/README.md), [feature availability](docs/FEATURE_STATUS.md) and [remaining work](docs/ROADMAP.md).
+Nine product features depend on the account's access group. The rest is open to every signed-in account. See [feature availability](docs/FEATURE_STATUS.md), the [documentation index](docs/README.md) and the [roadmap](docs/ROADMAP.md).
 
 The app is a client for a separate FastAPI backend (REST + WebSockets); all creations are persisted server-side behind authentication.
 
 ## Features
 
-This is an implementation inventory. Gated modules are WIP when disabled; a source module is not evidence that a deployment enables it.
+Features marked "group-granted" need a grant from the account's access group.
 
 - **Card creation** — Form-based creators for characters (including player personas), worlds and items, with field templates, AI-assisted suggestions and a shared creation engine (`src/features/creation`). Adventure-template creation requires the `adventures` group grant
-- **Galleries** — Image-forward, searchable galleries for every card type plus a mixed media gallery (generated images and theme songs) with debounced search and infinite scroll (`src/features/gallery`)
+- **Library and galleries** — One searchable Library for every card type, with collections (`src/features/library`), plus galleries for lorebooks, resources, novels, media and community cards (`src/features/gallery`)
 - **Adventure play — group-granted** — An AI game master runs a session built from your persona, cast, world and adventure template. Sessions keep their own editable snapshot of the cards they use (`src/features/interaction`)
 - **Character chat** — 1:1, character.ai-style conversations with a single character, with greetings and per-character system instructions (`src/features/characterChat`)
-- **Story Studio — group-granted** — Structured scene editing, revision-checked saves, recovery, Codex, reviewed AI generation and a story-aware assistant (`src/features/novel`); remaining work and release gates are maintained in the novel dossier
+- **Story Studio — group-granted** — Structured scene editing, revision-checked saves, recovery, Codex, reviewed AI generation and a story-aware assistant (`src/features/novel`). See [Story Studio](docs/novel.md)
 - **Lorebooks — group-granted** — World-info style lore entries authored in a dedicated studio and attached to play; resources require the additional `lorebookResources` grant (`src/features/lorebook`)
 - **Media generation** — AI-generated card portraits and theme songs, TTS narration of GM turns (on-demand or auto-narrate), a background tasks drawer for job status, and a media history drawer to re-point a card's default image/theme
 - **Global audio playlist** — One shared audio element behind a floating playlist dock; theme song buttons and wave players are all views of the same queue, persisted to localStorage (`src/app/providers/AudioPlaylistProvider.tsx`, `src/ui/components/audio`)
 - **Profile & account** — Profile, account/security settings, display-name editing, verification/password flows, login, token refresh and logout confirmation (`src/features/profile`, `src/features/auth`)
-- **In-app docs** — The [English and Spanish guide](docs/201226_auditoria_docs_reverie/README.md) at `#/docs` covers the app, MCP, Chara Studio and the roadmap.
+- **In-app docs** — The [English and Spanish guide](docs/README.md#in-app-documentation) at `#/docs` covers the app, MCP, Chara Studio and the roadmap.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ src/
 │   └── router/           # AppRouter maps navigation state → page components
 ├── features/             # Feature-based organization
 │   ├── cards/            # Card preview modal + preview state
-│   ├── admin/            # Root access, credit, agent and voice consoles
+│   ├── admin/            # Root account, credit, moderation and voice consoles
 │   ├── auth/             # Reset/verification/provider-callback pages
 │   ├── credits/          # Balance, prices, authorizations, receipts and adjustments
 │   ├── appAssistant/     # Gated app-wide assistant and knowledge builder
@@ -42,7 +42,7 @@ src/
 │   ├── characterChat/    # 1:1 character chat
 │   ├── creation/         # Card creators (character, world, item, adventure) + shared engine
 │   ├── docs/             # In-app documentation viewer
-│   ├── gallery/          # Card galleries + media gallery
+│   ├── gallery/          # Community, shared card and media galleries
 │   ├── interaction/      # Adventure play (chat, TTS, session snapshot editing)
 │   ├── imageProfiles/    # Image model/profile configuration
 │   ├── landing/          # Landing page
@@ -64,11 +64,11 @@ Architectural notes:
 
 - **Routing** is hand-rolled: `NavigationProvider` holds the current page and `AppRouter` renders it. There is no React Router.
 - **State** lives in React context providers — no Redux/Zustand. `DataProvider` caches the selected workspace's content; `WorkspaceProvider` owns the handshake and committed scope, and `LlmSessionProvider` coordinates profile intent and transient credentials. The exact nesting is defined in `AppProvider.tsx`.
-- **Workspaces** are available to every signed-in user, and workspace transport is always required: private requests still carry the protected default workspace, and startup checks backend capabilities. See the [workspace status](docs/workspace_r1/02_current_status_and_findings.md).
+- **Workspaces** are available to every signed-in user. Every private request names its workspace, and startup checks that the API supports the same workspace contract. See [workspaces](docs/workspaces.md).
 - **Chat is WebSocket-based** (`src/infrastructure/api/chatSocket.ts`): a typed envelope (`delta` / `metadata` / `done` / `error`, plus TTS frames) over a per-session socket, authenticated via a bearer subprotocol. Adventure sessions and character chats share the same transport and chat engine.
 - **Persistence is server-side** for saved content. The browser stores the login identity, user and access token together, plus playlist state and selected editor preferences. After upgrading from the earlier token layout, sign in once. Signing into a different session in another tab retires the current tab’s credentials. BYOK keys are transient client memory. The refresh token lives in an HttpOnly cookie managed by the backend.
 
-**Credits.** Profile → Credits shows included limits, promotional grants and test lots. Profile → Usage lists activity and receipts. Root manages accounts at `#/admin/accounts`. There is no payment integration. See the [audit and provider evidence](docs/credits/08-auditoria.md) and the API repository's `docs/credits/06-operacion.md`.
+**Credits.** Profile → Credits shows included limits, promotional grants and test lots. Profile → Usage lists activity and receipts. Root manages accounts at `#/admin/accounts`. There is no payment integration. See [credits](docs/credits.md).
 
 ## Getting Started
 
@@ -193,7 +193,7 @@ alongside it in `maintenance.prompt.txt`.
 
 ### Project Docs
 
-The `docs/` folder at the repo root holds product and technical design notes ([account credits](docs/credits/README.md), card enrichment, lorebooks, Story Studio architecture, chat image delivery, known issues). The in-app docs viewer lives in `src/features/docs`.
+The [docs](docs/README.md) folder holds one document per area. The in-app docs viewer lives in `src/features/docs`. This repository is public: read the [documentation rules](docs/README.md#rules) before adding a file.
 
 ## Contributing
 

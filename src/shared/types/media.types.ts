@@ -85,7 +85,7 @@ export interface ThemeSongAssetPublic {
 export type ThemeSongModelAlias = string
 
 export interface ThemeSongModel {
-    offer?: import('./builtinSelection.types').MusicOffer
+    offer: import('./builtinSelection.types').MusicOffer
     alias: ThemeSongModelAlias
     /** The product's name, as the server gives it. */
     name: string
@@ -99,8 +99,8 @@ export interface ThemeSongModel {
 
 /** `GET /theme-songs/models` and the answer to `PUT /theme-songs/preferences`. */
 export interface ThemeSongModelList {
-    selection_version?: 2
-    selection?: import('./builtinSelection.types').MusicPreference
+    selection_version: 2
+    selection: import('./builtinSelection.types').MusicPreference
     models: ThemeSongModel[]
     default_alias: ThemeSongModelAlias
     /** The caller's remembered model while it is still offered, else the default: what a job uses when it names none. */

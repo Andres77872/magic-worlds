@@ -1,6 +1,6 @@
 /**
  * Navigation state management provider, and the Workspace R1 switch
- * coordinator (document 08 "Workspace-switch state machine" and "Selected URL
+ * coordinator (docs/workspaces.md "Workspace-switch state machine" and "Selected URL
  * and browser-history algorithm").
  *
  * In-app navigation (`setPage`/`goBack`) consults the registered interceptors
@@ -21,7 +21,7 @@ import { ApiError, apiService, isWorkspaceApiError } from '../../infrastructure/
 import { isRouteFeatureEnabled } from '../router/linkAvailability'
 import { endActiveVoiceCall, hasActiveVoiceCall } from '../../features/call/activeVoiceCall'
 import {
-    legacyContentRef,
+    unstampedContentRef,
     pageFromHash,
     pageHash,
     parseCardEditHash,
@@ -33,7 +33,6 @@ import {
 } from '../../features/gallery/galleryLinks'
 import {
     isWorkspaceContentPage,
-    normalizeRoute,
     readNavigationStamp,
     stampedHistoryState,
     stampWorkspaceHash,
@@ -96,7 +95,7 @@ export interface SwitchFailure {
 
 /**
  * Whether the current URL may load content: `resolving` while its workspace
- * or the record a legacy link names is validated, `unavailable` when it
+ * or the record an unstamped link names is validated, `unavailable` when it
  * belongs to a workspace this tab cannot open (missing, or hidden by the flag).
  */
 export type RouteStatus = 'ready' | 'resolving' | 'unavailable'
@@ -172,7 +171,7 @@ const isMissingWorkspace = (error: unknown) =>
  */
 const unownedReveal = (page: PageType, hash: string): ContentResolveQuery | null =>
     page === 'library' && readHashWorkspace(hash) === null && isRouteFeatureEnabled(page, hash)
-        ? legacyContentRef(page, hash)
+        ? unstampedContentRef(page, hash)
         : null
 
 /** How long an approved traversal waits for the restoration event before going on. */
@@ -187,11 +186,10 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
     // Unknown/broken hashes resolve to the 404 page (pageFromHash returns null only
     // for genuinely-unknown routes; empty/`#/` normalizes to landing inside it).
-    // A retired type-gallery hash opens its Library, Community or Chatroom route.
     const [initialRoute] = useState(() => {
         const hash = liveHash()
         const page = pageFromHash(hash)
-        return page ? normalizeRoute(page, hash) : { page: 'not-found' as PageType, hash: pageHash('not-found') }
+        return page ? { page, hash } : { page: 'not-found' as PageType, hash: pageHash('not-found') }
     })
     const [currentPage, setCurrentPage] = useState<PageType>(initialRoute.page)
     const [backStack, setBackStack] = useState<NavigationEntry[]>([])
@@ -205,7 +203,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     const committedIndexRef = useRef(0)
 
     // A URL from outside the app (initial load, typed/pasted link) is validated
-    // before its page may load: a `workspace=` param, or the record a legacy link names.
+    // before its page may load: a `workspace=` param, or the record an unstamped link names.
     const [verification, setVerification] = useState<Verification | null>(() =>
         isWorkspaceContentPage(initialRoute.page) ? { hash: initialRoute.hash, status: 'pending' } : null)
 
@@ -452,17 +450,15 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     }, [runRequest])
 
     const setPage = useCallback((page: PageType, opts?: { hash?: string; replace?: boolean }) => {
-        const route = normalizeRoute(page, opts?.hash ?? '')
-        const nextPage = route.page
-        const explicitHash = route.hash || undefined
+        const explicitHash = opts?.hash || undefined
         const selected = selectedWorkspace()
-        const hashWorkspace = explicitHash && isWorkspaceContentPage(nextPage) ? readHashWorkspace(explicitHash) : null
+        const hashWorkspace = explicitHash && isWorkspaceContentPage(page) ? readHashWorkspace(explicitHash) : null
         const otherWorkspace = selected !== null && hashWorkspace !== null && hashWorkspace !== selected
-        const reveal = selected !== null && explicitHash ? unownedReveal(nextPage, explicitHash) : null
+        const reveal = selected !== null && explicitHash ? unownedReveal(page, explicitHash) : null
         if (otherWorkspace || reveal) {
             void runRequestRef.current({
-                page: nextPage,
-                hash: explicitHash ?? pageHash(nextPage),
+                page,
+                hash: explicitHash ?? pageHash(page),
                 workspaceId: hashWorkspace,
                 resolve: reveal ?? undefined,
                 history: { kind: opts?.replace ? 'replace' : 'push' },
@@ -473,12 +469,12 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
             // A committed in-app navigation supersedes any request still waiting.
             generationRef.current += 1
             const currentEntry = { page: currentPageRef.current, hash: hashForPage(currentPageRef.current) }
-            const nextEntry = { page: nextPage, hash: hashForPage(nextPage, explicitHash) }
+            const nextEntry = { page, hash: hashForPage(page, explicitHash) }
             if (!opts?.replace && !sameEntry(currentEntry, nextEntry)) {
                 setBackStack((stack) => [...stack, currentEntry])
             }
-            writeUrl(stampWorkspaceHash(nextPage, explicitHash ?? pageHash(nextPage), selected), opts?.replace ? 'replace' : 'push')
-            markCommitted(nextPage)
+            writeUrl(stampWorkspaceHash(page, explicitHash ?? pageHash(page), selected), opts?.replace ? 'replace' : 'push')
+            markCommitted(page)
             // Flag off: a link into another workspace shows the unavailable state, never this workspace's data.
             setVerification(otherWorkspace ? { hash: liveHash(), status: 'unavailable' } : null)
         }
@@ -528,10 +524,9 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
         const stamp = readNavigationStamp(window.history.state)
         const page = pageFromHash(raw) ?? 'not-found'
-        const route = normalizeRoute(page, raw)
         const ws = workspaceRef.current
         const selected = ws?.status === 'ready' ? ws.selectedWorkspaceId : null
-        const routeWorkspace = isWorkspaceContentPage(route.page) ? (readHashWorkspace(route.hash) ?? stamp?.workspaceId ?? null) : null
+        const routeWorkspace = isWorkspaceContentPage(page) ? (readHashWorkspace(raw) ?? stamp?.workspaceId ?? null) : null
         const switching = selected !== null && routeWorkspace !== null && routeWorkspace !== selected
         const indexed = stamp && stamp.index !== committedIndexRef.current ? stamp.index : null
 
@@ -539,8 +534,8 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
             generationRef.current += 1
             commitTokenRef.current = null
             const external = indexed === null
-            applyExternal(route.page, route.hash, indexed ?? committedIndexRef.current + 1, false)
-            setVerification(external && isWorkspaceContentPage(route.page) ? { hash: liveHash(), status: 'pending' } : null)
+            applyExternal(page, raw, indexed ?? committedIndexRef.current + 1, false)
+            setVerification(external && isWorkspaceContentPage(page) ? { hash: liveHash(), status: 'pending' } : null)
             return
         }
 
@@ -564,8 +559,8 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
         }
         pendingExternalRef.current = raw
         void runRequestRef.current({
-            page: route.page,
-            hash: route.hash,
+            page,
+            hash: raw,
             workspaceId: switching ? routeWorkspace : null,
             history: indexed !== null ? { kind: 'traverse', index: indexed, rawHash: raw } : { kind: 'transient' },
             verify: indexed === null,
@@ -577,7 +572,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     useEffect(() => {
         if (typeof window === 'undefined') return
         // Stamp the entry we started on (keeping its index across reloads) and
-        // normalize an unknown or legacy hash in place.
+        // normalize an unknown hash in place.
         const stamp = readNavigationStamp(window.history.state)
         committedIndexRef.current = stamp?.index ?? 0
         const page = pageFromHash()
@@ -614,7 +609,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
         void (async () => {
             let target = readHashWorkspace(hash)
             if (!target) {
-                const ref = legacyContentRef(page, hash)
+                const ref = unstampedContentRef(page, hash)
                 if (ref) {
                     settle('resolving')
                     try {
@@ -651,14 +646,14 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     }, [selectedWorkspaceId, verification, workspaceStatus, writeUrl])
 
     const navigate = useCallback((target: NavigateTarget): Promise<NavigateOutcome> => {
-        const route = normalizeRoute(target.page, target.hash ?? '')
-        const hash = route.hash || pageHash(route.page)
+        const { page } = target
+        const hash = target.hash || pageHash(page)
         return runRequest({
-            page: route.page,
+            page,
             hash,
-            workspaceId: target.workspace?.id ?? target.workspaceId ?? (isWorkspaceContentPage(route.page) ? readHashWorkspace(hash) : null),
+            workspaceId: target.workspace?.id ?? target.workspaceId ?? (isWorkspaceContentPage(page) ? readHashWorkspace(hash) : null),
             workspace: target.workspace,
-            resolve: unownedReveal(route.page, hash) ?? undefined,
+            resolve: unownedReveal(page, hash) ?? undefined,
             history: { kind: target.replace ? 'replace' : 'push' },
         })
     }, [runRequest])

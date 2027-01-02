@@ -4,22 +4,23 @@ import type { ImageProfile } from '@/shared/types/imageProfile.types'
 
 export function imageTariff(balance: CreditBalance, profile: ImageProfile): CreditBalance['prices']['images'][string] | null {
     if (profile.credential_mode === 'user_byok') return { scene: 0, square: 0, portrait: 0, landscape: 0 }
-    if (!profile.offer && (Object.keys(profile.provider_options).length ||
-        Object.entries(profile.settings).some(([key, value]) => key !== 'quality' || value !== 'low'))) return null
-    const key = profile.offer?.price_key ?? profile.model_id
+    const key = profile.offer?.price_key
+    if (!key) return null
     return Object.prototype.hasOwnProperty.call(balance.prices.images, key) ? balance.prices.images[key] : null
 }
 
-// Earlier catalogs only support fal's 16 inputs, including the edit source.
-const LEGACY_REFERENCE_LIMIT = 16
+// A personal profile publishes no offer. Only fal takes images on a personal key, and it accepts 16 inputs,
+// the edit source included. The server applies the same limit.
+const PERSONAL_INPUT_LIMIT = 16
 export function imageInputLimit(profile?: ImageProfile) {
-    return profile?.offer?.inputs === null ? 0 : profile?.offer?.inputs?.max_inputs ?? LEGACY_REFERENCE_LIMIT
+    return !profile || profile.credential_mode === 'user_byok' ? PERSONAL_INPUT_LIMIT : profile.offer?.inputs?.max_inputs ?? 0
 }
 
 /** A reference or edit is billed against the catalog's input model, including in Studio. */
 export function imageQuoteMatches(profile: ImageProfile | undefined, count: number, quote: MediaQuote) {
     if (!profile || profile.credential_mode !== quote.payer) return false
-    if (!profile.offer) return true
+    if (profile.credential_mode === 'user_byok') return true
+    if (!profile.offer) return false
     const model = count ? profile.offer.inputs?.model_id : profile.model_id
     return !!model && matchesMediaOffer(quote, profile.offer, model)
 }
@@ -36,7 +37,7 @@ export function referenceScenePrice(balance: CreditBalance | null, profile: Imag
 export function cardPrice(balance: CreditBalance, profile: ImageProfile, cardType: string,
                           studio?: { ratio: '3:4' | '1:1' | '16:9'; referenceCount: number; mode?: 'create' | 'edit' }) {
     const price = imageTariff(balance, profile)
-    if (!studio?.referenceCount && profile.offer && !profile.offer.uses.card_image_generation.executable) return
+    if (!studio?.referenceCount && profile.offer?.uses.card_image_generation.executable === false) return
     const ratio = studio?.ratio ?? cardRatio(cardType)
     if (studio && cardType !== 'character') return
     if (!studio || studio.referenceCount === 0) return ratio === '16:9' ? price?.landscape : ratio === '1:1' ? price?.square : price?.portrait

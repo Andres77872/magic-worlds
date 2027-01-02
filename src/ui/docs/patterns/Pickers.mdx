@@ -33,29 +33,11 @@ Try `SharedProviderName` with a screen reader. A provider that also appears as t
 
 See also `MatchingLabels`, `PendingPublication`, `MissingHelperPrice`, `PreflightBlocked` and `BuiltinMixed` in the model and activity stories.
 
-## Elegir un modelo de texto integrado
-
-En `SharedProviderName`, el lector de pantalla anuncia una sola vez el nombre del proveedor cuando coincide con el fabricante del modelo. Si son distintos, se muestran ambos. En `ConcurrentTask`, usa 320 px de ancho y duplica la letra. Abre el selector, pulsa Escape y cierra el aviso de la imagen terminada.
-
-- **Recomendado** sigue a la aplicación aunque tengas un modelo predeterminado. **Tu predeterminado** quita la elección de la actividad. **Usar siempre este modelo** fija el perfil. Hoy pueden llevar al mismo modelo. Si cambia la recomendación, el perfil fijo se conserva.
-- **Modelos de la aplicación** muestra el proveedor y el fabricante cuando se conocen. El servidor comprueba todos los roles. Abre **No disponibles aquí** para identificar si falta una capacidad o un modelo auxiliar. Una elección bloqueada exige una decisión explícita.
-- La elección general puede cubrir solo parte de las actividades. Comprueba las excepciones antes de elegir. El modelo de un grupo debe servir para todos sus miembros. **Deshacer** restaura la elección de cada actividad e indica cuáles no se pudieron recuperar.
-- El cambio se anuncia al confirmarse. Mientras se guarda, el botón muestra el modelo aplicado y el panel identifica la propuesta. Cambiar de cuenta cierra el panel y descarta los avisos pendientes.
-- En un chat, el panel abre en **Este chat**. El alcance de todos los chats modifica la preferencia de esa actividad. Si el chat conserva una elección propia, esta sigue teniendo prioridad.
-- La elección que haces al preparar una llamada solo se aplica a esa llamada. Ajustes de IA controla el modelo habitual. La aplicación asigna los modelos de instrucciones de imagen, letras de canciones y moderación.
-- Abre el selector con Intro o Espacio. Usa las flechas para recorrer opciones, Intro para confirmar, Tab para los demás controles y Escape para cerrar.
-
 ## Built-in media models
 
 - Show the published provider once, including in the accessible name. Include the vendor if it has a distinct name. Keep separate options for separate profile IDs.
 - A song selection in a card editor applies to the account. Following the app and pinning the current model remain distinct. Read `duration_mode` from the offer. Label a maximum duration as “up to” and use the actual recording length in history.
 - Review changes to the destination, model or files before generating. Keep historical results readable when a model is withdrawn.
-
-## Modelos multimedia integrados
-
-- Muestra una sola vez el nombre del proveedor, también en el nombre accesible. Añade el fabricante si tiene otro nombre. Conserva las opciones con identificadores distintos.
-- La música elegida en una ficha se aplica a la cuenta. Seguir a la aplicación y fijar el modelo actual son decisiones distintas. Lee `duration_mode` de la oferta. Si es un máximo, indica «hasta» y muestra la duración real en el historial.
-- Vuelve a pedir confirmación si cambian el destino, el modelo o los archivos. Mantén legibles los resultados de modelos retirados.
 
 ## A chat keeps its own model
 

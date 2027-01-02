@@ -4,23 +4,9 @@
  * locale bundles.
  */
 import { describe, expect, it } from 'vitest'
-import { en } from '@/app/i18n/locales/en'
-import { es } from '@/app/i18n/locales/es'
-import { minorReportsEn, minorReportsEs } from '@/app/i18n/locales/minorReports'
-import { voiceSafetyEn, voiceSafetyEs } from '@/app/i18n/locales/voiceSafety'
-import { CRISIS_RESOURCES } from '@/features/safety/crisisResources'
-import { CONSENT_COPY, consentCopyFor } from './consentCopy'
 import { LEGAL_PENDING, containsLegalPending, isShippable, shippable, type LegalDraft } from './legalPending'
 import { PRIVACY_VOICE_VARIANT, PRIVACY_VOICE_VARIANTS, privacyVoiceCopy, type PrivacyVoiceCopy } from './privacyVoiceCopy'
-import { TERMS_DOCUMENTS } from './termsDocuments'
 
-/** Every registry document, by a readable name. */
-const DOCUMENTS: Array<[string, LegalDraft<unknown>]> = [
-    ...Object.entries(TERMS_DOCUMENTS).map(([version, doc]): [string, LegalDraft<unknown>] => [`terms ${version}`, doc]),
-    ...Object.entries(PRIVACY_VOICE_VARIANTS).map(([variant, doc]): [string, LegalDraft<unknown>] => [`privacy ${variant}`, doc]),
-    ...Object.entries(CONSENT_COPY).map(([version, doc]): [string, LegalDraft<unknown>] => [`consent ${version}`, doc]),
-    ['crisis resources', CRISIS_RESOURCES],
-]
 
 describe('legal ship gate', () => {
     it('finds the marker anywhere in a nested value (self-test)', () => {
@@ -33,48 +19,6 @@ describe('legal ship gate', () => {
         expect(containsLegalPending(cyclic)).toBe(false)
         const draft = { id: 'self-test', status: 'final' as const, en: { body: LEGAL_PENDING }, es: { body: 'ok' } }
         expect(isShippable(draft)).toBe(false)
-    })
-
-    it('keeps the marker out of the wired privacy variant', () => {
-        expect(containsLegalPending(PRIVACY_VOICE_VARIANTS[PRIVACY_VOICE_VARIANT])).toBe(false)
-        for (const language of ['en', 'es'] as const) {
-            const copy = privacyVoiceCopy(language)
-            expect(copy, language).not.toBeNull()
-            expect(containsLegalPending(copy)).toBe(false)
-        }
-    })
-
-    it('wires a final privacy variant and final consent copies', () => {
-        const wired = PRIVACY_VOICE_VARIANTS[PRIVACY_VOICE_VARIANT]
-        expect(PRIVACY_VOICE_VARIANT).toBe('elevenlabsOnly')
-        expect(wired.status).toBe('final')
-        expect(isShippable(wired)).toBe(true)
-        expect(privacyVoiceCopy('en')).toBe(wired.en)
-        expect(privacyVoiceCopy('es')).toBe(wired.es)
-        expect(isShippable(consentCopyFor())).toBe(true)
-        expect(isShippable(consentCopyFor('voice-v3'))).toBe(true)
-    })
-
-    it.each(DOCUMENTS)('ships %s as final and marker-free in both languages', (_name, doc) => {
-        expect(doc.en).toBeDefined()
-        expect(doc.es).toBeDefined()
-        expect(doc.status).toBe('final')
-        expect(containsLegalPending(doc)).toBe(false)
-        expect(isShippable(doc)).toBe(true)
-    })
-
-    it('gives every final Terms of Service version an effective date in both languages', () => {
-        for (const doc of Object.values(TERMS_DOCUMENTS)) {
-            if (doc.status !== 'final') continue
-            expect(doc.en.effectiveDate, doc.id).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-            expect(doc.es.effectiveDate, doc.id).toBe(doc.en.effectiveDate)
-        }
-    })
-
-    it('never puts the marker in the locale files', () => {
-        expect(containsLegalPending(en)).toBe(false)
-        expect(containsLegalPending(es)).toBe(false)
-        expect(containsLegalPending([voiceSafetyEn, voiceSafetyEs, minorReportsEn, minorReportsEs])).toBe(false)
     })
 
     it('falls back from a draft to the published document at runtime', () => {

@@ -1,5 +1,6 @@
 import { setTestAccessToken } from '@/test-utils/authSession'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { musicModelList, sketchModel, songModel, withMusicChoice } from '@/features/musicModels/musicModelFixtures'
 import { apiService, ApiError } from '../index'
 
 const canary = 'FAKE_THEME_JSON_SECRET_SENTINEL'
@@ -102,45 +103,17 @@ it('rejects an unexpected target on a card list', async () => {
 })
 
 describe('music models', () => {
-    const models = {
-        models: [
-            { alias: 'ace_step', name: 'ACE-Step', description: 'A quicker, lighter take.', supports_instrumental: true },
-            { alias: 'lyra_2', name: 'Lyra 2', description: 'Full songs with vocals.', supports_instrumental: false },
-        ],
-        default_alias: 'lyra_2',
-        selected_alias: 'ace_step',
-    }
+    const models = withMusicChoice(sketchModel.alias)
     type Models = typeof models
 
-    it('reads the list, and saves a choice with the answer as the new list', async () => {
+    it('forgets a choice: the answer follows the default again', async () => {
+        respond(musicModelList)
+        const { preference_version: version } = models.selection
+        expect((await apiService.setThemeSongPreference(null, version)).selected_alias).toBe(songModel.alias)
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ model_alias: null, expected_preference_version: version })
+        // An answer that still holds the choice did not forget it.
         respond(models)
-        expect(await apiService.getThemeSongModels()).toEqual(models)
-        expect(fetchMock.mock.calls[0][0]).toMatch(/\/theme-songs\/models\?selection_version=2$/)
-
-        respond(models)
-        expect(await apiService.setThemeSongPreference('ace_step')).toEqual(models)
-        const [url, init] = fetchMock.mock.calls[1]
-        expect(url).toMatch(/\/theme-songs\/preferences$/)
-        expect(init).toMatchObject({ method: 'PUT' })
-        expect(JSON.parse(init.body as string)).toEqual({ model_alias: 'ace_step' })
-
-        respond({ ...models, selected_alias: 'lyra_2' })
-        expect((await apiService.setThemeSongPreference(null)).selected_alias).toBe('lyra_2')
-        expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({ model_alias: null })
-    })
-
-    it.each(['provider_unavailable', 'duration_unsupported'])('preserves a model’s %s reason', async reason => {
-        const entry = { ...models.models[0], unavailable_reason: reason }
-        respond({ ...models, models: [entry, models.models[1]] })
-        expect((await apiService.getThemeSongModels()).models[0]).toEqual(entry)
-    })
-
-    it('rejects an answer that does not hold the choice just saved', async () => {
-        respond(models)
-        await expect(apiService.setThemeSongPreference('lyra_2')).rejects.toMatchObject({ status: 502 })
-        respond(models)
-        // Forgetting the choice reads as the default.
-        await expect(apiService.setThemeSongPreference(null)).rejects.toMatchObject({ status: 502 })
+        await expect(apiService.setThemeSongPreference(null, version)).rejects.toMatchObject({ status: 502 })
     })
 
     it.each([

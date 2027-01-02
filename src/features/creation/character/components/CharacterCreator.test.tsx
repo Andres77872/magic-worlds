@@ -1,6 +1,8 @@
 import { setTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MediaQuoteRequest } from '@/shared/types/credits.types'
+import { generateImage, renderWithCredits } from '@/test-utils/generateImage'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
 import { openCardRequest } from '@/test/openCardFixture'
 
@@ -35,7 +37,7 @@ const mocks = vi.hoisted(() => ({
     updateCharacter: vi.fn(),
     deleteCharacter: vi.fn(),
     generateCardPortrait: vi.fn(),
-    getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+    getImageProfiles: vi.fn(async () => (await import('@/features/imageProfiles/imageProfileFixtures')).appList),
     getCharacter: vi.fn(),
     getCardDraft: vi.fn(),
     saveCardDraft: vi.fn(),
@@ -111,6 +113,7 @@ vi.mock('@/infrastructure/api', () => ({
         deleteCharacter: mocks.deleteCharacter,
         generateCardPortrait: mocks.generateCardPortrait,
         getImageProfiles: mocks.getImageProfiles,
+        quoteMedia: vi.fn(async (request: MediaQuoteRequest) => (await import('@/test/fixtures/mediaQuote')).mediaQuote(request)),
         getCharacter: mocks.getCharacter,
         getCardDraft: mocks.getCardDraft,
         saveCardDraft: mocks.saveCardDraft,
@@ -586,10 +589,10 @@ describe('CharacterCreator portrait persistence', () => {
     })
 
     it('persists a generated portrait to the published body immediately (no Save click)', async () => {
-        render(<CharacterCreator />)
+        renderWithCredits(<CharacterCreator />)
 
         openRow('Portrait and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate portrait/i }))
+        await generateImage(/generate portrait/i)
 
         // Media is a published-body property — persisted via setCardMedia, not staged in the draft.
         await waitFor(() =>

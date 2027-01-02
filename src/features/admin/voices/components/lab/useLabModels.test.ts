@@ -24,23 +24,6 @@ const row = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 })
 
-describe('R0_LAB_MODELS', () => {
-    it('is exactly the R0 lab: LAB_MODELS, two MP3 formats, auto normalization, no A4 limit', () => {
-        expect(R0_LAB_MODELS.map((model) => model.alias)).toEqual(LAB_MODELS.map((profile) => profile.alias))
-        for (const [index, model] of R0_LAB_MODELS.entries()) {
-            expect(model).toMatchObject(LAB_MODELS[index])
-            expect(model).toMatchObject({
-                label: null,
-                available: true,
-                maxChars: null,
-                outputFormats: ['mp3_44100_128', 'mp3_44100_64'],
-                textNormalization: ['auto'],
-                supportsSeed: true,
-            })
-        }
-    })
-})
-
 describe('mergeLabModels (A4)', () => {
     it('takes the server row over the R0 profile, keeping only playable formats and known settings', () => {
         const [model] = mergeLabModels({ models: [row()] })!

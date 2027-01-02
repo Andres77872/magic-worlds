@@ -1,5 +1,5 @@
 /**
- * Workspace R1 rollout states for private pages (document 08 "Release
+ * Workspace R1 rollout states for private pages (docs/workspaces.md "Release
  * compatibility and rollout UI"). None of them ever reloads by itself: local
  * unsaved content stays until the user chooses Reload.
  */

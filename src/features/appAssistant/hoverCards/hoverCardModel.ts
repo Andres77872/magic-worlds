@@ -9,7 +9,7 @@
 import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
 import type { CardPreview, CardPreviewTarget } from '@/features/cards/cardPreview'
-import { buildCardEditHash, buildLinkedEditorHash, legacyGalleryRoute } from '@/features/gallery/galleryLinks'
+import { buildCardEditHash, buildLinkedEditorHash } from '@/features/gallery/galleryLinks'
 import { parseLibraryHash } from '@/features/library/libraryUrl'
 import { readWorldPlaceType, worldPlaceTypeLabel, type Character, type World } from '@/shared'
 import type { WorkspaceCardType } from '@/shared/types'
@@ -68,8 +68,7 @@ const NESTED_LINK_LIMIT = 6
 /** The record a card or lorebook link points at, or null for any other link. */
 export function parseHoverCardHref(href: string | null | undefined): HoverCardRef | null {
     if (!href?.startsWith('#/')) return null
-    // A reply saved before the Library took over owned cards still links `#/gallery/<type>?card=`.
-    const library = parseLibraryHash(legacyGalleryRoute(href)?.hash ?? href)
+    const library = parseLibraryHash(href)
     if (library) {
         if (!library.reveal) return null
         // A persona is a character card: only the link's type filter tells them apart.

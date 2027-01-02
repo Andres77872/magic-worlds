@@ -1,6 +1,6 @@
 /**
- * Durable browser-storage keys for Workspace R1 (document 08 "Browser storage
- * carried over" and the selected-URL algorithm).
+ * Durable browser-storage keys for Workspace R1 (docs/workspaces.md "Browser storage
+ * keys").
  *
  * Content hints (assistant focus, saved library filters, ...) are keyed by the
  * stable triple API origin + userHash + workspaceId. The transient auth

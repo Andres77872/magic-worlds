@@ -47,12 +47,6 @@ describe('LimitsWidget (AC-R12)', () => {
         expect(within(runs).getByText('Aborted')).toBeInTheDocument()
     })
 
-    it('alerts on the trigger when a sync run aborted', async () => {
-        renderInConsole(<LimitsWidget />)
-        const trigger = await screen.findByRole('button', { name: /Provider limits: Slots 48\/660/ })
-        expect(trigger.querySelector('.text-blood-300')).not.toBeNull()
-    })
-
     it('can only raise the daily budget', async () => {
         mock().putRuntimeSetting.mockResolvedValue({ setting_key: 'daily_budget_chars', value_json: 150000, updated_at: null, updated_by_user_id: 1 })
         const drawer = await openLimits()

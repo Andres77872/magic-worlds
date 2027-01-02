@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
-import { publishedCardOnly, publishedScene } from '@/test/fixtures/builtinScene'
+import { publishedCardOnly } from '@/test/fixtures/builtinScene'
 import { createImageModelsStore } from '@/shared/ai/imageModels'
 import { useChatImageProfiles } from './useChatImageProfiles'
 
@@ -30,7 +30,7 @@ describe('useChatImageProfiles', () => {
 
     it('explains the skipped builtin card model without rewriting that preference', async () => {
         const card = publishedCardOnly()
-        const scene = publishedScene()
+        const scene = kreaProfile
         const read = vi.fn().mockResolvedValue({
             ...userList, items: [card, scene], user_default_profile_id: card.profile_id,
             effective_default_profile_id: card.profile_id, default_problem: null,

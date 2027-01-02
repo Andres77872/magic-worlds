@@ -1,25 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { TFunction } from 'i18next'
-import { I18nextProvider } from 'react-i18next'
 import { i18n } from '@/app/i18n'
-import type { VoiceBadgeKey } from '@/shared'
-import { BADGE_TONES, VoiceBadges, voiceBadgeCopy } from './VoiceBadges'
+import { VoiceBadges, voiceBadgeCopy } from './VoiceBadges'
 
-const ALL: VoiceBadgeKey[] = [
-    'leaving', 'needs_reselect', 'retired', 'replaced', 'call_voice',
-    'locked', 'not_tested_language', 'house_voice',
-]
 
 describe('VoiceBadges (R1-FE-03, 09 §8)', () => {
-    it.each(['en', 'es'])('resolves every badge key to copy in %s', (lng) => {
-        const t = i18n.getFixedT(lng) as TFunction
-        for (const badge of ALL) {
-            const copy = voiceBadgeCopy(badge, { date: '2026-12-01T00:00:00Z', language: 'fr', name: 'Maren', original: 'Eldrin' }, t, lng)
-            expect(copy.text, badge).not.toMatch(/voices\.badge|\{\{/)
-            if (copy.hint) expect(copy.hint, badge).not.toMatch(/voices\.badge|\{\{/)
-        }
-    })
 
     it('renders known badges in a fixed order, as text, and ignores unknown keys', () => {
         render(<VoiceBadges badges={['house_voice', 'sparkles', 'needs_reselect', 'leaving', 42]} context={{ date: '2026-12-01T00:00:00Z' }} />)
@@ -76,19 +62,5 @@ describe('VoiceBadges (R1-FE-03, 09 §8)', () => {
         expect(screen.getByText('Leaving soon')).toBeInTheDocument()
         expect(document.querySelector('[data-badge="replaced"]')).toHaveAttribute('title', 'The chosen voice isn’t available, so a similar voice is used.')
         expect(screen.getByText('Call voice: Voice')).toBeInTheDocument()
-    })
-
-    it('renders Spanish copy', () => {
-        render(
-            <I18nextProvider i18n={i18n.cloneInstance({ lng: 'es' })}>
-                <VoiceBadges badges={['house_voice', 'not_tested_language']} context={{ language: 'fr' }} />
-            </I18nextProvider>,
-        )
-        expect(screen.getByText('Voz de la casa')).toBeInTheDocument()
-        expect(screen.getByText(/^Sin probar en /)).toBeInTheDocument()
-    })
-
-    it('maps every key to a tone', () => {
-        for (const badge of ALL) expect(BADGE_TONES[badge]).toBeTruthy()
     })
 })

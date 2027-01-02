@@ -63,24 +63,7 @@ export function ApiStatusProvider({
                     })
                 }
             } catch {
-                if (!controller.signal.aborted) {
-                    try {
-                        const health = await apiService.getHealth({ signal: controller.signal })
-                        if (isMounted) {
-                            updateStatus({
-                                status: toApiStatus(health.status),
-                                services: [],
-                                checkedAt: undefined,
-                            })
-                        }
-                    } catch {
-                        if (isMounted) {
-                            updateStatus({ status: 'offline', services: [], checkedAt: undefined })
-                        }
-                    }
-                } else if (isMounted) {
-                    updateStatus({ status: 'offline', services: [], checkedAt: undefined })
-                }
+                if (isMounted) updateStatus({ status: 'offline', services: [], checkedAt: undefined })
             } finally {
                 window.clearTimeout(timeoutId)
                 isInFlight = false

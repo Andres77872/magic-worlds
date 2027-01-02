@@ -313,6 +313,22 @@ describe('useVoiceCallController', () => {
         expect(result.current.endReason).toBe('user')
     })
 
+    it('sends the selected Fish model and reports only the model confirmed by the server', async () => {
+        // The saved and admitted models differed in a real call.
+        const voice = { schema_version: 3, provider: 'fish_audio', voice_key: 'vk_call_pick', voice_name: 'Gabriel',
+            preset_id: 'my-gabriel', language_code: 'es', model_id: 's3-pro' } as const
+        const { result } = renderController({ callVoice: voice })
+        await act(async () => { await result.current.startCall() })
+        expect(mocks.socketApi!.start).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'voice_start', voice }))
+        expect(result.current.ttsModelId).toBeNull()
+        act(() => mocks.socketHandlers?.onReady?.({
+            ...readyFrame(), tts_model_id: 'drama-3',
+            effective_voice: { voice_key: voice.voice_key, display_name: 'Gabriel', provider_route: 'fish_audio',
+                substitution_reason: null, badges: [] },
+        }))
+        expect(result.current.ttsModelId).toBe('drama-3')
+    })
+
     it('sends the voice picked for this call on voice_start, and no voice without a pick', async () => {
         const voice = {
             schema_version: 2 as const,

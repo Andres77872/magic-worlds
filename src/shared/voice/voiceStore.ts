@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
+import { mediaSelectionSync, type SelectionSync } from '@/shared/ai/mediaSelectionSync'
 import type { CatalogPage, CatalogQuery, CatalogVoice, SavedVoice, VoiceContext, VoiceContextQuery } from '@/shared/types'
 import { CATALOG_KEYS_PER_REQUEST } from './voiceCatalog'
 
@@ -96,6 +97,7 @@ type VoiceApi = Pick<typeof apiService, 'getVoiceContext' | 'listVoiceCatalog'> 
 
 export interface VoiceStoreDeps {
     api: VoiceApi
+    sync?: SelectionSync
     session: { getSnapshot(): { accountKey: string | null; sessionPhase: string }; subscribe(listener: () => void): () => void }
     now: () => number
 }
@@ -460,6 +462,22 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         return entry.snapshot
     }
 
+    // Only signal a change between tabs. Each tab reads its own authenticated context.
+    function invalidateLocal(): void {
+        syncAccount()
+        for (const state of scopes.values()) {
+            state.absent.clear()
+            for (const entry of state.lists.values()) entry.stale = true
+            if (state.watchers > 0 && listeners.size > 0) {
+                void loadContext(state.scope, [], true)
+            } else {
+                state.dirty += 1
+                state.stale = true
+            }
+        }
+    }
+    deps.sync?.listen(invalidateLocal)
+
     return {
         subscribe(listener: () => void): () => void {
             listeners.add(listener)
@@ -508,14 +526,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
          * screen are asked now; the others when they are next shown.
          */
         invalidate(): void {
-            syncAccount()
-            for (const state of scopes.values()) {
-                state.dirty += 1
-                state.stale = true
-                state.absent.clear()
-                for (const entry of state.lists.values()) entry.stale = true
-                if (state.watchers > 0 && listeners.size > 0) void loadContext(state.scope)
-            }
+            invalidateLocal()
+            deps.sync?.publish()
         },
     }
 }
@@ -526,11 +538,13 @@ const IDLE_CONTEXT: VoiceContextSnapshot = Object.freeze({
 
 export type VoiceStore = ReturnType<typeof createVoiceStore>
 
-export const voiceStore = createVoiceStore({ api: apiService, session: authSession, now: () => Date.now() })
+export const voiceStore = createVoiceStore({ api: apiService, session: authSession, now: () => Date.now(), sync: mediaSelectionSync('voice') })
 
 export interface UseVoiceContextOptions {
     /** `false` reads nothing (a picker that is closed). */
     enabled?: boolean
+    /** A linked call pick may have just been edited in the separate Voice Studio tab. */
+    refreshOnReturn?: boolean
     scope?: VoiceScope | null
     /** Voices this screen opens on besides the saved ones (the current voice, the one it plays as). */
     keys?: readonly (string | null | undefined)[]
@@ -541,7 +555,7 @@ export interface UseVoiceContextOptions {
  * The shared voice context of a scope. Any number of these on a page share one read; a screen that mounts while the
  * context is fresh reads nothing. Coming back to the tab revalidates it once it is no longer fresh.
  */
-export function useVoiceContext({ enabled = true, scope = null, keys = [], store = voiceStore }: UseVoiceContextOptions = {}): VoiceContextSnapshot & { reload: () => void } {
+export function useVoiceContext({ enabled = true, refreshOnReturn = false, scope = null, keys = [], store = voiceStore }: UseVoiceContextOptions = {}): VoiceContextSnapshot & { reload: () => void } {
     useSyncExternalStore(store.subscribe, store.getRevision, store.getRevision)
     const scopeKey = voiceScopeKey(scope)
     const keySignature = cleanKeys(keys).sort().join(',')
@@ -554,8 +568,9 @@ export function useVoiceContext({ enabled = true, scope = null, keys = [], store
         const target: VoiceScope = { callSessionId, workspaceId }
         const wanted = keySignature ? keySignature.split(',') : []
         const release = store.watch(target)
-        void store.load(target, wanted)
-        const revalidate = () => { if (document.visibilityState !== 'hidden') void store.load(target, wanted) }
+        const read = () => refreshOnReturn ? store.refresh(target, wanted) : store.load(target, wanted)
+        void read()
+        const revalidate = () => { if (document.visibilityState !== 'hidden') void read() }
         window.addEventListener('focus', revalidate)
         document.addEventListener('visibilitychange', revalidate)
         return () => {
@@ -563,7 +578,7 @@ export function useVoiceContext({ enabled = true, scope = null, keys = [], store
             window.removeEventListener('focus', revalidate)
             document.removeEventListener('visibilitychange', revalidate)
         }
-    }, [enabled, store, account, callSessionId, workspaceId, keySignature])
+    }, [enabled, refreshOnReturn, store, account, callSessionId, workspaceId, keySignature])
 
     const reload = useCallback(() => {
         void store.refresh({ callSessionId, workspaceId }, keySignature ? keySignature.split(',') : [])

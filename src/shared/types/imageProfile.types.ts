@@ -40,15 +40,15 @@ export interface ImageCatalogModel {
 }
 
 export interface ImageCatalogProvider {
-    provider_name?: string
-    personal_allowed?: boolean
+    provider_name: string
+    personal_allowed: boolean
     provider: ImageProvider
     /** Whether system profiles on this provider can run (a platform key exists). */
     platform_available: boolean
 }
 
 export interface ImageCatalog {
-    selection_version?: 2
+    selection_version: 2
     models: ImageCatalogModel[]
     providers: ImageCatalogProvider[]
 }
@@ -70,6 +70,7 @@ export interface ImageDefaultProblem {
 
 export interface ImageProfile {
     moderation_enabled?: boolean
+    /** Every app profile has one. A personal profile runs on the user's key and has none. */
     offer?: import('./builtinSelection.types').ImageOffer
     profile_id: string
     scope: ImageProfileScope
@@ -99,9 +100,9 @@ export interface ImageProfile {
 }
 
 export interface ImageProfileList {
-    selection_version?: 2
-    selection?: import('./builtinSelection.types').ImagePreference
-    scene_default?: {
+    selection_version: 2
+    selection: import('./builtinSelection.types').ImagePreference
+    scene_default: {
         effective_profile_id: string | null
         origin: 'system_default' | 'user_default' | 'unavailable'
         skipped_profile_id: string | null

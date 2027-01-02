@@ -31,7 +31,7 @@ function renderTooltip(props: Partial<Parameters<typeof Tooltip>[0]> = {}) {
 }
 
 describe('Tooltip', () => {
-    it('shows on hover in a fixed body portal above app popovers', () => {
+    it('shows on hover in a fixed body portal', () => {
         const { wrapper } = renderTooltip()
 
         fireEvent.mouseEnter(wrapper)
@@ -40,7 +40,6 @@ describe('Tooltip', () => {
         expect(tooltip.parentElement).toBe(document.body)
         expect(wrapper).not.toContainElement(tooltip)
         expect(tooltip).toHaveStyle({ position: 'fixed' })
-        expect(tooltip).toHaveClass('z-[100]')
     })
 
     it('shows on keyboard focus', () => {

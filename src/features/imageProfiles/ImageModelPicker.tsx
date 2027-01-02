@@ -79,7 +79,7 @@ export function ImageModelPicker({ variant, scene, label, value, onChange, onSav
             saved={notice?.value ? t('aiSettings.images.saved', { name }) : t('aiSettings.images.savedFollow')}
             failed={t('aiSettings.images.notSaved')} />}
         <ImageModelPickerView triggerRef={trigger} variant={variant} label={label} className={className} disabled={disabled} isRoot={isRoot} note={note} extra={extra}
-            scene={scene} refreshFailed={!!list?.selection && refreshFailed}
+            scene={scene} refreshFailed={refreshFailed}
             status={supplied || list ? 'ready' : status === 'failed' || status === 'unavailable' ? 'failed' : 'loading'}
             models={scope.models} known={list?.items} keys={keys} saving={!held && saving}
             value={held ? value ?? null : savedPick} defaultId={followed}

@@ -199,7 +199,6 @@ export interface ChatImageGenerateBody {
 export interface ChatSocketCapabilities {
     /** Scene images can be generated at all (an image engine is configured). */
     chat_images: boolean
-    image_selection_version?: 2
 }
 
 /**

@@ -1447,7 +1447,7 @@ export function DataProvider({ children }: DataProviderProps) {
             }
 
             // Workspace R1: no private request before the handshake selected a
-            // workspace; never fall back to account-wide reads (document 08).
+            // workspace; never fall back to account-wide reads (docs/workspaces.md).
             const api = authOwnerRef.current.api
             if (workspaceStatus !== 'ready' || !api || !workspaceId) {
                 const dataOwner = dataOwnerRef.current

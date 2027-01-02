@@ -13,7 +13,7 @@ import type { WritingSession, NovelEditorHandle } from '../types'
 vi.mock('@/app/hooks', () => ({ useFloatingWindows: () => ({ openWindow: vi.fn() }) }))
 
 // Component tests only. Real TipTap, the same scene operations observed in
-// ticket. The in-process draft and generation callbacks do not contact the API.
+// The in-process draft and generation callbacks do not contact the API.
 const originalElementFromPoint = document.elementFromPoint
 const originalScroll = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
 beforeAll(() => {
@@ -239,7 +239,7 @@ it('creates a writing line only when the author clicks below the final beat', as
     await screen.findByRole('textbox', { name: 'Beat instruction' })
     expect(button('Continue')).toBeEnabled()
     expect(content(ref).content.content!.map((n) => n.type)).toEqual(['paragraph', 'aiBeat'])
-    // ticket in Brave at 1360 × 850. Click below the last block, in blank paper.
+    // In Brave at 1360 × 850. Click below the last block, in blank paper.
     vi.spyOn(prose, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 280, 704, 255))
     vi.spyOn(prose.lastElementChild!, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 470, 704, 54))
     fireEvent.mouseDown(screen.getByTestId('novel-editor'), { clientX: 383, clientY: 560, button: 0 })

@@ -30,12 +30,6 @@ storybook-static
 __pycache__/
 .pytest_cache/
 
-# Captures from dated audits
-/docs/audits/evidence/
-/docs/billing/plan-audit-*/evidence/
-/docs/billing/plan-audit-*/review-validation.json
-/docs/db_audit_*/evidence/*.tsv
-
 # design-sync (claude.ai/design) — staged scripts, build output, and transient
 # verification state. The durable set (.design-sync/config.json, NOTES.md,
 # conventions.md, previews/, overrides/, ds-entry.ts, sb-config/) stays tracked.

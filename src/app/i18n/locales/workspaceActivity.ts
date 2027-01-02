@@ -1,7 +1,7 @@
 /**
  * Workspace R1 copy for activity that outlives a workspace switch: chats and
  * calls bound to their session's workspace, background tasks, notifications,
- * the playlist and the app assistant (document 08 "Lifecycle and origin
+ * the playlist and the app assistant (docs/workspaces.md "Lifecycle and origin
  * interactions").
  */
 export const workspaceActivityEn = {

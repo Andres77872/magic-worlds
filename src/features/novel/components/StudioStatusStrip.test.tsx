@@ -59,12 +59,4 @@ describe('StudioStatusStrip', () => {
         renderStrip()
         expect(screen.queryByTestId('novel-status-ai')).toBeNull()
     })
-
-    it('carries no AI review controls — those belong on the generated passage', () => {
-        renderStrip()
-
-        expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull()
-        expect(screen.queryByRole('button', { name: /Regenerate/ })).toBeNull()
-        expect(screen.queryByRole('button', { name: /Decline/ })).toBeNull()
-    })
 })

@@ -140,15 +140,8 @@ export function chatReferenceHint(profile: ImageProfile) {
  */
 export function chatDefaultProfileId(list: ImageProfileList | null): string | null {
     if (!list) return null
-    const platform = chatPickableProfiles(list.items).filter(profile => profile.credential_mode === 'platform')
-    if (list.scene_default) {
-        const id = list.scene_default.effective_profile_id
-        return platform.some(profile => profile.profile_id === id) ? id : null
-    }
-    for (const candidate of [list.user_default_profile_id, list.system_default_profile_id]) {
-        if (candidate && platform.some(profile => profile.profile_id === candidate)) return candidate
-    }
-    return null
+    const id = list.scene_default.effective_profile_id
+    return chatPickableProfiles(list.items).some(profile => profile.credential_mode === 'platform' && profile.profile_id === id) ? id : null
 }
 
 export function sameDraft(a: ImageProfileMutation, b: ImageProfileMutation): boolean {

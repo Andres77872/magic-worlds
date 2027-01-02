@@ -15,7 +15,7 @@ import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Music2 } from 'lucide-react'
 import type { ThemeSongModel } from '@/shared/types/media.types'
-import { musicProblem, musicTariff } from '@/shared/ai/mediaOffers'
+import { musicProblem } from '@/shared/ai/mediaOffers'
 import { musicModels, selectedMusicModel, useMusicModels } from '@/shared/ai/musicModels'
 import { MediaPreferenceToast } from '@/ui/components/ai/MediaPreferenceToast'
 import { PickerView } from '@/ui/components/ai/PickerView'
@@ -47,22 +47,20 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
     const unavailable = !list && status === 'unavailable'
     const failed = !list && (status === 'failed' || unavailable)
     const chosen = selectedMusicModel(list)
-    const follow = list?.selection?.pick.kind === 'inherit'
-    const retired = list?.selection?.problem === 'model_retired'
-    const stale = !!list?.selection && refreshFailed
+    const follow = list?.selection.pick.kind === 'inherit'
+    const retired = list?.selection.problem === 'model_retired'
+    const stale = refreshFailed
     const current = list?.models.find(model => model.alias === list.default_alias)
     const { balance } = useCredits()
     const problem = musicProblem(chosen, balance)
     const durationLabel = (model: ThemeSongModel) => {
-        const duration = model.offer?.duration_seconds ?? musicTariff(model, balance)?.seconds
-        if (!duration) return undefined
-        return model.offer?.duration_mode === 'maximum'
-            ? t('aiModels.music.upTo', { seconds: duration }) : duration + ' s'
+        const { duration_seconds: seconds, duration_mode: mode } = model.offer
+        return mode === 'maximum' ? t('aiModels.music.upTo', { seconds }) : seconds + ' s'
     }
-    const labelWithDuration = (model: ThemeSongModel) => [model.name, durationLabel(model)].filter(Boolean).join(' · ')
+    const labelWithDuration = (model: ThemeSongModel) => model.name + ' · ' + durationLabel(model)
 
     const groups: ComboboxGroup[] = []
-    if (list?.selection && current) groups.push({
+    if (current) groups.push({
         id: 'follow', options: [{
             value: '', label: t('aiModels.selection.follow'),
             description: labelWithDuration(current), keywords: [current.name],
@@ -74,11 +72,10 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
             const reason = musicProblem(model, balance)
             return {
                 value: model.alias, label: labelWithDuration(model),
-                keywords: [model.alias, model.offer?.provider_name ?? ''],
+                keywords: [model.alias, model.offer.provider_name],
                 disabled: !!reason,
-                description: model.unavailable_reason && !model.offer ? t(`aiModels.music.${model.unavailable_reason}`)
-                    : reason ? t(`aiModels.selection.${reason}`)
-                    : [model.offer?.provider_name, !model.supports_instrumental && t('aiModels.music.vocalsOnly'),
+                description: reason ? t(`aiModels.selection.${reason}`)
+                    : [model.offer.provider_name, !model.supports_instrumental && t('aiModels.music.vocalsOnly'),
                         model.description].filter(Boolean).join(' · '),
                 trailing: !reason && model.alias === list.default_alias
                     ? <Badge tone="neutral">{t('aiModels.recommended')}</Badge> : undefined,
@@ -86,13 +83,13 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
         }),
     })
 
-    const savedAlias = list?.selection?.pick.kind === 'model' ? list.selection.pick.alias : undefined
+    const savedAlias = list?.selection.pick.kind === 'model' ? list.selection.pick.alias : undefined
     const warning = retired ? t('aiModels.selection.retired') : stale ? t('aiModels.selection.stale')
         : problem ? t(`aiModels.selection.${problem}`) : undefined
     const shown: { name: string; detail?: string; state?: string; tone?: PickerTone } = failed
         ? { name: t('aiModels.trigger.fallback'), state: t(unavailable ? 'aiModels.music.state.unavailable' : 'aiModels.music.state.failed'), tone: 'muted' }
-        : { name: retired ? t('aiModels.selection.retiredLabel') : chosen ? chosen.offer ? chosen.name : labelWithDuration(chosen) : list?.selected_alias ?? '',
-            detail: chosen?.offer && !warning ? durationLabel(chosen) : undefined,
+        : { name: retired ? t('aiModels.selection.retiredLabel') : chosen?.name ?? list?.selected_alias ?? '',
+            detail: chosen && !warning ? durationLabel(chosen) : undefined,
             state: saving ? t('aiModels.music.state.saving') : notSaved ? t('aiModels.music.state.notSaved')
                 : warning ? t('aiModels.selection.blocked') : follow ? t('aiModels.selection.following') : undefined,
             tone: (notSaved || problem || retired || stale) && !saving ? 'amber' : 'model' }
@@ -118,7 +115,7 @@ export function MusicModelPicker({ variant = 'field', label, disabled = false, o
                 <p className="font-ui text-caption text-amber-500">{warning}</p>
                 {stale && <Button variant="secondary" size="sm" onClick={reload}>{t('aiModels.retry')}</Button>}
             </div>}
-            detail={list?.selection && <p className="px-3 py-3 font-ui text-caption text-fg-subtle">{t('aiModels.selection.songs')}</p>}
+            detail={list && <p className="px-3 py-3 font-ui text-caption text-fg-subtle">{t('aiModels.selection.songs')}</p>}
             announce={next => {
                 const model = next ? list?.models.find(item => item.alias === next) : current
                 return model ? t('aiModels.music.changed', { name: model.name }) : ''

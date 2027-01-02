@@ -2,7 +2,7 @@
 
 Default: reopen the actual paid sheet and its receipt without spending.
 A fresh upload and one provider call require --generate-for-credits N.
-See docs/chara_studio/14_auditoria_ux.md for the QA fixture and safeguards.
+See docs/chara_studio.md for the QA fixture and safeguards.
 """
 
 import argparse

@@ -45,7 +45,7 @@ function generateAtEnd(editor: Editor, text: string) {
     return editor.commands.aiInsertGeneration(editor.markdown!.parse(text))
 }
 
-// ticket. In the live writer a direction exists before requesting any prose.
+// In the live writer a direction exists before requesting any prose.
 // An inserted version is a normal paragraph even after another insertion.
 describe('AI Beat in the canonical scene', () => {
     it('preserves a single instruction across insert, author edits, copy, undo and reopen', () => {

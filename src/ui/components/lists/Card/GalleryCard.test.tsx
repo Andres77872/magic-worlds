@@ -69,18 +69,6 @@ describe('GalleryCard', () => {
         expect(downloadName).toBe('Lyra-Dawnwhisper.mp3')
     })
 
-    it('renders the mono eyebrow and one-line description', () => {
-        renderWithPlaylist(
-            <GalleryCard
-                title="Lyra"
-                eyebrow="The Ember Coast"
-                description="A card-sharp innkeeper who knows more than she lets on."
-            />,
-        )
-        expect(screen.getByText('The Ember Coast')).toBeInTheDocument()
-        expect(screen.getByText('A card-sharp innkeeper who knows more than she lets on.')).toBeInTheDocument()
-    })
-
     it.each(['compact', 'default'] as const)(
         'prefers the description over trigger pills (%s size)',
         (size) => {

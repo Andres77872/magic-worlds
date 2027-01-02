@@ -1,5 +1,5 @@
 /**
- * The visible workspace switcher in the sidebar header (document 08
+ * The visible workspace switcher in the sidebar header (docs/workspaces.md
  * "Information architecture"): the current workspace's name, the active
  * workspaces, Create workspace and Manage. Archived workspaces are not in the
  * menu (they are in the profile, under Archived); the one open in this tab is

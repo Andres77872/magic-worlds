@@ -3,7 +3,7 @@ import { fixtureContext } from '@/features/credits/credit.fixtures'
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { publishedCardOnly, publishedScene } from '@/test/fixtures/builtinScene'
+import { publishedCardOnly } from '@/test/fixtures/builtinScene'
 import { i18n } from '@/app/i18n'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
 import { authSession } from '@/infrastructure/api/authSession'
@@ -42,13 +42,13 @@ describe('ChatImageControl', () => {
         const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
         const flare = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai/ })
         expect(flare.textContent?.match(/GPT Image 2.5 Flare/g)).toHaveLength(1)
-        expect(panel.getByRole('option', { name: /Krea 2 Turbo/ })).toBeVisible()
+        expect(panel.getByRole('option', { name: /^Krea 2 Turbo/ })).toBeVisible()
         expect(screen.getByRole('dialog')).not.toHaveTextContent(/\d+ cr\b|credits/i)
     })
 
     it('shows the provider in adventures without card or reference rates', () => {
-        const profile = publishedScene(gptProfile)
-        renderControl({ forCharacterScene: false, profileId: profile.profile_id, profiles: [profile, publishedScene()] })
+        const profile = gptProfile
+        renderControl({ forCharacterScene: false, profileId: profile.profile_id, profiles: [profile, kreaProfile] })
         fireEvent.click(screen.getByRole('button', { name: 'Scene image model: GPT Image 2.5 Flare' }))
         const panel = within(screen.getByRole('dialog', { name: 'Scene image model' }))
         const choice = panel.getByRole('option', { name: /GPT Image 2.5 Flare.*fal.ai/ })
@@ -57,7 +57,7 @@ describe('ChatImageControl', () => {
 
     it('names the saved card profile and the actual scene model without offering card-only execution', () => {
         const card = publishedCardOnly()
-        const scene = publishedScene()
+        const scene = kreaProfile
         renderControl({ profiles: [scene], known: [card, scene], defaultOpen: true,
             problem: { code: 'unsupported_use', profile_id: card.profile_id, source: 'user_default' } })
         expect(screen.getByText(/Gemini Flash Image.*saved for card images.*Krea 2 Turbo/)).toBeVisible()
@@ -79,11 +79,11 @@ describe('ChatImageControl', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Scene image model: Krea 2 Turbo, recommended' }))
 
         const panel = screen.getByRole('dialog', { name: 'Scene image model' })
-        expect(within(panel).getByRole('option', { name: /Krea 2 Turbo.*The app's choice/ })).toHaveAttribute('aria-selected', 'true')
+        expect(within(panel).getByRole('option', { name: /The app's choice.*Krea 2 Turbo/ })).toHaveAttribute('aria-selected', 'true')
         expect(within(panel).getByRole('option', { name: /GPT Image 2.5 Flare/ })).toBeInTheDocument()
         expect(within(panel).getByRole('option', { name: /My Sana.*fal.ai.*needs your key/ })).toBeInTheDocument()
-        // The model the first row leads to is not listed twice.
-        expect(within(panel).getAllByRole('option', { name: /Krea 2 Turbo/ })).toHaveLength(1)
+        // Following the app and staying on its current model are two choices.
+        expect(within(panel).getByRole('option', { name: /^Krea 2 Turbo/ })).toHaveAttribute('aria-selected', 'false')
         expect(within(panel).getByText('This choice is for this chat.')).toBeInTheDocument()
     })
 

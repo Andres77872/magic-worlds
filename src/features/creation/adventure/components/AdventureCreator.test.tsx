@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MediaQuoteRequest } from '@/shared/types/credits.types'
+import { generateImage, renderWithCredits } from '@/test-utils/generateImage'
 import { resetTestSession, signInTestUser } from '@/test-utils/authSession'
 import { proposalEvent } from '@/test/assistantFixtures'
 import { openCardRequest } from '@/test/openCardFixture'
@@ -41,7 +43,7 @@ const mocks = vi.hoisted(() => ({
     listCardVersions: vi.fn(),
     getCardUsage: vi.fn(),
     generateCardPortrait: vi.fn(),
-    getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+    getImageProfiles: vi.fn(async () => (await import('@/features/imageProfiles/imageProfileFixtures')).appList),
     isAuthenticated: true,
     // An account is what a copy of an unsaved card is filed under; most tests need none.
     userHash: null as string | null,
@@ -99,6 +101,7 @@ vi.mock('@/infrastructure/api', () => ({
         getCardUsage: mocks.getCardUsage,
         generateCardPortrait: mocks.generateCardPortrait,
         getImageProfiles: mocks.getImageProfiles,
+        quoteMedia: vi.fn(async (request: MediaQuoteRequest) => (await import('@/test/fixtures/mediaQuote')).mediaQuote(request)),
         waitForImageJob: vi.fn(),
         listThemeSongs: vi.fn().mockResolvedValue({ items: [] }),
         getThemeSongModels: vi.fn(async () => (await import('@/features/musicModels/musicModelFixtures')).musicModelList),
@@ -302,12 +305,12 @@ describe('AdventureCreator cover persistence', () => {
     })
 
     it('sets a generated cover on the saved template at once, without writing its body (no Save click)', async () => {
-        render(<AdventureCreator />)
+        renderWithCredits(<AdventureCreator />)
         // Edit the premise first: the cover must not carry this unsaved edit anywhere.
         fireEvent.change(screen.getByRole('textbox', { name: /premise/i }), { target: { value: 'An unsaved premise.' } })
 
         openRow('Cover and theme')
-        fireEvent.click(screen.getByRole('button', { name: /generate cover image/i }))
+        await generateImage(/generate cover image/i)
 
         await waitFor(() =>
             expect(mocks.setCardMedia).toHaveBeenCalledWith('adventure_template', 'tmpl-1', { image_url: '/generated-images/a.png' }),

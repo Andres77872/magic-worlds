@@ -5,7 +5,7 @@ import { Button, Callout } from '@/ui/primitives'
 export function FeatureAccessGate({ onSignIn }: { onSignIn?: () => void }) {
     const { t } = useTranslation()
     const { phase } = useFeatureFlags()
-    // `idle` has no signed-in owner: grants come from the account's plan, so no check is pending.
+    // `idle` has no signed-in owner: grants come from the account's access group, so no check is pending.
     const signedOut = phase === 'idle'
     const waiting = phase === 'loading'
     const reload = phase === 'reload-required'

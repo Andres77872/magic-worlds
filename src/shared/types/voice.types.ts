@@ -197,6 +197,8 @@ export type VoiceSocketServerFrame =
         audio?: VoiceAudioFormat
         /** WS-S1: the voice the call speaks with (strict `EffectiveVoice`). */
         effective_voice?: EffectiveVoice
+        /** Public model of the admitted speech voice. Older servers omit it. */
+        tts_model_id?: string
         /** WS-S1: the card voice's name when it was replaced (REPLACED_REASONS only), else null. */
         original_voice_name?: string | null
         /** WS-S1 provenance (R-5). The AI voice label never reads it (P-10). */
@@ -253,6 +255,9 @@ export type VoiceSocketServerFrame =
         /** Per-voice loudness gain in dB, attenuation only (D16); optional on read (older BFF builds). */
         gain_db?: number | null
         substitution_reason?: VoiceSubstitutionReason | null
+        /** A live replacement updates both the voice and the model. */
+        voice_name?: string
+        tts_model_id?: string
     }
     | { type: 'voice_audio_final'; voice_session_id: string; turn_id: string; last_seq: number }
     | {

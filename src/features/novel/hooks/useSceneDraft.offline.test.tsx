@@ -163,11 +163,6 @@ describe('offline scene writes and reconnect review', () => {
         expect(second.result.current.body).toBe('Newer writing in the reopened scene.')
     })
 
-    it('preserves older-format browser records when a current scene opens', () => {
-        localStorage.setItem('magic-worlds:novel-draft:v1:retained-legacy', 'Keep this original record')
-        mount()
-        expect(localStorage.getItem('magic-worlds:novel-draft:v1:retained-legacy')).toBe('Keep this original record')
-    })
     it('checkpoints offline prose, pauses writes and never queues a paid generation acceptance', async () => {
         const { result } = mount(); disconnect()
         act(() => result.current.onDocumentChange(manuscript('Device-only writing 🦋', 'letter-block')))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatTtsSegmentClip, VoiceSubstitutionReason } from '@/shared/types'
-import { NO_VOICE_NOTES, REPLACED_REASONS, isCallVoiceReason, isReplacedReason, turnVoiceNotes } from './substitution'
+import { NO_VOICE_NOTES, isCallVoiceReason, isReplacedReason, turnVoiceNotes } from './substitution'
 
 const ALL_REASONS: VoiceSubstitutionReason[] = [
     'voice_removed',
@@ -28,10 +28,6 @@ describe('substitution reasons', () => {
             language_unsupported: [true, false],
             tier_fallback: [false, false],
         })
-    })
-
-    it('mirrors the BFF resolver set (R-7): default_voice is not a replacement', () => {
-        expect([...REPLACED_REASONS].sort()).toEqual(['language_unsupported', 'voice_blocked', 'voice_removed', 'voice_unavailable'])
     })
 
     it('ignores unknown and non-string reasons (forward compatible)', () => {

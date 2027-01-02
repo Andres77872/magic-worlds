@@ -3,7 +3,7 @@ import type { ApiService } from '@/infrastructure/api'
 import type { Workspace } from '@/shared/types'
 
 /**
- * Workspace R1 startup/selection state (document 08 "Startup handshake").
+ * Workspace R1 startup/selection state (docs/workspaces.md "Startup handshake").
  *
  * - `idle`: signed out (or the session has not been restored yet). Nothing private runs.
  * - `loading`: the capabilities + list handshake is in flight. Private pages show the loading state.

@@ -1,6 +1,6 @@
 /**
- * Workspace R1 client selection for private content (document 15 "Boundary and
- * transport"). Every private REST/SSE call goes through a scoped client:
+ * Workspace R1 client selection for private content (API guide workspaces.md "Content
+ * selectors"). Every private REST/SSE call goes through a scoped client:
  *
  * - work in the committed workspace uses `useWorkspace().api`;
  * - work captured earlier (a creation origin, a card's own workspace, a running

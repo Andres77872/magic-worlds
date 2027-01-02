@@ -19,7 +19,7 @@ describe('assistant availability with mixed product flags', () => {
         expect(availableAssistantSuggestions(['guide', 'library', 'lorebooks', 'resources']).map(item => item.key)).toEqual(['tour', 'library'])
     })
 
-    it.each(['#/voices', '#/calls', '#/gallery/adventures?card=old', '#/lorebook?lorebook=old', '#/story?story=old',
+    it.each(['#/voices', '#/calls', '#/library?card_type=adventure_template&reveal=adventure_template%3Aold', '#/lorebook?lorebook=old', '#/story?story=old',
         '#/gallery/resources?resource=old', '#/community', '#/assistant'])(
         'keeps historical prose but removes the unavailable link %s', (href) => {
             setAllTestFeatureFlags(false)
@@ -45,7 +45,7 @@ describe('assistant availability with mixed product flags', () => {
         setTestFeatureFlags({ voices: false })
         expect(isAssistantLinkFeatureEnabled(`${window.location.origin}/#/voices`)).toBe(false)
         expect(isAssistantLinkFeatureEnabled('https://example.com/#/voices')).toBe(true)
-        expect(isAssistantLinkFeatureEnabled('#/gallery/characters?card=character')).toBe(true)
+        expect(isAssistantLinkFeatureEnabled('#/character?card=character')).toBe(true)
     })
 
     it('blocks disabled public and group routes while keeping ordinary character links', () => {
@@ -57,10 +57,6 @@ describe('assistant availability with mixed product flags', () => {
         expect(isAssistantLinkFeatureEnabled('#/character-chat?session=7&mode=group-chat')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/character-chat?session=8')).toBe(true)
         expect(isAssistantLinkFeatureEnabled('#/library?card_type=character&character_role=character&reveal=character%3Aold')).toBe(true)
-        // A stored reply's retired gallery link is judged as the route it opens now.
-        expect(isAssistantLinkFeatureEnabled('#/gallery/characters?view=public')).toBe(false)
-        expect(isAssistantLinkFeatureEnabled('#/gallery/characters?mode=group-chat')).toBe(false)
-        expect(isAssistantLinkFeatureEnabled('#/gallery/characters?card=old')).toBe(true)
     })
 
     it('blocks adventure cards in the Library and in Community when adventures are off', () => {
@@ -68,7 +64,6 @@ describe('assistant availability with mixed product flags', () => {
         expect(isAssistantLinkFeatureEnabled('#/library?card_type=adventure_template')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/library?reveal=adventure_template%3At1')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/community?card=adventure_template%3At1')).toBe(false)
-        expect(isAssistantLinkFeatureEnabled('#/gallery/adventures?card=t1')).toBe(false)
         expect(isAssistantLinkFeatureEnabled('#/library?card_type=world')).toBe(true)
         expect(isAssistantLinkFeatureEnabled('#/community')).toBe(true)
     })

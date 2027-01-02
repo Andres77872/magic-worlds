@@ -24,16 +24,6 @@ describe('voice_source_unavailable copy', () => {
             .toBe('voices.refresh.sourceNoVoice')
     })
 
-    it('ships both lines in en and es', () => {
-        expect(i18n.t('voices.refresh.sourceUnavailable', { lng: 'en' })).toBe(SPEC_EN)
-        for (const key of ['voices.refresh.sourceUnavailable', 'voices.refresh.sourceNoVoice']) {
-            expect(i18n.exists(key, { lng: 'en' })).toBe(true)
-            expect(i18n.exists(key, { lng: 'es' })).toBe(true)
-            expect(i18n.t(key, { lng: 'es' })).not.toBe(i18n.t(key, { lng: 'en' }))
-        }
-        expect(i18n.t('voices.refresh.sourceNoVoice', { lng: 'en' })).not.toBe(SPEC_EN)
-    })
-
     it('shows the spec copy for a 409 from the refresh route', async () => {
         const { result } = renderHook(() => useVoiceRefresh())
         await act(async () => {

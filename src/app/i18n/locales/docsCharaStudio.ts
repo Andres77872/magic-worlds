@@ -208,7 +208,7 @@ export const docsCharaStudio = {
         },
         skill: {
             download: 'Download skill (.zip)',
-            source: 'Read SKILL.md (Spanish)',
+            source: 'Read SKILL.md',
             copy: 'Copy skill',
             help: 'Skills in ChatGPT',
             helpUrl: 'https://help.openai.com/en/articles/20001066-skills-in-chatgpt',
@@ -582,7 +582,7 @@ export const docsCharaStudio = {
         },
         skill: {
             download: 'Descargar skill (.zip)',
-            source: 'Leer SKILL.md',
+            source: 'Leer SKILL.md (en inglés)',
             copy: 'Copiar skill',
             help: 'Skills en ChatGPT',
             helpUrl: 'https://help.openai.com/es-419/articles/20001066-skills-in-chatgpt',

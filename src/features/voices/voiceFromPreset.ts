@@ -6,6 +6,18 @@ import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import type { StoredCharacterVoice, VoicePreset } from '@/shared'
 import { isSameVoice } from '@/shared/voice'
 
+/** Two versions of the same saved voice can sound different after an edit. */
+export function sameVoiceSettings(a: StoredCharacterVoice, b: StoredCharacterVoice): boolean {
+    const tuning = (voice: StoredCharacterVoice) => {
+        const settings = Object.entries(voice.settings ?? {})
+            .filter(([, value]) => value != null)
+            .sort(([left], [right]) => left.localeCompare(right))
+        return JSON.stringify([settings, voice.emotion ?? null, voice.language_code ?? null,
+            voice.provider === 'fish_audio' ? [voice.model_id ?? STORED_FISH_MODEL, voice.performance ?? null] : null])
+    }
+    return isSameVoice(a, b) && a.provider === b.provider && tuning(a) === tuning(b)
+}
+
 export function voiceFromPreset(preset: VoicePreset): StoredCharacterVoice {
     const common = {
         voice_key: preset.voice_key,

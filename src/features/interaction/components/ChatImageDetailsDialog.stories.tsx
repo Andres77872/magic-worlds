@@ -3,7 +3,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatImageGeneration } from '@/shared'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
 import { Button } from '@/ui/primitives'
-import { chatVisual, fixturePortraits, referenceQuote } from '@/test/fixtures/characterVisual'
+import { chatVisual, fixturePortraits } from '@/test/fixtures/characterVisual'
+import { mediaQuote } from '@/test/fixtures/mediaQuote'
 import { CreditsContext } from '@/features/credits/context'
 import { fixtureContext } from '@/features/credits/credit.fixtures'
 import { apiService } from '@/infrastructure/api'
@@ -31,14 +32,17 @@ const scene: ChatImageGeneration = {
     created_at: '2026-10-16T12:00:00',
 }
 
+const personalGpt = { ...gptProfile, offer: undefined, profile_id: 'gpt-personal', name: 'Personal GPT Image 2.5', scope: 'user' as const,
+    credential_mode: personalProfile.credential_mode, key_endpoint: personalProfile.key_endpoint,
+    supports_character_reference: true, reference_scene_credits: 0 }
+
 const meta = {
     title: 'Interaction/ChatImageDetailsDialog', component: ChatImageDetailsDialog, tags: ['autodocs'],
     parameters: { docs: { description: { component: 'One scene image’s prompt, model and metadata. The scene prompt is editable; Regenerate draws it again on the chosen model and adds the new image to the turn, keeping this one.' } } },
     beforeEach() {
         const restoreImages = fixturePortraits()
         const original = apiService.quoteMedia
-        apiService.quoteMedia = async input => referenceQuote(
-            input.activity === 'image_generation' && input.profile_id === gptProfile.profile_id ? 2 : 0)
+        apiService.quoteMedia = async input => mediaQuote(input, fixtureContext.balance, [gptProfile, kreaProfile, personalProfile, personalGpt])
         return () => { restoreImages(); apiService.quoteMedia = original }
     },
     argTypes: { generation: { control: false }, profiles: { control: false }, onClose: { control: false }, onRegenerate: { control: false } },
@@ -72,10 +76,6 @@ export const PersonalKey: Story = {
 export const OlderImageWithoutPrompt: Story = { args: { generation: { ...scene, prompt: null, model_prompt: null } } }
 export const StillDrawing: Story = { args: { generation: { ...scene, status: 'in_progress', assets: [] } } }
 export const ReadOnly: Story = { args: { canGenerate: false } }
-
-const personalGpt = { ...gptProfile, profile_id: 'gpt-personal', name: 'Personal GPT Image 2.5', scope: 'user' as const,
-    credential_mode: personalProfile.credential_mode, key_endpoint: personalProfile.key_endpoint,
-    supports_character_reference: true, reference_scene_credits: 0 }
 const room = {
     visual: chatVisual,
     chatProfileId: gptProfile.profile_id,

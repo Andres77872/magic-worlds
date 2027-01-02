@@ -1,13 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/app/i18n'
-import { personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
+import { imageList, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
 import { personalCapacityUsage } from '@/features/llmProfiles/llmCapacityFixtures'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import { imageKeyEndpoint, providerKeyVault, textKeyEndpoint } from '@/infrastructure/api/providerKeyVault'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
-import type { ImageProfileList } from '@/shared/types/imageProfile.types'
 import { contextServer } from '@/test/aiContextServer'
 import { KeysTab } from './KeysTab'
 
@@ -15,8 +14,7 @@ import { KeysTab } from './KeysTab'
 vi.mock('@/infrastructure/api/baseUrl', () => ({ API_BASE_URL: 'https://api.test.invalid' }))
 
 const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
-const images: ImageProfileList = { version: 'v1', items: [personalProfile], system_default_profile_id: null, user_default_profile_id: null,
-    effective_default_profile_id: null, default_problem: null }
+const images = imageList([personalProfile])
 
 beforeEach(async () => {
     await i18n.changeLanguage('en')

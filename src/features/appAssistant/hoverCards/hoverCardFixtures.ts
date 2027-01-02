@@ -97,10 +97,10 @@ export const hoverCardLibrary: KnowledgeLibrary = {
 export const HOVER_CARD_REPLY = [
     '## Your library at a glance',
     '',
-    '- [Lyra Brisaveloz](#/gallery/characters?card=c-lyra), a scout from the floating forests of [Aerindor](#/gallery/worlds?card=w-aerindor)',
-    '- [Kai](#/gallery/characters?card=c-kai-es) and [Kai](#/gallery/characters?card=c-kai-en), likely one character in two languages',
-    '- [Theron Mistwood](#/gallery/characters?card=c-theron) and [Elara Frostveil](#/gallery/characters?card=c-elara), your wizards',
-    '- [Dan](#/gallery/personas?card=p-dan), your default persona, carries the [Tide lantern](#/gallery/items?card=i-lantern)',
-    '- [A grand gathering of wizards…](#/gallery/adventures?card=a-conclave) uses [Aetheric Resonance — Hard Magic System](#/lorebook?lorebook=l-resonance)',
-    '- An older link: [Kai (old draft)](#/gallery/characters?card=c-kai-old)',
+    '- [Lyra Brisaveloz](#/library?card_type=character&character_role=character&reveal=character%3Ac-lyra), a scout from the floating forests of [Aerindor](#/library?card_type=world&reveal=world%3Aw-aerindor)',
+    '- [Kai](#/library?card_type=character&character_role=character&reveal=character%3Ac-kai-es) and [Kai](#/library?card_type=character&character_role=character&reveal=character%3Ac-kai-en), likely one character in two languages',
+    '- [Theron Mistwood](#/library?card_type=character&character_role=character&reveal=character%3Ac-theron) and [Elara Frostveil](#/library?card_type=character&character_role=character&reveal=character%3Ac-elara), your wizards',
+    '- [Dan](#/library?card_type=character&character_role=persona&reveal=character%3Ap-dan), your default persona, carries the [Tide lantern](#/library?card_type=item&reveal=item%3Ai-lantern)',
+    '- [A grand gathering of wizards…](#/library?card_type=adventure_template&reveal=adventure_template%3Aa-conclave) uses [Aetheric Resonance — Hard Magic System](#/lorebook?lorebook=l-resonance)',
+    '- A card that is gone: [Kai (old draft)](#/library?card_type=character&character_role=character&reveal=character%3Ac-kai-old)',
 ].join('\n')

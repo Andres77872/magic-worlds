@@ -1,6 +1,6 @@
 /**
  * Whether an item belongs to a workspace other than the selected one, and that
- * workspace's name (Workspace R1, document 08 "Lifecycle and origin
+ * workspace's name (Workspace R1, docs/workspaces.md "Lifecycle and origin
  * interactions"). Reads the context directly so account-wide surfaces also
  * render outside a WorkspaceProvider (stories, public shells), where nothing is
  * ever foreign.

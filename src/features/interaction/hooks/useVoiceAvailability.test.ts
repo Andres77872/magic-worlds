@@ -53,11 +53,6 @@ describe('useVoiceAvailability', () => {
         expect(result.current.narration_available).toBe(false)
     })
 
-    it('fails open with the voice-v2 consent version', () => {
-        expect(FAIL_OPEN_VOICE_AVAILABILITY).toEqual({ ...FAIL_OPEN_VOICE_STATUS, consentVersion: 'voice-v2' })
-        expect(FAIL_OPEN_VOICE_AVAILABILITY).not.toHaveProperty('providerRoute')
-    })
-
     it('always reports the voice-v2 consent version (I-68)', async () => {
         const api = { getVoiceCapabilities: vi.fn(async () => toVoiceCapabilities(BFF_R0_BODY)!) }
         const { result } = renderHook(() => useVoiceAvailability(api, true))

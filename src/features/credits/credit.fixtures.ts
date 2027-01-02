@@ -20,7 +20,9 @@ export function creditFixture(): CreditBalance {
             'openai/gpt-image-2.5/flare/text-to-image': { scene: 1, reference_scene: 2, portrait: 3, square: 3, landscape: 3 },
             'openai/gpt-image-2.6/sunburst/text-to-image': { scene: 3, reference_scene: 4, portrait: 5, square: 5, landscape: 4 },
         },
-        narration: { 'drama-3': { unit: 'utf8_bytes', micros_per_unit: 10 } }, songs: { lyria_4: { credits: 14, seconds: 120 } },
+        narration: { 'drama-3': { unit: 'utf8_bytes', micros_per_unit: 10 } }, songs: {
+            ace_step: { credits: 6, seconds: 60 }, lyria_4: { credits: 14, seconds: 60 }, choir_1: { credits: 8, seconds: 60 },
+        },
         packs: [500, 1000, 2500, 5000], free_previews: 3, audio_ms_per_credit: 10000, micros_per_credit: 7500,
     }
     const wallet = {

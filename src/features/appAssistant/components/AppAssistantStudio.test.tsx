@@ -5,9 +5,10 @@ import { apiService } from '@/infrastructure/api'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture } from '@/features/credits/credit.fixtures'
 import { grid } from '@/features/charaStudio/studioModel'
-import { gptProfile, rootList } from '@/features/imageProfiles/imageProfileFixtures'
+import { gptProfile, imageList } from '@/features/imageProfiles/imageProfileFixtures'
 import { imageModels } from '@/shared/ai/imageModels'
-import { referenceQuote } from '@/test/fixtures/characterVisual'
+import { mediaQuote } from '@/test/fixtures/mediaQuote'
+import { acceptImageReview } from '@/test-utils/generateImage'
 import type { Character, StudioProposal } from '@/shared'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, OTHER_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
 import AppAssistantStudio from './AppAssistantStudio'
@@ -37,13 +38,10 @@ function open(request: StudioProposal) {
     balance.prices.images[gptProfile.model_id].reference_prices = {
         scene: [2,3,4], '3:4': [4,5,6], '1:1': [4,5,6], '16:9': [4,5,6],
     }
-    const model = { ...gptProfile, supports_image_edit: true }
-    const snapshot = { ...imageModels.getSnapshot(), status: 'ready' as const,
-        list: { ...rootList, items: [model], effective_default_profile_id: model.profile_id } }
+    const snapshot = { ...imageModels.getSnapshot(), status: 'ready' as const, list: imageList([gptProfile], { system: gptProfile.profile_id }) }
     vi.spyOn(imageModels, 'getSnapshot').mockReturnValue(snapshot)
     vi.spyOn(apiService, 'getImageProfiles').mockResolvedValue(snapshot.list)
-    const quote = vi.spyOn(apiService, 'quoteMedia').mockImplementation(async req =>
-        ({ ...referenceQuote(req.activity === 'card_image_generation' && req.reference_count ? 4 : 3), operation: req.activity }))
+    const quote = vi.spyOn(apiService, 'quoteMedia').mockImplementation(async request => mediaQuote(request, balance))
     const generate = vi.spyOn(apiService, 'generateCardPortrait').mockResolvedValue({
         job_id: 'job', status_url: '', result_url: '', status: 'completed',
         assets: [{ asset_id: 'proposal', url: '/images/assets/proposal', content_type: 'image/png' }],
@@ -80,6 +78,7 @@ describe('General assistant visual actions', () => {
         await waitFor(() => expect(button(/Try change/)).toBeEnabled())
         expect(generate).not.toHaveBeenCalled()
         fireEvent.click(button(/Try change/))
+        await acceptImageReview()
         await screen.findByRole('slider', { name: 'Compare' })
         expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             card_id: persona.id, name: 'Mara at sea', description: 'Blue coat.', extra_direction: suggestion.instruction,
@@ -152,6 +151,7 @@ describe('General assistant visual actions', () => {
         fireEvent.click(identity.getByRole('button', { name: 'Apply' }))
         await waitFor(() => expect(button(/Create image/)).toBeEnabled())
         fireEvent.click(button(/Create image/))
+        await acceptImageReview()
         fireEvent.click(await screen.findByRole('button', { name: 'Save to sheet' }))
         const commit = await screen.findByRole('button', { name: 'Save character' })
         expect(create).not.toHaveBeenCalled()

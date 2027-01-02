@@ -21,6 +21,7 @@ import { apiService } from '@/infrastructure/api'
 import type { LlmSelection } from '@/shared/types/llm.types'
 import type { Character, StoredCharacterVoice } from '@/shared'
 import { parseStoredVoice } from '@/shared/voice'
+import { speechLabel } from '@/shared/voice/speechAdapters'
 import type { VoiceCallLimits, VoiceCallState, VoiceEndReason } from '@/shared/types/voice.types'
 import { isCallsFeatureEnabled, isVoicesFeatureEnabled } from '@/shared/featureFlags'
 import { useWorkspaceReadOnly } from '@/shared/hooks/useWorkspaceReadOnly'
@@ -33,6 +34,7 @@ import { readSafeguards } from '@/shared/voice/voiceCapabilities'
 import { stripSpeechMarkupV1 } from '@/shared/voice/speechMarkup'
 import { VoiceConsentModal, type VoiceConsentStep } from '@/features/interaction/components/VoiceConsentModal'
 import { VoicePickerBody } from '@/features/voices/components/VoicePicker'
+import { sameVoiceSettings, voiceFromPreset } from '@/features/voices/voiceFromPreset'
 import { callStartBlocked, callVoiceVerdict } from '@/features/voices/voiceUsable'
 import { useVoiceContext, type VoiceScope } from '@/shared/voice/voiceStore'
 import { useSessionWorkspace } from '@/features/interaction/hooks/useSessionWorkspace'
@@ -84,7 +86,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const pickKey = `${userHash ?? ''}|${characterId ?? ''}`
     const [pickState, setPickState] = useState(() => ({ key: pickKey, voice: readCallVoicePick(userHash, characterId) }))
     if (pickState.key !== pickKey) setPickState({ key: pickKey, voice: readCallVoicePick(userHash, characterId) })
-    const callVoice = pickState.key === pickKey ? pickState.voice : null
+    const remembered = pickState.key === pickKey ? pickState.voice : null
     const pickCallVoice = (voice: StoredCharacterVoice | null) => {
         setPickState({ key: pickKey, voice })
         saveCallVoicePick(userHash, characterId, voice)
@@ -107,17 +109,27 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     const voiceActive = voiceEnabled && isAuthenticated
     const generalAvailability = useVoiceAvailability(apiService, voiceActive)
     const fishAvailability = useVoiceAvailability(apiService, voiceActive, 0, 'fish_audio')
+    const chatId = Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null
+    const callScope = useMemo<VoiceScope>(() => ({ callSessionId: chatId, workspaceId: workspaceId ?? null }), [chatId, workspaceId])
+    // Studio opens in a second tab. Follow edits to the personal pick, including on redial,
+    // without changing the chat snapshot, an unlinked catalog pick or an admin preset.
+    const linked = !!remembered?.preset_id
+    const voiceContext = useVoiceContext({
+        enabled: voiceActive && (consentOpen || linked), refreshOnReturn: linked, scope: callScope,
+        keys: [remembered?.voice_key ?? characterVoice?.voice_key],
+    })
+    const savedPick = linked ? voiceContext.saved.find(row => row.preset_id === remembered.preset_id
+        && !row.is_global && row.provider === remembered.provider && row.voice_key === remembered.voice_key) : null
+    const callVoice = savedPick ? voiceFromPreset(savedPick) : remembered
     const usedVoice = callVoice ?? characterVoice
     const fishCall = usedVoice?.provider === 'fish_audio'
     const availability = fishCall ? fishAvailability : generalAvailability
     // Whether the voice can start a call is the server's answer, read with the chat the call
     // would start in (`usable.call`, the check `voice_start` runs). Until it arrives, and for
     // a chat with no voice of its own, the provider's call surface decides (fail closed).
-    const chatId = Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null
-    const callScope = useMemo<VoiceScope>(() => ({ callSessionId: chatId, workspaceId: workspaceId ?? null }), [chatId, workspaceId])
-    const voiceContext = useVoiceContext({ enabled: voiceActive && consentOpen, scope: callScope, keys: [usedVoice?.voice_key] })
-    const usable = callVoiceVerdict(usedVoice, voiceContext.saved, voiceContext.voice(usedVoice?.voice_key))
-    const checkingVoice = !!(usedVoice && chatId && consentOpen && (voiceContext.reading || voiceContext.status === 'idle'))
+    const usable = savedPick?.usable ?? callVoiceVerdict(usedVoice, voiceContext.saved, voiceContext.voice(usedVoice?.voice_key))
+    const checkingVoice = !!((linked || (usedVoice && chatId && consentOpen)) && (voiceContext.reading || voiceContext.status === 'idle'))
+    const pickReadFailed = linked && !checkingVoice && voiceContext.failed
     const callUsable = usable?.call
     const voiceUnavailable = callStartBlocked(usable, callVoice !== null)
         ?? (fishCall && generalAvailability.calls_available && !fishAvailability.calls_available)
@@ -161,6 +173,11 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
 
     // R1-FE-05 voice note: a call voice or a replaced voice.
     const voiceNote = callVoiceNote(controller.effectiveVoice, controller.originalVoiceName, controller.substitutionReason, controller.replacedVoiceName)
+    // The server resolves defaults and substitutions. Never imply that the setup choice was heard.
+    const confirmedVoice = controller.effectiveVoice
+    const voiceDetails = confirmedVoice && (!voiceNote || voiceNote.name)
+        ? [voiceNote ? null : confirmedVoice.display_name, speechLabel(confirmedVoice.provider_route, controller.ttsModelId)].filter(Boolean).join(' · ')
+        : null
     const { api: sessionApi } = useSessionWorkspace(workspaceId)
     const { refreshCharacterChatVoice } = useData()
 
@@ -189,7 +206,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
     // Runs from the click itself: startCall unlocks audio playback synchronously
     // before its first await (iOS only allows that inside a user gesture).
     const acceptConsent = async () => {
-        if (isAccepting || startBlocked || checkingVoice || voiceUnavailable || modelUnassigned) return
+        if (isAccepting || startBlocked || checkingVoice || pickReadFailed || voiceUnavailable || modelUnassigned) return
         setIsAccepting(true)
         try {
             const budget = consentOpen && credits.budget
@@ -248,6 +265,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             onPick={pickCallVoice}
             onChooseVoice={() => setChoosingVoice(true)}
             voiceUnavailable={voiceUnavailable}
+            onRetryVoice={pickReadFailed ? voiceContext.reload : undefined}
             voiceStatus={checkingVoice ? 'checkingCall' : usedVoice && !callUsable ? 'checkOnUse' : undefined}
             playsAs={playsAs}
             disabled={isAccepting}
@@ -273,7 +291,8 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
                     // The character's own voice is not a pick: the call goes back to following the chat. A saved
                     // voice on the same voice is one (its settings are not the chat's), as is the plain voice under
                     // the chat's saved voice.
-                    const own = selected.voice_key === characterVoice?.voice_key && (selected.preset_id ?? null) === (characterVoice?.preset_id ?? null)
+                    const own = characterVoice && (selected.preset_id ?? null) === (characterVoice.preset_id ?? null)
+                        && sameVoiceSettings(selected, characterVoice)
                     pickCallVoice(own ? null : selected)
                     setChoosingVoice(false)
                 }}
@@ -286,7 +305,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             consentVersion={availability.consentVersion}
             setup={<>{setup}{credits.field}</>}
             setupStep={voiceStep}
-            setupBlocked={checkingVoice || voiceUnavailable || modelUnassigned}
+            setupBlocked={checkingVoice || pickReadFailed || voiceUnavailable || modelUnassigned}
             onOpenSetup={() => {
                 setSetupReopened(true)
                 // "Call settings" opens on the setup, never on a voice step left open when the dialog last closed.
@@ -312,7 +331,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             consentOpen={consentOpen && !startBlocked}
             isAccepting={isAccepting}
             onAcceptConsent={acceptConsent}
-            onCallAgain={acceptConsent}
+            onCallAgain={pickReadFailed || voiceUnavailable ? undefined : acceptConsent}
             onResumePlayback={() => void controller.resumePlayback()}
             onDismissError={controller.dismissError}
             onDeclineConsent={() => {
@@ -328,6 +347,7 @@ export function CallScreen({ character, sessionId, workspaceId, ensureSession, o
             onSwitchToText={() => void leave()}
             breakNudgeMinutes={readSafeguards(voiceCapabilities).break_nudge_minutes}
             voiceNote={voiceNote}
+            voiceDetails={voiceDetails}
             onRefreshVoice={refreshVoice}
             audioUnsupported={controller.audioUnsupported}
         />
@@ -385,6 +405,7 @@ export interface CallScreenViewProps {
     breakNudgeMinutes?: number | null
     /** R1: the call speaks with a call voice or a replaced voice. */
     voiceNote?: CallVoiceNoteValue | null
+    voiceDetails?: string | null
     /** R1: refresh the chat's voice from the card (offered on the end panel for a replaced voice). */
     onRefreshVoice?: () => Promise<unknown>
     /** R1: the current reply's audio could not play; it shows as text. */
@@ -428,6 +449,7 @@ export function CallScreenView({
     onSwitchToText,
     breakNudgeMinutes = null,
     voiceNote = null,
+    voiceDetails = null,
     onRefreshVoice,
     audioUnsupported = false,
 }: CallScreenViewProps) {
@@ -554,6 +576,7 @@ export function CallScreenView({
                                 {t('call.screen.aiVoice')}
                             </Badge>
                             {voiceNote && <CallVoiceNote note={voiceNote} />}
+                            {voiceDetails && <p className="break-words text-sm text-parchment-200" data-testid="call-confirmed-voice">{voiceDetails}</p>}
                             {limits?.credit_usage && <p className="text-label text-parchment-100" aria-live="polite">
                                 {t('accountCredits.callUsage', { seconds: limits.credit_usage.billable_ms / 1000 })}
                             </p>}
@@ -666,7 +689,7 @@ export function CallScreenView({
                         )}
                         <div className="flex flex-wrap items-center justify-center gap-2">
                             {onCallAgain && canRedial && !setupError && (
-                                <Button variant="primary" size="sm" iconLeft={<Icon icon={Phone} size={15} />} onClick={onCallAgain} disabled={isAccepting}>
+                                <Button variant="primary" size="sm" iconLeft={<Icon icon={Phone} size={15} />} onClick={onCallAgain} disabled={isAccepting || setupBlocked}>
                                     {t('call.screen.callAgain')}
                                 </Button>
                             )}

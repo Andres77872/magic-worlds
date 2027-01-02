@@ -166,7 +166,7 @@ export function useAdventureChatSocket(
         }
         const choice = turn.image
         if (choice) socket.sendChat(turn.content, turn.requestId, turn.existingUserMessageId, llm, () => {
-            if (choice.generate && choice.offering_revision && (!capabilitiesRef.current?.chat_images || capabilitiesRef.current.image_selection_version !== 2)) {
+            if (choice.generate && choice.offering_revision && !capabilitiesRef.current?.chat_images) {
                 handlersRef.current.onImageOmitted?.()
                 return { generate: false }
             }
@@ -444,7 +444,7 @@ export function useAdventureChatSocket(
 function readCapabilities(value: unknown): ChatSocketCapabilities | null {
     if (!value || typeof value !== 'object') return null
     const raw = value as Record<string, unknown>
-    return { chat_images: raw.chat_images === true, ...(raw.image_selection_version === 2 && { image_selection_version: 2 }) }
+    return { chat_images: raw.chat_images === true }
 }
 
 /** The stored copy of a choice: only the known fields, never a key. */

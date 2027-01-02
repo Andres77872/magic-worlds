@@ -26,7 +26,7 @@ vi.mock('@/infrastructure/api', async importOriginal => ({
 
 beforeEach(() => {
     vi.clearAllMocks(); mocks.root = false; mocks.authenticated = true
-    mocks.connections.mockRejectedValue(new Error('Unsupported on an older server'))
+    mocks.connections.mockRejectedValue(new Error('offline'))
     mocks.catalog.mockResolvedValue(imageCatalog)
     mocks.inventory.mockResolvedValue(operatorCatalog)
     mocks.review.mockResolvedValue({ ...publication, action: 'create', before: [], after: [cardOffer] })
@@ -67,7 +67,7 @@ it('shows the status of each operation even if the image engine is down', async 
     expect(mocks.connections).toHaveBeenCalledOnce()
 })
 
-it('keeps the console usable with the legacy catalog and reports missing connections', async () => {
+it('keeps the console usable when the connections cannot be read', async () => {
     mocks.root = true
     mocks.globalDefault.mockResolvedValue({ ...rootList, system_default_profile_id: gptProfile.profile_id })
     render(<AdminImageProfilesPage />)
@@ -88,7 +88,7 @@ it('does not offer an unavailable profile as the app default', async () => {
     // Gemini runs on OpenRouter, which has no app key here.
     const unavailable = await screen.findByRole('option', { name: /Gemini Flash Image/ })
     expect(unavailable).toHaveAttribute('aria-disabled', 'true')
-    expect(unavailable).toHaveTextContent('Unavailable')
+    expect(unavailable).toHaveTextContent('The provider is unavailable')
     expect(screen.getByRole('option', { name: /GPT Image 2.5 Flare/ })).not.toHaveAttribute('aria-disabled')
     fireEvent.click(unavailable)
     expect(mocks.globalDefault).not.toHaveBeenCalled()

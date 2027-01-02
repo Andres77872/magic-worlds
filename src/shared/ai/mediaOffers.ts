@@ -26,32 +26,30 @@ type ImageUse = 'image_generation' | 'card_image_generation'
 export function builtinImageChoice(profile: ImageProfile, use: ImageUse, state: SelectionStatus & {
     pick?: string | null; origin?: string
 } = {}) {
-    if (profile.scope !== 'system' || profile.credential_mode !== 'platform') return null
-    const decision = profile.offer?.uses[use]
-    const legacy = use !== 'image_generation' || profile.provider === 'fal'
+    if (profile.scope !== 'system' || profile.credential_mode !== 'platform' || !profile.offer) return null
+    const decision = profile.offer.uses[use]
     const active = profile.status === 'active' && profile.available
     return builtinSelection({
         ...state, use, reference: { kind: 'image', profileId: profile.profile_id, version: profile.row_version },
-        pick: state.pick, origin: state.origin ?? null, offer: profile.offer, provider: profile.provider,
-        selectable: active && (decision?.selectable ?? legacy), executable: active && (decision?.executable ?? legacy),
-        problem: decision?.reason ?? (!active ? 'model_unavailable' : !decision && !legacy ? 'unsupported_use' : null),
+        pick: state.pick, origin: state.origin ?? null, offer: profile.offer,
+        selectable: active && decision.selectable, executable: active && decision.executable,
+        problem: decision.reason ?? (active ? null : 'model_unavailable'),
     })
 }
 
 export function canUseImage(profile: ImageProfile, use: ImageUse) {
     if (profile.scope === 'system') return builtinImageChoice(profile, use)?.executable === true
-    return !profile.offer && profile.available && profile.status === 'active'
+    return profile.available && profile.status === 'active'
         && (use !== 'image_generation' || profile.provider === 'fal')
 }
 
 type ImageInputUse = 'scene_reference' | 'card_reference' | 'image_edit' | 'markup'
 
-/** Null means the catalog explicitly offers text only. Only earlier catalogs
- * and personal profiles lack the inputs field and need the old contract. */
+/** An app profile publishes what its offer accepts; null inputs mean text only. A personal profile
+ * has no offer: its own flags say what the model takes, and only fal takes images. */
 export function canUseInputs(profile: ImageProfile | undefined, use: ImageInputUse): boolean {
     if (!profile) return false
-    const inputs = profile.offer?.inputs
-    if (inputs !== undefined) return !!inputs?.[use].executable && profile.scope === 'system'
+    if (profile.scope === 'system') return !!profile.offer?.inputs?.[use].executable
         && profile.credential_mode === 'platform' && profile.status === 'active' && profile.available
     if (profile.provider !== 'fal') return false
     if (use === 'markup') return !!profile.supports_markup
@@ -62,10 +60,10 @@ export function canUseInputs(profile: ImageProfile | undefined, use: ImageInputU
 export function musicTariff(model: ThemeSongModel | undefined, balance: CreditBalance | null) {
     if (!model || !balance) return undefined
     const price = balance.prices.songs[model.alias]
-    return price?.credits && (!model.offer || price.seconds === model.offer.duration_seconds) ? price : undefined
+    return price?.credits && price.seconds === model.offer.duration_seconds ? price : undefined
 }
 
 export function musicProblem(model: ThemeSongModel | undefined, balance?: CreditBalance | null) {
-    return model?.offer?.uses.theme_song_generation.reason ?? model?.unavailable_reason
+    return model?.offer.uses.theme_song_generation.reason
         ?? (balance && model && !musicTariff(model, balance) ? 'tariff_unavailable' : undefined)
 }

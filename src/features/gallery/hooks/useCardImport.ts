@@ -50,7 +50,7 @@ export interface CardImportOptions {
  * Community, the Library import dialog and the shared-link page so all
  * three behave identically: auth-guard, warn+confirm on re-import (server 409 /
  * `already_imported`), force re-import, toasts, and a library refresh.
- * Workspace R1: imports land in an explicit destination workspace (document 15).
+ * Workspace R1: imports land in an explicit destination workspace (API guide workspaces.md).
  */
 export function useCardImport(options: CardImportOptions = {}) {
     const featureFlagGeneration = useFeatureFlags().generation

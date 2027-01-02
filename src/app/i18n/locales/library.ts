@@ -1,5 +1,5 @@
 /**
- * Workspace R1 Library and workspace UI copy (document 08). Registered in
+ * Workspace R1 Library and workspace UI copy (docs/workspaces.md). Registered in
  * en.ts/es.ts as `library` and `workspaceUi`; sentence case, no emoji.
  */
 export const libraryEn = {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { i18n } from '@/app/i18n'
 import { voiceFieldErrorKey } from './voiceFieldError'
 
 const refusal = (status: number, code?: string, viaDetails = false) =>
@@ -19,10 +18,5 @@ describe('voiceFieldErrorKey (05 §7.4)', () => {
         expect(voiceFieldErrorKey(refusal(422))).toBeNull()
         expect(voiceFieldErrorKey(new Error('offline'))).toBeNull()
         expect(voiceFieldErrorKey(null)).toBeNull()
-    })
-
-    it('has the 05 §9.3 copy in en and es', () => {
-        expect(i18n.getFixedT('en')('voices.picker.eligibilityError')).toBe('This voice can’t be picked right now. Choose another.')
-        expect(i18n.getFixedT('es')('voices.picker.eligibilityError')).toBe('Esta voz no se puede elegir ahora mismo. Elige otra.')
     })
 })

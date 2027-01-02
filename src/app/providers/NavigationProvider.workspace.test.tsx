@@ -306,19 +306,10 @@ describe('NavigationProvider card browsing routes', () => {
         navigation = null
     })
 
-    it('opens an old type link as the Library filtered to that type, in the open workspace', async () => {
-        openAt('#/gallery/worlds')
-        expect(screen.getByTestId('page')).toHaveTextContent('library')
-        await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&card_type=world`))
-        expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
-        expect(mocks.resolveContent).not.toHaveBeenCalled()
-        expect(mocks.commit).not.toHaveBeenCalled()
-    })
-
-    it('finds the workspace that owns an old unstamped card link before the Library may load', async () => {
+    it('finds the workspace that owns an unstamped card link before the Library may load', async () => {
         const owner = deferred<{ workspace_id: string }>()
         mocks.resolveContent.mockReturnValue(owner.promise)
-        openAt('#/gallery/characters?card=c99')
+        openAt('#/library?card_type=character&character_role=character&reveal=character%3Ac99')
 
         await waitFor(() => expect(mocks.resolveContent).toHaveBeenCalledWith({ kind: 'card', id: 'c99', card_type: 'character' }))
         // Until the owner is known the route is held: the router shows a spinner, not the open workspace's Library.
@@ -336,40 +327,40 @@ describe('NavigationProvider card browsing routes', () => {
 
     it('stays in the open workspace when it owns the linked card, or when the card is gone', async () => {
         mocks.resolveContent.mockResolvedValueOnce({ workspace_id: TEST_WORKSPACE_ID })
-        const first = openAt('#/gallery/characters?card=c99')
+        const first = openAt('#/library?card_type=character&character_role=character&reveal=character%3Ac99')
         await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&${LYRA}`))
         expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
         first.unmount()
 
         // Missing or not this account's: the Library reports it where the user already is.
         mocks.resolveContent.mockRejectedValueOnce(new Error('not found'))
-        openAt('#/gallery/characters?card=c99')
+        openAt('#/library?card_type=character&character_role=character&reveal=character%3Ac99')
         await waitFor(() => expect(window.location.hash).toBe(`#/library?workspace=${TEST_WORKSPACE_ID}&${LYRA}`))
         await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('ready'))
         expect(mocks.commit).not.toHaveBeenCalled()
     })
 
-    it('keeps the workspace an old link already named, without looking the card up', async () => {
-        openAt(`#/gallery/items?workspace=${OTHER_WORKSPACE_ID}&card=i1`)
+    it('keeps the workspace a link already named, without looking the card up', async () => {
+        openAt(`#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=item&reveal=item%3Ai1`)
         await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith(OTHER_WORKSPACE_ID))
         expect(window.location.hash).toBe(`#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=item&reveal=item%3Ai1`)
         expect(mocks.resolveContent).not.toHaveBeenCalled()
     })
 
-    it('shows the unavailable state for an old link into a workspace this account cannot open', async () => {
+    it('shows the unavailable state for a link into a workspace this account cannot open', async () => {
         const stranger = '9f8e7d6c-5b4a-4321-8fed-cba987654321'
         mocks.getWorkspace.mockRejectedValue(new ApiError(404, 'Workspace not found'))
-        openAt(`#/gallery/worlds?workspace=${stranger}&card=w1`)
+        openAt(`#/library?workspace=${stranger}&card_type=world&reveal=world%3Aw1`)
         await waitFor(() => expect(mocks.getWorkspace).toHaveBeenCalledWith(stranger))
         await waitFor(() => expect(screen.getByTestId('route-status')).toHaveTextContent('unavailable'))
         expect(mocks.commit).not.toHaveBeenCalled()
         expect(screen.getByTestId('workspace')).toHaveTextContent(TEST_WORKSPACE_ID)
-        // The link is kept as the Library route it names; nothing of the open workspace is shown for it.
+        // The link is kept; nothing of the open workspace is shown for it.
         expect(window.location.hash).toBe(`#/library?workspace=${stranger}&card_type=world&reveal=world%3Aw1`)
     })
 
-    it('opens an old public link in Community while the workspace handshake is still running', () => {
-        openAt('#/gallery/worlds?view=public&card=w1', undefined, true)
+    it('opens a public link in Community while the workspace handshake is still running', () => {
+        openAt('#/community?card_type=world&card=world%3Aw1', undefined, true)
         expect(screen.getByTestId('page')).toHaveTextContent('community')
         expect(window.location.hash).toBe('#/community?card_type=world&card=world%3Aw1')
         expect(screen.getByTestId('route-status')).toHaveTextContent('ready')
@@ -377,25 +368,9 @@ describe('NavigationProvider card browsing routes', () => {
         expect(mocks.getWorkspace).not.toHaveBeenCalled()
     })
 
-    it('never stamps a workspace on a public link, even one that carried it', () => {
-        openAt(`#/gallery/characters?workspace=${OTHER_WORKSPACE_ID}&view=public&mode=group-chat`)
-        // Public wins over the group mode, and public cards belong to no workspace.
-        expect(screen.getByTestId('page')).toHaveTextContent('community')
-        expect(window.location.hash).toBe('#/community?card_type=character&character_role=character')
-        expect(mocks.commit).not.toHaveBeenCalled()
-        expect(mocks.getWorkspace).not.toHaveBeenCalled()
-    })
-
-    it('opens the old group mode as the Chatroom chooser of the open workspace', async () => {
-        openAt('#/gallery/characters?mode=group-chat')
-        expect(screen.getByTestId('page')).toHaveTextContent('chatroom')
-        await waitFor(() => expect(window.location.hash).toBe(`#/chatroom?workspace=${TEST_WORKSPACE_ID}&mode=group-chat`))
-        expect(mocks.resolveContent).not.toHaveBeenCalled()
-    })
-
     it('does not look up a card the account cannot open', async () => {
         setTestFeatureFlags({ adventures: false })
-        openAt('#/gallery/adventures?card=t1')
+        openAt('#/library?card_type=adventure_template&reveal=adventure_template%3At1')
         // The route is named (so the router can show its gate) and nothing is asked of the server.
         expect(screen.getByTestId('page')).toHaveTextContent('library')
         expect(screen.getByTestId('hash')).toHaveTextContent('reveal=adventure_template%3At1')
@@ -431,9 +406,9 @@ describe('NavigationProvider card browsing routes', () => {
         expect(navigation!.previousPage).toBe('chatroom')
     })
 
-    it('keeps the source workspace and URL when the switch an old link needs is declined', async () => {
+    it('keeps the source workspace and URL when the switch a link needs is declined', async () => {
         openAt(MAIN_LIBRARY, 'cancel')
-        await follow(`#/gallery/characters?workspace=${OTHER_WORKSPACE_ID}&card=c99`)
+        await follow(`#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=character&character_role=character&reveal=character%3Ac99`)
 
         await waitFor(() => expect(window.location.hash).toBe(MAIN_LIBRARY))
         expect(mocks.commit).not.toHaveBeenCalled()
@@ -442,9 +417,9 @@ describe('NavigationProvider card browsing routes', () => {
         expect(screen.getByTestId('hash')).toHaveTextContent(MAIN_LIBRARY)
     })
 
-    it('rewrites an old link in place, so Back and Forward never land on the retired hash', async () => {
+    it('stamps a followed link in place, so Back and Forward return to it', async () => {
         openAt(MAIN_LIBRARY)
-        await follow('#/gallery/characters?mode=group-chat')
+        await follow('#/chatroom?mode=group-chat')
         const chooser = `#/chatroom?workspace=${TEST_WORKSPACE_ID}&mode=group-chat`
         await waitFor(() => expect(window.location.hash).toBe(chooser))
         expect(screen.getByTestId('page')).toHaveTextContent('chatroom')

@@ -27,6 +27,7 @@ import {
 } from '@/shared/hooks/testing/workspaceTestUtils'
 import { toVoiceCapabilities } from '@/shared/voice/voiceCapabilities'
 import { gptProfile, kreaProfile, rootList } from '@/features/imageProfiles/imageProfileFixtures'
+import { mediaQuote } from '@/test/fixtures/mediaQuote'
 import { InteractionCenterPanel } from './InteractionCenterPanel'
 import { SessionPersonaError } from '@/utils/characterRoles'
 
@@ -131,6 +132,7 @@ describe('InteractionCenterPanel message deletion', () => {
         vi.spyOn(apiService, 'getVoiceCapabilities').mockRejectedValue(new Error('offline'))
         // The composer's image control lists the image profiles.
         vi.spyOn(apiService, 'getImageProfiles').mockResolvedValue(rootList)
+        vi.spyOn(apiService, 'quoteMedia').mockImplementation(async request => mediaQuote(request))
         // The models a chat keeps for itself live in a store shared by the tab: each test starts with none.
         chatModels.clear()
         vi.spyOn(apiService, 'setChatImageSelection').mockImplementation(async (_basePath, _sessionId, profileId) => ({ llm_profile_id: null, image_profile_id: profileId }))
@@ -1135,10 +1137,11 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Regenerate image' }))
         expect(generate).not.toHaveBeenCalled()
         const review = screen.getByRole('dialog', { name: 'Scene image' })
+        await waitFor(() => expect(within(review).getByRole('button', { name: 'Regenerate' })).toBeEnabled())
         fireEvent.click(within(review).getByRole('button', { name: 'Regenerate' }))
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 103,
             { image_profile_id: kreaProfile.profile_id, source_job_id: 'img-1' },
-            { profileVersion: 3, maxCredits: 2, requestId: expect.any(String) }))
+            { profileVersion: 3, maxCredits: 2, offeringRevision: kreaProfile.offer!.offering_revision, referenceCount: 0, requestId: expect.any(String) }))
         expect(await screen.findByText('Image 2 of 2')).toBeInTheDocument()
         expect(screen.getByText('Image queued…')).toBeInTheDocument()
 
@@ -1210,7 +1213,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByLabelText('Send message'))
 
         await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Look around', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 }))
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, offering_revision: gptProfile.offer!.offering_revision, max_credits: 1 }))
         // The model is this chat's own: stored with the chat on the server, not in this browser.
         expect(apiService.setChatImageSelection).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 7, gptProfile.profile_id)
         expect(localStorage.getItem('mw:chat-image:adventure:7')).toBeNull()
@@ -1227,7 +1230,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Look around' } })
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledWith('Look around', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 }))
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, offering_revision: gptProfile.offer!.offering_revision, max_credits: 1 }))
         expect(apiService.setChatImageSelection).not.toHaveBeenCalled()
     })
 
@@ -1263,7 +1266,7 @@ describe('InteractionCenterPanel message deletion', () => {
 
         expect(apiService.setChatImageSelection).toHaveBeenCalledExactlyOnceWith('adventure-sessions', 19, gptProfile.profile_id)
         expect(sendChat).toHaveBeenCalledExactlyOnceWith('Hello Lyra', expect.any(String), undefined, undefined, false,
-            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, max_credits: 1 })
+            { generate: true, image_profile_id: gptProfile.profile_id, profile_version: 1, offering_revision: gptProfile.offer!.offering_revision, max_credits: 1 })
         expect(screen.getByRole('button', { name: /^Scene image model: GPT Image 2.5 Flare/ })).toBeInTheDocument()
     })
 
@@ -1416,7 +1419,8 @@ describe('InteractionCenterPanel message deletion', () => {
         function Harness() {
             const [turns, setTurns] = useState<TurnEntry[]>([])
             return <InteractionCenterPanel sessionId={7} turns={turns} setTurns={setTurns} config={config} visual={visual}
-                initialScene={{ selection: visual, subjects, maximum: 3, profileId: gptProfile.profile_id, profileVersion: 1 }} />
+                initialScene={{ selection: visual, subjects, maximum: 3, profileId: gptProfile.profile_id, profileVersion: 1,
+                    offeringRevision: gptProfile.offer!.offering_revision }} />
         }
         render(<WorkspaceTestProvider state={workspace}><Harness /></WorkspaceTestProvider>)
         await screen.findByText(/References are used only for characters confirmed in the scene/)
@@ -1424,7 +1428,7 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.click(screen.getByLabelText('Send message'))
         await waitFor(() => expect(sendChat).toHaveBeenCalledOnce())
         expect(sendChat.mock.calls[0][5]).toEqual({ generate: true, image_profile_id: gptProfile.profile_id,
-            profile_version: 1, max_credits: 3, subjects: [{ card_id: 'mara', revision: 5 }], reference_limit: 2 })
+            profile_version: 1, offering_revision: gptProfile.offer!.offering_revision, max_credits: 3, subjects: [{ card_id: 'mara', revision: 5 }], reference_limit: 2 })
         expect(screen.queryByRole('button', { name: /Next scene/ })).not.toBeInTheDocument()
         const calls = hookMocks.useAdventureChatSocket.mock.calls
         const handlers = calls[calls.length - 1][1]
@@ -1455,10 +1459,11 @@ describe('InteractionCenterPanel message deletion', () => {
         expect(generate).not.toHaveBeenCalled()
         open()
         const reopened = screen.getByRole('dialog', { name: 'Scene image' })
+        await waitFor(() => expect(within(reopened).getByRole('button', { name: 'Regenerate' })).toBeEnabled())
         fireEvent.click(within(reopened).getByRole('button', { name: 'Regenerate' }))
         expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
             { source_job_id: 'blue', image_profile_id: kreaProfile.profile_id },
-            { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) })
+            { maxCredits: 2, profileVersion: 3, offeringRevision: kreaProfile.offer!.offering_revision, referenceCount: 0, requestId: expect.any(String) })
     })
 
     it('opens a manual scene for a saved character greeting without calling the provider until confirmation', async () => {
@@ -1474,10 +1479,11 @@ describe('InteractionCenterPanel message deletion', () => {
         const submit = within(dialog).getByRole('button', { name: 'Create scene image' })
         expect(submit).toBeDisabled()
         fireEvent.change(within(dialog).getByRole('textbox', { name: 'Scene prompt' }), { target: { value: 'Mara in the harbor.' } })
+        await waitFor(() => expect(submit).toBeEnabled())
         fireEvent.click(submit)
         await waitFor(() => expect(generate).toHaveBeenCalledExactlyOnceWith('character-chats', 7, 101,
             { prompt: 'Mara in the harbor.', image_profile_id: kreaProfile.profile_id },
-            { maxCredits: 2, profileVersion: 3, requestId: expect.any(String) }))
+            { maxCredits: 2, profileVersion: 3, offeringRevision: kreaProfile.offer!.offering_revision, referenceCount: 0, requestId: expect.any(String) }))
     })
 
     it('opens an image\'s prompt and model, and regenerates an edited prompt on another model', async () => {
@@ -1502,11 +1508,12 @@ describe('InteractionCenterPanel message deletion', () => {
         fireEvent.change(prompt, { target: { value: 'The door bursts into splinters.' } })
         fireEvent.click(within(dialog).getByRole('button', { name: /^Model: Krea/ }))
         fireEvent.click(await screen.findByRole('option', { name: /GPT Image 2.5 Flare/ }))
+        await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Regenerate' })).toBeEnabled())
         fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
 
         await waitFor(() => expect(generate).toHaveBeenCalledWith('adventure-sessions', 7, 101,
             { prompt: 'The door bursts into splinters.', image_profile_id: gptProfile.profile_id, source_job_id: 'img-1' },
-            { maxCredits: 1, profileVersion: 1, requestId: expect.any(String) }))
+            { maxCredits: 1, profileVersion: 1, offeringRevision: gptProfile.offer!.offering_revision, referenceCount: 0, requestId: expect.any(String) }))
         expect(screen.queryByRole('dialog', { name: 'Scene image' })).toBeNull()
         expect(await screen.findByText('Image 2 of 2')).toBeInTheDocument()
     })

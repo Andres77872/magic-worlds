@@ -14,6 +14,13 @@ const POLYGLOT: CatalogVoice = listVoice({
 })
 
 describe('voiceSample', () => {
+    it('does not play the Gabriel S3 Pro catalog sample for a Drama 3 pick', () => {
+        const sample = { ...IDRIS_SPANISH.languages[0], sample_model_id: 's3-pro' as const }
+        const fish = listVoice({ provider: 'fish_audio', languages: [sample], primary_language: 'es' })
+        expect(voiceSample(fish, 'es', 'drama-3')).toBeNull()
+        expect(voiceSample(fish, 'es', 's3-pro')).toEqual({ url: sample.sample_url, language: 'es' })
+    })
+
     it('plays the wanted language, else the primary, else the first sample', () => {
         expect(voiceSample(ELDRIN, 'es-MX')).toEqual({ url: sampleUrl(LIST_KEYS.eldrin, 'es'), language: 'es' })
         expect(voiceSample(ELDRIN, 'de')).toEqual({ url: sampleUrl(LIST_KEYS.eldrin, 'en'), language: 'en' })

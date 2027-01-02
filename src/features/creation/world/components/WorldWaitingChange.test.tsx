@@ -36,7 +36,7 @@ vi.mock('@/infrastructure/api', () => ({
         listCardVersions: vi.fn().mockResolvedValue({ items: [] }),
         listThemeSongs: vi.fn().mockResolvedValue({ items: [] }),
         getThemeSongModels: vi.fn(async () => (await import('@/features/musicModels/musicModelFixtures')).musicModelList),
-        getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+        getImageProfiles: vi.fn(async () => (await import('@/features/imageProfiles/imageProfileFixtures')).appList),
     },
 }))
 

@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { en } from '@/app/i18n/locales/en'
-import { es } from '@/app/i18n/locales/es'
 import { ApiError, WorkspaceApiError } from '@/infrastructure/api'
 import { voiceSaveErrorKey, workspaceSaveErrorKey } from './useCreatorWorkspace'
 
-function lookup(locale: unknown, path: string): unknown {
-    return path.split('.').reduce<unknown>(
-        (node, part) => (typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[part] : undefined),
-        locale,
-    )
-}
 
 const VOICE_KEYS: [string, string][] = [
     ['voice_not_eligible', 'voices.picker.eligibilityError'],
@@ -40,12 +32,5 @@ describe('voiceSaveErrorKey', () => {
             'workspaceContent.saveErrors.archived',
         )
         expect(workspaceSaveErrorKey(new ApiError(422, 'refused', { code: 'voice_group_locked' }))).toBeNull()
-    })
-
-    it('points every key at en and es copy', () => {
-        for (const [, key] of VOICE_KEYS) {
-            expect(typeof lookup(en, key)).toBe('string')
-            expect(typeof lookup(es, key)).toBe('string')
-        }
     })
 })

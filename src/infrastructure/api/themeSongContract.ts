@@ -71,10 +71,9 @@ export function verifyUserThemeSongList(value: unknown): value is UserThemeSongL
     return record(value) && fields(value, ['items', 'limit', 'offset'], ['next_offset']) && list(value)
 }
 
-function musicModel(value: unknown, v2: boolean): boolean {
-    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental',
-        ...(v2 ? ['offer'] : [])], ['unavailable_reason'])
-        && (!v2 || validMusicOffer(value.offer, value.unavailable_reason))
+function musicModel(value: unknown): boolean {
+    return record(value) && fields(value, ['alias', 'name', 'description', 'supports_instrumental', 'offer'], ['unavailable_reason'])
+        && validMusicOffer(value.offer, value.unavailable_reason)
         && (value.unavailable_reason === undefined || value.unavailable_reason === 'provider_unavailable'
             || value.unavailable_reason === 'duration_unsupported')
         && identity(value.alias) && prose(value.name) && prose(value.description) && typeof value.supports_instrumental === 'boolean'
@@ -82,12 +81,11 @@ function musicModel(value: unknown, v2: boolean): boolean {
 
 /** `GET /theme-songs/models`: at least one model, each alias once, and the default and the choice among them. */
 export function verifyThemeSongModelList(value: unknown): value is ThemeSongModelList {
-    if (!record(value)) return false
-    const v2 = value.selection_version === 2
-    if (!fields(value, ['models', 'default_alias', 'selected_alias', ...(v2 ? ['selection_version', 'selection'] : [])])) return false
-    if (!Array.isArray(value.models) || !value.models.length || !value.models.every(model => musicModel(model, v2))) return false
+    if (!record(value) || value.selection_version !== 2
+        || !fields(value, ['models', 'default_alias', 'selected_alias', 'selection_version', 'selection'])
+        || !Array.isArray(value.models) || !value.models.length || !value.models.every(musicModel)) return false
     const aliases = (value.models as { alias: string }[]).map((model) => model.alias)
-    return new Set(aliases).size === aliases.length && (!v2 || validMusicSelection(value, aliases))
+    return new Set(aliases).size === aliases.length && validMusicSelection(value, aliases)
         && aliases.includes(value.default_alias as string) && aliases.includes(value.selected_alias as string)
 }
 

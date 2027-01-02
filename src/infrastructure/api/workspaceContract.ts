@@ -1,5 +1,5 @@
 /**
- * Workspace R1 response contracts (docs/workspace_r1/15_execution_contracts.md).
+ * Workspace R1 response contracts (API guide workspaces.md).
  *
  * Strict shape checks for the new workspace/collection/library/copy DTOs, the
  * server-owned `organization` metadata that private read DTOs gain, and the
@@ -85,7 +85,7 @@ export function canonicalInitialCollectionIds(ids: readonly string[] | undefined
 export type WorkspaceCapabilityVerdict = 'supported' | 'predecessor' | 'newer'
 
 /**
- * Classify `GET /workspaces/capabilities` (document 08, Startup handshake):
+ * Classify `GET /workspaces/capabilities` (docs/workspaces.md "Startup handshake"):
  * `supported` continues; `predecessor` (no `workspace_r1`, an older or
  * malformed contract) blocks private pages; `newer` means this build is stale.
  */

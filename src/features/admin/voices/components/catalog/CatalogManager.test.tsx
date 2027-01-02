@@ -58,6 +58,8 @@ describe('CatalogManager (AC-R2)', () => {
         expect(within(row).getByText('English: v4')).toBeInTheDocument()
         expect(within(row).getByText('42')).toBeInTheDocument()
         expect(screen.getByText('4 voices')).toBeInTheDocument()
+        // A draft can already have the calls flag. Only active public rows count here.
+        expect(screen.getByText(/Active public voices 2/)).toHaveTextContent('(2 enabled for calls) · Draft 2')
         const drawer = await openVoice('Maren')
         expect(within(drawer).getByTitle('Voice provider: ElevenLabs')).toBeVisible()
         expect(within(drawer).getByText('Provider name: Maren (designed)')).toBeVisible()

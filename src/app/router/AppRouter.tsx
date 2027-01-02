@@ -128,7 +128,7 @@ export function AppRouter() {
         setAcknowledged(true)
     }
 
-    // Workspace R1 (document 08): private pages wait for the handshake and show
+    // Workspace R1 (docs/workspaces.md): private pages wait for the handshake and show
     // explicit unavailable/stale states; public and account pages never wait.
     const needsWorkspace = pageEnabled && pageNeedsWorkspace(currentPage, isAuthenticated)
     // Signed-out visitors get a sign-in invitation instead of pages that only list their own content.
@@ -210,7 +210,7 @@ export function AppRouter() {
                 <ServicesDownBanner />
                 {/* A stale build keeps the update banner up even after "Not now". */}
                 <AppUpdateBanner updateAvailable={workspaceStale ? true : undefined} />
-                {/* Blocking workspace states replace the data-load banner (document 08). */}
+                {/* Blocking workspace states replace the data-load banner (docs/workspaces.md). */}
                 {!workspaceBlocked && <DataLoadErrorBanner />}
                 {switchFailure && coordinator && (
                     <WorkspaceSwitchFailureNotice

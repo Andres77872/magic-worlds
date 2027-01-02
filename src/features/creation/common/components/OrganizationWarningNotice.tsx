@@ -1,8 +1,8 @@
 /**
  * OrganizationWarningNotice — the concise, non-blocking note for a generated or
  * assistant-created card whose requested initial collection was deleted while
- * it ran (`organization_warnings: [{ code: 'COLLECTION_REMOVED' }]`, Workspace
- * R1 document 15). The card itself was saved; only its grouping changed.
+ * it ran (`organization_warnings: [{ code: 'COLLECTION_REMOVED' }]`, API guide workspaces.md
+ * "Work in progress"). The card itself was saved; only its grouping changed.
  */
 import { useTranslation } from 'react-i18next'
 import { FolderX } from 'lucide-react'

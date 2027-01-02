@@ -39,7 +39,7 @@ export function runnableImageModels(list: ImageProfileList | null): ImageProfile
 /** A pending account preference is displayable but cannot authorize an inherited scene. */
 export function sceneDefaultChoice(snapshot: ImageModelsSnapshot) {
     const { list, saving, refreshFailed } = snapshot
-    if (!list?.scene_default) return null
+    if (!list) return null
     const scene = list.scene_default
     const model = list.items.find(row => row.profile_id === scene.effective_profile_id)
     return model ? builtinImageChoice(model, 'image_generation', {
@@ -56,23 +56,21 @@ export function createImageModelsStore(deps: ImageModelsDeps) {
             return model && JSON.stringify([model.row_version, model.offer?.offering_revision])
         },
         read: held => deps.api.getImageProfiles(held),
-        write: (value, version) => version
-            ? deps.api.setImagePreference(value, version)
-            : deps.api.setImagePreference(value),
+        write: (value, version) => deps.api.setImagePreference(value, version),
         preview(list, value) {
             const runnable = new Set(runnableImageModels(list).map(profile => profile.profile_id))
             const effective = [value, list.system_default_profile_id].find(id => id && runnable.has(id)) ?? null
             const scene = [value, list.system_default_profile_id].find(id => id && list.items.some(row =>
                 row.profile_id === id && row.scope === 'system' && canUseImage(row, 'image_generation'))) ?? null
             return { ...list, user_default_profile_id: value, effective_default_profile_id: effective, default_problem: null,
-                ...(list.scene_default && { scene_default: {
+                scene_default: {
                     effective_profile_id: scene, origin: !scene ? 'unavailable' : scene === value ? 'user_default' : 'system_default',
                     skipped_profile_id: scene === value ? null : value,
-                } }),
-                ...(list.selection && { selection: { ...list.selection,
+                },
+                selection: { ...list.selection,
                     origin: !effective ? 'unavailable' : effective === value ? 'user_default' : 'system_default',
                     pick: value ? { kind: 'profile', profile_id: value } : { kind: 'inherit' },
-                } }) }
+                } }
         },
     })
     return { ...store, setDefault: store.choose }

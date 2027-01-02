@@ -228,7 +228,8 @@ describe('VoiceList', () => {
         // English is the account's language: the Spanish-only saved voice is listed all the same.
         await waitFor(() => expect(savedRows()).toHaveLength(2))
         const language = within(screen.getByRole('group', { name: 'Language' }))
-        expect(language.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+        expect(language.getByRole('button', { name: 'Any' })).toHaveAttribute('aria-pressed', 'true')
+        expect(language.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
 
         fireEvent.click(language.getByRole('button', { name: 'Spanish' }))
         expect(savedRows().map(row => within(row).getByText(/Fireside narrator|Tide singer/).textContent)).toEqual(['Tide singer'])
@@ -299,7 +300,6 @@ describe('VoiceList', () => {
             const slot = screen.getByTestId('voice-list-player')
             const stage = within(slot).getByTestId('voice-list-player-stage')
             const before = { slot: slot.className, stage: stage.className }
-            expect(stage).toHaveClass('h-20')
             expect(within(slot).getByText(/Press play on a voice/)).toBeInTheDocument()
 
             fireEvent.click(within(rowNamed('saved-voice-row', 'Harbour master')).getByRole('button', { name: /Play sample of Harbour master/ }))

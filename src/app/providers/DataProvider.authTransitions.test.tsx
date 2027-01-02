@@ -188,7 +188,7 @@ describe('DataProvider auth transitions', () => {
     })
 
     it('refreshes on first page entry when bootstrap loaded a different page', async () => {
-        window.history.replaceState(null, '', '#/gallery/characters')
+        window.history.replaceState(null, '', '#/library?card_type=character&character_role=character')
         renderProvider()
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))
         expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
@@ -206,7 +206,7 @@ describe('DataProvider auth transitions', () => {
         const view = renderProvider()
         expect(apiService.getWorlds).toHaveBeenCalledTimes(1)
 
-        window.history.replaceState(null, '', '#/gallery/characters')
+        window.history.replaceState(null, '', '#/library?card_type=character&character_role=character')
         view.rerender(<DataProvider><Probe /></DataProvider>)
         await act(async () => { releaseCharacters(); await Promise.resolve() })
         await waitFor(() => expect(screen.getByTestId('is-loading')).toHaveTextContent('false'))

@@ -1,7 +1,7 @@
 /**
  * Workspace R1 coordinator: the startup handshake, the committed workspace of
- * this tab, and the stale/unavailable rollout states (document 08 "Release
- * compatibility and rollout UI", document 15 transport).
+ * this tab, and the stale/unavailable rollout states (docs/workspaces.md "Release
+ * compatibility and rollout UI"; transport: API guide workspaces.md "Content selectors").
  *
  * There is no mutable "active workspace" in the API layer: consumers take the
  * scoped client (`api`, i.e. `apiService.withWorkspace(id)`) or `capture()` the

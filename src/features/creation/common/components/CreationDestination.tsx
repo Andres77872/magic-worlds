@@ -1,6 +1,6 @@
 /**
  * CreationDestination — "Will be saved in Workspace / Collection" in the
- * creator chrome (Workspace R1, document 08 "Creation from the unified
+ * creator chrome (Workspace R1, docs/workspaces.md "Creation from the unified
  * library"). Root creation reads "Library"; a folder origin names its
  * collection. Shown before any submission, only while creating a new card and
  * only when the workspace UI is enabled.

@@ -78,7 +78,7 @@ export function LorebookResourcesGalleryPage() {
     )
 
     /**
-     * Archived target workspace (document 08: read-only until restored): show why and
+     * Archived target workspace (docs/workspaces.md: read-only until restored): show why and
      * write nothing. Items are keyed on their own workspace, new work on the selected one.
      */
     const blockedByArchive = (workspaceId: string | null | undefined) => {

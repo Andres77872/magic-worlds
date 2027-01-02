@@ -19,7 +19,6 @@
  * `sides="voices"` is the catalog alone, for the places that pick a voice to
  * give settings to (Voice Studio, the saved-voice editor).
  */
-import { STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useEffect, useMemo, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, AudioLines, Loader2 } from 'lucide-react'
@@ -34,7 +33,7 @@ import { useVoiceCatalog, type CatalogRecommendationTarget } from '../hooks/useV
 import { baseLanguageCode } from '../languageCode'
 import { useSamplePlayer, type SamplePlayer } from '../useSamplePlayer'
 import { voiceFromCatalog } from '../voiceFromCatalog'
-import { presetMatchesVoice, voiceFromPreset } from '../voiceFromPreset'
+import { presetMatchesVoice, sameVoiceSettings, voiceFromPreset } from '../voiceFromPreset'
 import { readVoiceListMemory, rememberVoiceList, type VoiceListFilters, type VoiceListSide } from '../voiceListMemory'
 import { CatalogFilters } from './CatalogFilters'
 import { SavedVoiceRow, VoiceRow } from './VoiceRow'
@@ -99,15 +98,6 @@ function matchesSaved(saved: SavedVoice, filters: VoiceListFilters): boolean {
     return true
 }
 
-/** What a stored voice sounds like besides its voice: its settings, emotion and Fish model and direction. */
-function tuningOf(voice: StoredCharacterVoice): string {
-    const loose = voice as StoredCharacterVoice & { emotion?: unknown; model_id?: unknown; performance?: unknown }
-    const settings = Object.entries(voice.settings ?? {})
-        .filter(([, value]) => value !== null && value !== undefined)
-        .sort(([a], [b]) => a.localeCompare(b))
-    return JSON.stringify([settings, loose.emotion ?? null, voice.provider === 'fish_audio' ? [loose.model_id ?? STORED_FISH_MODEL, loose.performance ?? null] : null])
-}
-
 /**
  * The saved voice in use: the one it is linked to, or, for a voice stored without a link (written before saved voices
  * were linked), a saved voice on the same voice with the same settings. A plain voice from the catalog is not any saved
@@ -115,8 +105,7 @@ function tuningOf(voice: StoredCharacterVoice): string {
  */
 function isSavedInUse(saved: SavedVoice, current: StoredCharacterVoice | null): boolean {
     if (!current) return false
-    if (current.preset_id) return current.preset_id === saved.preset_id
-    return presetMatchesVoice(saved, current) && tuningOf(voiceFromPreset(saved)) === tuningOf(current)
+    return presetMatchesVoice(saved, current) && sameVoiceSettings(voiceFromPreset(saved), current)
 }
 
 function RowSkeletons({ count = 4 }: { count?: number }) {
@@ -225,7 +214,7 @@ export function VoiceList({
     // A saved voice in use marks its own row on the saved side, not its voice's; one that is no longer among the
     // saved voices (deleted, or a list without that side) is marked where its voice is.
     const currentSavedShown = Boolean(current?.preset_id) && both
-        && (context.context === null || context.saved.some(entry => isSavedInUse(entry, current)))
+        && (context.context === null || context.saved.some(entry => entry.preset_id === current?.preset_id))
 
     const pickSaved = (entry: SavedVoice) => {
         player.stop()
@@ -252,7 +241,7 @@ export function VoiceList({
             )}
 
             <CatalogFilters
-                filters={catalog.filters}
+                filters={side === 'saved' ? savedFilters : catalog.filters}
                 onChange={catalog.setFilters}
                 languages={languages}
                 tags={tags}
@@ -324,7 +313,8 @@ export function VoiceList({
                                     voice={item}
                                     surface={surface}
                                     language={rowLanguage}
-                                    current={item.voice_key === currentKey && !currentSavedShown}
+                                    current={item.voice_key === currentKey && !currentSavedShown
+                                        && (current?.provider !== 'fish_audio' || sameVoiceSettings(current, voiceFromCatalog(item)))}
                                     player={player}
                                     pickLabel={pickLabel}
                                     onPick={pickVoice}

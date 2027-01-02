@@ -41,7 +41,7 @@ export function useChatImageProfiles(active: boolean, store: ImageModelsStore = 
     const defaultId = scene ? scene.reference.profileId : chatDefaultProfileId(list)
     const problem = useMemo((): ImageDefaultProblem | null => {
         // A valid card default can still be ineligible for a scene.
-        const skipped = list?.scene_default?.skipped_profile_id
+        const skipped = list?.scene_default.skipped_profile_id
         const reason = skipped && list?.items.find(item => item.profile_id === skipped)?.offer?.uses.image_generation.reason
         return list?.default_problem ?? (skipped && reason
             ? { source: 'user_default', profile_id: skipped, code: reason } : null)
@@ -50,7 +50,7 @@ export function useChatImageProfiles(active: boolean, store: ImageModelsStore = 
         profiles,
         known: list?.items ?? NO_PROFILES,
         loaded: list !== null,
-        defaultId, saving: scene?.saving ?? snapshot.saving, stale: !!list?.selection && snapshot.refreshFailed,
+        defaultId, saving: scene?.saving ?? snapshot.saving, stale: snapshot.refreshFailed,
         follows: defaultId !== null && defaultId === list?.user_default_profile_id ? 'default' : 'recommended',
         problem,
         loading: active && !list && (status === 'idle' || status === 'loading'),

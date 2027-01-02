@@ -19,6 +19,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, Undo2, Volume2, type LucideIcon } from 'lucide-react'
 import type { StoredCharacterVoice } from '@/shared/types'
+import { storedSpeechLabel } from '@/shared/voice/speechAdapters'
 import { Badge, Button, Eyebrow, Icon, cx } from '@/ui/primitives'
 
 export interface CallSetupProps {
@@ -34,6 +35,7 @@ export interface CallSetupProps {
     /** The voice the call would use cannot start one: the start waits for another voice. */
     voiceUnavailable?: boolean
     voiceStatus?: 'checkingCall' | 'checkOnUse'
+    onRetryVoice?: () => void
     /** The voice the call starts with instead, when the one above cannot take calls. */
     playsAs?: string | null
     /** The conversation-model control (callbot), as a setting row (`ModelPicker variant="row"`). */
@@ -50,6 +52,7 @@ export function CallSetup({
     onChooseVoice,
     voiceUnavailable = false,
     voiceStatus,
+    onRetryVoice,
     playsAs = null,
     model,
     disabled = false,
@@ -71,7 +74,10 @@ export function CallSetup({
                 <SetupRow icon={Volume2} label={t('call.setup.voice')}>
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                         <p className="flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-x-2 gap-y-1 text-body text-parchment-50">
-                            <span className="min-w-0 break-words" data-testid="call-setup-voice">{voiceName}</span>
+                            <span className="min-w-0 break-words" data-testid="call-setup-voice">
+                                {voiceName}
+                                {voice && <span className="block text-caption text-parchment-300">{storedSpeechLabel(voice)}</span>}
+                            </span>
                             {pick && <Badge tone="neutral">{t('call.setup.forCalls')}</Badge>}
                         </p>
                         {/* `data-step-return`: where focus goes back to when the voice list closes. */}
@@ -79,7 +85,12 @@ export function CallSetup({
                             {t('call.setup.change')}
                         </Button>
                     </div>
-                    {voiceStatus && (voiceStatus === 'checkingCall' || !voiceUnavailable) ? (
+                    {onRetryVoice ? (
+                        <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-caption text-amber-500">
+                            {t('call.setup.refreshFailed')}
+                            <Button size="xs" variant="secondary" onClick={onRetryVoice}>{t('voices.catalog.retry')}</Button>
+                        </div>
+                    ) : voiceStatus && (voiceStatus === 'checkingCall' || !voiceUnavailable) ? (
                         <p role="status" className="mt-1 text-caption text-parchment-300">{t(`voices.picker.${voiceStatus}`)}</p>
                     ) : voiceUnavailable ? (
                         <p role="status" className="mt-1 flex items-start gap-1.5 text-caption text-amber-500" data-testid="call-setup-voice-unavailable">
@@ -88,6 +99,8 @@ export function CallSetup({
                         </p>
                     ) : playsAs ? (
                         <p role="status" className="mt-1 text-caption text-parchment-300" data-testid="call-setup-plays-as">{t('voices.notice.substituted', { name: playsAs })}</p>
+                    ) : pick?.preset_name ? (
+                        <p className="mt-1 text-caption text-parchment-400">{t('call.setup.savedPick', { voice: pick.preset_name, name })}</p>
                     ) : pick ? (
                         <p className="mt-1 text-caption text-parchment-400">{t('call.setup.pickHint', { name })}</p>
                     ) : null}

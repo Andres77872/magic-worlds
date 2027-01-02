@@ -20,6 +20,7 @@
  * free. Hearing a saved voice with its settings is Voice Studio's preview.
  */
 import { useEffect, useId, useRef, useState } from 'react'
+import { storedSpeechLabel, STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 import { useTranslation } from 'react-i18next'
 import { AudioLines, Check, Loader2, Play, Square } from 'lucide-react'
 import type { EffectiveVoice, StoredCharacterVoice, VoiceUsableSurface } from '@/shared'
@@ -114,7 +115,9 @@ export function VoicePickerBody({
     // The leaving voice (the stored voice) dates the badge and names the replacement.
     const leavingKey = hasAssignedVoice(currentVoice) ? leavingVoiceKey(currentVoice, projection) : null
     const leavingItem = context.voice(leavingKey)
-    const sample = voiceSample(heardItem, language)
+    const sampleModel = heardKey === currentKey && currentVoice?.provider === 'fish_audio'
+        ? currentVoice.model_id ?? STORED_FISH_MODEL : undefined
+    const sample = voiceSample(heardItem, language, sampleModel)
     // Its own play state: the same sample can play from the voice's row below.
     const playing = Boolean(sample && player.clip?.key === CURRENT_SAMPLE_KEY)
     const loading = Boolean(sample && player.loadingKey === CURRENT_SAMPLE_KEY)
@@ -141,6 +144,7 @@ export function VoicePickerBody({
                                     effective={currentEffectiveVoice}
                                     badgeContext={{ date: leavingItem?.disable_at ?? currentItem?.disable_at ?? null, language }}
                                 />
+                                {heardKey === currentKey && <p className="mt-1 text-caption text-parchment-300">{storedSpeechLabel(currentVoice)}</p>}
                             </div>
                             <CardVoiceOwnerPrompts
                                 stored={currentVoice}

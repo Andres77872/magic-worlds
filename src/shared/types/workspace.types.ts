@@ -1,5 +1,5 @@
 /**
- * Workspace R1 DTOs (docs/workspace_r1/15_execution_contracts.md).
+ * Workspace R1 DTOs (API guide workspaces.md).
  *
  * These mirror the BFF's strict response models exactly: personal workspaces,
  * flat collections, card membership, the mixed library list, workspace media

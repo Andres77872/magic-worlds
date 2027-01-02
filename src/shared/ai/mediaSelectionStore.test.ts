@@ -3,7 +3,7 @@ import { createMediaSelectionStore } from './mediaSelectionStore'
 
 interface List {
     chosen: string | null
-    selection?: { preference_version: string }
+    selection: { preference_version: string }
 }
 
 function deferred<T>() {
@@ -20,8 +20,8 @@ function harness() {
     let server: List = initial
     const gate = deferred<boolean>()
     const read = vi.fn(async () => server)
-    const write = vi.fn(async (chosen: string | null, expected?: string) => {
-        if (expected !== server.selection?.preference_version) throw Object.assign(new Error('conflict'), { status: 409, code: 'PREFERENCE_CHANGED' })
+    const write = vi.fn(async (chosen: string | null, expected: string) => {
+        if (expected !== server.selection.preference_version) throw Object.assign(new Error('conflict'), { status: 409, code: 'PREFERENCE_CHANGED' })
         if (chosen === 'first' && !await gate.promise) throw new Error('rejected')
         server = { chosen, selection: { preference_version: chosen ?? 'initial' } }
         return server
@@ -217,13 +217,10 @@ describe('ordered media preferences', () => {
         expect(store.getSnapshot()).toMatchObject({ list: null, saving: false })
     })
 
-    it('does not let a refresh discard the selected contract or an old read undo an invalidation', async () => {
+    it('does not let an old read undo an invalidation', async () => {
         const { initial, store, read } = harness()
         const stop = store.subscribe(() => {})
         await store.load()
-        read.mockResolvedValueOnce({ chosen: 'unguarded' })
-        await store.refresh()
-        expect(store.getSnapshot()).toMatchObject({ list: initial, refreshFailed: true })
         const old = deferred<List>()
         const current = { chosen: 'current', selection: { preference_version: 'new' } }
         read.mockReturnValueOnce(old.promise).mockResolvedValueOnce(current)

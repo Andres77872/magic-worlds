@@ -78,7 +78,7 @@ it('reads the Codex only when a glossary is wanted and exports exactly the chose
     await waitFor(() => expect(value.preview).toHaveBeenLastCalledWith(expect.objectContaining({ glossary: ['mara'] }), expect.any(AbortSignal)))
     expect(await screen.findByText('Glossary: 1 term')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Choose all' }))
-    // ticket preserves manual choices. Only the finished glossary promises alphabetical order.
+    // Manual choices are preserved. Only the finished glossary promises alphabetical order.
     await screen.findByText('Glossary: 2 terms')
     expect(value.preview).toHaveBeenLastCalledWith(
         expect.objectContaining({ glossary: expect.arrayContaining(['gull', 'mara']) }), expect.any(AbortSignal),

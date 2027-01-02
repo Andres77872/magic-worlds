@@ -7,8 +7,8 @@ const DEFAULT_CHECK_INTERVAL_MS = 2 * 60 * 1000
 export const APP_VERSION_CHECK_EVENT = 'app:version-check'
 
 /**
- * Runs the `/version.json` check now instead of on the next poll (document 08:
- * a stale workspace contract or a `WORKSPACE_REQUIRED` response).
+ * Runs the `/version.json` check now instead of on the next poll (a newer
+ * workspace contract or a `WORKSPACE_REQUIRED` response: docs/workspaces.md).
  */
 export function requestAppVersionCheck(): void {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(APP_VERSION_CHECK_EVENT))

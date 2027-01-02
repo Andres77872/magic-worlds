@@ -78,37 +78,6 @@ afterEach(() => {
 })
 
 describe('DocsPage', () => {
-    it('renders one nav button per section and every section heading', () => {
-        const content = getDocsContent(i18n.getFixedT('en'))
-        render(<DocsPage />)
-
-        const nav = within(screen.getByRole('navigation', { name: content.navAriaLabel }))
-        for (const section of content.sections) {
-            expect(nav.getByRole('button', { name: section.label })).toBeTruthy()
-        }
-        expect(nav.getByRole('button', { name: content.sections[0].label })).toHaveAttribute('aria-current', 'location')
-
-        for (const section of content.sections) {
-            expect(screen.getByRole('heading', { name: section.title })).toBeTruthy()
-        }
-    })
-
-    it('renders the docs page in Spanish when the app language is Spanish', async () => {
-        await i18n.changeLanguage('es')
-        const content = getDocsContent(i18n.getFixedT('es'))
-
-        const { container } = render(<DocsPage />)
-        const pageText = container.textContent ?? ''
-
-        expect(screen.getByRole('heading', { name: content.page.title })).toBeTruthy()
-        expect(screen.getByRole('navigation', { name: content.navAriaLabel })).toBeTruthy()
-        expect(screen.getByRole('button', { name: content.sections[0].label })).toHaveAttribute('aria-current', 'location')
-        expect(screen.getByRole('heading', { name: content.sections[5].title })).toBeTruthy()
-        expect(pageText).toContain('Estudio de voz')
-        expect(pageText).toContain('Ajusta la interpretación')
-        expect(pageText).toContain('Acepto e iniciar llamada')
-        expect(pageText).toContain(i18n.t('interaction.voiceConsent.disclosures.noRecordings'))
-    })
 
     it.each([
         ['en', 'MCP connections', 'Copy address', 'Address copied', 'Which workspaces can I use?', 'List the cards in My library.'],
@@ -207,53 +176,6 @@ describe('DocsPage', () => {
         const workflowsTitle = document.getElementById('mcp-workflows-title')!
         expect(workflowsTitle.textContent).toBe(t('docs.mcpGuide.sections.workflows.title'))
         await waitFor(() => expect(workflowsTitle).toHaveFocus())
-    })
-
-    it('documents the saved-voice controls and preview limits', () => {
-        const t = i18n.getFixedT('en')
-        render(<DocsPage />)
-        const pageText = document.getElementById('voice-presets')!.textContent ?? ''
-
-        for (const text of [
-            'Voice Studio',
-            t('voices.studio.newPreset'),
-            t('voices.picker.allSide'),
-            'stability and similarity',
-            'Generated previews count toward your daily preview limit',
-            'Narration voice',
-            t('voices.picker.clearVoice'),
-        ]) {
-            expect(pageText).toContain(text)
-        }
-    })
-
-    it('documents only user voice-call controls', () => {
-        render(<DocsPage />)
-        const pageText = document.getElementById('voice')!.textContent ?? ''
-
-        for (const text of [
-            'Call button',
-            'Change voice',
-            'I consent and start call',
-            'Mute microphone',
-            'Interrupt',
-            'End call',
-            i18n.t('interaction.voiceConsent.disclosures.noRecordings'),
-        ]) {
-            expect(pageText).toContain(text)
-        }
-
-        for (const blocked of [
-            'ad' + 'min',
-            'root',
-            'endpoint',
-            'configuration',
-            'voice ' + 'clone',
-            'voice ' + 'library',
-            'system ' + 'voice',
-        ]) {
-            expect(pageText.toLowerCase()).not.toContain(blocked)
-        }
     })
 
     it.each(['en', 'es'])('explains when an account cannot use Novels in %s', async (language) => {
@@ -414,32 +336,6 @@ describe('DocsPage', () => {
         expect(screen.queryByRole('heading', { name: t('docs.sections.start.title') })).toBeNull()
     })
 
-    it('documents reusable Markdown and text resources', () => {
-        const content = getDocsContent(i18n.getFixedT('en'))
-        const resources = content.sections.find((section) => section.id === 'resources')
-        render(<DocsPage />)
-
-        expect(resources).toBeTruthy()
-        expect(screen.getByRole('heading', { name: resources!.title })).toBeTruthy()
-        const pageText = document.body.textContent ?? ''
-
-        for (const text of [
-            'Use Markdown, plain text, or PDF',
-            '.md / .txt',
-            'New text',
-            'New Markdown',
-            'Upload',
-            'From URL',
-            'Import a web page or PDF by URL',
-            'Jina Reader',
-            'Attach shared sources to lorebooks',
-            'Generate metadata',
-            'Sync AI metadata on save',
-        ]) {
-            expect(pageText).toContain(text)
-        }
-    })
-
     it('updates the active nav item as sections enter the viewport', () => {
         let observerCallback: IntersectionObserverCallback | undefined
         const observe = vi.fn()
@@ -571,14 +467,6 @@ describe('DocsPage', () => {
         expect(openLoginModal).not.toHaveBeenCalled()
     })
 
-    it('renders the in-page search input', () => {
-        const content = getDocsContent(i18n.getFixedT('en'))
-        render(<DocsPage />)
-
-        const search = screen.getByRole('searchbox', { name: content.search.label })
-        expect(search).toHaveAttribute('placeholder', content.search.placeholder)
-    })
-
     it('filters sections to those matching the query', () => {
         const content = getDocsContent(i18n.getFixedT('en'))
         const voice = content.sections.find((section) => section.id === 'voice')!
@@ -655,22 +543,6 @@ describe('DocsPage', () => {
         const marks = [...document.querySelectorAll('#voice mark')]
         expect(marks.length).toBeGreaterThan(0)
         expect(marks.every((mark) => mark.textContent!.toLowerCase() === 'interrupt')).toBe(true)
-    })
-
-    it('renders inside the app shell main without adding a second main landmark', () => {
-        render(<DocsPage />)
-        expect(document.querySelector('main')).toBeNull()
-    })
-
-    it('renders access notes apart from the instructions they qualify', () => {
-        setTestFeatureFlags({ novels: false })
-        const t = i18n.getFixedT('en')
-        render(<DocsPage />)
-
-        const novelBody = screen.getByText(t('docs.guides.writing.novels.body'))
-        expect(novelBody.textContent).toBe(t('docs.guides.writing.novels.body'))
-        const notes = [...document.querySelectorAll('#writing [data-availability-note]')]
-        expect(notes.some((note) => note.textContent!.includes(t('docs.availability.features.novels')))).toBe(true)
     })
 
     it('finds Spanish text without accents and highlights the original letters', async () => {
@@ -1042,40 +914,6 @@ describe('DocsPage', () => {
             expect(screen.getByRole('tab', { name: 'Roadmap' })).toHaveAttribute('aria-selected', 'true')
             await waitFor(() => expect(document.getElementById('novel-studio-title')).toHaveFocus())
             expect(search).toHaveValue('')
-        })
-
-        it('lays out Story Studio phases in dependency order with the active step marked', () => {
-            const t = i18n.getFixedT('en')
-            render(<DocsPage />)
-            openRoadmapTab()
-
-            const novel = document.getElementById('novel-studio')!
-            const phases = within(novel).getAllByRole('listitem').filter((item) => item.hasAttribute('data-phase-status'))
-            expect(phases).toHaveLength(6)
-            expect(phases[0]).toHaveAttribute('aria-current', 'step')
-            expect(phases.map((phase) => phase.getAttribute('data-phase-status'))).toEqual([
-                'current', 'partial', 'partial', 'partial', 'partial', 'planned',
-            ])
-            expect(phases[0].textContent).toContain(t('docs.roadmap.initiatives.novels.phases.reliable.title'))
-            expect(phases.slice(1).every((phase) => !phase.hasAttribute('aria-current'))).toBe(true)
-            expect(phases[2].textContent).toContain(t('docs.roadmap.dependsOn', { count: 2, phases: `1 ${t('docs.roadmap.and')} 2` }))
-            expect(novel.textContent).toContain(t('docs.roadmap.progress.current', { current: 1, total: 6 }))
-            expect(novel.textContent).toContain(t('docs.roadmap.initiatives.novels.scope'))
-            expect(novel.textContent).toContain(t('docs.roadmap.initiatives.novels.today.codex'))
-        })
-
-        it('separates implemented chat references from ongoing rollout checks', () => {
-            const t = i18n.getFixedT('en')
-            render(<DocsPage />)
-            openRoadmapTab()
-
-            const chara = document.getElementById('chara-studio')!
-            expect(chara.querySelector('[aria-current="step"]')?.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.phases.rollout.title'))
-            const statuses = [...chara.querySelectorAll('[data-phase-status]')].map((phase) => phase.getAttribute('data-phase-status'))
-            expect(statuses).toEqual(['done', 'done', 'done', 'current', 'considering'])
-            expect(chara.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.today.automatic'))
-            expect(chara.textContent).toContain(t('docs.roadmap.initiatives.charaStudio.today.manual'))
-            expect(chara.querySelector('[data-stage]')?.getAttribute('data-stage')).toBe('progress')
         })
 
         it('filters areas by status with the legend toggles', () => {

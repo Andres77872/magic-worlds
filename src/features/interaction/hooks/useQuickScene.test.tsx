@@ -2,14 +2,14 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { MediaQuote } from '@/shared/types/credits.types'
 import { creditFixture } from '@/features/credits/credit.fixtures'
-import { gptProfile } from '@/features/imageProfiles/imageProfileFixtures'
-import { publishedResult, publishedScene } from '@/test/fixtures/builtinScene'
+import { gptProfile, kreaProfile } from '@/features/imageProfiles/imageProfileFixtures'
+import { publishedResult } from '@/test/fixtures/builtinScene'
 import { chatVisual, referenceQuote } from '@/test/fixtures/characterVisual'
 import { quickSceneOptions } from '../utils/manualScene'
 import { useQuickScene } from './useQuickScene'
 
 function setup() {
-    const profile = publishedScene(gptProfile)
+    const profile = gptProfile
     const balance = creditFixture()
     const next = quickSceneOptions({ profile, balance, source: publishedResult(profile), selection: chatVisual })
     if (next.action !== 'execute') throw new Error('The fixture must represent an unchanged scene.')
@@ -42,7 +42,7 @@ describe('one-click builtin scene', () => {
     })
 
     it('never submits a late quote for another model, room or workspace', async () => {
-        for (const change of [{ profile: publishedScene() }, { sessionId: 2 }, { workspaceId: 'two' }, { enabled: false }]) {
+        for (const change of [{ profile: kreaProfile }, { sessionId: 2 }, { workspaceId: 'two' }, { enabled: false }]) {
             const state = setup()
             const first = state.result.current(20, state.options)
             act(() => state.rerender({ ...state.args, ...change }))

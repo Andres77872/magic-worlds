@@ -152,8 +152,8 @@ interface Props {
     api: Pick<ApiService, 'getMcpStudioPreview' | 'getMcpResourcePreview' | 'decideMcpOperation'>
     disabled: boolean
     onBusy: (value: boolean) => void
-    /** `saved` once the approved change is in the workspace, the change itself while it waits to be saved, `null` once rejected. */
-    onDecision: (next: McpOperation | 'saved' | null) => void
+    /** `saved` once the approved change is in the workspace, `null` once rejected. */
+    onDecision: (next: 'saved' | null) => void
     expanded: boolean
     onToggle?: () => void
     /** In the notification drawer the decision stays in its fixed footer. */

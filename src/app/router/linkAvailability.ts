@@ -1,6 +1,6 @@
 import type { PageType } from '@/shared/types'
 import { parseCommunityHash } from '@/features/gallery/communityUrl'
-import { isGroupChatHash, legacyGalleryRoute, pageFromHash, splitAppHash } from '@/features/gallery/galleryLinks'
+import { isGroupChatHash, pageFromHash, splitAppHash } from '@/features/gallery/galleryLinks'
 import { parseLibraryHash } from '@/features/library/libraryUrl'
 import { isAdventuresFeatureEnabled, isGroupChatsFeatureEnabled, isPageFeatureEnabled } from '@/shared/featureFlags'
 
@@ -40,8 +40,5 @@ export function isAppLinkFeatureEnabled(href: string | null | undefined): boolea
         } catch { return true }
     }
     const page = pageFromHash(hash)
-    if (!page) return true
-    // An old gallery link is judged as the route it opens now.
-    const route = legacyGalleryRoute(hash) ?? { page, hash }
-    return isRouteFeatureEnabled(route.page, route.hash)
+    return !page || isRouteFeatureEnabled(page, hash)
 }

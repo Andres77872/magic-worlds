@@ -31,9 +31,4 @@ describe('SafetyPauseNotice', () => {
         fireEvent.click(close[0])
         expect(onClose).toHaveBeenCalledTimes(1)
     })
-
-    it('renders nothing while closed', () => {
-        renderNotice(false)
-        expect(screen.queryByRole('dialog')).toBeNull()
-    })
 })

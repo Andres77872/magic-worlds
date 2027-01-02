@@ -11,7 +11,7 @@ it.each([
 })
 
 it.each([
-    'http://api.example.com', 'http://192.0.2.10:8010', 'http://0.0.0.0:8010',
+    'http://api.example.com', 'http://192.0.2.20:8010', 'http://0.0.0.0:8010',
     'http://localhost.example.com:8010', 'http://app.localhost:8010', 'http://localhost.:8010',
     'http://127.1:8010', 'http://2130706433:8010', 'http://[::ffff:127.0.0.1]:8010',
     'http://user@localhost:8010', 'http://localhost:8010?token=private', 'http://localhost:8010#private',
@@ -20,7 +20,7 @@ it.each([
     expect(isLlmCredentialTransportAllowed(api, 'http://localhost:5173/', true)).toBe(false)
 })
 
-it.each([undefined, 'https://localhost:5173/', 'http://example.com/', 'http://192.0.2.10:5173/', 'http://localhost.example.com/', 'http://127.1:5173/'])('rejects loopback HTTP from page %s', page => {
+it.each([undefined, 'https://localhost:5173/', 'http://example.com/', 'http://192.0.2.20:5173/', 'http://localhost.example.com/', 'http://127.1:5173/'])('rejects loopback HTTP from page %s', page => {
     expect(isLlmCredentialTransportAllowed('http://localhost:8010', page, true)).toBe(false)
 })
 

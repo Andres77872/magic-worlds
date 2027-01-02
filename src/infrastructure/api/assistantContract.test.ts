@@ -23,7 +23,7 @@ function turn(kind: AssistantKind): Record<string, unknown> {
 function turnBody(kind: Exclude<AssistantKind,'novel'>): AssistantTurnRequest {
     if (kind === 'card') return { kind, message: 'Generate it', card_type: 'world' }
     if (kind === 'lorebook') return { kind, message: 'Generate it', mode: 'ask' }
-    return { kind, message: 'Generate it', locale: 'en', page: '#/gallery/worlds', tools: allSourceTools }
+    return { kind, message: 'Generate it', locale: 'en', page: '#/library?card_type=world', tools: allSourceTools }
 }
 
 function send(kind: Exclude<AssistantKind,'novel'>, onEvent = vi.fn(), options: Parameters<typeof apiService.streamAssistantMessage>[3] = {}) {
@@ -238,7 +238,6 @@ describe('app tool transport', () => {
             .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'approved' }))
             .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'committed', group: 'collections_edit' }))
             .mockResolvedValueOnce(json({ preparation_id: 'make', state: 'committed', group: 'cards_edit', receipt: {} }))
-            .mockResolvedValueOnce(json({ ...create, state: 'approved', decided_by: 'author' }))
         expect((await api.listMcpOperations()).operations).toHaveLength(2)
         await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
         await expect(api.listMcpOperations()).rejects.toMatchObject({ status: 502 })
@@ -246,8 +245,6 @@ describe('app tool transport', () => {
         // A saved change needs its receipt, for the group that was reviewed.
         await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
         await expect(api.decideMcpOperation(create as never, true, false)).rejects.toMatchObject({ status: 502 })
-        // An older server only records the approval: the change comes back, still waiting to be saved.
-        expect(await api.decideMcpOperation(create as never, true, false)).toMatchObject({ state: 'approved', decided_by: 'author' })
     })
 
     it('reviews a new resource by its text, which must match the size the review names', async () => {
@@ -303,7 +300,7 @@ describe('app tool transport', () => {
     })
 
     it('sends the scoped read policy and checks the returned search records', async () => {
-        const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/gallery/worlds?card=w1', match: 'record' }
+        const hit = { ref: { kind: 'world', id: 'w1' }, title: 'Saltmarsh', description: null, revision: '1', href: '#/library?card_type=world&reveal=world%3Aw1', match: 'record' }
         const page = { items: [hit], next_cursor: 'c1', coverage: { complete: false, returned: 1, considered: 2 } }
         fetchMock.mockResolvedValueOnce(json(page))
             .mockResolvedValueOnce(json({ items: [], next_cursor: null, coverage: { complete: true, returned: 0, considered: 2 } }))

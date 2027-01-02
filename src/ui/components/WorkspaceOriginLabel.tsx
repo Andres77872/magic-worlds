@@ -1,7 +1,7 @@
 /**
  * WorkspaceOriginLabel — "From <workspace>" on account-wide surfaces (tasks,
  * notifications, the playlist dock) whose items belong to a workspace other
- * than the selected one (Workspace R1, document 08 "Lifecycle and origin
+ * than the selected one (Workspace R1, docs/workspaces.md "Lifecycle and origin
  * interactions"). Renders nothing for items of the selected workspace, items
  * without an origin, or outside a WorkspaceProvider (stories, public shells).
  */

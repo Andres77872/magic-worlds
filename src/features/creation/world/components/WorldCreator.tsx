@@ -136,7 +136,7 @@ function storedPlaceType(world: Parameters<typeof readCategoryAttribute>[0]): st
     return readCategoryAttribute(world, PLACE_TYPE_MIRROR.group, PLACE_TYPE_MIRROR.key) ?? ''
 }
 
-/** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
+/** A committed workspace switch starts a fresh form and assistant (docs/workspaces.md "Workspace-switch state machine"). */
 export function WorldCreator() {
     const { workspaceEpoch } = useWorkspace()
     // Starting over (a dropped copy) is a fresh form too.

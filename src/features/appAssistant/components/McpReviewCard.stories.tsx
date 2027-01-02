@@ -64,7 +64,7 @@ function Review({ item }: { item: McpOperation }) {
     const [busy, setBusy] = useState(false)
     return <div className="mx-auto max-w-2xl">
         {current ? <McpReviewCard api={api} item={current} expanded disabled={busy} onBusy={setBusy}
-            onDecision={next => setCurrent(next === 'saved' ? null : next)} />
+            onDecision={() => setCurrent(null)} />
             : <Button variant="secondary" onClick={() => setCurrent(item)}>Review again</Button>}
     </div>
 }

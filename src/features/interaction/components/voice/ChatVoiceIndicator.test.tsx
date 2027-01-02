@@ -314,11 +314,10 @@ describe('InteractionTopBar chat voice strip', () => {
         <InteractionTopBar title="Lyra" mode={mode} onToggleLeft={vi.fn()} leftOpen={false} />
     )
 
-    it('adds the strip under the chat bar for an affected chat, mobile only', async () => {
+    it('adds the strip under the chat bar for an affected chat', async () => {
         savedVoice = el(KEY_A)
         renderIndicator(topBar('chat'))
         const strip = await screen.findByTestId('chat-voice-indicator')
-        expect(strip).toHaveClass('lg:hidden')
         expect(strip).toHaveAccessibleName('Chat voice')
         expect(screen.getByRole('button', { name: 'Use the card’s current voice' })).toHaveAccessibleDescription('The card now uses Bram.')
     })
@@ -363,10 +362,9 @@ describe('InteractionTopBar adventure cast strip (05 §7.8, AC-C6)', () => {
         { id: 'c2', name: 'Tess', voice: STORED_VOICE, effective_voice: el(KEY_B) },
     ])
 
-    it('shows the cast block under the adventure bar below xl and refreshes from it', async () => {
+    it('shows the cast block under the adventure bar and refreshes from it', async () => {
         renderIndicator(topBar, { adventure: affected, library: [libraryCard('c1', el(KEY_B)), libraryCard('c2', el(KEY_B))] })
         const strip = screen.getByRole('group', { name: 'Cast voices' })
-        expect(strip).toHaveClass('xl:hidden')
         expect(strip).toHaveTextContent('1 character sounds different from their card.')
 
         fireEvent.click(screen.getByRole('button', { name: 'Use the cards’ current voices' }))

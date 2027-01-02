@@ -134,7 +134,7 @@ function toItem(card: ItemCardResponse): Item {
     }
 }
 
-/** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
+/** A committed workspace switch starts a fresh form and assistant (docs/workspaces.md "Workspace-switch state machine"). */
 export function ItemCreator() {
     const { workspaceEpoch } = useWorkspace()
     // Starting over (a dropped copy) is a fresh form too.

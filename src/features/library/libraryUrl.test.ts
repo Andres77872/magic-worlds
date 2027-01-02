@@ -42,7 +42,7 @@ describe('library URLs (Workspace R1)', () => {
     })
 
     it('parses strictly: invalid ids, unknown types and other routes are dropped', () => {
-        expect(parseLibraryHash('#/gallery/characters')).toBeNull()
+        expect(parseLibraryHash('#/community')).toBeNull()
         expect(parseLibraryHash('#/library?workspace=not-a-uuid&collection=nope&card_type=spaceship&reveal=bogus:1')).toEqual({
             ...EMPTY_LIBRARY_ROUTE,
         })

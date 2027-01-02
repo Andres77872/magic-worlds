@@ -1,7 +1,7 @@
 interface:
   display_name: "Magic Worlds · Chara Studio"
-  short_description: "Crea fichas de personaje y envía su arte por MCP"
-  default_prompt: "Usa $magic-worlds-chara-studio para crear la tarjeta y el retrato de mi personaje según los permisos de aprobación del espacio."
+  short_description: "Create character cards and send their art over MCP"
+  default_prompt: "Use $magic-worlds-chara-studio to create my character's card and portrait, following the workspace's approval permissions."
 
 dependencies:
   tools:

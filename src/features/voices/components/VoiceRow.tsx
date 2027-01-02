@@ -28,6 +28,7 @@ import { resourceVoiceState, voiceReasonText, type VoiceRowState } from '../voic
 import { VoiceBadges, languageLabel } from './VoiceBadges'
 import { VoiceUseSummary } from './VoiceUseSummary'
 import { VoiceProviderTag } from './VoiceProviderTag'
+import { FISH_LABELS, preferredFishModel, STORED_FISH_MODEL } from '@/shared/voice/speechAdapters'
 
 interface RowFrameProps {
     testId: string
@@ -157,7 +158,8 @@ interface VoiceRowProps extends VoiceRowCommonProps {
 export function VoiceRow({ voice, surface, language, current = false, player, pickLabel, onPick, onManage }: VoiceRowProps) {
     const { t, i18n } = useTranslation()
     const state = resourceVoiceState(voice, surface)
-    const sample = voiceSample(voice, language)
+    const model = voice.provider === 'fish_audio' ? preferredFishModel(voice) : undefined
+    const sample = voiceSample(voice, language, model)
     // The lock is said once, as the row's reason; the badge would repeat it.
     const badges = catalogBadges(voice, { language, isCurrent: current }).filter(badge => badge !== 'locked' || state.reason !== 'needsGroup')
     const languages = spokenLanguages(voice, i18n.language)
@@ -174,7 +176,10 @@ export function VoiceRow({ voice, surface, language, current = false, player, pi
             player={player}
             pickLabel={pickLabel}
             onPick={() => onPick(voice)}
-            marks={<VoiceProviderTag provider={voice.provider} name={voice.usable?.[surface].offer?.provider_name} />}
+            marks={<>
+                <VoiceProviderTag provider={voice.provider} name={voice.usable?.[surface].offer?.provider_name} />
+                {model && <Tag>{FISH_LABELS[model]}</Tag>}
+            </>}
             actions={onManage && (
                 <IconButton label={t('voices.studio.v2.manageVoice', { name: voice.display_name })} size="sm" onClick={onManage}>
                     <Icon icon={Settings2} size={15} />
@@ -203,7 +208,8 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
     const { t, i18n } = useTranslation()
     const voice = saved.voice
     const state = resourceVoiceState(saved, surface)
-    const sample = voiceSample(voice, language ?? saved.language_code)
+    const model = saved.provider === 'fish_audio' ? saved.model_id ?? STORED_FISH_MODEL : undefined
+    const sample = voiceSample(voice, language ?? saved.language_code, model)
     const voiceName = voice?.display_name || saved.voice_name || t('voices.display.fallbackName')
     const languages = voice ? spokenLanguages(voice, i18n.language) : ''
     // What the catalog says of the voice (leaving, retired, …); the lock is the row's reason when it disables it.
@@ -221,15 +227,17 @@ export function SavedVoiceRow({ saved, surface, language, current = false, playe
             player={player}
             pickLabel={pickLabel}
             onPick={() => onPick(saved)}
-            marks={saved.is_global === true && <>
-                <Badge tone="arcane">{t('voices.picker.recommended')}</Badge>
+            marks={<>
+                {saved.is_global === true && <Badge tone="arcane">{t('voices.picker.recommended')}</Badge>}
                 <VoiceProviderTag provider={saved.provider} name={saved.usable?.[surface].offer?.provider_name} />
+                {model && <Tag>{FISH_LABELS[model]}</Tag>}
             </>}
         >
             <p className="break-words font-ui text-sm text-parchment-300" data-testid="saved-voice-row-voice">
                 {[t('voices.picker.savedVoice'), voiceName, languages].filter(Boolean).join(' · ')}
             </p>
             {saved.is_global === true && <VoiceUseSummary voice={saved} preview={sample ? 'baseSample' : 'noSample'} />}
+            {!saved.is_global && model && !sample && <p className="text-caption text-fg-muted">{t('voices.picker.noModelSample')}</p>}
             {badges.length > 0 && <VoiceBadges badges={badges} context={{ date: voice?.disable_at ?? null, requiredGroup: voice?.required_group ?? null }} />}
         </RowFrame>
     )

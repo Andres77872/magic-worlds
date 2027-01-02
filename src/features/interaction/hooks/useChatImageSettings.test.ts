@@ -117,15 +117,10 @@ describe('useChatImageSettings', () => {
         expect(result.current.profileId).toBe(gptProfile.profile_id)
     })
 
-    it('ignores malformed entries, a model left by an older build, and survives storage that throws', () => {
+    it('ignores malformed entries and survives storage that throws', () => {
         const { store } = models()
         localStorage.setItem(chatImageSettingsKey('adventure', '1'), '{"enabled":"yes"}')
-        // Written before the model moved to the server: the switch is read, the model is not.
-        localStorage.setItem(chatImageSettingsKey('adventure', '2'), JSON.stringify({ enabled: false, profileId: gptProfile.profile_id }))
         expect(readChatImagesEnabled('adventure', '1')).toBe(true)
-        expect(readChatImagesEnabled('adventure', '2')).toBe(false)
-        const old = renderHook(() => useChatImageSettings('adventure', '2', { basePath: 'adventure-sessions', sessionId: 2 }, store))
-        expect(old.result.current).toMatchObject({ enabled: false, profileId: null })
 
         vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })

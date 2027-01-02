@@ -1,5 +1,5 @@
 /**
- * The Library header's New menu (document 08 "Creation from the unified
+ * The Library header's New menu (docs/workspaces.md "Creation from the unified
  * library"): New collection (root only), each card type's existing creator,
  * and Import card, respecting the feature flags. A type filter is never a
  * destination: every available type stays in the menu.

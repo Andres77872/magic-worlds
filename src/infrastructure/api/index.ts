@@ -422,10 +422,6 @@ export interface SceneNarrationResponse {
     manifest: import('@/shared/types/voiceScene.types').SceneManifest | null
 }
 
-export interface ApiHealthResponse {
-    status: string
-}
-
 export type ApiDependencyStatus = 'ok' | 'degraded' | 'offline'
 
 export interface ApiDependencyService {
@@ -501,8 +497,8 @@ export class ApiError extends Error {
 }
 
 /**
- * A named workspace contract error (`{detail: {code}}`, document 15 Error
- * contract). Thrown by every route, so UI can branch on `code` — e.g.
+ * A named workspace contract error (`{detail: {code}}`, API guide workspaces.md
+ * "Errors"). Thrown by every route, so UI can branch on `code` — e.g.
  * `WORKSPACE_ARCHIVED` → read-only notice, `*_VERSION_CONFLICT` → reload and
  * retry, `COPY_LIMIT_EXCEEDED` → explain the limit. Still an `ApiError`.
  */
@@ -558,8 +554,8 @@ let workspaceWritesBlocked = false
 /**
  * Once this tab is known to run a stale build (a newer workspace contract or a
  * `WORKSPACE_REQUIRED` response), every private write — scoped-client and
- * `/workspaces` mutations — is refused locally until reload (document 08:
- * "block private writes"). Reads, auth and account routes keep working.
+ * `/workspaces` mutations — is refused locally until reload (docs/workspaces.md
+ * "Stale browser tabs"). Reads, auth and account routes keep working.
  */
 export function setWorkspaceWritesBlocked(blocked: boolean): void {
     workspaceWritesBlocked = blocked
@@ -716,8 +712,8 @@ class ApiService {
     private readonly libraryPages = new AvailableLibraryPages()
     /**
      * The captured workspace of a scoped client from {@link withWorkspace};
-     * always `null` on the exported singleton (document 15: the singleton never
-     * stores a mutable active workspace).
+     * always `null` on the exported singleton, which never stores a mutable
+     * active workspace.
      */
     readonly workspaceScope: WorkspaceRequestScope | null = null
 
@@ -1746,7 +1742,7 @@ class ApiService {
         }
     }
 
-    /** Older replicas reject the extra field instead of ignoring an unfamiliar spending header. */
+    /** A reviewed offer travels with its contract version. */
     private mediaBody(body: object, revision?: string): BodyInit {
         return (revision === undefined ? body : { ...body, selection_version: 2 }) as BodyInit
     }
@@ -2009,24 +2005,9 @@ class ApiService {
     }
 
     /**
-     * Lightweight API liveness check. This intentionally avoids auth recovery:
-     * the sidebar needs to know whether the API process is reachable even before login.
-     */
-    async getHealth(options: { signal?: AbortSignal } = {}): Promise<ApiHealthResponse> {
-        const response = await fetch(`${this.baseUrl}/health`, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: options.signal,
-        })
-        if (!response.ok) {
-            throw new ApiError(response.status, `Health check failed (${response.status})`)
-        }
-        return await response.json() as ApiHealthResponse
-    }
-
-    /**
      * Detailed health view used by the sidebar monitor. The backend aggregates
      * this API, its local engines, and upstream services owned by adjacent projects.
+     * It avoids auth recovery: the sidebar needs the answer even before login.
      */
     async getDependencyHealth(options: { signal?: AbortSignal } = {}): Promise<ApiDependencyHealthResponse> {
         const response = await fetch(`${this.baseUrl}/health/dependencies`, {
@@ -2040,7 +2021,7 @@ class ApiService {
         return await response.json() as ApiDependencyHealthResponse
     }
 
-    // --- Workspaces (R1, document 15) ---------------------------------------------------
+    // --- Workspaces (API guide workspaces.md) ---------------------------------------------------
     // Every `/workspaces/...` route selects by path (or carries no selector), so
     // these never send a scoped client's `X-Workspace-Id`. Responses are checked
     // against the strict DTOs; named failures surface as WorkspaceApiError.
@@ -5084,25 +5065,19 @@ class ApiService {
     }
 
     /**
-     * The author's approval saves the change: `saved` once the server confirms its receipt.
-     * `null` once rejected. A server that predates this only records the approval and
-     * returns the change, which still waits for its app to apply it.
+     * The author's approval saves the change: `saved` once the server confirms its receipt, `null` once rejected.
+     * `keep`: the operations of a lorebook change to save, by their position in it, when the author does not take them all.
      */
-    /** `keep`: the operations of a lorebook change to save, by their position in it, when the author does not take them all. */
-    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean, keep?: readonly number[]): Promise<McpOperation | 'saved' | null> {
+    async decideMcpOperation(operation: McpOperation, approve: boolean, confirmDeletions: boolean, keep?: readonly number[]): Promise<'saved' | null> {
         const data = await this.authenticatedRequest<{ preparation_id: string; state: string; group?: string; receipt?: unknown }>(
             '/assistant/mcp/operations/' + encodeURIComponent(operation.preparation_id) + '/decision', this.getStoredToken(),
             { method: 'POST', body: { group: operation.group, review_hash: operation.review_hash,
                 approve, confirm_deletions: confirmDeletions, ...(keep ? { operation_ids: keep } : {}) } as unknown as BodyInit })
-        const saved = approve && data?.state === 'committed'
-        if (data?.preparation_id !== operation.preparation_id
-            || !saved && data.state !== (approve ? 'approved' : 'cancelled')
-            || saved && (data.group !== operation.group || !data.receipt || typeof data.receipt !== 'object')
-            || approve && !saved && (!isMcpOperation(data) || data.review_hash !== operation.review_hash || data.group !== operation.group
-                || data.target.kind !== operation.target.kind || data.target.id !== operation.target.id || data.action !== operation.action))
+        if (data?.preparation_id !== operation.preparation_id || data.state !== (approve ? 'committed' : 'cancelled')
+            || approve && (data.group !== operation.group || !data.receipt || typeof data.receipt !== 'object'))
             throw new ApiError(502, 'Invalid MCP review decision.')
         window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT))
-        return saved ? 'saved' : approve ? data as unknown as McpOperation : null
+        return approve ? 'saved' : null
     }
 
     async getAppToolPreferences(signal?: AbortSignal): Promise<AppToolPreferences> {
@@ -6023,12 +5998,11 @@ class ApiService {
     }
 
     /** Pick a personal default image profile; null falls back to the app default. */
-    async setImagePreference(profileId: string | null, expected?: string): Promise<ImageProfileList> {
-        const value = await this.profileRequest<unknown>(expected ? '/images/preferences?selection_version=2' : '/images/preferences', 'PUT', {
-            profile_id: profileId, ...(expected ? { expected_preference_version: expected } : {}),
+    async setImagePreference(profileId: string | null, expected: string): Promise<ImageProfileList> {
+        const value = await this.profileRequest<unknown>('/images/preferences?selection_version=2', 'PUT', {
+            profile_id: profileId, expected_preference_version: expected,
         })
-        return this.workflowResult(value, (v): v is ImageProfileList => verifyImageProfileList(v)
-            && (!expected || v.selection_version === 2) && v.user_default_profile_id === profileId)
+        return this.workflowResult(value, (v): v is ImageProfileList => verifyImageProfileList(v) && v.user_default_profile_id === profileId)
     }
 
     createImageProfile(payload: ImageProfileMutation, system = false, reviewId?: string): Promise<ImageProfile> {
@@ -6052,7 +6026,7 @@ class ApiService {
 
     /** Add only the reviewed missing starter profiles. Each uses its own platform tariff. */
     seedStarterImageProfiles(reviewId: string): Promise<ImageProfileList> {
-        return this.profileRequest('/admin/images/profiles/starter', 'POST', undefined, 0, reviewId)
+        return this.profileRequest('/admin/images/profiles/starter?selection_version=2', 'POST', undefined, 0, reviewId)
     }
 
     /** Root: the profile every generation uses when the user has not picked one. */
@@ -6165,16 +6139,15 @@ class ApiService {
     }
 
     /** Remembers the caller's music model; null follows the default again. The answer is the new list. */
-    async setThemeSongPreference(modelAlias: string | null, expected?: string): Promise<ThemeSongModelList> {
+    async setThemeSongPreference(modelAlias: string | null, expected: string): Promise<ThemeSongModelList> {
         const token = this.getStoredToken()
-        return this.authenticatedRequest<unknown>(expected ? '/theme-songs/preferences?selection_version=2' : '/theme-songs/preferences', token, {
+        return this.authenticatedRequest<unknown>('/theme-songs/preferences?selection_version=2', token, {
             method: 'PUT',
             cache: 'no-store',
-            body: { model_alias: modelAlias, ...(expected ? { expected_preference_version: expected } : {}) } as unknown as BodyInit,
+            body: { model_alias: modelAlias, expected_preference_version: expected } as unknown as BodyInit,
         }).then((value) => this.workflowResult(value, (value): value is ThemeSongModelList => verifyThemeSongModelList(value)
-            && (!expected || value.selection_version === 2)
-            && (!value.selection || (modelAlias === null ? value.selection.pick.kind === 'inherit'
-                : value.selection.pick.kind === 'model' && value.selection.pick.alias === modelAlias && !value.selection.problem))
+            && (modelAlias === null ? value.selection.pick.kind === 'inherit'
+                : value.selection.pick.kind === 'model' && value.selection.pick.alias === modelAlias && !value.selection.problem)
             && (modelAlias === null ? value.selected_alias === value.default_alias : value.selected_alias === modelAlias)))
     }
 

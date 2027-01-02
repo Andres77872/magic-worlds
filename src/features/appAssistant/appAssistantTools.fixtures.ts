@@ -18,6 +18,6 @@ export const savedRun: AppAssistantRun = {
         coverage: { complete: true, returned: 1, considered: 1 }, next_cursor: null }],
     actions: [{ action_id: 'c'.repeat(64), type: 'patch_card', ref: { kind: 'character', id: characters[0].id },
         title: characters[0].name, revision: '2026-10-31T12:00:00', content_hash: 'd'.repeat(64), fields: ['description'],
-        status: 'committed', href: '#/gallery/characters?card=' + characters[0].id }],
+        status: 'committed', href: '#/library?card_type=character&character_role=character&reveal=character%3A' + characters[0].id }],
     steps: [{ tool: 'mw_read_card', response: 'Reading the archivist.' }], coverage: { complete: true },
 }

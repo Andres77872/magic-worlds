@@ -1,5 +1,5 @@
 /**
- * Workspace R1 (document 08, "Lifecycle and origin interactions"): an archived
+ * Workspace R1 (docs/workspaces.md "Lifecycle and origin interactions"): an archived
  * workspace is read-only until it is restored. Viewing, search, navigation,
  * export/download and Copy to workspace keep working; every control that
  * would write to that workspace is disabled (the server would answer 409

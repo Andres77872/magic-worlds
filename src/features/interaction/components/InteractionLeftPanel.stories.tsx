@@ -112,18 +112,18 @@ function withNarrator(narrator_voice: StoredCharacterVoice, effective_narrator_v
   }
 }
 
-/** The narrator section is built only when voices are enabled for the build. */
-const NEEDS_VOICES_FLAG = 'The narrator section renders only in a build with `VITE_FEATURE_VOICES_ENABLED=true`. With the example env (`false`) this story shows the panel without it.'
+/** The narrator section renders only for an account with the voices grant. */
+const NEEDS_VOICES_GRANT = 'The narrator section renders only for an account with the `voices` grant. Without it this story shows the panel without that section.'
 
 /**
  * On the new voices (R1): the narrator's stored voice (Eldrin) was removed,
  * so Maren plays instead ("Plays as Maren", replaced), and the first cast
- * member's voice is leaving on its catalog date. Needs `VITE_FEATURE_VOICES_ENABLED=true`; the picker runs on fakes.
+ * member's voice is leaving on its catalog date. Needs the `voices` grant; the picker runs on fakes.
  */
 export const NarratorOnNewVoices: Story = {
   beforeEach: () => installVoiceStoryApi(),
   decorators: [withSignedInReader],
-  parameters: { docs: { description: { story: `The narrator voice is replaced and a cast voice is leaving. ${NEEDS_VOICES_FLAG}` } } },
+  parameters: { docs: { description: { story: `The narrator voice is replaced and a cast voice is leaving. ${NEEDS_VOICES_GRANT}` } } },
   args: {
     onSnapshotChange: async () => {},
     adventure: withNarrator(
@@ -136,13 +136,13 @@ export const NarratorOnNewVoices: Story = {
 
 /**
  * On the new voices (R1): the narrator stores Sela, who still plays and is
- * leaving on her catalog date (no "Plays as" line). Needs
- * `VITE_FEATURE_VOICES_ENABLED=true`; the picker runs on fakes.
+ * leaving on her catalog date (no "Plays as" line). Needs the `voices` grant;
+ * the picker runs on fakes.
  */
 export const NarratorLeaving: Story = {
   beforeEach: () => installVoiceStoryApi(),
   decorators: [withSignedInReader],
-  parameters: { docs: { description: { story: `The narrator voice is leaving on its catalog date. ${NEEDS_VOICES_FLAG}` } } },
+  parameters: { docs: { description: { story: `The narrator voice is leaving on its catalog date. ${NEEDS_VOICES_GRANT}` } } },
   args: {
     onSnapshotChange: async () => {},
     adventure: withNarrator(SELA_VOICE, selaLeaving()),

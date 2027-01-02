@@ -19,7 +19,7 @@ function service(settings: McpAccess = access, operations: McpOperation[] = []) 
             next_cursor: null as string | null,
         })),
         // Approving saves: the server answers with the receipt and the change leaves the queue.
-        decideMcpOperation: vi.fn(async (_operation: McpOperation, approve: boolean): Promise<McpOperation | 'saved' | null> =>
+        decideMcpOperation: vi.fn(async (_operation: McpOperation, approve: boolean): Promise<'saved' | null> =>
             approve ? 'saved' : null),
     }
 }
@@ -469,21 +469,6 @@ describe('Assistant MCP connections', () => {
         await screen.findByText('Approved and saved to this workspace.')
         expect(api.decideMcpOperation).toHaveBeenCalledExactlyOnceWith(left, true, false)
         expect(screen.queryByRole('heading', { name: 'Tide records' })).toBeNull()
-    })
-
-    it('keeps a change in the queue when an older server only records the approval', async () => {
-        const staged: McpOperation = {
-            group: 'cards_edit', action: 'patch', preparation_id: 'old', state: 'pending', review_hash: '7'.repeat(64),
-            title: 'Harbour', target: { kind: 'world', id: 'harbour' }, changes: [{ field: 'name', before: 'Port', after: 'Harbour' }],
-        }
-        const api = service({ ...access, groups: ['cards_read', 'cards_edit'] }, [staged])
-        api.decideMcpOperation.mockResolvedValueOnce({ ...staged, state: 'approved', decided_by: 'author' })
-        render(<AssistantMcp api={api} policy={policy} capabilities={toolCapabilities} />)
-        fireEvent.click(screen.getByRole('button', { name: 'MCP connections' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'All open' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Approve and save' }))
-        expect(await screen.findByText(/Approved but not saved yet/)).toBeVisible()
-        expect(screen.getByRole('heading', { name: 'Harbour' })).toBeVisible()
     })
 
     it('explains that collection tools follow card reading in Assistant', async () => {

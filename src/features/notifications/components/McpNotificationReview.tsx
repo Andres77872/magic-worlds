@@ -12,7 +12,7 @@ interface Props {
     workspace: string
     onClose: (refresh: boolean) => void
     onNext?: () => void
-    onDecided?: (decision: 'saved' | 'approved' | 'rejected') => void
+    onDecided?: (decision: 'saved' | 'rejected') => void
     /** Where closing goes when the review was not opened from Notifications. */
     backLabel?: string
 }
@@ -24,7 +24,7 @@ export function McpNotificationReview({ notice, workspace, onClose, onNext, onDe
     const api = useScopedApi(notice.workspace_id)
     const [busy, setBusy] = useState(false)
     const [decisionBar, setDecisionBar] = useState<HTMLDivElement | null>(null)
-    const [decision, setDecision] = useState<'saved' | 'approved' | 'rejected'>()
+    const [decision, setDecision] = useState<'saved' | 'rejected'>()
     const back = useRef<HTMLButtonElement>(null)
     useEffect(() => {
         if (decision) back.current?.focus()
@@ -63,20 +63,20 @@ export function McpNotificationReview({ notice, workspace, onClose, onNext, onDe
             <p className="flex min-w-0 items-center gap-2 text-sm text-parchment-200">
                 <Icon icon={Layers} className="shrink-0" /><bdi className="wrap-anywhere">{workspace}</bdi>
             </p>
-            {decision !== 'rejected' && decision !== 'saved' && <IconButton label={t('appAssistantTools.mcp.refresh')} disabled={busy || page.loading}
+            {!decision && <IconButton label={t('appAssistantTools.mcp.refresh')} disabled={busy || page.loading}
                 onClick={page.start}><Icon icon={RefreshCw} size={16} /></IconButton>}
         </div>
         {page.loading ? <p role="status">{t('appAssistantTools.mcp.loading')}</p>
             : page.failed ? <Callout tone="warning" role="alert">{t('appAssistantTools.mcp.failedLoad')}</Callout>
-            : decision === 'rejected' || decision === 'saved' ? <Callout tone="success" role="status" icon={<Icon icon={CheckCheck} />}>
+            : decision ? <Callout tone="success" role="status" icon={<Icon icon={CheckCheck} />}>
                 {t('appAssistantTools.mcp.' + (decision === 'saved' ? 'applied' : 'rejected'))}
             </Callout>
             : item && api ? <McpReviewCard api={api} item={item} expanded disabled={busy} onBusy={setBusy} decisionBar={decisionBar}
                     onDecision={next => {
-                        const made = next === 'saved' ? 'saved' : next ? 'approved' : 'rejected'
+                        const made = next ?? 'rejected'
                         setDecision(made)
                         onDecided?.(made)
-                        page.update(() => ({ operations: next && next !== 'saved' ? [next] : [], next_cursor: null }))
+                        page.update(() => ({ operations: [], next_cursor: null }))
                     }} />
                 : <Callout tone="warning" role="status">{t('appAssistantTools.mcp.stale')}</Callout>}
     </Drawer>

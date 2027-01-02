@@ -281,7 +281,12 @@ describe('Voice call integration proof', () => {
         expect(integration.socketApi!.start).toHaveBeenCalledWith(expect.objectContaining({ type: 'voice_start' }))
         expect(vi.mocked(integration.socketApi!.start).mock.calls[0][0]).not.toHaveProperty('consent_version')
 
-        act(() => integration.socketHandlers?.onReady?.(readyFrame()))
+        const ready = readyFrame()
+        act(() => integration.socketHandlers?.onReady?.({
+            ...ready, tts_model_id: 's3-pro',
+            effective_voice: { ...ready.effective_voice, display_name: 'Gabriel', provider_route: 'fish_audio' },
+        }))
+        expect(screen.getByTestId('call-confirmed-voice')).toHaveTextContent('Gabriel · Fish Audio · S3 Pro')
         act(() => integration.microphoneOptions?.onSegment?.(capturedSegment(1)))
 
         await waitFor(() => expect(integration.apiService.uploadVoiceSegment).toHaveBeenCalledWith(7, expect.objectContaining({

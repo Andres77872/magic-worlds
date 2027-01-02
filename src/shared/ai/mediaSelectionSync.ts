@@ -6,7 +6,7 @@ export interface SelectionSync {
 }
 
 /** One channel for each singleton store, for the lifetime of this tab. */
-export function mediaSelectionSync(document: 'image' | 'music'): SelectionSync {
+export function mediaSelectionSync(document: 'image' | 'music' | 'voice'): SelectionSync {
     const key = 'magic_worlds:refresh:' + document
     let channel: BroadcastChannel | undefined
     return {

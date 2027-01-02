@@ -7,12 +7,13 @@ import { useCharacterVisual } from '@/features/creation/character/useCharacterVi
 import { cardAssistantAdapter } from '@/features/creation/common/components/assistant/cardAssistantAdapter'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture } from '@/features/credits/credit.fixtures'
-import { publishedScene } from '@/test/fixtures/builtinScene'
+
 import { referenceQuote } from '@/test/fixtures/characterVisual'
+import { acceptImageReview } from '@/test-utils/generateImage'
 import { gptProfile, rootList } from '@/features/imageProfiles/imageProfileFixtures'
 import { imageModels } from '@/shared/ai/imageModels'
 import { createWorkspaceTestState, TEST_WORKSPACE_ID, WorkspaceTestProvider } from '@/shared/hooks/testing/workspaceTestUtils'
-import { charaStudioHash, isCharaStudioIndex, legacyContentRef, pageFromHash, parseCardEditHash } from '@/features/gallery/galleryLinks'
+import { charaStudioHash, isCharaStudioIndex, unstampedContentRef, pageFromHash, parseCardEditHash } from '@/features/gallery/galleryLinks'
 import type { CharacterVisual, VisualResource, VisualSuggestion } from '@/shared'
 import type { McpOperation } from '@/shared/types/appAssistantTools.types'
 import { IMAGE_UPLOAD_MAX_BYTES } from '@/shared/imageAssets'
@@ -40,20 +41,20 @@ const text = (name: string) => screen.getByRole('textbox', { name })
 const click = (name: string | RegExp) => fireEvent.click(button(name))
 const noop = () => {}
 
-function mount(saved = initial(), readOnly = false, offer?: typeof gptProfile.offer, idea?: VisualSuggestion) {
+function mount(saved = initial(), readOnly = false, offer = gptProfile.offer!, idea?: VisualSuggestion) {
     const balance = creditFixture()
     const prices = balance.prices.images[gptProfile.model_id]
     prices.reference_prices = { scene: [2, 3, 4], '3:4': [4, 5, 6], '16:9': [4, 5, 6], '1:1': [4, 5, 6] }
-    const model = { ...gptProfile, supports_image_edit: true, offer }
+    const model = { ...gptProfile, offer }
     const snapshot = { ...imageModels.getSnapshot(), status: 'ready' as const,
         list: { ...rootList, items: [model], effective_default_profile_id: model.profile_id } }
     vi.spyOn(imageModels, 'getSnapshot').mockReturnValue(snapshot)
     const quote = vi.spyOn(apiService, 'quoteMedia').mockImplementation(async request => ({
         ...referenceQuote(request.activity === 'card_image_generation' && request.reference_count ? 4 : 3), operation: request.activity,
-        ...(offer && { basis: {
+        basis: {
             offering_revision: offer.offering_revision,
             effective_model: request.activity === 'card_image_generation' && request.reference_count ? offer.inputs?.model_id : offer.model_id,
-        } }),
+        },
     }))
     const renderImage = vi.spyOn(apiService, 'generateCardPortrait').mockResolvedValue(completed)
     const load = vi.spyOn(apiService, 'getCharacter').mockResolvedValue({ id: 'mara', visual: saved })
@@ -359,6 +360,7 @@ describe('Chara Studio', () => {
         await waitFor(() => expect(button(/Change expression 5/)).toBeEnabled())
         expect(renderImage).not.toHaveBeenCalled()
         click(/Change expression 5/)
+        await acceptImageReview()
         await screen.findByRole('slider', { name: 'Compare' })
         expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             card_id: 'mara', extra_direction: instruction,
@@ -391,6 +393,7 @@ describe('Chara Studio', () => {
         await waitFor(() => expect(submit()).toBeEnabled())
         expect(renderImage).not.toHaveBeenCalled()
         fireEvent.click(submit())
+        await acceptImageReview()
         await screen.findByRole('button', { name: 'Review positions' })
         expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             extra_direction: expect.stringContaining(instruction),
@@ -408,6 +411,7 @@ describe('Chara Studio', () => {
         click('Regenerate · Review in editor')
         await waitFor(() => expect(button(/Create image/)).toBeEnabled())
         click(/Create image/)
+        await acceptImageReview()
         await screen.findByRole('slider', { name: 'Compare' })
         expect(renderImage.mock.calls[0][0].studio).toMatchObject({ mode: 'create', kind: 'portrait',
             references: [{ asset_id: 'cover', usage: 'identity' }] })
@@ -426,6 +430,7 @@ describe('Chara Studio', () => {
         await waitFor(() => expect(button(/Create image/)).toBeEnabled())
         expect(renderImage).not.toHaveBeenCalled()
         click(/Create image/)
+        await acceptImageReview()
         await screen.findByRole('button', { name: 'Use as cover' })
         expect(renderImage.mock.calls[0][0].studio).toMatchObject({ mode: 'create', kind: 'portrait', references: [] })
         expect(renderImage.mock.calls[0][0].studio?.source_asset_id).toBeUndefined()
@@ -461,7 +466,7 @@ describe('Chara Studio', () => {
         expect(isCharaStudioIndex('#/chara-studio?workspace=home')).toBe(true)
         expect(isCharaStudioIndex(charaStudioHash(null))).toBe(false)
         expect(parseCardEditHash(hash)).toMatchObject({ cardId: 'mara', page: 'chara-studio', cardType: 'character' })
-        expect(legacyContentRef('chara-studio', hash)).toEqual({ kind: 'card', id: 'mara', card_type: 'character' })
+        expect(unstampedContentRef('chara-studio', hash)).toEqual({ kind: 'card', id: 'mara', card_type: 'character' })
     })
 
     it.each([
@@ -498,7 +503,7 @@ describe('Chara Studio', () => {
     })
 
     it('blocks an edit whose quote names the text model even at the approved price', async () => {
-        const offer = publishedScene(gptProfile).offer!
+        const offer = gptProfile.offer!
         const { quote, renderImage } = mount(initial(), false, offer)
         quote.mockResolvedValue({
             ...referenceQuote(4), operation: 'card_image_generation',
@@ -515,7 +520,7 @@ describe('Chara Studio', () => {
     })
 
     it('reviews the exact crop and the input model again after a canceled pose edit', async () => {
-        const offer = publishedScene(gptProfile).offer!
+        const offer = gptProfile.offer!
         const { renderImage, patch } = mount(initial(), false, offer)
         await waitFor(() => expect(button('Open Poses')).toBeEnabled())
         click('Open Poses')
@@ -564,6 +569,7 @@ describe('Chara Studio', () => {
         expect(renderImage).not.toHaveBeenCalled()
         expect(quote).toHaveBeenCalledWith(expect.objectContaining({ aspect_ratio: '3:4', reference_count: 1, studio_mode: 'edit' }), expect.anything())
         click(/Try change/)
+        await acceptImageReview()
         const slider = await screen.findByRole('slider', { name: 'Compare' })
         expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             card_type: 'character', card_id: 'mara', image_profile_id: gptProfile.profile_id, extra_direction: 'Change pose 3 to standing',
@@ -597,6 +603,7 @@ describe('Chara Studio', () => {
         click('Outfit')
         await waitFor(() => expect(button(/Try edit/)).toBeEnabled())
         click(/Try edit/)
+        await acceptImageReview()
         await screen.findByRole('slider')
         patch.mockRejectedValueOnce(new ApiError(409, 'Revision changed', { code: 'VISUAL_REVISION_CONFLICT' }))
         load.mockResolvedValue({ id: 'mara', visual: { ...initial(), revision: 9, primary_asset_id: 'sheet' } })
@@ -658,7 +665,7 @@ describe('Chara Studio', () => {
     it('reuses the selected original as identity, keeps the proposal and never spends on template switches', async () => {
         const revision = 'a'.repeat(64)
         const { quote, patch, renderImage } = mount({ revision: 8, primary_asset_id: null }, false, {
-            ...publishedScene(gptProfile).offer!, offering_revision: revision,
+            ...gptProfile.offer!, offering_revision: revision,
         })
         vi.spyOn(apiService, 'listWorkspaceMedia').mockResolvedValue({
             items: [{ media_kind: 'image', asset_id: 'working', job_id: null, organization: { workspace_id: TEST_WORKSPACE_ID },
@@ -754,6 +761,7 @@ describe('Chara Studio', () => {
             aspect_ratio: '1:1', reference_count: 1, studio_mode: 'edit',
         }), expect.anything())
         click(/Change expression 5/)
+        await acceptImageReview()
         await screen.findByRole('slider', { name: 'Compare' })
         expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             extra_direction: expect.stringContaining('confident smile'),
@@ -845,6 +853,7 @@ describe('Chara Studio', () => {
             aspect_ratio: '16:9', studio_mode: 'create', reference_count: 1,
         }), expect.anything())
         fireEvent.click(submit())
+        await acceptImageReview()
         await screen.findByRole('button', { name: 'Review positions' })
         expect(renderImage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             extra_direction: expect.stringContaining('Playful wink'),
@@ -887,6 +896,7 @@ describe('Chara Studio', () => {
         const submit = await screen.findByRole('button', { name: /Generate 8 expressions/ })
         await waitFor(() => expect(submit).toBeEnabled())
         fireEvent.click(submit)
+        await acceptImageReview()
         await screen.findByRole('button', { name: 'Back to the previous sheet' })
         const preview = () => screen.getByRole('img', { name: 'Expressions' })
         fireEvent.error(preview())

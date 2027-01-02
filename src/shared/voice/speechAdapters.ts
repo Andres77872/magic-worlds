@@ -1,4 +1,4 @@
-import type { CatalogVoice, FishSpeechModel, VoiceModelCapabilities, VoiceProvider } from '@/shared/types'
+import type { CatalogVoice, FishSpeechModel, StoredCharacterVoice, VoiceModelCapabilities, VoiceProvider } from '@/shared/types'
 
 export const FISH_MODELS = ['s3-pro', 'drama-3', 's2.1-pro'] as const satisfies readonly FishSpeechModel[]
 export const DEFAULT_FISH_MODEL = FISH_MODELS[0]
@@ -46,4 +46,16 @@ export function isSpeechProvider(id: unknown): id is VoiceProvider {
 
 export function isSpeechModel<P extends VoiceProvider>(provider: P, id: unknown): id is typeof speechAdapters[P]['models'][number] {
     return typeof id === 'string' && (speechAdapters[provider].models as readonly string[]).includes(id)
+}
+
+/** A model is only shown when the provider confirms it or the saved recipe specifies it. */
+export function speechLabel(provider: VoiceProvider, modelId?: string | null): string {
+    const label = speechAdapters[provider].label
+    if (provider === 'fish_audio' && isSpeechModel(provider, modelId)) return `${label} · ${FISH_LABELS[modelId]}`
+    if (provider === 'elevenlabs' && isSpeechModel(provider, modelId)) return `${label} · ${modelId === 'eleven_v4_turbo' ? 'v4 Turbo' : 'v4'}`
+    return label
+}
+
+export function storedSpeechLabel(voice: StoredCharacterVoice): string {
+    return speechLabel(voice.provider ?? 'elevenlabs', voice.provider === 'fish_audio' ? voice.model_id ?? STORED_FISH_MODEL : null)
 }

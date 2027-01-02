@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import wire from '@/test/fixtures/builtinMedia.json'
 import type { ImageProfileList } from '@/shared/types/imageProfile.types'
 import { i18n } from '@/app/i18n'
-import { imageCatalog, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { imageCatalog, imageList, kreaProfile, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
 import { apiService } from '@/infrastructure/api'
 import { authSession } from '@/infrastructure/api/authSession'
 import { setAllTestFeatureFlags } from '@/shared/hooks/testing/featureFlagTestUtils'
@@ -48,19 +48,19 @@ describe('the Images tab of AI settings', () => {
     })
 
     it('goes back to the app’s choice as soon as it is picked, and offers the way back', async () => {
-        const followed = { ...userList, user_default_profile_id: null, effective_default_profile_id: kreaProfile.profile_id }
+        const followed = imageList(userList.items, { system: kreaProfile.profile_id })
         const preference = vi.spyOn(apiService, 'setImagePreference').mockResolvedValue(followed)
         render(<ImagesTab />)
 
         fireEvent.click(await screen.findByRole('button', { name: /^Image model: My Sana/ }))
         fireEvent.click(await screen.findByRole('option', { name: /The app's choice/ }))
-        await waitFor(() => expect(preference).toHaveBeenCalledWith(null))
+        await waitFor(() => expect(preference).toHaveBeenCalledWith(null, userList.selection.preference_version))
         expect(await screen.findByText('Images went back to the app\'s choice.')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
 
         preference.mockResolvedValue(userList)
         fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-        await waitFor(() => expect(preference).toHaveBeenLastCalledWith(personalProfile.profile_id))
+        await waitFor(() => expect(preference).toHaveBeenLastCalledWith(personalProfile.profile_id, followed.selection.preference_version))
     })
 
     it('can clear an unavailable builtin default without offering to restore it', async () => {
@@ -71,7 +71,7 @@ describe('the Images tab of AI settings', () => {
                 selectable: false, executable: false, reason: 'provider_unavailable' as const,
             } } } }
         const stored: ImageProfileList = { ...base, items: [old, active], user_default_profile_id: old.profile_id,
-            selection: { ...base.selection!, pick: { kind: 'profile', profile_id: old.profile_id } },
+            selection: { ...base.selection, pick: { kind: 'profile', profile_id: old.profile_id } },
             default_problem: { code: 'IMAGE_PROVIDER_UNAVAILABLE', source: 'user_default', profile_id: old.profile_id } }
         vi.mocked(apiService.getImageProfiles).mockResolvedValueOnce(stored).mockResolvedValue(base)
         const save = vi.spyOn(apiService, 'setImagePreference').mockResolvedValue(base)
@@ -84,21 +84,7 @@ describe('the Images tab of AI settings', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Image model: Demo image/ }))
         expect(screen.getByRole('option', { name: /The app's choice/ })).toHaveAttribute('aria-selected', 'true')
         expect(screen.queryByText(/Your saved model is unavailable/)).toBeNull()
-        expect(save).toHaveBeenCalledExactlyOnceWith(null, base.selection?.preference_version)
-        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
-    })
-
-    it('can forget an omitted exception even when the visible fallback is already Krea', async () => {
-        const followed = { ...passedOverList, user_default_profile_id: null, default_problem: null }
-        vi.mocked(apiService.getImageProfiles).mockResolvedValueOnce(passedOverList).mockResolvedValue(followed)
-        const save = vi.spyOn(apiService, 'setImagePreference').mockResolvedValue(followed)
-        render(<ImagesTab />)
-        fireEvent.click(await screen.findByRole('button', { name: /^Image model: Krea 2 Turbo/ }))
-        fireEvent.click(screen.getByRole('option', { name: /The app's choice/ }))
-        await screen.findByText("Images went back to the app's choice.")
-        await act(async () => { await imageModels.refresh() })
-        expect(imageModels.getSnapshot().confirmed?.user_default_profile_id).toBeNull()
-        expect(save).toHaveBeenCalledExactlyOnceWith(null)
+        expect(save).toHaveBeenCalledExactlyOnceWith(null, base.selection.preference_version)
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     })
 
@@ -129,7 +115,7 @@ describe('the Images tab of AI settings', () => {
         expect(selector).toHaveFocus()
         fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
         await waitFor(() => expect(imageModels.getSnapshot().confirmed).toEqual(base))
-        expect(save.mock.calls).toEqual([[personalProfile.profile_id, base.selection?.preference_version],
+        expect(save.mock.calls).toEqual([[personalProfile.profile_id, base.selection.preference_version],
             [builtin.profile_id, 'b'.repeat(64)], [null, 'c'.repeat(64)]])
     })
 
@@ -140,14 +126,6 @@ describe('the Images tab of AI settings', () => {
         fireEvent.click(await screen.findByRole('option', { name: /The app's choice/ }))
         expect(await screen.findByText('The image model couldn\'t be changed.')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
-    })
-
-    it('names the default that can no longer run and what is used instead', async () => {
-        vi.mocked(apiService.getImageProfiles).mockResolvedValue(passedOverList)
-        render(<ImagesTab />)
-        fireEvent.click(await screen.findByRole('button', { name: /^Image model: Krea 2 Turbo/ }))
-        expect(await screen.findByText(/Your default, "Gemini Flash Image", can't run now: the app has no key for its provider\. "Krea 2 Turbo" is used instead/))
-            .toBeInTheDocument()
     })
 
     it('sends a new image model’s name and description trimmed, as the caller’s own', async () => {

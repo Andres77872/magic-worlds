@@ -4,7 +4,6 @@ import {
     serializeActivationPreview,
     serializeLorebookAttachment,
     serializeLorebookDraft,
-    serializeLorebookEntry,
     serializeLorebookResource,
     serializeLorebookSnapshot,
 } from '../lorebookWire'
@@ -137,14 +136,6 @@ describe('lorebook wire serializers', () => {
             includePromptPreview: false,
             overrides: { lorebooks: [snapshot] },
         })
-    })
-
-    it('never sends retired constant/secret/reveal fields, even when a legacy entry still carries them', () => {
-        const legacy = { ...lorebook.entries[0], constant: true, isSecret: true, revealCondition: 'old gate' }
-        const wire = serializeLorebookEntry(legacy, { includeIdentity: true })
-        expect(wire).not.toHaveProperty('constant')
-        expect(wire).not.toHaveProperty('isSecret')
-        expect(wire).not.toHaveProperty('revealCondition')
     })
 
     it('preserves optional resource identity on create and omits it on update', () => {

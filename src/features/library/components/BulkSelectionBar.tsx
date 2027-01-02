@@ -1,5 +1,5 @@
 /**
- * The Library's bulk organization toolbar (document 08 "Bulk organization").
+ * The Library's bulk organization toolbar (docs/workspaces.md "Bulk organization").
  * Distinct from the six-character group-chat selection: it organizes and
  * copies cards. Selection covers the loaded page ("Select this page"), never
  * an unlimited cross-page set. Remove from this collection never deletes a

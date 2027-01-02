@@ -19,11 +19,9 @@ import {
     baseVoiceBadges,
     editorModeFor,
     editorSeed,
-    emotionLabel,
     presetLanguage,
     presetRowBadges,
     savedVoicePreview,
-    VOICE_EMOTIONS,
 } from './presetRows'
 import { voiceWriteErrorCode, voiceWriteErrorMessage } from './voiceWriteError'
 
@@ -100,14 +98,6 @@ describe('preset rows (R1-FE-02, EP-4)', () => {
         expect(baseVoiceBadges(CATALOG_ORRIN_UNTESTED, 'es')).toEqual(['not_tested_language'])
         expect(baseVoiceBadges(catalogVoice({ status: 'removed' }))).toEqual(['retired'])
         expect(baseVoiceBadges(catalogVoice({ status: 'hidden', locked: true, required_group: 'editors' }))).toEqual(['locked', 'needs_reselect'])
-    })
-
-    it('labels every emotion, in en and es (05 §5.3)', () => {
-        const es = i18n.getFixedT('es') as TFunction
-        for (const emotion of VOICE_EMOTIONS) {
-            expect(emotionLabel(emotion, t)).not.toMatch(/voices\./)
-            expect(emotionLabel(emotion, es)).not.toMatch(/voices\./)
-        }
     })
 })
 

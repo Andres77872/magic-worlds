@@ -21,7 +21,7 @@ function session(accountKey: string | null = 'alice') {
 
 function setup(options: { read?: ReturnType<typeof vi.fn>; write?: ReturnType<typeof vi.fn>; account?: string | null } = {}) {
     const read = options.read ?? vi.fn().mockResolvedValue(musicModelList)
-    const write = options.write ?? vi.fn(async (alias: string | null) => withMusicChoice(alias ?? musicModelList.default_alias))
+    const write = options.write ?? vi.fn(async (alias: string | null) => alias === null ? musicModelList : withMusicChoice(alias))
     const auth = session(options.account === undefined ? 'alice' : options.account)
     let now = 1_000_000
     const store = createMusicModelsStore({ api: { getThemeSongModels: read, setThemeSongPreference: write } as never, session: auth, now: () => now })
@@ -115,7 +115,7 @@ describe('choosing a music model', () => {
 
         const saving = store.choose(sketchModel.alias)
         expect(store.getSnapshot()).toMatchObject({ saving: true, list: { selected_alias: sketchModel.alias } })
-        expect(write).toHaveBeenCalledWith(sketchModel.alias)
+        expect(write).toHaveBeenCalledWith(sketchModel.alias, musicModelList.selection.preference_version)
 
         answer.resolve(withMusicChoice(sketchModel.alias))
         await saving
@@ -128,7 +128,7 @@ describe('choosing a music model', () => {
         const saving = store.choose(null)
         expect(store.getSnapshot().list?.selected_alias).toBe(musicModelList.default_alias)
         await saving
-        expect(write).toHaveBeenCalledWith(null)
+        expect(write).toHaveBeenCalledWith(null, withMusicChoice(sketchModel.alias).selection.preference_version)
         expect(store.getSnapshot().list?.selected_alias).toBe(musicModelList.default_alias)
     })
 

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTestAccessToken } from '@/test-utils/authSession'
 import wire from '@/test/fixtures/builtinMedia.json'
-import { userList } from '@/features/imageProfiles/imageProfileFixtures'
 import { apiService } from '../index'
 import { verifyImageCatalog, verifyImageProfileList } from '../builtinSelectionContract'
 import { verifyThemeSongModelList } from '../themeSongContract'
@@ -92,7 +91,7 @@ describe('negotiated builtin offers from the API rehearsal', () => {
         expect(verifyImageProfileList({ ...list, scene_default: { ...scene, origin: 'system_default',
             effective_profile_id: list.system_default_profile_id } })).toBe(false)
         expect(verifyImageProfileList({ ...list, scene_default: { ...scene, invalid: true } })).toBe(false)
-        expect(verifyImageProfileList({ ...userList, scene_default: scene })).toBe(false)
+        expect(verifyImageProfileList({ ...list, scene_default: undefined })).toBe(false)
     })
 
     it('uses one conditional image read and a separate intent version for the write', async () => {
@@ -107,33 +106,24 @@ describe('negotiated builtin offers from the API rehearsal', () => {
         const id = held.items[0].profile_id
         answer({ ...wire.images, selection: wire.imageSaved, user_default_profile_id: id,
             scene_default: { ...wire.images.scene_default, skipped_profile_id: id } })
-        const saved = await apiService.setImagePreference(id, held.selection?.preference_version)
-        expect(saved.selection?.pick).toEqual({ kind: 'profile', profile_id: id })
+        const saved = await apiService.setImagePreference(id, held.selection.preference_version)
+        expect(saved.selection.pick).toEqual({ kind: 'profile', profile_id: id })
         expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
             profile_id: id, expected_preference_version: wire.images.selection.preference_version,
         })
         expect(fetchMock).toHaveBeenCalledTimes(3)
     })
 
-    it('accepts legacy reads and never treats an unversioned write as conditional', async () => {
-        answer(userList)
-        expect(await apiService.getImageProfiles()).toEqual(userList)
-        answer(userList)
-        await expect(apiService.setImagePreference(userList.user_default_profile_id,
-            wire.images.selection.preference_version)).rejects.toMatchObject({ status: 502 })
-        expect(fetchMock).toHaveBeenCalledTimes(2)
-    })
-
     it('preserves the music default, a pinned alias and the destination of the command', async () => {
         answer(wire.music)
         const list = await apiService.getThemeSongModels()
-        expect(list.selection?.pick.kind).toBe('inherit')
+        expect(list.selection.pick.kind).toBe('inherit')
         const alias = wire.songSaved.pick.alias
         const saved = { ...wire.music, selected_alias: alias, selection: wire.songSaved }
         answer(saved)
-        expect(await apiService.setThemeSongPreference(alias, list.selection?.preference_version)).toEqual(saved)
+        expect(await apiService.setThemeSongPreference(alias, list.selection.preference_version)).toEqual(saved)
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
-            model_alias: alias, expected_preference_version: list.selection?.preference_version,
+            model_alias: alias, expected_preference_version: list.selection.preference_version,
         })
         // Same effective model as the default, but the server did not confirm pinning it.
         answer(wire.music)

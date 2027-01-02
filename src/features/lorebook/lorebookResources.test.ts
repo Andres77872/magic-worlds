@@ -10,11 +10,8 @@ import {
 } from './lorebookResources'
 
 describe('lorebook resource utilities', () => {
-    it('rejects removed aliases and missing identity rather than fabricating a stored resource', () => {
-        expect(normalizeLorebookResource({ id: 'resource-1', file_name: 'court.md', content: 'Court' })).toBeNull()
+    it('rejects a resource without an id rather than fabricating a stored one', () => {
         expect(normalizeLorebookResource({ fileName: 'court.md', content: 'Court' })).toBeNull()
-        expect(normalizeLorebookResource({ id: 'resource-1', fileName: 'court.md', content: 'Court', extraction_status: 'completed' })).toBeNull()
-        expect(normalizeLorebookResource({ id: 'resource-1', fileName: 'court.md', content: 'Court', extraction: { short_summary: 'Old alias' } })?.extraction).toBeNull()
     })
     it('normalizes backend link counts and derives file type from the file name', () => {
         const resource = normalizeLorebookResource({

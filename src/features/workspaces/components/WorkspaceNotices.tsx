@@ -1,5 +1,5 @@
 /**
- * Workspace R1 page-level states (document 08 "Empty, error, and accessibility
+ * Workspace R1 page-level states (docs/workspaces.md "Empty, error, and accessibility
  * states" and "Lifecycle and origin interactions"):
  *
  * - `ArchivedWorkspaceBanner`: the selected workspace is archived (here or in

@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
     createItem: vi.fn(),
     updateItem: vi.fn(),
     generateCardPortrait: vi.fn(),
-    getImageProfiles: vi.fn(async () => ({ items: [], system_default_profile_id: null, user_default_profile_id: null, effective_default_profile_id: null })),
+    getImageProfiles: vi.fn(async () => (await import('@/features/imageProfiles/imageProfileFixtures')).appList),
     getItem: vi.fn(),
     getCardDraft: vi.fn(),
     saveCardDraft: vi.fn(),

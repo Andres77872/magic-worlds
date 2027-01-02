@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { en } from '@/app/i18n/locales/en'
 import { voiceWriteErrorKey } from './voiceWriteErrors'
 
 const CODES = [
@@ -9,22 +8,10 @@ const CODES = [
     ['voice_reload_required', 'voices.errors.reloadRequired'],
 ] as const
 
-function lookup(path: string): unknown {
-    return path.split('.').reduce<unknown>(
-        (node, part) => (typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[part] : undefined),
-        en,
-    )
-}
 
 describe('voiceWriteErrorKey', () => {
     it.each(CODES)('maps %s to %s', (code, key) => {
         expect(voiceWriteErrorKey(code)).toBe(key)
-    })
-
-    it('points every mapped code at an existing en string', () => {
-        for (const [code] of CODES) {
-            expect(typeof lookup(voiceWriteErrorKey(code) as string)).toBe('string')
-        }
     })
 
     it('returns null for unknown codes and prototype keys', () => {

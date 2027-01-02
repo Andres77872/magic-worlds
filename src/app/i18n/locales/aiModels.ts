@@ -88,8 +88,6 @@ export const aiModelsEn = {
             noTransport: 'This model uses your own key, and a key can only be sent over HTTPS. It can\'t run on this connection.',
         },
         problem: {
-            passed: 'Your default, "{{name}}", can\'t run now: {{reason}}. "{{used}}" is used instead.',
-            passedUnknown: 'Your default image model is no longer available. "{{used}}" is used instead.',
             stopped: 'Your default, "{{name}}", can\'t run now: {{reason}}. Choose another below.',
             app: 'The app\'s image model can\'t run now: {{reason}}.',
             notSet: 'An administrator hasn\'t set an image model yet.',
@@ -136,7 +134,6 @@ export const aiModelsEn = {
         failed: 'Music models couldn\'t be loaded.',
         unavailable: 'Theme songs are switched off on this server.',
         none: 'No music model is available.',
-        provider_unavailable: 'The provider is not configured on this server.',
         duration_unsupported: 'This model does not support the configured song length.',
         chooseAnother: 'Choose another music model to generate a song.',
         vocalsOnly: 'Vocals required',
@@ -266,8 +263,6 @@ export const aiModelsEs: typeof aiModelsEn = {
             noTransport: 'Este modelo usa tu propia clave, y una clave solo se puede enviar por HTTPS. No puede funcionar con esta conexión.',
         },
         problem: {
-            passed: 'Tu predeterminado, «{{name}}», no puede funcionar ahora: {{reason}}. Se usa «{{used}}» en su lugar.',
-            passedUnknown: 'Tu modelo de imagen predeterminado ya no está disponible. Se usa «{{used}}» en su lugar.',
             stopped: 'Tu predeterminado, «{{name}}», no puede funcionar ahora: {{reason}}. Elige otro abajo.',
             app: 'El modelo de imagen de la app no puede funcionar ahora: {{reason}}.',
             notSet: 'Un administrador aún no ha configurado un modelo de imagen.',
@@ -314,7 +309,6 @@ export const aiModelsEs: typeof aiModelsEn = {
         failed: 'No se pudieron cargar los modelos de música.',
         unavailable: 'Los temas musicales están desactivados en este servidor.',
         none: 'No hay ningún modelo de música disponible.',
-        provider_unavailable: 'El proveedor no está configurado en este servidor.',
         duration_unsupported: 'Este modelo no admite la duración configurada.',
         chooseAnother: 'Elige otro modelo de música para generar la canción.',
         vocalsOnly: 'Requiere voces',

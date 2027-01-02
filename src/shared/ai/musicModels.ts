@@ -45,27 +45,27 @@ export function builtinMusicChoice(snapshot: MusicModelsSnapshot) {
     if (!list || !model) return null
     return builtinSelection({
         use: 'theme_song_generation', reference: { kind: 'music', alias: model.alias },
-        pick: list.selection?.pick, origin: list.selection?.origin ?? null, offer: model.offer,
-        problem: list.selection?.problem ?? musicProblem(model), saving, stale: refreshFailed,
+        pick: list.selection.pick, origin: list.selection.origin, offer: model.offer,
+        problem: list.selection.problem ?? musicProblem(model), saving, stale: refreshFailed,
     })
 }
 
 /** A harmless reread can replace the list object during a card save. Require
  * the same intent, effective offer and availability before using the quote. */
 export function matchesReviewedSong(reviewed: ThemeSongModelList | null, current: ThemeSongModelList | null) {
-    if (!current || !reviewed || current.selection?.problem) return false
+    if (!current || !reviewed || current.selection.problem) return false
     const model = selectedMusicModel(current)
     const before = selectedMusicModel(reviewed)
     return !!model && !musicProblem(model) && model.alias === before?.alias
-        && current.selection?.preference_version === reviewed.selection?.preference_version
-        && model.offer?.offering_revision === before.offer?.offering_revision
+        && current.selection.preference_version === reviewed.selection.preference_version
+        && model.offer.offering_revision === before.offer.offering_revision
         && model.supports_instrumental === before.supports_instrumental
 }
 
-/** A v1 list only tells us the effective alias. It cannot safely be undone. */
-export function musicIntent(list: ThemeSongModelList): string | null | undefined {
-    const pick = list.selection?.pick
-    return pick?.kind === 'inherit' ? null : pick?.alias
+/** The stored pick, or null while the caller follows the default. */
+export function musicIntent(list: ThemeSongModelList): string | null {
+    const { pick } = list.selection
+    return pick.kind === 'inherit' ? null : pick.alias
 }
 
 export function createMusicModelsStore(deps: MusicModelsDeps) {
@@ -74,19 +74,17 @@ export function createMusicModelsStore(deps: MusicModelsDeps) {
         intent: musicIntent,
         destination(list, value) {
             const model = list.models.find(row => row.alias === value)
-            return model && !musicProblem(model) ? model.offer?.offering_revision ?? model.alias : undefined
+            return model && !musicProblem(model) ? model.offer.offering_revision : undefined
         },
         read: () => deps.api.getThemeSongModels(),
-        write: (value, version) => version
-            ? deps.api.setThemeSongPreference(value, version)
-            : deps.api.setThemeSongPreference(value),
+        write: (value, version) => deps.api.setThemeSongPreference(value, version),
         preview(list, value) {
             const alias = value !== null && list.models.some(model => model.alias === value) ? value : null
             return { ...list, selected_alias: alias ?? list.default_alias,
-                ...(list.selection && { selection: { ...list.selection, problem: undefined,
+                selection: { ...list.selection, problem: undefined,
                     origin: alias ? 'user_default' : 'system_default',
                     pick: alias ? { kind: 'model', alias } : { kind: 'inherit' },
-                } }) }
+                } }
         },
     })
     return store

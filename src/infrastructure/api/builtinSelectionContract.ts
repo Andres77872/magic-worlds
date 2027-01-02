@@ -1,5 +1,4 @@
-/** Validate an entire selection before it enters a shared store. Legacy documents
- * have neither the selection discriminator nor any of the new offer fields. */
+/** Validate an entire selection before it enters a shared store. */
 import { STORED_FISH_MODEL, isSpeechModel, isSpeechProvider, speechAdapters } from '@/shared/voice/speechAdapters'
 import { acceptsPersonalImageKey } from '@/shared/ai/mediaOffers'
 import type { PlatformConnections } from '@/shared/types/builtinSelection.types'
@@ -93,12 +92,12 @@ function offer(v: unknown, result: 'theme_song' | 'image'): v is Row {
     const required = [...common, 'uses']
     if (result === 'image') {
         const inputs = v.inputs
-        if (inputs != null && (!record(inputs)
+        if (inputs !== null && (!record(inputs)
             || !fields(inputs, ['model_id', 'price_key', 'max_inputs', 'scene_reference', 'card_reference', 'image_edit', 'markup'])
             || !prose(inputs.model_id) || !prose(inputs.price_key) || !positive(inputs.max_inputs)
             || !eligibility(inputs.scene_reference) || !eligibility(inputs.card_reference)
             || !eligibility(inputs.image_edit) || !eligibility(inputs.markup))) return false
-        return fields(v, [...required, 'price_key'], ['inputs']) && prose(v.price_key)
+        return fields(v, [...required, 'price_key', 'inputs']) && prose(v.price_key)
             && fields(v.uses, ['card_image_generation', 'image_generation'])
             && eligibility(v.uses.card_image_generation) && eligibility(v.uses.image_generation)
     }
@@ -131,7 +130,7 @@ export function validMusicSelection(value: Row, aliases: string[]): value is Row
         : p.origin === 'system_default' && p.problem === 'model_retired' && value.selected_alias === value.default_alias
 }
 
-function imageOption(v: unknown, v2: boolean): v is ImageProfile {
+function imageOption(v: unknown): v is ImageProfile {
     if (!record(v) || !id(v.profile_id) || !identity(v.provider) || !prose(v.model_id)
         || !prose(v.name) || typeof v.description !== 'string' || !positive(v.row_version)
         || typeof v.available !== 'boolean' || v.status !== 'active' || !record(v.settings) || !record(v.provider_options)
@@ -145,19 +144,16 @@ function imageOption(v: unknown, v2: boolean): v is ImageProfile {
             && endpoint.provider_target_key === v.provider && prose(endpoint.label)
     }
     if (v.scope !== 'system' || v.credential_mode !== 'platform' || v.key_endpoint !== null) return false
-    if (!v2) return v.offer === undefined && acceptsPersonalImageKey(v.provider)
     return offer(v.offer, 'image') && v.offer.provider_id === v.provider && v.offer.model_id === v.model_id
 }
 
 export function verifyImageProfileList(value: unknown): value is ImageProfileList {
-    if (!record(value)) return false
-    const v2 = value.selection_version === 2
-    if (!fields(value, ['items', 'version', 'system_default_profile_id', 'user_default_profile_id',
-        'effective_default_profile_id', 'default_problem', ...(v2 ? ['selection_version', 'selection'] : [])],
-        v2 ? ['scene_default'] : [])
+    if (!record(value) || value.selection_version !== 2
+        || !fields(value, ['items', 'version', 'system_default_profile_id', 'user_default_profile_id',
+            'effective_default_profile_id', 'default_problem', 'selection_version', 'selection', 'scene_default'])
         || !prose(value.version) || !optionalId(value.user_default_profile_id)
         || !optionalId(value.system_default_profile_id) || !optionalId(value.effective_default_profile_id)
-        || !Array.isArray(value.items) || !value.items.every(row => imageOption(row, v2))) return false
+        || !Array.isArray(value.items) || !value.items.every(imageOption)) return false
     const rows = new Map(value.items.map(row => [row.profile_id, row]))
     if (rows.size !== value.items.length) return false
     const { default_problem: problem, user_default_profile_id: chosen, effective_default_profile_id: active,
@@ -166,21 +162,17 @@ export function verifyImageProfileList(value: unknown): value is ImageProfileLis
         || !['system_default', 'user_default'].includes(String(problem.source)))) return false
     if (system && rows.has(system) && rows.get(system)?.scope !== 'system') return false
     if (active && (!rows.get(active)?.available || (active !== chosen && active !== system))) return false
-    if (!v2) return true
-    // Earlier v2 catalogs only have the card default. When the API also
-    // supplies a scene choice, validate that projection independently.
+    // The scene default is a projection of its own: a card model can be unable to draw a scene.
     const retired = !!chosen && rows.get(chosen)?.offer?.uses.image_generation.reason === 'model_retired'
     if (retired && active) return false
-    if (value.scene_default !== undefined) {
-        const scene = value.scene_default
-        if (!record(scene) || !fields(scene, ['effective_profile_id', 'origin', 'skipped_profile_id'])
-            || !optionalId(scene.effective_profile_id) || !optionalId(scene.skipped_profile_id)) return false
-        const expected = retired ? null : [chosen, system].find(id => id && rows.get(id)?.available
-            && rows.get(id)?.offer?.uses.image_generation.executable) ?? null
-        if (scene.effective_profile_id !== expected
-            || scene.skipped_profile_id !== (chosen && chosen !== expected ? chosen : null)
-            || scene.origin !== (!expected ? 'unavailable' : expected === chosen ? 'user_default' : 'system_default')) return false
-    }
+    const scene = value.scene_default
+    if (!record(scene) || !fields(scene, ['effective_profile_id', 'origin', 'skipped_profile_id'])
+        || !optionalId(scene.effective_profile_id) || !optionalId(scene.skipped_profile_id)) return false
+    const expected = retired ? null : [chosen, system].find(id => id && rows.get(id)?.available
+        && rows.get(id)?.offer?.uses.image_generation.executable) ?? null
+    if (scene.effective_profile_id !== expected
+        || scene.skipped_profile_id !== (chosen && chosen !== expected ? chosen : null)
+        || scene.origin !== (!expected ? 'unavailable' : expected === chosen ? 'user_default' : 'system_default')) return false
     const p = value.selection
     if (!preference(p) || p.problem !== undefined || p.origin !== (!active ? 'unavailable'
         : active === chosen ? 'user_default' : 'system_default')) return false
@@ -219,15 +211,13 @@ function controls(settings: Row) {
 
 /** Trusted system editors can only select a provider/model pair in the returned catalog. */
 export function verifyImageCatalog(value: unknown): value is ImageCatalog {
-    if (!record(value) || !Array.isArray(value.providers) || !Array.isArray(value.models)) return false
-    const v2 = value.selection_version === 2
-    if (!fields(value, ['providers', 'models', ...(v2 ? ['selection_version'] : [])])) return false
+    if (!record(value) || value.selection_version !== 2 || !fields(value, ['providers', 'models', 'selection_version'])
+        || !Array.isArray(value.providers) || !Array.isArray(value.models)) return false
     const providers = new Set<string>()
     for (const item of value.providers) {
         if (!record(item) || !identity(item.provider) || providers.has(item.provider)
-            || typeof item.platform_available !== 'boolean') return false
-        if (v2 ? !prose(item.provider_name) || typeof item.personal_allowed !== 'boolean'
-            : !acceptsPersonalImageKey(item.provider)) return false
+            || typeof item.platform_available !== 'boolean' || !prose(item.provider_name)
+            || typeof item.personal_allowed !== 'boolean') return false
         providers.add(item.provider)
     }
     const seen = new Set<string>()

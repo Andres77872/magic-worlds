@@ -1,6 +1,6 @@
 import { useFeatureFlags } from '@/shared/hooks/useFeatureFlags'
 /**
- * Workspace R1 guarded origin navigation (document 08, "Workspace-switch state
+ * Workspace R1 guarded origin navigation (docs/workspaces.md "Workspace-switch state
  * machine" and "Lifecycle and origin interactions").
  *
  * Notifications, task actions, assistant history and links open content in

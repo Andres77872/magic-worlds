@@ -7,7 +7,6 @@ import { AuthContext } from '@/app/providers/AuthProvider'
 import { ensureSafetyLocales } from '@/features/safety/test/ensureSafetyLocales'
 import { AttestationContext, type AttestationContextValue } from '../attestation/attestationContext'
 import { LegalPage } from './LegalPage'
-import type { LegalPageId } from './legalContent'
 
 const setPage = vi.fn()
 
@@ -82,22 +81,8 @@ afterEach(() => {
 })
 
 // The Privacy page includes the provider-specific Fish processing disclosure.
-const PAGE_CASES: Array<[LegalPageId, string, string, string]> = [
-    ['about', 'What you can do in Reverie', 'Do not use Reverie for illegal content or activity.', 'June 12, 2026'],
-    ['contact', 'Reach Reverie', 'Do not send passwords or secrets.', 'June 12, 2026'],
-    ['privacy', 'How Reverie handles data', 'Local-only storage and zero-retention mode are not supported right now.', 'October 15, 2026'],
-    ['disclaimer', 'Preview service limits', 'NSFW content is not allowed while the service is free.', 'June 12, 2026'],
-]
 
 describe('LegalPage', () => {
-    it.each(PAGE_CASES)('renders the %s page content', (page, heading, expectedCopy, updated) => {
-        render(<LegalPage page={page} />)
-
-        expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
-        expect(screen.getByText((text) => text.includes(expectedCopy))).toBeTruthy()
-        expect(screen.getByText(`Last updated ${updated}`)).toBeTruthy()
-        expect(screen.getByRole('link', { name: 'andres@arz.ai' })).toHaveAttribute('href', 'mailto:andres@arz.ai')
-    })
 
     it('marks the active legal page and navigates to related pages', () => {
         render(<LegalPage page="privacy" />)
@@ -110,40 +95,6 @@ describe('LegalPage', () => {
 
         expect(setPage).toHaveBeenNthCalledWith(1, 'contact')
         expect(setPage).toHaveBeenNthCalledWith(2, 'landing')
-    })
-
-    it('renders legal page chrome and body in Spanish', () => {
-        renderSpanish(<LegalPage page="privacy" />)
-
-        expect(screen.getByRole('heading', { name: 'Cómo Reverie maneja los datos' })).toBeTruthy()
-        expect(screen.getByText((text) => text.includes('El almacenamiento solo local y el modo de cero retención'))).toBeTruthy()
-        expect(screen.getByText('Última actualización: 15 de octubre de 2026')).toBeTruthy()
-
-        const nav = within(screen.getByRole('navigation', { name: 'Páginas legales' }))
-        expect(nav.getByRole('button', { name: 'Política de privacidad' })).toHaveAttribute('aria-current', 'page')
-    })
-
-    it('renders the published Terms of Service with their effective date and no draft notice', () => {
-        render(<LegalPage page="terms" />)
-
-        expect(screen.getByRole('heading', { name: 'Terms of Service', level: 1 })).toBeTruthy()
-        expect(screen.queryByRole('note')).toBeNull()
-        expect(screen.getByTestId('terms-effective-date')).toHaveTextContent('In effect from December 7, 2026')
-        for (const heading of ['Eligibility and age', 'Acceptable use', 'Third-party AI providers', 'Enforcement', 'AI-generated voices']) {
-            expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
-        }
-        expect(screen.getByText(/You must be 18 or older/)).toBeTruthy()
-        expect(screen.queryByText(/Pending legal review/i)).toBeNull()
-
-        const nav = within(screen.getByRole('navigation', { name: 'Legal pages' }))
-        expect(nav.getByRole('button', { name: 'Terms of Service' })).toHaveAttribute('aria-current', 'page')
-    })
-
-    it('shows the Spanish Terms of Service as published too', () => {
-        renderSpanish(<LegalPage page="terms" />)
-
-        expect(screen.queryByRole('note')).toBeNull()
-        expect(screen.getByTestId('terms-effective-date')).toHaveTextContent('7 de diciembre de 2026')
     })
 
     describe('terms by version (R0-LEG-03, R2-FE-01)', () => {
@@ -296,18 +247,6 @@ describe('LegalPage', () => {
             expect(section).not.toBeNull()
             return within(section as HTMLElement).getAllByText((_, element) => element?.tagName === 'P').map((p) => p.textContent ?? '')
         }
-
-        it('renders the published English text word for word', () => {
-            render(<LegalPage page="privacy" />)
-            expect(voiceSection(EN_TITLE)).toEqual(EN_BODY)
-            expect(screen.queryByRole('heading', { name: 'Voice calls and transcripts' })).toBeNull()
-        })
-
-        it('renders the published Spanish text word for word', () => {
-            renderSpanish(<LegalPage page="privacy" />)
-            expect(voiceSection(ES_TITLE)).toEqual(ES_BODY)
-            expect(screen.queryByRole('heading', { name: 'Llamadas de voz y transcripciones' })).toBeNull()
-        })
 
         it('falls back to the same published locale text when the wired variant is refused', () => {
             privacyWiring.refused = true

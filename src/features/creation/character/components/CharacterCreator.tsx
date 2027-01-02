@@ -157,7 +157,7 @@ function toCharacter(card: CharacterCardResponse): Character {
     }
 }
 
-/** A committed workspace switch starts a fresh form and assistant (document 08: reset local origin forms). */
+/** A committed workspace switch starts a fresh form and assistant (docs/workspaces.md "Workspace-switch state machine"). */
 export function CharacterCreator() {
     useFeatureFlags()
     const { workspaceEpoch } = useWorkspace()

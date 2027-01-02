@@ -1,6 +1,6 @@
 # Reverie home
 
-The same `#/` route serves public reading, an empty workspace and the signed-in dashboard. [AppRouter](../../../app/router/AppRouter.tsx) chooses the guest page directly and loads the private dashboard on demand. The [local verification record](../../../../docs/landing_refactor/12_local_verification.md) describes the checks behind this split.
+The same `#/` route serves public reading, an empty workspace and the signed-in dashboard. [AppRouter](../../../app/router/AppRouter.tsx) chooses the guest page directly and loads the private dashboard on demand.
 
 ## Public reading
 

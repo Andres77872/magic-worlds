@@ -21,10 +21,6 @@ describe('notification destinations', () => {
         const original = structuredClone(item)
         expect(notificationActionAvailable(item)).toBe(false)
         expect(item).toEqual(original)
-        expect(notificationActionAvailable(notice('#/gallery/characters?view=public'))).toBe(false)
-        expect(notificationActionAvailable(notice('#/gallery/characters?mode=group-chat'))).toBe(false)
-        expect(notificationActionAvailable(notice('#/gallery/characters?card=c1'))).toBe(true)
-        // The routes those retired links open now are judged the same way.
         expect(notificationActionAvailable(notice('#/community?card_type=character&character_role=character'))).toBe(false)
         expect(notificationActionAvailable(notice('#/chatroom?mode=group-chat'))).toBe(false)
         expect(notificationActionAvailable(notice('#/library?card_type=character&character_role=character&reveal=character%3Ac1'))).toBe(true)

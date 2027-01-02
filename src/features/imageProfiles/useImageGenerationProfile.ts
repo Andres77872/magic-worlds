@@ -4,7 +4,7 @@
  * user's provider key; when none is held for this tab, `request` asks for it
  * first and runs once the key is entered.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ImageProfile, ImageProfileList, ImageProvider } from '@/shared/types/imageProfile.types'
 import { imageKeyEndpoint, providerKeyVault } from '@/infrastructure/api/providerKeyVault'
 import { useWorkspace } from '@/app/hooks/useWorkspace'
@@ -56,18 +56,9 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
     const local = useScopedChoice(sessionEpoch, workspaceId)
     const { value: chosen, onChange: setChosen } = preference ?? local
     const [pending, setPending] = useState<PendingKey | null>(null)
-    // A generation waiting for the list to load before it runs.
+    // Generate was pressed before the list was there, and it is being read.
     const [preparing, setPreparing] = useState(false)
     const heldKeys = useHeldImageKeys()
-    // Bumped when the hook is disabled or unmounted, so a late answer is dropped.
-    const generation = useRef(0)
-    useEffect(() => {
-        if (!enabled) return
-        return () => { generation.current += 1 }
-    }, [enabled, sessionEpoch, workspaceId])
-
-    /** The list, read if it is not held yet; null when it cannot be read. */
-    const load = useCallback((): Promise<ImageProfileList | null> => imageModels.current(), [])
     /** The list after asking the server again. */
     const reloaded = useCallback(async (): Promise<ImageProfileList | null> => {
         await imageModels.refresh()
@@ -78,11 +69,11 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
     const defaultId = list?.effective_default_profile_id ?? null
     // A shared studio pick remains explicit when its profile is withdrawn.
     // Require a new choice before quoting or submitting on another payer.
-    const selectedId = chosen && (preference || list?.selection || profiles.some(profile => profile.profile_id === chosen)) ? chosen : defaultId
+    const selectedId = chosen ?? defaultId
     const selected: ImageProfile | undefined = profiles.find(profile => profile.profile_id === selectedId)
 
-    const skipped = list?.selection && list.default_problem && selected?.offer ? list.default_problem : null
-    const blocked = !!list?.selection && (saving || refreshFailed || !selected || (!chosen && !!skipped))
+    const skipped = selected?.offer ? list?.default_problem ?? null : null
+    const blocked = !!list && (saving || refreshFailed || !selected || (!chosen && !!skipped))
     // A skipped default stays visible until the editor explicitly accepts a specific replacement.
     const shownChoice = chosen || (skipped && list?.items.some(p => p.offer && p.profile_id === skipped.profile_id)
         ? skipped.profile_id : null)
@@ -100,16 +91,10 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
     const request = useCallback((run: GenerationRun) => {
         if (blocked) return
         if (list) { runOn(selected, run); return }
-        // Still loading or failed: load first, so a personal default asks for its key.
-        const current = generation.current
+        // Still loading or failed: only read it. The model, its price and who pays must be on screen before a generation.
         setPreparing(true)
-        void load().then(next => {
-            setPreparing(false)
-            // Dropped when the hook was disabled or unmounted meanwhile.
-            // A newly loaded builtin offer still needs its visible price and revision.
-            if (current === generation.current && next && !next.selection) runOn(defaultProfile(next), run)
-        })
-    }, [list, selected, load, runOn, blocked])
+        void imageModels.current().then(() => setPreparing(false))
+    }, [list, selected, runOn, blocked])
 
     /**
      * Recovers from a generation error about the profile itself. An archived or
@@ -120,7 +105,6 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
     const recover = useCallback((code: string | null | undefined, run: GenerationRun) => {
         const upper = code?.toUpperCase()
         if (upper === 'IMAGE_PROFILE_UNAVAILABLE' || upper === 'IMAGE_PROFILE_NOT_FOUND') {
-            if (!preference && !list?.selection) setChosen(null)
             void reloaded()
         } else if (upper === 'PROVIDER_CREDENTIALS_MISSING') {
             if (selected?.offer || preference?.value) {
@@ -132,7 +116,7 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
                 if (profile?.credential_mode === 'user_byok') runOn(profile, run)
             })
         }
-    }, [reloaded, runOn, setChosen, preference, list?.selection, selected?.offer])
+    }, [reloaded, runOn, preference, selected?.offer])
 
     /** Stores the entered key and continues the waiting generation. Throws the session error codes. */
     const submitKey = useCallback((key: string) => {
@@ -149,7 +133,7 @@ export function useImageGenerationProfile(enabled: boolean, preference?: ImageCh
         /** Every profile the list names, to name a default that was passed over. */
         known: list?.items ?? [],
         /** The pick for this generation; null follows the default. */
-        chosen: selectedId === chosen || skipped ? shownChoice : null,
+        chosen: shownChoice,
         selected,
         defaultId,
         /** Whether the default in force is the caller's own or the app's choice. */

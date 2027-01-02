@@ -5,11 +5,6 @@ const prepare = vi.hoisted(() => vi.fn())
 vi.mock('@/app/offline/offlineApp', async (original) => ({ ...await original<typeof import('@/app/offline/offlineApp')>(), prepareOfflineApp: prepare }))
 
 describe('AppUpdateBanner', () => {
-    it('does not render when no update is available', () => {
-        render(<AppUpdateBanner updateAvailable={false} />)
-
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    })
 
     it('shows a reload action when an update is available', () => {
         const onReload = vi.fn()

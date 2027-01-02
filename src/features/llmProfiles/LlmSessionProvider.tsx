@@ -69,7 +69,7 @@ export function LlmSessionProvider({ children }: { children: ReactNode }) {
             providerKeyVault.claimProject(profile.project_hash, current.accountKey)
             const initialScope = providerKeyVault.ownerScope()
             const ownKey = profile.credential_mode === 'user_byok'
-            // A retry or a recovery of an own-key request asks for the key again (decision D-4, option B).
+            // A retry or a recovery of an own-key request asks for the key again.
             if (ownKey && (retryOfExecutionId || recoveryRequestId)) forgetLlmKey(profile)
             if (ownKey && !hasLlmKey(profile)) {
                 assertLlmCredentialTransport()

@@ -113,12 +113,6 @@ describe('WorkspaceSwitcher and workspace management', () => {
         expect(rows.map((item) => item.textContent)).toEqual(['Main libraryDefault', 'Novel A', 'Old campaignRead-only'])
     })
 
-    it('renders the workspace switcher without any temporary workspace permission', () => {
-        state = createWorkspaceTestState({ workspaces: [main, novel] })
-        renderSwitcher()
-        expect(screen.getByRole('button', { name: /Switch workspace/ })).toBeInTheDocument()
-    })
-
     it('explains why the default workspace cannot be archived or deleted', async () => {
         renderSwitcher()
         const dialog = await openManage()

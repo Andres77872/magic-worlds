@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { gptProfile, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { gptProfile, imageList, kreaProfile, passedOverList, personalProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
 import type { ImageProfileList } from '@/shared/types/imageProfile.types'
 import { IMAGE_MODELS_FRESH_MS, createImageModelsStore, runnableImageModels } from './imageModels'
 
@@ -143,7 +143,7 @@ describe('image model list', () => {
 })
 
 describe('image model default', () => {
-    const saved: ImageProfileList = { ...userList, version: 'img-user-9', user_default_profile_id: gptProfile.profile_id, effective_default_profile_id: gptProfile.profile_id }
+    const saved = imageList(userList.items, { version: 'img-user-9', system: kreaProfile.profile_id, chosen: gptProfile.profile_id })
 
     it('shows the new default at once, and the server’s answer replaces it', async () => {
         const answer = deferred<ImageProfileList>()
@@ -153,7 +153,7 @@ describe('image model default', () => {
         const saving = store.setDefault(gptProfile.profile_id)
         expect(store.getSnapshot()).toMatchObject({ saving: true,
             list: { user_default_profile_id: gptProfile.profile_id, effective_default_profile_id: gptProfile.profile_id } })
-        expect(write).toHaveBeenCalledWith(gptProfile.profile_id)
+        expect(write).toHaveBeenCalledWith(gptProfile.profile_id, userList.selection.preference_version)
 
         answer.resolve(saved)
         await saving

@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     workspace: {
         status: 'ready' as 'idle' | 'loading' | 'ready' | 'unavailable' | 'stale',
         selectedWorkspaceId: '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b' as string | null,
-        hasHiddenWorkspaces: false,
         refreshWorkspaces: vi.fn(async () => undefined),
     },
 }))
@@ -68,7 +67,6 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
         mocks.isLoading = false
         mocks.workspace.status = 'ready'
         mocks.workspace.selectedWorkspaceId = '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b'
-        mocks.workspace.hasHiddenWorkspaces = false
         mocks.workspace.refreshWorkspaces.mockClear()
     })
 
@@ -140,12 +138,5 @@ describe('AppRouter workspace gating (Workspace R1)', () => {
         render(<AppRouter />)
         expect(screen.getByRole('alert')).toHaveTextContent(/this page is out of date/i)
         expect(screen.getByRole('button', { name: /reload/i })).toBeInTheDocument()
-    })
-
-    it('does not hide globally released workspaces behind a feature notice', async () => {
-        mocks.workspace.hasHiddenWorkspaces = true
-        mocks.page = 'profile'
-        render(<AppRouter />)
-        expect(screen.queryByText('Some workspaces are temporarily unavailable. Their content is safe.')).not.toBeInTheDocument()
     })
 })

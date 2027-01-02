@@ -1,5 +1,5 @@
 /**
- * Workspace R1 creation origin (document 08, "Creation from the unified library").
+ * Workspace R1 creation origin (docs/workspaces.md "Creation from the unified library").
  *
  * The Library New menu captures where a new card will be saved before it opens
  * an existing creator: the workspace, the optional collection the user was in,

@@ -25,23 +25,13 @@ describe('parseHoverCardHref', () => {
             .toEqual({ kind: 'world', id: 'w1' })
     })
 
-    it('still recognizes the card links of replies saved before the Library took over owned cards', () => {
-        expect(parseHoverCardHref('#/gallery/characters?card=c1')).toEqual({ kind: 'character', id: 'c1' })
-        expect(parseHoverCardHref('#/gallery/personas?card=p1')).toEqual({ kind: 'persona', id: 'p1' })
-        expect(parseHoverCardHref('#/gallery/worlds?card=w1')).toEqual({ kind: 'world', id: 'w1' })
-        expect(parseHoverCardHref('#/gallery/items?card=i1')).toEqual({ kind: 'item', id: 'i1' })
-        expect(parseHoverCardHref('#/gallery/adventures?card=a1')).toEqual({ kind: 'adventure', id: 'a1' })
-    })
-
     it('leaves every other link alone', () => {
-        expect(parseHoverCardHref('#/gallery/characters')).toBeNull()
         expect(parseHoverCardHref('#/library?card_type=world')).toBeNull()
         // A public card is not a library record: it previews from Community, not from the thread.
-        expect(parseHoverCardHref('#/gallery/characters?view=public&card=c1')).toBeNull()
         expect(parseHoverCardHref('#/community?card=character%3Ac1')).toBeNull()
         expect(parseHoverCardHref('#/story?story=s1')).toBeNull()
         expect(parseHoverCardHref('#/gallery/resources?resource=r1')).toBeNull()
-        expect(parseHoverCardHref('https://example.com/#/gallery/characters?card=c1')).toBeNull()
+        expect(parseHoverCardHref('https://example.com/#/library?card_type=character&character_role=character&reveal=character%3Ac1')).toBeNull()
         expect(parseHoverCardHref(undefined)).toBeNull()
     })
 

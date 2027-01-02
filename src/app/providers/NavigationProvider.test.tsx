@@ -28,8 +28,7 @@ function Probe() {
             </button>
             <button
                 type="button"
-                // A link written before owned cards moved to the Library.
-                onClick={() => setPage('library', { hash: '#/gallery/characters?card=c99' })}
+                onClick={() => setPage('library', { hash: '#/library?card_type=character&character_role=character&reveal=character%3Ac99' })}
             >
                 Open linked gallery
             </button>
@@ -138,8 +137,8 @@ describe('NavigationProvider origin stack', () => {
         expect(screen.getByTestId('resource-edit')).toHaveTextContent('new:md')
     })
 
-    it.each(['#/gallery/assets', '#/admin/agents'])('opens the not-found page for a retired bookmark %s', hash => {
-        window.history.replaceState(null, '', hash)
+    it('opens the not-found page for an address the app does not have', () => {
+        window.history.replaceState(null, '', '#/no-such-page')
         renderNavigation()
 
         expect(screen.getByTestId('page')).toHaveTextContent('not-found')

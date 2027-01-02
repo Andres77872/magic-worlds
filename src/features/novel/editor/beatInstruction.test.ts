@@ -5,7 +5,7 @@ import { beatInstruction, reusedInstruction } from './beatInstruction'
 
 const en = i18n.getFixedT('en')
 const es = i18n.getFixedT('es')
-// Verified via the ticket live scene and its full Generation history entry.
+// Verified via a live scene and its full Generation history entry.
 const prompt = 'Mara cubre la linterna. Alguien contesta desde la orilla.'
 it('sends the length once while preserving the visible instruction across languages', () => {
     expect(beatInstruction('', 'medium', en)).toBe('Write two or three paragraphs.')

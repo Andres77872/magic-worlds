@@ -59,13 +59,6 @@ describe('useWordGoal', () => {
         expect(updateStoryChapter).toHaveBeenLastCalledWith('s1', 'c1', { wordGoal: null, expectedMetadataRevision: 1, requestId: expect.any(String) })
     })
 
-    it('reads the goal only from the chapter, never from an old browser-only key', () => {
-        window.localStorage.setItem('magic_worlds:novel:wordGoal:s1:c1', '1750')
-        const { result } = renderHook(() => useWordGoal('s1', chapter(), WORKSPACE, 'chapter'))
-        expect(result.current.goal).toBeNull()
-        expect(updateStoryChapter).not.toHaveBeenCalled()
-    })
-
     it('rolls back an optimistic goal when the server save fails', async () => {
         updateStoryChapter.mockRejectedValueOnce(new Error('offline'))
         const { result } = renderHook(() => useWordGoal('s1', chapter({ wordGoal: 900 }), WORKSPACE, 'chapter'))

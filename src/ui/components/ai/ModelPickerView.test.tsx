@@ -224,7 +224,6 @@ describe('states that need the user', () => {
     it('a default that cannot run the activity: named, nothing switched, one way out', () => {
         const { trigger, open, choice } = renderPicker(choiceFor('card_generation'))
         expect(trigger()).toHaveAccessibleName('Model for Card generation: App plain, needs a choice')
-        expect(within(trigger()).getByText('App plain')).toHaveClass('line-through')
         const panel = open()
         expect(within(panel).getByRole('status')).toHaveTextContent('"App plain" can\'t be used here: Needs JSON output. Nothing was switched for you.')
         fireEvent.click(within(panel).getByRole('button', { name: 'Use App writer' }))

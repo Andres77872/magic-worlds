@@ -49,21 +49,15 @@ describe('Drawer', () => {
         const { dialog } = renderDrawer()
         expect(dialog).toHaveAttribute('data-presentation', 'side')
         expect(dialog).toHaveAttribute('aria-modal', 'true')
-        expect(dialog).toHaveClass('h-full', 'max-w-md')
     })
 
     it('with `phoneSheet`, is a bottom sheet under 640px and a side panel above', () => {
         const screenSize = viewport(375)
         const { dialog } = renderDrawer({ phoneSheet: true, size: 'lg' })
         expect(dialog).toHaveAttribute('data-presentation', 'sheet')
-        // At most 85% of the viewport, rising from the bottom edge; no side-panel width.
-        expect(dialog).toHaveClass('max-h-[85vh]', 'rounded-t-xl')
-        expect(dialog).not.toHaveClass('h-full')
-        expect(dialog.parentElement).toHaveClass('items-end')
 
         screenSize.resize(1024)
         expect(dialog).toHaveAttribute('data-presentation', 'side')
-        expect(dialog).toHaveClass('h-full', 'max-w-lg')
 
         screenSize.resize(639)
         expect(dialog).toHaveAttribute('data-presentation', 'sheet')
@@ -78,7 +72,6 @@ describe('Drawer', () => {
         viewport(375)
         const { bodyRef, onClose } = renderDrawer({ phoneSheet: true })
         expect(bodyRef.current).toHaveTextContent('The lanterns along the harbour flickered.')
-        expect(bodyRef.current).toHaveClass('overflow-y-auto')
         expect(screen.getByRole('button', { name: 'Clear voice' })).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Close' }))

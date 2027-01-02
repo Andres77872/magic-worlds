@@ -414,7 +414,7 @@ describe('NotificationsPage', () => {
                 notification_id: 1,
                 title: 'Character updated',
                 action_label: 'View character',
-                action_url: 'https://magic-worlds.test/#/gallery/characters?card=c1',
+                action_url: 'https://magic-worlds.test/#/library?card_type=character&character_role=character&reveal=character%3Ac1',
                 metadata: { workspace_id: TEST_WORKSPACE_ID },
             }),
             notification({

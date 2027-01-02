@@ -1,6 +1,6 @@
 /**
  * The workspace a chat/adventure session (or a call on it) belongs to
- * (Workspace R1, document 15 "Boundary and transport").
+ * (Workspace R1, API guide workspaces.md "Content selectors").
  *
  * A running session keeps its own workspace for every message, stream, edit,
  * regeneration, TTS/image poll, recovery read and call request: the session's

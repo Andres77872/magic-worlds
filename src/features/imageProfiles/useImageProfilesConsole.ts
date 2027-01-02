@@ -102,8 +102,7 @@ export function useImageProfilesConsole(systemAdmin: boolean): ImageProfilesCons
         return failure.code === 'IMAGE_PROFILE_SETTINGS_INVALID' && failure.message !== failure.code ? `${text} ${failure.message}` : text
     }, [t])
 
-    /** Independent reads let root diagnose an offline image engine and
-     * keep the existing catalog usable with a previous API release. */
+    /** Independent reads let root diagnose an offline image engine. */
     const reads = useRef(0)
     const loadRoot = useCallback(async (isLive: () => boolean = () => true) => {
         const ticket = ++reads.current

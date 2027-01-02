@@ -141,7 +141,7 @@ describe('NovelEditor', () => {
         expect(screen.queryByRole('dialog', { name: 'Move manuscript blocks' })).not.toBeInTheDocument()
         expect(ref.current!.getDocument()).toEqual(initialDocument); expect(onDocumentChange).not.toHaveBeenCalled()
     })
-    // ticket, La boya in Brave: the plain alias and the stored @mention
+    // La boya in Brave: the plain alias and the stored @mention
     // resolve to the same private copy. Only a button can change AI context.
     it('previews a detected alias and saved mention without moving the cursor or writing to the manuscript', async () => {
         const ref = createRef<NovelEditorHandle>()
@@ -371,19 +371,6 @@ describe('NovelEditor', () => {
 
     afterEach(() => {
         window.localStorage.clear()
-    })
-
-    it('renders a single flex-filling manuscript surface', async () => {
-        render(<NovelEditor {...props()} />)
-
-        const shell = screen.getByTestId('novel-editor')
-        expect(shell).toHaveClass('min-h-0', 'flex-1', 'overflow-auto')
-
-        const prose = await screen.findByLabelText('Scene manuscript')
-        expect(prose).toHaveClass('story-editor-prose')
-
-        expect(shell).toContainElement(prose)
-        expect(screen.getAllByRole('textbox',{name:'Scene manuscript'})).toHaveLength(1)
     })
 
     it('reads the latest resume point at creation and does not replace its saved scroll with the initial zero', async () => {

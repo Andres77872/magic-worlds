@@ -6716,6 +6716,8 @@ export const en = {
                     change: 'Change voice',
                     useCharacterVoice: 'Use the character’s voice',
                     pickHint: 'Used for your calls with {{name}}. The character card stays as it is.',
+                    savedPick: '“{{voice}}” is selected for calls with {{name}}. The chat keeps its own voice.',
+                    refreshFailed: 'Couldn’t check your saved voice. Retry or choose another voice.',
                     voiceUnavailable: 'This character’s voice can’t take calls right now. Choose another voice to call.',
                 },
                 waveform: {
@@ -6805,7 +6807,7 @@ export const en = {
                 display: {
                     // Shown when a stored voice carries no display name; never a raw voice id (D35).
                     fallbackName: 'Voice',
-                    // A saved voice is copied where it is applied (D-6): the copy says where it came from.
+                    // A saved voice is copied where it is applied: the copy says where it came from.
                     appliedFrom: 'Applied from “{{name}}”',
                 },
                 studio: {

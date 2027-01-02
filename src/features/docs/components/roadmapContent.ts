@@ -1,10 +1,8 @@
 /**
  * Roadmap structure for the Docs "Roadmap" view: one summary per product area,
- * the featured initiatives whose phases mirror the planning dossiers
- * (`docs/novel_refactor/14_status_and_roadmap.md`, D1–D6;
- * `docs/chara_studio/24_consistencia_visual.md` for the current chat workflow;
- * `docs/assistant_improvement/11_implementation_plan.md`, P0–P5; and
- * `docs/moderation/10_rollout_risks_and_decisions.md`, MOD-01–06), and a short
+ * the featured initiatives with their phases (reference docs: `docs/novel.md`,
+ * `docs/chara_studio.md`, `docs/assistants.md` and, for content safety, the API
+ * repository's `docs/operations.md`), and a short
  * list of recently completed work. Ids, build state, gates and phase order live here;
  * user-facing copy resolves through i18n.
  *

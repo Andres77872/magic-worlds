@@ -1,5 +1,5 @@
 /**
- * What the Library restores after a creator returns to it (document 08
+ * What the Library restores after a creator returns to it (docs/workspaces.md
  * "Creation from the unified library"): the saved card to highlight (none on
  * Back) and the captured scroll hint. The always-mounted navigation bridge
  * records it while the creator is still open; the Library takes it once.

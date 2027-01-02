@@ -1,7 +1,7 @@
 /**
- * Workspace R1 routing helpers (document 08 "Selected URL and browser-history
- * algorithm"): the namespaced history-state stamp, where a retired
- * type-gallery link opens, and where a workspace switch lands.
+ * Workspace R1 routing helpers (docs/workspaces.md "Selected URL and browser-history
+ * algorithm"): the namespaced history-state stamp, and where a
+ * workspace switch lands.
  *
  * Pure functions only; the coordinator itself lives in NavigationProvider.
  */
@@ -9,7 +9,7 @@ import type { PageType } from '@/shared'
 import type { Workspace, WorkspacePreferredUse } from '@/shared/types'
 import { isPageFeatureEnabled } from '@/shared/featureFlags'
 import { PAGE_ACCESS } from '@/app/router/pageAccess'
-import { legacyGalleryRoute, pageHash, readHashWorkspace, withHashWorkspace } from '@/features/gallery/galleryLinks'
+import { pageHash, readHashWorkspace, withHashWorkspace } from '@/features/gallery/galleryLinks'
 
 /** Where archived workspaces are listed, restored and deleted: the profile's Archived section. */
 export const ARCHIVED_HASH = '#/profile?tab=archived'
@@ -52,16 +52,6 @@ export function isWorkspaceContentPage(page: PageType): boolean {
 export function stampWorkspaceHash(page: PageType, hash: string, workspaceId: string | null): string {
     if (!workspaceId || !isWorkspaceContentPage(page)) return hash
     return readHashWorkspace(hash) ? hash : withHashWorkspace(hash, workspaceId)
-}
-
-/**
- * The route a hash really names. A retired `#/gallery/<type>` hash becomes its
- * Library, Community or Chatroom route (`legacyGalleryRoute`); every other
- * route is returned unchanged. Whether the viewer may open the result is
- * decided afterwards by the route's own access rule (`isRouteFeatureEnabled`).
- */
-export function normalizeRoute(page: PageType, hash: string): { page: PageType; hash: string } {
-    return legacyGalleryRoute(hash) ?? { page, hash }
 }
 
 const PREFERRED_LANDING: Record<WorkspacePreferredUse, PageType> = {

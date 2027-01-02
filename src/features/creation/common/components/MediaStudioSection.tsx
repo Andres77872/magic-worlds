@@ -371,10 +371,10 @@ export function MediaStudioSection({
     const music = useMusicModels(isAuthenticated)
     const musicModel = selectedMusicModel(music.list)
     const songChoice = builtinMusicChoice(music)
-    const tariff = !music.list?.selection?.problem ? musicTariff(musicModel, balance) : undefined
+    const tariff = !music.list?.selection.problem ? musicTariff(musicModel, balance) : undefined
     const songPrice = tariff?.credits
     const listedPrice = musicModel && balance?.prices.songs[musicModel.alias]
-    const lengthMismatch = !!(musicModel?.offer && listedPrice && listedPrice.seconds !== musicModel.offer.duration_seconds)
+    const lengthMismatch = !!(musicModel && listedPrice && listedPrice.seconds !== musicModel.offer.duration_seconds)
     const instrumentalOffered = musicModel?.supports_instrumental ?? true
     const instrumentalConflict = themeInstrumental && !instrumentalOffered
     const songUnavailable = blocked || !!songChoice?.problem || !!(balance && musicModel && !tariff)
@@ -384,10 +384,10 @@ export function MediaStudioSection({
     const songPending = isAuthenticated && !songChoice?.executable
     const song = useMediaQuote(musicModel && !songUnavailable && !instrumentalConflict && !songPending ? {
         activity: 'theme_song_generation', model_alias: musicModel.alias,
-        ...(musicModel.offer && { expected_offering_revision: musicModel.offer.offering_revision }),
+        expected_offering_revision: musicModel.offer.offering_revision,
     } : null, songPrice, songRefresh, musicModel?.offer)
     const songBlocked = songUnavailable || instrumentalConflict || songPending || !!song.refusal
-        || !!(musicModel?.offer && !song.quote)
+        || !!(musicModel && !song.quote)
     const currentQuote = useRef(song.quote)
     useEffect(() => { currentQuote.current = song.quote }, [song.quote])
 
@@ -490,7 +490,7 @@ export function MediaStudioSection({
             const job = await api.generateThemeSong(
                 { target_type: cardType, target_id: targetId, description, ...(musicModel ? { model_alias: musicModel.alias } : {}), instrumental: themeInstrumental },
                 { signal: controller.signal, ...(songPrice ? { maxCredits: songPrice } : {}),
-                    ...(musicModel?.offer && { offeringRevision: musicModel.offer.offering_revision }) },
+                    ...(musicModel && { offeringRevision: musicModel.offer.offering_revision }) },
             )
             if (!mountedRef.current) return
             registerThemeSongJob(job)
@@ -572,7 +572,7 @@ export function MediaStudioSection({
                 </div>
             </div>
             {lengthMismatch
-                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.lengthMismatch', { seconds: musicModel?.offer?.duration_seconds })}</p>
+                ? <p role="status" className="font-ui text-caption text-amber-500">{t('aiModels.music.lengthMismatch', { seconds: musicModel?.offer.duration_seconds })}</p>
                 : songUnavailable
                 ? <p role="status" className="font-ui text-caption text-amber-500">{songReason}</p>
                 : instrumentalConflict

@@ -19,7 +19,6 @@ vi.mock('../hooks', () => ({
         selectedWorkspaceId: mocks.isAuthenticated ? '0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b' : null,
         selectedWorkspace: null,
         workspaceEpoch: 1,
-        hasHiddenWorkspaces: false,
         refreshWorkspaces: vi.fn(async () => undefined),
     }),
     useAuth: () => ({

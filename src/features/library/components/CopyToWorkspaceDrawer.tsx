@@ -1,5 +1,5 @@
 /**
- * Copy to workspace (document 08 "Copy drawer", document 15 copy contract).
+ * Copy to workspace (docs/workspaces.md "Copy drawer", API guide workspaces.md "Copying cards").
  *
  * Shows the origin and destination, asks for the destination first and then
  * loads its collections (optional targets), and summarizes what a copy

@@ -26,7 +26,7 @@
  *   VITE_API_BASE_URL=http://{hostname}:8010
  *
  * Page at http://localhost:5173      → API http://localhost:8010
- * Page at http://192.0.2.10:5173   → API http://192.0.2.10:8010
+ * Page at http://<lan-host>:5173     → API http://<lan-host>:8010
  */
 export function resolveApiBaseUrl(configured: string | undefined, pageHostname: string | undefined): string {
     const base = (configured ?? '').trim().replace(/\/+$/, '')

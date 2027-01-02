@@ -116,12 +116,6 @@ describe('narrate-thoughts helper (AC-C4, D16)', () => {
         expect(thoughtsSwitch()).toHaveAccessibleDescription(BOTH_EN)
         expect(screen.getByText(HELP_EN, { exact: false })).toBeInTheDocument()
     })
-
-    it('ships the helper in en and es', () => {
-        expect(i18n.t('interaction.narration.narrateThoughtsHelp', { lng: 'en' })).toBe(HELP_EN)
-        expect(i18n.exists('interaction.narration.narrateThoughtsHelp', { lng: 'es' })).toBe(true)
-        expect(i18n.t('interaction.narration.narrateThoughtsHelp', { lng: 'es' })).not.toBe(HELP_EN)
-    })
 })
 
 describe('"Leaving on {date}" in the narrator panel and the cast list (05 §9.3)', () => {

@@ -76,12 +76,8 @@ describe('the addresses of AI settings', () => {
         expect(aiSettingsTabFromHash('#/ai-settings?workspace=abc&tab=images')).toBe('images')
     })
 
-    it('sends the pages it replaced to the matching tab', () => {
+    it('opens the page on any of its tabs', () => {
         expect(pageHash('ai-settings')).toBe('#/ai-settings')
         expect(pageFromHash('#/ai-settings?tab=keys')).toBe('ai-settings')
-        expect(pageFromHash('#/models')).toBe('ai-settings')
-        expect(pageFromHash('#/image-models')).toBe('ai-settings')
-        expect(aiSettingsTabFromHash('#/models')).toBe('text')
-        expect(aiSettingsTabFromHash('#/image-models')).toBe('images')
     })
 })

@@ -329,7 +329,7 @@ describe('AppAssistantView', () => {
     it('leaves links meant for a new tab to the browser', () => {
         const view = props({
             activeConversation: { conversation_id: 3, kind: 'app', title: 'Lore check' },
-            turns: [turn(1, 'user', 'What next?'), turn(2, 'assistant', 'Start from [Create world](#/world) or browse [Items](#/gallery/items).')],
+            turns: [turn(1, 'user', 'What next?'), turn(2, 'assistant', 'Start from [Create world](#/world) or browse [Items](#/library?card_type=item).')],
         })
         render(
             <AssistantLinkContext.Provider value={AssistantReplyLink}>

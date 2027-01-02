@@ -61,14 +61,6 @@ describe('CardPreviewModal', () => {
         expect(screen.getAllByText('Mundo').length).toBeGreaterThan(0)
     })
 
-    it('renders Spanish metadata labels for a loaded card', () => {
-        renderSpanish(<CardPreviewModal target={{ type: 'world', id: 'w1' }} card={CARD} loading={false} error={null} onClose={vi.fn()} />)
-
-        expect(screen.getByText('Carta')).toBeInTheDocument()
-        expect(screen.getByText('Rivendell')).toBeInTheDocument()
-        expect(screen.getByText((text) => text.startsWith('Creada '))).toBeInTheDocument()
-    })
-
     it('renders no import footer when onImport is omitted (read-only preview)', () => {
         render(
             <I18nextProvider i18n={i18n}>

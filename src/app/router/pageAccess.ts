@@ -1,7 +1,7 @@
 import type { PageType } from '@/shared/types'
 
 /**
- * Which pages hold workspace content (document 08 "Startup handshake").
+ * Which pages hold workspace content (docs/workspaces.md "Startup handshake").
  *
  * - `private`: workspace content (cards, sessions, chats, calls, lorebooks,
  *   resources, stories, media, assistant). Waits for the workspace handshake and

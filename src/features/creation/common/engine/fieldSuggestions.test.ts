@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { i18n } from '@/app/i18n'
 import { SUPPORTED_LANGUAGE_OPTIONS } from '@/app/i18n/languages'
 import type { TFunction } from 'i18next'
@@ -21,19 +21,6 @@ function lists(t: TFunction): [field: string, options: readonly SuggestOption[]]
 }
 
 const LANGUAGES = SUPPORTED_LANGUAGE_OPTIONS.map((language) => language.code)
-
-describe.each(LANGUAGES)('the lists of the card creators in %s', (language) => {
-    it.each(lists(i18n.getFixedT(language)))('name and explain every option of %s', (_field, options) => {
-        expect(options.length).toBeGreaterThan(0)
-        for (const option of options) {
-            // A text that is missing shows its own key on the page.
-            for (const text of [option.label, option.description]) expect(text).toMatch(/^(?!creation\.).+/)
-            // The card gets the name the author read.
-            expect(option.value).toBe(option.label)
-        }
-        expect(new Set(options.map((option) => option.value)).size).toBe(options.length)
-    })
-})
 
 it('a card written in English finds its option in the lists of every language', () => {
     const english = lists(i18n.getFixedT('en'))

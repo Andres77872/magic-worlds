@@ -28,6 +28,13 @@ const cell = 'border-b border-line-faint py-2.5 pr-3 align-top'
 export function CatalogTable({ voices, onManage }: CatalogTableProps) {
     const { t } = useTranslation()
     const { locale, languageName } = useVoiceConsole()
+    const published = voices.filter(voice => voice.status === 'active' && voice.visibility === 'public')
+    const remaining = new Map<string, number>()
+    for (const voice of voices) {
+        if (voice.status === 'active' && voice.visibility === 'public') continue
+        const label = voice.status === 'active' ? t(`admin.voices.visibility.${voice.visibility}`) : t(`admin.voices.status.${voice.status}`)
+        remaining.set(label, (remaining.get(label) ?? 0) + 1)
+    }
 
     const languageLines = (voice: AdminCatalogVoice) => {
         const languages = [...new Set([...voice.languages.map((entry) => entry.language), ...voice.acceptance.map((row) => row.language)])].sort()
@@ -47,6 +54,14 @@ export function CatalogTable({ voices, onManage }: CatalogTableProps) {
 
     return (
         <div className="overflow-x-auto">
+            <p className="mb-1 font-ui text-sm text-parchment-100">
+                {t('admin.voices.catalog.loadedSummary', {
+                    public: formatNumber(published.length, locale),
+                    calls: formatNumber(published.filter(voice => voice.call_eligible).length, locale),
+                })}
+                {Array.from(remaining, ([label, count]) => <span key={label}> · {label} {formatNumber(count, locale)}</span>)}
+            </p>
+            <p className="mb-4 text-sm text-fg-muted">{t('admin.voices.catalog.approvalHelp')}</p>
             <table className="w-full border-collapse font-ui text-sm">
                 <caption className="sr-only">{t('admin.voices.catalog.columns.caption')}</caption>
                 <thead>
@@ -71,6 +86,7 @@ export function CatalogTable({ voices, onManage }: CatalogTableProps) {
                                 <span className="flex flex-wrap gap-1">
                                     <Badge tone={STATUS_TONE[voice.status]}>{t(`admin.voices.status.${voice.status}`)}</Badge>
                                     <Badge tone={voice.visibility === 'admin' ? 'neutral' : 'ember'}>{t(`admin.voices.visibility.${voice.visibility}`)}</Badge>
+                                    {voice.status === 'active' && voice.call_eligible && <Badge tone="neutral">{t('admin.voices.catalog.columns.callEligible')}</Badge>}
                                 </span>
                             </td>
                             <td className={`${cell} text-parchment-200`}>

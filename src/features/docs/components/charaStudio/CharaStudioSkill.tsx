@@ -29,7 +29,7 @@ export function CharaStudioSkill({ guide, onOpenMcp }: {
             <details className="min-w-0 rounded-lg border border-line-faint bg-surface-sunken p-3">
                 <summary className="cursor-pointer text-label font-semibold text-ember-300">{skill.source}</summary>
                 <div className="mt-3">
-                    <CopyableBlock text={instructions} textLang="es" copyLabel={skill.copy} variant="file" {...status} />
+                    <CopyableBlock text={instructions} textLang="en" copyLabel={skill.copy} variant="file" {...status} />
                 </div>
             </details>
             <div className="grid min-w-0 gap-4 @3xl:grid-cols-2">

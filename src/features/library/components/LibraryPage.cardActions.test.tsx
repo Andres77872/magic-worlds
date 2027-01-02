@@ -202,7 +202,7 @@ function renderLibrary() {
     )
 }
 
-// ticket separates the card's primary button from its menu and footer controls.
+// Separates the card's primary button from its menu and footer controls.
 function cardNamed(title: string): HTMLElement {
     return screen.getByRole('article', { name: title })
 }

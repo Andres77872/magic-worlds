@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ImageCatalogModel } from '@/shared/types/imageProfile.types'
-import { archivedProfile, geminiProfile, gptProfile, imageCatalog, kreaProfile, personalDraft, personalProfile, rootList, userList } from './imageProfileFixtures'
+import { archivedProfile, geminiProfile, gptProfile, imageCatalog, imageList, kreaProfile, personalDraft, personalProfile, rootList, userList } from './imageProfileFixtures'
 import { chatDefaultProfileId, chatPickableProfiles, imageOptionsParser, nameIssue, settingIssue, trimmedDraft, withModel } from './imageProfileModel'
 
 const model = (modelId: string) => imageCatalog.models.find(item => item.model_id === modelId)!
@@ -76,9 +76,8 @@ describe('chat image profiles', () => {
         expect(chatDefaultProfileId(rootList)).toBe(kreaProfile.profile_id)
         // A personal default needs a key no turn carries by default: the app default runs instead.
         expect(chatDefaultProfileId(userList)).toBe(kreaProfile.profile_id)
-        expect(chatDefaultProfileId({ ...rootList, user_default_profile_id: gptProfile.profile_id })).toBe(gptProfile.profile_id)
-        // An OpenRouter default cannot make chat images.
-        expect(chatDefaultProfileId({ ...rootList, user_default_profile_id: null, system_default_profile_id: geminiProfile.profile_id })).toBeNull()
+        expect(chatDefaultProfileId(imageList(rootList.items, { system: kreaProfile.profile_id, chosen: gptProfile.profile_id }))).toBe(gptProfile.profile_id)
+        expect(chatDefaultProfileId(imageList(rootList.items, { system: geminiProfile.profile_id }))).toBeNull()
         expect(chatDefaultProfileId(null)).toBeNull()
     })
 })

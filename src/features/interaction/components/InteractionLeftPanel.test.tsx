@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Adventure, AdventureSnapshot, Character, EffectiveVoice } from '@/shared'
 import { InteractionLeftPanel } from './InteractionLeftPanel'
-import sidebarStory from './InteractionLeftPanel.stories'
 
 const library = vi.hoisted(() => ({ characters: [] as Character[] }))
 vi.mock('../../../app/hooks', () => ({
@@ -61,16 +60,6 @@ describe('InteractionLeftPanel lorebooks', () => {
         const panel = screen.getByTestId('session-lorebook-panel')
         expect(panel).toHaveAttribute('data-target-kind', 'adventure_session')
         expect(panel).toHaveAttribute('data-target-id', '77')
-    })
-
-    it('renders the sidebar story fixture with a serialized stored snapshot', () => {
-        const adventure = JSON.parse(JSON.stringify(sidebarStory.args.adventure)) as Adventure
-        render(<InteractionLeftPanel adventure={adventure} onBack={vi.fn()} />)
-
-        expect(screen.getByText('Rain taps the leaded glass as a hooded figure slides a damp envelope across your table.')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /Mirren Vale/ })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /Lyra Dawnwhisper/ })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /The Sunken Library/ })).toBeInTheDocument()
     })
 
     it('only offers real personas and preserves the selection after a blocked draft edit', async () => {

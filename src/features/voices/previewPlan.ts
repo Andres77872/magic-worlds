@@ -7,9 +7,8 @@
  *
  * Two questions, two functions:
  *
- * - `voiceSample`: the sample a row's play button plays. Any sample will do to
- *   hear the voice: the wanted language, else the voice's primary language,
- *   else the first it has.
+ * - `voiceSample`: the sample a row's play button plays. Within the chosen
+ *   model, prefer the wanted language, then the primary, then the first it has.
  * - `previewPlan`: what "preview these settings" does. The language of the
  *   line that is read, and whether the server answers with the voice's own
  *   sample (free) or renders the line with the settings (counted against the
@@ -35,9 +34,9 @@ function sampleOf(entry: CatalogLanguage | undefined): VoiceSampleChoice | null 
 }
 
 /** The sample a row's play button plays: in `language`, else in the voice's primary language, else its first. */
-export function voiceSample(voice: CatalogVoice | null | undefined, language?: string | null): VoiceSampleChoice | null {
+export function voiceSample(voice: CatalogVoice | null | undefined, language?: string | null, model?: FishSpeechModel): VoiceSampleChoice | null {
     if (!voice) return null
-    const samples = voice.languages.filter(entry => entry.sample_url)
+    const samples = voice.languages.filter(entry => entry.sample_url && (!model || (entry.sample_model_id ?? STORED_FISH_MODEL) === model))
     const wanted = baseLanguageCode(language)
     const primary = baseLanguageCode(voice.primary_language)
     return sampleOf(

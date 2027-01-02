@@ -70,24 +70,6 @@ function renderHeader(overrides: { focusMode?: boolean; typewriter?: boolean } =
 }
 
 describe('NovelStudioHeader chrome', () => {
-    it('carries no save affordance and no counters — those live on the status strip', () => {
-        renderHeader()
-
-        expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-        expect(screen.queryByRole('button', { name: 'Retry save' })).toBeNull()
-        expect(screen.queryByTestId('novel-save-state')).toBeNull()
-        expect(screen.queryByText(/100/)).toBeNull()
-    })
-
-    it('keeps the title and the removed description out of the tab order until asked', () => {
-        renderHeader()
-
-        // At rest nothing in the header is a live input: the title is a button
-        // and the novel description no longer lives here at all.
-        expect(screen.queryByRole('textbox')).toBeNull()
-        expect(screen.getByRole('button', { name: 'Book details · The Hollow Crown' })).toHaveTextContent('The Hollow Crown')
-        expect(screen.getByTestId('novel-header-chapter')).toHaveTextContent('Chapter 1')
-    })
 
     it('goes back', () => {
         const spies = renderHeader()

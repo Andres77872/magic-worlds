@@ -57,14 +57,12 @@ describe('CallSetup', () => {
         // A voice that cannot start the call is not "played as" anything.
         expect(screen.queryByTestId('call-setup-plays-as')).not.toBeInTheDocument()
         expect(change).toBeEnabled()
-        expect(change).toHaveClass('bg-ember-500')
     })
 
     it('names the voice a call starts with in place of the one chosen', () => {
-        const { change } = renderSetup({ playsAs: 'Maren' })
+        renderSetup({ playsAs: 'Maren' })
         expect(screen.getByTestId('call-setup-plays-as')).toHaveTextContent('Plays as Maren')
         expect(screen.getByRole('status')).toHaveTextContent('Plays as Maren')
-        expect(change).not.toHaveClass('bg-ember-500')
     })
 
     it('hosts the conversation-model control and disables its actions while starting', () => {

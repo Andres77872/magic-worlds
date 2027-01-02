@@ -6726,6 +6726,8 @@ export const es = {
                     change: 'Cambiar voz',
                     useCharacterVoice: 'Usar la voz del personaje',
                     pickHint: 'Se usa en tus llamadas con {{name}}. La tarjeta del personaje no cambia.',
+                    savedPick: 'Elegiste «{{voice}}» para llamar a {{name}}. El chat conserva su propia voz.',
+                    refreshFailed: 'No se pudo comprobar tu voz guardada. Reintenta o elige otra voz.',
                     voiceUnavailable: 'La voz de este personaje no puede usarse en llamadas ahora mismo. Elige otra voz para llamar.',
                 },
                 waveform: {

@@ -1,5 +1,5 @@
 /**
- * Library URLs (document 08 "Selected URL and browser-history algorithm").
+ * Library URLs (docs/workspaces.md "Selected URL and browser-history algorithm").
  *
  * The canonical private card browser is
  * `#/library?workspace=<uuid>[&collection=<uuid>][&q=][&card_type=][&character_role=][&uncollected=true]`,
@@ -148,7 +148,7 @@ export function libraryQueryKey(workspaceId: string, route: Pick<LibraryRoute, '
     return [workspaceId, query.collection_id ?? '', query.uncollected ? 'u' : '', query.card_type ?? '', query.character_role ?? '', query.q ?? ''].join('|')
 }
 
-/** The creation-origin return location of a route (document 08 "Creation from the unified library"). */
+/** The creation-origin return location of a route (docs/workspaces.md "Creation from the unified library"). */
 export function libraryLocationFor(route: LibraryRoute, scrollY: number | null = null): LibraryLocation {
     return {
         collectionId: route.collectionId,

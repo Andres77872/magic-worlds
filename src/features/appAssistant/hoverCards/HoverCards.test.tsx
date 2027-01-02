@@ -82,7 +82,7 @@ describe('assistant hover cards', () => {
         render(<AssistantMarkdown content={HOVER_CARD_REPLY} />)
         const anchor = screen.getByRole('link', { name: 'Lyra Brisaveloz' })
         expect(anchor).not.toHaveAttribute('data-hover-link')
-        expect(anchor).toHaveAttribute('href', '#/gallery/characters?card=c-lyra')
+        expect(anchor).toHaveAttribute('href', '#/library?card_type=character&character_role=character&reveal=character%3Ac-lyra')
     })
 
     it('opens a library card on hover without any request', async () => {

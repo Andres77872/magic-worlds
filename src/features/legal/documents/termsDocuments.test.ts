@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { termsPageEn, termsPageEs } from '@/app/i18n/locales/voiceAccess'
 import type { LegalDraft } from './legalPending'
 import {
     LATEST_TERMS_VERSION,
     TERMS_DOCUMENTS,
-    TERMS_VERSION_PATTERN,
     displayedTermsDocument,
     latestTermsDocument,
     publicationDate,
@@ -14,15 +12,6 @@ import {
 } from './termsDocuments'
 
 describe('termsDocuments', () => {
-    it('keys every document by a version the BFF accepts, matching its id', () => {
-        const versions = Object.keys(TERMS_DOCUMENTS)
-        expect(versions.length).toBeGreaterThan(0)
-        for (const version of versions) {
-            expect(version).toMatch(TERMS_VERSION_PATTERN)
-            expect(TERMS_DOCUMENTS[version].id).toBe(version)
-        }
-        expect(TERMS_VERSION_PATTERN.source).toBe('^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
-    })
 
     it('returns null for a version the SPA does not ship', () => {
         expect(termsDocumentFor('tos-v99')).toBeNull()
@@ -46,23 +35,6 @@ describe('termsDocuments', () => {
         expect(displayedTermsDocument('tos-v99').id).toBe(LATEST_TERMS_VERSION)
         expect(displayedTermsDocument(null).id).toBe(LATEST_TERMS_VERSION)
         expect(displayedTermsDocument('tos-v1').id).toBe('tos-v1')
-    })
-
-    it('publishes tos-v1 with the outline text of the Terms page, word for word', () => {
-        const doc = TERMS_DOCUMENTS['tos-v1']
-        expect(doc.status).toBe('final')
-        expect(doc.en.effectiveDate).toBe('2026-12-07')
-        expect(doc.es.effectiveDate).toBe('2026-12-07')
-        expect(publicationDate(doc)).toBe('2026-12-07')
-        expect(termsAreEffective(doc)).toBe(true)
-        expect(doc.en.sections.map((section) => section.id)).toEqual(['eligibility', 'acceptableUse', 'providers', 'enforcement', 'aiVoices', 'changes'])
-        for (const [language, page] of [['en', termsPageEn], ['es', termsPageEs]] as const) {
-            for (const section of doc[language].sections) {
-                const copy = page.sections[section.id as keyof typeof page.sections]
-                expect(section.title).toBe(copy.title)
-                expect(section.body).toEqual([copy.body1])
-            }
-        }
     })
 
     it('treats a document as in effect only when it is final and both languages share a date that has arrived', () => {

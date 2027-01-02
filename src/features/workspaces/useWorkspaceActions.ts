@@ -1,5 +1,5 @@
 /**
- * Workspace management commands (document 15 "Workspace lifecycle"): create,
+ * Workspace management commands (API guide workspaces.md "Archive and delete"): create,
  * rename/describe/preferred use, archive, restore and delete. Updates send the
  * workspace's `row_version` as `If-Match`; a version conflict (or a missing
  * version, 428) reloads the list so the next attempt uses the fresh version.

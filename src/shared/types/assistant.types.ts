@@ -5,7 +5,7 @@
  * app-wide guide at `#/assistant` and only answers in Markdown. All of them live
  * under `/assistant/conversations`. The envelope is snake_case; the documents
  * inside `current`/`target` keep their domain shape (the lorebook stays
- * camelCase). Contract: docs/app_assistant/README.md.
+ * camelCase). Contract: docs/assistants.md.
  */
 import type {
     AdventureTemplateCardResponse,
@@ -220,7 +220,7 @@ interface AssistantTurnBodies {
 
 /** A turn body without `llm`, which the API client adds per attempt. */
 export type AssistantTurnRequest<K extends AssistantKind = AssistantKind> = AssistantTurnBodies[K] & {
-    /** The user's message, 1–4000 characters. */
+    /** The user's message. It cannot be empty. */
     message: string
 }
 

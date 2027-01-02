@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { i18n } from '@/app/i18n'
 import { useTranslation } from 'react-i18next'
 import { CreditsContext } from '@/features/credits/context'
 import { creditFixture } from '@/features/credits/credit.fixtures'
-import { gptProfile, userList } from '@/features/imageProfiles/imageProfileFixtures'
+import { gptProfile, imageList } from '@/features/imageProfiles/imageProfileFixtures'
 import { apiService } from '@/infrastructure/api'
 import { imageModels } from '@/shared/ai/imageModels'
 import { ownedImageUrl } from '@/shared/imageAssets'
-import { referenceQuote } from '@/test/fixtures/characterVisual'
+import { mediaQuote } from '@/test/fixtures/mediaQuote'
 import { maraArtwork } from './maraArtwork'
 import CharaStudio from './CharaStudio'
 import AssistantStudioDialog from './AssistantStudioDialog'
@@ -27,7 +27,6 @@ const balance = creditFixture()
 balance.prices.images[gptProfile.model_id].reference_prices = {
     scene: [2, 3, 4], '16:9': [4, 5, 6], '3:4': [4, 5, 6], '1:1': [4, 5, 6],
 }
-const model = { ...gptProfile, supports_image_edit: true }
 const workspaceId = '11111111-1111-4111-8111-111111111111'
 const unavailable = async () => { throw new Error('No connected account in this story.') }
 const api: StudioApi = {
@@ -120,16 +119,14 @@ const meta = {
         const quote = apiService.quoteMedia
         const read = imageModels.getSnapshot
         const snapshot = { ...read(), status: 'ready' as const,
-            list: { ...userList, items: [model], user_default_profile_id: null,
-                system_default_profile_id: model.profile_id, effective_default_profile_id: model.profile_id } }
+            list: imageList([gptProfile], { system: gptProfile.profile_id }) }
         imageModels.getSnapshot = () => snapshot
         apiService.fetchProtectedMediaBlob = async url => {
             const file = artwork[url.split('/').pop() ?? '']
             if (!file) throw new Error('No local artwork.')
             return (await fetch(file)).blob()
         }
-        apiService.quoteMedia = async input => ({ ...referenceQuote(input.activity === 'card_image_generation' && input.reference_count ? 4 : 3),
-            operation: input.activity })
+        apiService.quoteMedia = async input => mediaQuote(input, balance)
         return () => {
             apiService.fetchProtectedMediaBlob = fetchBlob
             apiService.quoteMedia = quote
@@ -175,7 +172,12 @@ export const Proposal: Story = {
         const canvas = within(canvasElement)
         await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.openTemplate', { label: i18n.t('charaStudio.portrait') }) }))
         await userEvent.click(canvas.getByRole('button', { name: i18n.t('charaStudio.costume') }))
-        await userEvent.click(await canvas.findByRole('button', { name: new RegExp(i18n.t('charaStudio.tryEdit')) }))
+        const order = await canvas.findByRole('button', { name: new RegExp(i18n.t('charaStudio.tryEdit')) })
+        // The price arrives first; then the review says what is sent before anything is.
+        await waitFor(() => expect(order).toBeEnabled())
+        await userEvent.click(order)
+        const review = within(await within(document.body).findByRole('dialog', { name: i18n.t('imageProfiles.portrait.title') }))
+        await userEvent.click(review.getByRole('button', { name: i18n.t('imageProfiles.portrait.send') }))
         await canvas.findByRole('slider', { name: i18n.t('charaStudio.compare') })
     },
 }

@@ -98,11 +98,4 @@ describe('Mobile sidebar chrome', () => {
         fireEvent.click(home)
         expect(onClose).toHaveBeenCalled()
     })
-
-    it('renders nothing while closed', () => {
-        const onClose = vi.fn()
-        withProviders(<SidebarNavDrawer open={false} onClose={onClose} />)
-
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
 })

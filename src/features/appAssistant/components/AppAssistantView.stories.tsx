@@ -33,13 +33,13 @@ const THREAD: AssistantTurn[] = [
     turn(2, 'assistant', [
         'Here is a scene your library can carry tonight:',
         '',
-        '**The drowned bells** — the harbor bells of [Saltmarsh](#/gallery/worlds?card=w1) stop ringing at low tide.',
+        '**The drowned bells** — the harbor bells of [Saltmarsh](#/library?card_type=world&reveal=world%3Aw1) stop ringing at low tide.',
         '',
-        '- **Cast:** [Mira Vell](#/gallery/characters?card=c1), the archivist who hears them underwater, and your persona [Wren](#/gallery/personas?card=p1).',
-        '- **Item:** the [Tide lantern](#/gallery/items?card=i1) lets Wren follow the sound below the surface.',
+        '- **Cast:** [Mira Vell](#/library?card_type=character&character_role=character&reveal=character%3Ac1), the archivist who hears them underwater, and your persona [Wren](#/library?card_type=character&character_role=persona&reveal=character%3Ap1).',
+        '- **Item:** the [Tide lantern](#/library?card_type=item&reveal=item%3Ai1) lets Wren follow the sound below the surface.',
         '- **Lore:** your [Saltmarsh lore](#/lorebook?lorebook=l1) lorebook already defines the Bell guild, so the GM will pull it in when the guild is named.',
         '',
-        'To set it up, open [Adventures](#/gallery/adventures) and choose **New adventure**, then add the cast and world above.',
+        'To set it up, open [Adventures](#/library?card_type=adventure_template) and choose **New adventure**, then add the cast and world above.',
     ].join('\n')),
 ]
 

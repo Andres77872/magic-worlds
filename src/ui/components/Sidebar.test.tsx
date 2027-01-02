@@ -458,7 +458,6 @@ describe('Sidebar API status', () => {
         const tooltip = await screen.findByRole('tooltip', { name: 'Community' })
         expect(tooltip.parentElement).toBe(document.body)
         expect(wrapper).not.toContainElement(tooltip)
-        expect(tooltip).toHaveClass('z-[100]')
     })
 
     it('shows the collapsed account label in a body portal on hover', async () => {

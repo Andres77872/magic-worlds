@@ -41,7 +41,7 @@ it('turns completions on explicitly, offers their length only while on, and rese
     fireEvent.click(screen.getByRole('button',{name:'Reset typing preferences'}));expect(completions).toHaveBeenLastCalledWith(DEFAULT_COMPLETIONS)
 })
 
-// ticket: the connected Typing preferences drawer showed two identical switches.
+// The connected Typing preferences drawer showed two identical switches.
 it('has one browser dictionary switch and resets it with the other typing preferences',()=>{
     const spelling=vi.fn()
     render(<NovelTypingPreferences open value={DEFAULT_TYPING} onChange={vi.fn()} onClose={vi.fn()} storageUnavailable={false}

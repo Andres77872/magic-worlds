@@ -13,7 +13,7 @@ vi.mock('@/infrastructure/api', () => ({
 const readMock = apiService.getThemeSongModels as unknown as Mock
 const writeMock = apiService.setThemeSongPreference as unknown as Mock
 const token = `header.${btoa(JSON.stringify({ project_hash: 'project-one' }))}.signature`
-const trigger = (name: string) => screen.findByRole('button', { name: `Music model: ${name}` })
+const trigger = (name: string) => screen.findByRole('button', { name: new RegExp(`^Music model: ${name}`) })
 
 // Signed in for every test; signing out afterwards drops the shared list, so each test reads its own.
 beforeEach(() => { authSession.continueSignedOut(); authSession.authenticate('alice', token) })
@@ -34,8 +34,9 @@ describe('MusicModelPicker', () => {
         for (const model of [sketchModel, songModel, choirModel]) {
             expect(within(panel).getByRole('option', { name: new RegExp(`${model.name}.*${model.description}`) })).toBeInTheDocument()
         }
-        expect(within(within(panel).getByRole('option', { name: new RegExp(songModel.name) })).getByText('Recommended')).toBeInTheDocument()
-        expect(within(panel).getByRole('option', { name: new RegExp(songModel.name) })).toHaveAttribute('aria-selected', 'true')
+        expect(within(within(panel).getByRole('option', { name: new RegExp(`^${songModel.name}`) })).getByText('Recommended')).toBeInTheDocument()
+        // Nothing is pinned: the row that follows the app is the one in force.
+        expect(within(panel).getByRole('option', { name: /^Follow/ })).toHaveAttribute('aria-selected', 'true')
     })
 
     it('saves a pick at once, with no save step, and says when it is saved', async () => {
@@ -47,9 +48,9 @@ describe('MusicModelPicker', () => {
         fireEvent.click(await trigger(songModel.name))
         fireEvent.click(screen.getByRole('option', { name: new RegExp(sketchModel.name) }))
 
-        expect(writeMock).toHaveBeenCalledWith(sketchModel.alias)
+        expect(writeMock).toHaveBeenCalledWith(sketchModel.alias, musicModelList.selection.preference_version)
         expect(await trigger(sketchModel.name)).toBeInTheDocument()
-        await waitFor(() => expect(onSaved).toHaveBeenCalledWith(sketchModel.alias, undefined))
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith(sketchModel.alias, null))
         expect(screen.getByText(`Music model changed to ${sketchModel.name}`)).toBeInTheDocument()
     })
 
@@ -69,7 +70,7 @@ describe('MusicModelPicker', () => {
         expect(writeMock).toHaveBeenCalledOnce()
         expect(screen.queryByText(/Music model changed/)).toBeNull()
         await act(async () => done(withMusicChoice(sketchModel.alias)))
-        expect(writeMock.mock.calls).toEqual([[sketchModel.alias], [choirModel.alias]])
+        expect(writeMock.mock.calls.map(([alias]) => alias)).toEqual([sketchModel.alias, choirModel.alias])
         expect(first).not.toHaveBeenCalled()
         expect(second).toHaveBeenCalledOnce()
         expect(screen.getAllByText('Music model changed to Choir 1')).toHaveLength(1)
@@ -87,7 +88,7 @@ describe('MusicModelPicker', () => {
         fireEvent.click(await trigger(songModel.name))
         fireEvent.click(screen.getByRole('option', { name: new RegExp(sketchModel.name) }))
 
-        expect(await trigger(`${songModel.name}, not saved`)).toBeInTheDocument()
+        expect(await trigger(`${songModel.name}.*not saved`)).toBeInTheDocument()
         expect(onNotSaved).toHaveBeenCalledTimes(1)
         // The list is read again after the refusal.
         await waitFor(() => expect(readMock).toHaveBeenCalledTimes(2))
@@ -116,7 +117,7 @@ describe('MusicModelPicker', () => {
         render(<><MusicModelPicker /><MusicModelPicker variant="chip" label="Song model" /></>)
 
         expect(await trigger(songModel.name)).toBeInTheDocument()
-        expect(await screen.findByRole('button', { name: `Song model: ${songModel.name}` })).toBeInTheDocument()
+        expect(await screen.findByRole('button', { name: new RegExp(`^Song model: ${songModel.name}`) })).toBeInTheDocument()
         expect(readMock).toHaveBeenCalledTimes(1)
     })
 

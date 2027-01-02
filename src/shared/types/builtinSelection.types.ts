@@ -25,8 +25,8 @@ export interface TextOffer extends Offer {
 export interface ImageOffer extends Offer {
     result: 'image'
     uses: { card_image_generation: Eligibility; image_generation: Eligibility }
-    /** Absent on older catalogs, null when the published route accepts no source images. */
-    inputs?: {
+    /** Null when the published route accepts no source images. */
+    inputs: {
         model_id: string
         price_key: string
         max_inputs: number

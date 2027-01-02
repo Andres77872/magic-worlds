@@ -3,16 +3,7 @@ import type { ContentResolveQuery, WorkspaceCardType } from '@/shared/types'
 import { readAuthDeepLinkToken, type AuthDeepLinkKind } from '@/app/bootstrap/authDeepLink'
 import { isWorkspaceUuid } from '@/infrastructure/api/workspaceContract'
 import { buildLibraryHash, parseLibraryHash } from '@/features/library/libraryUrl'
-import { buildCommunityHash } from './communityUrl'
 import type { GalleryType } from './galleryConfig'
-
-const SEGMENT_TO_TYPE: Record<string, GalleryType> = {
-    characters: 'character',
-    personas: 'persona',
-    worlds: 'world',
-    items: 'item',
-    adventures: 'adventure',
-}
 
 const PAGE_TO_HASH: Record<PageType, string> = {
     landing: '#/',
@@ -62,21 +53,6 @@ const HASH_TO_PAGE = Object.entries(PAGE_TO_HASH).reduce<Record<string, PageType
     acc[hash] = page as PageType
     return acc
 }, {})
-
-// The two pages AI settings replaced: their links open it, on the tab that took their place (`aiSettingsTabFromHash`).
-HASH_TO_PAGE['#/models'] = 'ai-settings'
-HASH_TO_PAGE['#/image-models'] = 'ai-settings'
-
-/**
- * What a retired `#/gallery/<type>` hash named. The app no longer writes these
- * hashes; saved links and the assistant's server-written card links still carry them.
- */
-export interface GalleryHashTarget {
-    type: GalleryType
-    cardId?: string
-    mode?: 'group-chat'
-    view?: 'public'
-}
 
 export function pageHash(page: PageType): string {
     return PAGE_TO_HASH[page] ?? '#/'
@@ -131,54 +107,9 @@ export function parseSharedCardToken(hash: string = typeof window === 'undefined
     return decodeURIComponent(match[1])
 }
 
-export function parseGalleryHash(hash: string = typeof window === 'undefined' ? '' : window.location.hash): GalleryHashTarget | null {
-    const withoutHash = hash.startsWith('#') ? hash.slice(1) : hash
-    const [path, query = ''] = withoutHash.split('?')
-    const match = path.match(/^\/gallery\/([^/?#]+)$/)
-    if (!match) return null
-    const type = SEGMENT_TO_TYPE[match[1]]
-    if (!type) return null
-    const params = new URLSearchParams(query)
-    const cardId = params.get('card') || undefined
-    const mode = type === 'character' && params.get('mode') === 'group-chat' ? 'group-chat' : undefined
-    const view = params.get('view') === 'public' ? 'public' : undefined
-    return { type, cardId, mode, view }
-}
-
-/**
- * Where a retired `#/gallery/<type>` hash opens now. This is the one decoder
- * for bookmarks, stored notification links and links in assistant replies:
- *
- * - `view=public` is public browsing: Community, with the linked card previewed.
- *   It wins over `mode=group-chat`, as it did in the old gallery.
- * - `mode=group-chat` (characters only) is the Chatroom's group chooser.
- * - anything else is owned cards: the Library with that type filter, revealing
- *   the linked card. A `workspace=` the link carried is kept.
- *
- * Returns `null` for every other hash, including an unknown gallery type.
- */
-export function legacyGalleryRoute(hash: string): { page: PageType; hash: string } | null {
-    const target = parseGalleryHash(hash)
-    if (!target) return null
-    if (target.view === 'public') {
-        return {
-            page: 'community',
-            hash: buildCommunityHash({
-                type: target.type,
-                card: target.cardId ? { cardType: OWNED_CARD_TYPE[target.type], cardId: target.cardId } : null,
-            }),
-        }
-    }
-    const workspaceId = readHashWorkspace(hash)
-    if (target.mode === 'group-chat') {
-        return { page: 'chatroom', hash: workspaceId ? withHashWorkspace(buildGroupChatHash(), workspaceId) : buildGroupChatHash() }
-    }
-    return { page: 'library', hash: buildOwnedCardsHash(target.type, { cardId: target.cardId, workspaceId }) }
-}
-
 // --- Card editor deep-links (character / world / item / adventure) ------------------
 // The editor for a versionable card lives at `#/<type>?card=<id>[&version=<v>]`, reusing the
-// same query convention as the gallery `?card=` links. The bare `#/<type>` (no `card`) stays the
+// `?card=` query. The bare `#/<type>` (no `card`) stays the
 // "create" route, so `pageFromHash` needs no change — only param extraction is new.
 
 /** Versionable card types that have a deep-linkable editor (persona edits via `character`). */
@@ -312,8 +243,6 @@ export function parseResourceEditHash(
 
 export function pageFromHash(hash: string = typeof window === 'undefined' ? '' : window.location.hash): PageType | null {
     if (parseSharedCardToken(hash)) return 'shared-card'
-    const legacy = legacyGalleryRoute(hash)
-    if (legacy) return legacy.page
     const normalized = (hash || '#/').split('?')[0]
     if (normalized === '#/community' || normalized.startsWith('#/community/')) return 'community'
     return HASH_TO_PAGE[normalized] ?? null
@@ -336,7 +265,7 @@ export function parseAuthToken(
     return new URLSearchParams(query).get('token') || null
 }
 
-// --- Workspace R1 hashes (document 08 "Selected URL and browser-history algorithm") ---
+// --- Workspace R1 hashes (docs/workspaces.md "Selected URL and browser-history algorithm") ---
 // Private content routes carry `workspace=<uuid>` (first query param) when the
 // workspace UI is enabled, e.g. `#/character?workspace=<uuid>&card=<id>`. Global
 // auth/profile/admin/community/share routes keep their hashes.
@@ -387,12 +316,11 @@ export function characterChatIdFromHash(hash: string): string | null {
  * before loading (never resolved under the active workspace just because the
  * URL lacks the parameter). `null` when the hash names no stored record.
  */
-export function legacyContentRef(page: PageType, hash: string): ContentResolveQuery | null {
+export function unstampedContentRef(page: PageType, hash: string): ContentResolveQuery | null {
     const { params } = splitAppHash(hash)
     const card = params.get('card')
     switch (page) {
         case 'library': {
-            // A revealed card, whether the link was written this way or decoded from an old gallery hash.
             const reveal = parseLibraryHash(hash)?.reveal
             return reveal ? { kind: 'card', id: reveal.cardId, card_type: reveal.cardType } : null
         }

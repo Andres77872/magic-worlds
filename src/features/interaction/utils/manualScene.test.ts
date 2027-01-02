@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { creditFixture } from '@/features/credits/credit.fixtures'
 import { gptProfile, kreaProfile, personalProfile } from '@/features/imageProfiles/imageProfileFixtures'
-import { publishedResult, publishedScene } from '@/test/fixtures/builtinScene'
+import { publishedResult } from '@/test/fixtures/builtinScene'
 import { chatVisual } from '@/test/fixtures/characterVisual'
 import { quickSceneOptions, sceneOptions } from './manualScene'
 
-const profile = publishedScene(gptProfile)
+const profile = gptProfile
 const source = publishedResult(profile)
 
 describe('manual scene pricing', () => {
@@ -16,7 +16,7 @@ describe('manual scene pricing', () => {
             subject: { card_id: 'mara', revision: chatVisual.revision },
             offeringRevision: profile.offer!.offering_revision, referenceCount: 1,
         } })
-        const text = publishedScene()
+        const text = kreaProfile
         expect(quickSceneOptions({ profile: text, balance: creditFixture(), source: publishedResult(text, []) }))
             .toMatchObject({ action: 'execute', options: { referenceCount: 0, maxCredits: 2 } })
     })
@@ -34,7 +34,7 @@ describe('manual scene pricing', () => {
     })
 
     it('reviews the loss of a reference and quotes the text-only destination without an attachment', () => {
-        const decision = quickSceneOptions({ profile: publishedScene(), balance: creditFixture(), source, selection: chatVisual })
+        const decision = quickSceneOptions({ profile: kreaProfile, balance: creditFixture(), source, selection: chatVisual })
         expect(decision).toMatchObject({ action: 'review', reason: 'removed', options: {
             sourceJobId: 'harbor', imageProfileId: kreaProfile.profile_id, maxCredits: 2, referenceCount: 0,
         } })

@@ -1,6 +1,6 @@
 /**
- * useCreatorWorkspace — where a creator saves (Workspace R1, document 08
- * "Creation from the unified library" and document 15 "Boundary and transport").
+ * useCreatorWorkspace — where a creator saves (Workspace R1, docs/workspaces.md
+ * "Creation from the unified library" and API guide workspaces.md "Initial collections").
  *
  * - A NEW card (manual create, the auto-save before media generation, direct AI
  *   generation, the card assistant's first card) goes to the captured creation
@@ -35,7 +35,7 @@ export interface CreatorWorkspaceApi {
     /**
      * The workspace this creator writes to is archived: the editor is read-only
      * (no save, publish, restore, generation, media or assistant turns). Viewing,
-     * version history and Back keep working (document 08: archived is read-only).
+     * version history and Back keep working (docs/workspaces.md: archived is read-only).
      */
     readOnly: boolean
     /** Client for creating a NEW card at the origin (with its initial collections). */

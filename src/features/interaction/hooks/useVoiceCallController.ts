@@ -119,6 +119,7 @@ export interface VoiceCallControllerApi {
     audioFormat: VoiceAudioFormat | null
     /** WS-S1: the voice the call speaks with. */
     effectiveVoice: EffectiveVoice | null
+    ttsModelId: string | null
     /** WS-S1: the card voice's name when it was replaced, else null. */
     originalVoiceName: string | null
     /** WS-S2: the substitution reason the reply chunks carry, else null. */
@@ -316,6 +317,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
     // R1 call audio (WS-S1/S2): set from `voice_ready`.
     const [audioFormat, setAudioFormat] = useState<VoiceAudioFormat | null>(null)
     const [effectiveVoice, setEffectiveVoice] = useState<EffectiveVoice | null>(null)
+    const [ttsModelId, setTtsModelId] = useState<string | null>(null)
     const [originalVoiceName, setOriginalVoiceName] = useState<string | null>(null)
     const [substitutionReason, setSubstitutionReason] = useState<VoiceSubstitutionReason | null>(null)
     const [replacedVoiceName, setReplacedVoiceName] = useState<string | null>(null)
@@ -722,6 +724,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         playbackRef.current?.setAudioFormat?.(announced)
         setAudioFormat(announced)
         setEffectiveVoice(readEffectiveVoice(frame.effective_voice))
+        setTtsModelId(typeof frame.tts_model_id === 'string' ? frame.tts_model_id : null)
         setOriginalVoiceName(typeof frame.original_voice_name === 'string' && frame.original_voice_name.trim() ? frame.original_voice_name.trim() : null)
         // A new call (e.g. "Call again" on the same screen) starts with no chunk reason and no notice.
         setSubstitutionReason(null)
@@ -891,9 +894,10 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // Every chunk carries the key (WS-S2): an explicit null (or a missing key) clears an earlier reason.
         const reason = isSubstitutionReason(frame.substitution_reason) ? frame.substitution_reason : null
         setSubstitutionReason((current) => (current === reason ? current : reason))
-        // R1-BE-04: only the chunks after a mid-call swap name the substitute; read raw (not in the shared frame type).
-        const rawName = (frame as { voice_name?: unknown }).voice_name
+        // Only chunks after a mid-call swap name the substitute. Never attribute the old model to it.
+        const rawName = frame.voice_name
         const voiceName = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : null
+        if (voiceName) setTtsModelId(typeof frame.tts_model_id === 'string' ? frame.tts_model_id : null)
         setReplacedVoiceName((current) => (current === voiceName ? current : voiceName))
         // A chunk the player cannot decode is dropped (by the buffer too): the reply stays as text.
         if (!playable) {
@@ -1122,6 +1126,8 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         // Still inside the click: let the audio element play later (iOS autoplay).
         playbackRef.current?.unlock()
         firstPlaybackAtRef.current = null
+        setEffectiveVoice(null)
+        setTtsModelId(null)
         setControllerError(null)
         setEndReason(null)
         interruptedAudioRef.current.clear()
@@ -1426,6 +1432,7 @@ export function useVoiceCallController(options: UseVoiceCallControllerOptions): 
         echoCancellationOff,
         audioFormat,
         effectiveVoice,
+        ttsModelId,
         originalVoiceName,
         substitutionReason,
         replacedVoiceName,

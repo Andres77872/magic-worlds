@@ -2,7 +2,6 @@ import { setTestFeatureFlags, setAllTestFeatureFlags } from '@/shared/hooks/test
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OTHER_WORKSPACE_ID, TEST_WORKSPACE_ID, testWorkspace } from '@/shared/hooks/testing/workspaceTestUtils'
 import {
-    normalizeRoute,
     preferredLandingPage,
     readNavigationStamp,
     stampedHistoryState,
@@ -16,32 +15,6 @@ const other = testWorkspace(OTHER_WORKSPACE_ID, 'Novel A', { preferred_use: 'wri
 describe('workspace routing helpers', () => {
     beforeEach(() => setAllTestFeatureFlags(true))
     afterEach(() => vi.unstubAllEnvs())
-
-    it('names the route an old type-gallery link opens, regardless of the account permissions', () => {
-        // Access is judged afterwards, on the route this returns (`isRouteFeatureEnabled`).
-        setAllTestFeatureFlags(false)
-        expect(normalizeRoute('library', '#/gallery/characters?card=abc')).toEqual({
-            page: 'library', hash: '#/library?card_type=character&character_role=character&reveal=character%3Aabc',
-        })
-        expect(normalizeRoute('library', '#/gallery/adventures?card=tpl_1')).toEqual({
-            page: 'library', hash: '#/library?card_type=adventure_template&reveal=adventure_template%3Atpl_1',
-        })
-        expect(normalizeRoute('community', '#/gallery/characters?view=public')).toEqual({
-            page: 'community', hash: '#/community?card_type=character&character_role=character',
-        })
-        expect(normalizeRoute('chatroom', '#/gallery/characters?mode=group-chat')).toEqual({
-            page: 'chatroom', hash: '#/chatroom?mode=group-chat',
-        })
-    })
-
-    it('keeps the workspace an old owned link carried and leaves other routes unchanged', () => {
-        expect(normalizeRoute('library', `#/gallery/personas?workspace=${OTHER_WORKSPACE_ID}`)).toEqual({
-            page: 'library',
-            hash: `#/library?workspace=${OTHER_WORKSPACE_ID}&card_type=character&character_role=persona`,
-        })
-        expect(normalizeRoute('gallery-stories', '#/gallery/stories')).toEqual({ page: 'gallery-stories', hash: '#/gallery/stories' })
-        expect(normalizeRoute('library', '#/library?q=elf')).toEqual({ page: 'library', hash: '#/library?q=elf' })
-    })
 
     it('stamps the workspace on content pages only, never over an existing one', () => {
 

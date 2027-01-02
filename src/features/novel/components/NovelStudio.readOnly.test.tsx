@@ -1,6 +1,6 @@
 import { novel, storyChapter, storyScene } from '@/test/fixtures/story'
 /**
- * Workspace R1 (document 08): a story whose workspace is archived opens as a
+ * Workspace R1 (docs/workspaces.md): a story whose workspace is archived opens as a
  * reader. Real studio tree — hooks, rail, header, status strip, codex panel and
  * the TipTap editor — over a mocked DataProvider, so every write it could send
  * is a spy that must stay untouched.
@@ -202,7 +202,7 @@ describe('NovelStudio in an archived workspace', () => {
         expect(screen.getByLabelText('Scene text')).toHaveAttribute('contenteditable', 'false')
     })
 
-    // ticket. Brave on the connected studio exposed three blocking dialogs over the same paragraph.
+    // Brave on the connected studio exposed three blocking dialogs over the same paragraph.
     it('keeps the same editable manuscript while inspecting a character and scene or folding either side', async () => {
         workspace = createWorkspaceTestState({ selectedWorkspaceId: OTHER_WORKSPACE_ID, workspaces: workspaces(false) })
         data.activeStory = story(OTHER_WORKSPACE_ID)

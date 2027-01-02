@@ -7,13 +7,11 @@ import { useApiStatus } from './useApiStatus'
 
 vi.mock('@/infrastructure/api', () => ({
     apiService: {
-        getHealth: vi.fn(),
         getDependencyHealth: vi.fn(),
     },
 }))
 
 describe('useApiStatus', () => {
-    const getHealth = vi.mocked(apiService.getHealth)
     const getDependencyHealth = vi.mocked(apiService.getDependencyHealth)
 
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -52,7 +50,6 @@ describe('useApiStatus', () => {
         expect(result.current.checkedAt).toBe('2026-06-11T20:11:09.721371Z')
         expect(result.current.showServicesDownBanner).toBe(false)
         expect(getDependencyHealth).toHaveBeenCalledTimes(1)
-        expect(getHealth).not.toHaveBeenCalled()
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(60_000)
@@ -135,17 +132,15 @@ describe('useApiStatus', () => {
         expect(result.current.showServicesDownBanner).toBe(false)
     })
 
-    it('falls back to the legacy health endpoint when dependency details are unavailable', async () => {
-        getDependencyHealth.mockRejectedValue(new Error('not found'))
-        getHealth.mockResolvedValue({ status: 'ok' })
+    it('marks the API offline when the health request fails', async () => {
+        getDependencyHealth.mockRejectedValue(new Error('Failed to fetch'))
 
         const { result } = renderHook(() => useApiStatus(), { wrapper })
 
         await flushPromises()
 
-        expect(result.current.status).toBe('online')
+        expect(result.current.status).toBe('offline')
         expect(result.current.services).toEqual([])
-        expect(getHealth).toHaveBeenCalledTimes(1)
     })
 
     it('does not start another dependency health request while one is in flight', async () => {
@@ -161,7 +156,6 @@ describe('useApiStatus', () => {
         })
 
         expect(getDependencyHealth).toHaveBeenCalledTimes(1)
-        expect(getHealth).not.toHaveBeenCalled()
     })
 
     it('pauses health polling when unfocused and checks on focus', async () => {

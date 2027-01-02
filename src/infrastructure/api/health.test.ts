@@ -23,15 +23,15 @@ describe('API health check', () => {
         vi.unstubAllGlobals()
     })
 
-    it('requests /health without auth headers', async () => {
-        fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+    it('reads the health of every dependency without auth headers', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok', services: [] }))
 
-        await expect(apiService.getHealth()).resolves.toEqual({ status: 'ok' })
+        await expect(apiService.getDependencyHealth()).resolves.toEqual({ status: 'ok', services: [] })
 
         expect(fetchMock).toHaveBeenCalledTimes(1)
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
         const headers = init.headers as Record<string, string>
-        expect(url).toMatch(/\/health$/)
+        expect(url).toMatch(/\/health\/dependencies$/)
         expect(init.method).toBe('GET')
         expect(headers.Accept).toBe('application/json')
         expect(headers.Authorization).toBeUndefined()
@@ -40,9 +40,9 @@ describe('API health check', () => {
     it('throws an ApiError for non-ok health responses', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'error' }, { status: 503 }))
 
-        await expect(apiService.getHealth()).rejects.toMatchObject({
+        await expect(apiService.getDependencyHealth()).rejects.toMatchObject({
             status: 503,
-            message: 'Health check failed (503)',
+            message: 'Dependency health check failed (503)',
         })
     })
 })

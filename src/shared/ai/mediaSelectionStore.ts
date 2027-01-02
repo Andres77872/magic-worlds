@@ -39,14 +39,14 @@ interface Options<List> {
     sync?: SelectionSync
     now: () => number
     read: (held?: List) => Promise<List>
-    write: (value: Value, version?: string) => Promise<List>
+    write: (value: Value, version: string) => Promise<List>
     preview: (list: List, value: Value) => List
-    intent: (list: List) => Value | undefined
+    intent: (list: List) => Value
     /** Identity of the runnable target. Changes retire a pending undo/reapply. */
     destination: (list: List, value: string) => string | undefined
 }
 
-type MediaList = { selection?: { preference_version: string } }
+type MediaList = { selection: { preference_version: string } }
 const conflict = () => Object.assign(new Error('Preference changed.'), { code: 'PREFERENCE_CHANGED' })
 
 export function createMediaSelectionStore<List extends MediaList>(options: Options<List>) {
@@ -109,10 +109,7 @@ export function createMediaSelectionStore<List extends MediaList>(options: Optio
     }
 
     function remember(list: List) {
-        // A legacy first read is supported. A mixed deployment cannot remove
-        // the checks from an already negotiated document.
-        if (confirmed?.selection && !list.selection) throw new Error('Selection version changed.')
-        if (confirmed && (confirmed.selection?.preference_version !== list.selection?.preference_version
+        if (confirmed && (confirmed.selection.preference_version !== list.selection.preference_version
             || options.intent(confirmed) !== options.intent(list))) notice = undefined
         if (notice && confirmed && (destination(confirmed, notice.value) !== destination(list, notice.value)
             || destination(confirmed, notice.previous) !== destination(list, notice.previous))) notice = undefined
@@ -189,7 +186,7 @@ export function createMediaSelectionStore<List extends MediaList>(options: Optio
             undo: kind === 'saved' && previous !== undefined && previous !== value && canApply(previous, restore)
                 ? () => apply(previous, true) : undefined,
             reapply: (kind === 'conflict' || kind === 'failed') && canApply(value, requested)
-                && confirmed?.selection && options.intent(confirmed) !== value
+                && confirmed && options.intent(confirmed) !== value
                 ? () => apply(value, false) : undefined,
         }
     }
@@ -241,18 +238,18 @@ export function createMediaSelectionStore<List extends MediaList>(options: Optio
             if (started !== epoch || !confirmed) return
             // An earlier acknowledgement can change the catalog underneath
             // a queued choice. Never apply it to a different destination.
-            if (confirmed.selection && (stale || destination(confirmed, value) !== requested)) throw conflict()
+            if (stale || destination(confirmed, value) !== requested) throw conflict()
             const base = confirmed
-            const answer = await options.write(value, base.selection?.preference_version)
+            const answer = await options.write(value, base.selection.preference_version)
             syncAccount()
             if (started !== epoch) return
-            if (answer.selection && (options.intent(answer) !== value || destination(answer, value) !== requested)) throw conflict()
+            if (options.intent(answer) !== value || destination(answer, value) !== requested) throw conflict()
             remember(answer)
             options.sync?.publish()
             if (stamp !== invalidations) {
                 await reconcile(started)
                 if (started !== epoch) return
-                if (answer.selection?.preference_version !== confirmed.selection?.preference_version) throw reconciledConflict
+                if (answer.selection.preference_version !== confirmed.selection.preference_version) throw reconciledConflict
             }
             if (serial !== writes) emit() // Keep the later projection over the new base.
         }
@@ -264,13 +261,13 @@ export function createMediaSelectionStore<List extends MediaList>(options: Optio
             emit()
         }, async (error: unknown) => {
             if (started === epoch && serial === writes) {
-                const base = confirmed?.selection?.preference_version
+                const base = confirmed?.selection.preference_version
                 let changed = (error as { code?: unknown } | null)?.code === 'PREFERENCE_CHANGED'
                 if (error !== reconciledConflict || stale) {
                     stale = true
                     try {
                         await reconcile(started)
-                        if (base && base !== confirmed?.selection?.preference_version) changed = true
+                        if (base && base !== confirmed?.selection.preference_version) changed = true
                     } catch { /* Keep the last confirmation visible, but block spending. */ }
                 }
                 if (started === epoch && serial === writes) {
@@ -322,7 +319,7 @@ export function createMediaSelectionStore<List extends MediaList>(options: Optio
             const started = epoch
             if (pending !== undefined) return null
             if (!confirmed || stale) await revalidate()
-            if (started !== epoch || pending !== undefined || (stale && confirmed?.selection)) return null
+            if (started !== epoch || pending !== undefined || stale) return null
             return confirmed
         },
         choose, pick,

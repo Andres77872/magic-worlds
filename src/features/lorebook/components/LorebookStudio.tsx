@@ -148,7 +148,7 @@ function LorebookEditor({ workspaceId, storageScope }: { workspaceId: string | n
     const { selectedWorkspaceId, workspaceEpoch, capture, isCurrent } = useWorkspace()
     const api = useScopedApi(workspaceId)
     // An archived workspace is read-only until restored: the book, its entries and the
-    // activation preview stay readable; every write below is disabled (document 08).
+    // activation preview stay readable; every write below is disabled (docs/workspaces.md).
     const readOnly = useWorkspaceReadOnly(workspaceId)
     // The app shell's archived banner covers the selected workspace; a book from
     // another (archived) workspace says so here instead.

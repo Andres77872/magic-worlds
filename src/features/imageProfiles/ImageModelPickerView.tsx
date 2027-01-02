@@ -43,7 +43,7 @@ export interface ImageModelPickerViewProps {
     models: readonly ImageProfile[]
     /** Every profile the list names, to name a default that was passed over. Defaults to `models`. */
     known?: readonly ImageProfile[]
-    /** The pick: a profile id, or null to follow the default. A pick that is no longer offered reads as following. */
+    /** The pick: a profile id, or null to follow the default. */
     value: string | null
     /** What a generation runs on while following: null when nothing can run. */
     defaultId: string | null
@@ -80,7 +80,7 @@ export function ImageModelPickerView({ variant = 'field', scene, label, status, 
     const fallback = defaultId ? models.find(profile => profile.profile_id === defaultId) : undefined
     // A removed pick must not look like an accepted recommendation.
     // Keeping its id also lets the user explicitly select the Follow row.
-    const retired = value && !chosen && (known ?? models).some(row => row.offer)
+    const retired = !!value && !chosen
     const active = retired ? undefined : chosen ?? fallback
     const providerName = useCallback((profile: ImageProfile) => profile.offer?.provider_name ?? profile.key_endpoint?.label
         ?? t(`imageProfiles.providers.${profile.provider}`, { defaultValue: profile.provider }), [t])
@@ -108,7 +108,7 @@ export function ImageModelPickerView({ variant = 'field', scene, label, status, 
                 ? <Badge tone="neutral" icon={<Icon icon={KeyRound} size={11} />}>{t('aiModels.image.state.needsKey')}</Badge> : undefined,
         })
         if (systemDefault) return [{ id: 'app', options: models.filter(row => row.scope === 'system').map(option) }]
-        // With v2, fixing the recommended model and following future changes are different choices.
+        // Fixing the recommended model and following future changes are different choices.
         const listed = (profile: ImageProfile) => !!profile.offer || profile.profile_id !== fallback?.profile_id || profile.profile_id === value
         const unavailable = known?.filter(profile => profile.offer && profile.status === 'active' && reason(profile)
             && !models.some(model => model.profile_id === profile.profile_id)) ?? []
@@ -142,11 +142,8 @@ export function ImageModelPickerView({ variant = 'field', scene, label, status, 
     const problemText = !problem || (chosen && !missing) ? null
         : scene && passed?.offer?.uses.image_generation.reason === 'unsupported_use' && fallback
             ? t('aiModels.selection.sceneFallback', { saved: passed.name, used: fallback.name })
-        : problem.source === 'user_default' && fallback?.offer
-            ? t('aiModels.selection.review', { name: fallback.name })
         : problem.source === 'user_default' && fallback
-            ? passed ? t('aiModels.image.problem.passed', { name: passed.name, reason: reason(problem.code), used: fallback.name })
-                : t('aiModels.image.problem.passedUnknown', { used: fallback.name })
+            ? t('aiModels.selection.review', { name: fallback.name })
             : problem.source === 'user_default' && passed ? t('aiModels.image.problem.stopped', { name: passed.name, reason: reason(problem.code) })
                 : problem.profile_id ? t('aiModels.image.problem.app', { reason: reason(problem.code) })
                     : t(isRoot ? 'aiModels.image.problem.notSetRoot' : 'aiModels.image.problem.notSet')

@@ -1,4 +1,4 @@
-/** Workspace R1 rollout states (document 08 "Release compatibility and rollout UI"). */
+/** Workspace R1 rollout states (docs/workspaces.md "Release compatibility and rollout UI"). */
 export const workspacesEn = {
     unavailable: {
         title: 'Your library is unavailable while the service is updating',
