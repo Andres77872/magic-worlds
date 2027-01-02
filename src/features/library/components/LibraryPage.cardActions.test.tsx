@@ -109,7 +109,7 @@ vi.mock('@/infrastructure/api', async (importOriginal) => {
     return { ...actual, apiService, resolveMediaUrl: (url?: string | null) => url ?? undefined, isProtectedMediaUrl: () => false }
 })
 
-import { apiService, type ApiService } from '@/infrastructure/api'
+import { apiService, type ApiService, WorkspaceApiError } from '@/infrastructure/api'
 import { CreationOriginProvider } from '../creationOrigin'
 import { forgetLibraryCards } from '../hooks/useLibraryCards'
 import { forgetLibraryCollections } from '../hooks/useLibraryCollections'
@@ -202,11 +202,13 @@ function renderLibrary() {
     )
 }
 
-/** The rendered card whose title is `title`. */
+// ticket separates the card's primary button from its menu and footer controls.
 function cardNamed(title: string): HTMLElement {
-    const card = screen.getAllByTestId('gallery-card').find((element) => within(element).queryByText(title, { selector: 'h3' }))
-    if (!card) throw new Error(`No card titled "${title}"`)
-    return card
+    return screen.getByRole('article', { name: title })
+}
+
+function editButton(title: string): HTMLElement {
+    return within(cardNamed(title)).getByRole('button', { name: `Edit ${title}` })
 }
 
 /** Clicks a menu trigger and returns the menu it controls. */
@@ -326,7 +328,7 @@ describe('LibraryPage card actions', () => {
         // Chat stays available.
         expect(screen.getAllByRole('button', { name: 'New chat' })[0]).toBeEnabled()
 
-        fireEvent.contextMenu(cardNamed('Lyra'), { clientX: 120, clientY: 140 })
+        fireEvent.contextMenu(editButton('Lyra'), { clientX: 120, clientY: 140 })
         const menu = await screen.findByTestId('card-context-menu')
         // The menu cannot carry the reason, so it leaves Call out; the footer Call keeps the copy.
         expect(within(menu).queryByRole('menuitem', { name: 'Call' })).not.toBeInTheDocument()
@@ -346,7 +348,7 @@ describe('LibraryPage card actions', () => {
             expect(call).not.toHaveAttribute('title')
             expect(call).not.toHaveAttribute('aria-describedby')
         }
-        fireEvent.contextMenu(cardNamed('Lyra'), { clientX: 120, clientY: 140 })
+        fireEvent.contextMenu(editButton('Lyra'), { clientX: 120, clientY: 140 })
         const menu = await screen.findByTestId('card-context-menu')
         expect(within(menu).getByRole('menuitem', { name: 'Call' })).toBeEnabled()
     })
@@ -394,7 +396,7 @@ describe('LibraryPage card actions', () => {
         renderLibrary()
         await screen.findByText('Lyra')
 
-        fireEvent.click(cardNamed('Lyra'))
+        fireEvent.click(editButton('Lyra'))
 
         expect(data.editCharacter).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }))
         // The card id is stamped into the URL so a refresh restores the editor.
@@ -495,7 +497,7 @@ describe('LibraryPage card actions', () => {
         renderLibrary()
         await screen.findByText('Lyra')
 
-        fireEvent.contextMenu(cardNamed('Lyra'), { clientX: 120, clientY: 140 })
+        fireEvent.contextMenu(editButton('Lyra'), { clientX: 120, clientY: 140 })
 
         const menu = await screen.findByTestId('card-context-menu')
         expect(within(menu).getByRole('menuitem', { name: 'Copy unlisted link' })).toBeInTheDocument()
@@ -514,11 +516,8 @@ describe('LibraryPage card actions', () => {
         api.duplicateCard.mockResolvedValue({
             card_type: 'character',
             card: {
+                ...LYRA,
                 id: 'c-copy',
-                name: 'Lyra Copy',
-                race: 'Half-elf',
-                role: 'character',
-                triggers: ['bard'],
                 image_url: '/images/assets/copied-image',
                 theme_song_url: '/theme-songs/assets/copied-theme.mp3',
                 latest_version_id: null,
@@ -533,14 +532,17 @@ describe('LibraryPage card actions', () => {
         // The source shows its version marker; the copy must not inherit it.
         expect(within(cardNamed('Lyra')).getByText('v3')).toBeInTheDocument()
 
-        fireEvent.contextMenu(cardNamed('Lyra'), { clientX: 120, clientY: 140 })
+        fireEvent.contextMenu(editButton('Lyra'), { clientX: 120, clientY: 140 })
         fireEvent.click(within(await screen.findByTestId('card-context-menu')).getByRole('menuitem', { name: 'Duplicate' }))
 
         await waitFor(() => expect(api.duplicateCard).toHaveBeenCalledWith('character', 'c1'))
-        await screen.findByText('Lyra Copy')
-        const cards = screen.getAllByTestId('gallery-card')
-        expect(within(cards[0]).getByText('Lyra Copy')).toBeInTheDocument()
+        expect(await screen.findByRole('status', { name: 'Card duplicated' })).toBeInTheDocument()
+        // The API keeps the source title. Only the original has a published version.
+        const cards = screen.getAllByRole('article')
+        expect(cards[0]).toHaveAccessibleName('Lyra')
         expect(within(cards[0]).queryByText('v3')).not.toBeInTheDocument()
+        expect(cards[1]).toHaveAccessibleName('Lyra')
+        expect(within(cards[1]).getByText('v3')).toBeInTheDocument()
         expect(data.setCharacters).toHaveBeenCalledWith([
             expect.objectContaining({
                 id: 'c-copy',
@@ -550,46 +552,45 @@ describe('LibraryPage card actions', () => {
             }),
             ...data.characters,
         ])
-        expect(await screen.findByRole('status', { name: 'Card duplicated' })).toBeInTheDocument()
     })
 
-    it('shows an error toast and leaves the list unchanged when duplicate fails', async () => {
-        api.duplicateCard.mockRejectedValueOnce(new Error('Clone storage failed'))
+    it('reports the failed duplicate and keeps the list when another tab archives the workspace', async () => {
+        api.duplicateCard.mockRejectedValueOnce(new WorkspaceApiError(409, 'WORKSPACE_ARCHIVED', { code: 'WORKSPACE_ARCHIVED' }))
         renderLibrary()
         await screen.findByText('Lyra')
-        const cardCount = screen.getAllByTestId('gallery-card').length
+        const cardCount = screen.getAllByRole('article').length
 
-        fireEvent.contextMenu(cardNamed('Lyra'), { clientX: 120, clientY: 140 })
+        fireEvent.contextMenu(editButton('Lyra'), { clientX: 120, clientY: 140 })
         fireEvent.click(within(await screen.findByTestId('card-context-menu')).getByRole('menuitem', { name: 'Duplicate' }))
 
         await waitFor(() => expect(api.duplicateCard).toHaveBeenCalledWith('character', 'c1'))
-        expect(await screen.findByText('Could not duplicate card')).toBeInTheDocument()
-        expect(screen.getByText('Clone storage failed')).toBeInTheDocument()
-        expect(screen.queryByText('Lyra Copy')).not.toBeInTheDocument()
-        expect(screen.getAllByTestId('gallery-card')).toHaveLength(cardCount)
+        const alert = await screen.findByRole('alert', { name: 'Could not duplicate card' })
+        expect(alert).toHaveTextContent('WORKSPACE_ARCHIVED')
+        expect(screen.getAllByRole('article', { name: 'Lyra' })).toHaveLength(1)
+        expect(screen.getAllByRole('article')).toHaveLength(cardCount)
         expect(data.setCharacters).not.toHaveBeenCalled()
     })
 
     it('opens the context menu from the keyboard and restores focus on Escape', async () => {
         renderLibrary()
         await screen.findByText('Lyra')
-        const card = cardNamed('Lyra')
-        card.focus()
+        const primary = editButton('Lyra')
+        primary.focus()
 
-        fireEvent.keyDown(card, { key: 'ContextMenu' })
+        fireEvent.keyDown(primary, { key: 'ContextMenu' })
         expect(await screen.findByTestId('card-context-menu')).toBeInTheDocument()
 
         fireEvent.keyDown(document, { key: 'Escape' })
 
         await waitFor(() => expect(screen.queryByTestId('card-context-menu')).not.toBeInTheDocument())
-        expect(document.activeElement).toBe(card)
+        expect(primary).toHaveFocus()
     })
 
     it('opens the item editor when an item card is activated', async () => {
         renderLibrary()
         await screen.findByText('Moonlit Compass')
 
-        fireEvent.click(cardNamed('Moonlit Compass'))
+        fireEvent.click(editButton('Moonlit Compass'))
 
         expect(data.editItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
         expect(nav.setPage).toHaveBeenCalledWith('item', { hash: '#/item?card=i1' })
@@ -657,7 +658,7 @@ describe('LibraryPage card actions', () => {
         renderLibrary()
         await screen.findByText('Ring Quest')
 
-        fireEvent.click(cardNamed('Ring Quest'))
+        fireEvent.click(screen.getByRole('button', { name: 'Begin adventure: Ring Quest' }))
         const dialog = await screen.findByRole('dialog')
         fireEvent.click(within(dialog).getByRole('button', { name: 'Begin adventure' }))
 
@@ -673,7 +674,7 @@ describe('LibraryPage card actions', () => {
         renderLibrary()
         await screen.findByText('Ring Quest')
 
-        fireEvent.click(cardNamed('Ring Quest'))
+        fireEvent.click(screen.getByRole('button', { name: 'Begin adventure: Ring Quest' }))
         const dialog = await screen.findByRole('dialog')
         fireEvent.click(within(dialog).getByRole('button', { name: 'Begin adventure' }))
 

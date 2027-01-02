@@ -426,8 +426,8 @@ describe('NovelGalleryPage', () => {
         // Search and open keep working.
         fireEvent.change(screen.getByTestId('gallery-search-input'), { target: { value: 'moon' } })
         await waitFor(() => expect(apiService.getStories).toHaveBeenCalledWith(0, 24, 'moon'))
-        fireEvent.click(screen.getAllByTestId('gallery-card')[0])
-        await waitFor(() => expect(openStory).toHaveBeenCalled())
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Moon Court' }))
+        expect(openStory).toHaveBeenCalledWith({ id: 's2' })
         await waitFor(() => expect(setPage).toHaveBeenCalledWith('story'))
 
         expect(createStory).not.toHaveBeenCalled()
